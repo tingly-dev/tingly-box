@@ -134,6 +134,7 @@ func (m *Model) encode(s string) []int {
 }
 
 type Result struct {
+	ToolCalls                      []ToolCall
 	Text                           string
 	PromptTokens, CompletionTokens int
 	CachedTokens                   int

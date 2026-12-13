@@ -45,7 +45,7 @@ func TestDeviceCheckpoint(t *testing.T) {
 		t.Fatal(m.model.BackendReport())
 	}
 	t.Log(m.model.BackendReport())
-	r, err := m.Chat(t.Context(), []Message{{"user", "中国的首都是哪里？请简短回答。"}}, ChatOptions{MaxTokens: 24}, nil)
+	r, err := m.Chat(t.Context(), []Message{{Role: "user", Content: "中国的首都是哪里？请简短回答。"}}, ChatOptions{MaxTokens: 24}, nil)
 	if err != nil || !strings.Contains(r.Text, "北京") {
 		t.Fatalf("%+v %v", r, err)
 	}

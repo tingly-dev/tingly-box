@@ -13,12 +13,15 @@ import (
 )
 
 type chatRequest struct {
-	EnableThinking bool      `json:"enable_thinking"`
-	Model          string    `json:"model"`
-	Messages       []Message `json:"messages"`
-	TopP           float64   `json:"top_p"`
-	Seed           int64     `json:"seed"`
-	StreamOptions  *struct {
+	Tools             []Tool          `json:"tools"`
+	ToolChoice        json.RawMessage `json:"tool_choice"`
+	ParallelToolCalls *bool           `json:"parallel_tool_calls"`
+	EnableThinking    bool            `json:"enable_thinking"`
+	Model             string          `json:"model"`
+	Messages          []Message       `json:"messages"`
+	TopP              float64         `json:"top_p"`
+	Seed              int64           `json:"seed"`
+	StreamOptions     *struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options"`
 	MaxTokens           *int    `json:"max_tokens"`
@@ -42,7 +45,7 @@ var errBackend = errors.New("inference backend failed")
 
 func handler(modelID string, concurrency int, generate func(context.Context, string, int) (Result, error)) http.Handler {
 	return chatHandler(modelID, concurrency, func(ctx context.Context, msgs []Message, opt ChatOptions, emit func(string) error) (Result, error) {
-		if opt.EnableThinking || emit != nil || opt.Temperature != 0 || opt.TopP != 0 || opt.Seed != 0 || len(msgs) != 1 || msgs[0].Role != "user" {
+		if len(opt.Tools) > 0 || len(opt.ToolChoice) > 0 || opt.EnableThinking || emit != nil || opt.Temperature != 0 || opt.TopP != 0 || opt.Seed != 0 || len(msgs) != 1 || msgs[0].Role != "user" {
 			return Result{}, errors.New("this backend supports a single user message with greedy decoding and stream=false")
 		}
 		return generate(ctx, msgs[0].Content, opt.MaxTokens)
@@ -145,7 +148,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			return
 		}
 		defer func() { <-target.slots }()
-		opt := ChatOptions{EnableThinking: req.EnableThinking, MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
+		opt := ChatOptions{Tools: req.Tools, ToolChoice: req.ToolChoice, ParallelToolCalls: req.ParallelToolCalls, EnableThinking: req.EnableThinking, MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
 		keep := false
 		if key := r.Header.Get(sessionHeader); key != "" {
 			if target.sessions == nil {
@@ -171,6 +174,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 		if req.Stream {
 			stream = newEventStream(w, modelID)
 			emit = stream.content
+			opt.OnToolCall = stream.call
 		}
 		result, err := target.generate(r.Context(), req.Messages, opt, emit)
 		if err != nil {
@@ -202,10 +206,17 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			stream.finish(result, req.StreamOptions != nil && req.StreamOptions.IncludeUsage)
 			return
 		}
+		message := map[string]any{"role": "assistant", "content": result.Text}
+		if len(result.ToolCalls) > 0 {
+			message["tool_calls"] = result.ToolCalls
+			if result.Text == "" {
+				message["content"] = nil
+			}
+		}
 		now := time.Now()
 		respond(w, 200, map[string]any{
 			"id": fmt.Sprintf("chatcmpl-%d", now.UnixNano()), "created": now.Unix(), "object": "chat.completion", "model": modelID,
-			"choices": []any{map[string]any{"index": 0, "finish_reason": result.FinishReason, "message": map[string]string{"role": "assistant", "content": result.Text}}},
+			"choices": []any{map[string]any{"index": 0, "finish_reason": result.FinishReason, "message": message}},
 			"usage":   usage(result),
 		})
 	})

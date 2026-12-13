@@ -2,11 +2,13 @@ package infer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/townsendmerino/goinfer/chat"
@@ -17,6 +19,8 @@ import (
 // CPU runs a pinned GGUF checkpoint without a native runtime.
 // Close it after all requests have drained.
 type CPU struct {
+	vocabOnce  sync.Once
+	vocab      [][]byte
 	deviceBusy atomic.Bool
 	id         string
 	endpoint   *endpoint
@@ -128,42 +132,22 @@ func (m *CPU) Close() error {
 func (m *CPU) Handler() http.Handler { return modelHandler(map[string]*endpoint{m.id: m.endpoint}) }
 
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
 }
 
 type ChatOptions struct {
+	Tools             []Tool
+	ToolChoice        json.RawMessage
+	ParallelToolCalls *bool
+	OnToolCall        func(int, ToolCall) error
 	session           *decoder.Session
 	EnableThinking    bool
 	MaxTokens         int
 	Temperature, TopP float64
 	Seed              int64
-}
-
-func conversation(messages []Message) (string, []chat.Turn, error) {
-	system := ""
-	if len(messages) > 0 && messages[0].Role == "system" {
-		system = messages[0].Content
-		if system == "" {
-			return "", nil, errors.New("expected nonempty system message")
-		}
-		messages = messages[1:]
-	}
-	if len(messages)%2 == 0 {
-		return "", nil, errors.New("expected a conversation ending with a user message")
-	}
-	turns := make([]chat.Turn, len(messages))
-	for i, msg := range messages {
-		role := "user"
-		if i%2 == 1 {
-			role = "assistant"
-		}
-		if msg.Role != role || msg.Content == "" {
-			return "", nil, fmt.Errorf("expected nonempty %s message at turn %d", role, i+1)
-		}
-		turns[i] = chat.Turn{Role: role, Content: msg.Content}
-	}
-	return system, turns, nil
 }
 
 // Chat takes the complete history. emit receives decoded text as it becomes
@@ -182,6 +166,15 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if err != nil {
 		return Result{}, err
 	}
+	plan, err := planTools(opt)
+	if err != nil {
+		return Result{}, err
+	}
+	for _, turn := range turns {
+		if len(turn.ToolCalls) > 0 && len(opt.Tools) == 0 {
+			return Result{}, errors.New("replay tool history with its tools")
+		}
+	}
 	template := m.template
 	if opt.EnableThinking && m.id != Qwen3ID && m.id != Qwen35ID {
 		return Result{}, errors.New("thinking requires Qwen3")
@@ -198,9 +191,25 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		// With effort zero the model can still open a thinking message.
 		// Prefill the text-channel header and initialize the matching parser.
 		template = template.WithThinking(chat.ThinkOff)
-		answerStart = "<|message_model|><|content_text|>"
+		if len(plan.tools) == 0 {
+			answerStart = "<|message_model|><|content_text|>"
+		}
 	}
-	segments := template.RenderSegments(system, turns)
+	if plan.required {
+		template = template.WithToolFormat(chat.ToolFormatHermes)
+	}
+	if len(opt.Tools) > 0 && !template.SupportsTools() {
+		return Result{}, errors.New("unsupported tool template")
+	}
+	defs := plan.tools
+	if len(defs) == 0 && len(opt.Tools) > 0 {
+		for _, turn := range turns {
+			if len(turn.ToolCalls) > 0 {
+				return Result{}, errors.New("tool_choice none cannot render tool history")
+			}
+		}
+	}
+	segments := template.RenderToolsSegments(system, turns, defs)
 	if answerStart != "" {
 		segments = append(segments, tokenizer.Segment{Text: answerStart, Special: true})
 	}
@@ -220,6 +229,9 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		defer m.deviceBusy.Store(false)
 	}
 	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: template.StopIDs(m.tok)}
+	if err := plan.constrain(m, template, &params); err != nil {
+		return Result{}, err
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	generate := m.model.Generate
@@ -241,6 +253,10 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		}
 		return nil
 	}
+	reply := toolReply{template: template, plan: plan, text: write, emit: opt.OnToolCall}
+	if opener, ok := template.ToolCallOpener(); ok && len(plan.tools) > 0 {
+		reply.prose = chat.NewBareAwareProseStreamer(opener)
+	}
 	// Only visible answer text reaches the client. The generation budget
 	// includes all generated tokens, even when a reasoning block is truncated.
 	splitter := template.NewReplySplitter(turns)
@@ -251,7 +267,7 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		if splitter != nil {
 			_, piece = splitter.Push(piece)
 		}
-		return write(piece)
+		return reply.push(piece)
 	}
 	for id := range tokens {
 		// Drain the producer after a callback failure or client cancellation.
@@ -290,12 +306,21 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	}
 	if splitter != nil {
 		_, tail, _ := splitter.Finish()
-		if err := write(tail); err != nil {
+		if err := reply.push(tail); err != nil {
 			return Result{}, err
 		}
 	}
-	if result.CompletionTokens == opt.MaxTokens {
+	truncated := result.CompletionTokens == opt.MaxTokens
+	if len(plan.tools) > 0 {
+		if err := reply.finish(truncated, splitter.ToolCalls()); err != nil {
+			return Result{}, err
+		}
+	}
+	result.ToolCalls = reply.calls
+	if truncated {
 		result.FinishReason = "length"
+	} else if len(result.ToolCalls) > 0 {
+		result.FinishReason = "tool_calls"
 	}
 	result.CachedTokens = gen.PrefillReused
 	result.Text = text.String()

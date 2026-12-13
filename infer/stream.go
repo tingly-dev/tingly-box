@@ -32,7 +32,7 @@ func (s *eventStream) send(data []byte) error {
 	return http.NewResponseController(s.w).Flush()
 }
 
-func (s *eventStream) chunk(delta map[string]string, reason any, counts map[string]any) error {
+func (s *eventStream) chunk(delta any, reason any, counts map[string]any) error {
 	choices := []any{}
 	if counts == nil {
 		choices = append(choices, map[string]any{"index": 0, "delta": delta, "finish_reason": reason})
@@ -78,4 +78,20 @@ func (s *eventStream) finish(result Result, includeUsage bool) {
 
 func (s *eventStream) failure() {
 	s.send([]byte(`{"error":{"type":"server_error","message":"inference interrupted"}}`))
+}
+
+// A call is a pair of deltas so clients can correlate arguments by index.
+// Never split or expose unvalidated model syntax as assistant content.
+func (s *eventStream) call(index int, call ToolCall) error {
+	if err := s.start(); err != nil {
+		return err
+	}
+	send := func(delta map[string]any) error {
+		delta["index"] = index
+		return s.chunk(map[string]any{"tool_calls": []any{delta}}, nil, nil)
+	}
+	if err := send(map[string]any{"id": call.ID, "type": "function", "function": map[string]string{"name": call.Function.Name, "arguments": ""}}); err != nil {
+		return err
+	}
+	return send(map[string]any{"function": map[string]string{"arguments": call.Function.Arguments}})
 }

@@ -70,7 +70,7 @@ func TestParallelCheckpoint(t *testing.T) {
 		start := time.Now()
 		for i, prompt := range prompts {
 			group.Go(func() {
-				r, err := m.Chat(t.Context(), []Message{{"user", prompt}}, ChatOptions{MaxTokens: 32}, nil)
+				r, err := m.Chat(t.Context(), []Message{{Role: "user", Content: prompt}}, ChatOptions{MaxTokens: 32}, nil)
 				if err != nil || r.CompletionTokens != 32 || r.Text == "" {
 					t.Errorf("generation %d: %+v %v", i, r, err)
 					return

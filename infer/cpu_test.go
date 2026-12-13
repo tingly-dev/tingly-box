@@ -68,7 +68,7 @@ func TestCPUCheckpoint(t *testing.T) {
 	}
 	defer m.Close()
 	ctx := t.Context()
-	msgs := []Message{{"user", "中国的首都是哪里？请简短回答。"}}
+	msgs := []Message{{Role: "user", Content: "中国的首都是哪里？请简短回答。"}}
 	opt := ChatOptions{MaxTokens: 16}
 	if _, err := m.Chat(ctx, msgs, ChatOptions{MaxTokens: 2047}, nil); err == nil {
 		t.Fatal("ignored prompt budget")
@@ -120,7 +120,7 @@ func benchmarkChat(b *testing.B, opts CPUOptions) {
 		b.Fatal(err)
 	}
 	defer m.Close()
-	msgs := []Message{{"user", "Write a story about a little rabbit."}}
+	msgs := []Message{{Role: "user", Content: "Write a story about a little rabbit."}}
 	opt := ChatOptions{MaxTokens: 48}
 	var first, total time.Duration
 	var count int
@@ -168,7 +168,7 @@ func TestQuantProfiles(t *testing.T) {
 				t.Fatalf("wrong profile %s / %s", m.model.Quant(), m.endpoint.quant)
 			}
 			for _, sample := range []struct{ ask, want string }{{"中国的首都是哪里？请简短回答。", "北京"}, {"What is the capital of France? Answer in English.", "Paris"}} {
-				r, err := m.Chat(t.Context(), []Message{{"user", sample.ask}}, ChatOptions{MaxTokens: 24}, nil)
+				r, err := m.Chat(t.Context(), []Message{{Role: "user", Content: sample.ask}}, ChatOptions{MaxTokens: 24}, nil)
 				if err != nil || !strings.Contains(r.Text, sample.want) {
 					t.Errorf("%+v %v", r, err)
 				}

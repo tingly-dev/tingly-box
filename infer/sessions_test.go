@@ -116,7 +116,7 @@ func TestPrefixProfile(t *testing.T) {
 	}
 	defer m.Close()
 	for _, words := range []int{96, 1024, 3000} {
-		msg := []Message{{"user", strings.Repeat(" hello", words) + " Say hi."}}
+		msg := []Message{{Role: "user", Content: strings.Repeat(" hello", words) + " Say hi."}}
 		session := m.model.NewSession(128)
 		measure := func(s *decoder.Session) (Result, time.Duration) {
 			start := time.Now()
@@ -168,7 +168,7 @@ func TestQwen35SessionParity(t *testing.T) {
 	}
 	defer m.Close()
 	session := m.model.NewSession(128)
-	first := Message{"user", "中国的首都是哪里？请简短回答。"}
+	first := Message{Role: "user", Content: "中国的首都是哪里？请简短回答。"}
 	compare := func(history []Message, expectReuse bool) string {
 		t.Helper()
 		opt := ChatOptions{MaxTokens: 24}
@@ -190,8 +190,8 @@ func TestQwen35SessionParity(t *testing.T) {
 		}
 		return got.Text
 	}
-	answer := Message{"assistant", compare([]Message{first}, false)}
+	answer := Message{Role: "assistant", Content: compare([]Message{first}, false)}
 	for i, question := range []string{"只回答数字：1+1等于几？", "只回答数字：3+4等于几？"} {
-		compare([]Message{first, answer, {"user", question}}, i == 0)
+		compare([]Message{first, answer, {Role: "user", Content: question}}, i == 0)
 	}
 }

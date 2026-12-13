@@ -30,7 +30,7 @@ func TestQwen3Checkpoint(t *testing.T) {
 	if m.ID() != Qwen3ID {
 		t.Fatal(m.ID())
 	}
-	messages := []Message{{"user", "只回答数字：1+1等于几？"}}
+	messages := []Message{{Role: "user", Content: "只回答数字：1+1等于几？"}}
 	for _, tc := range []struct {
 		think bool
 		limit int
@@ -69,7 +69,7 @@ func TestQwen35Checkpoint(t *testing.T) {
 	}
 	for _, msg := range []string{"中国的首都是哪里？请简短回答。", "只回答数字：1+1等于几？", "中国的首都是哪里？请简短回答。"} {
 		var text strings.Builder
-		r, err := m.Chat(t.Context(), []Message{{"user", msg}}, ChatOptions{MaxTokens: 32}, func(s string) error { text.WriteString(s); return nil })
+		r, err := m.Chat(t.Context(), []Message{{Role: "user", Content: msg}}, ChatOptions{MaxTokens: 32}, func(s string) error { text.WriteString(s); return nil })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestInklingCheckpoint(t *testing.T) {
 		t.Fatalf("unexpected Inkling settings %s %d", m.ID(), m.window)
 	}
 	var stream strings.Builder
-	r, err := m.Chat(t.Context(), []Message{{"user", "What is 1+1? Answer with a single digit."}}, ChatOptions{MaxTokens: 12}, func(s string) error { stream.WriteString(s); return nil })
+	r, err := m.Chat(t.Context(), []Message{{Role: "user", Content: "What is 1+1? Answer with a single digit."}}, ChatOptions{MaxTokens: 12}, func(s string) error { stream.WriteString(s); return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
