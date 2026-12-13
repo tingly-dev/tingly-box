@@ -42,6 +42,7 @@ export default function MobileShell({ children }: LayoutProps) {
     // The desktop secondary sidebar has no room on a phone: an activity with several pages gets a switcher bar instead.
     const activity = pathname === '/more' ? undefined : items.find((item) => item.key === resolveActiveActivity(items, pathname, saved));
     const subPages = subPageGroups(activity, pathname);
+    const editGroups = activity?.key === 'scenario' ? subPageGroups(activity, pathname, true) : undefined;
     // A phone session is a pushed screen: the composer owns the bottom edge,
     // so the tab bar (and the activity switcher) step aside until Back.
     const inSession = pathname.startsWith('/projects/') && (new URLSearchParams(search).has('thread') || new URLSearchParams(search).has('session'));
@@ -53,7 +54,7 @@ export default function MobileShell({ children }: LayoutProps) {
                 tab bar scrolls, never the document itself. */}
             <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
             <Box sx={{ display: 'flex', flexDirection: 'column', ...fullViewportHeight, overflow: 'hidden', bgcolor: 'background.default' }}>
-                {!inSession && activity && hasSubPages(subPages) && <SubPageSwitcher title={activity.label} groups={subPages} />}
+                {!inSession && activity && hasSubPages(subPages) && <SubPageSwitcher title={activity.label} groups={subPages} editGroups={editGroups} />}
                 <Box
                     component="main"
                     sx={isWorkspacePath(pathname)

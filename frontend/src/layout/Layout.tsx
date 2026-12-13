@@ -136,13 +136,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const sidebarItems = useMemo(() => {
         const activity = activityItems.find(item => item.key === activeActivity);
         const children = activity?.children || [];
-        const visible = withoutHidden(children);
-        if (!editingAgents) return visible;
-        // Edit mode lists hidden agents too, but after the visible ones
-        // (behind a divider) rather than interleaved, so the shown list
-        // still reads as the sidebar the user will get.
-        const hidden = children.filter(item => item.type !== 'divider' && item.hidden);
-        return hidden.length > 0 ? [...visible, { type: 'divider' as const }, ...hidden] : visible;
+        return editingAgents ? children : withoutHidden(children);
     }, [activityItems, activeActivity, editingAgents]);
 
     const activeSidebar = activityItems.find(item => item.key === activeActivity)?.sidebar;
@@ -234,7 +228,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             dismissTip();
                         }}
                         aria-pressed={editingAgents}
-                        aria-label={t('scenarioOverview.editTooltip')}
+                        aria-label={editingAgents ? t('layout.sidebar.doneEditing') : t('scenarioOverview.editTooltip')}
                         sx={{
                             color: editingAgents ? 'primary.main' : 'text.secondary',
                             '&:hover': { color: 'primary.main' },

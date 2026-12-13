@@ -214,7 +214,7 @@ export default {
     "notConfigured": "未配置",
     "ruleCountOne": "1 条规则",
     "ruleCount": "{{count}} 条规则",
-    "editTooltip": "显示或隐藏 Agent",
+    "editTooltip": "编辑网关导航",
     "powerUps": {
       "title": "增强能力",
       "subtitle": "可选能力。开启后出现在左侧导航栏，关闭则隐藏。",

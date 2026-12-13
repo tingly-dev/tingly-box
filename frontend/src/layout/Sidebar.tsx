@@ -84,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
     const addTeamInputRef = useRef<HTMLInputElement>(null);
 
     const current = sidebarItems.find(item => item.type !== 'divider' && (item.match ? item.match(location.pathname) : location.pathname === item.path));
-    const groups = useGatewayGroups(current?.type !== 'divider' ? current?.group : undefined);
+    const groups = useGatewayGroups(current?.type !== 'divider' ? current?.group : undefined, editing);
 
     const handleAddProfileClick = useCallback((e: React.MouseEvent<HTMLElement>) => {
         setAddProfileAnchorEl(e.currentTarget);
@@ -158,7 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 {sidebarItems.map((item, index) => {
                     if (item.type === 'divider') {
                         const next = sidebarItems[index + 1];
-                        if (!editing && next?.type !== 'divider' && next?.group) return null;
+                        if (next?.type !== 'divider' && next?.group) return null;
                         return <Divider key={`divider-${index}`} sx={{ mx: 2, my: 1 }} />;
                     }
 
@@ -178,9 +178,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                         );
                     }
 
-                    // Editing temporarily reveals every row without changing saved folds.
-                    if (editing && item.group === 'Team' && !groups.teamEnabled) return null;
-                    const group = !editing && item.group;
+                    const group = item.group;
                     const heading = group && (index === 0 || sidebarItems[index - 1].type === 'divider')
                         ? <GatewayHeading key={group} group={group} state={groups} /> : null;
                     if (group && !groups.isOpen(group)) {

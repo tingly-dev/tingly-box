@@ -178,7 +178,7 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         id: 'team',
         labelKey: 'layout.nav.useTeam',
         descKey: 'scenarioOverview.descriptions.team',
-        // Team’s group switch hides its links, never the switch itself.
+        // Team management is gated separately; the legacy hidden value is a migration fallback.
         path: '/agent/team',
         icon: (size) => <IconUsers sx={{ fontSize: size }} />,
         hideable: true,

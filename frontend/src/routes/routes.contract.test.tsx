@@ -9,7 +9,9 @@
 import { isValidElement, type ReactNode } from 'react';
 import { createRoutesFromElements, matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { appRoutes } from './appRoutes';
+import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { appRoutes, TeamGate } from './appRoutes';
 import { SHELL_ROUTES } from './shellRoutes';
 import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
 // Read through Vite (?raw) rather than node:fs so the suite needs no
@@ -77,6 +79,27 @@ describe('route contract', () => {
         const home = matchRoutes(routes, '/workspace')!.at(-1)!.route;
         const list = matchRoutes(routes, '/projects')!.at(-1)!.route;
         expect(home).not.toBe(list);
+    });
+
+    it('requires Team to be enabled before mounting its management pages', () => {
+        try {
+            for (const enabled of [false, true]) {
+                localStorage.setItem('feature.teamEnabled', String(enabled));
+                render(
+                    <MemoryRouter initialEntries={['/agent/team/keys']}>
+                        <Routes>
+                            <Route element={<TeamGate />}><Route path="/agent/team/keys" element={<p>keys</p>} /></Route>
+                            <Route path="/agent" element={<p>gateway</p>} />
+                        </Routes>
+                    </MemoryRouter>,
+                );
+                expect(screen.getByText(enabled ? 'keys' : 'gateway')).toBeInTheDocument();
+                cleanup();
+            }
+        } finally {
+            cleanup();
+            localStorage.removeItem('feature.teamEnabled');
+        }
     });
 
     it('keeps legacy Image and Team links pointed at the right gateway pages', () => {
