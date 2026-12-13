@@ -1,6 +1,6 @@
 import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import Surface from '@tingly/ui/components/Surface';
-import BotName from './BotName';
+import InlineAlias from './InlineAlias';
 import { quietDangerIconSx } from '@tingly/ui/theme/selection';
 import { Box, IconButton, Stack, Switch, Tooltip } from '@mui/material';
 import { useCallback, useState, type ReactNode } from 'react';
@@ -59,7 +59,7 @@ const BotCardList = ({ bots, onSettings, onRename, onDelete, onBotToggle, onRest
                             </Tooltip>
                             {/* 平台 · alias · id; the full uuid is the copy value (the notify/interact API takes it as :bot). */}
                             <Box sx={{ flex: { xs: '1 1 calc(100% - 60px)', md: '1 1 260px' }, minWidth: 0 }}>
-                                <BotName bot={bot} onRename={onRename} disabled={toggling || restarting} />
+                                <InlineAlias label={entities.bot(bot)} value={bot.name ?? ''} onRename={name => onRename(uuid, name)} disabled={toggling || restarting} />
                                 <PausedNotice bot={bot} />
                             </Box>
                             <Stack direction="row" spacing={0.5} sx={{ ml: 'auto', alignItems: 'center' }}>

@@ -462,6 +462,7 @@ export default {
     "remoteControl": "遥控",
     "titleAll": "{{name}} 的访问权限",
     "titleRemote": "谁能遥控 {{name}}",
+    "renameFailed": "保存别名失败",
     "rename": "重命名",
     "unpairedChat": "未配对的会话",
     "unpairedHint": "请先配对 —— 未配对的会话无法授予遥控权限。"

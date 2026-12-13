@@ -6,7 +6,7 @@
 import {
     Alert, Box, Button, Link, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { EntityLabel } from '@tingly/ui';
+import InlineAlias from './InlineAlias';
 import StatusDot from '@tingly/ui/components/StatusDot';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useMemo, useState } from 'react';
@@ -178,7 +178,12 @@ export default function BotChatTable({ bot, access, bindings, profileName, onEna
                                         },
                                     })}>
                                         <TableCell sx={{ pl: 2, overflow: 'hidden' }}>
-                                            <EntityLabel {...label(row.subject)} platformAs="icon" copy />
+                                            <InlineAlias
+                                                label={label(row.subject)}
+                                                value={(row.subject.kind === 'direct' ? row.subject.chat.chat.alias : row.subject.group.group.alias) ?? ''}
+                                                disabled={actions.busy || access.loading}
+                                                onRename={alias => actions.renameInline(row.subject, alias)}
+                                            />
                                         </TableCell>
                                         {withBindings && (
                                             <TableCell sx={{ overflow: 'hidden' }}>

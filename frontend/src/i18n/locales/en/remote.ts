@@ -452,6 +452,7 @@ export default {
     "remoteControl": "Remote Control",
     "titleAll": "{{name}} access",
     "titleRemote": "Who can control {{name}}",
+    "renameFailed": "Failed to save alias",
     "rename": "Rename",
     "unpairedChat": "Unpaired chat",
     "unpairedHint": "Pair first — an unpaired chat can't be given control."

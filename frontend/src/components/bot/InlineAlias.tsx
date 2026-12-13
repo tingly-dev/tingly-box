@@ -3,18 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { Box, IconButton, Stack, TextField, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import { EntityLabel } from '@tingly/ui';
 import { Check, Close, Edit } from '@/components/icons';
-import { useEntityLabels } from '@/components/entity/useEntityLabels';
-import type { BotSettings } from '@/types/bot';
+import type { EntityProps } from '@/components/entity/useEntityLabels';
 
 interface Props {
-    bot: BotSettings;
+    label: EntityProps;
+    value: string;
     disabled: boolean;
-    onRename: (uuid: string, name: string) => Promise<void>;
+    onRename: (name: string) => Promise<void>;
 }
 
-export default function BotName({ bot, disabled, onRename }: Props) {
+export default function InlineAlias({ label, value, disabled, onRename }: Props) {
     const { t } = useTranslation();
-    const entities = useEntityLabels();
     const phone = useMediaQuery(useTheme().breakpoints.down('sm'));
     const edit = useRef<HTMLButtonElement>(null);
     const [draft, setDraft] = useState<string | null>(null);
@@ -27,9 +26,9 @@ export default function BotName({ bot, disabled, onRename }: Props) {
     };
     if (draft === null) return (
         <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
-            <EntityLabel {...entities.bot(bot)} platformAs={phone ? 'icon' : undefined} copy />
+            <EntityLabel {...label} platformAs={phone || label.kind !== 'bot' ? 'icon' : undefined} copy />
             <Tooltip title={t('botAccess.rename', { defaultValue: 'Rename' })}>
-                <IconButton ref={edit} size="small" disabled={disabled} onClick={() => setDraft(bot.name ?? '')}
+                <IconButton ref={edit} size="small" disabled={disabled} onClick={() => setDraft(value)}
                     aria-label={t('botAccess.rename', { defaultValue: 'Rename' })}>
                     <Edit fontSize="small" />
                 </IconButton>
@@ -39,13 +38,13 @@ export default function BotName({ bot, disabled, onRename }: Props) {
     const save = async () => {
         if (saving || disabled) return;
         const name = draft.trim();
-        if (name === (bot.name ?? '')) return close();
+        if (name === value) return close();
         setSaving(true);
         try {
-            await onRename(bot.uuid!, name);
+            await onRename(name);
             close();
         } catch (err) {
-            setError(err instanceof Error ? err.message : t('remoteControl.notify.saveFailed'));
+            setError(err instanceof Error ? err.message : t('botAccess.renameFailed'));
         } finally {
             setSaving(false);
         }
@@ -57,7 +56,8 @@ export default function BotName({ bot, disabled, onRename }: Props) {
                 if (e.key === 'Escape' && !saving) { e.stopPropagation(); close(); }
             }} sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
             <TextField size="small" autoFocus fullWidth value={draft} disabled={saving}
-                label={t('remoteControl.dialog.alias', { defaultValue: 'Alias' })}
+                placeholder={label.alias || undefined}
+                label={t('botAccess.alias', { defaultValue: 'Alias' })}
                 onChange={e => { setDraft(e.target.value); setError(''); }}
                 error={!!error} helperText={error || (!draft.trim() && t('botAccess.aliasHint'))}
                 sx={{ minWidth: 0, overflowWrap: 'anywhere' }} />
