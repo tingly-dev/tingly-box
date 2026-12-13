@@ -1,0 +1,78 @@
+name: coordinator-git-status
+description: >
+  A thread commits on its branch; the user then asks whether that work landed
+  on main, and the coordinator reads it with git_status instead of messaging
+  the thread: one commit ahead, not landed, the commit named, no origin.
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "demo\n"
+model:
+  id: coordinator-git-status
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            expect: {last_text_contains: "Add a CHANGELOG", tools_include: ["__git_status"]}
+            reply:
+              tool_calls:
+                - id: start
+                  name: mcp__tingly-projects__start_thread
+                  arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md with an Unreleased section and commit it."}
+                  spawns: thread
+                  expect_result: {contains: "\"state\":\"started\"", is_error: false}
+          - id: started
+            reply: {content: "Started one thread: Add CHANGELOG."}
+          - id: report
+            expect: {last_text_contains: 'kind="check-in"'}
+            reply: {content: "Add CHANGELOG is committed on its branch and waits for review."}
+          - id: ask
+            expect: {last_text_contains: "landed on main"}
+            reply:
+              tool_calls:
+                - id: status
+                  name: mcp__tingly-projects__git_status
+                  arguments: {thread_id: "#1"}
+                  expect_result: {contains: "vs main: ahead=1 behind=0 landed=no conflicts=no", is_error: false}
+          - id: answer
+            reply: {content: "Not yet: Add CHANGELOG has one commit on its branch that main does not have, and it has no conflicts."}
+      thread:
+        bind:
+          system_contains: "Your task: Add CHANGELOG"
+          tools_include: ["__notify_coordinator", "__create_pr"]
+          tools_exclude: [ListAgents]
+        capture:
+          cwd: {from: system, regex: "in your own worktree \\(([^)]+)\\)"}
+        steps:
+          - id: write
+            reply:
+              tool_calls:
+                - id: write
+                  name: Write
+                  arguments: {file_path: "{{cwd}}/CHANGELOG.md", content: "# Changelog\n\n## Unreleased\n"}
+                  expect_result: {is_error: false}
+          - id: commit
+            reply:
+              tool_calls:
+                - id: commit
+                  name: Bash
+                  arguments: {command: "git add CHANGELOG.md && git commit -qm 'Add CHANGELOG'", description: Commit CHANGELOG.md}
+                  expect_result: {is_error: false}
+          - id: done
+            reply: {content: "Added CHANGELOG.md and committed it."}
+steps:
+  - say: Add a CHANGELOG please.
+  - wait: {thread: Add CHANGELOG, status: ready}
+  - served: coordinator.report
+  - say: Has the CHANGELOG work landed on main yet?
+  - served: coordinator.answer
+expect:
+  threads: 1
+  thread:
+    Add CHANGELOG: {status: ready, commits_ahead: 1}
+  conversation_contains: ["Not yet"]
