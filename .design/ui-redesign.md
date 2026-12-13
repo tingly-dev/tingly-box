@@ -140,7 +140,7 @@ rail + sidebar 两列布局是现有用户最熟悉的东西，也是 VS Code �
 |---|---|---|
 | rail 在 1440×900 下放不下 | 底部 Feedback / 语言 / 主题 / 用户 4 个图标合并成 1 个用户菜单，腾出 3 个位置 | 很小：高频图标位置不变 |
 | 单页目的地也要走两级 | activity 只有一个子页时不显示 sidebar | 很小 |
-| Dashboard 的 sidebar 放了 6 个时间范围 | 时间范围改为页内分段选择器；sidebar 列出用量 / 团队用量（默认展开，所有团队在前，按现有顺序列出各团队）/ Quota history。`/dashboard/7d` 等 URL 保留，页内选择器直接读 URL | 小：时间范围从左边移到页面顶部 |
+| Dashboard 的 sidebar 放了 6 个时间范围 | 时间范围改为页内分段选择器；sidebar 上方为「总览」（用量、Quota 历史、日志），下方为「团队用量」（所有团队在前，按现有顺序列出各团队）。两组默认展开，分别记忆折叠状态。`/dashboard/7d` 等 URL 保留，页内选择器直接读 URL | 小：时间范围从左边移到页面顶部 |
 | 4 行都叫 "Claude Code" | profile 行的主标签改为 profile 名字（`p2 · sonnet`），缩进挂在 Claude Code 下面，品牌图标保留 | 小 |
 | 桌面窗口宽度不够 | 窗口宽度 < 1200px 时 sidebar 自动折叠（`useSidebarCollapsed` 已有），rail 保持不变；悬停 rail 图标时以浮层展开 sidebar | 小：只影响窄窗口 |
 | 右下角浮动 `!`、每页的 star 横幅 | 状态收进 rail 顶部 logo 旁的状态点和 rail 图标角标；star 横幅只在 Dashboard 概览出现一次 | 小 |

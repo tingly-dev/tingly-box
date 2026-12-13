@@ -223,6 +223,7 @@ export default {
     "usage": "Usage",
     "experimentalBadge": "Experimental",
     "bench": "Bench",
+    "dashboardOverview": "Overview",
     "allTeams": "All teams",
     "userUsage": "Team usage",
     "quotaHistory": "Quota history",

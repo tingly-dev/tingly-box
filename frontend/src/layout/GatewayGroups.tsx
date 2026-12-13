@@ -9,19 +9,21 @@ import { useTranslation } from 'react-i18next';
 import type { NavGroup } from './types';
 
 const key = 'scenario.gatewayGroups';
-const dashboardKey = 'dashboard.teamUsageOpen';
+const dashboardKeys = {
+    dashboardOverview: 'dashboard.overviewOpen',
+    teamUsage: 'dashboard.teamUsageOpen',
+} as const;
+const events = ['storage', key, ...Object.values(dashboardKeys)];
 const subscribe = (notify: () => void) => {
-    window.addEventListener('storage', notify);
-    window.addEventListener(key, notify);
-    window.addEventListener(dashboardKey, notify);
+    for (const event of events) window.addEventListener(event, notify);
     return () => {
-        window.removeEventListener('storage', notify);
-        window.removeEventListener(key, notify);
-        window.removeEventListener(dashboardKey, notify);
+        for (const event of events) window.removeEventListener(event, notify);
     };
 };
-const dashboardOpen = () => localStorage.getItem(dashboardKey) !== 'false';
 const snapshot = () => localStorage.getItem(key);
+const overviewOpen = () => localStorage.getItem(dashboardKeys.dashboardOverview) !== 'false';
+const teamsOpen = () => localStorage.getItem(dashboardKeys.teamUsage) !== 'false';
+const isDashboardGroup = (group: NavGroup): group is keyof typeof dashboardKeys => Object.hasOwn(dashboardKeys, group);
 
 // Absence follows the current page. After the first toggle the entire set,
 // including an explicitly empty set, belongs to the user, not the router.
@@ -36,15 +38,19 @@ function readGroups(raw: string | null, current?: NavGroup): string[] {
 }
 
 export function useGatewayGroups(current?: NavGroup, editing = false) {
-    const teamOpen = useSyncExternalStore(subscribe, dashboardOpen);
+    const dashboard = {
+        dashboardOverview: useSyncExternalStore(subscribe, overviewOpen),
+        teamUsage: useSyncExternalStore(subscribe, teamsOpen),
+    };
     const raw = useSyncExternalStore(subscribe, snapshot);
     // Editing uses the same tree, but exploring a group must not change everyday folds.
     const [preview, setPreview] = useState<string[] | null>(null);
     if (!editing && preview !== null) setPreview(null);
-    const expanded = (editing && preview) || readGroups(raw, current === 'teamUsage' ? undefined : current);
+    const expanded = (editing && preview) || readGroups(raw, current && isDashboardGroup(current) ? undefined : current);
     const toggle = (group: NavGroup) => {
-        if (group === 'teamUsage') {
-            setSyncedItem(dashboardKey, String(!teamOpen));
+        if (isDashboardGroup(group)) {
+            const dashboardKey = dashboardKeys[group];
+            setSyncedItem(dashboardKey, String(!dashboard[group]));
             window.dispatchEvent(new Event(dashboardKey));
             return;
         }
@@ -54,7 +60,7 @@ export function useGatewayGroups(current?: NavGroup, editing = false) {
         // Keep the desktop panel, flyout and phone sheet in sync in this window too.
         window.dispatchEvent(new Event(key));
     };
-    return { current, isOpen: (group: NavGroup) => group === 'teamUsage' ? teamOpen : expanded.includes(group), toggle };
+    return { current, isOpen: (group: NavGroup) => isDashboardGroup(group) ? dashboard[group] : expanded.includes(group), toggle };
 }
 
 export function GatewayHeading({ group, state, phone = false }: {
@@ -63,6 +69,8 @@ export function GatewayHeading({ group, state, phone = false }: {
     phone?: boolean;
 }) {
     const { t } = useTranslation();
+    const label = group === 'dashboardOverview' ? t('layout.dashboardOverview', { defaultValue: 'Overview' })
+        : group === 'teamUsage' ? t('layout.userUsage', { defaultValue: 'Team usage' }) : group;
     const open = state.isOpen(group);
     const Arrow = open ? ExpandMore : ChevronRight;
     return (
@@ -82,7 +90,7 @@ export function GatewayHeading({ group, state, phone = false }: {
                     color: !open && group === state.current ? 'primary.main' : 'text.secondary',
                 }}
             >
-                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'inherit' }}>{group === 'teamUsage' ? t('layout.userUsage', { defaultValue: 'Team usage' }) : group}</Typography>
+                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'inherit' }}>{label}</Typography>
                 <Arrow sx={{ fontSize: 16 }} />
             </ListItemButton>
         </ListItem>

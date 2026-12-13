@@ -234,12 +234,12 @@ export function useActivityItems(usageSearch = ''): ActivityItem[] {
                 children: [
                     // One row for the usage charts; the time range is a filter
                     // on that page (every /dashboard/<range> URL still works).
-                    { path: '/dashboard/today', label: t('layout.usage', { defaultValue: 'Usage' }), icon: <IconChartBar sx={{ fontSize: 20 }} />, match: (p) => DASHBOARD_RANGE_PATH.test(p) },
+                    { group: 'dashboardOverview', path: '/dashboard/today', label: t('layout.usage', { defaultValue: 'Usage' }), icon: <IconChartBar sx={{ fontSize: 20 }} />, match: (p) => DASHBOARD_RANGE_PATH.test(p) },
+                    { group: 'dashboardOverview', path: '/dashboard/quota-history', label: t('layout.quotaHistory', { defaultValue: 'Quota history' }), icon: <IconQuota sx={{ fontSize: 20 }} /> },
+                    { group: 'dashboardOverview', path: '/dashboard/logs', label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
                     { type: 'divider' },
                     usageLink('/dashboard/users', t('layout.allTeams', { defaultValue: 'All teams' })),
                     ...orderedTeams.map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
-                    { type: 'divider' },
-                    { path: '/dashboard/quota-history', label: t('layout.quotaHistory', { defaultValue: 'Quota history' }), icon: <IconQuota sx={{ fontSize: 20 }} /> },
                 ],
             },
             // ── Use: agent ⇄ model, team, image ──

@@ -82,7 +82,7 @@ or range filtering when that limit is reached.
 
 ### Team Usage
 
-Scope is navigation, not another filter. `/dashboard/users` still opens All teams; `/dashboard/users/:teamId` uses the stable ID and waits for `TeamContext` before replacing an unavailable scope with All teams. The desktop sidebar and phone switcher share the Gateway heading, default open (`dashboard.teamUsageOpen`), with All teams followed by `orderTeams` in the existing scroll area. `?range=7d&view=team` is an example restorable comparison. Switching scope keeps the range and opens By account; browser history restores the previous dimension. All roster and detail stats for a single team carry `team_id`; changing scope remounts the table and details.
+Scope is navigation, not another filter. `/dashboard/users` still opens All teams; `/dashboard/users/:teamId` uses the stable ID and waits for `TeamContext` before replacing an unavailable scope with All teams. The desktop sidebar and phone switcher use Gateway headings for Overview (Usage, Quota history, Logs — `/dashboard/logs` renders the existing `/system/logs` page while keeping Dashboard selected) above Team usage (All teams followed by `orderTeams`). Both default open and fold independently (`dashboard.overviewOpen`, `dashboard.teamUsageOpen`). `?range=7d&view=team` is an example restorable comparison. Switching scope keeps the range and opens By account; browser history restores the previous dimension. All roster and detail stats for a single team carry `team_id`; changing scope remounts the table and details.
 
 Available ranges are the Usage Dashboard's (`today | yesterday | 3d | 7d | 30d | 90d`, same control). Unlike Dashboard’s completed daily windows, Team Usage ends every range except `yesterday` at the current time:
 

@@ -174,7 +174,8 @@ export const appRoutes = (
             <Route path="/dashboard" element={<Navigate to="/dashboard/today" replace />} />
             {/* The Overview page was removed; keep its bookmarks working. */}
             <Route path="/dashboard/overview" element={<Navigate to="/dashboard/today" replace />} />
-        <Route path="/dashboard/users/:teamId?" element={<UserUsagePage />} />
+            <Route path="/dashboard/logs" element={<LogsPage />} />
+            <Route path="/dashboard/users/:teamId?" element={<UserUsagePage />} />
             <Route path="/dashboard/quota-history" element={<QuotaHistoryPage />} />
             <Route path="/dashboard/:timeRange" element={<DashboardPage />} />
             {/* Token Heatmap merged into the Usage Dashboard; keep old

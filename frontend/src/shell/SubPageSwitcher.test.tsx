@@ -97,6 +97,30 @@ describe('Gateway navigation', () => {
         return within(screen.getByRole('dialog'));
     };
 
+    it('groups usage and quota above teams and remembers each fold separately', () => {
+        const sheet = openSheet('/dashboard/quota-history');
+        const heading = sheet.getByRole('button', { name: 'Overview', expanded: true });
+        expect(sheet.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+            '/dashboard/today', '/dashboard/quota-history', '/dashboard/logs', '/dashboard/users', '/dashboard/users/ta', '/dashboard/users/tb',
+        ]);
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveTextContent('Quota history');
+        fireEvent.click(heading);
+        expect(sheet.queryByRole('link', { name: 'Usage' })).toBeNull();
+        expect(sheet.queryByText('Quota history')).toBeNull();
+        cleanup();
+        const reopened = openSheet('/dashboard/users');
+        expect(reopened.getByRole('button', { name: 'Overview', expanded: false })).toBeInTheDocument();
+        expect(reopened.getByRole('link', { current: 'page' })).toHaveTextContent('All teams');
+    });
+
+    it('opens the same logs from Dashboard without taking over the System link', () => {
+        const items = activities();
+        expect(resolveActiveActivity(items, '/dashboard/logs', null)).toBe('dashboard');
+        expect(resolveActiveActivity(items, '/system/logs', null)).toBe('system');
+        const sheet = openSheet('/dashboard/logs');
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/dashboard/logs');
+    });
+
     it('keeps the team range, order and fold independent of Gateway', () => {
         localStorage.setItem('scenario.gatewayGroups', '[]');
         const sheet = openSheet('/dashboard/users/tb?range=7d');

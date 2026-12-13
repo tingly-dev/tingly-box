@@ -16,6 +16,7 @@ import { controlApi } from './openapi';
 
 const SYNCED: Array<string | RegExp> = [
     'scenario.gatewayGroups',
+    'dashboard.overviewOpen',
     'dashboard.teamUsageOpen',
     'scenario.hiddenScenarios',
     'scenario.hiddenDefaultsVersion',
