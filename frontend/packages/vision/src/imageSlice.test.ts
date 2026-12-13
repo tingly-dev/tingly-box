@@ -16,6 +16,7 @@ describe('extensionForMime', () => {
     it('names the file after what the provider actually returned', () => {
         expect(extensionForMime('image/jpeg')).toBe('jpg');
         expect(extensionForMime('image/webp')).toBe('webp');
+        expect(extensionForMime('image/gif')).toBe('gif');
         expect(extensionForMime('image/svg+xml')).toBe('svg');
     });
 

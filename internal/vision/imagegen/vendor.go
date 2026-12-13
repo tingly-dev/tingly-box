@@ -19,7 +19,7 @@ const (
 	// VendorOpenAICompat covers every provider that speaks the OpenAI
 	// /images/generations contract. This is the large majority.
 	VendorOpenAICompat Vendor = "openai_compat"
-	// VendorCodex is ChatGPT OAuth: image generation only via Responses API.
+	// VendorCodex is ChatGPT OAuth: Responses or native Images.
 	VendorCodex Vendor = "codex"
 	// VendorDashScope is Alibaba Model Studio / DashScope (Wan, qwen-image):
 	// native async task-submit-then-poll API.
@@ -45,7 +45,7 @@ func DetectVendor(provider *typ.Provider) Vendor {
 		return VendorUnknown
 	}
 
-	// Codex / ChatGPT OAuth: image generation rides the Responses API.
+	// Codex / ChatGPT OAuth: Responses or native Images.
 	if provider.OAuthIssuer() == ai.IssuerCodex {
 		return VendorCodex
 	}

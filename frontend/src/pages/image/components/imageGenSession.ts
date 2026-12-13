@@ -34,11 +34,22 @@ export const resultSrc = (image: ImageResult): string => {
     return src;
 };
 
-const base64ToBlob = (b64: string, type = 'image/png'): Blob => {
+// Never re-encode a result through canvas: doing so flattens animations and vectors.
+// Check the actual bytes, not the requested format (older gateways may return PNG).
+const imageMime = (binary: string) => {
+    if (/^GIF8[79]a/.test(binary)) return 'image/gif';
+    if (binary.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+    if (binary.startsWith('RIFF') && binary.slice(8, 12) === 'WEBP') return 'image/webp';
+    const start = binary.slice(0, 8192).replace(/^\xef\xbb\xbf/, '').trimStart();
+    if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s/>]/.test(start)) return 'image/svg+xml';
+    return 'image/png';
+};
+
+const base64ToBlob = (b64: string, type?: string): Blob => {
     const binary = atob(b64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-    return new Blob([bytes], { type });
+    return new Blob([bytes], { type: type ?? imageMime(binary) });
 };
 
 // A base64 data URL as the bytes it carries; null for anything else (a plain
@@ -99,6 +110,7 @@ export const runImage = (
     src: string,
 ): SelectedImage => ({
     src,
+    mimeType: (kind === 'output' ? run.images[index]?.blob : run.sourceBlobs?.[index])?.type,
     prompt: run.prompt,
     model: run.model,
     size: run.size,

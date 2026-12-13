@@ -75,13 +75,16 @@ const outputHelp = "Absolute file path to also write the result to (parent folde
 
 func commonProperties() map[string]any {
 	return map[string]any{
-		"prompt":  map[string]any{"type": "string", "description": "What the image should show (or, for an edit, what to change)."},
-		"model":   map[string]any{"type": "string", "description": modelHelp},
-		"size":    map[string]any{"type": "string", "description": "WIDTHxHEIGHT such as 1024x1024, or auto (default). Which sizes work depends on the model."},
-		"quality": map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "auto"}, "description": "Default auto."},
-		"n":       map[string]any{"type": "integer", "minimum": 1, "maximum": maxN, "description": "Number of images, 1-4. Default 1."},
-		"output":  map[string]any{"type": "string", "description": outputHelp},
-		"preview": map[string]any{"type": "boolean", "description": "Return a small preview of each image so you can see it (default true). Set false when you only need the files."},
+		"prompt":            map[string]any{"type": "string", "description": "What the image should show (or, for an edit, what to change)."},
+		"model":             map[string]any{"type": "string", "description": modelHelp},
+		"size":              map[string]any{"type": "string", "description": "WIDTHxHEIGHT such as 1024x1024, or auto (default). Which sizes work depends on the model."},
+		"quality":           map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "auto"}, "description": "Default auto."},
+		"n":                 map[string]any{"type": "integer", "minimum": 1, "maximum": maxN, "description": "Number of images, 1-4. Default 1."},
+		"output_format":     map[string]any{"type": "string", "enum": []string{"gif", "svg"}, "description": "Optional native animation or vector output. Requires model access. Codex: GIF only. GIF cannot use a mask. SVG requires n=1. Omit for the normal image format."},
+		"frame_count":       map[string]any{"type": "integer", "minimum": 2, "maximum": 16, "description": "GIF only. Default 9."},
+		"frame_duration_ms": map[string]any{"type": "integer", "minimum": 20, "maximum": 2000, "description": "GIF only. Default 200 ms."},
+		"output":            map[string]any{"type": "string", "description": outputHelp},
+		"preview":           map[string]any{"type": "boolean", "description": "Return a small preview of each image so you can see it (default true). Set false when you only need the files."},
 	}
 }
 
@@ -123,15 +126,18 @@ var definitions = sync.OnceValue(func() []mcpruntime.ToolDefinition {
 })
 
 type callArgs struct {
-	Prompt  string   `json:"prompt"`
-	Model   string   `json:"model"`
-	Size    string   `json:"size"`
-	Quality string   `json:"quality"`
-	N       *int     `json:"n"`
-	Output  string   `json:"output"`
-	Preview *bool    `json:"preview"`
-	Images  []string `json:"images"`
-	Mask    string   `json:"mask"`
+	OutputFormat  string   `json:"output_format"`
+	FrameCount    *int64   `json:"frame_count"`
+	FrameDuration *int64   `json:"frame_duration_ms"`
+	Prompt        string   `json:"prompt"`
+	Model         string   `json:"model"`
+	Size          string   `json:"size"`
+	Quality       string   `json:"quality"`
+	N             *int     `json:"n"`
+	Output        string   `json:"output"`
+	Preview       *bool    `json:"preview"`
+	Images        []string `json:"images"`
+	Mask          string   `json:"mask"`
 }
 
 // CallTool implements mcpruntime.InProcessTools. Every failure is an error

@@ -7,15 +7,16 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	_ "image/gif"
 	"image/jpeg"
 	"image/png"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/imagestore"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
+	"github.com/tingly-dev/tingly-box/internal/vision/imagegen"
 )
 
 // imagesResponse is the part of the OpenAI Images response the tools read.
@@ -70,7 +71,7 @@ func buildResult(model string, body []byte, saved *imagestore.SavedSink, args ca
 			r.URL = img.URL
 		}
 		if data != nil {
-			r.MIMEType = http.DetectContentType(data)
+			r.MIMEType = imagegen.OutputMIME(data)
 			if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
 				r.Width, r.Height = cfg.Width, cfg.Height
 			}
@@ -139,8 +140,8 @@ func describe(model string, results []ResultImage) string {
 // another image (the numbered or re-extensioned path was not checked before
 // the call).
 func writeOutput(out string, data []byte, mime string) error {
-	if extensionFor(mime) == "" {
-		return fmt.Errorf("the result is %s, not PNG, JPEG or WebP; not written to %s", mime, out)
+	if imagegen.OutputExtension(mime) == "" {
+		return fmt.Errorf("the result is %s, not a supported image; not written to %s", mime, out)
 	}
 	if err := replaceable(out); err != nil {
 		return err
@@ -156,25 +157,13 @@ func writeOutput(out string, data []byte, mime string) error {
 func outputPath(out string, index, count int, mime string) string {
 	ext := filepath.Ext(out)
 	stem := strings.TrimSuffix(out, ext)
-	if want := extensionFor(mime); want != "" && !sameExt(ext, want) {
+	if want := imagegen.OutputExtension(mime); want != "" && !sameExt(ext, want) {
 		ext = want
 	}
 	if count > 1 {
 		stem = fmt.Sprintf("%s-%d", stem, index+1)
 	}
 	return stem + ext
-}
-
-func extensionFor(mime string) string {
-	switch mime {
-	case "image/png":
-		return ".png"
-	case "image/jpeg":
-		return ".jpg"
-	case "image/webp":
-		return ".webp"
-	}
-	return ""
 }
 
 func sameExt(have, want string) bool {
@@ -184,7 +173,7 @@ func sameExt(have, want string) bool {
 
 // makePreview returns the image scaled to at most previewMaxEdge on its long
 // side: PNG when it has transparency, otherwise JPEG. Formats the standard
-// library can't decode (WebP) get no preview.
+// library can't decode (WebP, SVG) get no preview.
 func makePreview(data []byte) (coretool.ToolContent, bool) {
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
