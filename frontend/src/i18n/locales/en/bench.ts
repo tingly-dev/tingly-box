@@ -170,6 +170,8 @@ export default {
     "outputFormat": "Format",
     "defaultFormat": "Default",
     "frames": "Frames",
+    "svgAuthor": "SVG author",
+    "svgEffort": "SVG effort",
     "durationMs": "ms / frame",
     "outputMismatch": "No valid {{format}} returned. Check model support and account access.",
     "reasoningEffort": "Thinking effort",

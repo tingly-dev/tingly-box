@@ -183,6 +183,13 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
             if (output?.format === 'gif') {
                 options.frame_count = output.frames;
                 options.frame_duration_ms = output.durationMs;
+            } else if (output?.format === 'svg' && (output.author || output.effort)) {
+                // Omit the entire override for projects using the default author.
+                // The SDK flattens nested options into svg[model] etc. for edits.
+                options.svg = {
+                    ...(output.author ? { model: output.author } : {}),
+                    ...(output.effort ? { reasoning: { effort: output.effort } } : {}),
+                };
             }
             const response = endpoint === 'edits'
                 ? await client.images.edit({

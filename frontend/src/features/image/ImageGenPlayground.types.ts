@@ -30,7 +30,7 @@ export type ImageReasoningEffort = 'auto' | 'low' | 'medium' | 'high';
 // Absent means let the provider choose, including drawings saved before this option.
 export type NativeImageOutput =
     | { format: 'gif'; frames: number; durationMs: number }
-    | { format: 'svg' };
+    | { format: 'svg'; author?: string; effort?: string };
 
 export interface ImageResult {
     url?: string;

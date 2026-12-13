@@ -63,6 +63,23 @@ describe('image thinking effort transport', () => {
         expect(result.current.runs[0].images[0].blob).toMatchObject({ type: 'image/svg+xml', size: svg.length });
     });
 
+    it('sends SVG author options only for SVG on both generation and edit', async () => {
+        const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'author'));
+        const output = { format: 'svg' as const, author: 'author-model', effort: 'high' };
+        const file = new File(['image'], 'ref.png', { type: 'image/png' });
+        await act(async () => { await result.current.runGeneration({ ...request, output }); });
+        await act(async () => { await result.current.runGeneration({ ...request, output, sources: [{ file, previewUrl: 'blob:x' }] }); });
+        for (const mock of [mocks.generate, mocks.edit]) {
+            expect(mock.mock.calls[0][0].svg).toEqual({ model: 'author-model', reasoning: { effort: 'high' } });
+            expect(mock.mock.calls[0][0]).not.toHaveProperty('frame_count');
+        }
+        await act(async () => { await result.current.runGeneration({ ...request, output: { format: 'gif', frames: 2, durationMs: 100 } }); });
+        expect(mocks.generate.mock.calls[1][0]).not.toHaveProperty('svg');
+        await act(async () => { await result.current.runGeneration(request); });
+        const body = mocks.generate.mock.calls[2][0];
+        for (const key of ['svg', 'output_format', 'frame_count', 'frame_duration_ms']) expect(body).not.toHaveProperty(key);
+    });
+
     it('sends unfiltered GIF options and surfaces the server error', async () => {
         mocks.edit.mockRejectedValue({ status: 400, error: { message: 'GIF output does not support a mask' } });
         const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'gif-mask'));

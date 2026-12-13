@@ -184,6 +184,8 @@ export default {
     "outputFormat": "Формат",
     "defaultFormat": "По умолчанию",
     "frames": "Кадры",
+    "svgAuthor": "Модель SVG",
+    "svgEffort": "Усилие SVG",
     "durationMs": "мс / кадр",
     "outputMismatch": "Нет корректного файла {{format}}. Проверьте поддержку модели и права доступа.",
     "reasoningEffort": "Уровень размышления",

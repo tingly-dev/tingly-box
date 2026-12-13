@@ -170,6 +170,8 @@ export default {
     "outputFormat": "输出格式",
     "defaultFormat": "默认",
     "frames": "帧数",
+    "svgAuthor": "SVG 编写模型",
+    "svgEffort": "SVG 推理强度",
     "durationMs": "每帧毫秒",
     "outputMismatch": "未收到有效的 {{format}} 文件，请检查模型支持和账户权限。",
     "reasoningEffort": "思考强度",
