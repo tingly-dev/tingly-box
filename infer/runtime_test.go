@@ -10,7 +10,7 @@ import (
 
 func TestRuntimeSharesAdmission(t *testing.T) {
 	closed := 0
-	ep := &endpoint{slots: make(chan struct{}, 1), close: func() error { closed++; return nil }}
+	ep := &endpoint{caps: Capabilities{Streaming: true}, slots: make(chan struct{}, 1), close: func() error { closed++; return nil }}
 	r := &Runtime{id: "local", ep: ep}
 	ep.generate = func(ctx context.Context, _ []Message, _ ChatOptions, emit func(string) error) (Result, error) {
 		return Result{}, emit("text")

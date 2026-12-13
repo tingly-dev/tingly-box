@@ -29,7 +29,7 @@ func TestSessionOwnershipAndExpiry(t *testing.T) {
 				t.Fatalf("got %v want %v", err, want)
 			}
 		}
-		check(key, "other", errStale)
+		check(key, "other", ErrStale)
 		check(key, "owner", errBusy)
 		check("new", "owner", errBusy)
 		p.release(key, true)
@@ -41,14 +41,14 @@ func TestSessionOwnershipAndExpiry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		check(key, "owner", errStale)
+		check(key, "owner", ErrStale)
 		p.release(newer, true)
 		time.Sleep(sessionTTL + time.Second)
 		synctest.Wait()
 		if len(p.entries) != 0 {
 			t.Fatal("idle session retained")
 		}
-		check(newer, "owner", errStale)
+		check(newer, "owner", ErrStale)
 	})
 }
 

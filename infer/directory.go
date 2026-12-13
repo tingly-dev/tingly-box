@@ -167,3 +167,21 @@ func (d *Directory) Close() error {
 	defer d.change.Unlock()
 	return d.replace(nil)
 }
+
+// Status returns a copy of the current model set and per-model counters.
+func (d *Directory) Status() map[string]Status {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.current == nil {
+		return nil
+	}
+	return snapshotStatus(d.current.routes)
+}
+
+func snapshotStatus(routes map[string]*endpoint) map[string]Status {
+	status := make(map[string]Status, len(routes))
+	for id, e := range routes {
+		status[id] = e.status()
+	}
+	return status
+}

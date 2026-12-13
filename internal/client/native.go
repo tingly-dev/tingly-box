@@ -30,6 +30,22 @@ func openNative() (*infer.Runtime, error) {
 		return nil, errors.New("set TINGLY_INFER_MODEL to a trusted GGUF file")
 	}
 	opts := infer.CPUOptions{Library: os.Getenv("TINGLY_INFER_LIB"), Queue: 4}
+	if raw := os.Getenv("TINGLY_INFER_MAX_OUTPUT_TOKENS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			return nil, errors.New("TINGLY_INFER_MAX_OUTPUT_TOKENS must be a nonnegative integer")
+		}
+		opts.Policy.MaxOutputTokens = n
+	}
+	for name, dst := range map[string]*bool{"TINGLY_INFER_DISABLE_TOOLS": &opts.Policy.DisableTools, "TINGLY_INFER_DISABLE_THINKING": &opts.Policy.DisableThinking} {
+		if raw := os.Getenv(name); raw != "" {
+			v, err := strconv.ParseBool(raw)
+			if err != nil {
+				return nil, fmt.Errorf("%s must be boolean", name)
+			}
+			*dst = v
+		}
+	}
 	opts.GPUDevice = os.Getenv("TINGLY_INFER_GPU_DEVICE")
 	if raw := os.Getenv("TINGLY_INFER_GPU_LAYERS"); raw != "" {
 		layers, err := strconv.Atoi(raw)

@@ -53,30 +53,12 @@ func handler(modelID string, concurrency int, generate func(context.Context, str
 	})
 }
 
-type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
-
 func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handler {
 	capacity := window
 	if modelID == QwenID {
 		capacity = qwenContext
 	}
-	return modelHandler(map[string]*endpoint{modelID: {generate: generate, slots: make(chan struct{}, concurrency), window: capacity}})
-}
-
-type endpoint struct {
-	gpuDevice string
-	gpuLayers int
-	backend   string
-	resident  bool
-	quant     string
-	sessions  *sessionPool
-	generate  chatFunc
-	slots     chan struct{}
-	pending   chan struct{}
-	wait      time.Duration
-	batch     bool
-	window    int
-	close     func() error
+	return modelHandler(map[string]*endpoint{modelID: {caps: Capabilities{Streaming: modelID != ModelID}, generate: generate, slots: make(chan struct{}, concurrency), window: capacity}})
 }
 
 // The routes and advertised list belong to the same immutable snapshot.
@@ -90,15 +72,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 		respond(w, 200, map[string]any{"object": "list", "data": models})
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		status := make(map[string]any, len(routes))
-		for id, e := range routes {
-			status[id] = map[string]any{
-				"backend": e.backend, "resident": e.resident, "quant": e.quant,
-				"gpu_device": e.gpuDevice, "gpu_layers_requested": e.gpuLayers,
-				"active": len(e.slots), "parallel": cap(e.slots), "waiting": len(e.pending),
-				"queue": cap(e.pending), "cpu_batch": e.batch, "context": e.window,
-			}
-		}
+		status := snapshotStatus(routes)
 		respond(w, 200, map[string]any{"status": "ready", "models": status})
 	})
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
@@ -138,38 +112,10 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			fail(400, err.Error())
 			return
 		}
-		if err := target.acquire(r.Context()); err != nil {
-			if errors.Is(err, context.DeadlineExceeded) {
-				fail(http.StatusGatewayTimeout, "request deadline exceeded")
-				return
-			}
-			if errors.Is(err, errBusy) {
-				w.Header().Set("Retry-After", "1")
-				fail(429, err.Error())
-			}
-			return
-		}
-		defer func() { <-target.slots }()
-		keep := false
-		if key := r.Header.Get(sessionHeader); key != "" {
-			if target.sessions == nil {
-				fail(400, "session caching disabled")
-				return
-			}
-			key, entry, err := target.sessions.take(key, r.Header.Get("Authorization"))
-			if errors.Is(err, errStale) {
-				fail(409, err.Error())
-				return
-			}
-			if err != nil {
-				fail(429, err.Error())
-				return
-			}
-			defer func() { target.sessions.release(key, keep) }()
-			opt.session = entry.session
+		session := sessionRequest{key: r.Header.Get(sessionHeader), owner: "http:" + r.Header.Get("Authorization"), publish: func(key string) {
 			w.Header().Set(sessionHeader, key)
 			w.Header().Set("Cache-Control", "no-store")
-		}
+		}}
 		var stream *eventStream
 		var emit func(string) error
 		if req.Stream {
@@ -178,7 +124,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			opt.OnToolCall = stream.call
 			opt.onFirstToken = stream.start
 		}
-		result, err := target.generate(r.Context(), req.Messages, opt, emit)
+		result, err := target.run(r.Context(), req.Messages, opt, emit, session)
 		if err != nil {
 			w.Header().Del(sessionHeader)
 			if errors.Is(r.Context().Err(), context.DeadlineExceeded) {
@@ -196,6 +142,15 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 				stream.failure()
 				return
 			}
+			if errors.Is(err, errBusy) {
+				w.Header().Set("Retry-After", "1")
+				fail(429, err.Error())
+				return
+			}
+			if errors.Is(err, ErrStale) {
+				fail(409, err.Error())
+				return
+			}
 			if errors.Is(err, errBackend) {
 				fail(500, errBackend.Error())
 				return
@@ -203,7 +158,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			fail(400, err.Error())
 			return
 		}
-		keep = true
+
 		if stream != nil {
 			stream.finish(result, req.StreamOptions != nil && req.StreamOptions.IncludeUsage)
 			return

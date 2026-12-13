@@ -10,6 +10,8 @@ import (
 // CPUOptions bounds in-flight work per model, independently of directory size.
 // Zero values preserve single-request, non-queued operation.
 type CPUOptions struct {
+	Policy       Policy
+	SessionTTL   time.Duration
 	GPULayers    int    // llama: zero CPU, -1 all, positive number of layers
 	GPUDevice    string // exact GGML device name, empty selects first GPU
 	Library      string // trusted llama.cpp directory for Backend="llama"

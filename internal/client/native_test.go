@@ -105,3 +105,16 @@ func TestNativeGPUConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNativePolicyConfiguration(t *testing.T) {
+	t.Setenv("TINGLY_INFER_MODEL", "unused.gguf")
+	t.Setenv("TINGLY_INFER_MAX_OUTPUT_TOKENS", "-1")
+	if _, err := openNative(); err == nil || !strings.Contains(err.Error(), "MAX_OUTPUT_TOKENS") {
+		t.Fatal(err)
+	}
+	t.Setenv("TINGLY_INFER_MAX_OUTPUT_TOKENS", "64")
+	t.Setenv("TINGLY_INFER_DISABLE_TOOLS", "maybe")
+	if _, err := openNative(); err == nil || !strings.Contains(err.Error(), "DISABLE_TOOLS") {
+		t.Fatal(err)
+	}
+}

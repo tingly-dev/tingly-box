@@ -40,7 +40,7 @@ func TestDirectorySwap(t *testing.T) {
 		release := make(chan struct{})
 		closed := false
 		keep := &endpoint{slots: make(chan struct{}, 1), close: func() error { return nil }}
-		old := &endpoint{slots: make(chan struct{}, 1), close: func() error { closed = true; return nil },
+		old := &endpoint{caps: Capabilities{Streaming: true}, slots: make(chan struct{}, 1), close: func() error { closed = true; return nil },
 			generate: func(_ context.Context, _ []Message, _ ChatOptions, emit func(string) error) (Result, error) {
 				if err := emit("begin"); err != nil {
 					return Result{}, err

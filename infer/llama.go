@@ -58,18 +58,10 @@ type llamaModel struct {
 }
 
 func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
-	opts, err := opts.normalized()
+	opts.Backend = "llama"
+	opts, err := opts.resolve(id)
 	if err != nil {
 		return nil, err
-	}
-	if opts.Sessions != 0 || opts.Batch || (opts.Quant != "" && opts.Quant != "auto") {
-		return nil, errors.New("llama uses GGUF quantization and per-request contexts, disable sessions and CPU batching")
-	}
-	if id == InklingID {
-		if opts.Parallel != 1 {
-			return nil, errors.New("Inkling requires parallel=1")
-		}
-		opts.Context = min(opts.Context, 512)
 	}
 	m := &llamaModel{}
 	var encode func([]tokenizer.Segment, bool) ([]int, error)
@@ -98,7 +90,9 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	}
 	m.offload = device != ""
 	m.decode = m.decodeLlama
-	return &endpoint{backend: "llama", gpuDevice: device, gpuLayers: opts.GPULayers, quant: "gguf", window: opts.Context, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, generate: m.Chat, close: func() error { llama.ModelFree(model); return nil }}, nil
+	ep := newEndpoint(chat, opts, func() error { llama.ModelFree(model); return nil })
+	ep.gpuDevice, ep.gpuLayers, ep.quant = device, opts.GPULayers, "gguf"
+	return ep, nil
 }
 
 func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOptions, params decoder.SamplingParams, yield func(int) error) (int, error) {

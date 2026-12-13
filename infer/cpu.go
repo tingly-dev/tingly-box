@@ -51,13 +51,13 @@ func OpenCPUWithOptions(path string, opts CPUOptions) (*CPU, error) {
 }
 
 func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
-	opts, err := opts.normalized()
+	opts, err := opts.resolve(id)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := opts.validateDevice(id); err != nil {
-		return nil, err
+	if opts.Backend == "llama" {
+		return nil, errors.New("use Open for llama")
 	}
 	base, err := prepareChat(path, id, opts.Context, nil)
 	if err != nil {
@@ -89,11 +89,6 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		if base.template.Name() != "inkling2" {
 			return nil, errors.New("expected Inkling 2 template")
 		}
-		if opts.Sessions > 0 || opts.Parallel != 1 {
-			return nil, errors.New("Inkling requires parallel=1 and sessions=0")
-		}
-		opts.Context = min(opts.Context, 512)
-		options.ResidentContext = opts.Context
 		options.NativeExperts = true
 	}
 	if opts.Batch {
@@ -116,13 +111,18 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	base.vocabSize = model.Shape().Vocab
 	m := &CPU{model: model, chatModel: base}
 	m.decode = m.decodeGo
-	m.endpoint = &endpoint{backend: model.EffectiveBackend(), resident: model.ResidentActive(), quant: quant, generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
+	m.endpoint = newEndpoint(base, opts, m.Close)
+	m.endpoint.backend, m.endpoint.resident, m.endpoint.quant = model.EffectiveBackend(), model.ResidentActive(), quant
 	if opts.Sessions > 0 {
-		m.endpoint.sessions = &sessionPool{limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() *decoder.Session { return model.NewSession(min(opts.Context, 128)) }}
+		m.endpoint.sessions = &sessionPool{ttl: opts.SessionTTL, limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() *decoder.Session { return model.NewSession(min(opts.Context, 128)) }}
 	}
 	return m, nil
 }
 
+func (m *CPU) Capabilities() Capabilities { return m.endpoint.caps }
+func (m *CPU) Chat(ctx context.Context, msgs []Message, opt ChatOptions, emit func(string) error) (Result, error) {
+	return m.endpoint.run(ctx, msgs, opt, emit, sessionRequest{})
+}
 func (m *CPU) ID() string { return m.id }
 func (m *CPU) Close() error {
 	if m.endpoint.sessions != nil {

@@ -13,11 +13,12 @@ import (
 const sessionHeader = "X-Tingly-Infer-Session"
 const sessionTTL = 5 * time.Minute
 
-var errStale = errors.New("session unknown or expired, retry with a new session")
+var ErrStale = errors.New("session unknown or expired, retry with a new session")
 
 // Session IDs are opaque capabilities, scoped to one loaded model and bearer.
 // No cache lookup or retention happens without an explicit client request.
 type sessionPool struct {
+	ttl     time.Duration
 	mu      sync.Mutex
 	limit   int
 	entries map[string]*cacheEntry
@@ -39,14 +40,14 @@ func (p *sessionPool) take(key, auth string) (string, *cacheEntry, error) {
 	if key != "new" {
 		e := p.entries[key]
 		if e == nil || e.owner != owner {
-			return "", nil, errStale
+			return "", nil, ErrStale
 		}
 		if e.busy {
 			return "", nil, errBusy
 		}
-		if time.Since(e.idleSince) >= sessionTTL {
+		if time.Since(e.idleSince) >= p.idleTTL() {
 			p.drop(key)
-			return "", nil, errStale
+			return "", nil, ErrStale
 		}
 		e.timer.Stop()
 		e.busy = true
@@ -80,10 +81,10 @@ func (p *sessionPool) release(key string, keep bool) {
 	}
 	e.busy = false
 	e.idleSince = time.Now()
-	e.timer = time.AfterFunc(sessionTTL, func() {
+	e.timer = time.AfterFunc(p.idleTTL(), func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		if p.entries[key] == e && !e.busy && time.Since(e.idleSince) >= sessionTTL {
+		if p.entries[key] == e && !e.busy && time.Since(e.idleSince) >= p.idleTTL() {
 			p.drop(key)
 		}
 	})
@@ -102,4 +103,28 @@ func (p *sessionPool) close() {
 	for key := range p.entries {
 		p.drop(key)
 	}
+}
+
+func (p *sessionPool) idleTTL() time.Duration {
+	if p.ttl == 0 {
+		return sessionTTL
+	}
+	return p.ttl
+}
+
+func (p *sessionPool) forget(owner, key string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e := p.entries[key]
+	if e == nil || e.owner != sha256.Sum256([]byte(owner)) {
+		return ErrStale
+	}
+	if e.busy {
+		return ErrBusy
+	}
+	p.drop(key)
+	if time.Since(e.idleSince) >= p.idleTTL() {
+		return ErrStale
+	}
+	return nil
 }

@@ -31,6 +31,10 @@ func run() error {
 	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
+	flag.IntVar(&opts.Policy.MaxOutputTokens, "max-output-tokens", 0, "reject requests over this output budget (0 uses model window)")
+	flag.BoolVar(&opts.Policy.DisableTools, "disable-tools", false, "reject tools and tool history")
+	flag.BoolVar(&opts.Policy.DisableThinking, "disable-thinking", false, "reject explicit thinking requests")
+	flag.DurationVar(&opts.SessionTTL, "session-ttl", 0, "idle KV session lifetime (0 defaults to 5m)")
 	listGPUs := flag.Bool("list-gpus", false, "list local llama.cpp GPUs from -lib")
 	flag.IntVar(&opts.GPULayers, "gpu-layers", 0, "llama layers to offload: 0 CPU, -1 all, or a positive count")
 	flag.StringVar(&opts.GPUDevice, "gpu-device", "", "exact llama device name from -list-gpus (default first GPU)")
@@ -109,6 +113,9 @@ func run() error {
 		id = m.ID()
 		server.Handler = m.Handler()
 	} else {
+		if opts.Policy != (infer.Policy{}) || opts.SessionTTL != 0 || opts.Sessions != 0 {
+			return errors.New("policy and sessions require GGUF")
+		}
 		m, err := infer.Load(*weights, *tokenizer)
 		if err != nil {
 			return err
