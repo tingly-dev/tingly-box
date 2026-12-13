@@ -5,6 +5,7 @@ import type { Thread, ThreadLink } from '../../client';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { colorOf, keyParts, LinkIcon, stripLinks } from './linkView';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
+import { placeOf, stackPlaces } from './stacks';
 import { FilesButton } from './LinksCard';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { radius } from '@tingly/ui/theme/radius';
@@ -34,8 +35,9 @@ function LinkLine({ link, thread }: { link: ThreadLink; thread: Thread }) {
     const { t } = useTranslation('projects');
     const [files, setFiles] = useState(false);
     const threadId = thread.id;
+    const place = link.state === 'open' ? placeOf(stackPlaces(thread.links ?? []), link) : undefined;
     // The strip sits above the message box, at the bottom of the screen: the details open upward.
-    const peek = useLinkPeek(link, threadId, true);
+    const peek = useLinkPeek(link, threadId, true, place);
     return (
         <Row icon={<Box component="span" sx={{ display: 'inline-flex', '& svg': { mt: 0 } }}><LinkIcon link={link} /></Box>} name={t(link.kind === 'pr' ? 'strip.pr' : 'strip.issue')}
             action={canShowFiles(link) ? <Box sx={{ display: 'flex', alignItems: 'center' }}><FilesButton link={link} onClick={() => setFiles(true)} />{peek.actions}</Box> : peek.actions} boxProps={peek.row}>
@@ -45,7 +47,7 @@ function LinkLine({ link, thread }: { link: ThreadLink; thread: Thread }) {
                     sx={{ ...clip, flex: '1 1 7rem' }}>
                     #{link.number} {link.title}
                 </Link>
-                {keyParts(link, t).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
+                {keyParts(link, t, place).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
             </Box>
             {peek.overlay}
             {files && <PrDiffDialog thread={thread} link={link} open onClose={() => setFiles(false)} />}

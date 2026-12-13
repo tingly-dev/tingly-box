@@ -2,6 +2,7 @@ import { keyframes, type Theme } from '@mui/material/styles';
 import { getReadableAccent, type StatusTone } from '@tingly/ui/theme/status';
 import type { ThreadLink } from '../../client';
 import { IssueOpened, Merge, PullRequest } from '../icons';
+import { landing, type StackPlace } from './stacks';
 
 export type Tone = Extract<StatusTone, 'success' | 'info' | 'warning' | 'error' | 'muted'>;
 
@@ -14,10 +15,17 @@ export const colorOf = (theme: Theme, tone: Tone) => (tone === 'muted' ? theme.p
 
 /** Where an item stands: open, merged or closed, and for an open PR its draft
  * mark, checks and mergeability. Only what GitHub last said; a field it was
- * not asked about yet (a PR just opened) is left out, not shown as unknown. */
-export function linkParts(link: ThreadLink, t: (key: string) => string): Part[] {
+ * not asked about yet (a PR just opened) is left out, not shown as unknown.
+ * A merged PR says where it landed; a PR of a stack, its place in it. */
+export function linkParts(link: ThreadLink, t: (key: string, o?: Record<string, unknown>) => string, place?: StackPlace): Part[] {
     const parts: Part[] = [];
-    if (link.state === 'merged') return [{ text: t('links.merged'), tone: 'info' }];
+    if (link.state === 'merged') {
+        const to = landing(link);
+        if (!to) return [{ text: t('links.merged'), tone: 'info' }];
+        const where = to.onDefault ? t('links.stack.onDefault', { branch: to.into })
+            : to.defaultBranch ? t('links.stack.notOnDefault', { branch: to.into, default: to.defaultBranch }) : t('links.stack.into', { branch: to.into });
+        return [{ text: t('links.merged'), tone: 'info' }, { text: where, tone: 'muted' }];
+    }
     if (link.state === 'closed') return [{ text: t('links.closed'), tone: 'muted' }];
     parts.push({ text: link.draft ? t('links.draft') : t('links.open'), tone: link.draft ? 'muted' : 'success' });
     if (link.kind !== 'pr') return parts;
@@ -28,6 +36,7 @@ export function linkParts(link: ThreadLink, t: (key: string) => string): Part[] 
     else if (link.merge_state === 'behind') parts.push({ text: t('links.behind'), tone: 'warning' });
     else if (link.merge_state === 'blocked') parts.push({ text: t('links.blocked'), tone: 'warning' });
     else if (link.merge_state === 'ready') parts.push({ text: t('links.ready'), tone: 'success' });
+    if (place && link.state === 'open') parts.push({ text: t('links.stack.place', { position: place.position, size: place.size }), tone: 'muted' });
     return parts;
 }
 
@@ -54,7 +63,7 @@ export function stripLinks(links: ThreadLink[] | undefined): ThreadLink[] {
 }
 
 /** What to say of an item beside its number where space is short: where it stands without the plain "open" (an open item with nothing to flag says that). */
-export function keyParts(link: ThreadLink, t: (key: string) => string): Part[] {
-    const parts = linkParts(link, t);
+export function keyParts(link: ThreadLink, t: (key: string, o?: Record<string, unknown>) => string, place?: StackPlace): Part[] {
+    const parts = linkParts(link, t, place);
     return link.state === 'open' && !link.draft && parts.length > 1 ? parts.slice(1) : parts;
 }

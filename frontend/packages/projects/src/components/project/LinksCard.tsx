@@ -9,6 +9,7 @@ import { RailCard, RailShowAll, useRailList } from './infoRail';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { colorOf, linkParts, LinkIcon } from './linkView';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
+import type { StackPlace } from './stacks';
 
 /** The button that opens a PR's changes, beside its refresh and details buttons. */
 export function FilesButton({ link, onClick }: { link: ThreadLink; onClick: () => void }) {
@@ -27,11 +28,11 @@ export function FilesButton({ link, onClick }: { link: ThreadLink; onClick: () =
  * where it stands and how old that reading is. At the row's end, a refresh and
  * a details button (`useLinkPeek`), and, for a PR whose changes can be read,
  * the button that opens them (`onFiles`). */
-export function LinkRow({ link, threadId, owner, onOpenOwner, onFiles }: { link: ThreadLink; threadId?: string; owner?: string; onOpenOwner?: () => void; onFiles?: () => void }) {
+export function LinkRow({ link, threadId, owner, onOpenOwner, onFiles, place }: { link: ThreadLink; threadId?: string; owner?: string; onOpenOwner?: () => void; onFiles?: () => void; /** Its place in a stack, when it is in one. */ place?: StackPlace }) {
     const { t, i18n } = useTranslation('projects');
-    const parts = linkParts(link, t);
+    const parts = linkParts(link, t, place);
     const age = timeAgo(link.refreshed_at, i18n.language);
-    const peek = useLinkPeek(link, threadId);
+    const peek = useLinkPeek(link, threadId, false, place);
     return (
         <Stack {...peek.row} direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', minWidth: 0, py: 0.625, borderTop: 1, borderColor: 'divider', ...peekRowSx }}>
             <LinkIcon link={link} />

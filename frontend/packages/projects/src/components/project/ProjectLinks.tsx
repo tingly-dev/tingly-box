@@ -14,6 +14,7 @@ import { ListRow } from '../ListRow';
 import { useFoldTimeout } from '../workspace/StatusGroups';
 import { collectLinks, type ProjectLink } from './LinksCard';
 import { colorOf, linkParts, LinkIcon, spin } from './linkView';
+import { groupStacks, placeOf, stackPlaces, type StackPlace } from './stacks';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
 
 type Filter = 'open' | 'closed';
@@ -25,9 +26,9 @@ export const isOpenLink = ({ link }: ProjectLink) => link.state === 'open';
  * kind and state in the mark, `#12 title` as a link to GitHub, under it where
  * it stands and the thread it came from (a link that opens the thread), at the
  * right how old the reading is, then the row's refresh and details. */
-function ItemRow({ item: { link, owner, threadId }, onOpen }: { item: ProjectLink; onOpen: (threadId: string) => void }) {
+function ItemRow({ item: { link, owner, threadId }, onOpen, place }: { item: ProjectLink; onOpen: (threadId: string) => void; place?: StackPlace }) {
     const { t, i18n } = useTranslation('projects');
-    const peek = useLinkPeek(link, threadId);
+    const peek = useLinkPeek(link, threadId, false, place);
     const read = timeAgo(link.refreshed_at, i18n.language);
     return (
         <Box {...peek.row} sx={peekRowSx}>
@@ -36,7 +37,7 @@ function ItemRow({ item: { link, owner, threadId }, onOpen }: { item: ProjectLin
                 title={<Link href={link.url.startsWith('https://') ? link.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit" title={`${link.repo}#${link.number}`}>#{link.number} {link.title}</Link>}
                 // Where it stands leads: a narrow pane clips the thread's title, never the checks.
                 subtitle={<Box component="span" sx={{ display: 'flex', columnGap: 0.75, minWidth: 0 }}>
-                    {linkParts(link, t).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
+                    {linkParts(link, t, place).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
                     {link.last_error && <Box component="span" title={link.last_error} sx={{ flexShrink: 0, color: (theme) => colorOf(theme, 'warning') }}>{t('links.stale', { age: read })}</Box>}
                     <Link component="button" type="button" underline="hover" color="text.secondary" onClick={() => onOpen(threadId)} title={t('links.openThread', { title: owner })}
                         sx={{ minWidth: 0, fontSize: 'inherit', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{owner}</Link>
@@ -69,6 +70,8 @@ export function ProjectLinks({ projectId, threads, onOpen }: { projectId: string
     const scroller = useRef<HTMLDivElement>(null);
     // Every thread event re-renders the list; the sort only moves when a thread's links do.
     const rows = useMemo(() => collectLinks(threads), [threads]);
+    // Stacks across the project's threads: a stack's PRs may come from more than one.
+    const places = useMemo(() => stackPlaces(rows.map((r) => r.link)), [rows]);
     const open = rows.filter(isOpenLink);
     const closed = rows.filter((r) => !isOpenLink(r));
     // Until the user picks, the page opens on what is open, or on what finished when nothing is: not on an empty list.
@@ -91,7 +94,18 @@ export function ProjectLinks({ projectId, threads, onOpen }: { projectId: string
                     <Box component="span" sx={{ fontSize: fontSizes.sm, color: 'text.disabled' }}>{list.length}</Box>
                 </DisclosureRow>
                 <Collapse in={unfolded} timeout={timeout} id={bodyId}>
-                    {list.map((item) => <ItemRow key={`${item.threadId}/${item.link.repo}/${item.link.kind}/${item.link.number}`} item={item} onOpen={onOpen} />)}
+                    {groupStacks(list, (r) => r.link, places).map((item, i, all) => {
+                        const place = placeOf(places, item.link);
+                        // An open stack's rows sit together under one line that says so; a finished one's rows each say where they landed.
+                        const prev = i > 0 ? placeOf(places, all[i - 1].link) : undefined;
+                        const first = !!place && item.link.state === 'open' && prev?.key !== place.key;
+                        return (
+                            <Box key={`${item.threadId}/${item.link.repo}/${item.link.kind}/${item.link.number}`}>
+                                {first && place && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', px: 1.5, pt: 0.75 }}>{t('links.stack.group', { count: place.size, base: place.base })}</Typography>}
+                                <ItemRow item={item} onOpen={onOpen} place={item.link.state === 'open' ? place : undefined} />
+                            </Box>
+                        );
+                    })}
                 </Collapse>
             </Box>
         );

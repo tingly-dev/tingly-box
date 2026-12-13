@@ -85,6 +85,18 @@ func (g *stubGitHub) Close(_ context.Context, _ project.GitHubRepo, n int) (proj
 func (g *stubGitHub) PRFiles(context.Context, project.GitHubRepo, int) ([]project.GitHubFile, error) {
 	return nil, nil
 }
+func (g *stubGitHub) StackOf(context.Context, project.GitHubRepo, int) (*project.GitHubStack, error) {
+	return nil, nil
+}
+func (g *stubGitHub) CreateStack(context.Context, project.GitHubRepo, []int) (*project.GitHubStack, error) {
+	return nil, fmt.Errorf("no stacks here")
+}
+func (g *stubGitHub) MergeAsync(context.Context, project.GitHubRepo, int, project.AsyncMergeRequest) (project.AsyncMerge, error) {
+	return project.AsyncMerge{}, fmt.Errorf("no async merges here")
+}
+func (g *stubGitHub) MergeAsyncResult(context.Context, project.GitHubRepo, int, string) (project.AsyncMerge, error) {
+	return project.AsyncMerge{}, fmt.Errorf("no async merges here")
+}
 
 func (g *stubGitHub) Read(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
 	g.mu.Lock()

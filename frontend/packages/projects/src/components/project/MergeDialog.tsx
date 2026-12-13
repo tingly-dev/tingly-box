@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, Skeleton, TextField, Typography, Box } from '@mui/material';
 import { DialogHeader } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type MergeDraft, type Thread } from '../../client';
+import { api, unwrap, type MergeDraft, type StackPreview, type Thread, type ThreadLink } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { Merge, PullRequest } from '../icons';
 import { ChoiceList, type Choice } from '../im/ChoiceList';
+import { colorOf, linkParts } from './linkView';
 
 export type MergeMethod = 'squash' | 'merge_request';
 
@@ -34,7 +35,16 @@ export const squashTitle = (title: string, number: number) => `${title} (#${numb
  * now) or, before there is a PR, from the branch's commits, the way
  * `gh pr create --fill` takes them; every field can be edited.
  */
-export function MergeDialog({ thread, open, onClose, onMerged }: { thread: Thread; open: boolean; onClose: () => void; onMerged: () => void }) {
+export function MergeDialog(props: { thread: Thread; open: boolean; onClose: () => void; onMerged: () => void }) {
+    const pr = openMergeRequest(props.thread);
+    // A PR on another PR's branch, or in a GitHub stack, merges as the stack up to it: the plain squash would land it in the branch below, or GitHub refuses it.
+    if (pr && (pr.stack || (pr.base && pr.base !== props.thread.base_branch))) {
+        return <StackMergeDialog threadId={props.thread.id} repo={pr.repo} number={pr.number} open={props.open} onClose={props.onClose} onMerged={props.onMerged} />;
+    }
+    return <ThreadMergeDialog {...props} />;
+}
+
+function ThreadMergeDialog({ thread, open, onClose, onMerged }: { thread: Thread; open: boolean; onClose: () => void; onMerged: () => void }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const [method, setMethod] = useState<MergeMethod>('squash');
@@ -119,6 +129,101 @@ export function MergeDialog({ thread, open, onClose, onMerged }: { thread: Threa
                 <Button onClick={onClose} color="inherit" disabled={busy}>{t('common.cancel')}</Button>
                 <Button variant="contained" startIcon={method === 'squash' ? <Merge /> : <PullRequest />} disabled={busy || !canSubmit} onClick={() => void submit()}>
                     {method === 'squash' ? t('thread.merge.doSquash') : t(existing ? 'thread.merge.doPush' : 'thread.merge.doOpen')}
+                </Button>
+            </DialogActions>
+        </Dialog>
+    );
+}
+
+type StackMethod = 'squash' | 'merge';
+
+/**
+ * The confirm of a stack merge (projects/.design/stacked-prs.md): the Merge
+ * dialog's look, with the PRs that land on the stack's base bottom first, the
+ * ones above that stay open, and the merge itself through GitHub's async
+ * endpoint, all or none. A chain GitHub has not linked is linked first.
+ */
+export function StackMergeDialog({ threadId, repo, number, open, onClose, onMerged }: { threadId: string; repo: string; number: number; open: boolean; onClose: () => void; onMerged: () => void }) {
+    const { t } = useTranslation('projects');
+    const notify = useNotify();
+    const [method, setMethod] = useState<StackMethod>('squash');
+    const [preview, setPreview] = useState<StackPreview | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [unread, setUnread] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        setError(null);
+        setUnread(null);
+        setPreview(null);
+        let live = true;
+        unwrap(api.GET('/api/v1/threads/{id}/prs/{number}/stack', { params: { path: { id: threadId, number }, query: { repo } } }))
+            .then((p) => { if (live) setPreview(p); })
+            .catch((e: Error) => { if (live) setUnread(e.message); });
+        return () => { live = false; };
+    }, [open, threadId, repo, number]);
+
+    const base = preview?.base ?? '';
+    const lands = preview?.prs.filter((p) => p.lands) ?? [];
+    const above = preview?.prs.filter((p) => !p.lands && p.state === 'open') ?? [];
+    const choices: Choice[] = [
+        { key: 'squash', lead: <Merge sx={{ fontSize: 22, color: 'text.secondary' }} />, title: t('thread.merge.stack.squash'), subtitle: t('thread.merge.stack.squashHint', { base }) },
+        { key: 'merge', lead: <Merge sx={{ fontSize: 22, color: 'text.secondary' }} />, title: t('thread.merge.stack.merge'), subtitle: t('thread.merge.stack.mergeHint', { base }) },
+    ];
+
+    const submit = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            const res = await unwrap(api.POST('/api/v1/threads/{id}/prs/{number}/merge-stack', { params: { path: { id: threadId, number } }, body: { repo, method } }));
+            if (res.status === 'failed') {
+                setError(t('thread.merge.stack.failed', { reason: res.message || '' }));
+                return;
+            }
+            if (res.status === 'merged') notify(t('thread.merge.stack.merged', { count: res.merged.length || lands.length, base }), 'success');
+            else notify(t(res.status === 'enqueued' ? 'thread.merge.stack.enqueued' : 'thread.merge.stack.pending', { base }), 'info');
+            onMerged();
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    // A stack entry read as a link, for the words its row would say.
+    const asLink = (p: StackPreview['prs'][number]) => ({ ...p, kind: 'pr', repo } as unknown as ThreadLink);
+    return (
+        <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="stack-merge-title">
+            <DialogHeader titleId="stack-merge-title" title={t('thread.merge.stack.title', { number })} closeLabel={t('common.close')} onClose={onClose} closeDisabled={busy} />
+            <DialogContent sx={{ pt: 0.5 }}>
+                <ChoiceList items={choices} value={method} onChange={(k) => setMethod(k as StackMethod)} label={t('thread.merge.stack.title', { number })} />
+                <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                    {!preview && !unread && <Skeleton variant="rounded" height={96} />}
+                    {unread && <Alert severity="error">{t('thread.merge.stack.unread', { error: unread })}</Alert>}
+                    {preview && (
+                        <Box>
+                            <Typography variant="caption" color="text.secondary">{t('thread.merge.stack.lands', { base })}</Typography>
+                            <Box component="ol" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                                {lands.map((p) => (
+                                    <Box component="li" key={p.number} sx={{ typography: 'body2' }}>
+                                        #{p.number} {p.title}
+                                        {linkParts(asLink(p), t).slice(1).map((part) => <Box key={part.text} component="span" sx={{ ml: 0.75, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
+                                    </Box>
+                                ))}
+                            </Box>
+                            {above.length > 0 && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('thread.merge.stack.above', { list: above.map((p) => `#${p.number}`).join(', '), base })}</Typography>}
+                        </Box>
+                    )}
+                    {preview && preview.stack_number === 0 && <Alert severity="info">{t('thread.merge.stack.link')}</Alert>}
+                    <Typography variant="caption" color="text.secondary">{t('thread.merge.stack.note', { base })}</Typography>
+                    {error && <Alert severity="error">{error}</Alert>}
+                </Box>
+            </DialogContent>
+            <DialogActions sx={{ px: 3, pb: 2 }}>
+                <Button onClick={onClose} color="inherit" disabled={busy}>{t('common.cancel')}</Button>
+                <Button variant="contained" startIcon={<Merge />} disabled={busy || !preview || lands.length === 0} onClick={() => void submit()}>
+                    {t('thread.merge.stack.do', { count: lands.length })}
                 </Button>
             </DialogActions>
         </Dialog>

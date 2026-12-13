@@ -176,6 +176,13 @@ export const project: Dict<typeof projectEn> = {
         closed: { resolved: '这个线程已解决', archived: '这个线程已归档' },
         mergeIt: '合并…', mergedInto: '已合并进 {{base}}', merged: '已在 GitHub 上把 {{branch}} squash 合并进 {{base}}', mergedBadge: '已合并',
         merge: {
+            stack: {
+                title: '合并堆叠到 #{{number}}', squash: 'Squash', squashHint: '每个 PR 各成一个提交进 {{base}}，从下往上', merge: 'Merge commit', mergeHint: '每个 PR 一个合并提交进 {{base}}，保留它的提交',
+                lands: '从下往上进 {{base}}：', above: '上面的 {{list}} 保持打开，GitHub 会把它的目标改成 {{base}} 并变基。', link: '这些 PR 还没在 GitHub 上链接成堆叠：先链接，再合并。',
+                note: 'GitHub 要么一起合并，要么都不合并；{{base}} 有合并队列时走队列。规则和审查在执行时检查。这里无法撤销。',
+                do_one: '合并 {{count}} 个 PR', do_other: '合并 {{count}} 个 PR', unread: '读不到这个堆叠：{{error}}',
+                merged_one: '已把 {{count}} 个 PR 合并进 {{base}}', merged_other: '已把 {{count}} 个 PR 合并进 {{base}}', enqueued: '已加入 {{base}} 的合并队列', pending: 'GitHub 还在合并，完成后 PR 会更新', failed: 'GitHub 没有合并：{{reason}}',
+            },
             title: '合并这个线程', squash: 'Squash', squashHint: '在 GitHub 上把 PR squash 合并进 {{base}}', mr: 'Merge request（PR）', mrHint: '在 GitHub 上开 PR，合并留到之后',
             commitTitle: '提交标题', commitBody: '提交描述', prTitle: 'PR 标题', prBody: 'PR 描述',
             from: { pr: '以 GitHub 上 PR #{{number}} 的标题和描述为起点，与 gh pr merge 一致。可以修改。', commit: '以分支上这一个提交为起点，与 gh pr create --fill 一致。它会成为 PR 的标题和描述，再成为 squash 提交的说明。', commits: '以分支上的这些提交为起点，与 gh pr create --fill 一致。它会成为 PR 的标题和描述，再成为 squash 提交的说明。' },
