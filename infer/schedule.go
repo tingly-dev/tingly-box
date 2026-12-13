@@ -10,6 +10,7 @@ import (
 // CPUOptions bounds in-flight work per model, independently of directory size.
 // Zero values preserve single-request, non-queued operation.
 type CPUOptions struct {
+	Quant        string // auto, w8a8, w4a8, or w4a8-head4
 	Parallel     int
 	Sessions     int
 	Queue        int
@@ -19,6 +20,11 @@ type CPUOptions struct {
 }
 
 func (o CPUOptions) normalized() (CPUOptions, error) {
+	switch o.Quant {
+	case "", "auto", "w8a8", "w4a8", "w4a8-head4":
+	default:
+		return o, fmt.Errorf("unsupported quantization %q", o.Quant)
+	}
 	if o.Parallel == 0 {
 		o.Parallel = 1
 	}

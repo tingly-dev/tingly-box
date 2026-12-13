@@ -31,6 +31,7 @@ func run() error {
 	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
+	flag.StringVar(&opts.Quant, "quant", "auto", "GoInfer quantization: auto, w8a8, w4a8, w4a8-head4")
 	flag.IntVar(&opts.Sessions, "sessions", 0, "max idle and active KV sessions per model (0 disables)")
 	flag.IntVar(&opts.Parallel, "parallel", 1, "concurrent CPU requests per model")
 	flag.IntVar(&opts.Queue, "queue", 0, "maximum waiting requests per CPU model")
@@ -52,6 +53,9 @@ func run() error {
 	}
 	if *weights == "" {
 		*weights = "stories260K.bin"
+	}
+	if opts.Quant != "auto" && (*lib != "" || (*dir == "" && !strings.EqualFold(filepath.Ext(*weights), ".gguf"))) {
+		return errors.New("-quant requires GoInfer GGUF")
 	}
 	if *dir != "" {
 		models, err := infer.OpenDirectoryWithOptions(*dir, opts)

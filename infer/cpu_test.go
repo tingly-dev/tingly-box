@@ -102,12 +102,20 @@ func TestCPUCheckpoint(t *testing.T) {
 
 // BenchmarkCPUChat excludes loading and measures time to the first complete
 // text fragment, which can take more than one token for byte-level vocabularies.
-func BenchmarkCPUChat(b *testing.B) {
+func BenchmarkCPUChat(b *testing.B) { benchmarkChat(b, CPUOptions{}) }
+
+func BenchmarkQuant(b *testing.B) {
+	for _, q := range []string{"w8a8", "w4a8", "w4a8-head4"} {
+		b.Run(q, func(b *testing.B) { benchmarkChat(b, CPUOptions{Quant: q}) })
+	}
+}
+
+func benchmarkChat(b *testing.B, opts CPUOptions) {
 	path := os.Getenv("TINGLY_QWEN")
 	if path == "" {
 		b.Skip("set TINGLY_QWEN")
 	}
-	m, err := OpenCPU(path)
+	m, err := OpenCPUWithOptions(path, opts)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -135,4 +143,36 @@ func BenchmarkCPUChat(b *testing.B) {
 	}
 	b.ReportMetric(float64(first.Microseconds())/1000/float64(b.N), "ms/first-text")
 	b.ReportMetric(float64(count)/total.Seconds(), "output-tokens/s")
+}
+
+func TestQuantProfiles(t *testing.T) {
+	if _, err := (CPUOptions{Quant: "int04"}).normalized(); err == nil {
+		t.Fatal("invalid quant accepted")
+	}
+	path := os.Getenv("TINGLY_QWEN")
+	if path == "" {
+		t.Skip("set TINGLY_QWEN")
+	}
+	for _, q := range []string{"w8a8", "w4a8", "w4a8-head4"} {
+		t.Run(q, func(t *testing.T) {
+			m, err := OpenCPUWithOptions(path, CPUOptions{Quant: q})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			want := "int4"
+			if q == "w8a8" {
+				want = "int8int8"
+			}
+			if m.model.Quant() != want || m.endpoint.quant != q {
+				t.Fatalf("wrong profile %s / %s", m.model.Quant(), m.endpoint.quant)
+			}
+			for _, sample := range []struct{ ask, want string }{{"中国的首都是哪里？请简短回答。", "北京"}, {"What is the capital of France? Answer in English.", "Paris"}} {
+				r, err := m.Chat(t.Context(), []Message{{"user", sample.ask}}, ChatOptions{MaxTokens: 24}, nil)
+				if err != nil || !strings.Contains(r.Text, sample.want) {
+					t.Errorf("%+v %v", r, err)
+				}
+			}
+		})
+	}
 }

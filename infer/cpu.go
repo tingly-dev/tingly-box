@@ -56,8 +56,23 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	if (id == Qwen3ID || id == Qwen35ID) && template.Reasoning() == nil {
 		return nil, errors.New("Qwen3 template lacks thinking support")
 	}
+	quant := opts.Quant
+	if quant == "" || quant == "auto" {
+		quant = "w8a8"
+		if id == InklingID {
+			quant = "w4a8"
+		}
+	}
 	options := decoder.Options{Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
+	if quant != "w8a8" {
+		options.Quant = "int4"
+		options.EmbedInt4 = quant == "w4a8-head4"
+	}
 	if id == InklingID {
+		if quant != "w4a8" {
+			return nil, errors.New("Inkling requires w4a8 with native experts")
+		}
+		quant = "w4a8-native-experts"
 		if template.Name() != "inkling2" {
 			return nil, errors.New("expected Inkling 2 template")
 		}
@@ -66,7 +81,6 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		}
 		opts.Context = min(opts.Context, 512)
 		options.ResidentContext = opts.Context
-		options.Quant = "int4"
 		options.NativeExperts = true
 	}
 	if opts.Batch {
@@ -81,7 +95,7 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		return nil, fmt.Errorf("%s does not support batched CPU decode", id)
 	}
 	m := &CPU{id: id, model: model, tok: tok, template: template, window: opts.Context}
-	m.endpoint = &endpoint{generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
+	m.endpoint = &endpoint{quant: quant, generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
 	if opts.Sessions > 0 {
 		m.endpoint.sessions = &sessionPool{limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() *decoder.Session { return model.NewSession(min(opts.Context, 128)) }}
 	}
