@@ -154,3 +154,44 @@ func TestPrefixProfile(t *testing.T) {
 		t.Logf("tokens=%d cached=%d n=%d cold_median=%v cold_p95=%v warm_median=%v warm_p95=%v Go_heap=%d MiB", ref.PromptTokens, reused, samples, cold[(samples-1)/2], cold[p95], warm[(samples-1)/2], warm[p95], mem.HeapAlloc>>20)
 	}
 }
+
+// A recurrent model must restore more than attention KV when the user
+// continues a conversation or replaces its last turn.
+func TestQwen35SessionParity(t *testing.T) {
+	path := os.Getenv("TINGLY_QWEN35")
+	if path == "" {
+		t.Skip("set TINGLY_QWEN35")
+	}
+	m, err := OpenCPUWithOptions(path, CPUOptions{Sessions: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	session := m.model.NewSession(128)
+	first := Message{"user", "中国的首都是哪里？请简短回答。"}
+	compare := func(history []Message, expectReuse bool) string {
+		t.Helper()
+		opt := ChatOptions{MaxTokens: 24}
+		ref, err := m.Chat(t.Context(), history, opt, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opt.session = session
+		got, err := m.Chat(t.Context(), history, opt, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("prompt=%d reused=%d", got.PromptTokens, got.CachedTokens)
+		if expectReuse && got.CachedTokens == 0 {
+			t.Fatal("continuation did not reuse prefix")
+		}
+		if got.Text == "" || got.Text != ref.Text || got.CompletionTokens != ref.CompletionTokens || got.FinishReason != ref.FinishReason {
+			t.Fatalf("session=%+v fresh=%+v", got, ref)
+		}
+		return got.Text
+	}
+	answer := Message{"assistant", compare([]Message{first}, false)}
+	for i, question := range []string{"只回答数字：1+1等于几？", "只回答数字：3+4等于几？"} {
+		compare([]Message{first, answer, {"user", question}}, i == 0)
+	}
+}
