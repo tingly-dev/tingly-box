@@ -13,7 +13,7 @@ import (
 )
 
 func TestInvalidChat(t *testing.T) {
-	h := chatHandler(QwenID, 1, (&CPU{id: QwenID, window: qwenContext}).Chat)
+	h := chatHandler(QwenID, 1, (&chatModel{id: QwenID, window: qwenContext}).Chat)
 	for _, fields := range []string{
 		`"messages":[]`,
 		`"messages":[{"role":"assistant","content":"hi"}]`,

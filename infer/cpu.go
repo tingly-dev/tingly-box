@@ -19,15 +19,22 @@ import (
 // CPU runs a pinned GGUF checkpoint without a native runtime.
 // Close it after all requests have drained.
 type CPU struct {
-	vocabOnce  sync.Once
-	vocab      [][]byte
+	*chatModel
 	deviceBusy atomic.Bool
-	id         string
-	endpoint   *endpoint
-	window     int
 	model      *decoder.Model
-	tok        *tokenizer.Tokenizer
-	template   *chat.Template
+}
+
+// chatModel owns prompt construction and token interpretation for all engines.
+type chatModel struct {
+	decode    func(context.Context, []int, ChatOptions, decoder.SamplingParams, func(int) error) (int, error)
+	vocabSize int
+	vocabOnce sync.Once
+	vocab     [][]byte
+	id        string
+	endpoint  *endpoint
+	window    int
+	tok       *tokenizer.Tokenizer
+	template  *chat.Template
 }
 
 func OpenCPU(path string) (*CPU, error) {
@@ -114,7 +121,8 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		model.Close()
 		return nil, fmt.Errorf("%s does not support batched CPU decode", id)
 	}
-	m := &CPU{id: id, model: model, tok: tok, template: template, window: opts.Context}
+	m := &CPU{model: model, chatModel: &chatModel{id: id, tok: tok, template: template, window: opts.Context, vocabSize: model.Shape().Vocab}}
+	m.decode = m.decodeGo
 	m.endpoint = &endpoint{backend: model.EffectiveBackend(), resident: model.ResidentActive(), quant: quant, generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
 	if opts.Sessions > 0 {
 		m.endpoint.sessions = &sessionPool{limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() *decoder.Session { return model.NewSession(min(opts.Context, 128)) }}
@@ -153,7 +161,7 @@ type ChatOptions struct {
 
 // Chat takes the complete history. emit receives decoded text as it becomes
 // available. Returning an error stops generation before the request slot is released.
-func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emit func(string) error) (Result, error) {
+func (m *chatModel) Chat(ctx context.Context, messages []Message, opt ChatOptions, emit func(string) error) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
@@ -231,25 +239,10 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if len(ids)+opt.MaxTokens > m.window {
 		return Result{}, fmt.Errorf("conversation and generation exceed %d tokens", m.window)
 	}
-	// Direct Go callers bypass the HTTP semaphore. A second GPU request
-	// would otherwise silently consume a CPU fallback while the slot is busy.
-	if m.endpoint.resident {
-		if !m.deviceBusy.CompareAndSwap(false, true) {
-			return Result{}, errBusy
-		}
-		defer m.deviceBusy.Store(false)
-	}
 	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: template.StopIDs(m.tok)}
 	if err := plan.constrain(m, template, &params); err != nil {
 		return Result{}, err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	generate := m.model.Generate
-	if opt.session != nil {
-		generate = opt.session.Generate
-	}
-	tokens, gen := generate(ctx, ids, opt.MaxTokens, params)
 	stream := m.tok.NewStream()
 	result := Result{PromptTokens: len(ids), FinishReason: "stop"}
 	var text strings.Builder
@@ -280,43 +273,24 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		}
 		return reply.push(piece)
 	}
-	for id := range tokens {
-		// Drain the producer after a callback failure or client cancellation.
-		if err == nil {
-			err = ctx.Err()
-		}
-		if err != nil {
-			continue
-		}
+	cached, err := m.decode(ctx, ids, opt, params, func(id int) error {
 		if result.CompletionTokens == 0 && opt.onFirstToken != nil {
-			if err = opt.onFirstToken(); err != nil {
-				cancel()
-				continue
+			if err := opt.onFirstToken(); err != nil {
+				return err
 			}
 		}
 		result.CompletionTokens++
-		var piece string
-		piece, err = stream.Write(id)
+		piece, err := stream.Write(id)
 		if err != nil {
-			err = fmt.Errorf("%w: %v", errBackend, err)
-		} else {
-			err = push(piece)
+			return fmt.Errorf("%w: %v", errBackend, err)
 		}
-		if err != nil {
-			cancel()
-		}
-	}
+		return push(piece)
+	})
 	if err != nil {
 		return Result{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
-	}
-	if err := gen.Err(); err != nil {
-		return Result{}, fmt.Errorf("%w: %v", errBackend, err)
-	}
-	if m.endpoint.resident && gen.ResidentDeclined != "" {
-		return Result{}, fmt.Errorf("%w: GPU declined generation: %s", errBackend, gen.ResidentDeclined)
 	}
 	if err := push(stream.Flush()); err != nil {
 		return Result{}, err
@@ -339,7 +313,52 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	} else if len(result.ToolCalls) > 0 {
 		result.FinishReason = "tool_calls"
 	}
-	result.CachedTokens = gen.PrefillReused
+	result.CachedTokens = cached
 	result.Text = text.String()
 	return result, nil
+}
+
+func (m *CPU) decodeGo(ctx context.Context, ids []int, opt ChatOptions, params decoder.SamplingParams, yield func(int) error) (int, error) {
+	// Direct Go callers bypass the HTTP semaphore. A second GPU request
+	// would otherwise silently consume a CPU fallback while the slot is busy.
+	if m.endpoint.resident {
+		if !m.deviceBusy.CompareAndSwap(false, true) {
+			return 0, errBusy
+		}
+		defer m.deviceBusy.Store(false)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	generate := m.model.Generate
+	if opt.session != nil {
+		generate = opt.session.Generate
+	}
+	tokens, gen := generate(ctx, ids, opt.MaxTokens, params)
+
+	var err error
+	for id := range tokens {
+		// Drain even when the consumer cancels, before releasing the slot.
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil {
+			err = yield(id)
+			if err != nil {
+				cancel()
+			}
+		}
+	}
+	if err != nil {
+		return 0, err
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if err := gen.Err(); err != nil {
+		return 0, fmt.Errorf("%w: %v", errBackend, err)
+	}
+	if m.endpoint.resident && gen.ResidentDeclined != "" {
+		return 0, fmt.Errorf("%w: GPU declined generation: %s", errBackend, gen.ResidentDeclined)
+	}
+	return gen.PrefillReused, nil
 }

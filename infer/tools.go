@@ -114,7 +114,7 @@ func planTools(opt ChatOptions) (toolPlan, error) {
 	return p, nil
 }
 
-func (p toolPlan) constrain(m *CPU, t *chat.Template, s *decoder.SamplingParams) error {
+func (p toolPlan) constrain(m *chatModel, t *chat.Template, s *decoder.SamplingParams) error {
 	if !p.required {
 		return nil
 	}
@@ -136,7 +136,7 @@ func (p toolPlan) constrain(m *CPU, t *chat.Template, s *decoder.SamplingParams)
 	if err != nil {
 		return fmt.Errorf("unsupported tool schema: %w", err)
 	}
-	m.vocabOnce.Do(func() { m.vocab = constrain.TokenBytes(m.model.Shape().Vocab, m.tok.TokenText) })
+	m.vocabOnce.Do(func() { m.vocab = constrain.TokenBytes(m.vocabSize, m.tok.TokenText) })
 	s.LogitProcessor = constrain.NewMasker(grammar, m.vocab, s.StopIDs).StopWhenComplete().Process
 	return nil
 }
