@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/infer"
+	"github.com/tingly-dev/tingly-box/infer/profile"
 )
 
 func main() {
@@ -58,7 +59,7 @@ func run() error {
 	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent decode steps on supported models")
 	flag.Parse()
 	var libErr error
-	*lib, libErr = resolveLibrary(*lib, *checkLib || *listGPUs || opts.GPULayers != 0 || opts.Backend == "llama")
+	*lib, libErr = profile.Library(deviceProfile, *lib, *checkLib || *listGPUs || opts.GPULayers != 0 || opts.Backend == "llama")
 	if libErr != nil {
 		return libErr
 	}
@@ -70,7 +71,7 @@ func run() error {
 		if *checkLib {
 			selected := "cpu"
 			if deviceProfile != "cpu" {
-				selected, err = profileDevice(deviceProfile, opts.GPUDevice, devices)
+				selected, err = profile.Device(deviceProfile, opts.GPUDevice, devices)
 				if err != nil {
 					return err
 				}
@@ -116,7 +117,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		opts.GPUDevice, err = profileDevice(deviceProfile, opts.GPUDevice, devices)
+		opts.GPUDevice, err = profile.Device(deviceProfile, opts.GPUDevice, devices)
 		if err != nil {
 			return err
 		}

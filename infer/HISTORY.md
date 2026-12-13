@@ -243,3 +243,7 @@ Infer 使用 CGO_ENABLED=0 运行 go test ./...、go vet ./... 和构建 CLI。�
 ## 2026-12-13 · M10
 
 [调用方指定范围的 KV 前缀复用](.design/prefix.md)。Linux amd64，GoInfer CPU 和 llama.cpp b13171 CPU 分别运行 TestPrefixCheckpoint，使用 Qwen2.5 0.5B Q8_0、512 token 窗口与 2 个前缀槽。同一测试输入首次复用 0 token，重复 46，改写 42，其他范围 0。对照冷启动文本一致。显式会话、取消和 llama 合批回归通过。无模型单元测试、go vet、竞态检查通过。未接入 TB 的身份策略，未在 GPU 上实测。
+
+## 2026-12-13 · M11
+
+[原生网关与缓存用量](.design/gateway-usage.md)。Linux amd64，task tb:start 加载 Qwen2.5 0.5B Q4 和托管 llama.cpp CPU 库，同配置重复启动成功。TestBoxCacheUsage 验证两个协议的普通响应和 SSE，62 个输入 token 重复请求均读 61、写 1。TestBoxToolBridge 工具与结果回传通过。Infer 单元测试、go vet、竞态检查与 TB 原生客户端、鉴权及注册相关测试通过。未做 cache_control 断点，未实测 GPU。

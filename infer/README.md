@@ -9,10 +9,13 @@ Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 in
 
 ## Task 构建与启动
 
+[通过 TB 同时提供 OpenAI 和 Anthropic](NATIVE.md#一键启动) · [缓存用量口径](.design/gateway-usage.md)
+
 进入 infer 后执行，或从仓库根目录用 `task -d infer`。需要 Go 1.27 和 Task v3（已验证 3.45.5）。
 
 ```sh
 task --list
+task tb:start                       # 原生 TB 双协议，默认使用 .local/qwen.gguf，需先准备模型
 task example:qwen:fetch             # 可选，下载约 645 MiB 的 Q8_0 权重
 task example:qwen                   # CPU 单轮问答，执行后退出
 task llama:fetch                    # 按本机配置安装到 lib/b13171/
@@ -48,7 +51,7 @@ task start 自动发现 [lib/ 内的对应动态库](LLAMA.md#动态库安装)�
 在支持会话的 GoInfer CPU 或 llama.cpp 模型上使用。GET /healthz 查看 capabilities、policy、sessions 和 queue。
 Go 调用者可用 Runtime.Status() 和 Directory.Status()。TB 原生端支持环境变量
 TINGLY_INFER_MAX_OUTPUT_TOKENS、TINGLY_INFER_DISABLE_TOOLS、TINGLY_INFER_DISABLE_THINKING。
-TB 不会自动将终端用户映射到 KV 会话。
+TB 原生模式可按鉴权范围自动复用前缀，显式 KV 会话仍由调用方管理。
 Go 调用方可用 [PrefixSlots 和 ChatOptions.Prefix](.design/prefix.md) 在指定范围内自动复用 KV。Scope 由调用方确定，SessionID 可选。默认关闭。
 
 ## 纯 Go 运行 Qwen2.5

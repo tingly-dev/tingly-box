@@ -13,12 +13,13 @@ type nativeSlot struct{}
 
 func (*nativeSlot) client(*typ.Provider) OpenAIClientInterface { return nil }
 
-func ProbeNative(string) error {
-	return errors.New("build Tingly Box with native.work and -tags infer")
+func ProbeNative(string) (string, error) {
+	return "", errors.New("build Tingly Box with native.work and -tags infer")
 }
 func (*ClientPool) StartNative() (func(), error) {
 	if os.Getenv("TINGLY_INFER_MODEL") != "" {
-		return nil, ProbeNative("")
+		_, err := ProbeNative("")
+		return nil, err
 	}
 	return func() {}, nil
 }

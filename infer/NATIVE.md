@@ -27,6 +27,34 @@ flowchart LR
   TB -.可选 HTTP.-> W[独立 Infer worker]
 ```
 
+### 一键启动
+
+在 infer 目录执行，需要 Go 1.27、Task v3 和 TB 的 CGO 编译环境。
+
+```sh
+task example:qwen:fetch   # 已有 .local/qwen.gguf 可跳过
+task llama:fetch          # 已安装当前平台的库可跳过
+task tb:start
+```
+
+启动后用同一模型名 `local-chat` 和同一个 TB 模型令牌访问两个端点。不要启动独立 worker。
+
+- OpenAI Chat 走 `http://127.0.0.1:18477/tingly/openai/v1/chat/completions`
+- Anthropic Messages 走 `http://127.0.0.1:18477/tingly/anthropic/v1/messages`
+
+另开终端进入 infer，以下示例用 Bash 读取令牌并验证普通响应和流式用量。
+
+```sh
+export TINGLY_TOOL_BOX_TOKEN=$(.local/bin/tingly-box --config-dir "$PWD/.local/tb" token view model --reveal | awk '/^Token:/{print $2}')
+TINGLY_CACHE_TEST=1 TINGLY_TOOL_BOX_PORT=18477 CGO_ENABLED=0 go test -count=1 -v -run '^TestBoxCacheUsage$' .
+```
+
+默认配置单独保存在 `.local/tb`。可用 `task tb:start MODEL=/path/to/model.gguf TB_CONFIG=/path/to/config TB_PORT=18478 ALIAS=my-model` 覆盖。相同配置可重复注册，换模型遇到冲突时指定新配置目录。测试默认使用 local-chat。
+
+macOS 默认 Metal，Linux 和 Windows 默认 CPU。用与 llama:fetch 相同的 TARGET（如 mac:cpu、linux:cuda、win:amd）选择本机设备。LIB 可显式指定库目录，纯 Go CPU 可选 LIB=none 配合 CPU 目标和受支持的权重。
+
+本地任务默认 PREFIX_SLOTS=2。共享密钥的客户端共用缓存范围。需要关闭或加载不支持前缀复用的模型（如 Qwen3.5、Inkling）时使用 `task tb:start PREFIX_SLOTS=0`。手工启动 TB 时按需设置 TINGLY_INFER_PREFIX_SLOTS，未设置默认关闭。详见[缓存用量与身份](.design/gateway-usage.md)。
+
 ### 构建边界
 
 Infer 在 Linux amd64 下可用 CGO_ENABLED=0 编译和运行两种 CPU 后端。
@@ -39,8 +67,8 @@ mattn/go-sqlite3。关闭 CGO 会选中该驱动的 static_mock.go，打开数�
 (cd infer && CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer)
 GOWORK="$PWD/native.work" CGO_ENABLED=1 go build -tags infer -o ./box-native ./cli/tingly-box
 export TINGLY_INFER_MODEL="$PWD/infer/.local/qwen.gguf"
-# 选择 llama.cpp 时设置下行。使用 GoInfer CPU 时 unset TINGLY_INFER_LIB
-export TINGLY_INFER_LIB="$PWD/infer/.local/llama-b13171"
+# 下面以 Linux amd64 CPU 为例。使用 GoInfer CPU 时 unset TINGLY_INFER_LIB
+export TINGLY_INFER_LIB="$PWD/infer/lib/b13171/linux-amd64-cpu"
 cfg="$(mktemp -d)"
 ./box-native --config-dir "$cfg" infer connect --native --model qwen2.5-0.5b-instruct --alias local-chat
 ./box-native --config-dir "$cfg" start --no-daemon --browser=false --port 18477 --host 127.0.0.1

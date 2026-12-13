@@ -11,6 +11,7 @@ import (
 
 	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/infer"
+	"github.com/tingly-dev/tingly-box/internal/nativecache"
 )
 
 type fakeNative struct {
@@ -24,9 +25,10 @@ func (f fakeNative) Chat(ctx context.Context, msgs []infer.Message, opt infer.Ch
 }
 
 func TestNativeStream(t *testing.T) {
+	bound := nativecache.Bind(t.Context(), "local", "secret")
 	req := openai.ChatCompletionNewParams{Model: "local", Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hello")}, MaxTokens: openai.Int(7)}
 	c := nativeClient{engine: fakeNative{generate: func(ctx context.Context, msgs []infer.Message, opt infer.ChatOptions, emit func(string) error) (infer.Result, error) {
-		if len(msgs) != 1 || msgs[0].Content != "hello" || opt.MaxTokens != 7 {
+		if len(msgs) != 1 || msgs[0].Content != "hello" || opt.MaxTokens != 7 || opt.Prefix.Scope != nativecache.Scope(bound) {
 			return infer.Result{}, errors.New("bad input")
 		}
 		if emit != nil {
@@ -34,13 +36,13 @@ func TestNativeStream(t *testing.T) {
 				return infer.Result{}, err
 			}
 		}
-		return infer.Result{Text: "hi", FinishReason: "stop", PromptTokens: 2, CompletionTokens: 1}, nil
+		return infer.Result{Text: "hi", FinishReason: "stop", PromptTokens: 2, CompletionTokens: 1, CachedTokens: 1, CacheWriteTokens: 1}, nil
 	}}}
-	resp, err := c.ChatCompletionsNew(t.Context(), req)
-	if err != nil || resp.Choices[0].Message.Content != "hi" {
+	resp, err := c.ChatCompletionsNew(bound, req)
+	if err != nil || resp.Choices[0].Message.Content != "hi" || resp.Usage.PromptTokensDetails.CachedTokens != 1 || resp.Usage.PromptTokensDetails.CacheWriteTokens != 1 {
 		t.Fatal(resp, err)
 	}
-	stream := c.ChatCompletionsNewStreaming(t.Context(), req)
+	stream := c.ChatCompletionsNewStreaming(bound, req)
 	defer stream.Close()
 	if !stream.Next() || stream.Current().Choices[0].Delta.Content != "hi" {
 		t.Fatal(stream.Err())
@@ -48,7 +50,7 @@ func TestNativeStream(t *testing.T) {
 	if !stream.Next() || stream.Current().Choices[0].FinishReason != "stop" {
 		t.Fatal(stream.Err())
 	}
-	if !stream.Next() || stream.Current().Usage.TotalTokens != 3 || stream.Next() || stream.Err() != nil {
+	if !stream.Next() || stream.Current().Usage.TotalTokens != 3 || stream.Current().Usage.PromptTokensDetails.CachedTokens != 1 || stream.Current().Usage.PromptTokensDetails.CacheWriteTokens != 1 || stream.Next() || stream.Err() != nil {
 		t.Fatal(stream.Err())
 	}
 	req.Model = "remote"

@@ -17,6 +17,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/db"
+	"github.com/tingly-dev/tingly-box/internal/nativecache"
 	"github.com/tingly-dev/tingly-box/pkg/auth"
 )
 
@@ -316,6 +317,8 @@ func (am *AuthMiddleware) UserAuthMiddleware() gin.HandlerFunc {
 // 2. Global config model token (backward compatibility)
 // 3. Enterprise context JWT (X-TBE-Context-JWT header)
 func (am *AuthMiddleware) ModelAuthMiddleware() gin.HandlerFunc {
+	slots := os.Getenv("TINGLY_INFER_PREFIX_SLOTS")
+	bindPrefix := os.Getenv("TINGLY_INFER_MODEL") != "" && slots != "" && slots != "0"
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		xApiKey := c.GetHeader("X-Api-Key")
@@ -366,6 +369,9 @@ func (am *AuthMiddleware) ModelAuthMiddleware() gin.HandlerFunc {
 					// The sharing key itself is the account whose per-account
 					// permissions (e.g. quota relay) are checked later.
 					c.Set(constant.CtxKeyAccountID, tokenRecord.TokenID)
+					if bindPrefix {
+						c.Request = c.Request.WithContext(nativecache.Bind(c.Request.Context(), "sharing", tokenRecord.TeamID, tokenRecord.UserID, tokenRecord.TokenID))
+					}
 
 					// Update last used asynchronously
 					go am.apiTokenStore.UpdateLastUsed(tokenRecord.TokenID)
@@ -411,6 +417,17 @@ func (am *AuthMiddleware) ModelAuthMiddleware() gin.HandlerFunc {
 					c.Set(constant.CtxKeyEnterpriseContextJTI, claims.JTI)
 					c.Set(constant.CtxKeyEnterpriseContextVerified, true)
 				}
+			}
+			if bindPrefix {
+				// A global model credential identifies one local cache principal. An
+				// enterprise request additionally requires the verified user identity.
+				ctx := c.Request.Context()
+				if contextJWT == "" {
+					ctx = nativecache.Bind(ctx, "local", configToken)
+				} else if c.GetBool(constant.CtxKeyEnterpriseContextVerified) {
+					ctx = nativecache.Bind(ctx, "enterprise", configToken, c.GetString(constant.CtxKeyEnterpriseUserID))
+				}
+				c.Request = c.Request.WithContext(ctx)
 			}
 			c.Next()
 			return

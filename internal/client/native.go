@@ -18,6 +18,8 @@ import (
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/packages/ssestream"
 	"github.com/tingly-dev/tingly-box/infer"
+	"github.com/tingly-dev/tingly-box/infer/profile"
+	"github.com/tingly-dev/tingly-box/internal/nativecache"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -30,6 +32,13 @@ func openNative() (*infer.Runtime, error) {
 		return nil, errors.New("set TINGLY_INFER_MODEL to a trusted GGUF file")
 	}
 	opts := infer.CPUOptions{Library: os.Getenv("TINGLY_INFER_LIB"), Queue: 4}
+	if raw := os.Getenv("TINGLY_INFER_PREFIX_SLOTS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > 8 {
+			return nil, errors.New("TINGLY_INFER_PREFIX_SLOTS must be 0..8")
+		}
+		opts.PrefixSlots = n
+	}
 	if raw := os.Getenv("TINGLY_INFER_MAX_OUTPUT_TOKENS"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 {
@@ -73,6 +82,31 @@ func openNative() (*infer.Runtime, error) {
 		}
 		opts.GPULayers = layers
 	}
+	if target := os.Getenv("TINGLY_INFER_PROFILE"); target != "" {
+		switch target {
+		case "cpu", "metal", "amd", "cuda":
+		default:
+			return nil, errors.New("invalid TINGLY_INFER_PROFILE")
+		}
+		if target != "cpu" && os.Getenv("TINGLY_INFER_GPU_LAYERS") == "" {
+			opts.GPULayers = -1
+		}
+		lib, err := profile.Library(target, opts.Library, opts.GPULayers != 0)
+		if err != nil {
+			return nil, err
+		}
+		opts.Library = lib
+		if target != "cpu" && opts.GPULayers != 0 {
+			devices, err := infer.LlamaGPUs(lib)
+			if err != nil {
+				return nil, err
+			}
+			opts.GPUDevice, err = profile.Device(target, opts.GPUDevice, devices)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	if opts.Library != "" {
 		opts.Backend = "llama"
 	} else if opts.GPULayers != 0 || opts.GPUDevice != "" {
@@ -88,25 +122,25 @@ func openNative() (*infer.Runtime, error) {
 	return r, nil
 }
 
-func ProbeNative(model string) error {
+func ProbeNative(model string) (string, error) {
 	r, err := openNative()
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer r.Close()
-	if r.ID() != model {
-		return fmt.Errorf("expected model %q, loaded %q", model, r.ID())
+	if model != "auto" && r.ID() != model {
+		return "", fmt.Errorf("expected model %q, loaded %q", model, r.ID())
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	res, err := r.Chat(ctx, []infer.Message{{Role: "user", Content: "Reply with OK."}}, infer.ChatOptions{MaxTokens: 1}, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if res.CompletionTokens != 1 {
-		return errors.New("native probe produced no tokens")
+		return "", errors.New("native probe produced no tokens")
 	}
-	return nil
+	return r.ID(), nil
 }
 
 func (p *ClientPool) StartNative() (func(), error) {
@@ -179,8 +213,17 @@ func (c *nativeClient) input(req openai.ChatCompletionNewParams) ([]infer.Messag
 	return in.Messages, opt, err
 }
 
+func nativePrefix(ctx context.Context) infer.PrefixKey {
+	key := infer.PrefixKey{Scope: nativecache.Scope(ctx)}
+	if sid := typ.GetSessionID(ctx); sid.Source == typ.SessionSourceHeader || sid.Source == typ.SessionSourceUser {
+		key.SessionID = sid.Value
+	}
+	return key
+}
+
 func nativeUsage(r infer.Result) openai.CompletionUsage {
 	u := openai.CompletionUsage{PromptTokens: int64(r.PromptTokens), CompletionTokens: int64(r.CompletionTokens), TotalTokens: int64(r.PromptTokens + r.CompletionTokens)}
+	u.PromptTokensDetails.CacheWriteTokens = int64(r.CacheWriteTokens)
 	u.PromptTokensDetails.CachedTokens = int64(r.CachedTokens)
 	return u
 }
@@ -190,6 +233,7 @@ func (c *nativeClient) ChatCompletionsNew(ctx context.Context, req openai.ChatCo
 	if err != nil {
 		return nil, err
 	}
+	opt.Prefix = nativePrefix(ctx)
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	r, err := c.engine.Chat(ctx, msgs, opt, nil)
@@ -237,6 +281,7 @@ func (c *nativeClient) ChatCompletionsNewStreaming(ctx context.Context, req open
 	if err != nil {
 		return ssestream.NewStream[openai.ChatCompletionChunk](nil, err)
 	}
+	opt.Prefix = nativePrefix(ctx)
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	it := &nativeIterator{cancel: cancel, events: make(chan openai.ChatCompletionChunk)}
 	go func() {

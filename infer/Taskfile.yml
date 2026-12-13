@@ -2,6 +2,11 @@ version: '3'
 
 vars:
   TARGET: '{{if eq OS "darwin"}}mac{{else if eq OS "windows"}}win:cpu{{else}}linux:cpu{{end}}'
+  TB_BIN: './.local/bin/tingly-box{{if eq OS "windows"}}.exe{{end}}'
+  TB_CONFIG: '{{.ROOT_DIR}}/.local/tb'
+  TB_PORT: '18477'
+  ALIAS: local-chat
+  PREFIX_SLOTS: '2'
   MODEL: '{{.TINGLY_QWEN | default ".local/qwen.gguf"}}'
   LIB: '{{.YZMA_LIB | default "auto"}}'
 
@@ -41,6 +46,31 @@ tasks:
     cmds:
       - task: build
       - '"{{.BIN}}" -model "$INFER_MODEL" -lib "$INFER_LIB" {{.CLI_ARGS}}'
+
+  tb:build:
+    desc: Build the local TB gateway with native Infer
+    cmds:
+      - >-
+        CGO_ENABLED=1 GOWORK="{{.ROOT_DIR}}/../native.work"
+        go build -C .. -tags infer -ldflags="-s -w" -o "infer/{{.TB_BIN}}" ./cli/tingly-box
+
+  tb:start:
+    desc: Serve OpenAI Chat and Anthropic Messages through one native TB process
+    vars: *platform
+    requires: *targets
+    preconditions: *native
+    env:
+      TINGLY_INFER_MODEL: '{{.MODEL}}'
+      TINGLY_INFER_LIB: '{{.LIB}}'
+      TINGLY_INFER_PROFILE: '{{.PROFILE}}'
+      TINGLY_INFER_PREFIX_SLOTS: '{{.PREFIX_SLOTS}}'
+      LOCAL_TB_CONFIG: '{{.TB_CONFIG}}'
+      LOCAL_TB_ALIAS: '{{.ALIAS}}'
+      LOCAL_TB_PORT: '{{.TB_PORT}}'
+    cmds:
+      - task: tb:build
+      - '"{{.TB_BIN}}" --config-dir "$LOCAL_TB_CONFIG" infer connect --native --model auto --alias "$LOCAL_TB_ALIAS"'
+      - '"{{.TB_BIN}}" --config-dir "$LOCAL_TB_CONFIG" start --no-daemon --browser=false --host 127.0.0.1 --port "$LOCAL_TB_PORT"'
 
   llama:fetch:
     desc: Download and verify the target llama.cpp runtime into lib/

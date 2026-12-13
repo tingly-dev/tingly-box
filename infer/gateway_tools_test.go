@@ -16,17 +16,7 @@ import (
 // TestBoxToolBridge exercises the existing Box protocol adapters. Point it
 // only at the isolated local-chat fixture documented in README.
 func TestBoxToolBridge(t *testing.T) {
-	port := os.Getenv("TINGLY_TOOL_BOX_PORT")
-	if port == "" {
-		t.Skip("requires a loopback Box fixture")
-	}
-	n, err := strconv.Atoi(port)
-	key := os.Getenv("TINGLY_TOOL_BOX_TOKEN")
-	if err != nil || n < 1 || n > 65535 || key == "" {
-		t.Fatal("expected a loopback port and Box model token")
-	}
-	client := &http.Client{Timeout: 90 * time.Second, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	defer client.CloseIdleConnections()
+	f := boxFixture(t)
 	for _, api := range []string{"openai/v1/chat/completions", "anthropic/v1/messages"} {
 		t.Run(api, func(t *testing.T) {
 			oa := strings.HasPrefix(api, "openai")
@@ -42,37 +32,8 @@ func TestBoxToolBridge(t *testing.T) {
 				body["tool_choice"] = map[string]string{"type": "any"}
 			}
 			request := func(stream bool) string {
-				t.Helper()
 				body["messages"] = history
-				body["stream"] = stream
-				if oa && stream {
-					body["stream_options"] = map[string]bool{"include_usage": true}
-				} else {
-					delete(body, "stream_options")
-				}
-				data, err := json.Marshal(body)
-				if err != nil {
-					t.Fatal(err)
-				}
-				req, err := http.NewRequestWithContext(t.Context(), "POST", fmt.Sprintf("http://127.0.0.1:%d/tingly/%s", n, api), bytes.NewReader(data))
-				if err != nil {
-					t.Fatal(err)
-				}
-				req.Header.Set("Content-Type", "application/json")
-				req.Header.Set("Authorization", "Bearer "+key)
-				if !oa {
-					req.Header.Set("anthropic-version", "2023-06-01")
-				}
-				resp, err := client.Do(req)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer resp.Body.Close()
-				b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-				if err != nil || resp.StatusCode != 200 {
-					t.Fatalf("%d %v %s", resp.StatusCode, err, b)
-				}
-				return string(b)
+				return f.request(t, api, body, stream)
 			}
 			full := request(false)
 			frames := request(true)
@@ -139,6 +100,115 @@ func TestBoxToolBridge(t *testing.T) {
 				}
 			} else if len(out.Content) != 1 || !strings.Contains(out.Content[0].Text, "25") {
 				t.Fatal(answer)
+			}
+		})
+	}
+}
+
+type boxTestFixture struct {
+	client *http.Client
+	port   int
+	key    string
+}
+
+func boxFixture(t *testing.T) boxTestFixture {
+	t.Helper()
+	port := os.Getenv("TINGLY_TOOL_BOX_PORT")
+	if port == "" {
+		t.Skip("requires a loopback Box fixture")
+	}
+	n, err := strconv.Atoi(port)
+	key := os.Getenv("TINGLY_TOOL_BOX_TOKEN")
+	if err != nil || n < 1 || n > 65535 || key == "" {
+		t.Fatal("expected a loopback port and Box model token")
+	}
+	client := &http.Client{Timeout: 90 * time.Second, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	t.Cleanup(client.CloseIdleConnections)
+
+	return boxTestFixture{client, n, key}
+}
+func (f boxTestFixture) request(t *testing.T, api string, body map[string]any, stream bool) string {
+	t.Helper()
+	oa := strings.HasPrefix(api, "openai")
+	body["stream"] = stream
+	if oa && stream {
+		body["stream_options"] = map[string]bool{"include_usage": true}
+	} else {
+		delete(body, "stream_options")
+	}
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), "POST", fmt.Sprintf("http://127.0.0.1:%d/tingly/%s", f.port, api), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+f.key)
+	if !oa {
+		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+	resp, err := f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("%d %v %s", resp.StatusCode, err, b)
+	}
+	return string(b)
+}
+
+// TestBoxCacheUsage requires the native tb:start fixture with prefix slots.
+func TestBoxCacheUsage(t *testing.T) {
+	if os.Getenv("TINGLY_CACHE_TEST") != "1" {
+		t.Skip("requires native cache fixture")
+	}
+	f := boxFixture(t)
+	for _, api := range []string{"openai/v1/chat/completions", "anthropic/v1/messages"} {
+		t.Run(api, func(t *testing.T) {
+			body := map[string]any{"model": "local-chat", "max_tokens": 4, "messages": []any{map[string]string{"role": "user", "content": fmt.Sprintf("%d Please tell me what the capital city of France is in one word.", time.Now().UnixNano())}}}
+			var total int
+			for i, stream := range []bool{false, false, true} {
+				raw := f.request(t, api, body, stream)
+				frame := raw
+				if stream {
+					frame = ""
+					for _, line := range strings.Split(raw, "\n") {
+						if strings.HasPrefix(line, "data:") && strings.Contains(line, `"usage"`) {
+							frame = strings.TrimSpace(line[5:])
+						}
+					}
+				}
+				var out struct {
+					Usage struct {
+						Input   int `json:"input_tokens"`
+						Read    int `json:"cache_read_input_tokens"`
+						Write   int `json:"cache_creation_input_tokens"`
+						Prompt  int `json:"prompt_tokens"`
+						Details struct {
+							Cached int `json:"cached_tokens"`
+							Write  int `json:"cache_write_tokens"`
+						} `json:"prompt_tokens_details"`
+					} `json:"usage"`
+				}
+				if err := json.Unmarshal([]byte(frame), &out); err != nil {
+					t.Fatal(err, raw)
+				}
+				u := out.Usage
+				read, write, n := u.Read, u.Write, u.Input+u.Read+u.Write
+				if strings.HasPrefix(api, "openai") {
+					read, write, n = u.Details.Cached, u.Details.Write, u.Prompt
+				}
+				if i == 0 {
+					total = n
+				}
+				t.Logf("stream=%v prompt=%d read=%d write=%d", stream, n, read, write)
+				if total < 2 || n != total || write < 1 || read+write != n || (i > 0 && read != total-1) {
+					t.Fatal(frame)
+				}
 			}
 		})
 	}

@@ -28,7 +28,7 @@ Infer 独立模块使用 Go 1.27，CGO_ENABLED=0 可构建，llama 模式还需�
 
 [Taskfile](../Taskfile.yml) 将目标系统、CPU 架构、设备配置分开。原生默认宿主架构，交叉构建默认 macOS arm64、Windows 和 Linux amd64。CPU_ARCH 可指定 amd64 或 arm64。输出到 .local/bin/系统-架构-设备/，Windows 使用 .exe。start 在构建前检查宿主系统和架构。
 
-所有配置均使用 CGO_ENABLED=0。链接参数 main.deviceProfile 设置启动默认值，普通 go build 保持 CPU 默认值。GPU 配置通过 [profile.go](../cmd/tingly-infer/profile.go) 在 yzma 枚举的本地设备中按后端和可选的精确设备名选择，随后复用已有 GPU 卸载、预算和调度。多卡时可用 -list-gpus 和 -gpu-device 指定。Vulkan 的厂商匹配依赖设备描述，无法识别时拒绝启动。-gpu-layers 0 可显式关闭卸载。
+所有配置均使用 CGO_ENABLED=0。链接参数 main.deviceProfile 设置启动默认值，普通 go build 保持 CPU 默认值。GPU 配置通过 [profile.go](../profile/profile.go) 在 yzma 枚举的本地设备中按后端和可选的精确设备名选择，随后复用已有 GPU 卸载、预算和调度。多卡时可用 -list-gpus 和 -gpu-device 指定。Vulkan 的厂商匹配依赖设备描述，无法识别时拒绝启动。-gpu-layers 0 可显式关闭卸载。
 
 产物只含 Go 程序，权重、驱动、llama.cpp 动态库由部署环境提供。Linux amd64 上已交叉构建 Windows amd64 和 macOS arm64 并验证文件格式。实际运行验证覆盖 Linux CPU、无 GPU 时拒绝 AMD 配置、Qwen2.5 问答和本地服务健康检查。其他平台及 GPU 仍需真机验证。
 
