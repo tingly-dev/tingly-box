@@ -62,6 +62,7 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                 <List disablePadding sx={{ overflowY: 'auto', pb: 1 }}>
                     {visibleGroups.map((group, i) => (
                         <Fragment key={group[0].group ?? i}>
+                            {i > 0 && group[0].group && !visibleGroups[i - 1][0].group && <Divider component="li" sx={{ mx: 2, my: 0.75 }} />}
                             {group[0].group ? <GatewayHeading group={group[0].group} state={folds} phone />
                                 : i > 0 && <Divider component="li" sx={{ mx: 2, my: 0.5 }} />}
                             {(!group[0].group || folds.isOpen(group[0].group)) && <Box component="li" sx={{ listStyle: 'none' }}>
@@ -73,7 +74,7 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                                             onClick={close}
                                             selected={page.active}
                                             aria-current={page.active ? 'page' : undefined}
-                                            sx={{ minHeight: mobile.rowMin, gap: 1.5, px: 2.5 }}
+                                            sx={{ minHeight: mobile.rowMin, gap: 1.5, px: 2.5, ...(editGroups && { pl: 3.5 }) }}
                                         >
                                             {page.icon && <ListItemIcon aria-hidden sx={{ minWidth: 0, color: 'text.secondary', '& svg': { fontSize: 22 } }}>{page.icon}</ListItemIcon>}
                                             <ListItemText
