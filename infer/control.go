@@ -28,6 +28,7 @@ type Capabilities struct {
 
 // Status contains no model paths, credentials, prompts or session IDs.
 type Status struct {
+	VRAM         *VRAMStatus  `json:"vram,omitempty"`
 	Backend      string       `json:"backend"`
 	Quant        string       `json:"quant"`
 	Resident     bool         `json:"resident"`
@@ -96,7 +97,7 @@ func newEndpoint(m *chatModel, o CPUOptions, closeModel func() error) *endpoint 
 }
 
 func (e *endpoint) status() Status {
-	s := Status{Backend: e.backend, Quant: e.quant, Resident: e.resident, GPUDevice: e.gpuDevice, GPULayers: e.gpuLayers,
+	s := Status{VRAM: e.account.status(), Backend: e.backend, Quant: e.quant, Resident: e.resident, GPUDevice: e.gpuDevice, GPULayers: e.gpuLayers,
 		Context: e.window, Parallel: cap(e.slots), Active: len(e.slots), Queue: cap(e.pending), Waiting: len(e.pending),
 		Batch: e.batch, Capabilities: e.caps, Policy: e.policy}
 	if p := e.sessions; p != nil {
@@ -182,6 +183,7 @@ func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emi
 type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
 
 type endpoint struct {
+	account   *deviceAccount
 	caps      Capabilities
 	policy    Policy
 	gpuDevice string

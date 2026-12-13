@@ -52,6 +52,7 @@ func initLlama(dir string) error {
 
 type llamaModel struct {
 	*chatModel
+	account *deviceAccount
 	offload bool
 	model   llama.Model
 	vocab   llama.Vocab
@@ -78,7 +79,7 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	if err := initLlama(opts.Library); err != nil {
 		return nil, err
 	}
-	model, device, err := loadLlamaWeights(path, opts)
+	model, device, weights, err := loadLlamaWeights(path, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +87,11 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	m.vocabSize = int(llama.VocabNTokens(m.vocab))
 	if m.vocabSize <= 0 {
 		llama.ModelFree(model)
+		weights.release()
 		return nil, errors.New("empty llama vocabulary")
+	}
+	if weights != nil {
+		m.account = weights.account
 	}
 	m.offload = device != ""
 	m.decode = m.decodeLlama
@@ -99,8 +104,10 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 			pool.close()
 		}
 		llama.ModelFree(model)
+		weights.release()
 		return nil
 	})
+	ep.account = m.account
 	ep.sessions = pool
 	ep.gpuDevice, ep.gpuLayers, ep.quant = device, opts.GPULayers, "gguf"
 	return ep, nil
@@ -135,6 +142,11 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 		defer kv.dispose()
 	}
 	if kv.state == 0 {
+		lease, err := m.account.contexts(1)
+		if err != nil {
+			return 0, err
+		}
+		kv.lease = lease
 		state, err := llama.InitFromModel(m.model, p)
 		if err != nil {
 			return 0, fmt.Errorf("%w: %v", errBackend, err)

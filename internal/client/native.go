@@ -46,6 +46,18 @@ func openNative() (*infer.Runtime, error) {
 			*dst = v
 		}
 	}
+	if raw, cost := os.Getenv("TINGLY_INFER_VRAM_MIB"), os.Getenv("TINGLY_INFER_VRAM_CONTEXT_MIB"); raw != "" || cost != "" {
+		limit, e1 := strconv.ParseUint(raw, 10, 64)
+		estimate, e2 := strconv.ParseUint(cost, 10, 64)
+		if e1 != nil || e2 != nil {
+			return nil, errors.New("set both TINGLY_INFER_VRAM_MIB and TINGLY_INFER_VRAM_CONTEXT_MIB to positive integers")
+		}
+		b, err := infer.NewVRAMBudget(limit, estimate)
+		if err != nil {
+			return nil, err
+		}
+		opts.VRAM = b
+	}
 	opts.GPUDevice = os.Getenv("TINGLY_INFER_GPU_DEVICE")
 	if raw := os.Getenv("TINGLY_INFER_GPU_LAYERS"); raw != "" {
 		layers, err := strconv.Atoi(raw)

@@ -3,6 +3,7 @@ package infer
 import (
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strings"
 
@@ -45,6 +46,9 @@ func LlamaGPUs(lib string) ([]LlamaGPU, error) {
 }
 
 func (o CPUOptions) validateOffload() error {
+	if o.VRAM != nil && (o.GPULayers == 0 || o.VRAM.limit == 0) {
+		return errors.New("VRAM budget requires GPU offload and a valid budget")
+	}
 	if o.GPULayers == 0 && o.GPUDevice == "" {
 		return nil
 	}
@@ -89,24 +93,36 @@ func configureGPU(p *llama.ModelParams, device llama.GGMLBackendDevice, layers i
 	return list, nil
 }
 
-func loadLlamaWeights(path string, o CPUOptions) (llama.Model, string, error) {
+func loadLlamaWeights(path string, o CPUOptions) (llama.Model, string, *reservation, error) {
 	p := llama.ModelDefaultParams()
 	if o.GPULayers == 0 {
 		p.SetCPUOnly()
 		model, err := llama.ModelLoadFromFile(path, p)
-		return model, "", err
+		return model, "", nil, err
 	}
 	devices, err := LlamaGPUs(o.Library)
 	if err != nil {
-		return 0, "", err
+		return 0, "", nil, err
 	}
 	gpu, err := selectGPU(devices, o.GPUDevice)
 	if err != nil {
-		return 0, "", err
+		return 0, "", nil, err
 	}
 	list, err := configureGPU(&p, gpu.handle, o.GPULayers)
 	if err != nil {
-		return 0, "", err
+		return 0, "", nil, err
+	}
+	var weights *reservation
+	if o.VRAM != nil {
+		info, err := os.Stat(path)
+		if err != nil {
+			return 0, "", nil, err
+		}
+		a := &deviceAccount{budget: o.VRAM, name: gpu.Name, freeBytes: func() uint64 { free, _ := llama.GGMLBackendDeviceMemory(gpu.handle); return free }}
+		weights, err = a.reserve((uint64(info.Size())+(1<<20)-1)>>20, o.VRAM.context)
+		if err != nil {
+			return 0, "", nil, err
+		}
 	}
 	// SetDevices stores a uintptr, so retain the backing array across the FFI call.
 	var pin runtime.Pinner
@@ -114,7 +130,8 @@ func loadLlamaWeights(path string, o CPUOptions) (llama.Model, string, error) {
 	defer pin.Unpin()
 	model, err := llama.ModelLoadFromFile(path, p)
 	if err != nil {
-		return 0, "", fmt.Errorf("load on %s: %w", gpu.Name, err)
+		weights.release()
+		return 0, "", nil, fmt.Errorf("load on %s: %w", gpu.Name, err)
 	}
-	return model, gpu.Name, nil
+	return model, gpu.Name, weights, nil
 }

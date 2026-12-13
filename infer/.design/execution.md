@@ -8,7 +8,7 @@ Infer 复用成熟引擎的模型计算图和算子。平台的调度单位是�
 |---|---|---|
 | [TinyStories](../transformer.go) | Go 实现矩阵向量乘、RMSNorm、旋转编码、带 KV 的注意力和前向循环 | 独立参考路径，用于逐层数值调试，只有单轮贪心文本 |
 | [GoInfer](../cpu.go) | decoder.Load 解析权重和执行模型。Generate 负责自回归循环，Infer 提供采样参数、停止 ID 和约束处理器 | 取消后要排空 token 通道，避免提前复用槽位。只有支持的 CPU 模型可启用批解码 |
-| [llama.cpp](../llama.go) | yzma 调用 libllama 加载权重、建图并 Decode。Go 逐批预填充，取最后一行 logits、施加语法约束并用 GoInfer 采样器选择下一 token | 每次请求创建独立 context。借用的 logits 在下一次 Decode 之前消费。取消发生在批次或生成步骤之间 |
+| [llama.cpp](../llama.go) | yzma 调用 libllama 加载权重、建图并 Decode。Go 逐批预填充，取最后一行 logits、施加语法约束并用 GoInfer 采样器选择下一 token | 默认每次请求创建独立 context，显式会话可复用。借用的 logits 在下一次 Decode 之前消费。取消发生在批次或生成步骤之间 |
 
 [model.go](../model.go) 保留 TinyStories 的权重和分词文件校验。正式后端均按摘要识别 GGUF。Qwen2.5、Qwen3、Qwen3.5、Inkling 2 Mini 的特定权重由两者共享。SmolLM2 Q8_0 与 Qwen2.5 Q4_K_M 仅对 llama 开放。具体文件及验证范围见 [LLAMA.md](../LLAMA.md)。
 
@@ -16,7 +16,7 @@ Infer 复用成熟引擎的模型计算图和算子。平台的调度单位是�
 
 - GoInfer CPU 默认 W8A8。W4A8 降低投影权重占用，w4a8-head4 继续压缩输出相关权重。Inkling 使用原始专家量化和 W4A8，要求 inkling2 模板。文件的 GGUF 量化名与加载后的执行布局要分开看。
 - GoInfer 的 CUDA 与 Metal 使用可选构建标签注册。显式 GPU 模式检查编译支持、实际后端、驻留状态与窗口容量。生成期间遇到 resident declined 也返回错误。见 [backend.go](../backend.go)。
-- llama.cpp 使用 GGUF 原始权重布局，拒绝 GoInfer 重量化参数。同一进程固定一个可信库目录。函数表在进程内存续，模型由 ModelFree 释放，每轮上下文由 Free 释放。原生库存在 ABI 和进程级崩溃风险。
+- llama.cpp 使用 GGUF 原始权重布局，拒绝 GoInfer 重量化参数。同一进程固定一个可信库目录。函数表在进程内存续，模型由 ModelFree 释放，上下文由 Free 释放。原生库存在 ABI 和进程级崩溃风险。
 - [llama_gpu.go](../llama_gpu.go) 枚举本机 GPU 和集成 GPU，排除 RPC。默认 CPU，显式请求时将单个设备传给 GGML，固定设备列表的内存到加载结束。非零层数打开 KQV 和算子卸载。实际驻留、设备支持的算子、缓冲分配仍由 GGML 决定。
 
 ## 构建和验收

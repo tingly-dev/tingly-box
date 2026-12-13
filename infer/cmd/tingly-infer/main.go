@@ -36,6 +36,8 @@ func run() error {
 	flag.BoolVar(&opts.Policy.DisableThinking, "disable-thinking", false, "reject explicit thinking requests")
 	flag.DurationVar(&opts.SessionTTL, "session-ttl", 0, "idle KV session lifetime (0 defaults to 5m)")
 	listGPUs := flag.Bool("list-gpus", false, "list local llama.cpp GPUs from -lib")
+	budget := flag.Uint64("vram-mib", 0, "per-device reservation limit for llama offload (MiB)")
+	contextCost := flag.Uint64("vram-context-mib", 0, "estimated KV and workspace MiB per sequence, required with -vram-mib")
 	flag.IntVar(&opts.GPULayers, "gpu-layers", 0, "llama layers to offload: 0 CPU, -1 all, or a positive count")
 	flag.StringVar(&opts.GPUDevice, "gpu-device", "", "exact llama device name from -list-gpus (default first GPU)")
 	flag.StringVar(&opts.Backend, "backend", "cpu", "cpu, cuda, metal or llama")
@@ -86,6 +88,16 @@ func run() error {
 	}
 	if opts.Backend != "llama" && (opts.GPULayers != 0 || opts.GPUDevice != "") {
 		return errors.New("GPU layer controls require -lib")
+	}
+	if *budget != 0 || *contextCost != 0 {
+		if opts.GPULayers == 0 {
+			return errors.New("VRAM budget requires -gpu-layers")
+		}
+		b, err := infer.NewVRAMBudget(*budget, *contextCost)
+		if err != nil {
+			return err
+		}
+		opts.VRAM = b
 	}
 	if *weights == "" {
 		*weights = "stories260K.bin"

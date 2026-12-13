@@ -10,6 +10,7 @@ import (
 // CPUOptions bounds in-flight work per model, independently of directory size.
 // Zero values preserve single-request, non-queued operation.
 type CPUOptions struct {
+	VRAM         *VRAMBudget
 	Policy       Policy
 	SessionTTL   time.Duration
 	GPULayers    int    // llama: zero CPU, -1 all, positive number of layers

@@ -12,6 +12,7 @@ func supportsSequences(id string) bool {
 }
 
 type llamaKV struct {
+	lease  *reservation
 	state  llama.Context
 	tokens []llama.Token // only IDs successfully submitted to Decode
 }
@@ -21,6 +22,7 @@ func (k *llamaKV) dispose() {
 		llama.Free(k.state)
 		k.state = 0
 	}
+	k.lease.release()
 	k.tokens = nil
 }
 
