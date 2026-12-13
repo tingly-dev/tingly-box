@@ -9,6 +9,27 @@ vi.mock('@/components/RequestJourney', () => ({ default: ({ events }: { events: 
 const request = { request_id: 'r1', time: '2026-10-21T00:00:00Z', request_model: 'test-model', has_error: false, event_count: 1 };
 
 describe('AILogViewer detail refresh', () => {
+    it('keeps the scrolled table mounted and shows the journey and ids outside it', async () => {
+        const { container } = render(<AILogViewer
+            getRequests={vi.fn().mockResolvedValue({ total: 1, requests: [request] })}
+            getRequestDetail={vi.fn().mockResolvedValue({ ...request, trace_id: 'trace-1', events: [{ message: 'first' }, { message: 'last' }] })}
+            getTrace={vi.fn()}
+        />);
+        const row = await screen.findByText('test-model');
+        const list = container.querySelector('.MuiTableContainer-root')!.parentElement!;
+        list.scrollTop = 180;
+        fireEvent.click(row);
+        const card = await screen.findByRole('complementary');
+        expect(card).toHaveTextContent('first | last');
+        expect(card).toHaveTextContent('request r1');
+        expect(card).toHaveTextContent('trace trace-1');
+        expect(screen.getByRole('table')).not.toContainElement(card);
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.queryByRole('complementary')).toBeNull();
+        expect(list).toContainElement(row);
+        expect(list.scrollTop).toBe(180);
+    });
+
     it('does not let a delayed detail response overwrite a newer snapshot', async () => {
         let resolveOlder!: (value: unknown) => void;
         const older = new Promise(resolve => { resolveOlder = resolve; });

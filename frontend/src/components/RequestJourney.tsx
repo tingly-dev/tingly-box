@@ -1,5 +1,5 @@
 import { Box, Chip, Collapse, Stack, Typography } from '@mui/material';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ModelRequestEvent } from '@/components/AILogViewer';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
@@ -306,7 +306,11 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                 // kind · name · detail · result · duration · chevron — one grid for the
                 // whole journey so every row, and every opened panel, lines up
                 // on the same edges.
-                gridTemplateColumns: 'auto 92px 1fr auto 64px 16px',
+                gridTemplateColumns: 'auto 92px minmax(0, 1fr) fit-content(20%) 64px 16px',
+                '@container (max-width: 480px)': {
+                    gridTemplateColumns: 'auto minmax(0, 1fr) fit-content(18%) 52px 16px',
+                    columnGap: 0.5,
+                },
                 columnGap: 1,
                 rowGap: 0.1,
                 alignItems: 'center',
@@ -318,13 +322,12 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                 const cellSx = {
                     py: 0.32,
                     cursor: expandable ? 'pointer' : 'default',
-                    backgroundColor: open ? 'action.hover' : 'transparent',
                 };
                 const onClick = () => expandable && setToggled((prev) => ({ ...prev, [row.key]: !open }));
                 const cell = { onClick, sx: cellSx };
 
                 return (
-                    <Fragment key={row.key}>
+                    <Box key={row.key} sx={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'subgrid', alignItems: 'center' }}>
                         <Box {...cell} sx={{ ...cellSx, display: 'flex' }}>
                             <KindBadge kind={row.kind} tone={row.tone} />
                         </Box>
@@ -354,7 +357,10 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                                 {row.name}
                             </Typography>
                         </Box>
-                        <Box {...cell} sx={{ ...cellSx, minWidth: 0 }}>
+                        <Box {...cell} sx={{
+                            ...cellSx, minWidth: 0,
+                            '@container (max-width: 480px)': { gridColumn: '1 / -1', order: 1 },
+                        }}>
                             <Typography
                                 title={row.detail}
                                 sx={{
@@ -364,6 +370,7 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                                     ...(row.wrapDetail
                                         ? { whiteSpace: 'normal', overflowWrap: 'anywhere' }
                                         : { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }),
+                                    '@container (max-width: 700px)': { whiteSpace: 'normal', overflowWrap: 'anywhere' },
                                 }}
                             >
                                 {row.detail}
@@ -376,7 +383,7 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                                         fontFamily: fontMono,
                                         fontSize: fontSizes.micro,
                                         color: row.tone === 'error' ? 'error.main' : 'text.secondary',
-                                        whiteSpace: 'nowrap',
+                                        overflowWrap: 'anywhere',
                                     }}
                                 >
                                     → {row.result}
@@ -396,7 +403,7 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
 
                         {/* One detail panel shape for every row, aligned under
                             the detail column rather than starting a new indent. */}
-                        <Box sx={{ gridColumn: '3 / -1' }}>
+                        <Box sx={{ gridColumn: '3 / -1', '@container (max-width: 480px)': { gridColumn: '1 / -1', order: 2 } }}>
                             <Collapse in={open} timeout="auto" unmountOnExit>
                                 <Stack spacing={0.1} sx={{ py: 0.5 }}>
                                     {row.rules && <RoutingRules rules={row.rules} matched={row.matchedRule ?? -1} />}
@@ -411,7 +418,7 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                                 </Stack>
                             </Collapse>
                         </Box>
-                    </Fragment>
+                    </Box>
                 );
             })}
 
