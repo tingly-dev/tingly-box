@@ -1,11 +1,11 @@
 import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import Surface from '@tingly/ui/components/Surface';
-import { EntityLabel } from '@tingly/ui';
+import BotName from './BotName';
 import { quietDangerIconSx } from '@tingly/ui/theme/selection';
 import { Box, Chip, IconButton, Stack, Switch, Tooltip } from '@mui/material';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Delete as DeleteIcon, Edit as EditIcon, RestartAlt as RestartIcon } from '@/components/icons';
+import { Delete as DeleteIcon, Settings as SettingsIcon, RestartAlt as RestartIcon } from '@/components/icons';
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
 import { capabilityEnabled, type BotSettings } from '@/types/bot';
 import { PausedNotice, capabilityChipProps } from './BotTable';
@@ -19,17 +19,18 @@ import { PausedNotice, capabilityChipProps } from './BotTable';
 interface BotCardListProps {
     bots: BotSettings[];
     onEdit: (uuid: string, platformId: string) => void;
+    onRename: (uuid: string, name: string) => Promise<void>;
     onDelete: (uuid: string) => void;
     onBotToggle: (uuid: string, enabled: boolean) => void;
     onRestart: (uuid: string) => void;
-    onCapabilityClick: (bot: BotSettings, capability: 'remote_control' | 'notify', anchor?: HTMLElement) => void;
+    onCapabilityClick: (bot: BotSettings, capability: 'remote_control' | 'notify') => void;
     isToggling?: (uuid: string) => boolean;
     isRestarting?: (uuid: string) => boolean;
     /** The bot's chats; nothing renders under the header without it. */
     renderChats?: (bot: BotSettings) => ReactNode;
 }
 
-const BotCardList = ({ bots, onEdit, onDelete, onBotToggle, onRestart, onCapabilityClick, isToggling, isRestarting, renderChats }: BotCardListProps) => {
+const BotCardList = ({ bots, onEdit, onRename, onDelete, onBotToggle, onRestart, onCapabilityClick, isToggling, isRestarting, renderChats }: BotCardListProps) => {
     const { t } = useTranslation();
     const entities = useEntityLabels();
     const [deleting, setDeleting] = useState<{ anchorEl: HTMLElement | null; bot: BotSettings | null }>({ anchorEl: null, bot: null });
@@ -51,22 +52,22 @@ const BotCardList = ({ bots, onEdit, onDelete, onBotToggle, onRestart, onCapabil
                 return (
                     <Box key={uuid} component="section" aria-label={entities.botText(bot)}>
                     <Surface padding={0} sx={{ overflow: 'hidden' }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.5, rowGap: 1, px: 2, py: 1.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: {xs: 0.75, sm: 1.5}, rowGap: 1, px: {xs: 1, sm: 2}, py: 1.5 }}>
                             <Tooltip title={isActive
                                 ? t('remoteControl.card.disableBot', { defaultValue: 'Disable Bot' })
                                 : t('remoteControl.card.enableBot', { defaultValue: 'Enable Bot' })}>
                                 <Switch checked={isActive} onChange={() => onBotToggle(uuid, !isActive)} size="small" color="success" disabled={toggling} />
                             </Tooltip>
                             {/* 平台 · alias · id; the full uuid is the copy value (the notify/interact API takes it as :bot). */}
-                            <Box sx={{ flex: 1, minWidth: { xs: 'calc(100% - 60px)', md: 260 } }}>
-                                <EntityLabel {...entities.bot(bot)} copy />
+                            <Box sx={{ flex: { xs: '1 1 calc(100% - 60px)', md: '1 1 260px' }, minWidth: 0 }}>
+                                <BotName bot={bot} onRename={onRename} disabled={toggling || restarting} />
                                 <PausedNotice bot={bot} />
                             </Box>
                             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                <Chip onClick={(e) => onCapabilityClick(bot, 'remote_control', e.currentTarget)} label={t('bots.card.remoteAgentChip', { defaultValue: 'Remote' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'remote_control'))} />
+                                <Chip onClick={() => onCapabilityClick(bot, 'remote_control')} label={t('bots.card.remoteAgentChip', { defaultValue: 'Control' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'remote_control'))} />
                                 <Chip onClick={() => onCapabilityClick(bot, 'notify')} label={t('bots.card.notifyChip', { defaultValue: 'Notify' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'notify'))} />
                             </Stack>
-                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                            <Stack direction="row" spacing={0.5} sx={{ ml: 'auto', alignItems: 'center' }}>
                                 <Tooltip title={isActive
                                     ? t('remoteControl.card.restartBot', { defaultValue: 'Restart Bot' })
                                     : t('remoteControl.card.enableToRestart', { defaultValue: 'Enable bot to restart' })}>
@@ -76,9 +77,9 @@ const BotCardList = ({ bots, onEdit, onDelete, onBotToggle, onRestart, onCapabil
                                         </IconButton>
                                     </span>
                                 </Tooltip>
-                                <Tooltip title={t('remoteControl.card.edit', { defaultValue: 'Edit' })}>
-                                    <IconButton size="small" aria-label={t('remoteControl.card.edit', { defaultValue: 'Edit' })} onClick={() => onEdit(uuid, bot.platform!)} disabled={toggling || restarting}>
-                                        <EditIcon fontSize="small" />
+                                <Tooltip title={t('layout.settings', { defaultValue: 'Settings' })}>
+                                    <IconButton size="small" aria-label={t('layout.settings', { defaultValue: 'Settings' })} onClick={() => onEdit(uuid, bot.platform!)} disabled={toggling || restarting}>
+                                        <SettingsIcon fontSize="small" />
                                     </IconButton>
                                 </Tooltip>
                                 <Tooltip title={t('remoteControl.card.delete', { defaultValue: 'Delete' })}>

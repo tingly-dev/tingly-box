@@ -16,9 +16,14 @@ version in `final/`).
   click to change) → the bound project (click to bind / move). The closed gate is amber with why and its fix under
   it; the nodes after it are dimmed. Rename next to the chat's name. Full screen below `sm`; the route scrolls
   sideways rather than stacking (the graph convention).
-- **Remote chip** is a bot-level menu (`RemoteChipMenu`): on/off, the Claude Code profile for new folder sessions,
-  and how to add someone (`/pair`). `RemoteAgentBotCard`, `RemoteControlGraph` and the card's Access button are gone.
-- **IM Notify** is unchanged (the user's call).
+- **Bot row** (`BotCardList`, `/bots/overview`): the platform, alias and copyable ID identify the bot. The pencil
+  edits only `name` (Enter/check to save, Esc/cancel to discard; clearing restores the fallback). The gear edits
+  connection settings, not the alias. On phones the platform logo leaves room for the name and actions wrap.
+- **Control and Notify** open `BotCapabilityDialog` keyed by bot UUID and capability, full screen below `sm`.
+  Save writes only that switch with its existing config, then reloads the server's bot lifecycle state. Cancel
+  discards that draft. Profile selection, pairing, chat permissions and test sends keep their own immediate or
+  confirmed actions. The notification graph and API guide use only the selected bot; neither switch grants chat
+  access or changes global settings. Chat-level fixes and Manage remain in the chat table.
 - Bindings come from Projects through `BotChatsLayer` (`bindingsFor`, `chatKey` / `imDestination` exported by
   `@tingly/projects`); with the Workspace off the table has no binding column and the route ends at Claude Code.
 - Not changed: Projects' own `BotChats` (standalone `ImSettingsPage`) still reads `ImChat.state` (paired ≠ can

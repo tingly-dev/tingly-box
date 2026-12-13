@@ -25,15 +25,13 @@ import {
     Typography,
 } from '@mui/material';
 import {useCallback, useEffect, useState} from 'react';
-import {PLATFORM_BRAND_ICONS} from '@/constants/platformGuides';
 import {writeToClipboard} from '@tingly/ui/utils/clipboard';
 import {useTranslation} from 'react-i18next';
 import {EntityLabel, aliasOrName, bareId} from '@tingly/ui';
 import {useEntityLabels} from '@/components/entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
 
-// BotNotifyGroup is one bot's panel on the IM Notify page: a header (name +
-// platform + the enabled switch that governs whether this bot can be driven)
+// BotNotifyGroup is one bot's panel on the IM Notify page: a header (live status + switch draft)
 // over an ALWAYS-EXPANDED list of the chats it can reach. Each chat row is a
 // CAPABILITY PROBE BENCH — a row of one-click buttons (Notify / Confirm active,
 // Choose / Ask gated, Custom → free-form dialog) that exercise each chat
@@ -48,7 +46,8 @@ import { radius } from '@tingly/ui/theme/radius';
 // graph's empty fork explain why (the "Bot is off" leaf text).
 export interface BotNotifyGroupProps {
     bot: BotSettings;
-    onToggle: (uuid: string, enabled: boolean) => void;
+    draftEnabled: boolean;
+    onToggle: (enabled: boolean) => void;
     isToggling?: boolean;
 }
 
@@ -113,7 +112,7 @@ const ProbeResultLine: React.FC<{result: ChatProbeResult; onDismiss: () => void}
 
 
 
-const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isToggling}) => {
+const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, draftEnabled, onToggle, isToggling}) => {
     const {t} = useTranslation();
     const entities = useEntityLabels();
     const targetText = useCallback((target: NotifyTarget) => entities.text(entities.target(target)), [entities]);
@@ -266,7 +265,6 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
                         ? t('notify.group.statusNotAllowed', {defaultValue: 'No target allowed yet'})
                         : t('notify.group.statusNoChats', {defaultValue: 'No chats yet'});
     const statusColor = !checked ? 'text.secondary' : (error || receivers === 0) ? 'warning.main' : 'success.main';
-    const BrandIcon = PLATFORM_BRAND_ICONS[bot.platform || ''];
 
     return (
         <Box
@@ -281,18 +279,11 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
                 transition: 'background-color 0.18s ease-out',
             }}
         >
-            {/* Header: platform + bot name, one status line, refresh, switch. */}
+            {/* Targets and probes reflect the live channel, never an unsaved draft. */}
             <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 2, py: 1.5}}>
-                <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0}}>
-                    {BrandIcon && <BrandIcon size={24} grayscale={!enabled}/>}
-                    <Box sx={{minWidth: 0}}>
-                        <Typography noWrap variant="subtitle2" sx={{fontWeight: 600, color: enabled ? 'text.primary' : 'text.secondary'}}>
-                            <EntityLabel {...entities.bot(bot)} platformIcon={undefined} copy />
-                        </Typography>
-                        <Typography noWrap variant="caption" sx={{display: 'block', color: statusColor}}>
-                            {status}
-                        </Typography>
-                    </Box>
+                <Box sx={{minWidth: 0}}>
+                    <Typography variant="subtitle2">{t('notify.title')}</Typography>
+                    <Typography variant="caption" sx={{color: statusColor}}>{status}</Typography>
                 </Box>
                 <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0}}>
                     {enabled && (
@@ -312,7 +303,7 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
                             </span>
                         </Tooltip>
                     )}
-                    <Tooltip title={enabled
+                    <Tooltip title={draftEnabled
                         ? t('notify.group.disableHint', {defaultValue: 'Disable Notify for this bot'})
                         : t('notify.group.enableHint', {defaultValue: 'Enable Notify. The bot starts automatically if needed.'})}>
                         {/* One operational state: the backend reconciles the
@@ -320,9 +311,10 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
                         <Switch
                             size="small"
                             color="primary"
-                            checked={enabled}
+                            checked={draftEnabled}
+                            slotProps={{input: {'aria-label': t('notify.title')}}}
                             disabled={isToggling}
-                            onChange={(_, checked) => onToggle(bot.uuid!, checked)}
+                            onChange={(_, checked) => onToggle(checked)}
                         />
                     </Tooltip>
                 </Box>

@@ -253,8 +253,9 @@ export default {
     },
     "activeCount": "active {{active}} / {{total}}",
     "card": {
+      "saveScope": "Save applies only to the switch. Other actions take effect separately.",
       "notifyChip": "Notify",
-      "remoteAgentChip": "Remote"
+      "remoteAgentChip": "Control"
     },
     "overview": {
       "guide": {
@@ -262,7 +263,7 @@ export default {
         "howItWorks": "How it works",
         "step1": "Pick the chat app and connect its bot: paste its token, or scan a QR code for Weixin.",
         "step2": "Message the bot from the chat you want to use; it shows up under the bot, then click Allow in its row.",
-        "step3": "Turn on Remote to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat in its bot's card below."
+        "step3": "Turn on Control to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat in its bot's card below."
       },
       "allPlatforms": "All",
       "connectBot": "Connect a bot",

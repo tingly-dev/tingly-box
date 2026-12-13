@@ -266,8 +266,9 @@ export default {
     },
     "activeCount": "启用 {{active}} / {{total}}",
     "card": {
-      "remoteAgentChip": "远程控制",
-      "notifyChip": "IM 通知",
+      "remoteAgentChip": "控制",
+      "saveScope": "保存仅应用开关变更，其他操作独立生效。",
+      "notifyChip": "通知",
     },
     "overview": {
       "guide": {
@@ -275,7 +276,7 @@ export default {
         "howItWorks": "使用说明",
         "step1": "选择聊天应用并接入它的机器人：粘贴 Token，微信则扫码登录。",
         "step2": "在想用的聊天里给机器人发一条消息，它会出现在机器人下方，再在那一行点「允许」。",
-        "step3": "打开「远程控制」在聊天里驱动 Claude Code，或打开「IM 通知」接收提醒；要对接项目，在下方机器人卡片里绑定这个聊天。"
+        "step3": "打开「控制」在聊天里驱动 Claude Code，或打开「通知」接收提醒；要对接项目，在下方机器人卡片里绑定这个聊天。"
       },
       "allPlatforms": "全部",
       "title": "机器人",

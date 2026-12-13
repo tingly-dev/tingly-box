@@ -1,7 +1,7 @@
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
 import { BotCardList, BotConfigDialog, PlatformPicker } from '@/components/bot';
 import BotChatSection from '@/components/bot/BotChatSection';
-import RemoteChipMenu from '@/components/bot/RemoteChipMenu';
+import BotCapabilityDialog from '@/components/bot/BotCapabilityDialog';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import { GuideButton, StepGuide, useStepGuide } from '@tingly/ui/components/StepGuide';
@@ -12,11 +12,8 @@ import { countBotsByPlatform } from '@/types/bot';
 import { useBotList } from '@/pages/bots/useBotList';
 import { useBotToggle } from '@/pages/bots/useBotToggle';
 import { useNotify } from '@/hooks/useNotify';
-import { Add, ArrowBack, HelpOutline, ListAlt } from '@/components/icons';
-import { Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton } from '@mui/material';
-import { Close } from '@/components/icons';
-import BotNotifyGroup from '@/components/notify/BotNotifyGroup';
-import NotifyGuide from '@/components/notify/NotifyGuide';
+import { Add, ListAlt } from '@/components/icons';
+import { Box, Button, CircularProgress } from '@mui/material';
 import CCProfileDialog from '@/components/bot/CCProfileDialog';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { api } from '@/services/api';
@@ -65,14 +62,7 @@ const BotOverview = () => {
     const [dialogEditUuid, setDialogEditUuid] = useState<string | null>(null);
     const [dialogPlatformId, setDialogPlatformId] = useState('telegram');
     const [capability, setCapability] = useState<{ uuid: string; name: 'remote_control' | 'notify' } | null>(null);
-    // The API guide replaces the capability dialog's body instead of opening a
-    // second layer over it, so only one surface is ever on top.
-    const [guideOpen, setGuideOpen] = useState(false);
-    const closeCapability = () => { setCapability(null); setGuideOpen(false); };
-    const [capabilityBusy, setCapabilityBusy] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
-    // The Remote chip's bot-level menu, and which bot the profile picker is for.
-    const [remoteMenu, setRemoteMenu] = useState<{ anchor: HTMLElement; uuid: string } | null>(null);
     const [profileBotUuid, setProfileBotUuid] = useState<string | null>(null);
     const { getProfiles } = useProfileContext();
     const profiles = getProfiles('claude_code');
@@ -85,18 +75,16 @@ const BotOverview = () => {
         notify[severity](message);
     }, [notify]);
 
-    // Bot list + restart/delete via the shared useBotList hook (same ops
-    // across all bot pages). `spinnerOnRefresh` keeps this page's behavior of
-    // re-showing the loading spinner on every reload, not just the first.
     const entities = useEntityLabels();
     const {
         bots,
+        setBots,
         loading: botLoading,
         load: loadBotSettings,
         restart: handleBotRestart,
         isRestarting,
         remove: handleDeleteBot,
-    } = useBotList({notify: showNotification, spinnerOnRefresh: true});
+    } = useBotList({notify: showNotification});
 
     useEffect(() => {
         loadBotSettings();
@@ -175,7 +163,6 @@ const BotOverview = () => {
     const {toggle: handleBotToggle, isToggling} = useBotToggle({onDone: loadBotSettings, describe: (uuid) => { const b = bots.find((x) => x.uuid === uuid); return b ? entities.botText(b) : uuid; }});
 
     const selectedBot = bots.find((bot) => bot.uuid === capability?.uuid);
-    const menuBot = bots.find((bot) => bot.uuid === remoteMenu?.uuid) ?? null;
     const profileBot = bots.find((bot) => bot.uuid === profileBotUuid) ?? null;
     const profileNameOf = (bot: BotSettings) => {
         const id = ccProfileIdFromDefaultAgent(bot.default_agent);
@@ -195,11 +182,16 @@ const BotOverview = () => {
         listedKey.current = botsKey;
         if (!first) chatsSlot?.reload();
     }, [botLoading, botsKey, chatsSlot]);
-    const toggleCapability = async (uuid: string, name: 'remote_control' | 'notify', enabled: boolean) => {
-        setCapabilityBusy(true);
-        try { await api.setBotCapability(uuid, name, enabled); await loadBotSettings(); }
-        catch (error) { showNotification(error instanceof Error ? error.message : 'Failed to update capability', 'error'); }
-        finally { setCapabilityBusy(false); }
+    const rename = async (uuid: string, name: string) => {
+        const result = await api.updateImBotSetting(uuid, { name });
+        if (!result?.success) throw new Error(result?.error || t('remoteControl.notify.saveFailed'));
+        setBots(current => current.map(bot => bot.uuid === uuid ? { ...bot, name } : bot));
+    };
+    const saveCapability = async (bot: BotSettings, name: 'remote_control' | 'notify', enabled: boolean) => {
+        const config = bot.capabilities?.find(c => c.capability === name)?.config;
+        await api.setBotCapability(bot.uuid!, name, enabled, config);
+        // The server may start the bot or stop it with its last capability.
+        await loadBotSettings();
     };
 
     const platformName = selectedPlatform === 'all' ? '' : platformDisplayName(selectedPlatform, t);
@@ -258,19 +250,15 @@ const BotOverview = () => {
                             onRestart={(uuid) => handleBotRestart(uuid)}
                             isToggling={isToggling}
                             isRestarting={isRestarting}
-                            onCapabilityClick={(bot, name, anchor) => {
-                                if (!bot.uuid) return;
-                                // Remote is a bot-level menu; a chat's access is in its row.
-                                if (name === 'remote_control' && anchor) setRemoteMenu({ anchor, uuid: bot.uuid });
-                                else setCapability({ uuid: bot.uuid, name });
-                            }}
+                            onRename={rename}
+                            onCapabilityClick={(bot, name) => setCapability({ uuid: bot.uuid!, name })}
                             renderChats={(bot) => (
                                 <BotChatSection
                                     bot={bot}
                                     bindings={chatsSlot?.bindingsFor(bot.uuid!)}
                                     profileName={profileNameOf(bot)}
                                     onEnableBot={() => handleBotToggle(bot.uuid!, true)}
-                                    onEnableRemote={() => void toggleCapability(bot.uuid!, 'remote_control', true)}
+                                    onEnableRemote={() => void saveCapability(bot, 'remote_control', true).catch(error => notify.error(error instanceof Error ? error.message : t('remoteControl.notify.saveFailed')))}
                                     onEdit={() => openEditDialog(bot.uuid!, bot.platform!)}
                                     onProfile={() => openProfile(bot.uuid!)}
                                 />
@@ -290,6 +278,7 @@ const BotOverview = () => {
                 selected platform when browsing one; unlocked under "All" so
                 the user picks a platform in the dialog itself. */}
             <BotConfigDialog
+                inlineRename
                 open={dialogOpen}
                 mode={dialogMode}
                 editUuid={dialogEditUuid}
@@ -300,39 +289,17 @@ const BotOverview = () => {
                 onSaved={loadBotSettings}
                 notify={showNotification}
             />
-            <Dialog open={!!capability && !!selectedBot} onClose={closeCapability} fullWidth maxWidth="lg">
-                <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    {capability?.name === 'notify' && guideOpen ? (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-                            <IconButton edge="start" aria-label={t('notify.guide.back', { defaultValue: 'Back to bot' })} onClick={() => setGuideOpen(false)}><ArrowBack /></IconButton>
-                            {t('notify.guide.title', { defaultValue: 'IM Notify API Guide' })}
-                        </Box>
-                    ) : (
-                        t('notify.title', { defaultValue: 'IM Notify' })
-                    )}
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                        {capability?.name === 'notify' && !guideOpen && (
-                            <Button variant="outlined" size="small" startIcon={<HelpOutline />} onClick={() => setGuideOpen(true)} sx={{ whiteSpace: 'nowrap' }}>
-                                {t('notify.guide.action', { defaultValue: 'API guide' })}
-                            </Button>
-                        )}
-                        <IconButton aria-label={t('common.close', { defaultValue: 'Close' })} onClick={closeCapability}><Close /></IconButton>
-                    </Box>
-                </DialogTitle>
-                <DialogContent>
-                    {selectedBot && capability?.name === 'notify' && guideOpen && <NotifyGuide bots={[selectedBot]} />}
-                    {selectedBot && capability?.name === 'notify' && !guideOpen && <BotNotifyGroup bot={selectedBot} onToggle={(uuid, enabled) => void toggleCapability(uuid, 'notify', enabled)} isToggling={capabilityBusy} />}
-                </DialogContent>
-            </Dialog>
-            <RemoteChipMenu
-                anchorEl={remoteMenu?.anchor ?? null}
-                bot={menuBot}
-                onClose={() => setRemoteMenu(null)}
-                onToggle={(on) => menuBot && void toggleCapability(menuBot.uuid!, 'remote_control', on)}
-                busy={capabilityBusy}
-                profileName={menuBot ? profileNameOf(menuBot) : ''}
-                onProfile={() => menuBot && openProfile(menuBot.uuid!)}
-            />
+            {selectedBot && capability && (
+                <BotCapabilityDialog
+                    key={`${capability.uuid}:${capability.name}`}
+                    bot={selectedBot}
+                    name={capability.name}
+                    profileName={profileNameOf(selectedBot)}
+                    onProfile={() => openProfile(capability.uuid)}
+                    onSave={(enabled) => saveCapability(selectedBot, capability.name, enabled)}
+                    onClose={() => setCapability(null)}
+                />
+            )}
             <CCProfileDialog open={profileOpen} bot={profileBot} profiles={profiles} onClose={() => { setProfileOpen(false); setProfileBotUuid(null); }} onSelect={async (uuid, profileId) => { const result = await api.updateImBotSetting(uuid, { default_agent: defaultAgentForCCProfile(profileId) }); if (!result?.success) throw new Error(result?.error || 'Failed to update profile'); await loadBotSettings(); }} />
         </PageLayout>
     );

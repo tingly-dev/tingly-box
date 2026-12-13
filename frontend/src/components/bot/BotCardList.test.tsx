@@ -9,7 +9,7 @@ const bots = [
     { uuid: 'b1', name: 'Alpha', platform: 'telegram', enabled: true },
     { uuid: 'b2', name: 'Beta', platform: 'feishu', enabled: false },
 ] as BotSettings[];
-const base = { bots, onEdit: vi.fn(), onDelete: vi.fn(), onBotToggle: vi.fn(), onRestart: vi.fn(), onCapabilityClick: vi.fn() };
+const base = { bots, onRename: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onBotToggle: vi.fn(), onRestart: vi.fn(), onCapabilityClick: vi.fn() };
 
 describe('BotCardList', () => {
     it('puts each bot\'s chats under its own header; access lives with the chats, not in a header button', () => {
@@ -30,8 +30,8 @@ describe('BotCardList', () => {
         const onBotToggle = vi.fn();
         render(<BotCardList {...base} onCapabilityClick={onCapabilityClick} onBotToggle={onBotToggle} />);
         const alpha = screen.getAllByRole('region')[0];
-        fireEvent.click(within(alpha).getByText('Remote'));
-        expect(onCapabilityClick).toHaveBeenCalledWith(bots[0], 'remote_control', expect.anything());
+        fireEvent.click(within(alpha).getByText('Control'));
+        expect(onCapabilityClick).toHaveBeenCalledWith(bots[0], 'remote_control');
         fireEvent.click(within(alpha).getByRole('switch'));
         expect(onBotToggle).toHaveBeenCalledWith('b1', false);
         expect(within(alpha).getByRole('button', { name: 'Restart Bot' })).toBeEnabled();
