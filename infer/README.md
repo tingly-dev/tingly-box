@@ -3,9 +3,9 @@
 Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 infer 目录后使用自己的 go.work。
 根项目保留原有工具链。架构和验收计划见 [DESIGN.md](DESIGN.md)，提交索引和实验结果见 [HISTORY.md](HISTORY.md)。
 
-[架构导读 · TB 如何调用本地模型、解析工具和回传结果](OVERVIEW.md)
+[M6 原生直连 · 构建、注册、双协议验收](NATIVE.md) · [架构导读 · TB 如何调用本地模型、解析工具和回传结果](OVERVIEW.md)
 
-![Tingly Box 与 tingly-infer 架构及验收状态](architecture.svg)
+[M5 独立工作进程架构图](architecture.svg)
 
 ## 纯 Go 运行 Qwen2.5
 

@@ -187,3 +187,17 @@ Inkling 2 Mini UD-IQ2_XXS 的自动模式在 3 分钟 HTTP 请求期限内未完
 25 tokens，严格校验后得到 get_weather 和 {"city":"Paris"}。含加载 506.53 秒，
 部分时间与 Qwen 回归共享 4 核配额。该用例验证 Go API 下的一次强制调用。
 没有验证 Inkling 通过网关的完整多轮工具链路，默认网关超时也不适合该负载。
+
+## M6 · 2026-12-13 · 原生后端与 TB 直连
+
+| 提交 | 结果 |
+| --- | --- |
+| `2aa602c29` | Runtime.Chat 与 HTTP 共享并发、排队和关闭语义。GoInfer Qwen2.5 工具回归通过 |
+| `5dc16c22b` | llama.cpp b13171 CPU 接入。Linux amd64，CGO_ENABLED=0，Qwen2.5、Qwen3、Qwen3.5 通过 TestLlamaTools。独立 worker 的健康检查和真实文本 SSE 通过 |
+| `cf6168ec2` | TB 原生提供商。Qwen2.5-0.5B-Instruct Q8_0 分别选用 GoInfer 和 llama.cpp，通过 TestBoxToolBridge 的 OpenAI Chat 与 Anthropic Messages，覆盖普通、流式工具调用和多轮回传。未启动 Infer HTTP 服务 |
+
+构建与复现见 [NATIVE.md](NATIVE.md)。TB 和独立 Infer 的 CGO 开关分开验证。
+同一临时目录对照，原有 CGO_ENABLED=1 的 TB 两次均能打开数据库，CGO_ENABLED=0 的 TB
+在 mattn/go-sqlite3 v1.14.47 的 static_mock.go 返回固定错误。保留原驱动和发布设置。
+Go 1.26 默认工作区的注册测试、Go 1.27 native.work 的客户端和注册专项测试通过。
+GPU 仅验证 CUDA 构建，未进行设备实测。

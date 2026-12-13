@@ -7,12 +7,12 @@
 Qwen 和 Inkling 默认使用纯 Go CPU 后端。Tingly Infer 负责请求校验、上下文预算、流式协议、
 取消、限流和计量。通过 GoInfer 的公开 chat、tokenizer 和 decoder 包复用模板、
 分词、量化算子、逐 token 生成和 KV 存储。包内可调用 OpenCPU 和 CPU.Chat。
-独立进程通过现有 OpenAI Provider 接入 Box。TinyStories 保留为可逐层调试的数值基准。
+[原生模式](NATIVE.md) 通过 Runtime.Chat 接入 TB。独立进程通过现有 OpenAI Provider 接入 Box。TinyStories 保留为可逐层调试的数值基准。
 
 GoInfer v0.27.0 要求 Go 1.27。infer 自带 go.work，与根模块的 Go 1.26 隔离。
 Qwen CPU 默认使用 int8int8，直接加载校验过的 GGUF，避免在模型目录生成约 610 MiB 的
 .giw 文件。代价是每次启动都需重新加载和转换。默认构建无需原生动态库。
-只有显式使用 gguf 构建标签和 -lib 才进入 llama.cpp 对照路径。
+指定 -backend llama -lib 选择 llama.cpp CPU 后端。
 
 | 路线 | 收益 | 代价和决定 |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Qwen CPU 默认使用 int8int8，直接加载校验过的 GGUF，避免在模型
 | 纯 Go 从零实现各模型 | 可调试每个算子，跨平台构建简单 | 工作量集中在分词一致性、量化、SIMD、GPU 和模型变体。先作小模型数值基准 |
 | 整体集成 [Ollama](https://github.com/ollama/ollama) | 已有模型分发和设备管理 | 与 Box 的服务管理职责重合。适合作对照提供商 |
 | [GoMLX](https://github.com/gomlx/gomlx) | Go 图计算及不同执行后端 | 仍需逐架构适配权重、KV、量化。后续用于新算子原型 |
-| [yzma v1.35.0](https://github.com/hybridgroup/yzma/tree/v1.35.0) + [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171) | Go 直接控制每批输入、每步解码和停止，使用已有 GGUF 算子 | 可选对照。FFI 有 ABI 和崩溃风险，采用独立工作进程、固定版本组合和模型哈希 |
+| [yzma v1.35.0](https://github.com/hybridgroup/yzma/tree/v1.35.0) + [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171) | Go 直接控制每批输入、每步解码和停止，使用已有 GGUF 算子 | 正式可选 CPU 后端。锁定动态库版本和模型哈希，需故障隔离时用独立工作进程 |
 
 分发时需保留 GoInfer 和 aikit 的 MIT 声明，并核查其 NOTICE 与第三方许可。
 上游升级先跑固定样本和性能基线。只有性能剖析确认热点、上游接口无法解决时
