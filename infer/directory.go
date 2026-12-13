@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-// Directory serves a verified set of CPU models. Its directory is controlled
+// Directory serves a verified set of GoInfer models. Its directory is controlled
 // by the operator, never by a request. Publish files by atomic rename.
 type Directory struct {
 	path    string

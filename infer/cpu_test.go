@@ -164,7 +164,7 @@ func TestQuantProfiles(t *testing.T) {
 			if q == "w8a8" {
 				want = "int8int8"
 			}
-			if m.model.Quant() != want || m.endpoint.quant != q {
+			if m.model.Quant() != want || m.endpoint.quant != q || m.model.ResidentProjsInt4() != (want == "int4") {
 				t.Fatalf("wrong profile %s / %s", m.model.Quant(), m.endpoint.quant)
 			}
 			for _, sample := range []struct{ ask, want string }{{"中国的首都是哪里？请简短回答。", "北京"}, {"What is the capital of France? Answer in English.", "Paris"}} {

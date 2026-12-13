@@ -41,7 +41,7 @@ func TestDeviceCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
-	if !m.endpoint.resident || m.endpoint.backend != device {
+	if !m.endpoint.resident || m.endpoint.backend != device || !m.model.ResidentProjsInt4() {
 		t.Fatal(m.model.BackendReport())
 	}
 	t.Log(m.model.BackendReport())
