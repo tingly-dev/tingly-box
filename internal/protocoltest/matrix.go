@@ -370,7 +370,8 @@ func scenarioRequiresStreaming(s Scenario) bool {
 	}
 	for _, a := range s.Assertions {
 		if strings.Contains(a.Name, "stream_event_count") ||
-			a.Name == "stream_error" || a.Name == "stream_not_completed" {
+			a.Name == "stream_error" || a.Name == "stream_not_completed" ||
+			a.Name == "stream_event_types" || a.Name == "stream_events_contain" {
 			return true
 		}
 	}

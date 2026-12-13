@@ -2,6 +2,7 @@ package sse
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +20,19 @@ func ParseSSEDataPayload(line string) (payload string, ok bool) {
 		return strings.TrimPrefix(line, "data:"), true
 	}
 	return "", false
+}
+
+// DecodeEventJSON accepts a single data line or an SDK's raw event JSON.
+// SSE metadata, terminal sentinels and non-object payloads are not events.
+func DecodeEventJSON(line string) (map[string]any, bool) {
+	if payload, ok := ParseSSEDataPayload(line); ok {
+		line = payload
+	}
+	var event map[string]any
+	if json.Unmarshal([]byte(line), &event) != nil || event == nil {
+		return nil, false
+	}
+	return event, true
 }
 
 // ReadSSELines reads an SSE response body and returns each non-empty line as a string.
