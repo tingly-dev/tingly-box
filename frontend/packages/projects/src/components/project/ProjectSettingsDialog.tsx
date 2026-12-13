@@ -26,11 +26,21 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule' | 'prompt';
-
-/** The tabs the project defaults have: the ones made of settings that carry
- * over to a new project (.design/project-defaults.md in projects/). */
-export const DEFAULTS_TABS: SettingsTab[] = ['basic', 'automation', 'skills', 'github', 'runtime', 'prompt'];
+// Keep the runtime ID for existing ?settings=runtime links. Defaults use the
+// same order, omitting tabs whose contents belong to a single project.
+const SETTINGS_TABS = [
+    { id: 'basic', label: 'tabBasic', defaults: true },
+    { id: 'prompt', label: 'tabPrompt', defaults: true },
+    { id: 'memory', label: 'tabMemory', defaults: false },
+    { id: 'skills', label: 'tabSkills', defaults: true },
+    { id: 'automation', label: 'tabAutomation', defaults: true },
+    { id: 'schedule', label: 'tabSchedule', defaults: false },
+    { id: 'github', label: 'tabGithub', defaults: true },
+    { id: 'usage', label: 'tabUsage', defaults: false },
+    { id: 'runtime', label: 'sandbox', defaults: true },
+] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'];
+export const DEFAULTS_TABS: SettingsTab[] = SETTINGS_TABS.filter((item) => item.defaults).map((item) => item.id);
 
 // The dialog edits the project defaults rather than one project: the tabs
 // leave out what belongs to one project (name, directories, sources).
@@ -867,7 +877,7 @@ function Runtime({ project, patch, runtime, runtimeError, onDirtyChange }: {
                     ) : (
                         <Alert severity="warning">{t('projectSettings.sandboxNone')}</Alert>
                     )) : (
-                        <Typography variant="body2" color="text.secondary">{runtimeError ? t('projectSettings.runtimeLoadFailed') : t('projectSettings.runtimeLoading')}</Typography>
+                        <Typography variant="body2" color="text.secondary">{runtimeError ? t('projectSettings.sandboxLoadFailed') : t('projectSettings.sandboxLoading')}</Typography>
                     )}
                     <SandboxAxes current={current} limited={limited} sandbox={sandbox} />
                 </Card>
@@ -1537,15 +1547,9 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 <IconButton onClick={requestClose} aria-label={t('common.close')}><Close /></IconButton>
             </DialogTitle>
             <Tabs value={tab} onChange={(_, v) => requestTab(v as SettingsTab)} variant="scrollable" scrollButtons="auto" sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0, '& .MuiTab-root': { minWidth: 64 } }}>
-                <Tab value="basic" label={t('projectSettings.tabBasic')} />
-                <Tab value="automation" label={t('projectSettings.tabAutomation')} />
-                <Tab value="skills" label={t('projectSettings.tabSkills')} />
-                <Tab value="github" label={t('projectSettings.tabGithub')} />
-                <Tab value="runtime" label={t('projectSettings.tabRuntime')} />
-                {!defaults && <Tab value="schedule" label={t('projectSettings.tabSchedule')} />}
-                {!defaults && <Tab value="memory" label={t('projectSettings.tabMemory')} />}
-                {!defaults && <Tab value="usage" label={t('projectSettings.tabUsage')} />}
-                <Tab value="prompt" label={t('projectSettings.tabPrompt')} />
+                {SETTINGS_TABS.map(({ id, label, defaults: inDefaults }) => (!defaults || inDefaults) && (
+                    <Tab key={id} value={id} label={t(`projectSettings.${label}`)} />
+                ))}
             </Tabs>
             {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
             <DefaultsMode.Provider value={defaults}>

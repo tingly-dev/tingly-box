@@ -46,8 +46,8 @@ gives a new project (`service_ops.go`; empty strings follow something else, see
 | GitHub | `github_auto` | `[]` (ask for everything) | – | **no**, on purpose | **yes**, see Q2 |
 | GitHub | `notify_pr_conflicts` | false | – | **no** (looks like an omission) | **yes** |
 | GitHub | `thread_github_access` | legacy, read once to migrate | – | – | no |
-| Runtime | `thread_sandbox` | "" = host | sandbox registry is per machine | yes | **yes** (checked at create) |
-| Runtime | `thread_memory_bytes`, `thread_tasks`, `thread_cpu` | 0 = unlimited | – | yes | **yes** |
+| Sandbox | `thread_sandbox` | "" = host | sandbox registry is per machine | yes | **yes** (checked at create) |
+| Sandbox | `thread_memory_bytes`, `thread_tasks`, `thread_cpu` | 0 = unlimited | – | yes | **yes** |
 | Schedule | `schedules` rows | none | – | no | no: the message names the project's work; a later "template" could carry them (§2c) |
 | Memory | `instructions` | "" | user-level `CLAUDE.md` already reaches every Claude Code session | yes | **open, Q3** |
 | Memory | memory files (`<project>/memory/`) | `MEMORY.md` index | – | yes | no: project knowledge |
@@ -64,7 +64,7 @@ Other global settings near this, not project settings: `projects_dir` and
 **What this shows**
 
 - About 22 fields are copyable. Basic's thread-defaults card, Automation, the
-  Skills switches, GitHub, Runtime and System are made almost entirely of them.
+  Skills switches, GitHub, Sandbox and Prompt are made almost entirely of them.
 - Three settings already have a *live* global default, through "empty means
   follow": profile, model and coordinator prompt. They keep working; a user who
   leaves them empty in the defaults keeps following the host.
@@ -88,9 +88,9 @@ already `({ project, patch })`: it reads a `Project` and sends a `Patch`. Defaul
 mode passes a `Project`-shaped object built from the effective defaults and a
 `patch` that writes the defaults instead of the project. What changes:
 
-- **Tabs shown:** Basic, Automation, Skills, GitHub, Runtime, System (and output
-  style). Hidden: Schedule, Memory (unless Q3 says yes; then only the
-  Instructions box), Usage.
+- **Tabs shown:** Basic, Prompt (including output style), Skills, Automation,
+  GitHub, Sandbox. Same order as project settings, omitting Memory, Schedule
+  and Usage.
 - **Basic:** only the "Thread defaults" card (permissions, models, efforts,
   threads at once). Name, goal, directories, runtime diagnostics and the
   project-management card are hidden.
@@ -99,7 +99,7 @@ mode passes a `Project`-shaped object built from the effective defaults and a
 - **GitHub:** the approval switches and presets are shown without the "applies
   to `<dirs>`" row and its "Change in Basic" link; the no-directory empty state
   does not apply.
-- **Runtime:** sandbox and quota as they are; a sandbox not available on this
+- **Sandbox:** sandbox and quota as they are; a sandbox not available on this
   machine is offered as today.
 - **Footer:** "Save defaults", with "Applies to projects created from now on".
 - An info line under the tabs says what defaults do and do not touch (§3).

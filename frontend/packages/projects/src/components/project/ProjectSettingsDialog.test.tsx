@@ -180,10 +180,11 @@ it('starts the conflicts switch from the project and discards a change', () => {
     expect(conflictsSwitch()).toBeChecked();
 });
 
-it('has nine tabs in order: Basic, Automation, Skills, GitHub, Runtime, Schedule, Memory, Usage, Prompt', () => {
+it('opens on Basic and keeps context, automation and resource settings together', () => {
     open();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage', 'projectSettings.tabPrompt',
+        'projectSettings.tabBasic', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabAutomation', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
     ]);
 });
 
@@ -286,11 +287,11 @@ it('does not silently discard unsaved edits when switching tabs', async () => {
     m.patch.mockResolvedValue({ data: { ...project }, response: new Response() });
     render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="basic" onTab={onTab} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
     fireEvent.change(screen.getByRole('textbox', { name: 'project.name' }), { target: { value: 'Renamed' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'projectSettings.tabRuntime' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'projectSettings.sandbox' }));
     expect(screen.getByText('projectSettings.discardTitle')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
     expect(onTab).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('tab', { name: 'projectSettings.tabRuntime' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'projectSettings.sandbox' }));
     fireEvent.click(await screen.findByRole('button', { name: 'projectSettings.discardConfirm' }));
     expect(onTab).toHaveBeenCalledWith('runtime');
 });
@@ -479,7 +480,7 @@ describe('defaults mode', () => {
         openDefaults();
         expect(screen.getByText('projectDefaults.title')).toBeInTheDocument();
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabPrompt',
+            'projectSettings.tabBasic', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabAutomation', 'projectSettings.tabGithub', 'projectSettings.sandbox',
         ]);
         expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
         expect(screen.queryByText('projectSettings.workingDir')).not.toBeInTheDocument();
