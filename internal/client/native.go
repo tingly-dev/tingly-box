@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -28,10 +30,27 @@ func openNative() (*infer.Runtime, error) {
 		return nil, errors.New("set TINGLY_INFER_MODEL to a trusted GGUF file")
 	}
 	opts := infer.CPUOptions{Library: os.Getenv("TINGLY_INFER_LIB"), Queue: 4}
+	opts.GPUDevice = os.Getenv("TINGLY_INFER_GPU_DEVICE")
+	if raw := os.Getenv("TINGLY_INFER_GPU_LAYERS"); raw != "" {
+		layers, err := strconv.Atoi(raw)
+		if err != nil {
+			return nil, errors.New("TINGLY_INFER_GPU_LAYERS must be an integer")
+		}
+		opts.GPULayers = layers
+	}
 	if opts.Library != "" {
 		opts.Backend = "llama"
+	} else if opts.GPULayers != 0 || opts.GPUDevice != "" {
+		return nil, errors.New("llama GPU options require TINGLY_INFER_LIB")
 	}
-	return infer.Open(path, opts)
+	r, err := infer.Open(path, opts)
+	if err != nil {
+		return nil, err
+	}
+	if device, layers := r.GPUOffload(); device != "" {
+		log.Printf("native llama model=%s gpu=%s requested_layers=%d", r.ID(), device, layers)
+	}
+	return r, nil
 }
 
 func ProbeNative(model string) error {

@@ -52,8 +52,9 @@ func initLlama(dir string) error {
 
 type llamaModel struct {
 	*chatModel
-	model llama.Model
-	vocab llama.Vocab
+	offload bool
+	model   llama.Model
+	vocab   llama.Vocab
 }
 
 func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
@@ -85,9 +86,7 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	if err := initLlama(opts.Library); err != nil {
 		return nil, err
 	}
-	params := llama.ModelDefaultParams()
-	params.NGpuLayers = 0
-	model, err := llama.ModelLoadFromFile(path, params)
+	model, device, err := loadLlamaWeights(path, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -97,8 +96,9 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 		llama.ModelFree(model)
 		return nil, errors.New("empty llama vocabulary")
 	}
+	m.offload = device != ""
 	m.decode = m.decodeLlama
-	return &endpoint{backend: "llama", quant: "gguf", window: opts.Context, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, generate: m.Chat, close: func() error { llama.ModelFree(model); return nil }}, nil
+	return &endpoint{backend: "llama", gpuDevice: device, gpuLayers: opts.GPULayers, quant: "gguf", window: opts.Context, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, generate: m.Chat, close: func() error { llama.ModelFree(model); return nil }}, nil
 }
 
 func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOptions, params decoder.SamplingParams, yield func(int) error) (int, error) {
@@ -113,6 +113,12 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 		ids[i] = llama.Token(id)
 	}
 	p := llama.ContextDefaultParams()
+	p.Offload_kqv = 0
+	p.OpOffload = 0
+	if m.offload {
+		p.Offload_kqv = 1
+		p.OpOffload = 1
+	}
 	p.NCtx = uint32(m.window)
 	p.NBatch = uint32(min(m.window, 256))
 	p.NUbatch = p.NBatch

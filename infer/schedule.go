@@ -10,6 +10,8 @@ import (
 // CPUOptions bounds in-flight work per model, independently of directory size.
 // Zero values preserve single-request, non-queued operation.
 type CPUOptions struct {
+	GPULayers    int    // llama: zero CPU, -1 all, positive number of layers
+	GPUDevice    string // exact GGML device name, empty selects first GPU
 	Library      string // trusted llama.cpp directory for Backend="llama"
 	Backend      string
 	Quant        string // auto, w8a8, w4a8, or w4a8-head4
@@ -24,6 +26,9 @@ type CPUOptions struct {
 func (o CPUOptions) normalized() (CPUOptions, error) {
 	if o.Backend == "" {
 		o.Backend = "cpu"
+	}
+	if err := o.validateOffload(); err != nil {
+		return o, err
 	}
 	switch o.Quant {
 	case "", "auto", "w8a8", "w4a8", "w4a8-head4":

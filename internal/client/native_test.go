@@ -5,6 +5,7 @@ package client
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,5 +90,18 @@ func TestNativeStreamError(t *testing.T) {
 	defer stream.Close()
 	if !stream.Next() || stream.Next() || !errors.Is(stream.Err(), sentinel) {
 		t.Fatal(stream.Err())
+	}
+}
+
+func TestNativeGPUConfig(t *testing.T) {
+	t.Setenv("TINGLY_INFER_MODEL", "unused.gguf")
+	t.Setenv("TINGLY_INFER_LIB", "")
+	t.Setenv("TINGLY_INFER_GPU_LAYERS", "abc")
+	if _, err := openNative(); err == nil || !strings.Contains(err.Error(), "integer") {
+		t.Fatal(err)
+	}
+	t.Setenv("TINGLY_INFER_GPU_LAYERS", "-1")
+	if _, err := openNative(); err == nil || !strings.Contains(err.Error(), "TINGLY_INFER_LIB") {
+		t.Fatal(err)
 	}
 }

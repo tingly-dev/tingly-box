@@ -89,3 +89,9 @@ func loadEndpoint(path, id string, opts CPUOptions) (*endpoint, error) {
 	}
 	return m.endpoint, nil
 }
+
+// GPUOffload reports the selected llama device and requested layer budget.
+// It does not measure per-tensor placement or physical memory residency.
+func (r *Runtime) GPUOffload() (device string, layers int) {
+	return r.ep.gpuDevice, r.ep.gpuLayers
+}

@@ -31,6 +31,9 @@ func run() error {
 	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
+	listGPUs := flag.Bool("list-gpus", false, "list local llama.cpp GPUs from -lib")
+	flag.IntVar(&opts.GPULayers, "gpu-layers", 0, "llama layers to offload: 0 CPU, -1 all, or a positive count")
+	flag.StringVar(&opts.GPUDevice, "gpu-device", "", "exact llama device name from -list-gpus (default first GPU)")
 	flag.StringVar(&opts.Backend, "backend", "cpu", "cpu, cuda, metal or llama")
 	list := flag.Bool("list-backends", false, "list compiled backends and exit")
 	flag.StringVar(&opts.Quant, "quant", "auto", "GoInfer quantization: auto, w8a8, w4a8, w4a8-head4")
@@ -41,6 +44,19 @@ func run() error {
 	flag.IntVar(&opts.Context, "context", 2048, "prompt and generation budget per request")
 	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent CPU decode steps on supported models")
 	flag.Parse()
+	if *listGPUs {
+		devices, err := infer.LlamaGPUs(*lib)
+		if err != nil {
+			return err
+		}
+		if len(devices) == 0 {
+			fmt.Println("No local llama.cpp GPUs found")
+		}
+		for _, gpu := range devices {
+			fmt.Printf("%s [%s] %s (free/total MiB: %d/%d)\n", gpu.Name, gpu.Backend, gpu.Description, gpu.FreeBytes>>20, gpu.TotalBytes>>20)
+		}
+		return nil
+	}
 	if *list {
 		fmt.Println(strings.Join(append(infer.CompiledBackends(), "llama"), ", "))
 		return nil
@@ -63,6 +79,9 @@ func run() error {
 		}
 		opts.Backend = "llama"
 		opts.Library = *lib
+	}
+	if opts.Backend != "llama" && (opts.GPULayers != 0 || opts.GPUDevice != "") {
+		return errors.New("GPU layer controls require -lib")
 	}
 	if *weights == "" {
 		*weights = "stories260K.bin"
