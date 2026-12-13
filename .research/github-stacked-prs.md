@@ -74,7 +74,7 @@ Main docs: [About stacked PRs](https://docs.github.com/en/pull-requests/get-star
 
 ## 3. Audit: what the panel shows for a stack today
 
-Mock: a three-PR chain in thread "Cache idempotency keys in Redis": 212 (→ main), 214 (→ 212's branch) and 215 (→ 214's branch), all open with checks passing. There is also a merged pair: 201 (→ main) and 203 (→ 201's branch). The screenshots were taken with a temporary edit to the mock (not committed), at 1440×900 @2x, in en and zh. They are on `pr-assets` under `prPRN/` (links in the design doc).
+Mock: a three-PR chain in thread "Cache idempotency keys in Redis": 212 (→ main), 214 (→ 212's branch) and 215 (→ 214's branch), all open with checks passing. There is also a merged pair: 201 (→ main) and 203 (→ 201's branch). The screenshots were taken with a temporary edit to the mock (not committed), at 1440×900 @2x, in en and zh. They are on `pr-assets` under `pr3178/` (links in the design doc).
 
 | Question | Today | Shot |
 |---|---|---|

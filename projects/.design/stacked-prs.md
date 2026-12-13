@@ -61,17 +61,17 @@
 ## Prototype (rough, DOM edits on the mock; en and zh)
 
 Today:
-- Issues & PRs: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-issues-open-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-issues-open-zh.png)
-- Merged: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-issues-closed-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-issues-closed-zh.png)
-- Card `+3`: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-card-more-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-card-more-zh.png)
-- Details: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-details-en.png)
-- Merge dialog on the middle PR: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-merge-dialog-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/audit-merge-dialog-zh.png)
+- Issues & PRs: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-issues-open-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-issues-open-zh.png)
+- Merged: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-issues-closed-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-issues-closed-zh.png)
+- Card `+3`: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-card-more-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-card-more-zh.png)
+- Details: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-details-en.png)
+- Merge dialog on the middle PR: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-merge-dialog-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/audit-merge-dialog-zh.png)
 
 Proposed:
-- Stack in Issues & PRs: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-issues-open-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-issues-open-zh.png)
-- Where a merge landed: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-issues-closed-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-issues-closed-zh.png)
-- Details card: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-details-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-details-zh.png)
-- Stack merge confirm: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-confirm-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/proto-confirm-zh.png)
+- Stack in Issues & PRs: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-issues-open-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-issues-open-zh.png)
+- Where a merge landed: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-issues-closed-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-issues-closed-zh.png)
+- Details card: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-details-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-details-zh.png)
+- Stack merge confirm: [en](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-confirm-en.png) / [zh](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3178/proto-confirm-zh.png)
 
 ## Open questions
 
