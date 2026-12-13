@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -50,10 +52,24 @@ func handler(modelID string, concurrency int, generate func(context.Context, str
 type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
 
 func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handler {
+	return modelHandler(map[string]*endpoint{modelID: {generate: generate, slots: make(chan struct{}, concurrency)}})
+}
+
+type endpoint struct {
+	generate chatFunc
+	slots    chan struct{}
+	close    func() error
+}
+
+// The routes and advertised list belong to the same immutable snapshot.
+func modelHandler(routes map[string]*endpoint) http.Handler {
 	mux := http.NewServeMux()
-	slots := make(chan struct{}, concurrency)
+	models := make([]map[string]any, 0, len(routes))
+	for _, id := range slices.Sorted(maps.Keys(routes)) {
+		models = append(models, map[string]any{"id": id, "object": "model", "created": 0, "owned_by": "tingly-infer"})
+	}
 	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, 200, map[string]any{"object": "list", "data": []any{map[string]any{"id": modelID, "object": "model", "created": 0, "owned_by": "tingly-infer"}}})
+		respond(w, 200, map[string]any{"object": "list", "data": models})
 	})
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		fail := func(status int, msg string) {
@@ -77,8 +93,10 @@ func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handle
 			fail(400, "expected a single JSON object")
 			return
 		}
-		if req.Model != modelID {
-			fail(404, "available model: "+modelID)
+		modelID := req.Model
+		target, ok := routes[modelID]
+		if !ok {
+			fail(404, "model unavailable, see /v1/models")
 			return
 		}
 		if !req.Stream && req.StreamOptions != nil {
@@ -97,8 +115,8 @@ func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handle
 			limit = *req.MaxCompletionTokens
 		}
 		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
+		case target.slots <- struct{}{}:
+			defer func() { <-target.slots }()
 		default:
 			fail(429, "inference busy")
 			return
@@ -110,7 +128,7 @@ func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handle
 			stream = newEventStream(w, modelID)
 			emit = stream.content
 		}
-		result, err := generate(r.Context(), req.Messages, opt, emit)
+		result, err := target.generate(r.Context(), req.Messages, opt, emit)
 		if err != nil {
 			if r.Context().Err() != nil {
 				return

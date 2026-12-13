@@ -27,6 +27,10 @@ func OpenCPU(path string) (*CPU, error) {
 	if err != nil {
 		return nil, err
 	}
+	return loadCPU(path, id)
+}
+
+func loadCPU(path, id string) (*CPU, error) {
 	tok, err := tokenizer.LoadGGUF(path)
 	if err != nil {
 		return nil, err

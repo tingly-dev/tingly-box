@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/infer"
@@ -20,7 +24,8 @@ func main() {
 }
 
 func run() error {
-	weights := flag.String("model", "stories260K.bin", "path to checkpoint")
+	weights := flag.String("model", "", "path to checkpoint (default stories260K.bin)")
+	dir := flag.String("model-dir", "", "trusted directory of verified GGUF models")
 	tokenizer := flag.String("tokenizer", "tok512.bin", "path to stories260K tokenizer")
 	lib := flag.String("lib", "", "use the comparison backend with this trusted llama.cpp directory (build with -tags gguf)")
 	port := flag.Int("port", 18191, "loopback HTTP port")
@@ -28,7 +33,24 @@ func run() error {
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	server := http.Server{Addr: addr, ReadTimeout: 10 * time.Second, WriteTimeout: 3 * time.Minute, IdleTimeout: 60 * time.Second}
 	id := infer.ModelID
-	if *lib != "" {
+	if *dir != "" && (*weights != "" || *lib != "") {
+		return errors.New("-model-dir cannot be combined with -model or -lib")
+	}
+	if *weights == "" {
+		*weights = "stories260K.bin"
+	}
+	if *dir != "" {
+		models, err := infer.OpenDirectory(*dir)
+		if err != nil {
+			return err
+		}
+		defer models.Close()
+		if watchReload != nil {
+			defer watchReload(models)()
+		}
+		id = strings.Join(models.IDs(), ", ")
+		server.Handler = models
+	} else if *lib != "" {
 		if openGGUF == nil {
 			return errors.New("rebuild tingly-infer with -tags gguf")
 		}
@@ -55,8 +77,17 @@ func run() error {
 		server.Handler = m.Handler()
 	}
 	log.Printf("tingly-infer serving %s at http://%s/v1", id, addr)
-	err := server.ListenAndServe()
-	return err
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- server.ListenAndServe() }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		stop()
+		return server.Shutdown(context.Background())
+	}
 }
 
 type nativeModel interface {
@@ -66,3 +97,5 @@ type nativeModel interface {
 }
 
 var openGGUF func(string, string) (nativeModel, error)
+
+var watchReload func(*infer.Directory) func()

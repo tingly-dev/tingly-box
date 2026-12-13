@@ -42,7 +42,7 @@ curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
 每次传入完整对话，可选一条开头的 system，之后 user 和 assistant 交替，末条为 user。
 仅支持文本。默认贪心解码，可设置 temperature（0–2）、top_p（0–1，0 关闭）和 seed。
 max_tokens 与 max_completion_tokens 二选一，默认 64。模板、历史和输出预算合计最多
-2048 tokens，HTTP 请求体上限 32 KiB。单个服务同一时刻执行一个 Qwen 请求，繁忙返回 429。
+2048 tokens，HTTP 请求体上限 32 KiB。每个模型同一时刻执行一个 Qwen 请求，繁忙返回 429。
 不支持工具调用、图像或跨请求 KV 复用。未知字段返回 400。
 
 Go 调用方可直接使用 OpenCPU 和 CPU.Chat。回调收到完整 UTF-8 文本片段，返回错误可中止生成。
@@ -79,13 +79,47 @@ curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
        "stream":true,"stream_options":{"include_usage":true}}'
 ```
 
+## 同时提供多个模型
+
+将上述两个权重放入 infer/.local 目录。从 infer 目录启动独立二进制，便于向服务进程发送信号。
+目录模式与 -model、-lib 互斥。仅加载目录顶层的 .gguf 普通文件，忽略其他扩展名。
+请使用单独的可信目录，避免在扫描和加载过程中修改文件。支持的模型如下。
+
+| 权重 | 接口模型 ID | 思考模式 |
+| --- | --- | --- |
+| Qwen2.5-0.5B-Instruct Q8_0 | qwen2.5-0.5b-instruct | 关闭 |
+| Qwen3-0.6B Q8_0 | qwen3-0.6b | 默认关闭，可逐请求开启 |
+
+```sh
+CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
+./tingly-infer -model-dir "$PWD/.local" &
+worker=$!
+```
+
+等待启动日志出现后执行 `curl -fsS http://127.0.0.1:18191/v1/models`。
+按返回的 ID 发送请求。每个模型可同时处理一个请求，超过该模型的并发限制返回 429。
+所有已加载的权重都驻留在内存中。
+
+Unix 上可在同一终端执行 `kill -HUP "$worker"` 重新扫描目录。先将下载完成的文件从
+.part 改名为 .gguf，或把待移除的 .gguf 改名为 .disabled。收到成功日志后再进行下一次修改。
+空目录、重复模型、符号链接、未知摘要和加载错误都会拒绝本次变更，旧服务继续工作。
+已移除模型的新请求返回 404，进行中的请求可继续完成。其他系统可重启服务，
+或在 Go 中使用 OpenDirectory 和 Directory.Reload。结束进程用 `kill -TERM "$worker"`。
+
+双模型集成测试会在临时目录中创建硬链接，跨文件系统时复制文件，最多需要约 1.3 GiB 临时空间。
+
+```sh
+export TINGLY_QWEN="$PWD/.local/qwen.gguf" TINGLY_QWEN3="$PWD/.local/qwen3.gguf"
+CGO_ENABLED=0 go test -count=1 -v -run '^TestDirectoryCheckpoints$' .
+```
+
 ## 接入 Tingly Box
 
 服务仅监听回环地址，无鉴权，适用于可信本机环境。网关不会自动启动该进程。
 在同一网络命名空间内添加 OpenAI 兼容提供商，API Base 填
 `http://127.0.0.1:18191/v1`，模型填 `qwen2.5-0.5b-instruct`，若客户端要求密钥可填
 占位符 `local`。在仓库根目录运行以下测试验证 Box 客户端对普通与流式响应的解析。
-需要已在默认端口运行上述纯 Go Qwen 服务。
+需要已在默认端口提供纯 Go Qwen2.5 模型。
 
 ```sh
 TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestTinglyInferChat$' ./internal/client
