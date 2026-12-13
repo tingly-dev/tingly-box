@@ -1,5 +1,7 @@
-github.com/ebitengine/purego v0.10.0 h1:QIw4xfpWT6GWTzaW5XEKy3HXoqrJGx1ijYHzTF0/ISU=
-github.com/ebitengine/purego v0.10.0/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
+github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/qyY=
+github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
+github.com/eitamring/gocudrv v0.3.2 h1:zjRj3gRSfmbxbQkt1jXSTdGKHPwL1R912qovXnOPUlE=
+github.com/eitamring/gocudrv v0.3.2/go.mod h1:nA+ytiB8A1YvVSHzBQbn+Be+BGR4gAGVIP+7chLn+O4=
 github.com/hybridgroup/yzma v1.35.0 h1:4g8nuoxL5sK20PCoWLf2beUCDLiAOfIeNgflBH+GtYs=
 github.com/hybridgroup/yzma v1.35.0/go.mod h1:ovV3WQ5v3X53vqo9Izg/28QHEXaVasW9b4Kgkhk05T0=
 github.com/jupiterrider/ffi v0.8.0 h1:IH6lto8OZaRIulQYObtZibII4tq71hXT6Z+KLBcxCcQ=
@@ -8,6 +10,12 @@ github.com/townsendmerino/aikit/v2 v2.2.1 h1:gtd2PYhMkjnDtcgxZvUIg0Jtm6jRcVnojI5
 github.com/townsendmerino/aikit/v2 v2.2.1/go.mod h1:PULJvoYsaHSKVQ6eKXiHpeNzgN5oFwnQkvGlES/Y38s=
 github.com/townsendmerino/goinfer v0.27.0 h1:fcgzf5rISe0DfE8DJYEZtdJSxN46vmqHzQHCJ3m2sfA=
 github.com/townsendmerino/goinfer v0.27.0/go.mod h1:trqN5lfVBR03o9yCXtM9CCCz6RLyRmHuvlS5bPuk/2o=
+github.com/townsendmerino/goinfer/backend/cuda v0.27.0 h1:td/h3smxcx59v3ms2Zn7eOgKUug45BVWJd8E3LmBasc=
+github.com/townsendmerino/goinfer/backend/cuda v0.27.0/go.mod h1:9uwiWV8YaN/tR7TjRHUeL9cQK2VWUXXF7Wq48K0IsTc=
+github.com/townsendmerino/goinfer/backend/metal v0.27.0 h1:uVQ2N/qoeAt336IEMqut+8mJ8M7KINJqSZAq6UIjjik=
+github.com/townsendmerino/goinfer/backend/metal v0.27.0/go.mod h1:x15EGaIEvM/saqVhRD1effgn0k+XXF8a3ldl7nu89hI=
+go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
+go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
 golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
 golang.org/x/text v0.40.0 h1:Ub2Z6/xjgF1WrYQz2nuITOEegKFtiIy+rieRJ5lHZKs=

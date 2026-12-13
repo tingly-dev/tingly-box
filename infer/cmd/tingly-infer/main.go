@@ -31,6 +31,8 @@ func run() error {
 	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
+	flag.StringVar(&opts.Backend, "backend", "cpu", "GoInfer backend: cpu, cuda or metal (strict)")
+	list := flag.Bool("list-backends", false, "list compiled backends and exit")
 	flag.StringVar(&opts.Quant, "quant", "auto", "GoInfer quantization: auto, w8a8, w4a8, w4a8-head4")
 	flag.IntVar(&opts.Sessions, "sessions", 0, "max idle and active KV sessions per model (0 disables)")
 	flag.IntVar(&opts.Parallel, "parallel", 1, "concurrent CPU requests per model")
@@ -39,6 +41,10 @@ func run() error {
 	flag.IntVar(&opts.Context, "context", 2048, "prompt and generation budget per CPU request")
 	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent CPU decode steps on supported models")
 	flag.Parse()
+	if *list {
+		fmt.Println(strings.Join(infer.CompiledBackends(), ", "))
+		return nil
+	}
 	if *timeout < time.Second || *timeout > time.Hour {
 		return errors.New("-timeout must be between 1s and 1h")
 	}
@@ -54,8 +60,8 @@ func run() error {
 	if *weights == "" {
 		*weights = "stories260K.bin"
 	}
-	if opts.Quant != "auto" && (*lib != "" || (*dir == "" && !strings.EqualFold(filepath.Ext(*weights), ".gguf"))) {
-		return errors.New("-quant requires GoInfer GGUF")
+	if (opts.Quant != "auto" || opts.Backend != "cpu") && (*lib != "" || (*dir == "" && !strings.EqualFold(filepath.Ext(*weights), ".gguf"))) {
+		return errors.New("-quant and -backend require GoInfer GGUF")
 	}
 	if *dir != "" {
 		models, err := infer.OpenDirectoryWithOptions(*dir, opts)

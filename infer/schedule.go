@@ -10,6 +10,7 @@ import (
 // CPUOptions bounds in-flight work per model, independently of directory size.
 // Zero values preserve single-request, non-queued operation.
 type CPUOptions struct {
+	Backend      string
 	Quant        string // auto, w8a8, w4a8, or w4a8-head4
 	Parallel     int
 	Sessions     int
@@ -20,6 +21,9 @@ type CPUOptions struct {
 }
 
 func (o CPUOptions) normalized() (CPUOptions, error) {
+	if o.Backend == "" {
+		o.Backend = "cpu"
+	}
 	switch o.Quant {
 	case "", "auto", "w8a8", "w4a8", "w4a8-head4":
 	default:

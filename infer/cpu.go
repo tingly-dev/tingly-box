@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync/atomic"
 
 	"github.com/townsendmerino/goinfer/chat"
 	"github.com/townsendmerino/goinfer/decoder"
@@ -16,12 +17,13 @@ import (
 // CPU runs a pinned GGUF checkpoint without a native runtime.
 // Close it after all requests have drained.
 type CPU struct {
-	id       string
-	endpoint *endpoint
-	window   int
-	model    *decoder.Model
-	tok      *tokenizer.Tokenizer
-	template *chat.Template
+	deviceBusy atomic.Bool
+	id         string
+	endpoint   *endpoint
+	window     int
+	model      *decoder.Model
+	tok        *tokenizer.Tokenizer
+	template   *chat.Template
 }
 
 func OpenCPU(path string) (*CPU, error) {
@@ -42,6 +44,9 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		return nil, err
 	}
 
+	if err := opts.validateDevice(id); err != nil {
+		return nil, err
+	}
 	tok, err := tokenizer.LoadGGUF(path)
 	if err != nil {
 		return nil, err
@@ -59,11 +64,11 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	quant := opts.Quant
 	if quant == "" || quant == "auto" {
 		quant = "w8a8"
-		if id == InklingID {
+		if id == InklingID || opts.Backend != "cpu" {
 			quant = "w4a8"
 		}
 	}
-	options := decoder.Options{Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
+	options := decoder.Options{Backend: opts.Backend, KVShareOff: opts.Backend != "cpu", Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
 	if quant != "w8a8" {
 		options.Quant = "int4"
 		options.EmbedInt4 = quant == "w4a8-head4"
@@ -90,12 +95,17 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkDevice(opts.Backend, opts.Context, model.EffectiveBackend(), model.ResidentActive(), model.ResidentContextCap()); err != nil {
+		report := model.BackendReport()
+		model.Close()
+		return nil, fmt.Errorf("%w (%s)", err, report)
+	}
 	if opts.Batch && !model.EnableCPUBatch(opts.Parallel) {
 		model.Close()
 		return nil, fmt.Errorf("%s does not support batched CPU decode", id)
 	}
 	m := &CPU{id: id, model: model, tok: tok, template: template, window: opts.Context}
-	m.endpoint = &endpoint{quant: quant, generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
+	m.endpoint = &endpoint{backend: model.EffectiveBackend(), resident: model.ResidentActive(), quant: quant, generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
 	if opts.Sessions > 0 {
 		m.endpoint.sessions = &sessionPool{limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() *decoder.Session { return model.NewSession(min(opts.Context, 128)) }}
 	}
@@ -195,6 +205,14 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if len(ids)+opt.MaxTokens > m.window {
 		return Result{}, fmt.Errorf("conversation and generation exceed %d tokens", m.window)
 	}
+	// Direct Go callers bypass the HTTP semaphore. A second GPU request
+	// would otherwise silently consume a CPU fallback while the slot is busy.
+	if m.endpoint.resident {
+		if !m.deviceBusy.CompareAndSwap(false, true) {
+			return Result{}, errBusy
+		}
+		defer m.deviceBusy.Store(false)
+	}
 	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: template.StopIDs(m.tok)}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -257,6 +275,9 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	}
 	if err := gen.Err(); err != nil {
 		return Result{}, fmt.Errorf("%w: %v", errBackend, err)
+	}
+	if m.endpoint.resident && gen.ResidentDeclined != "" {
+		return Result{}, fmt.Errorf("%w: GPU declined generation: %s", errBackend, gen.ResidentDeclined)
 	}
 	if err := push(stream.Flush()); err != nil {
 		return Result{}, err

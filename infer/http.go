@@ -60,6 +60,8 @@ func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handle
 }
 
 type endpoint struct {
+	backend  string
+	resident bool
 	quant    string
 	sessions *sessionPool
 	generate chatFunc
@@ -84,7 +86,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		status := make(map[string]any, len(routes))
 		for id, e := range routes {
-			status[id] = map[string]any{"quant": e.quant, "active": len(e.slots), "parallel": cap(e.slots), "waiting": len(e.pending), "queue": cap(e.pending), "cpu_batch": e.batch, "context": e.window}
+			status[id] = map[string]any{"backend": e.backend, "resident": e.resident, "quant": e.quant, "active": len(e.slots), "parallel": cap(e.slots), "waiting": len(e.pending), "queue": cap(e.pending), "cpu_batch": e.batch, "context": e.window}
 		}
 		respond(w, 200, map[string]any{"status": "ready", "models": status})
 	})
