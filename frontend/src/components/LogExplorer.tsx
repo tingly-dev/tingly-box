@@ -13,7 +13,7 @@ import { getControlApiClient, getControlApiHeaders } from '@/services/openapi';
 
 interface LogExplorerProps {
     // One agent's Log (the dialog its page opens): its requests only, plus a
-    // Usage tab with today's numbers. Without it, every request (System → Logs).
+    // Usage tab with today's numbers. Without it, every request (Dashboard → Overview → Logs).
     scenario?: string;
 }
 

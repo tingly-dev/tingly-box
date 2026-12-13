@@ -1,3 +1,4 @@
+import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SCENARIOS, getHiddenScenarios, getPinnedScenarios } from '@/features/scenario/scenarioRegistry';
@@ -236,7 +237,7 @@ export function useActivityItems(usageSearch = ''): ActivityItem[] {
                     // on that page (every /dashboard/<range> URL still works).
                     { group: 'dashboardOverview', path: '/dashboard/today', label: t('layout.usage', { defaultValue: 'Usage' }), icon: <IconChartBar sx={{ fontSize: 20 }} />, match: (p) => DASHBOARD_RANGE_PATH.test(p) },
                     { group: 'dashboardOverview', path: '/dashboard/quota-history', label: t('layout.quotaHistory', { defaultValue: 'Quota history' }), icon: <IconQuota sx={{ fontSize: 20 }} /> },
-                    { group: 'dashboardOverview', path: '/dashboard/logs', label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
+                    { group: 'dashboardOverview', path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
                     { type: 'divider' },
                     usageLink('/dashboard/users', t('layout.allTeams', { defaultValue: 'All teams' })),
                     ...orderedTeams.map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
@@ -342,7 +343,6 @@ export function useActivityItems(usageSearch = ''): ActivityItem[] {
                     { path: '/access-control', label: t('layout.accessControl'), icon: <IconShield sx={{ fontSize: 20 }} /> },
                     { path: '/system/experimental', label: t('layout.experimental'), icon: <IconFlask sx={{ fontSize: 20 }} /> },
                     { path: '/system/develop', label: t('layout.develop'), icon: <IconCode sx={{ fontSize: 20 }} /> },
-                    { path: '/system/logs', label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
                 ],
             },
         ];

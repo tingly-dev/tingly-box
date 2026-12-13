@@ -98,7 +98,7 @@ context 关联,让 upstream 结果落进同一条时间线。代理凭证永远�
 `GetSystemLogs` 通过 `ReadJSONLogsBySource` 读取 `http / system / action / unknown`。同一次模型调用可能同时出现在两个视图中，前者按请求聚合，后者保留访问事件。
 
 **共享组件,两个入口。**
-仪表盘和系统入口共用 Logs 页面，均默认打开模型请求。Agent 对话框也复用 `LogExplorer`，用 `scenario` 限定模型请求，另有用量标签。
+全局日志只注册在仪表盘 → 总览 → 日志（`/dashboard/logs`），默认打开模型请求。偏好设置、托盘面板及原生菜单都直接打开这里；系统侧栏不再列出日志。Agent 对话框也复用 `LogExplorer`，用 `scenario` 限定模型请求，另有用量标签。
 
 ### 和最初设计的出入
 
