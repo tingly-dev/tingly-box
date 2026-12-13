@@ -93,7 +93,7 @@
 | [routing-limits.md](./routing-limits.md) | 路由限额算子：账号/规则/模型并发上限 + 滑动窗口用量/额度，及按人员（Sharing Key）、Team 整体、Team 成员默认的限额（Team 友好） | 已实现；研究见 `.research/routing-concurrency-usage-operators.md` |
 | [quota-relay.md](./quota-relay.md) | Quota 中继：端侧看到中央的 quota | 设计说明；局部实施状态见正文 |
 | [quota-backoff.md](./quota-backoff.md) | Quota 请求失败退避 | 已实现 |
-| [team.md](./team.md) | Team and Sharing Key Authorization | 设计说明；局部实施状态见正文 |
+| [team.md](./team.md) | Team 管理入口与独立开关（§9）、Team Key 授权与停用边界 | 设计说明；局部实施状态见正文 |
 | [security.md](./security.md) | Security: Design Decisions | 设计说明；局部实施状态见正文 |
 ## Agent、Bot 与会话
 
@@ -135,7 +135,7 @@
 
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
-| [image-workspace.md](./image-workspace.md) | 先读：绘画列表、提示词组、批量生成、结果复用、素材库与本地存储 | 已实施；不含服务端作品同步 |
+| [image-workspace.md](./image-workspace.md) | 先读：Image 工作区与网关 Image API 的分工、绘画列表、提示词组、批量生成、结果复用、素材库与本地存储 | 已实施；不含服务端作品同步 |
 | [image-prompt-assistant.md](./image-prompt-assistant.md) | 提示词助手：扩写与反推、独立使用和绘画内回填（TEP-2226、TEP-2206） | 已实施 |
 | [imagegen-session-perf.md](./imagegen-session-perf.md) | 图片字节、缩略图、跨刷新恢复与旧数据兼容 | 性能约束与历史测量 |
 | [image-edit.md](./image-edit.md) | Image Edit(/images/edits) | 设计说明；局部实施状态见正文 |
@@ -159,7 +159,7 @@
 | [recording.md](./recording.md) | Recording 梳理:意图、现状与整合方向 | Phase 1/1.5/2 完成；wire/EventTap 待做 |
 | [otel.md](./otel.md) | OTel 可观测性设计 — internal/otel | 设计说明；局部实施状态见正文 |
 | [probe.md](./probe.md) | Probe Subsystem | 设计说明；局部实施状态见正文 |
-| [bench.md](./bench.md) | Bench — 高度可定制的端到端测试台 | 设计说明；局部实施状态见正文 |
+| [bench.md](./bench.md) | Bench — 智能网关 → Power-ups 下的端到端测试台 | 设计说明；局部实施状态见正文 |
 | [test-infrastructure.md](./test-infrastructure.md) | Test Infrastructure | 设计说明；局部实施状态见正文 |
 | [harness-matrix.md](./harness-matrix.md) | Harness Matrix | 设计说明；局部实施状态见正文 |
 | [harness-duo.md](./harness-duo.md) | Harness Duo — two-process memory & protocol verification | 设计说明；局部实施状态见正文 |
@@ -189,14 +189,14 @@
 | [webtool.md](./webtool.md) | Web Tool 只在 rule flag 上（TEP #2889，无全局开关）：每个工具一行就地选来源、填 key；key 全局一份、只写，MCP 配置响应脱敏 | 已实现（#2885） |
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |
 | [onboarding-ux.md](./onboarding-ux.md) | Onboarding UX — guidance for first-time users | 设计说明；局部实施状态见正文 |
-| [ui-redesign.md](./ui-redesign.md) | UI 重设计 — 决策、实施状态与后续 | 部分落地；有撤回及后续项 |
+| [ui-redesign.md](./ui-redesign.md) | [智能网关导航](./ui-redesign.md#智能网关导航)：分组、置顶、编辑、归属与落点；[用户指南](../docs/user-manual.md#gateway-navigation) | 导航已实施；后文保留重设计调研、撤回及后续项 |
 | [agent-page-redesign.md](./agent-page-redesign.md) | Agent 页重设计 — 模板、配置状态与实施边界 | A–D 落地；E 部分撤回；Profile 暂缓 |
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |
 | [homepage-switcher.md](./homepage-switcher.md) | GitHub Pages 首页：产品与语言切换器（Tingly Box ⇄ Tingly Projects、EN ⇄ 中文，注册表可扩展、按浏览器记住、每页一个 URL）、Projects 页（智能协调·多线并行·无限可能）与其自上而下的节点协同图 | 已实现 |
 | [workspace-layout.md](./workspace-layout.md) | Workspace 布局 — 保留全部摆放、统一内容与交互的一致性契约（方案 C）；备选 A / B；首页部分已批准；与 [projects-placement.md](./projects-placement.md) 相关 | 提案，等待决定；未实施 |
 | [projects-main-layout.md](./projects-main-layout.md) | 项目页布局：面板第一个 Tab“等你处理”（协调者决定和线程请求放在一起）；页头的低频操作收进 `⋯`，绑定的聊天改成只有图标的胶囊；其余整理提案被否决 | 已定并实现 |
-| [mobile-ui.md](./mobile-ui.md) | Mobile UI — a phone-native shell for Agent and the Projects workspace (TEP-2558); clickable prototype in `mobile-prototype/` | 提案；未实施 |
-| [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 第 1 轮已落地；其余项见正文 |
+| [mobile-ui.md](./mobile-ui.md) | Mobile UI（TEP-2558）：底栏、网关切页、更多与配置页；`mobile-prototype/` 为原型 | 手机壳与配置页已实施，需手动开启；其余见 Rollout |
+| [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 历史走查；非当前入口表 |
 | [refactor-frontend-2026-09.md](./refactor-frontend-2026-09.md) | Frontend Refactor 2026-09 — Plan & Survey Reports (merged) | 已完成的历史审计与交付记录 |
 | [icon-hierarchy.md](./icon-hierarchy.md) | Icon Hierarchy | 设计说明；局部实施状态见正文 |
 | [custom-select.md](./custom-select.md) | 选择项的「自定义…」约定（SelectWithCustom） | 现行契约；已落地场景见正文 |

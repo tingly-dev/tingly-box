@@ -4,7 +4,7 @@
 
 ## 入口与创建
 
-- Image 二级栏依次为**最近绘画**（标题右侧 `+`）、**提示词助手**、**素材库**。**Image API** 移至智能网关 → API，不在绘画工作区重复展示。最近绘画按 `updatedAt` 倒序，显示名称和首张参考图或调色板图标，不是结果图库。
+- 桌面从 Image 一级入口进入，[手机](./mobile-ui.md)从「更多 → Image」进入。桌面二级栏依次为**最近绘画**（标题右侧 `+`）、**提示词助手**、**素材库**。最近绘画按 `updatedAt` 倒序，显示名称和首张参考图或调色板图标，不是结果图库。
 - `/image` 默认到 `/image/playground`。`+` 也打开这个工作面，不预建记录。首次生成或主动保存草稿才创建绘画，名称优先取当前提示词开头，可改名。离开前没生成也没保存的新输入不是持久草稿。
 - `/image/profile/:profileId` 打开已有绘画。旧 Profile 原地沿用，不必导入；`/image/profile/new` 转回新建页。旧的无 `profileId` 历史和导入图仍在新建页，旧请求可连同结果另存为绘画。
 - 图片和描述片段可跨绘画复用。只想得到文字时可直接用[提示词助手](./image-prompt-assistant.md)，不创建绘画。
@@ -20,7 +20,7 @@
 
 ## 模型与接入
 
-`imagegen` 的显隐控制 Image 一级入口，不影响网关中的 Image API；后者以 `image-api` 单独记录置顶与隐藏偏好。`/image/api` 管理规则并提供试用入口；旧 `/agent/image`、`/agent/imagegen` 跳转到这里，`/agent/playground` 跳转到新建页。路由在 `frontend/src/routes/appRoutes.tsx`，侧栏在 `frontend/src/layout/useActivityItems.tsx`。
+偏好菜单「扩展」中的 `imagegen` 只控制绘画入口。两端都在[智能网关 → API](./ui-redesign.md#智能网关导航)配置 Image API，不在绘画列表重复展示；它以 `image-api` 单独记录置顶与隐藏偏好。`/image/api` 管理规则并提供试用入口；旧 `/agent/image`、`/agent/imagegen` 跳转到这里，`/agent/playground` 跳转到新建页。路由在 `frontend/src/routes/appRoutes.tsx`，侧栏在 `frontend/src/layout/useActivityItems.tsx`。
 
 `ImageModelPicker` 展示服务商和模型。选择时先复用只路由到该组合的启用规则，否则按模型名创建规则并处理重名。多服务或启用有效智能路由的规则没有唯一组合，按规则名展示。请求中的 `model` 是规则名，不是绕过网关直调上游。
 

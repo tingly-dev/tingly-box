@@ -1,5 +1,7 @@
 # MCP responsibility split — independent validation record
 
+> Historical revision only. For current pages and redirects see [Gateway → MCP](../.design/mcp.md#5-pages).
+
 Stack base: `fix/mcp-overview-title` (`41885459`).
 Branch: `feat/mcp-responsibility-split`.
 Previous design and validation documents remain unchanged.
