@@ -20,7 +20,7 @@ function parse(file, text) {
 }
 
 // Follow the actual bundle spreads and transcript re-export. Never execute source files.
-function resources(files, lang, ns, entry) {
+function resources(files, lang, ns, entry, used) {
     const rows = new Map();
     function visit(file) {
         if (!(file in files)) throw Error(`Missing resource ${file}`);
@@ -39,6 +39,10 @@ function resources(files, lang, ns, entry) {
                 return;
             }
             if (literal(node) === undefined || rows.has(key)) throw Error(`Unsupported or duplicate ${key} at ${at(node)}`);
+            for (const match of node.text.matchAll(/\$t\(\s*([\w.:-]+)/g)) {
+                const nested = match[1].replace(plural, '');
+                used.add(nested.includes(':') ? nested : ns + ':' + nested);
+            }
             rows.set(key, {lang, key, at: at(node), module: ns + '/' + path.basename(file, '.ts').replace(/^(en|zh|ru)$/, 'transcript')});
         }
         for (const s of tree.statements) {
@@ -119,10 +123,10 @@ function scan(tree, refs, strings, dynamic, indirect) {
 
 function audit(files) {
     const result = {summary:{}, missing:[], gaps:[], plurals:[], fallback:[], unused:[], indirect:[], dynamic:[]};
-    const families = new Map();
+    const families = new Map(), used = new Set();
     for (const ns of ['translation','projects']) for (const lang of languages) {
         const file = ns === 'translation' ? `src/i18n/locales/${lang}/index.ts` : `${projects}i18n/${lang}.ts`;
-        for (const [key, row] of resources(files, lang, ns, file)) {
+        for (const [key, row] of resources(files, lang, ns, file, used)) {
             const id = key.replace(plural, '');
             if (!families.has(id)) families.set(id, []);
             families.get(id).push(row);
@@ -130,7 +134,7 @@ function audit(files) {
             stats[lang]++;
         }
     }
-    const refs = [], indirect = [], strings = new Set(), used = new Set();
+    const refs = [], indirect = [], strings = new Set();
     for (const [file,text] of Object.entries(files)) {
         if (/\/(i18n\/locales|transcript\/locales|mocks|__tests__)\/|\.(test|spec|stories|d)\.tsx?$/.test(file)) continue;
         scan(parse(file,text), refs, strings, result.dynamic, indirect);
@@ -195,12 +199,16 @@ if (require.main === module) {
             }
         }
         const result = audit(files);
+        if (process.argv.includes('--history')) {
+            const {history, retirements} = require('./history.cjs');
+            result.removedCalls = retirements(files, result.unused, history());
+        }
         if (process.argv.includes('--json')) console.log(JSON.stringify(result,null,2));
         else {
             console.table(result.summary);
             for (const [name,rows] of Object.entries(result)) if (name !== 'summary') {
                 console.log(`${name}: ${rows.length}`);
-                if (!process.argv.includes('--summary')) for (const row of rows) console.log(row.lang ?? row.languages?.join('/') ?? '*', row.key, row.at);
+                if (!process.argv.includes('--summary')) for (const row of rows) console.log(row.lang ?? row.languages?.join('/') ?? '*', row.key, row.at, row.commit ?? '', row.removedFrom ?? '');
             }
         }
         if (result.missing.length || result.gaps.length || result.plurals.length) process.exitCode = 1;

@@ -134,7 +134,6 @@ export default {
     "workspaceGate": { "title": "Enable Workspace", "text": "Enable the Workspace power-up to use projects, workdirs and IM chats.", "enable": "Enable Workspace", "error": "Could not enable Workspace. Please try again." },
     "projects": "Projects",
     "projectsWaiting": "Claude is waiting on you",
-    "appTitle": "Tingly Box",
     "slogan": "Your Intelligence, Orchestrated.",
     "version": "version<br/>{{version}}",
     "settings": "Settings",
@@ -192,10 +191,7 @@ export default {
     },
     "activityBar": {
       "disconnected": "Disconnected",
-      "disconnectedDebug": "Disconnected (Debug)",
       "offline": "Offline",
-      "devMode": "Dev",
-      "newVersionAvailable": "Update",
       "error": "Error",
       "theme": "Theme",
       "light": "Light",
@@ -205,7 +201,6 @@ export default {
       "ds": "DeepSeek",
       "click": "Click",
       "feedback": "Feedback",
-      "feedbackTooltip": "Send Feedback (opens GitHub Issues)",
       "preferences": "Preferences",
       "allSettings": "All settings"
     },
@@ -237,7 +232,6 @@ export default {
     "remote": "IM",
     "image": "Image",
     "imageRail": "Image",
-    "imagePlayground": "Playground",
     "remoteControl": "Remote Control",
     "notify": "IM Notify",
     "imBots": "IM Bots",
@@ -258,7 +252,6 @@ export default {
     "protectedCredentials": "Secrets",
     "mcp": "MCP",
     "sources": "Sources",
-    "localMode": "Local Mode",
     "credentials": "Credentials",
     "virtualModels": "Virtual Models",
     "virtualModelsNavLabel": "VModel",
@@ -279,10 +272,8 @@ export default {
     "help": "Tips & Help",
     "helpShort": "Help",
     "powerUps": "Power-ups",
-    "powerUpsRail": "Power-ups",
     "tools": "Tools",
     "servertool": "Servertool",
-    "botsRunning": "{{active}} of {{total}} bots running"
   },
   "system": {
     "pageTitle": "Server Status",
@@ -296,13 +287,6 @@ export default {
       "lastUpdated": "Last Updated: {{time}}",
       "loading": "Loading...",
       "unavailable": "Unavailable"
-    },
-    "prompts": {
-      "enterPort": "Enter port for server:",
-      "enterClientId": "Enter client ID (web):"
-    },
-    "confirmations": {
-      "stopServer": "Are you sure you want to stop server?"
     },
     "notifications": {
       "startSuccess": "{{message}}",
@@ -336,14 +320,10 @@ export default {
     "accessControl": {
       "userToken": "User Token (Control Panel)",
       "modelToken": "Model Token (API Proxy)",
-      "userTokenDesc": "This token protects access to the web control panel. Share the Model Token with API users instead.",
-      "modelTokenDesc": "Share this token with users who need API access.",
       "copy": "Copy",
       "copied": "Copied!",
       "resetToken": "Reset Token",
       "resetting": "Resetting...",
-      "viewFullToken": "View Full Token",
-      "fullTokenWarning": "Keep your token secure. Anyone with this token can access your control panel.",
       "secure": "Token is secure (randomly generated)",
       "warning": {
         "default": "You are using the default user token. This is a security risk! Please reset to a secure random token.",
@@ -400,7 +380,6 @@ export default {
       "version": "Version",
       "license": "License",
       "github": "GitHub",
-      "devMode": "Dev Mode",
       "available": "available",
       "copyVersion": "Copy version",
       "versionCopied": "Version copied to clipboard",
@@ -454,8 +433,6 @@ export default {
     }
   },
   "update": {
-    "newVersionAvailable": "New Version Available",
-    "versionAvailable": "New: {{latest}} (you have {{current}})",
     "download": "Download",
     "close": "Close",
     "checking": "Checking for updates...",
@@ -511,15 +488,11 @@ export default {
     "tokenHelper": "Enter your user authentication token for UI and management access",
     "loginButton": "Login",
     "validating": "Validating...",
-    "generateTokenButton": "Generate New Token",
     "errors": {
       "invalidToken": "Invalid token. Please check your token and try again.",
       "validationFailed": "Failed to validate token. Please check your connection and try again.",
       "enterValidToken": "Please enter a valid token"
     },
-    "success": {
-      "loginSuccess": "Login successful! Redirecting..."
-    }
   },
   "home": {
     "tabs": {
@@ -535,7 +508,6 @@ export default {
     "token": {
       "generated": "{{label}} copied to clipboard!",
       "copyFailed": "Failed to copy to clipboard",
-      "generationFailed": "Failed to generate token: {{error}}",
       "refresh": {
         "title": "Confirm Token Refresh",
         "alert": "Important Reminder",
@@ -543,24 +515,16 @@ export default {
         "button": "Confirm Refresh"
       }
     },
-    "notifications": {
-      "providerAdded": "Provider added successfully!",
-      "providerAddFailed": "Failed to add provider: {{error}}"
-    }
   },
   "onboarding": {
     "title": "Welcome to Tingly Box",
     "subtitle": "Add your first AI provider to get started. Browse the catalog, or use Paste & detect with a config snippet — we’ll figure out the rest.",
     "hint": "Detection runs locally in the box; pasted text is not sent to any third party.",
     "browse": {
-      "searchPlaceholder": "Search providers",
       "empty": "No providers match your search.",
       "selectProvider": "Select this provider",
-      "customProvider": "Custom Provider",
-      "customProviderHint": "Bring your own endpoint",
       "section": {
         "global": "Global",
-        "china": "China (Mainland)",
         "custom": "Custom"
       }
     },
@@ -591,12 +555,10 @@ export default {
     "openAI": {
       "label": "OpenAI Base URL",
       "copyTooltip": "Copy OpenAI Base URL",
-      "copyCurlTooltip": "Copy OpenAI cURL Example"
     },
     "anthropic": {
       "label": "Anthropic Base URL",
       "copyTooltip": "Copy Anthropic Base URL",
-      "copyCurlTooltip": "Copy Anthropic cURL Example"
     },
     "docker": {
       "tooltip": "Docker mode. To access from container, configure network: --network=host on Linux, or use host.docker.internal on Docker Desktop (Mac/Windows)"
@@ -604,15 +566,10 @@ export default {
     "authentication": {
       "title": "Authentication",
       "apiKeyLabel": "API Key",
-      "showTokenTooltip": "Show token",
-      "hideTokenTooltip": "Hide token",
-      "copyTokenTooltip": "Copy Token",
-      "generateTooltip": "Generate New Token"
     },
     "notifications": {
       "copied": "{{label}} copied to clipboard!",
       "copyFailed": "Failed to copy to clipboard",
-      "generateFailed": "Failed to generate token: {{error}}"
     }
   },
   "hub": {

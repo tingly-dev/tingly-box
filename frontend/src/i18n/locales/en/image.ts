@@ -115,7 +115,6 @@ export default {
   "ideaPrompt": {
     "title": "Idea to Prompt",
     "subtitle": "Write a few words and get a full prompt for an image model.",
-    "fromPlayground": "Write a full prompt from this",
     "description": "Description",
     "descriptionHint": "a few words, any language",
     "descriptionPlaceholder": "e.g. a cat on the Moon looking at the Earth",

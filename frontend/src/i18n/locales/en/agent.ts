@@ -56,25 +56,19 @@ export default {
       "close": "Done"
     },
     "hide": "Hide",
-    "restartTooltip": "Run Quick Start again",
-    "autoSkipped": "Skipped — a model is already set",
     "quickStart": "Quick Start",
     "done": "Done",
     "expand": "Expand",
     "collapse": "Collapse",
-    "resetProgress": "Reset progress",
     "hint": {
-      "connectProvider": "Connect an AI provider to get started",
       "selectModel": "Choose a model to continue",
       "install": "Install {{agent}} on your machine",
       "apply": "One-click {{action}} to finish"
     },
     "provider": {
       "label": "Connect AI Provider",
-      "countOne": "1 provider",
       "count": "{{count}} providers",
       "connect": "Connect AI",
-      "addMore": "+ Connect",
       "tooltip": "Connect an AI provider (e.g. OpenAI, Anthropic, DeepSeek) to start using {{agent}}."
     },
     "model": {
@@ -91,10 +85,7 @@ export default {
       "detected": "Last request {{time}}",
       "installed": "Installed",
       "confirm": "I've installed it",
-      "confirmTooltip": "Run the install command below, then confirm here once {{agent}} is installed.",
       "description": "Install {{agent}} on your local machine — copy and run the command below.",
-      "npmOfficial": "npm official",
-      "npmMirror": "npm mirror",
       "copy": "Copy",
       "copied": "Copied!"
     },
@@ -103,8 +94,6 @@ export default {
       "applied": "Applied",
       "button": "Apply Config",
       "success": "Config applied!",
-      "viewConfig": "Config",
-      "viewConfigAdvanced": "{{label}} (Advanced)",
       "skip": "Skip",
       "tooltip": "One click to write the proxy configuration to {{agent}}'s settings file.",
       "failed": "Apply failed",
@@ -155,18 +144,12 @@ export default {
       "installDescription": "Install the Tingly Box extension from VS Code or the Marketplace.",
       "installInVSCode": "Install in VS Code",
       "viewMarketplace": "View Marketplace",
-      "applyStepLabel": "Follow VS Code Guide",
-      "applyStepDescription": "Open the Tingly Box extension in VS Code and follow its built-in setup guide.",
-      "openGuide": "Open Guide",
       "configTitle": "Configure VS Code",
       "modalDescription": "Install the Tingly Box extension, then follow the setup guide inside VS Code. The extension handles the required endpoint and API key configuration for you.",
     },
     "pi": {
       "installDescription": "Install pi on your local machine — see the repo for setup instructions.",
       "viewRepo": "View on GitHub",
-      "applyStepLabel": "Configure Pi",
-      "applyStepDescription": "Point pi's provider base URL and API key at the values above — see pi's docs for the exact config option names.",
-      "openGuide": "View Config",
       "configTitle": "Configure Pi",
       "modalDescription": "Point pi's provider base URL and API key at the values shown on this page, then check the repo below for pi's exact configuration options."
     },
@@ -199,9 +182,6 @@ export default {
       "openWebUi": "Open Web UI",
       "installDescription": "Run DeepSeek Harness locally with `npx @deepseek-ai/dsh web` (requires Node.js) — the Web UI serves at http://127.0.0.1:3080. Tingly Box does not launch dsh for you; use the button below to jump to it once it's running. Note: dsh is in developer preview and its config may change.",
       "viewRepo": "View on GitHub",
-      "applyStepLabel": "Configure DSH",
-      "applyStepDescription": "Point dsh's model provider plugin base URL and API key at the values above — see the dsh docs for the exact plugin config.",
-      "openGuide": "View Config",
       "configTitle": "Configure DSH",
       "modalDescription": "Point dsh's model provider plugin at the base URL and API key shown on this page, then check the repo below for dsh's plugin configuration options.",
       "applyFailed": "Failed to apply configuration"
@@ -213,9 +193,6 @@ export default {
     "showInSidebar": "Show in sidebar",
     "hideFromSidebar": "Hide from sidebar",
     "hidden": "Hidden",
-    "notConfigured": "Not configured",
-    "ruleCountOne": "1 rule",
-    "ruleCount": "{{count}} rules",
     "editTooltip": "Edit gateway navigation",
     "powerUps": {
       "title": "Power-ups",
@@ -224,7 +201,6 @@ export default {
       "experimentalTooltip": "Experimental feature",
       "beta": "Beta",
       "betaTooltip": "Beta — usable, still evolving",
-      "remoteDesc": "Drive your agents from IM — connect bots for remote control and notifications."
     },
     // Full product names for overview cards where the short nav label is ambiguous.
     "titles": {
@@ -252,7 +228,6 @@ export default {
   },
   "clientConfigStatus": {
     "applied": "Applied",
-    "appliedTooltip": "{{path}} routes through Tingly Box with the models shown on this page.",
     "outdated_one": "Config out of date ({{count}} difference)",
     "outdated_other": "Config out of date ({{count}} differences)",
     "outdatedTooltip": "{{path}} still has the values from the last Apply Config:",
@@ -291,7 +266,6 @@ export default {
     "step2": "2. Skip Onboarding - Make Claude Code directly usable",
     "step3": "3. Status Line Integration (Optional)",
     "quickApply": "Apply Config",
-    "quickApplyWithStatusLine": "Apply Config & Status Line",
     "statusLine": {
       "description": "Install status line integration to show real-time request information in your terminal.",
       "jsonDescription": "Configure the status line integration to display real-time request information in your terminal prompt.",
@@ -302,7 +276,6 @@ export default {
     "modal": {
       "title": "Claude Code Configuration Guide",
       "subtitle": "Follow these steps to configure Claude Code to use Tingly Box as your AI proxy",
-      "dontRemindAgain": "Do not remind again"
     },
     "profile": {
       "renameProfile": "Rename profile",
@@ -316,8 +289,6 @@ export default {
       "settingsGenerated": "Generated",
       "settingsNotGenerated": "Not generated yet",
       "copySettingsFile": "Copy settings file path",
-      "switchToGlobal": "Switch to global command",
-      "switchToNpm": "Switch to npm command",
       "copyCommand": "Copy command",
       "clickToCopy": "Click to copy command",
       "renameTitle": "Rename Profile",

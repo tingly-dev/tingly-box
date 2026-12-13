@@ -57,3 +57,25 @@ test('indirect missing label is advisory and inline default does not supply a re
     assert.deepEqual(r.indirect.map(x => x.key), ['translation:menu.none']);
     assert.deepEqual(r.missing.map(x => x.key), ['translation:menu.absent']);
 });
+
+test('retirement requires deleted production usage and no remaining segment evidence', () => {
+    const {retirements} = require('./history.cjs');
+    const files = {'src/App.tsx': `const suffix = 'keptTab'; t('menu.' + suffix)`};
+    const patch = `commit abc1234
+--- a/frontend/src/App.tsx
+- t('menu.oldTab'); t('menu.keptTab');
++ t('menu.newTab');
+--- a/frontend/src/App.test.tsx
+- t('menu.testOnly');
+--- a/frontend/packages/projects/src/View.tsx
+- t('menu.wrongNamespace');`;
+    const unused = ['oldTab','keptTab','newTab','testOnly','wrongNamespace','neverUsed'].map(k => ({key:'translation:menu.' + k}));
+    const rows = retirements(files, unused, patch);
+    assert.deepEqual(rows.map(r => r.key), ['translation:menu.oldTab']);
+    assert.equal(rows[0].commit, 'abc1234');
+});
+
+test('nested translations and dynamic contexts protect the entire family', () => {
+    const r = run(`t('menu.card',{context: kind}); t('menu.title')`, `card_wide:'W', card_small:'S', title:'$t(menu.embedded)', embedded:'E'`);
+    assert.deepEqual(r.unused.map(x => x.key), ['projects:menu.project']);
+});

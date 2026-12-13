@@ -46,3 +46,21 @@ options, nested translations, runtime-built strings and data from outside the
 scanned roots need review. It does not audit native menus, server messages,
 translation quality or hard-coded prose. Existing frontend Vitest checks
 under `src/i18n` remain independent.
+
+## Verify retirement against history
+
+```sh
+node script/i18n/check.cjs --history
+```
+
+`removedCalls` is a stricter **subset** of `unused`, not an additional
+count. It requires a deleted literal `t()` call in a production TS/TSX diff
+on HEAD's first-parent history, matching the path's usual namespace, and
+no occurrence of the final key segment anywhere in scanned non-locale
+source (even tests). The result includes the removal commit and former path.
+Static `$t(...)` references inside translations are protected as well.
+Use `git show <commit> -- <former-path>` to check what replaced the caller.
+Review dynamic callers and externally supplied keys before deleting: a
+removed line alone cannot prove runtime unreachability. This is read-only
+and advisory. Shallow clones, uncommitted deletions, aliases, multiline calls
+and generic suffixes can hide legitimate removals. Use a full checkout.

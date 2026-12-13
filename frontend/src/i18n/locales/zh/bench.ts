@@ -67,7 +67,6 @@ export default {
     "viewDetails": "查看详情",
     "dismiss": "关闭",
     "testRule": "测试规则",
-    "testProvider": "测试服务",
     "shape": "请求",
     "shapeHint": "流式 vs 非流式——默认流式，更贴近生产流量。",
     "nonstream": "非流式",
@@ -123,7 +122,6 @@ export default {
     "journey": "请求旅程",
     "response": "响应",
     "rawJson": "原始 JSON",
-    "rawJsonHide": "收起原始 JSON",
     "noText": "（无法提取文本,见原始 JSON）",
     "pending": "— 待补",
     "flagsNone": "（无）",
@@ -139,7 +137,6 @@ export default {
     }
   },
   "playground": {
-    "imageTitle": "图像实验台",
     "modelPicker": {
       "chooseFirst": "选一个模型开始",
       "chooseAnother": "选择其他模型…",
@@ -147,8 +144,6 @@ export default {
       "yourRules": "我的规则",
       "addFailed": "无法使用 {{model}}：{{error}}"
     },
-    "useFromApp": "在你的应用里调用",
-    "useFromAppHint": "通过 Image API 在你自己的应用里调用这些模型",
     "model": "模型",
     "prompt": "提示词",
     "promptPlaceholder": "描述你想生成的图像…",

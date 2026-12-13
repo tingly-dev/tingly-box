@@ -115,7 +115,6 @@ export default {
   "ideaPrompt": {
     "title": "Идея в промпт",
     "subtitle": "Напишите пару слов и получите полный промпт для модели изображений.",
-    "fromPlayground": "Написать полный промпт из этого",
     "description": "Описание",
     "descriptionHint": "пара слов, на любом языке",
     "descriptionPlaceholder": "например: кошка на Луне смотрит на Землю",
