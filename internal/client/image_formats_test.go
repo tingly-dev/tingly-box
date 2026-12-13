@@ -35,9 +35,12 @@ func TestImageOutputWire(t *testing.T) {
 	t.Setenv(codexImageEditRouteEnv, "")
 	for _, tc := range []struct {
 		provider, format string
-		edit             bool
+		edit, author     bool
 	}{
-		{"codex", "gif", false}, {"codex", "gif", true}, {"openai", "gif", false}, {"openai", "gif", true}, {"openai", "svg", false}, {"openai", "svg", true},
+		{"codex", "gif", false, false}, {"codex", "gif", true, false},
+		{"openai", "gif", false, false}, {"openai", "gif", true, false},
+		{"openai", "svg", false, false}, {"openai", "svg", true, false},
+		{"openai", "svg", false, true}, {"openai", "svg", true, true},
 	} {
 		t.Run(fmt.Sprint(tc), func(t *testing.T) {
 			payload := animation(t)
@@ -71,6 +74,10 @@ func TestImageOutputWire(t *testing.T) {
 				if tc.format == "gif" {
 					assert.Equal(t, "2", get("frame_count"))
 					assert.Equal(t, "100", get("frame_duration_ms"))
+				} else if !tc.author {
+					assert.Empty(t, get("svg"))
+					assert.Empty(t, get("svg[model]"))
+					assert.Empty(t, get("frame_count"))
 				} else if tc.edit {
 					assert.Equal(t, "author", get("svg[model]"))
 				} else {
@@ -103,7 +110,7 @@ func TestImageOutputWire(t *testing.T) {
 				gen.FrameDurationMs = openai.Int(100)
 				edit.FrameCount = gen.FrameCount
 				edit.FrameDurationMs = gen.FrameDurationMs
-			} else {
+			} else if tc.author {
 				gen.Svg.Model = "author"
 				edit.Svg.Model = openai.String("author")
 			}
