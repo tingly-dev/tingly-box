@@ -17,29 +17,28 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
-// git_status is the coordinator's read of git and PR state (git-status.md):
-// what a branch has that its base lacks, whether it landed, whether it
-// conflicts, what its worktree holds, and its PRs as last read from GitHub.
-// It runs a fixed set of read-only git commands; the only thing it changes is
-// origin's remote-tracking refs, through a rate-limited fetch.
+// The coordinator's view (coordinator-view.md) reads where work stands
+// without waking a thread: an issue or PR from GitHub, as a thread's view does,
+// and what local git says about a branch: what it has that its base lacks,
+// whether it landed or conflicts, what its worktree holds. The git side runs a
+// fixed set of read-only commands; the only thing it changes is origin's
+// remote-tracking refs, through a rate-limited fetch.
 
-// gitStatusInput is git_status's arguments: exactly one of ThreadID, PR,
-// Branch and Commit names what to read.
-type gitStatusInput struct {
+// coordinatorViewInput is the coordinator's view arguments: exactly one of
+// Number, ThreadID, Branch and Commit names what to read.
+type coordinatorViewInput struct {
+	Number   int
 	ThreadID string `json:"thread_id"`
-	PR       int    `json:"pr"`
 	Branch   string
 	Commit   string
-	// Repo picks the project directory for Branch and Commit.
+	// Repo picks the project directory; default the one that recorded Number,
+	// else the primary.
 	Repo string
 	// Base overrides the branch compared against.
 	Base string
-	// Refresh reads the PR records from GitHub first (throttled like the
-	// card's refresh button).
-	Refresh bool
 }
 
-// Bounds of the answer: each list is cut, and the whole text is capped.
+// Bounds of the answer: each list is cut, and the git part is capped.
 const (
 	gitStatusCommits   = 20
 	gitStatusFiles     = 30
@@ -56,8 +55,9 @@ type gitTarget struct {
 	branch string
 	base   string
 	thread *db.Thread
-	// pr is the PR the caller asked about (0: the thread's PRs).
-	pr int
+	// fromGitHub: the PR was just read from GitHub, so the thread's stored
+	// PR records are not repeated.
+	fromGitHub bool
 }
 
 var (
@@ -66,15 +66,15 @@ var (
 	prSubject = regexp.MustCompile(`\(#(\d+)\)\s*$`)
 )
 
-func (c *Coordinator) gitStatus(ctx context.Context, p *db.Project, in gitStatusInput) (string, error) {
+func (c *Coordinator) coordinatorView(ctx context.Context, p *db.Project, in coordinatorViewInput) (string, error) {
 	n := 0
-	for _, set := range []bool{in.ThreadID != "", in.PR != 0, in.Branch != "", in.Commit != ""} {
+	for _, set := range []bool{in.Number != 0, in.ThreadID != "", in.Branch != "", in.Commit != ""} {
 		if set {
 			n++
 		}
 	}
 	if n != 1 {
-		return "", errors.New("pass exactly one of thread_id, pr, branch or commit")
+		return "", errors.New("pass exactly one of number, thread_id, branch or commit")
 	}
 	if in.Base != "" {
 		in.Base = strings.TrimPrefix(in.Base, "origin/")
@@ -86,8 +86,11 @@ func (c *Coordinator) gitStatus(ctx context.Context, p *db.Project, in gitStatus
 	if err != nil {
 		return "", err
 	}
-	if in.Commit != "" {
+	switch {
+	case in.Commit != "":
 		return c.commitStatus(ctx, p, threads, in)
+	case in.Number != 0:
+		return c.viewNumber(ctx, p, threads, in)
 	}
 	tg, err := c.gitTargetOf(ctx, p, threads, in)
 	if err != nil {
@@ -96,24 +99,11 @@ func (c *Coordinator) gitStatus(ctx context.Context, p *db.Project, in gitStatus
 	if in.Base != "" {
 		tg.base = in.Base
 	}
-	if in.Refresh && tg.thread != nil && len(tg.thread.Links) > 0 {
-		if links := c.linksOrNil(); links != nil {
-			var only *LinkRef
-			if tg.pr != 0 {
-				only = &LinkRef{Kind: db.LinkPR, Number: tg.pr}
-				for _, k := range tg.thread.Links {
-					if k.Kind == db.LinkPR && k.Number == tg.pr {
-						only.Repo = k.Repo
-					}
-				}
-			}
-			_, _ = links.RefreshThread(ctx, tg.thread.ID, only)
-			if fresh, err := c.store.GetThread(tg.thread.ID); err == nil {
-				tg.thread = fresh
-			}
-		}
-	}
-	return envelope(trustRelay, clipLines(c.branchStatus(ctx, tg), gitStatusMaxChars), "source", "git", "kind", "git_status"), nil
+	return gitEnvelope(c.branchStatus(ctx, tg)), nil
+}
+
+func gitEnvelope(text string) string {
+	return envelope(trustRelay, clipLines(text, gitStatusMaxChars), "source", "git", "kind", "view")
 }
 
 func (c *Coordinator) linksOrNil() *Links {
@@ -123,12 +113,85 @@ func (c *Coordinator) linksOrNil() *Links {
 	return c.threads.linksOrNil()
 }
 
-// gitTargetOf resolves a thread, a PR number or a branch name to the branch
-// it reads. A PR is looked up in the threads' records only: the coordinator
-// has no GitHub read of its own.
-func (c *Coordinator) gitTargetOf(ctx context.Context, p *db.Project, threads []db.Thread, in gitStatusInput) (gitTarget, error) {
-	switch {
-	case in.ThreadID != "":
+// viewNumber reads an issue or PR from GitHub the way a thread's view does
+// (the same 30-second reuse, and a thread's record of it brought up to date),
+// then for a PR adds what local git says about its branch.
+func (c *Coordinator) viewNumber(ctx context.Context, p *db.Project, threads []db.Thread, in coordinatorViewInput) (string, error) {
+	if in.Number < 0 {
+		return "", errors.New("number must be positive")
+	}
+	links := c.linksOrNil()
+	if links == nil {
+		return "", errors.New("GitHub is not available here")
+	}
+	// The thread that recorded the item, in the directory asked for (any,
+	// when none was named): its record is refreshed by the reading.
+	var owner *db.Thread
+	for i := range threads {
+		t := &threads[i]
+		if t.RepoPath == "" || (in.Repo != "" && !sameRepo(p, in.Repo, t.RepoPath)) {
+			continue
+		}
+		for _, k := range t.Links {
+			if k.Number == in.Number {
+				owner = t
+			}
+		}
+	}
+	dir := ""
+	if owner != nil {
+		dir = owner.RepoPath
+	} else {
+		repo, err := pickRepo(p, in.Repo)
+		if err != nil {
+			return "", err
+		}
+		if repo == nil || repo.Kind == db.RepoDirectory {
+			return "", errors.New("that directory is not a git repository")
+		}
+		dir = repo.Path
+	}
+	// Who reads: the owner, in a directory that still exists; else the
+	// directory itself, under a key of its own so nothing is recorded.
+	reader := &db.Thread{ID: "repo:" + dir, Cwd: dir}
+	if owner != nil {
+		cp := *owner
+		if _, err := os.Stat(cp.Cwd); cp.Cwd == "" || err != nil {
+			cp.Cwd = dir
+		}
+		reader = &cp
+	}
+	text, it, err := links.viewItem(ctx, reader, in.Number)
+	if err != nil {
+		return "", err
+	}
+	if !it.IsPR || it.Head == "" {
+		return text, nil
+	}
+	tg := gitTarget{dir: dir, branch: it.Head, base: it.Base, fromGitHub: true}
+	if in.Base != "" {
+		tg.base = in.Base
+	}
+	if checkRefName(ctx, tg.branch) != nil || checkRefName(ctx, tg.base) != nil {
+		return text, nil
+	}
+	for i := range threads {
+		if threads[i].Branch == tg.branch && filepath.Clean(threads[i].RepoPath) == filepath.Clean(dir) {
+			tg.thread = &threads[i]
+		}
+	}
+	return text + "\n" + gitEnvelope(c.branchStatus(ctx, tg)), nil
+}
+
+// sameRepo reports whether path is the project directory want names.
+func sameRepo(p *db.Project, want, path string) bool {
+	r, err := pickRepo(p, want)
+	return err == nil && r != nil && filepath.Clean(r.Path) == filepath.Clean(path)
+}
+
+// gitTargetOf resolves a thread or a branch name to the branch it reads.
+func (c *Coordinator) gitTargetOf(ctx context.Context, p *db.Project, threads []db.Thread, in coordinatorViewInput) (gitTarget, error) {
+	if in.ThreadID != "" {
 		t, err := pickThread(threads, in.ThreadID)
 		if err != nil {
 			return gitTarget{}, err
@@ -137,24 +200,6 @@ func (c *Coordinator) gitTargetOf(ctx context.Context, p *db.Project, threads []
 			return gitTarget{}, fmt.Errorf("thread %s has no branch of its own (it works in a shared directory or scratch)", threadName(t))
 		}
 		return gitTarget{dir: t.RepoPath, branch: t.Branch, base: t.BaseBranch, thread: t}, nil
-	case in.PR != 0:
-		for i := range threads {
-			t := &threads[i]
-			for _, k := range t.Links {
-				if k.Kind != db.LinkPR || k.Number != in.PR || t.RepoPath == "" {
-					continue
-				}
-				tg := gitTarget{dir: t.RepoPath, branch: k.Head, base: k.Base, thread: t, pr: in.PR}
-				if tg.branch == "" {
-					tg.branch = t.Branch
-				}
-				if tg.base == "" {
-					tg.base = t.BaseBranch
-				}
-				return tg, nil
-			}
-		}
-		return gitTarget{}, fmt.Errorf("PR #%d is in no thread's record (only PRs a thread opened or touched with its tools are known); pass its branch instead", in.PR)
 	}
 	repo, err := pickRepo(p, in.Repo)
 	if err != nil {
@@ -235,7 +280,9 @@ func (c *Coordinator) branchStatus(ctx context.Context, tg gitTarget) string {
 	}
 	if tg.thread != nil {
 		worktreeState(ctx, &b, tg.thread)
-		prRecords(&b, tg.thread.Links, tg.pr, time.Now())
+		if !tg.fromGitHub {
+			prRecords(&b, tg.thread.Links, time.Now())
+		}
 	}
 	return b.String()
 }
@@ -326,7 +373,7 @@ func mergeCheck(ctx context.Context, dir, baseRef, headRef string) mergeResult {
 	if err != nil {
 		return mergeResult{err: err}
 	}
-	tmp, err := os.MkdirTemp("", "git-status-objects-")
+	tmp, err := os.MkdirTemp("", "view-objects-")
 	if err != nil {
 		return mergeResult{err: err}
 	}
@@ -407,10 +454,10 @@ func worktreeState(ctx context.Context, b *strings.Builder, t *db.Thread) {
 
 // prRecords writes the thread's PRs as last read from GitHub, the failing
 // checks by name. only limits them to one PR.
-func prRecords(b *strings.Builder, links []db.ThreadLink, only int, now time.Time) {
+func prRecords(b *strings.Builder, links []db.ThreadLink, now time.Time) {
 	var lines []string
 	for _, k := range links {
-		if k.Kind != db.LinkPR || (only != 0 && k.Number != only) {
+		if k.Kind != db.LinkPR {
 			continue
 		}
 		s := fmt.Sprintf("  #%d %q state=%s", k.Number, clip(k.Title, 100), k.State)
@@ -422,14 +469,7 @@ func prRecords(b *strings.Builder, links []db.ThreadLink, only int, now time.Tim
 			if c := k.Checks; c != nil {
 				s += fmt.Sprintf(" (passing=%d failing=%d pending=%d", c.Passing, c.Failing, c.Pending)
 				if len(c.Failed) > 0 {
-					names := make([]string, len(c.Failed))
-					for i, f := range c.Failed {
-						names[i] = f.Name
-					}
-					s += " failed: " + strings.Join(names, ", ")
-					if c.More > 0 {
-						s += fmt.Sprintf(" and %d more", c.More)
-					}
+					s += " failed: " + failedChecks(c)
 				}
 				s += ")"
 			}
@@ -449,13 +489,13 @@ func prRecords(b *strings.Builder, links []db.ThreadLink, only int, now time.Tim
 		b.WriteString("PRs: none recorded for this thread\n")
 		return
 	}
-	b.WriteString("PRs (as last read from GitHub; refresh=true reads them again):\n")
+	b.WriteString("PRs (as last read from GitHub; view with the number reads one now):\n")
 	b.WriteString(strings.Join(lines, "\n") + "\n")
 }
 
 // commitStatus says where a commit is: whether the base has it, which
 // branches hold it, and which PR it belongs to.
-func (c *Coordinator) commitStatus(ctx context.Context, p *db.Project, threads []db.Thread, in gitStatusInput) (string, error) {
+func (c *Coordinator) commitStatus(ctx context.Context, p *db.Project, threads []db.Thread, in coordinatorViewInput) (string, error) {
 	if !hexCommit.MatchString(in.Commit) {
 		return "", fmt.Errorf("%q is not a commit id (4 to 64 hex digits)", in.Commit)
 	}
@@ -525,7 +565,20 @@ func (c *Coordinator) commitStatus(ctx context.Context, p *db.Project, threads [
 			}
 		}
 	}
-	return envelope(trustRelay, clipLines(b.String(), gitStatusMaxChars), "source", "git", "kind", "git_status"), nil
+	return gitEnvelope(b.String()), nil
+}
+
+// failedChecks names an open PR's failing checks, and counts the rest.
+func failedChecks(c *db.LinkChecks) string {
+	names := make([]string, len(c.Failed))
+	for i, f := range c.Failed {
+		names[i] = f.Name
+	}
+	out := strings.Join(names, ", ")
+	if c.More > 0 {
+		out += fmt.Sprintf(" and %d more", c.More)
+	}
+	return out
 }
 
 // listCut joins the first n items and counts the rest.
@@ -548,7 +601,7 @@ func clipLines(s string, max int) string {
 	return s[:cut] + "\n… (cut at " + strconv.Itoa(max) + " characters)\n"
 }
 
-// originFetches rate-limits git_status's fetch: one per repository per
+// originFetches rate-limits the view's fetch: one per repository per
 // fetchOriginGap, and one at a time.
 var originFetches = &fetchGate{last: map[string]fetchRecord{}, running: map[string]*sync.Mutex{}}
 

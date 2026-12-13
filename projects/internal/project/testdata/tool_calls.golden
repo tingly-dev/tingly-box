@@ -150,15 +150,15 @@ last report:
 recent transcript:
 [E17(short) user] do the second thing
 </event>
-== git_status {"thread_id":"T15(short)"}
+== view {"thread_id":"T15(short)"}
 error=true
 thread #2 T15(short) has no branch of its own (it works in a shared directory or scratch)
-== git_status {"pr":999}
+== view {"commit":"HEAD"}
 error=true
-PR #999 is in no thread's record (only PRs a thread opened or touched with its tools are known); pass its branch instead
-== git_status {}
+"HEAD" is not a commit id (4 to 64 hex digits)
+== view {}
 error=true
-pass exactly one of thread_id, pr, branch or commit
+pass exactly one of number, thread_id, branch or commit
 == list_threads {"status":"resolved"}
 error=false
 <event source="history" kind="list_threads" trust="relay">

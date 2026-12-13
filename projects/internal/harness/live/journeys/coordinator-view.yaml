@@ -1,7 +1,7 @@
-name: coordinator-git-status
+name: coordinator-view
 description: >
   A thread commits on its branch; the user then asks whether that work landed
-  on main, and the coordinator reads it with git_status instead of messaging
+  on main, and the coordinator reads it with view instead of messaging
   the thread: one commit ahead, not landed, the commit named, no origin.
 project:
   name: Demo
@@ -9,7 +9,7 @@ project:
   files:
     README.md: "demo\n"
 model:
-  id: coordinator-git-status
+  id: coordinator-view
   kind: script
   protocols: [anthropic]
   script:
@@ -18,7 +18,7 @@ model:
         bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
         steps:
           - id: plan
-            expect: {last_text_contains: "Add a CHANGELOG", tools_include: ["__git_status"]}
+            expect: {last_text_contains: "Add a CHANGELOG", tools_include: ["__view"]}
             reply:
               tool_calls:
                 - id: start
@@ -36,7 +36,7 @@ model:
             reply:
               tool_calls:
                 - id: status
-                  name: mcp__tingly-projects__git_status
+                  name: mcp__tingly-projects__view
                   arguments: {thread_id: "#1"}
                   expect_result: {contains: "vs main: ahead=1 behind=0 landed=no conflicts=no", is_error: false}
           - id: answer

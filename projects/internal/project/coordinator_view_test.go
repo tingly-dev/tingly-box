@@ -19,6 +19,7 @@ import (
 type gitStatusFixture struct {
 	store  *db.Store
 	c      *Coordinator
+	gh     *fakeGitHub
 	p      *db.Project
 	repo   string
 	origin string
@@ -46,7 +47,13 @@ func newGitStatusFixture(t *testing.T) *gitStatusFixture {
 	th := &db.Thread{ProjectID: p.ID, ParentID: p.MainThreadID, Agent: db.AgentClaudeCode, Title: "Add feature",
 		RepoPath: repo, Branch: "tp/a", BaseBranch: "main", Cwd: wt}
 	require.NoError(t, store.CreateThread(th))
-	f := &gitStatusFixture{store: store, c: &Coordinator{store: store}, p: p, repo: repo, origin: origin, github: github, thread: th, wt: wt}
+	// origin is a GitHub repository by its URL; git reaches the bare copy.
+	run(t, repo, "git", "config", "remote.origin.url", "https://github.com/acme/widgets.git")
+	run(t, repo, "git", "config", "url."+origin+".insteadOf", "https://github.com/acme/widgets.git")
+	gh := newFakeGitHub()
+	links := NewLinks(store, gh, nil)
+	threads := &Threads{store: store, links: func() *Links { return links }}
+	f := &gitStatusFixture{store: store, c: &Coordinator{store: store, threads: threads}, gh: gh, p: p, repo: repo, origin: origin, github: github, thread: th, wt: wt}
 	t.Cleanup(func() { f.forgetFetch() })
 	return f
 }
@@ -58,9 +65,9 @@ func (f *gitStatusFixture) forgetFetch() {
 	originFetches.mu.Unlock()
 }
 
-func (f *gitStatusFixture) status(t *testing.T, in gitStatusInput) string {
+func (f *gitStatusFixture) status(t *testing.T, in coordinatorViewInput) string {
 	t.Helper()
-	out, err := f.c.gitStatus(context.Background(), f.p, in)
+	out, err := f.c.coordinatorView(context.Background(), f.p, in)
 	require.NoError(t, err)
 	return out
 }
@@ -76,12 +83,12 @@ func commitFile(t *testing.T, dir, name, content, msg string) string {
 // The examples the coordinator used to wake a thread for: what a branch has,
 // whether it is pushed, its worktree, and whether it landed after a squash
 // merge on GitHub.
-func TestGitStatusOfAThreadThroughASquashMerge(t *testing.T) {
+func TestCoordinatorViewOfAThreadThroughASquashMerge(t *testing.T) {
 	f := newGitStatusFixture(t)
 	commitFile(t, f.wt, "feature.txt", "one\n", "add feature")
 	require.NoError(t, os.WriteFile(filepath.Join(f.wt, "notes.txt"), []byte("wip"), 0o644))
 
-	out := f.status(t, gitStatusInput{ThreadID: "#" + itoa(f.thread.Seq)})
+	out := f.status(t, coordinatorViewInput{ThreadID: "#" + itoa(f.thread.Seq)})
 	assert.Contains(t, out, `thread #`+itoa(f.thread.Seq))
 	assert.Contains(t, out, "origin: fetched just now")
 	assert.Contains(t, out, "tp/a vs origin/main: ahead=1 behind=0 landed=no conflicts=no")
@@ -101,23 +108,23 @@ func TestGitStatusOfAThreadThroughASquashMerge(t *testing.T) {
 	squash := run(t, f.github, "git", "rev-parse", "HEAD")
 	run(t, f.github, "git", "push", "-q", "origin", "main")
 
-	out = f.status(t, gitStatusInput{ThreadID: f.thread.ID[:8]})
+	out = f.status(t, coordinatorViewInput{ThreadID: f.thread.ID[:8]})
 	assert.Contains(t, out, "fetched", "within a minute the earlier fetch is reused")
 	assert.Contains(t, out, "landed=no", "origin/main is as of the last fetch")
 	f.forgetFetch()
-	out = f.status(t, gitStatusInput{ThreadID: f.thread.ID[:8]})
+	out = f.status(t, coordinatorViewInput{ThreadID: f.thread.ID[:8]})
 	assert.Contains(t, out, "origin: fetched just now")
 	assert.Contains(t, out, "tp/a vs origin/main: ahead=1 behind=1 landed=yes, its changes are already in origin/main (squash-merged or cherry-picked)")
 	assert.Contains(t, out, "push: unpushed=0 behind_origin=0")
 
 	// A commit: in main, and the PR its subject names.
-	out = f.status(t, gitStatusInput{Commit: squash[:10]})
+	out = f.status(t, coordinatorViewInput{Commit: squash[:10]})
 	assert.Contains(t, out, `"Add feature (#7)"`)
 	assert.Contains(t, out, "in origin/main: yes")
 	assert.Contains(t, out, "names PR #7")
 }
 
-func TestGitStatusConflictsAndCommitOwner(t *testing.T) {
+func TestCoordinatorViewConflictsAndCommitOwner(t *testing.T) {
 	f := newGitStatusFixture(t)
 	own := commitFile(t, f.wt, "README.md", "thread\n", "edit readme in thread")
 	commitFile(t, f.github, "README.md", "main\n", "edit readme on main")
@@ -126,7 +133,7 @@ func TestGitStatusConflictsAndCommitOwner(t *testing.T) {
 	run(t, f.repo, "git", "fetch", "-q", "origin") // what the tool's fetch would bring
 	before := run(t, f.repo, "git", "show-ref")
 	objects := run(t, f.repo, "git", "count-objects")
-	out := f.status(t, gitStatusInput{Branch: "tp/a"})
+	out := f.status(t, coordinatorViewInput{Branch: "tp/a"})
 	assert.Contains(t, out, `thread #`, "a thread's branch is read with the thread")
 	assert.Contains(t, out, "ahead=1 behind=1 landed=no conflicts=yes, 1 file: README.md")
 	// Nothing moved: the merge check writes no ref and no object.
@@ -135,7 +142,7 @@ func TestGitStatusConflictsAndCommitOwner(t *testing.T) {
 	assert.Equal(t, objects, run(t, f.repo, "git", "count-objects"), "no loose objects from the merge check")
 
 	// A commit main lacks names the thread whose branch has it.
-	out = f.status(t, gitStatusInput{Commit: own})
+	out = f.status(t, coordinatorViewInput{Commit: own})
 	assert.Contains(t, out, "in origin/main: no")
 	assert.Contains(t, out, "on branches: tp/a")
 	assert.Contains(t, out, `thread #`+itoa(f.thread.Seq)+` `+short(f.thread.ID)+` "Add feature" has it on its branch tp/a`)
@@ -143,61 +150,94 @@ func TestGitStatusConflictsAndCommitOwner(t *testing.T) {
 	// Against another base, as origin has it.
 	run(t, f.github, "git", "push", "-q", "origin", "HEAD:refs/heads/release")
 	f.forgetFetch()
-	out = f.status(t, gitStatusInput{ThreadID: f.thread.ID, Base: "origin/release"})
+	out = f.status(t, coordinatorViewInput{ThreadID: f.thread.ID, Base: "origin/release"})
 	assert.Contains(t, out, "base=release")
 	assert.Contains(t, out, "tp/a vs origin/release: ahead=1 behind=1")
 }
 
-func TestGitStatusOfAPRFromTheRecord(t *testing.T) {
+// A number is read from GitHub as a thread's view reads it, and a PR's branch
+// is then compared in local git; a thread's record of it is brought up to date.
+func TestCoordinatorViewOfAPR(t *testing.T) {
 	f := newGitStatusFixture(t)
 	commitFile(t, f.wt, "x.txt", "x\n", "x")
-	read := time.Now().Add(-3 * time.Minute)
+	pr := f.gh.add(db.LinkPR, "Add x", func(it *GitHubItem) {
+		it.Head, it.Base, it.CI, it.MergeState = "tp/a", "main", "failing", "blocked"
+		it.Checks = &db.LinkChecks{Passing: 3, Failing: 2, Failed: []db.LinkCheck{{Name: "lint"}, {Name: "go-test"}}}
+	})
 	require.NoError(t, f.store.UpdateThreadLinks(f.thread.ID, func([]db.ThreadLink) []db.ThreadLink {
-		return []db.ThreadLink{
-			{Kind: db.LinkPR, Repo: "o/r", Number: 12, Title: "X", State: db.LinkStateOpen, Head: "tp/a", Base: "main", URL: "https://github.com/o/r/pull/12",
-				CI: "failing", MergeState: "blocked", RefreshedAt: read,
-				Checks: &db.LinkChecks{Passing: 3, Failing: 2, Failed: []db.LinkCheck{{Name: "lint"}, {Name: "go-test"}}}},
-			{Kind: db.LinkPR, Repo: "o/r", Number: 9, State: db.LinkStateMerged, Head: "tp/old", Base: "main", RefreshedAt: read},
-		}
+		return []db.ThreadLink{{Kind: db.LinkPR, Repo: "acme/widgets", Number: pr.Number, State: db.LinkStateOpen, Head: "tp/a", Base: "main"}}
 	}))
-	out := f.status(t, gitStatusInput{PR: 12})
-	assert.Contains(t, out, "branch=tp/a")
-	assert.Contains(t, out, "tp/a vs origin/main: ahead=1")
-	assert.Contains(t, out, `#12 "X" state=open branch=tp/a→main draft=false checks=failing merge=blocked (passing=3 failing=2 pending=0 failed: lint, go-test)`)
-	assert.Contains(t, out, "read 3m0s ago")
-	assert.NotContains(t, out, "#9 ", "only the PR asked about")
+	out := f.status(t, coordinatorViewInput{Number: pr.Number})
+	assert.Contains(t, out, `source="github"`)
+	assert.Contains(t, out, "checks: failing\nmergeable: blocked\nfailing checks: lint, go-test")
+	assert.Contains(t, out, "tp/a vs origin/main: ahead=1 behind=0 landed=no conflicts=no")
+	assert.Contains(t, out, "worktree: clean", "the thread on the PR's branch is read with it")
+	assert.NotContains(t, out, "PRs (as last read", "the GitHub reading is not repeated from the record")
+	got, err := f.store.FindThreadLink(f.thread.ID, "acme/widgets", pr.Number)
+	require.NoError(t, err)
+	assert.Equal(t, "failing", got.CI, "the thread's record took the reading")
 
-	// A PR whose branch is gone after the merge.
-	out = f.status(t, gitStatusInput{PR: 9})
+	// Read again within 30 s: no second request.
+	f.status(t, coordinatorViewInput{Number: pr.Number})
+	reads := 0
+	for _, c := range f.gh.called() {
+		if strings.HasPrefix(c, "read ") {
+			reads++
+		}
+	}
+	assert.Equal(t, 1, reads)
+
+	// A PR no thread recorded, merged and its branch gone; and an issue.
+	gone := f.gh.add(db.LinkPR, "Old", func(it *GitHubItem) { it.Head, it.Base, it.State = "tp/old", "main", "merged" })
+	out = f.status(t, coordinatorViewInput{Number: gone.Number})
+	assert.Contains(t, out, "state: merged")
 	assert.Contains(t, out, "the branch tp/old is neither local nor on origin")
-	assert.Contains(t, out, "#9")
+	issue := f.gh.add(db.LinkIssue, "Bug", nil)
+	out = f.status(t, coordinatorViewInput{Number: issue.Number})
+	assert.Contains(t, out, `issue #`)
+	assert.NotContains(t, out, `source="git"`)
 }
 
-func TestGitStatusRefusesBadInput(t *testing.T) {
+// The thread's PR records are shown with its branch when read by thread.
+func TestCoordinatorViewOfAThreadShowsItsPRRecords(t *testing.T) {
+	f := newGitStatusFixture(t)
+	read := time.Now().Add(-3 * time.Minute)
+	require.NoError(t, f.store.UpdateThreadLinks(f.thread.ID, func([]db.ThreadLink) []db.ThreadLink {
+		return []db.ThreadLink{{Kind: db.LinkPR, Repo: "acme/widgets", Number: 12, Title: "X", State: db.LinkStateOpen, Head: "tp/a", Base: "main",
+			URL: "https://github.com/acme/widgets/pull/12", CI: "failing", MergeState: "blocked", RefreshedAt: read,
+			Checks: &db.LinkChecks{Passing: 3, Failing: 2, Failed: []db.LinkCheck{{Name: "lint"}, {Name: "go-test"}}}}}
+	}))
+	out := f.status(t, coordinatorViewInput{ThreadID: f.thread.ID})
+	assert.Contains(t, out, `#12 "X" state=open branch=tp/a→main draft=false checks=failing merge=blocked (passing=3 failing=2 pending=0 failed: lint, go-test)`)
+	assert.Contains(t, out, "read 3m0s ago")
+	assert.Empty(t, f.gh.called(), "a thread read asks nothing of GitHub")
+}
+
+func TestCoordinatorViewRefusesBadInput(t *testing.T) {
 	f := newGitStatusFixture(t)
 	for _, c := range []struct {
-		in   gitStatusInput
+		in   coordinatorViewInput
 		want string
 	}{
-		{gitStatusInput{}, "exactly one"},
-		{gitStatusInput{ThreadID: "#1", Branch: "main"}, "exactly one"},
-		{gitStatusInput{Branch: "--upload-pack=x"}, "not a branch name"},
-		{gitStatusInput{Branch: "a..b"}, "not a branch name"},
-		{gitStatusInput{Branch: "main", Base: "-x"}, "base"},
-		{gitStatusInput{Commit: "HEAD"}, "not a commit id"},
-		{gitStatusInput{Commit: "deadbeef"}, "no commit deadbeef"},
-		{gitStatusInput{PR: 999}, "PR #999 is in no thread's record"},
-		{gitStatusInput{Branch: "main", Repo: "/elsewhere"}, "not part of this project"},
-		{gitStatusInput{ThreadID: "#99"}, "#99"},
+		{coordinatorViewInput{}, "exactly one"},
+		{coordinatorViewInput{ThreadID: "#1", Number: 3}, "exactly one"},
+		{coordinatorViewInput{Branch: "--upload-pack=x"}, "not a branch name"},
+		{coordinatorViewInput{Branch: "a..b"}, "not a branch name"},
+		{coordinatorViewInput{Branch: "main", Base: "-x"}, "base"},
+		{coordinatorViewInput{Commit: "HEAD"}, "not a commit id"},
+		{coordinatorViewInput{Commit: "deadbeef"}, "no commit deadbeef"},
+		{coordinatorViewInput{Number: 999}, "no issue or PR #999"},
+		{coordinatorViewInput{Branch: "main", Repo: "/elsewhere"}, "not part of this project"},
+		{coordinatorViewInput{ThreadID: "#99"}, "#99"},
 	} {
-		_, err := f.c.gitStatus(context.Background(), f.p, c.in)
+		_, err := f.c.coordinatorView(context.Background(), f.p, c.in)
 		require.Error(t, err, "%+v", c.in)
 		assert.Contains(t, err.Error(), c.want, "%+v", c.in)
 	}
 }
 
 // The answer is bounded however big the branch is.
-func TestGitStatusIsBounded(t *testing.T) {
+func TestCoordinatorViewIsBounded(t *testing.T) {
 	f := newGitStatusFixture(t)
 	for i := 0; i < 25; i++ {
 		name := "f" + itoa(i) + ".txt"
@@ -211,7 +251,7 @@ func TestGitStatusIsBounded(t *testing.T) {
 	for i := 0; i < 15; i++ {
 		require.NoError(t, os.WriteFile(filepath.Join(f.wt, "dirty"+itoa(i)), nil, 0o644))
 	}
-	out := f.status(t, gitStatusInput{ThreadID: f.thread.ID})
+	out := f.status(t, coordinatorViewInput{ThreadID: f.thread.ID})
 	assert.Contains(t, out, "commits not in origin/main (26, newest first)")
 	assert.Contains(t, out, "… 6 more")
 	assert.Contains(t, out, "files changed vs origin/main: 50")
