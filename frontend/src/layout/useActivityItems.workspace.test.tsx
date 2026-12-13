@@ -42,3 +42,11 @@ it('lists drawings newest first and keeps both assistant routes under one entry'
     expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
     expect(rows[3].match?.('/image/to-prompt')).toBe(true);
 });
+
+
+it('omits the Power-ups group when its features are all disabled', () => {
+    const items = renderHook(() => useActivityItems()).result.current;
+    const children = items.find(item => item.key === 'scenario')!.children!;
+    expect(children.some(row => row.type !== 'divider' && row.group === 'Power-ups')).toBe(false);
+    expect(children.at(-1)?.type).not.toBe('divider');
+});

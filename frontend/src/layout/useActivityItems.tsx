@@ -86,18 +86,6 @@ export function useActivityItems(): ActivityItem[] {
             window.removeEventListener('storage', sync);
         };
     }, []);
-    const promptMenuItems = useMemo(() => {
-        const items: NavItem[] = [];
-        if (skillIde) {
-            items.push({
-                path: '/prompt/skill',
-                label: t('layout.skills'),
-                icon: <IconBolt sx={{ fontSize: 20 }} />,
-            });
-        }
-        return items;
-    }, [skillIde, t]);
-
     const vmodelOff = hiddenScenarios.has('vmodel');
 
     return useMemo(() => {
@@ -217,27 +205,25 @@ export function useActivityItems(): ActivityItem[] {
             { path: '/mcp/profile/new', label: t('mcp.workspace.newProfileAction', { defaultValue: 'New profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
         ]);
 
-        // Children of the Power-ups rail item, one group per enabled feature.
-        const powerUpGroups: NavItem[][] = [];
-        // Bench — the customizable end-to-end test workbench (.design/bench.md).
+        // Only enabled destinations belong here. The switches stay in Preferences.
+        const powerUps: NavItemBase[] = [];
         if (enableBench) {
-            powerUpGroups.push([
-                { path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), icon: <IconTestPipe sx={{ fontSize: 20 }} /> },
-            ]);
+            powerUps.push({ path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), icon: <IconTestPipe sx={{ fontSize: 20 }} /> });
         }
         if (enableGuardrails) {
-            powerUpGroups.push([
+            powerUps.push(
                 { path: '/guardrails', label: t('layout.guardrails'), icon: <IconShield sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/groups', label: t('layout.policyGroups'), icon: <IconLicense sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/rules', label: t('layout.policies'), icon: <IconLicense sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/credentials', label: t('layout.protectedCredentials', { defaultValue: 'Secrets' }), icon: <IconKey sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/history', label: t('layout.guardrailsHistory'), icon: <IconQuota sx={{ fontSize: 20 }} /> },
-            ]);
+            );
         }
-        if (promptMenuItems.length > 0) powerUpGroups.push(promptMenuItems);
-        const powerUpChildren: NavItem[] = powerUpGroups.flatMap((group, i) => (i === 0 ? group : [{ type: 'divider' as const }, ...group]));
+        if (skillIde) {
+            powerUps.push({ path: '/prompt/skill', label: t('layout.skills'), icon: <IconBolt sx={{ fontSize: 20 }} /> });
+        }
+        if (powerUps.length) pushGroup('Power-ups', powerUps);
 
-        // Rail order, top to bottom: usage → use → power-ups → configuration.
         // Dashboard leads, but it is not the landing page — OnboardingGate still
         // opens /agent, and Layout falls back to the 'scenario' activity,
         // independent of this order.
@@ -313,18 +299,6 @@ export function useActivityItems(): ActivityItem[] {
                     { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
                 ],
             }] as ActivityItem[]),
-            // ── Power-ups: what extends an agent beyond plain model routing ──
-            // Power-ups — one rail item for the opt-in features that act on
-            // requests rather than being somewhere you work: Guardrails, the
-            // Prompt pages and Bench. The rail item disappears when all are off.
-            ...(powerUpChildren.length > 0 ? [{
-                key: 'powerups' as const,
-                icon: <IconBolt sx={{ fontSize: 22 }} />,
-                label: t('layout.powerUps', { defaultValue: 'Power-ups' }),
-                railLabel: t('layout.powerUpsRail', { defaultValue: 'Power-ups' }),
-                defaultPath: powerUpChildren.find((item): item is NavItemBase => item.type !== 'divider')?.path,
-                children: powerUpChildren,
-            }] as ActivityItem[] : []),
             // ── Configuration: set once, rarely revisited ──
             {
                 key: 'credential',
@@ -376,5 +350,5 @@ export function useActivityItems(): ActivityItem[] {
         ];
 
         return items;
-    }, [t, promptMenuItems, enableGuardrails, enableBench, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, hiddenScenarios, pinnedScenarios, vmodelOff]);
+    }, [t, skillIde, enableGuardrails, enableBench, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, hiddenScenarios, pinnedScenarios, vmodelOff]);
 }

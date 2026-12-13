@@ -34,8 +34,8 @@ afterEach(() => {
 describe('phone sub-pages', () => {
     it('cover every page the desktop sidebar lists, for every activity', () => {
         const list = activities();
-        // Gateway, Image, Dashboard, Power-ups and System all have several pages.
-        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'image', 'dashboard', 'powerups', 'system']));
+        // Gateway, Image, Dashboard and System all have several pages.
+        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'image', 'dashboard', 'system']));
         for (const item of list) {
             for (const path of pathsOf(item)) {
                 const pages = subPageGroups(item, path).flat();
@@ -147,19 +147,35 @@ describe('Gateway navigation', () => {
         expect(pathsOf(items.find(item => item.key === 'scenario')!)).toContain('/image/api');
     });
 
-    it('owns MCP links even before the profile list loads; Power-ups no longer lists them', () => {
+    it('owns MCP links even before the profile list loads', () => {
         const items = activities();
         for (const path of ['/mcp/tools', '/mcp/sources', '/mcp/profile/new', '/mcp/profile/unknown', '/mcp/server-tools']) {
             expect(resolveActiveActivity(items, path, 'powerups'), path).toBe('scenario');
         }
-        expect(pathsOf(items.find(i => i.key === 'powerups')!).some(p => p.startsWith('/mcp/'))).toBe(false);
+    });
+
+    it('owns each enabled Power-ups link exactly once and remembers its fold independently', () => {
+        const items = renderHook(() => useActivityItems()).result.current;
+        expect(items.some(item => item.key === 'powerups')).toBe(false);
+        const paths = ['/bench', '/guardrails', '/guardrails/groups', '/guardrails/rules', '/guardrails/credentials', '/guardrails/history', '/prompt/skill'];
+        for (const path of paths) {
+            expect(resolveActiveActivity(items, path, 'image')).toBe('scenario');
+            expect(items.flatMap(pathsOf).filter(p => p === path)).toHaveLength(1);
+        }
+        const sheet = openSheet('/guardrails/groups');
+        expect(sheet.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(paths);
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/guardrails/groups');
+        fireEvent.click(sheet.getByRole('button', { name: 'MCP' }));
+        cleanup();
+        const restored = openSheet('/agent/openai');
+        expect(restored.getAllByRole('button', { expanded: true }).map(b => b.textContent)).toEqual(['MCP', 'Power-ups']);
     });
 
     it('defaults to the current group, restores multiple groups and remembers all closed across remounts', () => {
         let sheet = openSheet('/mcp/tools');
         const toggle = (name: string) => fireEvent.click(sheet.getByRole('button', { name }));
         const expanded = () => sheet.queryAllByRole('button', { expanded: true }).map(b => b.textContent);
-        expect(sheet.getAllByRole('button').map(b => b.textContent)).toEqual(['Claude Code', 'Agents', 'Team', 'API', 'MCP']);
+        expect(sheet.getAllByRole('button').map(b => b.textContent)).toEqual(['Claude Code', 'Agents', 'Team', 'API', 'MCP', 'Power-ups']);
         expect(expanded()).toEqual(['MCP']);
         toggle('API');
         cleanup();
