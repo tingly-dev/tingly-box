@@ -45,6 +45,7 @@ type CLI struct {
 
 	// Provider / rule management: pure CI surface, one operation per
 	// invocation, never interactive — see provider_cmd.go / rule_cmd.go.
+	Infer    command.InferCmdKong    `kong:"cmd,help='Connect a local tingly-infer worker'"`
 	Provider command.ProviderCmdKong `kong:"cmd,help='Manage providers (list/add/get/update/delete)'"`
 	Rule     command.RuleCmdKong     `kong:"cmd,help='Manage routing rules (list/add/update/delete/export/import)'"`
 

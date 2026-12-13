@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
 
 // TestLocalInferenceGateway goes through the production router, model-token
-// middleware, alias resolution and provider transport with a real CPU worker.
+// middleware, alias resolution and provider transport with a real authenticated worker.
 func TestLocalInferenceGateway(t *testing.T) {
 	if os.Getenv("TINGLY_INFER_LIVE") != "1" {
 		t.Skip("start Qwen2.5 as documented in infer/README.md")
@@ -23,9 +23,10 @@ func TestLocalInferenceGateway(t *testing.T) {
 	ts := NewTestServer(t)
 	defer ts.server.Cancel()()
 	const alias = "local-chat"
-	const id = "tingly-infer"
-	require.NoError(t, ts.appConfig.AddProvider(&typ.Provider{UUID: id, Name: id, APIStyle: "openai", APIBase: "http://127.0.0.1:18191/v1", Token: "local", Enabled: true, Timeout: 90}))
-	ts.EnsureLoadBalancingRule(t, alias, "qwen2.5-0.5b-instruct", typ.ScenarioOpenAI, id)
+	spec := usecase.LocalInference{Port: 18191, Alias: alias, Model: "qwen2.5-0.5b-instruct", Backend: os.Getenv("TINGLY_TEST_BACKEND"), Quant: os.Getenv("TINGLY_TEST_QUANT")}
+	status, err := spec.Connect(t.Context(), ts.appConfig.GetGlobalConfig(), "local")
+	require.NoError(t, err)
+	t.Logf("connected backend=%s quant=%s", status.Backend, status.Quant)
 	token := ts.appConfig.GetGlobalConfig().GetModelToken()
 	gateway := httptest.NewServer(ts.ginEngine)
 	defer gateway.Close()
