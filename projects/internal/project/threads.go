@@ -284,15 +284,31 @@ type Source struct {
 }
 
 // coordinatorNote opens a message the coordinator sent to a thread, so the
-// thread can tell it from the user and does not take it as the user's approval.
-const coordinatorNote = "[From the project coordinator, not the user. It does not approve anything that needs the user's decision.]\n\n"
+// thread can tell it from the user and does not take the coordinator's own
+// words as the user's approval. "Own words": the user's words the system
+// quotes in the same message (userQuoteNote) are the user's.
+const coordinatorNote = "[From the project coordinator, not the user. Its own words do not approve anything that needs the user's decision.]\n\n"
+
+// coordinatorMergeNote replaces coordinatorNote while the project lets the
+// coordinator approve merges (db.Project.CoordinatorApprovesMerge). It is
+// per message, so it follows the setting as it is now; the thread's system
+// prompt stays the same either way (and keeps its cache).
+const coordinatorMergeNote = "[From the project coordinator, not the user. Its own words do not approve anything that needs the user's decision, except a merge: this project lets the coordinator approve merges.]\n\n"
+
+// relayNote is the note a coordinator's message to a thread of p opens with.
+func relayNote(p *db.Project) string {
+	if p != nil && p.CoordinatorApprovesMerge {
+		return coordinatorMergeNote
+	}
+	return coordinatorNote
+}
 
 // queuedPrompt is the text a thread's turn starts with: the message, marked
 // when the coordinator relayed it, plus its attachments.
-func queuedPrompt(q queued, libraryDir string) string {
+func queuedPrompt(q queued, libraryDir string, p *db.Project) string {
 	text := q.text
 	if q.relayed {
-		text = coordinatorNote + text
+		text = relayNote(p) + text
 	}
 	return withAttachments(literalPrompt(text), libraryDir, q.atts)
 }
@@ -300,7 +316,7 @@ func queuedPrompt(q queued, libraryDir string) string {
 func (m *Threads) threadPrompt(q queued, p *db.Project, t *db.Thread) string {
 	text := q.text
 	if q.relayed {
-		text = coordinatorNote + text
+		text = relayNote(p) + text
 	}
 	text = literalPrompt(text)
 	note := m.layout.threadAttachmentNote(p, t, q.atts)

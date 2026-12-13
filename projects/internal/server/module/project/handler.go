@@ -158,6 +158,10 @@ type UpdateProjectRequest struct {
 	// conflicts (it asks the user on a decision card). Off by default: the
 	// conflict shows on the thread's card, with a Resolve button.
 	NotifyPRConflicts *bool `json:"notify_pr_conflicts,omitempty"`
+	// CoordinatorApprovesMerge lets the coordinator approve a thread's merge
+	// itself. Off by default: only the user's own words approve a merge. The
+	// merge tool still asks on a card unless github_auto has merge.
+	CoordinatorApprovesMerge *bool `json:"coordinator_approves_merge,omitempty"`
 	// MaxRunningThreads is how many threads of the project may run at once;
 	// the rest wait. 1..100; a new project starts at 4.
 	MaxRunningThreads *int  `json:"max_running_threads,omitempty"`
@@ -1228,6 +1232,9 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 	}
 	if req.NotifyPRConflicts != nil {
 		p.NotifyPRConflicts = *req.NotifyPRConflicts
+	}
+	if req.CoordinatorApprovesMerge != nil {
+		p.CoordinatorApprovesMerge = *req.CoordinatorApprovesMerge
 	}
 	if req.MaxRunningThreads != nil {
 		if !rt.ValidMaxRunningThreads(*req.MaxRunningThreads) {

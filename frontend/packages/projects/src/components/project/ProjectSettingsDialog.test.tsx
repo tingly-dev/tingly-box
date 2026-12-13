@@ -180,6 +180,24 @@ it('starts the conflicts switch from the project and discards a change', () => {
     expect(conflictsSwitch()).toBeChecked();
 });
 
+const coordMergeSwitch = () => screen.getByRole('switch', { name: 'projectSettings.githubMergeCoordinator' });
+
+it('has coordinator merge approval off by default and saves turning it on', async () => {
+    openTab('github', withRepos);
+    expect(coordMergeSwitch()).not.toBeChecked();
+    fireEvent.click(coordMergeSwitch());
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', body({ coordinator_approves_merge: true })));
+});
+
+it('starts the coordinator merge switch from the project and discards a change', () => {
+    openTab('github', { ...withRepos, coordinator_approves_merge: true });
+    expect(coordMergeSwitch()).toBeChecked();
+    fireEvent.click(coordMergeSwitch());
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.discard' }));
+    expect(coordMergeSwitch()).toBeChecked();
+});
+
 it('has nine tabs in order: Basic, Automation, Skills, GitHub, Runtime, Schedule, Memory, Usage, Prompt', () => {
     open();
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
@@ -211,9 +229,9 @@ it('keeps archive and delete in the danger zone, last on Basic', () => {
     expect(screen.getByRole('button', { name: 'deletion.confirm' })).toBeDisabled();
 });
 
-it('gives GitHub its own tab with the approval card, the conflicts card and the directories they apply to', () => {
+it('gives GitHub its own tab with the approval card, the conflicts card, the merge approval card and the directories they apply to', () => {
     openTab('github', withRepos);
-    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.githubAuto', 'projectSettings.githubConflicts']);
+    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.githubAuto', 'projectSettings.githubConflicts', 'projectSettings.githubMerge']);
     expect(screen.getByText('projectSettings.githubAppliesTo')).toBeTruthy();
     expect(screen.getByText('/git')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'projectSettings.githubChangeDir' })).toBeTruthy();

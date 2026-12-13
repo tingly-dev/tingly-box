@@ -2867,6 +2867,8 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            /** @description Field coordinator_approves_merge */
+            coordinator_approves_merge: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -3074,6 +3076,8 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            /** @description Field coordinator_approves_merge */
+            coordinator_approves_merge: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -3989,6 +3993,8 @@ export interface components {
             archived?: boolean;
             /** @description Field auto_start_requests */
             auto_start_requests?: boolean;
+            /** @description Field coordinator_approves_merge */
+            coordinator_approves_merge?: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer?: string;
             /**

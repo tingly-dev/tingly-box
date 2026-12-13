@@ -173,6 +173,8 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		// A project from before the setting does not wake its coordinator about
 		// conflicts: they show on the thread's card.
 		"UPDATE projects SET notify_pr_conflicts = false WHERE notify_pr_conflicts IS NULL",
+		// Only the user approves a merge in a project from before the setting.
+		"UPDATE projects SET coordinator_approves_merge = false WHERE coordinator_approves_merge IS NULL",
 		"UPDATE threads SET reported_model = '' WHERE reported_model IS NULL",
 		"UPDATE threads SET effort_override = '' WHERE effort_override IS NULL",
 		"UPDATE threads SET agent = '' WHERE agent IS NULL",

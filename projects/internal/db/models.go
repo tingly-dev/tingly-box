@@ -183,6 +183,12 @@ type Project struct {
 	// from before the setting gets): the conflict shows on the thread's card,
 	// where the user resolves it, and the coordinator is not woken.
 	NotifyPRConflicts bool `json:"notify_pr_conflicts"`
+	// CoordinatorApprovesMerge lets the coordinator approve a thread's merge
+	// itself; off (the default, and what a project from before the setting
+	// gets), only the user's own words approve one. It decides who may
+	// approve, not whether the merge tool asks: that is GitHubAuto's merge
+	// group. See .design/merge-authority.md.
+	CoordinatorApprovesMerge bool `json:"coordinator_approves_merge"`
 	// DisableWorktree makes new threads share the selected repository checkout.
 	DisableWorktree bool `json:"disable_worktree,omitempty"`
 	// MaxRunningThreads caps how many of the project's threads run at once

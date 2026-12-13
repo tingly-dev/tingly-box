@@ -762,12 +762,16 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     useEffect(() => setGithub(GITHUB_GROUPS.filter((g) => (project.github_auto ?? []).includes(g))), [project.github_auto]);
     const savedNotify = !!project.notify_pr_conflicts;
     const [notify, setNotify] = useState(savedNotify);
+    const savedCoordMerge = !!project.coordinator_approves_merge;
+    const [coordMerge, setCoordMerge] = useState(savedCoordMerge);
     const groupsOf = (src: Project) => GITHUB_GROUPS.filter((g) => (src.github_auto ?? []).includes(g));
-    const tabDefaults = useTabDefaults(project, (src) => ({ github_auto: groupsOf(src), notify_pr_conflicts: !!src.notify_pr_conflicts }),
-        (src) => { setGithub(groupsOf(src)); setNotify(!!src.notify_pr_conflicts); });
+    const tabDefaults = useTabDefaults(project,
+        (src) => ({ github_auto: groupsOf(src), notify_pr_conflicts: !!src.notify_pr_conflicts, coordinator_approves_merge: !!src.coordinator_approves_merge }),
+        (src) => { setGithub(groupsOf(src)); setNotify(!!src.notify_pr_conflicts); setCoordMerge(!!src.coordinator_approves_merge); });
     useEffect(() => setNotify(!!project.notify_pr_conflicts), [project.notify_pr_conflicts]);
+    useEffect(() => setCoordMerge(!!project.coordinator_approves_merge), [project.coordinator_approves_merge]);
 
-    const dirty = github.join() !== savedGithub.join() || notify !== savedNotify;
+    const dirty = github.join() !== savedGithub.join() || notify !== savedNotify || coordMerge !== savedCoordMerge;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
     const defaults = useContext(DefaultsMode);
@@ -776,7 +780,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     const applies = defaults || roots.length > 0;
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} tabDefaults={tabDefaults} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify, coordinator_approves_merge: coordMerge })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); setCoordMerge(savedCoordMerge); }} tabDefaults={tabDefaults} />}>
             <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
                 action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
                 {!applies ? (
@@ -822,6 +826,16 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
                     </Box>
                     <Switch checked={notify} onChange={(_, on) => setNotify(on)}
                         slotProps={{ input: { 'aria-label': t('projectSettings.githubConflictsNotify') } }} />
+                </Box>
+            </Card>}
+            {applies && <Card title={t('projectSettings.githubMerge')} hint={t('projectSettings.githubMergeFoot')}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
+                        <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubMergeCoordinator')}</Typography>
+                        <Hint text={t('projectSettings.githubMergeHelp')} />
+                    </Box>
+                    <Switch checked={coordMerge} onChange={(_, on) => setCoordMerge(on)}
+                        slotProps={{ input: { 'aria-label': t('projectSettings.githubMergeCoordinator') } }} />
                 </Box>
             </Card>}
         </TabPage>
