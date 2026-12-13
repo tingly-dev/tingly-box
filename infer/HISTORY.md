@@ -154,3 +154,36 @@ Linux amd64 CUDA 与 Darwin arm64 Metal 均以 CGO_ENABLED=0 构建。
 infer 默认和 gguf 套件、选定竞态检查、默认及 cuda 和 gguf 的 vet、
 Box 的 internal/usecase、internal/command、cli/tingly-box 包测试通过。
 本轮未复跑 Inkling 大权重或整个根仓库。硬件验收与 Box 真实路由复测命令见 README。
+
+## M5 · 2026-12-13
+
+| 提交 | 验证范围 |
+| --- | --- |
+| `8f459d2d4` | 工具定义、历史匹配、约束采样、结构化调用和 OpenAI 流式事件 |
+| `e999f68d2` | 通过 Box 复用两种协议，验证普通调用、流式调用和工具结果回传 |
+| `4e7c8c39f` | 工具选择、严格参数类型、XML 类型恢复、裸 JSON 与普通文本 |
+| `e5ed85456` | 首 token 角色帧、Qwen3.5 原生 XML 和 Inkling 原生通道的强制调用 |
+
+### 模型和网关实测
+
+Qwen2.5-0.5B、Qwen3-0.6B 和 Qwen3.5-0.8B 使用各自固定摘要的真实权重，
+均能生成 get_weather 调用和 Paris 参数。三者通过 required、流式指定函数、5 token
+预算截断和结果回传。在用户消息与 assistant 调用后补入模拟的 25 摄氏度结果，
+模型均在自然语言续答中使用该数值。Qwen3.5 另验证自动选择工具，检查点声明原生 XML。
+这些是协议样例，不衡量工具选择准确率。测试没有连接天气服务。
+
+单元测试对 Hermes JSON 与 Qwen XML 的每个字节切分点进行验证，另覆盖两个连续调用、
+中途停止回调、错误名称、严格模式类型错误、无效历史、裸 JSON 和推理通道分离。
+默认构建的离线测试、选定 race 检查、带 gguf 标签的三款 Qwen 真实权重套件和三种
+构建配置的 vet 通过。CUDA 和 Metal 构建成功，未做设备推理测试。
+
+使用临时目录和回环端口启动两个独立进程。Box 配置相同别名 local-chat 的 OpenAI 和
+Anthropic 规则，均指向同一 Qwen2.5 工作进程。TestBoxToolBridge 通过两个路由，
+检查普通报文、SSE 函数名与参数、结束事件和工具结果续答。首次联调遇到 SDK 回填
+空 refusal 导致 400，加入空值兼容后使用原始 assistant 响应重放通过。复现见 README。
+
+Inkling 2 Mini UD-IQ2_XXS 的自动模式在 3 分钟 HTTP 请求期限内未完成，未验收。
+单独启动 TestInklingForcedTool，在原生 JSON 调用通道预填函数名，经语法约束生成
+25 tokens，严格校验后得到 get_weather 和 {"city":"Paris"}。含加载 506.53 秒，
+部分时间与 Qwen 回归共享 4 核配额。该用例验证 Go API 下的一次强制调用。
+没有验证 Inkling 通过网关的完整多轮工具链路，默认网关超时也不适合该负载。

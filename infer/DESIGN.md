@@ -142,3 +142,32 @@ Box 通过 infer connect 注册已启动的工作进程。预检只访问本机�
 配置冲突直接拒绝。创建规则失败时尝试移除本次新增的提供商。提供商和规则跨存储，
 无法保证进程崩溃时的事务原子性，不应并发修改同一份配置。
 连接检查发生在注册时。自动拉起、运行时故障摘除及重启仍留给进程管理层。
+
+## M5 工具调用解析与协议边界
+
+识别工具调用要和模型的分词器、对话模板及结束标记一起处理。在 Infer 里保留一个
+生成循环。聊天请求先将工具定义、历史调用及返回结果映射成 GoInfer 的 chat.Tool、
+chat.Turn 和 chat.ToolCall。模板生成带可信标记的分段提示，工具描述、参数和返回值均为内容。
+历史按 tool_call_id 匹配函数，拒绝重复 ID、未知结果和未完成的工具轮次。
+
+| 阶段 | 复用能力 | Infer 的职责 |
+| --- | --- | --- |
+| 提示 | chat.RenderToolsSegments、tokenizer.EncodeSegments | 选择模板、校验历史、计算上下文预算 |
+| 生成 | constrain.ToolCallsGrammar、Masker | 强制调用时为单次请求创建语法状态，按模型延迟缓存只读词表 |
+| 回复 | tokenizer.Stream、chat.ReplySplitter、ProseStreamer、ParseToolCallsFor | 隔离推理通道，缓存不完整标记，校验调用并分配 ID |
+| 输出 | 现有 eventStream、Box 的 OpenAI 与 Anthropic 转换器 | 普通与流式共用一次解析，按 index 关联函数和参数，统一计量和取消 |
+
+Qwen 的自动模式优先使用检查点声明的原生格式，支持 Hermes JSON 和 Qwen XML。
+强制模式选用可约束的 Hermes JSON。Inkling 使用独立的调用通道，函数参数键为 args。
+GoInfer 公开的 server.NewHandler 会自行加载模型。这里复用其公开的 chat、constrain 和
+decoder 包，保留已有工作进程的权重校验、队列、会话隔离和重载排空。
+
+流式响应在首个生成 token 到达后提交角色事件。正文增量发送，工具片段先由模板解析器
+收集。ChatML 解析器本身能容忍缺失尾标签，Infer 额外要求闭合后才发布调用。
+参数验证成功后按调用发送标识和参数两个事件，不逐字节暴露可能无效的 JSON。
+裸 JSON 和独立协议通道在回复末尾确认。流式事件发出后无法撤回，消费者应等整轮成功
+结束再执行。生成或回调失败时沿用原有取消路径，已开始的流返回错误事件，不发送成功终止帧。
+
+Box 的 OpenAI SDK 可能在重放时附带空 refusal、audio、function_call 和 custom。
+只接受这些字段的空值，未声明字段仍拒绝。Anthropic 客户端走 Box 的 Messages 路由，
+Infer 不启动第二个 HTTP 协议实现。执行工具的权限和副作用由调用方管理。

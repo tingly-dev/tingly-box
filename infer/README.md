@@ -39,11 +39,11 @@ curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
   }'
 ```
 
-每次传入完整对话，可选一条开头的 system，之后 user 和 assistant 交替，末条为 user。
+每次传入完整对话，可选一条开头的 system。普通对话由 user 和 assistant 交替，末条为 user。
 仅支持文本。默认贪心解码，可设置 temperature（0–2）、top_p（0–1，0 关闭）和 seed。
 max_tokens 与 max_completion_tokens 二选一，默认 64。模板、历史和输出预算合计最多
 2048 tokens，HTTP 请求体上限 32 KiB。默认每个模型同一时刻执行一个 Qwen 请求，繁忙返回 429。
-不支持工具调用和图像。跨请求 KV 复用默认关闭。未知字段返回 400。
+工具接口见下节。暂不支持图像。跨请求 KV 复用默认关闭。未知字段返回 400。
 
 Go 调用方可直接使用 OpenCPU 和 CPU.Chat。回调收到完整 UTF-8 文本片段，返回错误可中止生成。
 传 nil 回调只读取最终 Result。请求结束后再关闭模型。基准测试在 infer 目录执行，
@@ -51,6 +51,79 @@ Go 调用方可直接使用 OpenCPU 和 CPU.Chat。回调收到完整 UTF-8 文�
 
 ```sh
 CGO_ENABLED=0 go test -run '^$' -bench CPUChat -benchtime=3x .
+```
+
+## 工具调用和流式响应
+
+GoInfer 后端使用 `POST /v1/chat/completions`。Infer 只生成结构化调用，
+调用方负责权限检查、执行、超时和结果回传。TinyStories 与 llama.cpp 对照路径不支持工具。
+下例在已启动、配置了鉴权的 Qwen2.5 工作进程上运行，测试不访问天气服务。
+
+```sh
+curl -N http://127.0.0.1:18191/v1/chat/completions \
+  -H "Authorization: Bearer $TINGLY_INFER_API_KEY" \
+  -H 'Content-Type: application/json' -d '{
+    "model":"qwen2.5-0.5b-instruct",
+    "messages":[{"role":"user","content":"Call get_weather with city Paris. Use the tool."}],
+    "tools":[{"type":"function","function":{
+      "name":"get_weather","description":"Get current weather in a city.",
+      "parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}
+    }}],
+    "tool_choice":"required","max_tokens":80,
+    "stream":true,"stream_options":{"include_usage":true}
+  }'
+```
+
+普通响应请删除 stream_options 并将 stream 设为 false。纯调用的 message.content 为 null，
+message.tool_calls 的 function.arguments 为 JSON 字符串。下一轮保留原 tools 和 messages，
+追加完整的 assistant 消息及每个调用对应的工具结果，把 tool_choice 切换为 auto。
+下面的 ID 必须替换为本轮响应里的实际 ID。
+
+```json
+[
+  {"role":"assistant","content":null,"tool_calls":[{"type":"function","id":"call_example","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}}]},
+  {"role":"tool","tool_call_id":"call_example","content":"Paris: 25 degrees Celsius."}
+]
+```
+
+- tool_choice 默认 auto，允许文本或函数调用。none 仅适用于无工具历史的请求。
+  required 或 `{"type":"function","function":{"name":"get_weather"}}` 将生成限制为一次调用，
+  需要关闭 enable_thinking。强制模式不支持的语法或配置会返回 400。
+- 最多 64 个不同名的 function，名称限 1–64 个英文字母、数字、下划线或连字符。
+  参数必须是 JSON 对象。默认检查名称和参数形状，调用方仍须验证业务字段。
+  function.strict 为 true 时使用 GoInfer JSON Schema 子集校验最终参数，
+  仅支持闭合对象等可编译约束。声明无法编译时拒绝请求。
+- 多个调用按 index 区分。parallel_tool_calls 为 false 时拒绝第二个调用。
+  同一对话的调用 ID 不能重复。每个调用都要有一个对应结果，允许乱序回传。
+- 首个解码 token 到达时发送角色帧。普通文本持续发送，可能构成标签的后缀暂存。
+  ChatML 每个调用闭合并校验后发送名称和参数两个 delta。Inkling 通道与裸 JSON
+  在回复结束时解析。按 index 拼接 arguments，使用首片的 id 和 name。
+  收到 finish_reason=tool_calls 和正常终止标记后再执行。请求用量时，最后一条 JSON
+  事件的 choices 为空，随后是 [DONE]。length、错误事件或断流均不应触发执行。
+- Go 调用方使用 ChatOptions.Tools、ToolChoice、OnToolCall 和 Result.ToolCalls。
+  文本回调只接收可见正文。回调返回错误会停止本次生成。Message 已扩展，Go 代码请用具名字段。
+
+### 通过 Box 使用 Anthropic Messages
+
+Infer 提供 OpenAI Chat 报文。Box 复用已有的请求转换和 SSE 转换，同一工作进程服务两种客户端。
+按下文的 infer connect 注册后，在 Box 启动前为同一个提供商再建一条 Anthropic 规则。
+以下命令沿用接入示例的 cfg、端口和模型。已有同名规则时跳过。
+
+```sh
+"$cfg/tingly-box" --config-dir "$cfg" rule add --scenario anthropic \
+  --request-model local-chat --provider tingly-infer-18191 --model qwen2.5-0.5b-instruct
+```
+
+客户端向 Box 的 `/tingly/anthropic/v1/messages` 发送 tools 和 input_schema，
+通过 tool_use / input_json_delta 读取调用，将 tool_result 放入下一条 user 消息。
+OpenAI 客户端使用 `/tingly/openai/v1/chat/completions`。两者都用 Box 模型令牌，
+不向终端客户端分发工作进程密钥。联调时在 infer 目录执行下列命令，端口为 Box 服务端口。
+仅指定隔离的测试网关，令牌由环境变量传入。缺少权重变量时测试会跳过对应模型。
+
+```sh
+CGO_ENABLED=0 go test -count=1 -run '^TestToolCheckpoint$' -v .
+# 预先设置 TINGLY_TOOL_BOX_TOKEN 为临时 Box 的模型令牌
+TINGLY_TOOL_BOX_PORT=18477 CGO_ENABLED=0 go test -count=1 -run '^TestBoxToolBridge$' -v .
 ```
 
 ## 纯 Go 运行 Qwen3
@@ -345,3 +418,10 @@ tingly-box rule add --scenario openai --request-model local-chat --provider ting
 `-timeout` 控制队列与生成的总时限，默认 3m，可取 1s 到 1h。
 超时发生在流式输出前会返回 HTTP 504，已开始的 SSE 返回错误事件。
 调整耗时较长的模型时，请同步设置网关和应用侧超时。
+
+### Inkling 工具调用实验
+
+使用上文的 TINGLY_INKLING 权重运行
+`CGO_ENABLED=0 go test -count=1 -timeout 15m -run '^TestInklingForcedTool$' -v .`。
+在本机仅验证了原生通道的单工具 required 调用，含加载约 507 秒。
+auto 实测触发 3 分钟请求期限。暂不建议在默认网关时限下使用 Inkling 工具调用。
