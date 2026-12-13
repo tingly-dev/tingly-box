@@ -65,7 +65,7 @@ func (r *Runtime) Close() error {
 }
 
 func Open(path string, opts CPUOptions) (*Runtime, error) {
-	id, err := checkpointID(path)
+	id, err := identifyCheckpoint(path, opts.Backend)
 	if err != nil {
 		return nil, err
 	}

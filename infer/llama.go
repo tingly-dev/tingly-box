@@ -12,6 +12,7 @@ import (
 
 	"github.com/hybridgroup/yzma/pkg/llama"
 	"github.com/townsendmerino/goinfer/decoder"
+	"github.com/townsendmerino/goinfer/tokenizer"
 )
 
 // yzma stores process-wide function pointers. Pin one trusted library for
@@ -63,12 +64,23 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	if opts.Sessions != 0 || opts.Batch || (opts.Quant != "" && opts.Quant != "auto") {
 		return nil, errors.New("llama uses GGUF quantization and per-request contexts, disable sessions and CPU batching")
 	}
-	if id != QwenID && id != Qwen3ID && id != Qwen35ID {
-		return nil, errors.New("unsupported llama checkpoint")
+	if id == InklingID {
+		if opts.Parallel != 1 {
+			return nil, errors.New("Inkling requires parallel=1")
+		}
+		opts.Context = min(opts.Context, 512)
 	}
-	chat, err := prepareChat(path, id, opts.Context)
+	m := &llamaModel{}
+	var encode func([]tokenizer.Segment, bool) ([]int, error)
+	if id == SmolID {
+		encode = m.encodeSmol
+	}
+	chat, err := prepareChat(path, id, opts.Context, encode)
 	if err != nil {
 		return nil, err
+	}
+	if id == InklingID && chat.template.Name() != "inkling2" {
+		return nil, errors.New("expected Inkling 2 template")
 	}
 	if err := initLlama(opts.Library); err != nil {
 		return nil, err
@@ -79,7 +91,7 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &llamaModel{chatModel: chat, model: model, vocab: llama.ModelGetVocab(model)}
+	m.chatModel, m.model, m.vocab = chat, model, llama.ModelGetVocab(model)
 	m.vocabSize = int(llama.VocabNTokens(m.vocab))
 	if m.vocabSize <= 0 {
 		llama.ModelFree(model)
@@ -167,4 +179,23 @@ func LoadQwen(lib, path string) (*Qwen, error) {
 }
 func (q *Qwen) Generate(ctx context.Context, prompt string, limit int) (Result, error) {
 	return q.Chat(ctx, []Message{{Role: "user", Content: prompt}}, ChatOptions{MaxTokens: limit}, nil)
+}
+
+// GoInfer declines the smollm pre-tokenizer. Use libllama's vocabulary and
+// only interpret control markers in the trusted portions of the template.
+func (m *llamaModel) encodeSmol(parts []tokenizer.Segment, addBOS bool) ([]int, error) {
+	var ids []int
+	for _, part := range parts {
+		if part.Text == "" {
+			continue
+		}
+		tokens := llama.Tokenize(m.vocab, part.Text, addBOS && len(ids) == 0, part.Special)
+		if len(tokens) == 0 {
+			return nil, errors.New("empty tokenization for nonempty segment")
+		}
+		for _, token := range tokens {
+			ids = append(ids, int(token))
+		}
+	}
+	return ids, nil
 }

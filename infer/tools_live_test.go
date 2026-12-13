@@ -88,6 +88,27 @@ func TestInklingForcedTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
+	checkInklingTool(t, m)
+}
+
+func TestLlamaInklingTool(t *testing.T) {
+	path, lib := os.Getenv("TINGLY_INKLING"), os.Getenv("YZMA_LIB")
+	if path == "" || lib == "" {
+		t.Skip("set TINGLY_INKLING and YZMA_LIB")
+	}
+	m, err := Open(path, CPUOptions{Backend: "llama", Library: lib})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if m.ID() != InklingID || m.ep.window != 512 {
+		t.Fatal(m.ID(), m.ep.window)
+	}
+	checkInklingTool(t, m)
+}
+
+func checkInklingTool(t *testing.T, m Backend) {
+	t.Helper()
 	var defs []Tool
 	if err := json.Unmarshal([]byte(weather), &defs); err != nil {
 		t.Fatal(err)

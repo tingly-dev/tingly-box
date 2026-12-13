@@ -36,7 +36,7 @@ func TestLlamaTools(t *testing.T) {
 	if lib == "" {
 		t.Skip("set YZMA_LIB")
 	}
-	for _, k := range []string{"TINGLY_QWEN", "TINGLY_QWEN3", "TINGLY_QWEN35"} {
+	for _, k := range []string{"TINGLY_QWEN", "TINGLY_QWEN3", "TINGLY_QWEN35", "TINGLY_QWEN_Q4"} {
 		t.Run(k, func(t *testing.T) {
 			path := os.Getenv(k)
 			if path == "" {
@@ -67,5 +67,33 @@ func TestLlamaTools(t *testing.T) {
 				t.Fatal(res, err)
 			}
 		})
+	}
+}
+
+func TestLlamaSmol(t *testing.T) {
+	path, lib := os.Getenv("TINGLY_SMOL"), os.Getenv("YZMA_LIB")
+	if path == "" || lib == "" {
+		t.Skip("set TINGLY_SMOL and YZMA_LIB")
+	}
+	if _, err := checkpointID(path); err == nil {
+		t.Fatal("new llama model leaked into GoInfer")
+	}
+	r, err := Open(path, CPUOptions{Backend: "llama", Library: lib})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if r.ID() != SmolID {
+		t.Fatal(r.ID())
+	}
+	msgs := []Message{{Role: "user", Content: "What is the capital of France? Answer in one word."}}
+	var out strings.Builder
+	res, err := r.Chat(t.Context(), msgs, ChatOptions{MaxTokens: 32}, func(s string) error { out.WriteString(s); return nil })
+	t.Log(res)
+	if err != nil || res.Text != out.String() || !strings.Contains(res.Text, "Paris") {
+		t.Fatal(res, err)
+	}
+	if _, err := r.Chat(t.Context(), msgs, ChatOptions{MaxTokens: 4, Tools: []Tool{{}}}, nil); err == nil {
+		t.Fatal("tools accepted")
 	}
 }

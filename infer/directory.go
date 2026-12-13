@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-// Directory serves a verified set of GoInfer models. Its directory is controlled
+// Directory serves a verified set of models. Its directory is controlled
 // by the operator, never by a request. Publish files by atomic rename.
 type Directory struct {
 	path    string
@@ -56,7 +56,7 @@ func scanModels(path string, old map[string]*endpoint, opts CPUOptions) (map[str
 			return nil, fmt.Errorf("expected regular GGUF file: %s", entry.Name())
 		}
 		file := filepath.Join(path, entry.Name())
-		id, err := checkpointID(file)
+		id, err := identifyCheckpoint(file, opts.Backend)
 		if err != nil {
 			return nil, err
 		}

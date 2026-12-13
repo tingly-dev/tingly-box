@@ -26,6 +26,7 @@ type CPU struct {
 
 // chatModel owns prompt construction and token interpretation for all engines.
 type chatModel struct {
+	encode    func([]tokenizer.Segment, bool) ([]int, error)
 	decode    func(context.Context, []int, ChatOptions, decoder.SamplingParams, func(int) error) (int, error)
 	vocabSize int
 	vocabOnce sync.Once
@@ -58,7 +59,7 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	if err := opts.validateDevice(id); err != nil {
 		return nil, err
 	}
-	base, err := prepareChat(path, id, opts.Context)
+	base, err := prepareChat(path, id, opts.Context, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +164,9 @@ func (m *chatModel) Chat(ctx context.Context, messages []Message, opt ChatOption
 	if math.IsNaN(opt.Temperature) || opt.Temperature < 0 || opt.Temperature > 2 || math.IsNaN(opt.TopP) || opt.TopP < 0 || opt.TopP > 1 {
 		return Result{}, errors.New("temperature must be in [0,2] and top_p in [0,1]")
 	}
+	if m.id == SmolID && len(opt.Tools) > 0 {
+		return Result{}, errors.New("SmolLM2 supports text chat only")
+	}
 	system, turns, err := conversation(messages)
 	if err != nil {
 		return Result{}, err
@@ -224,7 +228,7 @@ func (m *chatModel) Chat(ctx context.Context, messages []Message, opt ChatOption
 	if answerStart != "" {
 		segments = append(segments, tokenizer.Segment{Text: answerStart, Special: true})
 	}
-	ids, err := m.tok.EncodeSegments(segments, false)
+	ids, err := m.encode(segments, false)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %v", errBackend, err)
 	}
@@ -355,13 +359,16 @@ func (m *CPU) decodeGo(ctx context.Context, ids []int, opt ChatOptions, params d
 	return gen.PrefillReused, nil
 }
 
-func prepareChat(path, id string, window int) (*chatModel, error) {
+func prepareChat(path, id string, window int, encode func([]tokenizer.Segment, bool) ([]int, error)) (*chatModel, error) {
 	tok, err := tokenizer.LoadGGUF(path)
 	if err != nil {
 		return nil, err
 	}
-	if reason := tok.PreTokenizerDecline(); reason != "" {
-		return nil, fmt.Errorf("unsupported tokenizer: %s", reason)
+	if encode == nil {
+		if reason := tok.PreTokenizerDecline(); reason != "" {
+			return nil, fmt.Errorf("unsupported tokenizer: %s", reason)
+		}
+		encode = tok.EncodeSegments
 	}
 	template, err := chat.DetectFor(tok)
 	if err != nil {
@@ -370,5 +377,5 @@ func prepareChat(path, id string, window int) (*chatModel, error) {
 	if (id == Qwen3ID || id == Qwen35ID) && template.Reasoning() == nil {
 		return nil, errors.New("Qwen3 template lacks thinking support")
 	}
-	return &chatModel{id: id, tok: tok, template: template, window: window}, nil
+	return &chatModel{encode: encode, id: id, tok: tok, template: template, window: window}, nil
 }
