@@ -40,5 +40,6 @@ it('switches dimensions without changing totals, then drills into just the selec
     await screen.findAllByText('Alex · Beta');
     expect(table().queryByText('Alex · Alpha')).toBeNull();
     expect(screen.queryByText('dashboard.userUsage.byTeam')).toBeNull();
+    expect(screen.getByRole('link', {name: /viewRequests/})).toHaveAttribute('href', '/dashboard/7d?user=team%3Ab%3Ab&view=requests');
     expect(api.getUsageStats).toHaveBeenCalledWith(expect.objectContaining({team_id: 'b', user_id: 'b', group_by: 'model'}));
 });

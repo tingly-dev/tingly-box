@@ -521,6 +521,10 @@ func (us *UsageStore) GetAggregatedStats(query UsageStatsQuery) ([]AggregatedSta
 	}
 	stats := make([]AggregatedStat, len(buckets))
 	for i, b := range buckets {
+		if query.GroupBy == "team_user" {
+			// SQLite returns arbitrary values for dimensions outside the group.
+			b.ProviderUUID, b.ProviderName, b.Model, b.Scenario = "", "", "", ""
+		}
 		stats[i] = b.toAggregatedStat()
 	}
 	return stats, nil

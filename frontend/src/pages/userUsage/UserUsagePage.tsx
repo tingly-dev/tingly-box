@@ -73,8 +73,13 @@ const UserUsageSkeleton = () => (
 
 export default function UserUsagePage() {
     const { teamId } = useParams();
-    const { teams, loading } = useTeamContext();
+    const { teams, loading, error, refresh } = useTeamContext();
+    const { t } = useTranslation();
     const [params] = useSearchParams();
+    if (loading && !teams.length) return <UserUsageSkeleton />;
+    if (error) return <Alert severity="error" action={
+        <Button disabled={loading} onClick={() => void refresh()}>{t('health.retry', { defaultValue: 'Retry' })}</Button>
+    }>{error}</Alert>;
     if (teamId && !teams.some(team => team.id === teamId)) {
         if (loading) return <UserUsageSkeleton />;
         return <Navigate replace to={{ pathname: '/dashboard/users', search: params.toString() }} />;
@@ -333,7 +338,7 @@ function UsageScope({ teamId }: { teamId?: string }) {
                     {t('dashboard.overview.scopeTeam', { team: selectedTeam.name })}
                 </Button>
             )}
-            <Button size="small" variant="outlined" endIcon={<ArrowForward />} component={RouterLink} to={requestsLink(selectedUser.user_id)}>
+            <Button size="small" variant="outlined" endIcon={<ArrowForward />} component={RouterLink} to={requestsLink(teamId ? teamScopeValue(teamId, selectedUser.user_id) : selectedUser.user_id)}>
                 {t('dashboard.overview.viewRequests', { defaultValue: 'View requests' })}
             </Button>
         </>

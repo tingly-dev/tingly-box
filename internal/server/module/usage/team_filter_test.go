@@ -101,7 +101,7 @@ func TestTeamUserStatsKeepRequestTimeOwnershipAcrossPages(t *testing.T) {
 	defer sm.Close()
 	now := time.Now()
 	for _, team := range []string{"a", "a", "b", ""} {
-		require.NoError(t, sm.Usage().RecordUsage(&db.UsageRecord{UserID: "same", TeamID: team, Timestamp: now, Model: "model", InputTokens: 10, CacheReadTokens: 3, Status: "success"}))
+		require.NoError(t, sm.Usage().RecordUsage(&db.UsageRecord{UserID: "same", TeamID: team, Timestamp: now, Model: team, InputTokens: 10, CacheReadTokens: 3, Status: "success"}))
 	}
 	router := gin.New()
 	router.GET("/stats", NewHandler(sm.Usage()).GetStats)
@@ -113,6 +113,7 @@ func TestTeamUserStatsKeepRequestTimeOwnershipAcrossPages(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
 		require.Len(t, response.Data, 1)
 		row := response.Data[0]
+		require.Empty(t, row.Model)
 		require.Equal(t, "same", row.UserID)
 		require.Equal(t, 3*row.RequestCount, row.CacheReadTokens)
 		totals[row.Key] += row.InputTokens

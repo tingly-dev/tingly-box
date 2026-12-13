@@ -35,7 +35,7 @@ Four global filters (Agent, Provider, Model, Account) apply to the stat cards, c
 - **Model** — concrete model name.
 - **Account** — the main account (`admin`), one sharing key (`user_id`), or a **whole Team** (`Whole team · <name>`, the selectable first entry of each Team group, encoded as `team:<team uuid>` and sent as `team_id`). `features/dashboard/identityScope.ts` turns the value into query params for every request. A Team scope matches the Team a request was recorded under, so a key moved between Teams keeps its history in the old one. Teams without keys get no entry.
 
-`?user=<user_id | team:<id>>&view=requests` opens the page already scoped and on By Request; Team Usage links here. A deep-linked key is only dropped once the key list has loaded and it is not in it; a Team scope once the Team list has loaded.
+`?user=<user_id | team:<id> | team:<id>:<user_id>>&view=requests` opens the page already scoped and on By Request; Team Usage links here. From a scoped account the combined value sends both `team_id` and `user_id`, even after a key moves. A deep-linked key is only dropped once the key list has loaded and it is not in it; a Team scope once the Team list has loaded.
 
 The main analysis pane has three modes:
 
@@ -82,7 +82,7 @@ or range filtering when that limit is reached.
 
 ### Team Usage
 
-Scope is navigation, not another filter. `/dashboard/users` still opens All teams; `/dashboard/users/:teamId` uses the stable ID and waits for `TeamContext` before replacing an unavailable scope with All teams. The desktop sidebar and phone switcher use Gateway headings for Overview (Usage, Quota history, Logs — `/dashboard/logs` renders the existing `/system/logs` page while keeping Dashboard selected) above Team usage (All teams followed by `orderTeams`). Both default open and fold independently (`dashboard.overviewOpen`, `dashboard.teamUsageOpen`). `?range=7d&view=team` is an example restorable comparison. Switching scope keeps the range and opens By account; browser history restores the previous dimension. All roster and detail stats for a single team carry `team_id`; changing scope remounts the table and details.
+Scope is navigation, not another filter. `/dashboard/users` still opens All teams; `/dashboard/users/:teamId` uses the stable ID and waits for `TeamContext` before replacing an unavailable scope with All teams. Failed team lookups keep the URL and offer retry. The desktop sidebar and phone switcher use Gateway headings for Overview (Usage, Quota history, Logs — `/dashboard/logs` renders the existing `/system/logs` page while keeping Dashboard selected) above Team usage (All teams followed by `orderTeams`). Both default open and fold independently (`dashboard.overviewOpen`, `dashboard.teamUsageOpen`). `?range=7d&view=team` is an example restorable comparison. Switching scope keeps the range and opens By account; browser history restores the previous dimension. All roster and detail stats for a single team carry `team_id`; changing scope remounts the table and details.
 
 Available ranges are the Usage Dashboard's (`today | yesterday | 3d | 7d | 30d | 90d`, same control). Unlike Dashboard’s completed daily windows, Team Usage ends every range except `yesterday` at the current time:
 
@@ -207,7 +207,7 @@ Usage Dashboard:
 - `/timeseries`, with minute or day interval.
 - `/records`, one page at a time (limit/offset) when By Request is open.
 - `/performance`, for the complete filtered range while Summary is visible.
-- `getProviders` and `listAPITokens` for filter metadata.
+- `getProviders` and all pages of `listAPITokens` for filter metadata.
 
 Team Usage:
 

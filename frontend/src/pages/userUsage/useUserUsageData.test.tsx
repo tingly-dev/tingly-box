@@ -78,3 +78,16 @@ it('includes the last stats page before computing totals, shares or search resul
     expect(result.current.teamRoster[0]).toMatchObject({request_count: 2002, total_tokens: 9009, error_rate: 0.5, cache_write_tokens: 7007});
     expect(result.current.rows.reduce((sum, row) => sum + row.total_tokens, 0)).toBe(9009);
 });
+
+
+it('does not show old totals or treat a failed provider load as an empty range', async () => {
+    const { result, rerender } = renderHook((range: 'today' | '7d') => useUserUsageData(range), { initialProps: 'today' as 'today' | '7d' });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.rows.length).toBeGreaterThan(0);
+    vi.mocked(api.getUsageStats).mockImplementation(async params => params?.group_by === 'provider'
+        ? { success: false, error: 'provider failed' } : { data: [] });
+    rerender('7d');
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.error).toBe('provider failed'));
+    expect(result.current.rows).toEqual([]);
+});

@@ -4,21 +4,11 @@ import { computeUsageSummary } from '@/components/dashboard/RosterAxis';
 import { orderTeams } from '@/utils/team';
 import type { AggregatedStat } from '@/components/dashboard';
 import api from '@/services/api';
+import { loadUsageTokens } from '@/features/dashboard/usageTokens';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { buildTimeParams } from './userUsageModel';
 import type { APITokenInfo, TimeRange, UserUsageRow } from './userUsageModel';
-
-async function loadTokens() {
-    const tokens: APITokenInfo[] = [];
-    for (;;) {
-        const result = await api.listAPITokens({ limit: 500, offset: tokens.length });
-        if (!result?.success) throw new Error(result?.error || 'Unable to load registered users');
-        const page = Array.isArray(result.data) ? result.data : result.data?.tokens || [];
-        tokens.push(...page);
-        if (!page.length || tokens.length >= (result.data?.total ?? 0)) return tokens;
-    }
-}
 
 // The API returns one bucket for each (recorded team, account) pair. Never
 // infer historical ownership from the key's current team or its display name.
@@ -69,11 +59,18 @@ export function useUserUsageData(range: TimeRange, teamId?: string) {
     const loadRosters = useCallback(async (selectedRange: TimeRange, manual = false) => {
         const seq = ++requestSeq.current;
         if (manual) setRefreshing(true);
+        else {
+            setLoading(true);
+            setTokens([]);
+            setUserStats([]);
+            setModelRoster([]);
+            setProviderRoster([]);
+        }
         setError('');
         try {
             const timeParams = buildTimeParams(selectedRange);
             const [tokensResult, userStatsResult, modelStatsResult, providerStatsResult] = await Promise.all([
-                loadTokens(),
+                loadUsageTokens(),
                 loadTeamUsage(timeParams, teamId),
                 api.getUsageStats({
                     ...timeParams,
@@ -93,6 +90,9 @@ export function useUserUsageData(range: TimeRange, teamId?: string) {
                 }),
             ]);
             if (seq !== requestSeq.current) return;
+            for (const result of [modelStatsResult, providerStatsResult]) {
+                if (!Array.isArray(result?.data)) throw new Error(result?.error || 'Unable to load team usage');
+            }
             const sharingUsers: APITokenInfo[] = tokensResult
                 .filter((token: APITokenInfo) => token.user_id !== 'admin')
                 .map((token: APITokenInfo) => ({ ...token, account_type: 'sharing' }));
@@ -107,8 +107,8 @@ export function useUserUsageData(range: TimeRange, teamId?: string) {
                 ...sharingUsers,
             ]);
             setUserStats(userStatsResult);
-            setModelRoster(modelStatsResult?.data || []);
-            setProviderRoster(providerStatsResult?.data || []);
+            setModelRoster(modelStatsResult.data);
+            setProviderRoster(providerStatsResult.data);
         } catch (loadError) {
             if (seq === requestSeq.current) {
                 setError(loadError instanceof Error ? loadError.message : 'Unable to load team usage');

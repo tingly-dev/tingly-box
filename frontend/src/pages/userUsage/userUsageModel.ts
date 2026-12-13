@@ -1,3 +1,4 @@
+import type { UsageToken as APITokenInfo } from '@/features/dashboard/usageTokens';
 import type { AggregatedStat, SortField, SortDirection } from '@/components/dashboard';
 import api from '@/services/api';
 import { toLocalISOString } from '@/utils/datetime';
@@ -12,16 +13,7 @@ export interface TeamUsageRow extends AggregatedStat {
     name: string;
 }
 
-export interface APITokenInfo {
-    token_id: string;
-    user_id: string;
-    display_name: string;
-    team_id?: string;
-    enabled: boolean;
-    last_used_at?: string;
-    created_at?: string;
-    account_type?: 'primary' | 'sharing';
-}
+export type { APITokenInfo };
 
 export interface UserUsageRow extends APITokenInfo {
     request_count: number;
