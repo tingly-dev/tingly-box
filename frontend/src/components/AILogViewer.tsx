@@ -73,6 +73,7 @@ export interface RequestFilters {
 type SortField = 'time' | 'scenario' | 'model' | 'provider' | 'status' | 'latency';
 
 interface RequestsViewerProps {
+    active?: boolean;
     getRequests: (params?: RequestFilters) => Promise<{ total: number; requests: ModelRequestSummary[] }>;
     getRequestDetail: (id: string) => Promise<ModelRequestDetail | null>;
     // Fetches one trace from the in-memory span buffer; null when evicted.
@@ -211,7 +212,7 @@ const RequestRow = memo(({ req, expanded, showScenario, onToggle }: RequestRowPr
 });
 RequestRow.displayName = 'RequestRow';
 
-const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario }: RequestsViewerProps) => {
+const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario, active }: RequestsViewerProps) => {
     const { t } = useTranslation();
     const [requests, setRequests] = useState<ModelRequestSummary[]>([]);
     const [total, setTotal] = useState(0);
@@ -422,6 +423,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario }: Requ
                 </Alert>
             )}
             <LogSplitView
+                active={active}
                 selection={selected?.request_id}
                 onClose={() => selected && toggleRow(selected.request_id)}
                 detail={selected && <RequestDetail requestId={selected.request_id} current={current} getTrace={getTrace} />}

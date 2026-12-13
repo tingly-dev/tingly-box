@@ -2,9 +2,11 @@ import { Box, Dialog, IconButton, Paper, useMediaQuery, useTheme } from '@mui/ma
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Close } from '@/components/icons';
+import { useBackToClose } from '@tingly/ui/hooks/useBackToClose';
 import { radius } from '@tingly/ui/theme/radius';
 
 interface LogSplitViewProps {
+    active?: boolean;
     children: ReactNode;
     selection?: string | null;
     detail: ReactNode;
@@ -14,10 +16,12 @@ interface LogSplitViewProps {
 // Keep the table and its scroll container mounted, including in narrow Agent dialogs.
 const narrow = '@container (max-width: 899px)';
 
-export default function LogSplitView({ children, selection, detail, onClose }: LogSplitViewProps) {
+export default function LogSplitView({ children, selection, detail, onClose, active = true }: LogSplitViewProps) {
     const { t } = useTranslation();
     const phone = useMediaQuery(useTheme().breakpoints.down('sm'));
-    const content = detail && (
+    // A portalled Dialog escapes the inactive tab's display:none on resize.
+    useBackToClose(active && !!detail, onClose, phone);
+    const content = (!phone || active) && detail && (
         <>
             <IconButton
                 size="small"

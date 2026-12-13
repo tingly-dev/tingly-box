@@ -45,6 +45,7 @@ export interface SystemLogsResponse {
 }
 
 interface SystemLogViewerProps {
+    active?: boolean;
     getLogs: (params?: { limit?: number; level?: string; since?: string }) => Promise<SystemLogsResponse>;
 }
 
@@ -52,37 +53,26 @@ type SortField = 'time' | 'level' | 'status' | 'message';
 
 const LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'fatal', 'panic'];
 
+const fieldOrder = (key: string) => key === 'error' ? 0 : key === 'error_type' ? 1 : 2;
+
 const SystemLogDetail = ({ log }: { log: SystemLogEntry }) => (
     <>
         <Typography component="pre" sx={{ m: 0, mb: 1, fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</Typography>
         {log.fields && Object.keys(log.fields).length > 0 ? (
             <Stack spacing={1}>
-                {log.fields.error && (
-                    <Box sx={{ p: 1, backgroundColor: 'error.dark', borderRadius: radius.row }}>
-                        <Typography
-                            variant="body2"
-                            sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: 'error.contrastText', fontWeight: 600, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-                        >
-                            ERROR: {typeof log.fields.error === 'object' && log.fields.error !== null ? JSON.stringify(log.fields.error) : String(log.fields.error)}
-                        </Typography>
-                        {log.fields.error_type && (
-                            <Typography
-                                variant="caption"
-                                sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'error.contrastText', opacity: 0.8 }}
-                            >
-                                Type: {typeof log.fields.error_type === 'object' && log.fields.error_type !== null ? JSON.stringify(log.fields.error_type) : String(log.fields.error_type)}
-                            </Typography>
-                        )}
-                    </Box>
-                )}
                 {Object.entries(log.fields)
-                    .filter(([key]) => key !== 'error' && key !== 'error_type')
+                    .sort(([a], [b]) => fieldOrder(a) - fieldOrder(b))
                     .map(([key, value]) => (
-                        <Box key={key}>
-                            <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                                <strong>{key}:</strong> {typeof value === 'object' && value !== null ? JSON.stringify(value, null, 2) : String(value)}
-                            </Typography>
-                        </Box>
+                        <Typography
+                            key={key}
+                            variant="body2"
+                            sx={{
+                                fontFamily: fontMono, fontSize: fontSizes.sm, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+                                bgcolor: theme => key === 'error' ? alpha(theme.palette.error.main, 0.13) : 'transparent',
+                            }}
+                        >
+                            <strong>{key}:</strong> {typeof value === 'object' && value !== null ? JSON.stringify(value, null, 2) : String(value)}
+                        </Typography>
                     ))}
             </Stack>
         ) : (
@@ -95,7 +85,7 @@ const SystemLogDetail = ({ log }: { log: SystemLogEntry }) => (
     </>
 );
 
-const SystemLogViewer = ({ getLogs }: SystemLogViewerProps) => {
+const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
     const { t } = useTranslation();
     const [allLogs, setAllLogs] = useState<SystemLogEntry[]>([]);
     const [loading, setLoading] = useState(false);
@@ -281,6 +271,7 @@ const SystemLogViewer = ({ getLogs }: SystemLogViewerProps) => {
             {/* Logs Table — fills remaining space */}
             {error && <Alert severity="error">{error}</Alert>}
             <LogSplitView
+                active={active}
                 selection={selectedKey}
                 onClose={() => setSelectedKey(null)}
                 detail={selected && <SystemLogDetail log={selected} />}

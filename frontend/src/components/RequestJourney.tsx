@@ -322,7 +322,6 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                 const cellSx = {
                     py: 0.32,
                     cursor: expandable ? 'pointer' : 'default',
-                    backgroundColor: open ? 'action.hover' : 'transparent',
                 };
                 const onClick = () => expandable && setToggled((prev) => ({ ...prev, [row.key]: !open }));
                 const cell = { onClick, sx: cellSx };

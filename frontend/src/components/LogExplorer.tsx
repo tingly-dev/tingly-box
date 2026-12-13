@@ -108,6 +108,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
             {/* Panes stay mounted (filters and expanded rows survive a tab switch). */}
             <Box sx={{ flex: 1, minHeight: 0, pt: 1.5, display: tab === 'requests' ? 'flex' : 'none', flexDirection: 'column' }}>
                 <AILogViewer
+                    active={tab === 'requests'}
                     getRequests={getRequests}
                     getRequestDetail={getRequestDetail}
                     getTrace={getTrace}
@@ -120,7 +121,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
                 </Box>
             )}
             <Box sx={{ flex: 1, minHeight: 0, pt: 1.5, display: tab === 'system' ? 'flex' : 'none', flexDirection: 'column' }}>
-                <SystemLogViewer getLogs={getSystemLogs} />
+                <SystemLogViewer active={tab === 'system'} getLogs={getSystemLogs} />
             </Box>
         </Stack>
     );
