@@ -11126,6 +11126,70 @@
         }
       }
     },
+    "/api/v1/threads/{id}/prs/{number}/merge-stack": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The user's stack merge from the panel: merge one of the thread's PRs and every open PR below it in its stack on GitHub, all or none, through GitHub's async merge (linking a chain into a stack first when it is not one yet). The result is read once after a short wait: merged, enqueued, pending or failed with GitHub's reason. The merged PRs are read again for every thread that records them. Rebasing and retargeting the PRs above are GitHub's. 404 when the thread has no such PR; 409 when it is in no stack",
+        "description": "The user's stack merge from the panel: merge one of the thread's PRs and every open PR below it in its stack on GitHub, all or none, through GitHub's async merge (linking a chain into a stack first when it is not one yet). The result is read once after a short wait: merged, enqueued, pending or failed with GitHub's reason. The merged PRs are read again for every thread that records them. Rebasing and retargeting the PRs above are GitHub's. 404 when the thread has no such PR; 409 when it is in no stack",
+        "operationId": "apiV1ThreadsIdPrsNumberMerge-stackPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Numeric count",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeStackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackMergeResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the PR is in no stack",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
       "post": {
         "tags": [
@@ -11179,6 +11243,68 @@
           },
           "409": {
             "description": "no conflict to resolve now, or the thread cannot take a message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/prs/{number}/stack": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "What merging the stack of one of the thread's PRs up to it would merge: the stack as GitHub holds it, or the chain of open PRs the project's threads record when nobody linked it yet (stack_number 0; the merge links it first). 404 when the thread has no such PR; 409 when the PR is in no stack",
+        "description": "What merging the stack of one of the thread's PRs up to it would merge: the stack as GitHub holds it, or the chain of open PRs the project's threads record when nobody linked it yet (stack_number 0; the merge links it first). 404 when the thread has no such PR; 409 when the PR is in no stack",
+        "operationId": "apiV1ThreadsIdPrsNumberStackGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Numeric count",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "description": "owner/name, as the link says",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackPreview"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the PR is in no stack",
             "content": {
               "application/json": {
                 "schema": {
@@ -19586,6 +19712,36 @@
           "pending"
         ]
       },
+      "LinkStack": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "Field base"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field number"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field position"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          }
+        },
+        "required": [
+          "number",
+          "position",
+          "size",
+          "base"
+        ]
+      },
       "ListQuotaResponse": {
         "type": "object",
         "properties": {
@@ -20466,6 +20622,27 @@
           }
         },
         "required": [
+          "method"
+        ]
+      },
+      "MergeStackRequest": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "Field method",
+            "enum": [
+              "squash",
+              "merge"
+            ]
+          },
+          "repo": {
+            "type": "string",
+            "description": "Field repo"
+          }
+        },
+        "required": [
+          "repo",
           "method"
         ]
       },
@@ -25597,6 +25774,138 @@
           "tools"
         ]
       },
+      "StackEntry": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "Field base"
+          },
+          "ci": {
+            "type": "string",
+            "description": "Field ci"
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "Field draft"
+          },
+          "head": {
+            "type": "string",
+            "description": "Field head"
+          },
+          "lands": {
+            "type": "boolean",
+            "description": "Field lands"
+          },
+          "merge_state": {
+            "type": "string",
+            "description": "Field merge_state"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field number"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state",
+            "enum": [
+              "open",
+              "merged",
+              "closed"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Field title"
+          },
+          "url": {
+            "type": "string",
+            "description": "Field url"
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "url",
+          "state",
+          "head",
+          "base",
+          "lands"
+        ]
+      },
+      "StackMergeResult": {
+        "type": "object",
+        "properties": {
+          "linked": {
+            "type": "boolean",
+            "description": "Field linked"
+          },
+          "merged": {
+            "type": "array",
+            "description": "Field merged",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "message": {
+            "type": "string",
+            "description": "Field message"
+          },
+          "status": {
+            "type": "string",
+            "description": "Field status",
+            "enum": [
+              "merged",
+              "enqueued",
+              "pending",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "merged"
+        ]
+      },
+      "StackPreview": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "Field base"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field number"
+          },
+          "prs": {
+            "type": "array",
+            "description": "Field prs",
+            "items": {
+              "$ref": "#/components/schemas/StackEntry"
+            }
+          },
+          "repo": {
+            "type": "string",
+            "description": "Field repo"
+          },
+          "stack_number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field stack_number"
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "stack_number",
+          "base",
+          "prs"
+        ]
+      },
       "StartSuggestionsRequest": {
         "type": "object",
         "properties": {
@@ -26502,6 +26811,10 @@
             "format": "date-time",
             "description": "Field created_at"
           },
+          "default_branch": {
+            "type": "string",
+            "description": "Field default_branch"
+          },
           "draft": {
             "type": "boolean",
             "description": "Field draft"
@@ -26527,6 +26840,10 @@
             "type": "string",
             "description": "Field merge_state"
           },
+          "merged_into": {
+            "type": "string",
+            "description": "Field merged_into"
+          },
           "number": {
             "type": "integer",
             "format": "int64",
@@ -26544,6 +26861,9 @@
           "role": {
             "type": "string",
             "description": "Field role"
+          },
+          "stack": {
+            "$ref": "#/components/schemas/LinkStack"
           },
           "state": {
             "type": "string",
