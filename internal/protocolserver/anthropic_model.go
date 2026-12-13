@@ -5,7 +5,6 @@ import (
 	"sort"
 
 	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -74,7 +73,8 @@ type (
 		// AuthType is a tingly-box extension (not in Anthropic's wire format)
 		// consumed by the frontend to order model picker entries:
 		// oauth -> api_key -> vmodel.
-		AuthType string `json:"auth_type,omitempty"`
+		AuthType string     `json:"auth_type,omitempty"`
+		Meta     *ModelMeta `json:"meta,omitempty"`
 	}
 	AnthropicModelsResponse struct {
 		Data    []AnthropicModel `json:"data"`
@@ -107,7 +107,6 @@ func (ph *ProtocolHandler) anthropicListModelsWithScenario(c *gin.Context, scena
 	}
 
 	rules := cfg.GetRequestConfigs()
-	templateManager := cfg.GetTemplateManager()
 
 	var models []AnthropicModel
 	for _, rule := range rules {
@@ -123,74 +122,16 @@ func (ph *ProtocolHandler) anthropicListModelsWithScenario(c *gin.Context, scena
 		// consumed by external clients and must not leak upstream vendor
 		// identity.
 		displayName := rule.RequestModel
-		services := rule.GetServices()
-
-		// Track provider for template lookup only (not exposed in the response).
-		var primaryProvider *typ.Provider
-
-		for i := range services {
-			svc := services[i]
-			if svc.Active && primaryProvider == nil {
-				provider, err := cfg.GetProviderByUUID(svc.Provider)
-				if err == nil {
-					primaryProvider = provider
-				}
-			}
-		}
-
 		// Model details come from the catalog entry of the upstream model
 		// this rule routes to.
-		info, _ := ruleModelInfo(cfg, rule)
-
-		// Build capabilities from Anthropic API provider data
-		var caps *ModelCapabilities
-		if primaryProvider != nil && templateManager != nil {
-			if tmpl, err := templateManager.GetTemplate(primaryProvider.Name); err == nil && tmpl != nil {
-				// Only populate capabilities for known Anthropic providers
-				if tmpl.VendorFamily == "anthropic" {
-					yes := CapabilitySupport{Supported: true}
-					no := CapabilitySupport{Supported: false}
-					caps = &ModelCapabilities{
-						Batch:             no,
-						Citations:         yes,
-						CodeExecution:     yes,
-						ImageInput:        yes,
-						PDFInput:          yes,
-						StructuredOutputs: yes,
-						ContextManagement: &ContextManagementCapability{
-							Supported:             true,
-							ClearThinking20251015: yes,
-							ClearToolUses20250919: yes,
-							Compact20260112:       yes,
-						},
-						Effort: &EffortCapability{
-							Supported: true,
-							Low:       yes,
-							Medium:    yes,
-							High:      yes,
-							XHigh:     yes,
-							Max:       yes,
-						},
-						Thinking: &ThinkingCapability{
-							Supported: true,
-							Types: &ThinkingTypes{
-								Adaptive: yes,
-								Enabled:  yes,
-							},
-						},
-					}
-				}
-			}
-		}
-
-		logrus.Warnf("We do not set capabilities, even set: %v", caps)
+		info, meta := ruleModelInfo(cfg, rule)
 
 		models = append(models, AnthropicModel{
-			ID:          rule.RequestModel,
-			CreatedAt:   "2024-01-01T00:00:00Z",
-			DisplayName: displayName,
-			Type:        "model",
-			// Capabilities:   caps,
+			Meta:           meta,
+			ID:             rule.RequestModel,
+			CreatedAt:      "2024-01-01T00:00:00Z",
+			DisplayName:    displayName,
+			Type:           "model",
 			MaxInputTokens: info.Context,
 			MaxTokens:      info.MaxOutput,
 			Description:    info.Description,

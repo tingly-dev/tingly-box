@@ -25,7 +25,8 @@ type OpenAIModel struct {
 	// non-standard (OpenAI's models API has no such field) and consumed by
 	// the tingly-box frontend to order model picker entries:
 	// oauth -> api_key -> vmodel.
-	AuthType string `json:"auth_type,omitempty"`
+	AuthType string     `json:"auth_type,omitempty"`
+	Meta     *ModelMeta `json:"meta,omitempty"`
 }
 
 // OpenAIModelsResponse represents OpenAI's models API response format
@@ -97,9 +98,10 @@ func (ph *ProtocolHandler) openAIListModelsWithScenario(c *gin.Context, scenario
 
 		// Model details come from the catalog entry of the upstream model
 		// this rule routes to.
-		info, _ := ruleModelInfo(cfg, rule)
+		info, meta := ruleModelInfo(cfg, rule)
 
 		models = append(models, OpenAIModel{
+			Meta:        meta,
 			ID:          rule.RequestModel,
 			Object:      "model",
 			Created:     created,
