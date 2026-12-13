@@ -20,6 +20,7 @@ export const workspace: Dict<typeof workspaceEn> = {
     },
     // 工作区首页：输入框，下面是“最近”和“教学”两个标签页（pages/WorkspaceHomePage.tsx）。
     workspaceHome: {
+        starredProjects: '收藏的项目',
         coordinator: '协调者', decisions_one: '{{count}} 个决定等你', decisions_other: '{{count}} 个决定等你',
         newProjectHint: '目标更大、要拆成多个线程？', newProject: '新建项目',
         tabs: '工作区首页', tabRecent: '最近', tabLearn: '教学',

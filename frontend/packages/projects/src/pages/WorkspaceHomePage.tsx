@@ -9,6 +9,7 @@ import { api, unwrap, type Attachment, type Project, type components } from '../
 import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
 import { ArrowForward } from '../components/icons';
 import { useChannelBindings } from '../components/im/useImBindings';
+import { ProjectCard } from '../components/project/ProjectCard';
 import { ThreadStateMark } from '../components/project/threadStatus';
 import { uploadAttachments } from '../components/attachments';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
@@ -44,7 +45,7 @@ const started = (c: { working: number; waiting: number; failed: number; ready: n
 
 /**
  * Where Workspace opens: the start box (a task in a folder, the same prompt
- * as the Workdirs page), and under it two tabs. Recent is every open thread,
+ * as the Workdirs page), starred projects if any, then two tabs. Recent is every open thread,
  * the ones waiting on the user first; Learn is the getting-started steps, a
  * few suggestions; the notifications bell ends the tab row. A new user has nothing
  * recent and so lands on Learn (.design/workspace-onboarding.md).
@@ -118,6 +119,7 @@ export default function WorkspaceHomePage() {
 
     const fs = folders ?? [];
     const ps = projects ?? [];
+    const starred = ps.filter((p) => p.starred);
     // Projects the start box can send to: active ones (a paused project does not run its coordinator).
     const targets = ps.filter((p) => !p.paused && p.main_thread_id).map((p) => ({ id: p.id, name: p.name, goal: p.goal }));
     // The target used last, while it still exists; otherwise the box's own default (the first folder).
@@ -196,6 +198,22 @@ export default function WorkspaceHomePage() {
                         {t('workspaceHome.newProject')}<ArrowForward sx={{ fontSize: 13 }} />
                     </ButtonBase>
                 </Typography>
+
+                {starred.length > 0 && (
+                    <Box component="section" aria-labelledby="starred-projects" sx={{ mt: 4 }}>
+                        <Typography id="starred-projects" component="h2" variant="h5" sx={{ mb: 1.5 }}>
+                            {t('workspaceHome.starredProjects')}
+                        </Typography>
+                        <Box sx={{
+                            display: 'grid', gridAutoFlow: 'column', gap: 2,
+                            gridAutoColumns: starred.length === 1 ? '100%' : 'min(88%, 332px)',
+                            overflowX: 'auto', scrollSnapType: 'x proximity',
+                            '& > *': { scrollSnapAlign: 'start' },
+                        }}>
+                            {starred.map((p) => <ProjectCard key={p.id} p={p} />)}
+                        </Box>
+                    </Box>
+                )}
 
                 <Box sx={{ mt: 4 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
