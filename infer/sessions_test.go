@@ -147,6 +147,10 @@ func TestPrefixProfile(t *testing.T) {
 		p95 := (95*samples+99)/100 - 1
 		var mem runtime.MemStats
 		runtime.ReadMemStats(&mem)
+		if samples == 1 {
+			t.Logf("tokens=%d cached=%d n=1 cold=%v warm=%v Go_heap=%d MiB", ref.PromptTokens, reused, cold[0], warm[0], mem.HeapAlloc>>20)
+			continue
+		}
 		t.Logf("tokens=%d cached=%d n=%d cold_median=%v cold_p95=%v warm_median=%v warm_p95=%v Go_heap=%d MiB", ref.PromptTokens, reused, samples, cold[(samples-1)/2], cold[p95], warm[(samples-1)/2], warm[p95], mem.HeapAlloc>>20)
 	}
 }
