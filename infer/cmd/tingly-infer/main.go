@@ -27,7 +27,13 @@ func run() error {
 	weights := flag.String("model", "", "path to checkpoint (default stories260K.bin)")
 	dir := flag.String("model-dir", "", "trusted directory of verified GGUF models")
 	tokenizer := flag.String("tokenizer", "tok512.bin", "path to stories260K tokenizer")
-	lib := flag.String("lib", "", "trusted llama.cpp library directory (implies -backend llama)")
+	var defaultLib string
+	var defaultLayers int
+	if deviceProfile != "cpu" {
+		defaultLib = os.Getenv("YZMA_LIB")
+		defaultLayers = -1
+	}
+	lib := flag.String("lib", defaultLib, "trusted llama.cpp library directory (implies -backend llama)")
 	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
@@ -38,7 +44,7 @@ func run() error {
 	listGPUs := flag.Bool("list-gpus", false, "list local llama.cpp GPUs from -lib")
 	budget := flag.Uint64("vram-mib", 0, "per-device reservation limit for llama offload (MiB)")
 	contextCost := flag.Uint64("vram-context-mib", 0, "estimated KV and workspace MiB per sequence, required with -vram-mib")
-	flag.IntVar(&opts.GPULayers, "gpu-layers", 0, "llama layers to offload: 0 CPU, -1 all, or a positive count")
+	flag.IntVar(&opts.GPULayers, "gpu-layers", defaultLayers, "llama layers to offload: 0 CPU, -1 all, or a positive count")
 	flag.StringVar(&opts.GPUDevice, "gpu-device", "", "exact llama device name from -list-gpus (default first GPU)")
 	flag.StringVar(&opts.Backend, "backend", "cpu", "cpu, cuda, metal or llama")
 	list := flag.Bool("list-backends", false, "list compiled backends and exit")
@@ -85,6 +91,19 @@ func run() error {
 		}
 		opts.Backend = "llama"
 		opts.Library = *lib
+	}
+	if deviceProfile != "cpu" && opts.GPULayers != 0 {
+		if *lib == "" {
+			return fmt.Errorf("%s profile requires -lib or YZMA_LIB with compatible llama.cpp libraries", deviceProfile)
+		}
+		devices, err := infer.LlamaGPUs(*lib)
+		if err != nil {
+			return err
+		}
+		opts.GPUDevice, err = profileDevice(deviceProfile, opts.GPUDevice, devices)
+		if err != nil {
+			return err
+		}
 	}
 	if opts.Backend != "llama" && (opts.GPULayers != 0 || opts.GPUDevice != "") {
 		return errors.New("GPU layer controls require -lib")

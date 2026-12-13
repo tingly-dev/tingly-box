@@ -3,3 +3,6 @@
 *.gguf
 !go.work
 /.local/
+
+# The repository ignores script directories globally.
+!/script/

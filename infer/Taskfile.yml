@@ -1,0 +1,85 @@
+version: '3'
+
+vars:
+  TARGET: '{{if eq OS "darwin"}}mac{{else if eq OS "windows"}}win:cpu{{else}}linux:cpu{{end}}'
+  MODEL: '{{.TINGLY_QWEN | default ".local/qwen.gguf"}}'
+  LIB: '{{.YZMA_LIB | default ""}}'
+
+tasks:
+  default:
+    cmds: [task --list]
+
+  build:
+    desc: Build for the host or TARGET=win:amd, win:cpu, mac, linux:cuda, ...
+    vars: &platform
+      SYSTEM: '{{if hasPrefix "win" .TARGET}}windows{{else if hasPrefix "mac" .TARGET}}darwin{{else}}linux{{end}}'
+      MACHINE: '{{if .CPU_ARCH}}{{.CPU_ARCH}}{{else if eq .SYSTEM OS}}{{ARCH}}{{else if eq .SYSTEM "darwin"}}arm64{{else}}amd64{{end}}'
+      PROFILE: '{{if eq .TARGET "mac"}}metal{{else if contains ":" .TARGET}}{{last (splitList ":" .TARGET)}}{{else}}cpu{{end}}'
+      BIN: './.local/bin/{{.SYSTEM}}-{{.MACHINE}}-{{.PROFILE}}/tingly-infer{{if eq .SYSTEM "windows"}}.exe{{end}}'
+    requires:
+      vars:
+        - name: TARGET
+          enum: [win, 'win:cpu', 'win:amd', 'win:cuda', mac, 'mac:metal', 'mac:cpu', linux, 'linux:cpu', 'linux:amd', 'linux:cuda']
+        - name: MACHINE
+          enum: [amd64, arm64]
+    cmds:
+      - >-
+        CGO_ENABLED=0 GOOS={{.SYSTEM}} GOARCH={{.MACHINE}}
+        go build -trimpath -ldflags="-s -w -X main.deviceProfile={{.PROFILE}}"
+        -o "{{.BIN}}" ./cmd/tingly-infer
+
+  start:
+    desc: Build and serve MODEL on the host with optional LIB and flags after --
+    aliases: [run]
+    vars: *platform
+    preconditions:
+      - sh: 'test "{{.SYSTEM}}/{{.MACHINE}}" = "{{OS}}/{{ARCH}}"'
+        msg: Cross-target binaries can only be built here. Start on a matching host.
+    env:
+      INFER_MODEL: '{{.MODEL}}'
+      INFER_LIB: '{{.LIB}}'
+    cmds:
+      - task: build
+      - '"{{.BIN}}" -model "$INFER_MODEL" -lib "$INFER_LIB" {{.CLI_ARGS}}'
+
+  win:cpu:
+    aliases: [win]
+    desc: Windows CPU
+    cmds: [{task: build, vars: {TARGET: 'win:cpu'}}]
+  win:amd:
+    desc: Windows AMD GPU via llama.cpp HIP or Vulkan
+    cmds: [{task: build, vars: {TARGET: 'win:amd'}}]
+  win:cuda:
+    desc: Windows NVIDIA GPU via llama.cpp CUDA
+    cmds: [{task: build, vars: {TARGET: 'win:cuda'}}]
+  mac:
+    aliases: ['mac:metal']
+    desc: macOS Metal via llama.cpp
+    cmds: [{task: build, vars: {TARGET: mac}}]
+  mac:cpu:
+    desc: macOS CPU
+    cmds: [{task: build, vars: {TARGET: 'mac:cpu'}}]
+  linux:cpu:
+    aliases: [linux]
+    desc: Linux CPU
+    cmds: [{task: build, vars: {TARGET: 'linux:cpu'}}]
+  linux:amd:
+    desc: Linux AMD GPU via llama.cpp HIP or Vulkan
+    cmds: [{task: build, vars: {TARGET: 'linux:amd'}}]
+  linux:cuda:
+    desc: Linux NVIDIA GPU via llama.cpp CUDA
+    cmds: [{task: build, vars: {TARGET: 'linux:cuda'}}]
+
+  example:qwen:
+    desc: Run a local Qwen2.5 chat example and exit
+    env:
+      INFER_MODEL: '{{.MODEL}}'
+    cmds:
+      - CGO_ENABLED=0 go run ./script/example/qwen -model "$INFER_MODEL" {{.CLI_ARGS}}
+
+  example:qwen:fetch:
+    desc: Download and verify Qwen2.5 0.5B Q8_0 (~645 MiB)
+    env:
+      INFER_MODEL: '{{.MODEL}}'
+    cmds:
+      - CGO_ENABLED=0 go run ./script/example/qwen -fetch -model "$INFER_MODEL"

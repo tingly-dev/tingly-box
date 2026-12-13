@@ -8,6 +8,8 @@ import (
 )
 
 const (
+	// QwenSHA256 identifies the Qwen2.5 Q8_0 checkpoint used by the example.
+	QwenSHA256  = "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e"
 	SmolID      = "smollm2-135m-instruct-q8-0"
 	Qwen4BitID  = "qwen2.5-0.5b-instruct-q4-k-m"
 	InklingID   = "inkling-2-mini-iq2-xxs"
@@ -22,7 +24,7 @@ const (
 var checkpoints = map[string]string{
 	"2f953a44281cf861b19ccfdb2ce65f7648e1e92bda4af3729893604fd907c544": InklingID,
 	"0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c": Qwen35ID,
-	"ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e": QwenID,
+	QwenSHA256: QwenID,
 	"9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031": Qwen3ID,
 }
 

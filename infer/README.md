@@ -7,6 +7,35 @@ Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 in
 
 [M5 独立工作进程架构图](architecture.svg)
 
+## Task 构建与启动
+
+进入 infer 后执行，或从仓库根目录用 `task -d infer`。需要 Go 1.27 和 Task v3（已验证 3.45.5）。
+
+```sh
+task --list
+task example:qwen:fetch             # 可选，下载约 645 MiB 的 Q8_0 权重
+task example:qwen                   # CPU 单轮问答，执行后退出
+task build                          # 本机默认配置
+task start                          # 构建并启动，默认 127.0.0.1:18191
+```
+
+| 平台 | 默认构建 | 其他构建 |
+|---|---|---|
+| Windows | `task win` 或 `task win:cpu` | `task win:amd`、`task win:cuda` |
+| macOS | `task mac` 或 `task mac:metal` | `task mac:cpu` |
+| Linux | `task linux` 或 `task linux:cpu` | `task linux:amd`、`task linux:cuda` |
+
+上述平台任务只构建。启动时用 TARGET 选择本机配置。模型路径按 MODEL、TINGLY_QWEN、.local/qwen.gguf 的顺序选择。LIB 可通过 YZMA_LIB 提供。
+
+```sh
+task start TARGET=win:amd LIB=C:/llama-vulkan MODEL=C:/models/qwen.gguf
+task start TARGET=mac LIB=/path/to/llama-metal
+task start TARGET=linux:cpu MODEL=/path/to/qwen.gguf -- -port 18192 -sessions 1
+task build TARGET=mac:cpu CPU_ARCH=amd64
+```
+
+CPU 默认用 GoInfer，传 LIB 切换到 llama.cpp CPU。GPU 构建需要目标机另备[对应动态库](LLAMA.md)，默认请求卸载全部层。AMD 指显卡，支持 HIP/ROCm 或能识别 Radeon/AMD 的 Vulkan 设备。找不到匹配设备时启动报错。更多说明见[平台设计](.design/execution.md#task-平台构建)和[示例](script/example/README.md)。
+
 ## M8 管理策略
 
 [控制面与能力声明](.design/control.md) · [模型、队列与原生会话](.design/lifecycle.md)
