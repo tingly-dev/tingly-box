@@ -94,3 +94,28 @@ func TestTeamIDFiltersEveryDashboardEndpoint(t *testing.T) {
 		require.Equal(t, 1.0, ttft["sample_count"])
 	})
 }
+
+func TestTeamUserStatsKeepRequestTimeOwnershipAcrossPages(t *testing.T) {
+	sm, err := db.NewStoreManager(t.TempDir())
+	require.NoError(t, err)
+	defer sm.Close()
+	now := time.Now()
+	for _, team := range []string{"a", "a", "b", ""} {
+		require.NoError(t, sm.Usage().RecordUsage(&db.UsageRecord{UserID: "same", TeamID: team, Timestamp: now, Model: "model", InputTokens: 10, CacheReadTokens: 3, Status: "success"}))
+	}
+	router := gin.New()
+	router.GET("/stats", NewHandler(sm.Usage()).GetStats)
+	totals := map[string]int64{}
+	for _, offset := range []string{"0", "1", "2"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/stats?group_by=team_user&limit=1&offset="+offset+"&end_time="+url.QueryEscape(now.Add(time.Hour).Format(time.RFC3339)), nil))
+		var response UsageStatsResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+		require.Len(t, response.Data, 1)
+		row := response.Data[0]
+		require.Equal(t, "same", row.UserID)
+		require.Equal(t, 3*row.RequestCount, row.CacheReadTokens)
+		totals[row.Key] += row.InputTokens
+	}
+	require.Equal(t, map[string]int64{"a": 20, "b": 10, "": 10}, totals)
+}

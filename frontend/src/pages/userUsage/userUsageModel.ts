@@ -6,7 +6,11 @@ import type { TimeRange } from '@/hooks/useDashboardData';
 // The same ranges (and URL keys) as the Usage dashboard, so a link from here
 // opens the matching /dashboard/<range>.
 export type { TimeRange };
-export type ViewMode = 'account' | 'model' | 'provider';
+export type ViewMode = 'team' | 'account' | 'model' | 'provider';
+
+export interface TeamUsageRow extends AggregatedStat {
+    name: string;
+}
 
 export interface APITokenInfo {
     token_id: string;
@@ -99,10 +103,11 @@ export const providerSearchText = (row: AggregatedStat) => [row.provider_name ||
 // The three "detail" loaders below are stable module-level functions (not
 // closures), so useRosterAxis's effect dependency on `loadDetail` never
 // changes identity across renders — no useCallback needed at the call site.
-export async function fetchModelsForAccount(selected: UserUsageRow | undefined, range: TimeRange): Promise<AggregatedStat[]> {
+export async function fetchModelsForAccount(selected: UserUsageRow | undefined, range: TimeRange, teamId?: string): Promise<AggregatedStat[]> {
     if (!selected) return [];
     const result = await api.getUsageStats({
         ...buildTimeParams(range),
+        team_id: teamId,
         user_id: selected.user_id,
         group_by: 'model',
         sort_by: 'total_tokens',
@@ -115,10 +120,11 @@ export async function fetchModelsForAccount(selected: UserUsageRow | undefined, 
 // Which accounts used this model — scoped by provider + model together, not
 // model name alone, since the same model name can exist under more than one
 // provider.
-export async function fetchAccountsForModel(selected: AggregatedStat | undefined, range: TimeRange): Promise<AggregatedStat[]> {
+export async function fetchAccountsForModel(selected: AggregatedStat | undefined, range: TimeRange, teamId?: string): Promise<AggregatedStat[]> {
     if (!selected) return [];
     const result = await api.getUsageStats({
         ...buildTimeParams(range),
+        team_id: teamId,
         model: selected.model,
         provider: selected.provider_uuid,
         group_by: 'user',
@@ -130,10 +136,11 @@ export async function fetchAccountsForModel(selected: AggregatedStat | undefined
 }
 
 // Which accounts used this provider (across all its models).
-export async function fetchAccountsForProvider(selected: AggregatedStat | undefined, range: TimeRange): Promise<AggregatedStat[]> {
+export async function fetchAccountsForProvider(selected: AggregatedStat | undefined, range: TimeRange, teamId?: string): Promise<AggregatedStat[]> {
     if (!selected) return [];
     const result = await api.getUsageStats({
         ...buildTimeParams(range),
+        team_id: teamId,
         provider: selected.provider_uuid,
         group_by: 'user',
         sort_by: 'total_tokens',

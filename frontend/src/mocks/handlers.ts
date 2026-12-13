@@ -3697,6 +3697,15 @@ export const handlers = [
             { key: 'user-mobile', user_id: 'user-mobile', request_count: 934, total_tokens: 3680000, total_input_tokens: 2180000, total_output_tokens: 1420000, cache_read_tokens: 80000, cache_write_tokens: 9600, error_count: 19, error_rate: 0.0203 },
             { key: 'user-support', user_id: 'user-support', request_count: 226, total_tokens: 930000, total_input_tokens: 540000, total_output_tokens: 370000, cache_read_tokens: 20000, cache_write_tokens: 2400, error_count: 1, error_rate: 0.0044 },
         ]
+        if (groupBy === 'team_user') {
+            const data = userUsage.flatMap(row => {
+                const token = mockSharingKeys.find(key => key.user_id === row.user_id)
+                if (!token && row.user_id !== 'admin') return []
+                const key = token?.team_id ?? ''
+                return teamID && key !== teamID ? [] : [{ ...row, key }]
+            })
+            return HttpResponse.json({ success: true, data })
+        }
         if (groupBy === 'user') {
             const scopeKey = modelParam ? `model:${modelParam}` : providerParam ? `provider:${providerParam}` : ''
             if (!scopeKey) {

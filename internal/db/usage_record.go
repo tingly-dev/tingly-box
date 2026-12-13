@@ -346,7 +346,7 @@ func (us *UsageStore) RenameRuleUUID(oldUUID, newUUID string) error {
 
 // GetAggregatedStats returns aggregated usage statistics based on query parameters
 type UsageStatsQuery struct {
-	GroupBy   string // model, provider, scenario, rule, user, daily, hourly
+	GroupBy   string // model, provider, scenario, rule, user, team_user, daily, hourly
 	StartTime time.Time
 	EndTime   time.Time
 	Provider  string
@@ -357,6 +357,7 @@ type UsageStatsQuery struct {
 	TeamID    string
 	Status    string
 	Limit     int
+	Offset    int    // team_user pages only
 	SortBy    string // total_tokens, request_count, avg_latency
 	SortOrder string // asc, desc
 }
@@ -595,6 +596,10 @@ func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]a
 	case "rule":
 		groupBy = "rule_uuid"
 		keyField = "rule_uuid"
+	case "team_user":
+		// Team ownership is historical: the same key can move between teams.
+		groupBy = "team_id, user_id"
+		keyField = "team_id"
 	case "user":
 		groupBy = "user_id"
 		keyField = "user_id"
@@ -633,6 +638,10 @@ func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]a
 	db = db.Select(selectClause).Group(groupBy)
 	if applyLimit {
 		db = db.Order(buildOrderBy(query.SortBy, query.SortOrder)).Limit(query.Limit)
+		if query.GroupBy == "team_user" {
+			// Stable tie-breakers keep equal totals on separate pages.
+			db = db.Order("team_id, user_id").Offset(query.Offset)
+		}
 	}
 	if err := db.Scan(&results).Error; err != nil {
 		return nil, err

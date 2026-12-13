@@ -12643,7 +12643,7 @@
           {
             "name": "group_by",
             "in": "query",
-            "description": "Aggregation level: model, provider, scenario, rule, user, daily, hourly",
+            "description": "Aggregation level: model, provider, scenario, rule, user, team_user (key = recorded team ID, user_id = account), daily, hourly",
             "required": false,
             "schema": {
               "type": "string",
@@ -12654,6 +12654,7 @@
                 "scenario",
                 "rule",
                 "user",
+                "team_user",
                 "daily",
                 "hourly"
               ]
@@ -12744,6 +12745,16 @@
                 "error",
                 "partial"
               ]
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Pagination offset for team_user",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           {

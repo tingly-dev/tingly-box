@@ -7,7 +7,6 @@ import api from '@/services/api';
 const state = vi.hoisted(() => ({teams: [{id: 'a', name: 'Project A'}, {id: 'b', name: 'Project B'}]}));
 vi.mock('@/contexts/TeamContext', () => ({useTeamContext: () => state}));
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (_: string, options: {defaultValue: string}) => options.defaultValue})}));
-vi.mock('@/components/dashboard', () => ({getTotalTokens: () => 0}));
 vi.mock('@/services/api', () => ({default: {listAPITokens: vi.fn(), getUsageStats: vi.fn()}}));
 
 afterEach(cleanup);
@@ -18,9 +17,9 @@ beforeEach(() => {
         {token_id: 'key-a', user_id: 'user-a', display_name: 'alex', team_id: 'a', enabled: true},
         {token_id: 'key-b', user_id: 'user-b', display_name: 'alex', team_id: 'b', enabled: true},
     ]}});
-    vi.mocked(api.getUsageStats).mockImplementation(async (params) => ({data: params?.group_by === 'user' ? [
-        {key: 'user-a', user_id: 'user-a', request_count: 11},
-        {key: 'user-b', user_id: 'user-b', request_count: 22},
+    vi.mocked(api.getUsageStats).mockImplementation(async (params) => ({data: params?.group_by === 'team_user' ? [
+        {key: 'a', user_id: 'user-a', request_count: 11},
+        {key: 'b', user_id: 'user-b', request_count: 22},
     ] : []}));
 });
 
@@ -45,4 +44,37 @@ describe('Team-qualified usage accounts', () => {
         expect(result.current.accountDisplayName('user-a')).toBe('alex · new-project');
         expect(result.current.rows.find((r) => r.user_id === 'user-a')?.display_name).toBe('alex · new-project');
     });
+});
+
+it('keeps a moved key in each recorded team once, including later pages and the unassigned primary', async () => {
+    const token = { token_id: 'key', user_id: 'same', display_name: 'alex', team_id: 'b', enabled: true };
+    vi.mocked(api.listAPITokens).mockImplementation(async ({ offset } = {}) => ({ success: true, data: {
+        tokens: offset ? [token] : [{ ...token, user_id: 'idle' }], total: 2,
+    }}));
+    const stat = { user_id: 'same', total_input_tokens: 5, total_output_tokens: 3, cache_read_tokens: 2, request_count: 1 };
+    vi.mocked(api.getUsageStats).mockImplementation(async (params) => ({ data: params?.group_by === 'team_user' ? [
+        { ...stat, key: 'a' }, { ...stat, key: 'b', request_count: 3 }, { ...stat, key: '', user_id: 'admin' },
+    ] : [] }));
+    const {result} = renderHook(() => useUserUsageData('7d'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.rows.map(r => r.request_count)).toEqual([1, 0, 4]);
+    expect(result.current.teamRoster.map(r => [r.key, r.request_count])).toEqual([['a', 1], ['b', 3], ['', 1]]);
+    for (const rows of [result.current.rows, result.current.teamRoster]) {
+        expect(rows.reduce((sum, r) => sum + r.cache_read_tokens!, 0)).toBe(6);
+    }
+});
+
+it('includes the last stats page before computing totals, shares or search results', async () => {
+    const tokens = Array.from({length: 1001}, (_, i) => ({user_id: `u${i}`, team_id: 'a', display_name: 'same'}));
+    vi.mocked(api.listAPITokens).mockResolvedValue({success: true, data: {tokens}});
+    vi.mocked(api.getUsageStats).mockImplementation(async ({group_by, offset = 0, limit = 1000} = {}) => ({
+        data: group_by === 'team_user' ? tokens.slice(offset, offset + limit).map(token => ({
+            key: 'a', user_id: token.user_id, request_count: 2, total_input_tokens: 3, total_output_tokens: 4,
+            cache_read_tokens: 2, cache_write_tokens: 7, error_count: 1,
+        })) : [],
+    }));
+    const {result} = renderHook(() => useUserUsageData('today'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.teamRoster[0]).toMatchObject({request_count: 2002, total_tokens: 9009, error_rate: 0.5, cache_write_tokens: 7007});
+    expect(result.current.rows.reduce((sum, row) => sum + row.total_tokens, 0)).toBe(9009);
 });

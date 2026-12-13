@@ -74,7 +74,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         if (flags.enableProjects) prefetchLikelyRoutes();
     }, [flags.enableProjects]);
 
-    const activityItems = useActivityItems();
+    const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '');
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
 
     // The tray hub is a compact, chrome-free landing page — it renders inside

@@ -27,7 +27,7 @@ export default function MobileShell({ children }: LayoutProps) {
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
     const { enableProjects } = useFeatureFlags();
-    const items = useActivityItems();
+    const items = useActivityItems(pathname.startsWith('/dashboard/users') ? search : '');
 
     useEffect(() => { void syncUiPrefs(); }, []);
     useEffect(() => { rememberAgentPath(pathname); }, [pathname]);

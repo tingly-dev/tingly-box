@@ -6,8 +6,10 @@ export interface LayoutProps {
 
 export type GatewayGroup = 'Claude Code' | 'Agents' | 'Team' | 'API' | 'MCP' | 'Power-ups';
 
+export type NavGroup = GatewayGroup | 'teamUsage';
+
 export interface NavItemBase {
-    group?: GatewayGroup;
+    group?: NavGroup;
     experimental?: boolean;
     type?: undefined;
     path: string;
