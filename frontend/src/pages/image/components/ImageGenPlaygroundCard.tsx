@@ -47,7 +47,7 @@ import { imageModelOptions } from './imageModelRules';
 import MaskEditorDialog from './MaskEditorDialog';
 import SketchCanvasDialog from './SketchCanvasDialog';
 import { createImageProfile, removeImageProfile, updateImageProfile } from '../../../features/image/imageProfileStore';
-import { newPromptId, type ImageProfile, type ProfilePrompt } from '../../../features/image/imageProfileTypes';
+import { DEFAULT_DRAWING_ID, newPromptId, type ImageProfile, type ProfilePrompt } from '../../../features/image/imageProfileTypes';
 import { PromptEditorCopyButton, PromptEditorField, PromptPanelField } from './PromptFields';
 import { usePromptFilled, usePromptStore } from './usePromptStore';
 import ProfilePromptTabs from '../profiles/ProfilePromptTabs';
@@ -203,7 +203,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         handleCancelRun,
         handleRetry,
         runSourcesToReferences,
-        handleImportImages,
+        handleImportImages: importImages,
         removeRun,
         removeImport,
     } = useImageGenRuns(showNotification, profile?.id);
@@ -308,19 +308,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, []);
 
     // The click-shaped twin of Ctrl+V, aimed at the results panel.
-    const handleImportFromClipboard = useCallback(async () => {
-        const nothingPasted = () => showNotification(
-            t('playground.pasteHint', { defaultValue: 'Copy an image first, then press Ctrl+V / ⌘V here' }),
-            'info',
-        );
-        const files = await readClipboardImages();
-        if (files.length === 0) {
-            nothingPasted();
-            return;
-        }
-        await handleImportImages(files);
-    }, [handleImportImages, showNotification, t]);
-
     // A text file — .txt, .md, a JSON or YAML template — is a prompt kept
     // outside the browser, and it opens as the prompt wherever on the panel
     // it lands: the prompt field, the reference row, the results panel, the
@@ -387,6 +374,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [showNotification, t]);
 
     const profileId = profile?.id;
+    const reserved = profileId === DEFAULT_DRAWING_ID;
     // The field edits the active saved prompt in place. Typing must stay cheap:
     // keystrokes only touch the prompt store; the text is copied into the saved
     // list (which re-renders the tabs and rewrites the profile store) after a
@@ -500,6 +488,24 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         navigate(`/image/profile/${created.id}`);
         return created.id;
     }, [activePromptId, count, output, getPrompt, model, navigate, quality, reasoningEffort, referenceImages, size, syncedPrompts, t]);
+
+    const handleImportImages = useCallback((files: FileList | File[]) => {
+        if (!Array.from(files).some(file => file.type.startsWith('image/'))) return;
+        return importImages(files, profileId ?? saveDrawing());
+    }, [importImages, profileId, saveDrawing]);
+
+    const handleImportFromClipboard = useCallback(async () => {
+        const nothingPasted = () => showNotification(
+            t('playground.pasteHint', { defaultValue: 'Copy an image first, then press Ctrl+V / ⌘V here' }),
+            'info',
+        );
+        const files = await readClipboardImages();
+        if (files.length === 0) {
+            nothingPasted();
+            return;
+        }
+        await handleImportImages(files);
+    }, [handleImportImages, showNotification, t]);
 
     const generate = useCallback((groups: ProfilePrompt[]) => {
         if (!model || !groups.length) return;
@@ -721,7 +727,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 // phone's sticky Generate would stick to the card, not the screen.
                 sx={{ height: { lg: '100%' }, ...(phone && { overflow: 'clip' }) }}
                 title={profile ? (
-                    renaming ? (
+                    reserved ? profile.name : renaming ? (
                         <TextField
                             autoFocus
                             size="small"
@@ -751,7 +757,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     // Same shape as the Agent pages' header: small outlined
                     // buttons with an icon and a word, never a bare icon.
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                        {profile ? (
+                        {reserved ? null : profile ? (
                             <Button
                                 variant="outlined"
                                 color="error"
@@ -1160,7 +1166,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 onCancelRun={handleCancelRun}
                 onRemoveRun={handleRemoveRun}
                 onRemoveImport={handleRemoveImport}
-                onClearAll={handleClearSession}
+                onClearAll={reserved ? undefined : handleClearSession}
             />
             <ConfirmDialog
                 open={pendingRemoval !== null}
@@ -1181,7 +1187,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 onClose={() => setPendingRemoval(null)}
                 onConfirm={handleConfirmRemoval}
             />
-            {profile && (
+            {profile && !reserved && (
                 <ConfirmDialog
                     open={confirmDeleteProfile}
                     title={t('imageProfile.deleteTitle', { defaultValue: 'Delete {{name}}?', name: profile.name })}

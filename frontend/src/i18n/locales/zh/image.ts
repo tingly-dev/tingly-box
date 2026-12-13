@@ -24,6 +24,7 @@ export default {
     "replace": "替换当前组",
     "untitled": "未命名绘画",
     "new": "新建绘画",
+    "readFailed": "未能读取本地绘画记录，请刷新重试。",
     "notFound": "这个绘画已经不存在了。",
     "backToPlayground": "新建绘画",
     "name": "绘画名称",

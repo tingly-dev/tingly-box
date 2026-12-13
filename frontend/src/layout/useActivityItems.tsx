@@ -34,6 +34,7 @@ import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
 import { MCP_DEFAULT_PROFILE_ID } from '@/features/mcp/types';
+import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { orderTeams, teamPath } from '@/utils/team';
@@ -253,12 +254,12 @@ export function useActivityItems(): ActivityItem[] {
                 defaultPath: '/image/playground',
                 children: [
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
-                    ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile): NavItem => ({
+                    ...[...imageProfiles].reverse().map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,
                         compact: true,
                         label: profile.name,
                         hint: profile.name,
-                        icon: profile.refs[0]
+                        icon: profile.id === DEFAULT_DRAWING_ID ? <IconLock sx={{ fontSize: 18 }} /> : profile.refs[0]
                             ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
                             : <IconPalette sx={{ fontSize: 18 }} />,
                     })),

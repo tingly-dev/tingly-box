@@ -35,13 +35,13 @@ const openDb = (): Promise<IDBDatabase | null> => new Promise((resolve) => {
     }
 });
 
-const read = <T>(db: IDBDatabase, key: string): Promise<T | undefined> => new Promise((resolve) => {
+const read = <T>(db: IDBDatabase, key: string): Promise<T | undefined> => new Promise((resolve, reject) => {
     try {
         const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
         request.onsuccess = () => resolve(request.result as T | undefined);
-        request.onerror = () => resolve(undefined);
-    } catch {
-        resolve(undefined);
+        request.onerror = () => reject(request.error);
+    } catch (error) {
+        reject(error);
     }
 });
 
@@ -52,7 +52,7 @@ const read = <T>(db: IDBDatabase, key: string): Promise<T | undefined> => new Pr
 // hundreds of MB at a time. Now a change writes the items that changed.
 //
 // Version 1 kept the two arrays under `runs` / `imports`; they are still read
-// when no id lists exist, and dropped by the first save after that.
+// when no id lists exist, and left intact as a fallback for older builds.
 const RUN_IDS = 'runIds';
 const IMPORT_IDS = 'importIds';
 const LEGACY_RUNS = 'runs';
@@ -77,7 +77,7 @@ const readItems = async <T>(db: IDBDatabase, ids: unknown, key: (id: string) => 
 /** What the last session left behind, or empty lists when nothing was kept. */
 export const loadPlaygroundSession = async <Run extends Identified, Import extends Identified>(): Promise<PlaygroundSessionSnapshot<Run, Import>> => {
     const db = await openDb();
-    if (!db) return { runs: [], imports: [] };
+    if (!db) throw new Error('Image history unavailable');
     try {
         const [runIds, importIds] = await Promise.all([read<string[]>(db, RUN_IDS), read<string[]>(db, IMPORT_IDS)]);
         if (Array.isArray(runIds) || Array.isArray(importIds)) {
@@ -85,17 +85,14 @@ export const loadPlaygroundSession = async <Run extends Identified, Import exten
                 readItems<Run>(db, runIds, runKey),
                 readItems<Import>(db, importIds, importKey),
             ]);
-            // A listed record that did not read back means the store is not
-            // what the lists say: treat it as unknown, so the next save
-            // rewrites it whole instead of diffing around the gap.
+            // Never overwrite a partially read history with a shorter index.
             const complete = runs.length === (Array.isArray(runIds) ? runIds.length : 0)
                 && imports.length === (Array.isArray(importIds) ? importIds.length : 0);
-            stored = complete
-                ? {
-                    runs: new Map(runs.map((run) => [run.id, run])),
-                    imports: new Map(imports.map((item) => [item.id, item])),
-                }
-                : null;
+            if (!complete) throw new Error('Incomplete Image history');
+            stored = {
+                runs: new Map(runs.map((run) => [run.id, run])),
+                imports: new Map(imports.map((item) => [item.id, item])),
+            };
             return { runs, imports };
         }
         const [runs, imports] = await Promise.all([read<Run[]>(db, LEGACY_RUNS), read<Import[]>(db, LEGACY_IMPORTS)]);
@@ -117,7 +114,7 @@ const writeSnapshot = (
     try {
         const transaction = db.transaction(STORE, 'readwrite');
         const store = transaction.objectStore(STORE);
-        if (!known) store.clear();
+
         const sync = (items: Identified[], previous: Map<string, unknown> | undefined, key: (id: string) => string) => {
             const ids = new Set<string>();
             for (const item of items) {

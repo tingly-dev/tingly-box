@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { slugify } from '@/utils/download';
 import {
+    defaultDrawing,
     addReferences,
     buildGalleryTiles,
     downloadStem,
@@ -317,5 +318,30 @@ describe('wrapCardSpanSx', () => {
             '@container (min-width: 532px)': { gridColumn: 'span 2' },
             '@container (min-width: 804px)': { gridColumn: 'span 3' },
         });
+    });
+});
+
+
+describe('pre-drawing Playground history', () => {
+    it('seeds distinct prompts and the newest request without moving files or touching other drawings', () => {
+        const file = new File(['ref'], 'ref.png');
+        const latest = run({ id: 'b', createdAt: 3, prompt: 'night', sourceBlobs: [file], model: 'rule',
+            count: 3, quality: 'high', reasoningEffort: 'low', output: { format: 'gif', frames: 9, durationMs: 100 } });
+        const history = [latest, run({ id: 'a', prompt: 'day' }), run({ id: 'c', prompt: 'night' }),
+            run({ id: 'other', createdAt: 9, profileId: 'mine' })];
+        const drawing = defaultDrawing(history, [])!;
+        expect(drawing).toMatchObject({ name: 'Default', model: 'rule', quality: 'high', count: 3,
+            reasoningEffort: 'low', output: latest.output, activePromptId: 'legacy-b' });
+        expect(drawing.prompts.map(prompt => prompt.text)).toEqual(['night', 'day']);
+        expect(drawing.refs[0].file).toBe(file);
+        expect(latest.profileId).toBeUndefined();
+        expect(defaultDrawing(history, [])?.prompts).toEqual(drawing.prompts);
+    });
+
+    it('supports legacy data URLs, import-only history, and no history', () => {
+        expect(defaultDrawing([run({ id: 'a', sourceImages: ['data:image/png;base64,aW1n'] })], [])?.refs[0].file.size).toBe(3);
+        expect(defaultDrawing([], [imported({ id: 'i' })])?.prompts).toHaveLength(1);
+        expect(defaultDrawing([], [])).toBeUndefined();
+        expect(defaultDrawing([run({ id: 'r', profileId: 'mine' })], [imported({ id: 'i', profileId: 'mine' })])).toBeUndefined();
     });
 });

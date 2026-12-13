@@ -1,3 +1,4 @@
+import { DEFAULT_DRAWING_ID } from './imageProfileTypes';
 import { useSyncExternalStore } from 'react';
 
 // Durable copy of what the user builds on the image pages — profiles, kept
@@ -66,13 +67,13 @@ const openDb = (): Promise<IDBDatabase | null> => {
     return opening;
 };
 
-const read = <T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> => new Promise((resolve) => {
+const read = <T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> => new Promise((resolve, reject) => {
     try {
         const request = db.transaction(store, 'readonly').objectStore(store).get(key);
         request.onsuccess = () => resolve(request.result as T | undefined);
-        request.onerror = () => resolve(undefined);
-    } catch {
-        resolve(undefined);
+        request.onerror = () => reject(request.error);
+    } catch (error) {
+        reject(error);
     }
 });
 
@@ -85,11 +86,15 @@ export const loadCollection = async <T extends Identified>(name: Collection): Pr
     const db = await openDb();
     if (!db) return [];
     const ids = await read<string[]>(db, ORDER, name);
+    if (ids === undefined) {
+        stored[name] = new Map();
+        return [];
+    }
     if (!Array.isArray(ids)) return [];
     const results: Array<T | undefined> = await Promise.all(ids.map((id) => read<T>(db, name, String(id))));
     const items = results.filter((item): item is T => item !== undefined);
     // A listed record that did not read back: the store is not what the
-    // list says, so leave it unknown and let the next save rewrite it.
+    // list says. Do not let a partial profile list replace it.
     stored[name] = items.length === ids.length ? new Map(items.map((item) => [item.id, item])) : null;
     return items;
 };
@@ -100,6 +105,16 @@ export const loadCollection = async <T extends Identified>(name: Collection): Pr
 const write = (db: IDBDatabase, name: Collection, items: Identified[]): Promise<boolean> => new Promise((resolve) => {
     try {
         const known = stored[name];
+        // Never replace a partially read profile collection or bulk-delete the
+        // system drawing. Keep the check inside the writer, below all callers.
+        if (name === 'profiles' && !known) {
+            resolve(false);
+            return;
+        }
+        if (name === 'profiles' && known?.has(DEFAULT_DRAWING_ID) && !items.some(item => item.id === DEFAULT_DRAWING_ID)) {
+            resolve(false);
+            return;
+        }
         const transaction = db.transaction([name, ORDER], 'readwrite');
         const store = transaction.objectStore(name);
         if (!known) store.clear();

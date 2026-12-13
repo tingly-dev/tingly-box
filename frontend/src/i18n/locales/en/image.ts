@@ -24,6 +24,7 @@ export default {
     "replace": "Replace current prompt",
     "untitled": "Untitled drawing",
     "new": "New drawing",
+    "readFailed": "Could not read local drawing history. Reload to retry.",
     "notFound": "This drawing no longer exists.",
     "backToPlayground": "New drawing",
     "name": "Drawing name",

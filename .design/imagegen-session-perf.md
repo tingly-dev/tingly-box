@@ -35,7 +35,7 @@ session in the mock app; the profile put ~3.6s in the IndexedDB read alone.
 
 `playgroundSession.ts` persists ordered ID lists and individual run/import
 records. Writes compare object identity and update only changed entries.
-Legacy arrays are read and removed on the first successful incremental save.
+Legacy arrays are read only in the absence of ID lists and retained after incremental saves. Default resolves unowned items at read time; creating the drawing does not rewrite session records.
 For drawing ownership, clearing history and library semantics, see the
 [workspace guide](./image-workspace.md).
 

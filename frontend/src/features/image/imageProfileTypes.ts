@@ -39,3 +39,6 @@ export interface ImageProfile {
 }
 
 export const newPromptId = () => `p-${Math.random().toString(36).slice(2, 8)}`;
+
+// Outside the alphabet of user-generated IDs; the display name is not unique.
+export const DEFAULT_DRAWING_ID = 'system-default';

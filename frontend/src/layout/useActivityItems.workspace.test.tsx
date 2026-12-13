@@ -11,7 +11,7 @@ vi.mock('../contexts/FeatureFlagsContext', () => ({
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: {} }) }));
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [] }));
-vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => ['old', 'newer'].map((id, updatedAt) => ({ id, name: id, updatedAt, refs: [] })) }));
+vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => ['old', 'newer'].map((id, index) => ({ id, name: id, updatedAt: 10 - index, refs: [] })) }));
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [] }) }));
 
 describe('Workspace rail item', () => {
@@ -30,7 +30,7 @@ describe('Workspace rail item', () => {
     });
 });
 
-it('lists drawings newest first and keeps both assistant routes under one entry', () => {
+it('lists drawings in reverse insertion order regardless of edits and keeps both assistant routes under one entry', () => {
     const image = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'image')!;
     const rows = image.children!.filter(item => item.type !== 'divider');
     expect(rows.map(row => row.path)).toEqual([

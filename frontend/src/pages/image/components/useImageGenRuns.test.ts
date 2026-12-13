@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useImageGenRuns } from './useImageGenRuns';
+import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
+import { dropProfileSession, useImageGenRuns } from './useImageGenRuns';
 
 const mocks = vi.hoisted(() => ({
     generate: vi.fn(),
@@ -12,7 +13,10 @@ vi.mock('@/services/modelApi', () => ({
     getOpenAIClient: async () => ({ images: { generate: mocks.generate, edit: mocks.edit } }),
 }));
 vi.mock('@/pages/image/utils/playgroundSession', () => ({
-    loadPlaygroundSession: async () => ({ runs: [], imports: [] }),
+    loadPlaygroundSession: async () => ({
+        runs: [{ id: 'old', prompt: 'sea', images: [], createdAt: 1 }],
+        imports: [{ id: 'sunset', name: 'sunset.png', createdAt: 2 }],
+    }),
     savePlaygroundSession: mocks.save,
 }));
 vi.mock('react-i18next', () => ({
@@ -153,4 +157,21 @@ describe('image thinking effort transport', () => {
         });
         expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ reasoning_effort: 'auto' }), expect.anything());
     });
+});
+
+
+it('scopes old records to Default and protects them from session and bulk deletion', async () => {
+    const drawing = renderHook(() => useImageGenRuns(vi.fn(), DEFAULT_DRAWING_ID));
+    const blank = renderHook(() => useImageGenRuns(vi.fn()));
+    await waitFor(() => expect(drawing.result.current.imported).toHaveLength(1));
+    act(() => {
+        dropProfileSession(DEFAULT_DRAWING_ID);
+        drawing.result.current.clearSession();
+        blank.result.current.clearSession();
+    });
+    expect(drawing.result.current.runs.map(item => item.id)).toEqual(['old']);
+    expect(drawing.result.current.imported.map(item => item.id)).toEqual(['sunset']);
+    expect(blank.result.current.runs).toEqual([]);
+    expect(blank.result.current.imported).toEqual([]);
+    cleanup();
 });

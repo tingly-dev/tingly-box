@@ -1,3 +1,4 @@
+import { useDrawingHistory } from './components/useImageGenRuns';
 import { useCallback, useEffect } from 'react';
 import { Alert, Box, Button } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ const WORKBENCH_MIN_HEIGHT = 600;
 // the profile's references, description and settings already in place
 // (the Claude Code profile pages follow the same shape).
 const ImageProfilePage: React.FC = () => {
+    const history = useDrawingHistory();
     const { profileId = '' } = useParams<{ profileId: string }>();
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -35,7 +37,8 @@ const ImageProfilePage: React.FC = () => {
 
     // Still reading stored profiles (a reload lands here): not "gone" yet.
     if (profileId === 'new') return <Navigate to="/image/playground" replace />;
-    if (!profile && !ready) return null;
+    if (!profile && (!ready || history === 'loading')) return null;
+    if (!profile && history === 'failed') return <Alert severity="warning">{t('imageProfile.readFailed')}</Alert>;
 
     if (!profile) {
         return (
