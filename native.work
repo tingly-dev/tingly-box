@@ -4,10 +4,13 @@ use (
 	.
 	./afk
 	./agentboot
+	./agentskills
 	./ai
 	./gui/wails3
 	./imbot
 	./infer
 	./projects
+	./remote
+	./sandbox
 	./swagger
 )
