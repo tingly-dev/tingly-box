@@ -33,13 +33,12 @@ const SETTINGS_TABS = [
     { id: 'prompt', label: 'tabPrompt', defaults: true },
     { id: 'memory', label: 'tabMemory', defaults: false },
     { id: 'skills', label: 'tabSkills', defaults: true },
-    { id: 'automation', label: 'tabAutomation', defaults: true },
     { id: 'schedule', label: 'tabSchedule', defaults: false },
     { id: 'github', label: 'tabGithub', defaults: true },
     { id: 'usage', label: 'tabUsage', defaults: false },
     { id: 'runtime', label: 'sandbox', defaults: true },
 ] as const;
-export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'];
+export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'] | 'automation'; // legacy deep link
 export const DEFAULTS_TABS: SettingsTab[] = SETTINGS_TABS.filter((item) => item.defaults).map((item) => item.id);
 
 // The dialog edits the project defaults rather than one project: the tabs
@@ -386,7 +385,8 @@ function ModelEffort({ label, hint, effortLabel, value, onChange, effort, onEffo
     );
 }
 
-function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork, onDelete }: {
+function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork, onDelete, showAutomation }: {
+    showAutomation: boolean;
     project: Project; patch: (p: Patch) => Promise<void>; runtime: ProjectRuntime | null; runtimeError: boolean;
     maxLimit: number; onDirtyChange: (dirty: boolean) => void; onFork: () => void; onDelete: () => void;
 }) {
@@ -404,6 +404,11 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
+    const automation = useAutomation(project);
+    const automationRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (showAutomation) automationRef.current?.scrollIntoView?.({ block: 'start' });
+    }, [showAutomation]);
     const initialRepos = projectDirectories(project);
     const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
     const [primary, setPrimary] = useState(primaryPath(project));
@@ -438,29 +443,31 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || dirDirty
+        || runningValue !== project.max_running_threads || dirDirty || automation.dirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
-    const canSave = (defaults || !!name.trim()) && !runningInvalid;
+    const canSave = (defaults || !!name.trim()) && !runningInvalid && !automation.expiryInvalid;
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
-    // The thread defaults card: what the project defaults hold of this tab.
-    const fillThreads = (src: Project) => {
+    // Only thread defaults and automation carry over to new projects.
+    const fillDefaults = (src: Project) => {
         setCoord(src.coordinator_model); setThreadModel(src.thread_model);
         setCoordProfile(src.coordinator_profile || ''); setThreadProfile(src.thread_profile || '');
         setCoordEffort((src.coordinator_effort || '') as Effort); setThreadEffort((src.thread_effort || '') as Effort);
         setMode((src.thread_permission_mode || 'auto') as Mode);
         setMaxRunning(String(src.max_running_threads));
+        automation.fill(src);
     };
-    const threadsOf = (src: Project): Patch => ({
+    const basicDefaultsOf = (src: Project): Patch => ({
+        ...automationOf(src),
         coordinator_model: src.coordinator_model, thread_model: src.thread_model,
         coordinator_effort: (src.coordinator_effort || '') as Effort, thread_effort: (src.thread_effort || '') as Effort,
         thread_permission_mode: (src.thread_permission_mode || 'auto') as Mode, max_running_threads: src.max_running_threads,
         ...(session?.launchPickers ? { coordinator_profile: src.coordinator_profile || '', thread_profile: src.thread_profile || '' } : {}),
     });
-    const tabDefaults = useTabDefaults(project, threadsOf, fillThreads);
+    const tabDefaults = useTabDefaults(project, basicDefaultsOf, fillDefaults);
     const discard = () => {
-        setName(project.name); setGoal(project.goal); fillThreads(project);
+        setName(project.name); setGoal(project.goal); fillDefaults(project);
         setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
     };
 
@@ -468,6 +475,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         const body: Patch = {
             // The defaults hold no name, goal or directories.
             ...(defaults ? {} : { name, goal }),
+            ...(automation.dirty ? automation.body : {}),
             coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
             thread_permission_mode: mode, max_running_threads: runningValue,
@@ -504,33 +512,33 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                 </FormGrid>}
 
                 <Card title={t('projectSettings.threadDefaults')} hint={t('projectSettings.threadDefaultsHelp')}>
-                    <Field label={t('projectSettings.permissionMode')} hint={t(`projectSettings.mode.${mode}Help`)}>
-                        <TextField select value={mode} onChange={(e) => setMode(e.target.value as Mode)} size="small"
-                            slotProps={{ select: { inputProps: { 'aria-label': t('projectSettings.permissionMode') } } }}>
-                            {['acceptEdits', 'default', 'auto', 'bypassPermissions'].map((m) => (
-                                <MenuItem key={m} value={m}><Box component="span" sx={{ ...mono, fontSize: fontSizes.base, mr: 1 }}>{m}</Box>{t(`projectSettings.mode.${m}`)}</MenuItem>
-                            ))}
-                        </TextField>
-                    </Field>
-                    {mode === 'bypassPermissions' && <Alert severity="warning">{t('projectSettings.bypassWarning')}</Alert>}
-                    <FormGrid>
-                        <Span>
-                            <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
-                                effortLabel={t('projectSettings.coordinatorEffort')}
-                                value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
-                                launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
-                        </Span>
-                        <Span>
-                            <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
-                                effortLabel={t('projectSettings.threadEffort')}
-                                value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
-                                launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
-                        </Span>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: `minmax(0, 1fr) ${NUMERIC_WIDTH}px` }, gap: 2 }}>
+                        <Field label={t('projectSettings.permissionMode')} hint={t(`projectSettings.mode.${mode}Help`)}>
+                            <TextField select value={mode} onChange={(e) => setMode(e.target.value as Mode)} size="small"
+                                slotProps={{ select: { inputProps: { 'aria-label': t('projectSettings.permissionMode') } } }}>
+                                {['acceptEdits', 'default', 'auto', 'bypassPermissions'].map((m) => (
+                                    <MenuItem key={m} value={m}><Box component="span" sx={{ ...mono, fontSize: fontSizes.base, mr: 1 }}>{m}</Box>{t(`projectSettings.mode.${m}`)}</MenuItem>
+                                ))}
+                            </TextField>
+                        </Field>
                         <NumericField label={t('projectSettings.maxRunning')} hint={t('projectSettings.maxRunningHelp')} value={maxRunning} onChange={setMaxRunning}
                             inputMode="numeric" error={runningInvalid}
                             helperText={runningInvalid ? t('projectSettings.maxRunningInvalid', { max: maxLimit }) : undefined} />
-                    </FormGrid>
+                    </Box>
+                    {mode === 'bypassPermissions' && <Alert severity="warning">{t('projectSettings.bypassWarning')}</Alert>}
+                    <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
+                        effortLabel={t('projectSettings.coordinatorEffort')}
+                        value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
+                        launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
+                    <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
+                        effortLabel={t('projectSettings.threadEffort')}
+                        value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
+                        launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
                 </Card>
+
+                <Box ref={automationRef}>
+                    <AutomationCard form={automation} />
+                </Box>
 
                 {!defaults && <><Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
                     action={repos.some((r) => r.kind === 'git') && (
@@ -634,10 +642,14 @@ function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: st
 // questions when the user is away, when unanswered cards close, and whether
 // threads a thread asks for start on their own. Every switch is off for a new
 // project (.design/automation-settings.md in projects/).
-function AutomationTab({ project, patch, onDirtyChange }: {
-    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
-}) {
-    const { t } = useTranslation('projects');
+function automationOf(src: Project): Patch {
+    return {
+        coordinator_auto_answer: src.coordinator_auto_answer || '', thread_auto_answer: src.thread_auto_answer || '',
+        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests, prompt_suggestions: !!src.prompt_suggestions,
+    };
+}
+
+function useAutomation(project: Project) {
     const formOf = (src: Project) => ({
         coordinator: src.coordinator_auto_answer || 'off',
         thread: src.thread_auto_answer || '',
@@ -656,46 +668,42 @@ function AutomationTab({ project, patch, onDirtyChange }: {
         setCoordinator(f.coordinator); setThread(f.thread); setExpiry(f.expiry);
         setAutoOn(f.autoStart); setSuggestOn(f.suggest);
     };
-    const reset = () => fill(project);
-    const tabDefaults = useTabDefaults(project, (src) => ({
-        coordinator_auto_answer: src.coordinator_auto_answer || '', thread_auto_answer: src.thread_auto_answer || '',
-        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests, prompt_suggestions: !!src.prompt_suggestions,
-    }), fill);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
+    useEffect(() => fill(project), [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
 
     // Empty reads as 0: off.
     const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
     const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
     const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart || suggestOn !== saved.suggest;
-    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
-
-    const save = () => void patch({
+    const body: Patch = {
         coordinator_auto_answer: coordinator === 'off' ? '' : coordinator, thread_auto_answer: thread,
         decision_expiry_hours: expiryValue, auto_start_requests: autoOn, prompt_suggestions: suggestOn,
-    });
+    };
+    return { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, suggestOn, setSuggestOn, expiryInvalid, dirty, body, fill };
+}
 
+function AutomationCard({ form }: { form: ReturnType<typeof useAutomation> }) {
+    const { t } = useTranslation('projects');
+    const { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, suggestOn, setSuggestOn, expiryInvalid } = form;
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid} onSave={save} onDiscard={reset} tabDefaults={tabDefaults} />}>
-            <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
-                <FormGrid>
-                    <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
-                        value={coordinator} onChange={setCoordinator} />
-                    <AutoAnswerField label={t('projectSettings.automation.threadAnswer')} hint={t('projectSettings.automation.threadAnswerHelp')}
-                        value={thread} onChange={setThread} withDefault />
-                    <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
-                        inputMode="numeric" error={expiryInvalid}
-                        unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
-                        helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
-                </FormGrid>
-                <Divider />
-                <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
-                    checked={autoOn} onChange={setAutoOn} />
-                <Divider />
-                <SwitchRow label={t('projectSettings.automation.suggestNext')} hint={t('projectSettings.automation.suggestNextHelp')}
-                    checked={suggestOn} onChange={setSuggestOn} />
-            </Card>
-        </TabPage>
+        <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: `repeat(2, minmax(0, 1fr)) ${NUMERIC_WIDTH}px` }, gap: 2 }}>
+                <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
+                    value={coordinator} onChange={setCoordinator} />
+                <AutoAnswerField label={t('projectSettings.automation.threadAnswer')} hint={t('projectSettings.automation.threadAnswerHelp')}
+                    value={thread} onChange={setThread} withDefault />
+                <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
+                    inputMode="numeric" error={expiryInvalid}
+                    unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
+                    helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
+            </Box>
+            <Divider />
+            <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
+                checked={autoOn} onChange={setAutoOn} />
+            <Divider />
+            <SwitchRow label={t('projectSettings.automation.suggestNext')} hint={t('projectSettings.automation.suggestNextHelp')}
+                checked={suggestOn} onChange={setSuggestOn} />
+        </Card>
     );
 }
 
@@ -1446,7 +1454,8 @@ interface Props {
     defaults?: boolean;
 }
 
-export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
+export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
+    const tab = requestedTab === 'automation' ? 'basic' : requestedTab;
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const { onProjectsChanged, paths: routes } = useProjectsHost();
@@ -1557,8 +1566,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             <DefaultsMode.Provider value={defaults}>
             <TabDefaultsContext.Provider value={tabDefaultsValue}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
-                {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
+                {tab === 'basic' && <Basic showAutomation={requestedTab === 'automation'} project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
                 {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}

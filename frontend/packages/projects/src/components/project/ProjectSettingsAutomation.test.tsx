@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 function open(p: Record<string, unknown> = project) {
     m.get.mockResolvedValue({ data: { max_running_threads_limit: 100 }, response: new Response() });
     m.patch.mockResolvedValue({ data: { ...p }, response: new Response() });
-    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="automation" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="basic" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
     return screen.getByRole('region', { name: 'projectSettings.automation.title' });
 }
 const save = () => screen.getByRole('button', { name: 'common.save' });
@@ -28,9 +28,9 @@ function pick(name: string, option: string) {
     fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }));
 }
 
-it('has its own tab, and everything in it is off for a new project', () => {
+it('is on Basic and everything is off for a new project', () => {
     open();
-    expect(screen.getByRole('tab', { name: 'projectSettings.tabAutomation' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'projectSettings.tabBasic' })).toHaveAttribute('aria-selected', 'true');
     expect(autoStart().checked).toBe(false);
     expect(screen.getByRole('combobox', { name: 'projectSettings.automation.coordinatorAnswer' })).toHaveTextContent('autoAnswer.off');
     expect(screen.getByRole('combobox', { name: 'projectSettings.automation.threadAnswer' })).toHaveTextContent('projectSettings.automation.threadDefault');
@@ -86,4 +86,21 @@ it('turning suggestions off saves them off', async () => {
     fireEvent.click(suggest());
     fireEvent.click(save());
     await patched({ prompt_suggestions: false });
+});
+
+it('validates, discards and saves thread and automation edits together', async () => {
+    open();
+    const limit = screen.getByRole('textbox', { name: 'projectSettings.maxRunning' });
+    const expiry = screen.getByRole('textbox', { name: 'projectSettings.decisionExpiry' });
+    fireEvent.change(limit, { target: { value: '8' } });
+    fireEvent.change(expiry, { target: { value: '-1' } });
+    expect(save()).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.discard' }));
+    expect(limit).toHaveValue('4');
+    expect(expiry).toHaveValue('0');
+    fireEvent.change(limit, { target: { value: '8' } });
+    fireEvent.change(expiry, { target: { value: '12' } });
+    fireEvent.click(save());
+    await patched({ max_running_threads: 8, decision_expiry_hours: 12 });
+    expect(m.patch).toHaveBeenCalledTimes(1);
 });

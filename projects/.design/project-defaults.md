@@ -88,11 +88,11 @@ already `({ project, patch })`: it reads a `Project` and sends a `Patch`. Defaul
 mode passes a `Project`-shaped object built from the effective defaults and a
 `patch` that writes the defaults instead of the project. What changes:
 
-- **Tabs shown:** Basic, Prompt (including output style), Skills, Automation,
+- **Tabs shown:** Basic, Prompt (including output style), Skills,
   GitHub, Sandbox. Same order as project settings, omitting Memory, Schedule
   and Usage.
-- **Basic:** only the "Thread defaults" card (permissions, models, efforts,
-  threads at once). Name, goal, directories, runtime diagnostics and the
+- **Basic:** the "Thread defaults" card (permissions, models, efforts,
+  threads at once) and the Automation card. Name, goal, directories, runtime diagnostics and the
   project-management card are hidden.
 - **Skills:** the two switches; the "sources" list needs a project, so it is
   hidden (or lists only the home sources).
