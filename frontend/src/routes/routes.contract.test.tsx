@@ -87,6 +87,14 @@ describe('route contract', () => {
         }
     });
 
+    it('serves Bench and drawing routes without a feature gate', () => {
+        for (const path of ['/bench', '/image/playground', '/image/library', '/image/api']) {
+            const element = matchRoutes(routes, path)!.at(-1)!.route.element;
+            expect(resolvesToPage(path)).toBe(true);
+            expect(isValidElement(element) && element.type).not.toBe(ExperimentalFeatureGate);
+        }
+    });
+
     it('keeps legacy Image and Team links pointed at the right gateway pages', () => {
         const target = (path: string) => navigateTargets(matchRoutes(routes, path)!.at(-1)!.route.element);
         expect(target('/agent/image')).toEqual(['/image/api']);

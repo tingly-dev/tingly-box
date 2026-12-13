@@ -6,7 +6,6 @@ import { useAuth } from './AuthContext';
 interface FeatureFlagsContextType {
     skillIde: boolean;
     enableGuardrails: boolean;
-    enableBench: boolean;
     enableProjects: boolean;
     loading: boolean;
     refresh: () => Promise<void>;
@@ -30,7 +29,6 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
     const { isLoading: isAuthLoading } = useAuth();
     const [skillIde, setSkillIde] = useState(false);
     const [enableGuardrails, setEnableGuardrails] = useState(false);
-    const [enableBench, setEnableBench] = useState(false);
     const [enableProjects, setEnableProjects] = useState(false);
     const [loading, setLoading] = useState(true);
 
@@ -38,15 +36,13 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
     // memoized context value below can depend on a stable `refresh`).
     const loadFlags = useCallback(async () => {
         try {
-            const [skillIdeResult, guardrailsResult, benchResult, projectsResult] = await Promise.all([
+            const [skillIdeResult, guardrailsResult, projectsResult] = await Promise.all([
                 api.getScenarioFlag('_global', 'skill_ide'),
                 api.getScenarioFlag('_global', 'guardrails'),
-                api.getScenarioFlag('_global', 'bench'),
                 api.getScenarioFlag('_global', 'projects'),
             ]);
             setSkillIde(skillIdeResult?.data?.value || false);
             setEnableGuardrails(guardrailsResult?.data?.value || false);
-            setEnableBench(benchResult?.data?.value || false);
             setEnableProjects(projectsResult?.data?.value || false);
         } catch (error) {
             // Silently fail - flags will default to false
@@ -67,8 +63,8 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
     const refresh = loadFlags;
 
     const value = useMemo(() => ({
-        skillIde, enableGuardrails, enableBench, enableProjects, loading, refresh,
-    }), [skillIde, enableGuardrails, enableBench, enableProjects, loading, refresh]);
+        skillIde, enableGuardrails, enableProjects, loading, refresh,
+    }), [skillIde, enableGuardrails, enableProjects, loading, refresh]);
 
     return (
         <FeatureFlagsContext.Provider value={value}>

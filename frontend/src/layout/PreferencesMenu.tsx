@@ -129,8 +129,8 @@ export const PreferencesMenu: React.FC<PreferencesMenuProps> = ({ anchorEl, onCl
             </Stack>
             <Divider />
             <MenuList dense sx={{ py: 0.5 }}>
-                {/* Power-ups: which optional items navigation shows (Image,
-                    Remote, Bench, …). A submenu, since it is a list
+                {/* Power-ups: which optional items navigation shows (VModel,
+                    Workspace, Guardrails, Skills). A submenu, since it is a list
                     of switches rather than one choice. */}
                 <MenuItem
                     onMouseEnter={(e) => { cancelClose(); setPowerUpsAnchorEl(e.currentTarget); }}

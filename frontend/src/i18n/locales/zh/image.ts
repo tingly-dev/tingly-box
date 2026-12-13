@@ -1,7 +1,6 @@
 // Image generation, library and image profiles
 export default {
   "image": {
-    "workspaceHint": "创建绘画、调整提示词、浏览素材库。",
     "openPlayground": "试用生图"
   },
   "imageGenQuickStart": {

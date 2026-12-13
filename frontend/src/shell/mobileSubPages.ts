@@ -3,6 +3,7 @@ import type { ActivityItem, GatewayGroup } from '@/layout/types';
 
 export interface SubPage {
     group?: GatewayGroup;
+    experimental?: boolean;
     hideId?: string;
     hidden?: boolean;
     path: string;
@@ -29,6 +30,7 @@ export function subPageGroups(item: ActivityItem | undefined, pathname: string, 
         if ((!editing && child.hidden) || child.path.startsWith('#')) continue;
         groups[groups.length - 1].push({
             group: child.group,
+            experimental: child.experimental,
             hideId: child.hideId,
             hidden: child.hidden,
             path: child.path,

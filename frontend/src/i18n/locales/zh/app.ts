@@ -180,7 +180,7 @@ export default {
       },
       "powerUps": {
         "title": "扩展功能的开关移到了这里",
-        "text": "Image、项目、Bench 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
+        "text": "VModel、工作区、护栏 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
       }
     },
     "activityBar": {
@@ -217,6 +217,7 @@ export default {
     // 标题继续用 nav.useTeam（全局统一保留英文 "Team"，见 .design/team.md §3）。
     "team": "团队",
     "usage": "用量",
+    "experimentalBadge": "实验性",
     "bench": "测试台",
     "userUsage": "团队用量",
     "quotaHistory": "Quota 历史",
@@ -375,10 +376,8 @@ export default {
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
       "skills": "Skills",
       "guardrails": "Guardrails",
-      "bench": "Bench",
       "enableIdeSkills": "管理来自 IDE 的代码片段和技能",
       "enableGuardrails": "阻止有风险的工具调用并过滤敏感输出",
-      "enableBench": "探针测试工作台 —— 原始客户端请求、flag 覆盖与 payload 编辑",
       "on": "On",
       "off": "Off",
       "enabled": "已启用",

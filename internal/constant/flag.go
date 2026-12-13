@@ -35,7 +35,6 @@ const (
 	ExtensionVisionProxyService = "vision_proxy_service"
 	ExtensionGuardrails         = "guardrails"
 	ExtensionSkillIDE           = "skill_ide"
-	ExtensionBench              = "bench"
 	ExtensionProjects           = "projects"
 )
 
@@ -64,6 +63,5 @@ const (
 var KnownExtensionBoolFlags = map[string]bool{
 	ExtensionGuardrails: true,
 	ExtensionSkillIDE:   true,
-	ExtensionBench:      true,
 	ExtensionProjects:   true,
 }

@@ -182,6 +182,22 @@ func TestSetScenarioFlag_UnknownFlagRejected(t *testing.T) {
 	}
 }
 
+func TestBenchNoLongerHasGlobalToggle(t *testing.T) {
+	cfg, err := NewConfig(WithConfigDir(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SetScenarioExtensions(typ.ScenarioGlobal, map[string]interface{}{"bench": false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SetScenarioFlag(typ.ScenarioGlobal, "bench", true); err == nil {
+		t.Fatal("retired Bench toggle should no longer be settable")
+	}
+	if value := cfg.GetScenarioConfig(typ.ScenarioGlobal).Extensions["bench"]; value != false {
+		t.Fatalf("legacy config was changed: %v", value)
+	}
+}
+
 func TestRetiredRecordingFlagPreservesLegacyConfig(t *testing.T) {
 	cfg, err := NewConfig(WithConfigDir(t.TempDir()))
 	if err != nil {

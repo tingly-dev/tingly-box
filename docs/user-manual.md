@@ -59,13 +59,13 @@ On desktop, choose **Gateway** in the left rail. The **AI Gateway** sidebar open
 | Share access | **Team → Team Keys** for all teams, or a team's page for its rules and keys. |
 | Configure an API | **API**, including **Image API** (`/image/api`). To draw instead, open **Image** on the desktop rail or **More → Image** on a phone. |
 | Connect tools | **MCP → MCP Tools** to connect a source, then select or create a profile to choose what a client can use. |
-| Open optional tools | **Power-ups** lists enabled Bench, [Guardrails](./guardrails.md) pages and Skills. If none are enabled the group disappears. |
+| Test a request | **Power-ups → Bench** is always available and marked **Experimental**. Opening it does not send a test request. |
 
 **Missing a page?** Expand its group or check the pinned links above the groups. On desktop, hover over an Agents or API row to pin or unpin it. Both interfaces remember which groups you opened, even if you closed them all.
 
 - Use the **eye** in the sidebar or switcher header to restore hidden rows in place. Changes to visibility persist; opening groups while editing does not change your usual layout.
 - **Team is built into AI Gateway and always available.** No global switch is required. Collapsing the group does not affect access. Disable a specific team on its page to suspend its keys. To delete a non-default team, move or delete its keys first.
-- To enable optional features, use **Preferences → Power-ups** (on a phone, open preferences from **More**). This menu also controls Image, VModel and Workspace. Hiding Image does not hide Image API.
+- To enable optional features, use **Preferences → Power-ups** (on a phone, open preferences from **More**). It controls [Guardrails](./guardrails.md), Skills, VModel and Workspace. Image is always available, independently of Image API visibility.
 
 ## 2. Authentication Strategy
 Tingly Box uses two distinct JWT-based tokens. You can view yours by running `tingly-box token`.

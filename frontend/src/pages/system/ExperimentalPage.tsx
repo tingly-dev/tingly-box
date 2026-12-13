@@ -5,7 +5,7 @@ import { PageLayout } from '@tingly/ui/components/PageLayout';
 import UnifiedCard from '@/components/UnifiedCard';
 import { Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 
 // Card spans full width; only the content inside is capped so the feature
 // list doesn't stretch uncomfortably wide on big screens.
@@ -14,6 +14,8 @@ const CONTENT_MAX_WIDTH = 720;
 const ExperimentalPage = () => {
     const { t } = useTranslation();
     const [searchParams] = useSearchParams();
+    // Bookmarks from the retired Bench enablement screen go straight to the tool.
+    if (searchParams.get('feature') === 'bench') return <Navigate to="/bench" replace />;
     const requestedFeature = parseExperimentalFeature(searchParams.get('feature'));
     const returnTo = sanitizeFeatureReturnPath(searchParams.get('returnTo'));
 

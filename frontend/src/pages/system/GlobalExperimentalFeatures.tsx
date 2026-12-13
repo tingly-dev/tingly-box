@@ -1,6 +1,6 @@
 import {useFeatureFlags} from '@/contexts/FeatureFlagsContext';
 import type {ExperimentalFeature} from '@/components/ExperimentalFeatureGate';
-import { Folder as IconFolder, Psychology as IconBrain, Shield as IconShield, TestPipe as IconTestPipe } from '@/components/icons';
+import { Folder as IconFolder, Psychology as IconBrain, Shield as IconShield } from '@/components/icons';
 import {Alert, Box, Chip, Typography,} from '@mui/material';
 import {alpha} from '@mui/material/styles';
 import React, {useCallback, useEffect, useState} from 'react';
@@ -28,7 +28,6 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
     const navigate = useNavigate();
     const [features, setFeatures] = useState<Record<string, boolean>>({});
     const [guardrailsEnabled, setGuardrailsEnabled] = useState(false);
-    const [benchEnabled, setBenchEnabled] = useState(false);
     const [projectsEnabled, setProjectsEnabled] = useState(false);
     const [loading, setLoading] = useState(true);
     const [updatingFeature, setUpdatingFeature] = useState<ExperimentalFeature>();
@@ -51,10 +50,6 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
             // Load Guardrails flag
             const guardrailsResult = await api.getScenarioFlag('_global', 'guardrails');
             setGuardrailsEnabled(guardrailsResult?.data?.value || false);
-
-            // Load Bench flag
-            const benchResult = await api.getScenarioFlag('_global', 'bench');
-            setBenchEnabled(benchResult?.data?.value || false);
 
             // Load Projects flag
             const projectsResult = await api.getScenarioFlag('_global', 'projects');
@@ -106,11 +101,6 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
     const toggleGuardrails = () => {
         const newValue = !guardrailsEnabled;
         return finishUpdate('guardrails', newValue, () => setGuardrailsEnabled(newValue));
-    };
-
-    const toggleBench = () => {
-        const newValue = !benchEnabled;
-        return finishUpdate('bench', newValue, () => setBenchEnabled(newValue));
     };
 
     const toggleProjects = () => {
@@ -186,7 +176,6 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
         ? {
             skill_ide: t('system.experimentalFeatures.skills'),
             guardrails: t('system.experimentalFeatures.guardrails'),
-            bench: t('system.experimentalFeatures.bench'),
             projects: t('system.experimentalFeatures.projects'),
         }[requestedFeature]
         : undefined;
@@ -243,16 +232,6 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                         {t('system.experimentalFeatures.guardrailsEnabledInfo')}
                     </Typography>
                 </Alert>
-            )}
-
-            {/* Bench Section */}
-            {featureRow(
-                'bench',
-                <IconTestPipe sx={{ fontSize: 16, color: 'text.secondary' }} />,
-                t('system.experimentalFeatures.bench'),
-                t('system.experimentalFeatures.enableBench'),
-                benchEnabled,
-                toggleBench,
             )}
 
             {/* Projects Section */}
