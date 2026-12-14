@@ -59,9 +59,11 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
         // The startup token check already carried the flags: use them rather
         // than spend another round trip before any gated page can render.
         if (bootFlags) {
-            setSkillIde(bootFlags.skill_ide);
-            setEnableGuardrails(bootFlags.guardrails);
-            setEnableProjects(bootFlags.projects);
+            // `=== true`: a field a future server leaves out reads as off,
+            // as the flag reads below do, instead of putting undefined in state.
+            setSkillIde(bootFlags.skill_ide === true);
+            setEnableGuardrails(bootFlags.guardrails === true);
+            setEnableProjects(bootFlags.projects === true);
             setLoading(false);
             return;
         }

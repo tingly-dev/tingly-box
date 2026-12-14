@@ -78,6 +78,41 @@ describe('boot flags', () => {
         error.mockRestore();
     });
 
+    it('reads the flags itself without a stored token, and sends no validate', async () => {
+        localStorage.clear();
+        boot();
+        await screen.findByText('out skill_ide=false guardrails=true projects=false');
+        expect(validate).not.toHaveBeenCalled();
+        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+    });
+
+    it('leaves a /login/<token> link to the login page, flags read as before', async () => {
+        window.history.pushState({}, '', '/login/tb-user-from-link');
+        try {
+            boot();
+            await screen.findByText(/guardrails=true/);
+            expect(validate).not.toHaveBeenCalled();
+            expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+        } finally {
+            window.history.pushState({}, '', '/');
+        }
+    });
+
+    it('reads a flag the server left out as off', async () => {
+        validate.mockResolvedValue(answer(200, { success: true, valid: true, flags: { projects: true } }));
+        boot();
+        await screen.findByText('in skill_ide=false guardrails=false projects=true');
+        expect(getScenarioFlag).not.toHaveBeenCalled();
+    });
+
+    it('ignores flags on a rejected answer and drops the token', async () => {
+        // The server never sends them with a 401; the client must not trust them if it did.
+        validate.mockResolvedValue(answer(401, { success: false, valid: false, flags: { skill_ide: true, guardrails: true, projects: true } }));
+        boot();
+        await screen.findByText('out skill_ide=false guardrails=true projects=false');
+        expect(localStorage.getItem('user_auth_token')).toBeNull();
+    });
+
     it('reads no flag before the token check has answered', async () => {
         let settle: (v: unknown) => void = () => {};
         validate.mockReturnValue(new Promise((resolve) => { settle = resolve; }));

@@ -50,10 +50,18 @@ func TestValidateAuthTokenCarriesBootFlags(t *testing.T) {
 	_, body = validate("Bearer tb-user-test")
 	assert.Equal(t, false, body["flags"].(map[string]any)["projects"])
 
-	for _, header := range []string{"", "Bearer wrong", "Basic tb-user-test"} {
+	for _, header := range []string{"", "Bearer wrong", "Basic tb-user-test", "Bearer ", "Bearer tb-user-test extra", "tb-user-test", "Bearer tb-user-tes"} {
 		code, body = validate(header)
 		assert.Equal(t, http.StatusUnauthorized, code, header)
 		assert.Equal(t, false, body["valid"], header)
 		assert.NotContains(t, body, "flags", "a rejected token learns nothing: %q", header)
+	}
+
+	// With no user token configured nothing validates, an empty one included.
+	require.NoError(t, cfg.SetUserToken(""))
+	for _, header := range []string{"Bearer ", "Bearer tb-user-test"} {
+		code, body = validate(header)
+		assert.Equal(t, http.StatusUnauthorized, code, header)
+		assert.NotContains(t, body, "flags", header)
 	}
 }
