@@ -16,7 +16,7 @@ import (
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
-// Slash commands in a person's message (.design/slash-commands.md). The text
+// Slash commands in a person's message (projects/.design/session-commands.md). The text
 // a user types is parsed here; what a command does goes through the agent
 // session API, never as the command's own text to the agent.
 

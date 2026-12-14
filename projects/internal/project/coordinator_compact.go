@@ -11,7 +11,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
-// /compact for the project conversation (.design/slash-commands.md). The
+// /compact for the project conversation (projects/.design/session-commands.md). The
 // message is queued like any other input, so it waits for the turn in flight
 // and survives a restart; when its turn comes the coordinator compacts
 // instead of answering.
