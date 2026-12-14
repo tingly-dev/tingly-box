@@ -1,36 +1,36 @@
 import { ProjectIcon } from '@/features/design/ProjectIcon';
 import { ProjectPreview } from './ProjectPreview';
+import { projectActions, backendSupports, type BackendCapabilities } from '@tingly-dev/tingly-design/contract';
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Card, CardActionArea, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemText, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Box, Button, Card, CardActionArea, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemText, CircularProgress, Stack, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { kinds, type Kind, type Project } from '@/features/design/projects';
+import { ProjectKindCards } from './ProjectKindCards';
+import { type Kind, type Project } from '@/features/design/projects';
 
-export type Capability = 'createProject' | 'renameProject' | 'duplicateProject' | 'trashProject' | 'trash' | 'restoreTrashed';
+const CreateDialog = lazy(async () => {
+    const [sdk] = await Promise.all([
+        import('@tingly-dev/tingly-design/react/create'),
+        import('@tingly-dev/tingly-design/styles.css'),
+    ]);
+    return { default: sdk.DesignCreateProjectDialog };
+});
+
 type Deleted = Project & { id: string; deletedAt: string };
 type Destination = { name: string };
 interface Props {
     view?: 'all' | 'new' | 'trash';
     switchView?: (trash: boolean) => void;
-    api: {
-        files: DesignClient['files'];
-        createProject(name: string, title: string, kind: Kind): Promise<Destination>;
-        patchProject(name: string, patch: { title: string }): Promise<unknown>;
-        duplicateProject(name: string): Promise<Destination>;
-        trashProject(name: string): Promise<unknown>;
-        trash(): Promise<Deleted[]>;
-        restoreTrashed(id: string): Promise<Destination>;
-    };
+    api: DesignClient;
     projects: Project[];
-    can: (key: Capability) => boolean;
+    capabilities?: BackendCapabilities;
     open: (name: string) => void;
     refresh: () => Promise<void>;
 }
 
-export function ProjectManager({ api, projects, can, open, refresh, view = 'all', switchView }: Props) {
-    const { t } = useTranslation();
-    const [kind, setKind] = useState<Kind>('design');
-    const [title, setTitle] = useState('');
+export function ProjectManager({ api, projects, capabilities, open, refresh, view = 'all', switchView }: Props) {
+    const { t, i18n } = useTranslation();
+    const [creation, setCreation] = useState<{ kind: Kind; name: string }>();
     const [draft, setDraft] = useState('');
     const [dialog, setDialog] = useState<{ action: 'rename' | 'move'; project: Project }>();
     const [trash, setTrash] = useState<Deleted[] | null>(null);
@@ -39,14 +39,18 @@ export function ProjectManager({ api, projects, can, open, refresh, view = 'all'
     const active = useRef(true);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
     const label = (key: string) => t(`designWorkspace.${key}`);
-    const allowed = can('trash');
+    // TB requires explicit grants even for older servers without a capability map.
+    const actions = useMemo(() => projectActions(api, { backendCapabilities: capabilities ?? {} }), [api, capabilities]);
+    const { trash: listTrash, restore } = actions;
+    const canCreate = !!capabilities && backendSupports(capabilities, 'write') && backendSupports(capabilities, 'createProject');
+    const allowed = !!listTrash;
     const inTrash = allowed && (view === 'trash' || trash !== null);
     useEffect(() => {
-        if (view !== 'trash' || !allowed) return;
+        if (view !== 'trash' || !listTrash) return;
         let current = true;
-        void api.trash().then(list => { if (current) setTrash(list); }, () => { if (current) setError('actionError'); });
+        void listTrash().then(list => { if (current) setTrash(list); }, () => { if (current) setError('actionError'); });
         return () => { current = false; };
-    }, [view, allowed, api]);
+    }, [view, listTrash]);
     const close = () => { setDialog(undefined); setError(''); };
     const run = async (operation: () => Promise<Destination | void>, mutation = true) => {
         if (busy) return;
@@ -67,10 +71,11 @@ export function ProjectManager({ api, projects, can, open, refresh, view = 'all'
     const submitDialog = () => {
         if (!dialog) return;
         const { action, project } = dialog;
-        if (action === 'rename' && can('renameProject') && draft.trim()) {
-            void run(async () => { await api.patchProject(project.name, { title: draft.trim() }); });
-        } else if (action === 'move' && can('trashProject')) {
-            void run(async () => { await api.trashProject(project.name); });
+        const { rename, remove } = actions.forProject(project);
+        if (action === 'rename' && rename && draft.trim()) {
+            void run(async () => { await rename(draft); });
+        } else if (action === 'move' && remove) {
+            void run(async () => { await remove(); });
         }
     };
     const failure = error && <Alert severity="error" action={error === 'refreshError' ?
@@ -79,47 +84,57 @@ export function ProjectManager({ api, projects, can, open, refresh, view = 'all'
     return <Stack spacing={2} sx={{ maxWidth: 1120, mx: 'auto', py: 4, px: 2 }}>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="h5">{label(inTrash ? 'trash' : view === 'new' ? 'new' : 'projects')}</Typography>
-            {can('trash') && <Button disabled={busy} onClick={() => {
+            {listTrash && <Button disabled={busy} onClick={() => {
                 if (switchView) return switchView(!inTrash);
                 if (inTrash) { setTrash(null); setError(''); }
-                else void run(async () => setTrash(await api.trash()), false);
+                else void run(async () => setTrash(await listTrash()), false);
             }}>{label(inTrash ? 'projects' : 'trash')}</Button>}
         </Stack>
         {!dialog && failure}
-        {((view === 'trash' && !allowed) || (view === 'new' && !can('createProject'))) && <Alert severity="info">{label('unavailable')}</Alert>}
+        {((view === 'trash' && !allowed) || (view === 'new' && !canCreate)) && <Alert severity="info">{label('unavailable')}</Alert>}
         {inTrash ? <List>
             {trash?.length === 0 && <Typography color="text.secondary">{label('emptyTrash')}</Typography>}
             {trash?.map(p => <ListItem key={p.id} divider>
                 {row(p)}
-                {can('restoreTrashed') && <Button disabled={busy} onClick={() => void run(() => api.restoreTrashed(p.id))}>{label('restore')}</Button>}
+                {restore && <Button disabled={busy} onClick={() => void run(() => restore(p.id))}>{label('restore')}</Button>}
             </ListItem>)}
         </List> : <>
-            {can('createProject') && <Stack component="form" direction={{ xs: 'column', sm: 'row' }} spacing={1} onSubmit={event => {
-                event.preventDefault();
-                if (title.trim()) void run(() => api.createProject(crypto.randomUUID(), title.trim(), kind));
-            }}>
-                <TextField select size="small" label={label('kind')} value={kind} disabled={busy} sx={{ minWidth: 170 }} onChange={event => setKind(event.target.value as Kind)}>
-                    {kinds.map(k => <MenuItem key={k} value={k}>{label(k)}</MenuItem>)}
-                </TextField>
-                <TextField autoFocus={view === 'new'} fullWidth size="small" label={label('name')} value={title} disabled={busy} onChange={event => setTitle(event.target.value)} />
-                <Button variant="contained" type="submit" disabled={busy || !title.trim()} sx={{ whiteSpace: 'nowrap' }}>{label('create')}</Button>
-            </Stack>}
+            {canCreate && <>
+                <ProjectKindCards disabled={busy || !!creation} onChoose={kind => {
+                    setError('');
+                    setCreation({ kind, name: crypto.randomUUID() });
+                }} />
+                {creation && <Suspense fallback={<CircularProgress size={24} />}>
+                    <CreateDialog client={api} initialKind={creation.kind} projectName={creation.name}
+                        language={i18n.language.split('-')[0] === 'zh' ? 'zh' : 'en'}
+                        onCancel={() => setCreation(undefined)}
+                        onCreated={name => {
+                            if (!active.current) return;
+                            setCreation(undefined);
+                            // The SDK already wrote the project. A failed refresh must never replay the POST.
+                            void run(async () => ({ name }));
+                        }} />
+                </Suspense>}
+            </>}
             {view !== 'new' && <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))' }}>
-                {projects.map(p => <Card key={p.name} variant="outlined" sx={{ minWidth: 0 }}>
-                    <CardActionArea disabled={busy} onClick={() => open(p.name)}>
-                        <ProjectPreview project={p} api={api} />
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, py: 1 }}>
-                            <ProjectIcon kind={p.kind} />
-                            <Typography noWrap variant="subtitle2" title={p.name} sx={{ flex: 1 }}>{p.title || p.name}</Typography>
-                            <Typography variant="caption" color="text.secondary">{label(p.kind)}</Typography>
+                {projects.map(p => {
+                    const { rename, duplicate, remove } = actions.forProject(p);
+                    return <Card key={p.name} variant="outlined" sx={{ minWidth: 0 }}>
+                        <CardActionArea disabled={busy} onClick={() => open(p.name)}>
+                            <ProjectPreview project={p} api={api} />
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, py: 1 }}>
+                                <ProjectIcon kind={p.kind} />
+                                <Typography noWrap variant="subtitle2" title={p.name} sx={{ flex: 1 }}>{p.title || p.name}</Typography>
+                                <Typography variant="caption" color="text.secondary">{label(p.kind)}</Typography>
+                            </Stack>
+                        </CardActionArea>
+                        <Stack direction="row" sx={{ flexWrap: 'wrap', px: 0.5, pb: 0.5, '& button': { typography: 'caption' } }}>
+                            {rename && <Button disabled={busy} onClick={() => { close(); setDraft(p.title); setDialog({ action: 'rename', project: p }); }}>{label('rename')}</Button>}
+                            {duplicate && <Button disabled={busy} onClick={() => void run(duplicate)}>{label('duplicate')}</Button>}
+                            {remove && <Button disabled={busy} color="error" onClick={() => { close(); setDialog({ action: 'move', project: p }); }}>{label('move')}</Button>}
                         </Stack>
-                    </CardActionArea>
-                    <Stack direction="row" sx={{ flexWrap: 'wrap', px: 0.5, pb: 0.5, '& button': { typography: 'caption' } }}>
-                        {can('renameProject') && <Button disabled={busy} onClick={() => { close(); setDraft(p.title); setDialog({ action: 'rename', project: p }); }}>{label('rename')}</Button>}
-                        {can('duplicateProject') && <Button disabled={busy} onClick={() => void run(() => api.duplicateProject(p.name))}>{label('duplicate')}</Button>}
-                        {can('trashProject') && <Button disabled={busy} color="error" onClick={() => { close(); setDialog({ action: 'move', project: p }); }}>{label('move')}</Button>}
-                    </Stack>
-                </Card>)}
+                    </Card>;
+                })}
             </Box>}
         </>}
         <Dialog open={!!dialog} onClose={busy ? undefined : close} fullWidth maxWidth="xs">

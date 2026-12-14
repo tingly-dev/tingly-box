@@ -4,8 +4,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { connect, readProjects } from '@/features/design/client';
 import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
-import { backendSupports, type Health } from '@tingly-dev/tingly-design/contract';
-import { ProjectManager, type Capability } from './ProjectManager';
+import { type Health } from '@tingly-dev/tingly-design/contract';
+import { ProjectManager } from './ProjectManager';
 
 const Editor = lazy(() => import('./Editor'));
 export default function DesignPage({ view = 'all' }: { view?: 'all' | 'new' | 'trash' }) {
@@ -45,8 +45,5 @@ export default function DesignPage({ view = 'all' }: { view?: 'all' | 'new' | 't
     if (failed) return <Alert severity="error" action={<Button onClick={() => retry(n => n + 1)}>{t('designWorkspace.retry')}</Button>}>{t('designWorkspace.error')}</Alert>;
     if (!client) return <CircularProgress />;
     if (project) return <Suspense fallback={<CircularProgress />}><Editor key={project} client={client} project={project} open={open} /></Suspense>;
-    const caps = health?.backendCapabilities;
-    const can = (key: Capability) => Boolean(caps && backendSupports(caps, key) &&
-        (key === 'trash' || backendSupports(caps, 'write')));
-    return <ProjectManager key={view} view={view} switchView={trash => navigate(trash ? '/design/trash/list' : '/design')} api={client} projects={projects} can={can} open={open} refresh={() => load(client)} />;
+    return <ProjectManager key={view} view={view} switchView={trash => navigate(trash ? '/design/trash/list' : '/design')} api={client} projects={projects} capabilities={health?.backendCapabilities} open={open} refresh={() => load(client)} />;
 }
