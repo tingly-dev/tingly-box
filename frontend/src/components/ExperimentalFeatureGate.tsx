@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
 
-export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'projects';
+export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'projects' | 'design';
 
 export const buildExperimentalFeatureRedirect = (
     feature: ExperimentalFeature,
@@ -18,7 +18,7 @@ export const buildExperimentalFeatureRedirect = (
 };
 
 export const parseExperimentalFeature = (value: string | null): ExperimentalFeature | undefined => {
-    if (value === 'skill_ide' || value === 'guardrails' || value === 'projects') {
+    if (value === 'skill_ide' || value === 'guardrails' || value === 'projects' || value === 'design') {
         return value;
     }
     return undefined;
@@ -54,23 +54,26 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
         skill_ide: flags.skillIde,
         guardrails: flags.enableGuardrails,
         projects: flags.enableProjects,
+        design: flags.enableDesign,
     }[feature];
 
-    if (!enabled && feature === 'projects') {
+    if (!enabled && (feature === 'projects' || feature === 'design')) {
+        const design = feature === 'design';
+        const leave = () => navigate(design ? '/image/playground' : '/agent');
         const enable = async () => {
             setBusy(true); setError(false);
             try {
-                const result = await api.setScenarioFlag('_global', 'projects', true);
+                const result = await api.setScenarioFlag('_global', feature, true);
                 if (!result.success) throw new Error('Feature update rejected');
                 // First enablement: the Workspace home's IM hint pops once, there.
-                armWorkspaceImHint();
+                if (!design) armWorkspaceImHint();
                 await flags.refresh();
             } catch { setError(true); } finally { setBusy(false); }
         };
-        return <Dialog open onClose={() => navigate('/agent')}>
-            <DialogTitle>{t('layout.workspaceGate.title', { defaultValue: 'Enable Workspace' })}</DialogTitle>
-            <DialogContent><DialogContentText>{t('layout.workspaceGate.text', { defaultValue: 'Enable the Workspace power-up to use projects, workdirs and IM chats.' })}</DialogContentText>{error && <DialogContentText color="error">{t('layout.workspaceGate.error', { defaultValue: 'Could not enable Workspace. Please try again.' })}</DialogContentText>}</DialogContent>
-            <DialogActions><Button disabled={busy} onClick={() => navigate('/agent')}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button><Button disabled={busy} variant="contained" onClick={enable}>{t('layout.workspaceGate.enable', { defaultValue: 'Enable Workspace' })}</Button></DialogActions>
+        return <Dialog open onClose={leave}>
+            <DialogTitle>{design ? t('designWorkspace.enable') : t('layout.workspaceGate.title', { defaultValue: 'Enable Workspace' })}</DialogTitle>
+            <DialogContent><DialogContentText>{design ? t('designWorkspace.description') : t('layout.workspaceGate.text', { defaultValue: 'Enable the Workspace power-up to use projects, workdirs and IM chats.' })}</DialogContentText>{error && <DialogContentText color="error">{design ? t('system.experimentalFeatures.enableFailed') : t('layout.workspaceGate.error', { defaultValue: 'Could not enable Workspace. Please try again.' })}</DialogContentText>}</DialogContent>
+            <DialogActions><Button disabled={busy} onClick={leave}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button><Button disabled={busy} variant="contained" onClick={enable}>{design ? t('designWorkspace.enable') : t('layout.workspaceGate.enable', { defaultValue: 'Enable Workspace' })}</Button></DialogActions>
         </Dialog>;
     }
     if (!enabled) {

@@ -152,9 +152,9 @@ export const appRoutes = (
             <Route path="/agent/embed" element={<UseEmbedPage />} />
             <Route path="/agent/decisions" element={<UseDecisionsPage />} />
             {DesignPage && <>
-                <Route path="/design/new/blank" element={<DesignPage view="new" />} />
-                <Route path="/design/trash/list" element={<DesignPage view="trash" />} />
-                <Route path="/design/:project?" element={<DesignPage />} />
+                <Route path="/design/new/blank" element={<ExperimentalFeatureGate feature="design"><DesignPage view="new" /></ExperimentalFeatureGate>} />
+                <Route path="/design/trash/list" element={<ExperimentalFeatureGate feature="design"><DesignPage view="trash" /></ExperimentalFeatureGate>} />
+                <Route path="/design/:project?" element={<ExperimentalFeatureGate feature="design"><DesignPage /></ExperimentalFeatureGate>} />
             </>}
             {/* Design keeps the drawing URLs; Gateway owns /image/api. Keep old /agent/* links. */}
             <Route path="/image" element={<Navigate to="/image/playground" replace />} />

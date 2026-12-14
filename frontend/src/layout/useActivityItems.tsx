@@ -62,13 +62,13 @@ const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 
 export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[] {
     const { t } = useTranslation();
-    const { skillIde, enableGuardrails, enableProjects } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects, enableDesign } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const designProjects = useDesignProjects();
     const drawing = pathname.startsWith('/image/') && pathname !== '/image/api';
     useEffect(() => {
-        if (import.meta.env.VITE_DESIGN !== 'true' || !drawing) return;
+        if (import.meta.env.VITE_DESIGN !== 'true' || !enableDesign || !drawing) return;
         let active = true;
         // Old drawing deep links also need the recent projects, never the editor bundle.
         void import('@/features/design/client').then(async ({ connect, readProjects }) => {
@@ -77,7 +77,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             if (active) setDesignProjects(list);
         }).catch(() => { /* Drawing stays usable without a Design service. */ });
         return () => { active = false; };
-    }, [drawing]);
+    }, [drawing, enableDesign]);
     const imageProfiles = useImageProfiles();
     const mcpProfiles = useMCPProfiles();
     const { teams } = useTeamContext();
@@ -283,7 +283,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                             ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
                             : <IconPalette sx={{ fontSize: 18 }} />,
                     })),
-                    ...(import.meta.env.VITE_DESIGN === 'true' ? ([
+                    ...(import.meta.env.VITE_DESIGN === 'true' && enableDesign ? ([
                         { type: 'divider' },
                         { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...designProjects.slice(0, 8).map((p): NavItem => ({
@@ -373,5 +373,5 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff]);
+    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff]);
 }

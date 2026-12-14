@@ -44,6 +44,7 @@ const (
 	ExtensionGuardrails         = "guardrails"
 	ExtensionSkillIDE           = "skill_ide"
 	ExtensionProjects           = "projects"
+	ExtensionDesign             = "design"
 )
 
 // KnownExtensionBoolFlags is the single source of truth for which
@@ -72,4 +73,5 @@ var KnownExtensionBoolFlags = map[string]bool{
 	ExtensionGuardrails: true,
 	ExtensionSkillIDE:   true,
 	ExtensionProjects:   true,
+	ExtensionDesign:     true,
 }

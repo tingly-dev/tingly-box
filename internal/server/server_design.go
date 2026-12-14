@@ -2,12 +2,17 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/server/module/design"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 func (s *Server) mountDesign(ctx context.Context) {
@@ -31,6 +36,35 @@ func (s *Server) mountDesign(ctx context.Context) {
 		return
 	}
 	context.AfterFunc(ctx, func() { h.Close() })
-	s.engine.POST(design.Prefix+"/session", s.getUserAuthMiddleware(), gin.WrapH(h))
-	s.engine.Any(design.Prefix+"/api/*path", gin.WrapH(h))
+	enabled := func() bool { return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign) }
+	serve := func(c *gin.Context) {
+		if !enabled() {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		// Recheck long-lived event streams when another tab turns Design off.
+		if c.Request.Method == http.MethodGet && strings.HasSuffix(c.Request.URL.Path, "/events") {
+			stream, cancel := context.WithCancel(c.Request.Context())
+			defer cancel()
+			go func() {
+				ticker := time.NewTicker(time.Second)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-stream.Done():
+						return
+					case <-ticker.C:
+						if !enabled() {
+							cancel()
+							return
+						}
+					}
+				}
+			}()
+			c.Request = c.Request.WithContext(stream)
+		}
+		h.ServeHTTP(c.Writer, c.Request)
+	}
+	s.engine.POST(design.Prefix+"/session", s.getUserAuthMiddleware(), serve)
+	s.engine.Any(design.Prefix+"/api/*path", serve)
 }

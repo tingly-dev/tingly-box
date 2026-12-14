@@ -124,6 +124,8 @@ export default {
     }
   },
   "designWorkspace": {
+    "enable": "启用 Design",
+    "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
     "title": "Design",
     "projects": "全部设计",
     "name": "项目名称",

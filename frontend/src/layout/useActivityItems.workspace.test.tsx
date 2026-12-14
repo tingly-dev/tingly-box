@@ -6,8 +6,9 @@ import { useActivityItems } from './useActivityItems';
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _key }),
 }));
+let enableDesign = false;
 vi.mock('../contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true, enableDesign }),
 }));
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: {} }) }));
@@ -62,7 +63,8 @@ it('keeps desktop Team Keys and Add Team without inventing a default team when e
 });
 
 it.each(['true','false'])('unifies creation and deep links under Design with SDK=%s', enabled => {
-    vi.stubEnv('VITE_DESIGN', enabled);
+    vi.stubEnv('VITE_DESIGN', 'true');
+    enableDesign = enabled === 'true';
     try {
         const items = renderHook(() => useActivityItems()).result.current;
         expect(items.filter(i => ['image', 'design'].includes(i.key)).map(i => i.key)).toEqual(['design']);
@@ -75,5 +77,5 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
             enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
-    } finally { vi.unstubAllEnvs(); }
+    } finally { enableDesign = false; vi.unstubAllEnvs(); }
 });

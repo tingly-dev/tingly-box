@@ -128,6 +128,8 @@ export default {
     }
   },
   "designWorkspace": {
+    "enable": "Enable Design",
+    "description": "Create and edit design projects. Drawings remain available when disabled.",
     "title": "Design",
     "projects": "All designs",
     "name": "Project name",

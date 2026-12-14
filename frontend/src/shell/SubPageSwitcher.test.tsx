@@ -7,7 +7,7 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key }),
 }));
 vi.mock('@/contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableProjects: true, enableDesign: true }),
 }));
 vi.mock('@/layout/useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: { claude_code: [{ id: 'p1', name: 'ds' }, { id: 'p2', name: 'sonnet' }] } }) }));
