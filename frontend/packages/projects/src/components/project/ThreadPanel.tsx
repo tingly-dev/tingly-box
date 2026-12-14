@@ -16,7 +16,7 @@ import { HeldMessages, heldMessages } from './HeldMessages';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, MoreVert, RailHide, RailShow, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, Info, MoreVert, RailHide, RailShow, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { ComposerStrip } from './ComposerStrip';
@@ -175,6 +175,9 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const { ref: panelRef, wide, on: railOn, toggle: toggleRail } = useInfoRail(RAIL_MIN_PANEL, !!thread);
     const rail = wide && railOn;
     const sheet = detailsOpen && !wide && !phone;
+    const detailsVisible = phone ? detailsOpen : rail || sheet;
+    const detailsLabel = wide && !phone ? t(railOn ? 'rail.hide' : 'rail.show') : t(detailsVisible ? 'rail.close' : 'rail.title');
+    const moreLabel = t(folder ? 'common.more' : 'thread.actions');
     // Chat and Trajectory read the same transcript; the choice and whether
     // every tool call starts open are remembered per browser.
     const [view, setViewState] = useState<View>(() => readLocal('thread.view') === 'trajectory' ? 'trajectory' : 'chat');
@@ -540,7 +543,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (liveTasks.length > 0 || (what === 'archive' && running)) setConfirm(what);
         else void runConfirmed(what);
     };
-    // The header button and the menu resolve the same way.
+    // Folder sessions keep the guarded shortcut; project threads resolve from More.
     const resolveNow = () => {
         setMenu(null);
         if (session) guarded('resolve');
@@ -667,7 +670,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 0, maxWidth: 140, px: 0.75, '& .MuiButton-icon': { mr: 0.5 } }}>
                             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{backLabel}</Box>
                         </Button>
-                        : <IconButton size="small" onClick={onBack} aria-label={t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
+                        : <IconButton size="small" onClick={onBack} aria-label={backLabel && !folder ? t('thread.backTo', { place: backLabel }) : t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                     {hideTitle
                         ? <Box sx={{ flex: 1 }} />
@@ -681,38 +684,35 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             </Button>
                         </Tooltip>
                     )}
-                    {/* Resolving is one click, first in the icon group; it runs the menu's Resolve (asking first while background work runs). A resolved or archived thread hides it: the menu and the composer offer Reopen/Restore. */}
-                    {!thread.archived_at && thread.status !== 'resolved' && (
+                    {session && !thread.archived_at && thread.status !== 'resolved' && (
                         <Tooltip title={t('thread.resolveQuick')}>
                             <span style={{ display: 'inline-flex', flexShrink: 0 }}>
                                 <IconButton size="small" disabled={acting} onClick={resolveNow} aria-label={t('thread.resolveQuick')}><ResolveThread fontSize="small" /></IconButton>
                             </span>
                         </Tooltip>
                     )}
-                    {/* The Details button is always here: where the rail fits it docks or folds the column, where it does not the same cards take the conversation's place until it is pressed again. */}
-                    {thread && !phone && (
-                        <Tooltip title={wide ? (railOn ? t('rail.hide') : t('rail.show')) : (sheet ? t('rail.close') : t('rail.title'))}>
-                            <IconButton size="small" onClick={() => (wide ? toggleRail() : setDetailsOpen((open) => !open))}
-                                aria-expanded={wide ? railOn : sheet}
-                                aria-label={wide ? (railOn ? t('rail.hide') : t('rail.show')) : (sheet ? t('rail.close') : t('rail.title'))}
-                                sx={{ flexShrink: 0, ...(sheet && { bgcolor: 'action.selected' }) }}>
-                                {wide && !railOn ? <RailShow fontSize="small" /> : <RailHide fontSize="small" />}
+                    {(!phone || !session) && (
+                        <Tooltip title={detailsLabel}>
+                            <IconButton size="small" onClick={() => wide && !phone ? toggleRail() : setDetailsOpen((open) => !open)}
+                                aria-expanded={detailsVisible} aria-haspopup={phone ? 'dialog' : undefined} aria-label={detailsLabel}
+                                sx={{ flexShrink: 0, ...((session ? sheet : detailsVisible) && { bgcolor: 'action.selected' }) }}>
+                                {!session ? <Info fontSize="small" /> : wide && !railOn ? <RailShow fontSize="small" /> : <RailHide fontSize="small" />}
                             </IconButton>
                         </Tooltip>
                     )}
                     {!phone && actions}
-                    <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={t('common.more')}><MoreVert fontSize="small" /></IconButton>
+                    <Tooltip title={moreLabel}>
+                        <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={moreLabel} aria-haspopup="menu" aria-expanded={!!menu}><MoreVert fontSize="small" /></IconButton>
+                    </Tooltip>
                     <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
                         {/* The three groups read as what ends the thread, what
                             reads it, and what finally deals with it; the
                             irreversible action is last. */}
-                        {/* Finishing is the menu's first offer; Resolve also
-                            has its own header button, Reopen stays here only. */}
                         {!thread.archived_at && (thread.status !== 'resolved'
                             ? <MenuItem disabled={acting} onClick={resolveNow}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
                             : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}>{t(session ? 'session.reopen' : 'thread.reopen')}</MenuItem>)}
                         {!thread.archived_at && <Divider />}
-                        {phone && <MenuItem onClick={() => { setMenu(null); setDetailsOpen(true); }}>{t('rail.title')}</MenuItem>}
+                        {phone && session && <MenuItem onClick={() => { setMenu(null); setDetailsOpen(true); }}>{t('rail.title')}</MenuItem>}
                         {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}>{t('thread.copyRef')}</MenuItem>}
                         {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</MenuItem>}
                         {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</MenuItem>}

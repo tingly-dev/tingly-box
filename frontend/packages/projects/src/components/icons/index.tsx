@@ -51,6 +51,7 @@ import {
     IconPaperclip,
     IconPencil,
     IconPlus,
+    IconPictureInPictureOff,
     IconPictureInPictureOn,
     IconRefresh,
     IconPlayerStopFilled,
@@ -105,6 +106,7 @@ export const NewFolder = tablerMui(IconFolderPlus);
 export const CircleDashed = tablerMui(IconCircleDashed);
 /** Mark a thread resolved: the header's one-click button. */
 export const ResolveThread = tablerMui(IconCircleDashedCheck);
+export const DockMain = tablerMui(IconPictureInPictureOff);
 export const FloatWindow = tablerMui(IconPictureInPictureOn);
 export const Minimize = tablerMui(IconMinus);
 export const LayoutIcon = tablerMui(IconLayout2);
