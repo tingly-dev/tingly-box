@@ -42,6 +42,10 @@ export function useChatAccessActions(botUuid: string, reload: () => Promise<void
         }
     }, [notify, reload]);
 
+    const writeAlias = (subject: ChatSubject, alias: string) => subject.kind === 'direct'
+        ? api.setBotDirectChatAlias(botUuid, subject.chat.chat.id, alias)
+        : api.setBotGroupAlias(botUuid, subject.group.group.id, alias);
+
     return {
         busy,
         /** Can control / not allowed / blocked. Rows first, unblock second: a failed write leaves a blocked chat blocked. */
@@ -70,9 +74,13 @@ export function useChatAccessActions(botUuid: string, reload: () => Promise<void
         }),
         setMemberPrivileged: (group: BotGroupDetail, actor: GroupActor, on: boolean) =>
             run(() => api.setBotGroupActorPermission(botUuid, group.group.id, actor.actor.id, 'remote_control', PRIVILEGED, allow(on))),
-        rename: (subject: ChatSubject, alias: string) => run(() => subject.kind === 'direct'
-            ? api.setBotDirectChatAlias(botUuid, subject.chat.chat.id, alias)
-            : api.setBotGroupAlias(botUuid, subject.group.group.id, alias)),
+        rename: (subject: ChatSubject, alias: string) => run(() => writeAlias(subject, alias)),
+        // Unlike a fire-and-forget dialog action the inline editor needs the
+        // rejection, so it can keep its draft and show the error at the field.
+        renameInline: async (subject: ChatSubject, alias: string) => {
+            await writeAlias(subject, alias);
+            await reload();
+        },
     };
 }
 
