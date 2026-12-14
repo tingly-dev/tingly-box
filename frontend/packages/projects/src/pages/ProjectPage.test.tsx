@@ -29,14 +29,14 @@ vi.mock('../components/project/OverviewPane', async () => {
 });
 vi.mock('../components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main, side }: { main: React.ReactNode; side: React.ReactNode }) => <>{main}{side}</> }));
 vi.mock('../hooks/usePlacement', () => ({ usePlacement: () => m.placement }));
-vi.mock('../components/project/ThreadPanel', () => ({ ThreadPanel: ({ composerContext, modelControl, effortControl, belowComposer, quotaRing, settingsSaving, canSend, onBack, liveTasks, nextPrompt }: { nextPrompt?: string; liveTasks?: unknown[]; quotaRing?: React.ReactNode; composerContext: React.ReactNode; modelControl: React.ReactNode; effortControl: React.ReactNode; belowComposer: React.ReactNode; settingsSaving: boolean; canSend: () => boolean; onBack: () => void }) => <div data-testid="thread" data-next-prompt={nextPrompt ?? ''} data-live-tasks={liveTasks?.length ?? 0} data-saving={settingsSaving} data-can-send={canSend()}><button onClick={onBack}>back</button>{quotaRing}{modelControl}{effortControl}{composerContext}{belowComposer}</div> }));
+vi.mock('../components/project/ThreadPanel', () => ({ ThreadPanel: ({ actions, composerContext, modelControl, effortControl, belowComposer, quotaRing, settingsSaving, canSend, onBack, liveTasks, nextPrompt }: { actions?: React.ReactNode; nextPrompt?: string; liveTasks?: unknown[]; quotaRing?: React.ReactNode; composerContext: React.ReactNode; modelControl: React.ReactNode; effortControl: React.ReactNode; belowComposer: React.ReactNode; settingsSaving: boolean; canSend: () => boolean; onBack: () => void }) => <div data-testid="thread" data-next-prompt={nextPrompt ?? ''} data-live-tasks={liveTasks?.length ?? 0} data-saving={settingsSaving} data-can-send={canSend()}><button onClick={onBack}>back</button>{actions}{quotaRing}{modelControl}{effortControl}{composerContext}{belowComposer}</div> }));
 vi.mock('../components/ModelPicker', () => ({ ModelPicker: ({ value, defaultLabel, disabled, onChange }: { value: string; defaultLabel?: string; disabled?: boolean; onChange: (v: string) => void }) => <button disabled={disabled} onClick={() => onChange('worker-choice')}>{value || defaultLabel}</button> }));
 const host = { paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' } };
 const p = { id: 'p', type: 'project', main_thread_id: 'main', name: 'Project', thread_model: 'project-choice', thread_permission_mode: 'auto', primary_repo_path: '/one', repos: [{ path: '/one', base_branch: 'main', kind: 'git', workspace_mode: 'worktree' }, { path: '/two', base_branch: 'main', kind: 'git', workspace_mode: 'shared' }] };
 const a = { id: 'a', project_id: 'p', model: 'observed-upstream', status: 'idle' };
 const b = { id: 'b', project_id: 'p', model_override: 'sibling-choice', status: 'idle' };
 function Switch() { const nav = useNavigate(); return <button onClick={() => nav('/projects/p?thread=b')}>switch</button>; }
-afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
+afterEach(() => { m.placement.thread = 'side'; cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
 
 it('keeps the coordinator idle when /clear is refused while it works', async () => {
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
@@ -160,6 +160,19 @@ it('uses independent worker values, guards saves across thread switching and nev
     await waitFor(() => expect(screen.queryByRole('option', { name: 'session.permissionDefault' })).not.toBeInTheDocument());
 });
 
+
+it.each(['main', 'side', 'float'])('offers one placement action for a %s thread', async (where) => {
+    m.placement.thread = where;
+    m.get.mockImplementation(async (url: string) => ({ data:
+        url === '/api/v1/projects/{id}' ? { project: p, threads: [a], coordinator_busy: false }
+            : url.endsWith('permission-modes') ? { modes: ['auto'] } : { thread: a }, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await screen.findByTestId('thread');
+    const action = screen.getByRole('button', { name: /^window\.(dock|dockMain|float)$/ });
+    expect(action).toHaveAccessibleName(where === 'float' ? 'window.dockMain' : 'window.float');
+    fireEvent.click(action);
+    expect(m.placement.setThread).toHaveBeenCalledWith(where === 'float' ? 'main' : 'float');
+});
 
 it('switches the main surface to a thread and returns to the preserved project conversation', async () => {
     m.placement.thread = 'main';

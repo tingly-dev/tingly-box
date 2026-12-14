@@ -98,7 +98,7 @@ export const workspace: Dict<typeof workspaceEn> = {
         title: '布局', overview: 'Overview 放在', thread: '线程打开在', side: '侧栏', window: '独立窗口', top: '顶栏', float: '浮窗', overviewFloat: '浮窗（从 Overview 点开时）', reasonTop: '在顶栏下方打开', reasonSide: '需要 Overview 在侧栏', remember: '记在这个浏览器里。',
     },
     window: {
-        dock: '停靠到侧栏', float: '浮起为窗口', minimize: '最小化', restore: '还原', close: '关闭',
+        dockMain: '移至主栏', dock: '停靠到侧栏', float: '浮起为窗口', minimize: '最小化', restore: '还原', close: '关闭',
     },
     band: { collapse: '折起', expand: '展开' },
 };
