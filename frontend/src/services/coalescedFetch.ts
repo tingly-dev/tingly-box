@@ -35,6 +35,13 @@ const withCallerSignal = (shared: Promise<Response>, signal: AbortSignal | null 
     });
 };
 
+// News arrived that a read in flight may not reflect (an event on a live
+// stream): later asks must not join the reads already out, though nothing
+// cached is wrong yet, so cached reads stay.
+export const forgetInflight = (): void => {
+    inflight.clear();
+};
+
 // A mutation is starting or has settled: reads in flight may predate it, so
 // later asks must not join them, and cached reads are stale. For callers that
 // send a write with their own fetch (projectsFetch).
