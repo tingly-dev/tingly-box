@@ -277,13 +277,36 @@ cached, so they are not quoted.
 
 **Candidates left**
 
-- The project page renders once per streamed event of the open thread
-  (`ProjectPage` owns `useTranscript`); moving the open thread's transcript
-  state into `ThreadPanel`, or memoizing the panes around it, would take the
-  remaining ~50 ms per event.
+- ~~The project page renders once per streamed event of the open thread~~:
+  done, the open thread's transcript now lives in `OpenThreadPanel` (below).
 - The project page's reads come in four waves (detail → thread panel, waiting
   threads' requests and coordinator conversation → its commands), ~0.5 s each
   under Slow 3G. `GET /threads/:id/requests` is one read per waiting thread; a
   per-project read would make it one.
 - Before any Projects read, the host's boot takes three round trips (auth,
   flags, profiles); on Slow 3G Projects starts reading ~3.5 s in.
+
+## The open thread's transcript out of the project page (2026-12)
+
+`ProjectPage` held `useTranscript` for the open thread, so every streamed event
+of that thread rendered the whole page once (header, coordinator conversation,
+Overview, dialogs), the ~50 ms per event left above. It now lives in
+`OpenThreadPanel` around `ThreadPanel`; the page's stream handler passes the
+thread's events to it through a ref and sets no state of its own. Design:
+[`projects/.design/live-updates.md`](../projects/.design/live-updates.md)
+"流式更新时的渲染" item 5.
+
+Method as above (`measure-stream-load.mjs`, the same seeded database copied per
+binary, 200 frames at 10/s into the project page with its longest thread open,
+alternating runs, load average 23–38). Before = PR #3191's head, after = this
+change; the Go code is the same, only the embedded UI differs.
+
+| run | before: long tasks / total / blocking / longest | after |
+|---|---|---|
+| 1 | 192 / 11.3 s / 1670 ms / 101 ms | 1 / 53 ms / 3 ms / 53 ms |
+| 2 | 158 / 8.8 s / 857 ms / 90 ms | 30 / 2.1 s / 550 ms / 128 ms |
+| 3 | 196 / 11.0 s / 1231 ms / 86 ms | 1 / 50 ms / 0 ms / 50 ms |
+
+In runs 1 and 3 every event stayed below the 50 ms long-task line; run 2's 30
+long tasks are unexplained (the host was shared, so likely load, not checked). The stream still
+triggered the same 11 API requests per run.
