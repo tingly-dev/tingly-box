@@ -76,15 +76,30 @@ func (s *SessionStore) Sweep() {
 	}
 }
 
-func (s *SessionStore) StartSweeper(interval time.Duration) *time.Ticker {
+// StartSweeper sweeps expired sessions every interval until the returned
+// stop function is called. Stop ends the goroutine (a stopped Ticker alone
+// would leave it blocked on the channel forever); it is safe to call twice.
+func (s *SessionStore) StartSweeper(interval time.Duration) (stop func()) {
 	if interval <= 0 {
 		interval = 1 * time.Minute
 	}
 	ticker := time.NewTicker(interval)
+	done := make(chan struct{})
 	go func() {
-		for range ticker.C {
-			s.Sweep()
+		for {
+			select {
+			case <-ticker.C:
+				s.Sweep()
+			case <-done:
+				return
+			}
 		}
 	}()
-	return ticker
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			ticker.Stop()
+			close(done)
+		})
+	}
 }
