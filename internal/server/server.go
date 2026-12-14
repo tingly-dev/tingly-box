@@ -57,6 +57,11 @@ type Server struct {
 	httpServer *http.Server
 	watcher    *config.Watcher
 
+	// schema is true only for the route-description server GenerateOpenAPI
+	// builds: route registration must then skip anything that touches disk
+	// or starts work (see engineModules / apiModules).
+	schema bool
+
 	// multi-mode logger for text + JSON + memory output
 	multiLogger *obs.MultiLogger
 

@@ -218,8 +218,11 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 
 	// Create skill handler with skill manager
 	// Initialize skill manager for skill locations
-	skillManager, err := skill.NewSkillManager(s.config.ConfigDir)
-	if err != nil {
+	if s.schema {
+		// The skill manager creates the config dir and reads its locations
+		// file; schema generation only needs the routes.
+		module.Mount(rt, skill.NewHandler(nil))
+	} else if skillManager, err := skill.NewSkillManager(s.config.ConfigDir); err != nil {
 		log.Printf("Failed to add skill api: %v", err)
 		// Continue without skill manager - skill features will be disabled
 	} else {
