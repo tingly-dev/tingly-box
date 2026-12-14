@@ -1,0 +1,92 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { validate, getScenarioFlag } = vi.hoisted(() => ({ validate: vi.fn(), getScenarioFlag: vi.fn() }));
+vi.mock('../services/openapi', () => ({
+    getControlApiClient: async () => ({ GET: validate }),
+}));
+vi.mock('../services/api', () => ({ api: { initialize: vi.fn(async () => {}), getScenarioFlag } }));
+
+import { AuthProvider, useAuth } from './AuthContext';
+import { FeatureFlagsProvider, useFeatureFlags } from './FeatureFlagsContext';
+
+const Probe = () => {
+    const { isLoading, isAuthenticated } = useAuth();
+    const flags = useFeatureFlags();
+    if (isLoading || flags.loading) return <div>loading</div>;
+    return (
+        <div>
+            {`${isAuthenticated ? 'in' : 'out'} skill_ide=${flags.skillIde} guardrails=${flags.enableGuardrails} projects=${flags.enableProjects}`}
+        </div>
+    );
+};
+
+const boot = () => render(<AuthProvider><FeatureFlagsProvider><Probe /></FeatureFlagsProvider></AuthProvider>);
+
+const answer = (status: number, data?: unknown) => ({ response: new Response(null, { status }), data });
+
+// Every page load used to check the token, then read the three power-up flags,
+// and only then render a gated page (Workspace, Skills, Guardrails): two
+// round trips before the page could ask for its own data. The validate answer
+// now carries the flags.
+describe('boot flags', () => {
+    beforeEach(() => {
+        localStorage.setItem('user_auth_token', 'tb-user-x');
+        getScenarioFlag.mockImplementation(async (_scenario: string, flag: string) => ({
+            success: true, data: { value: flag === 'guardrails' },
+        }));
+    });
+    afterEach(() => {
+        cleanup();
+        localStorage.clear();
+        validate.mockReset();
+        getScenarioFlag.mockReset();
+    });
+
+    it('takes the flags from the validate answer, with no flag reads', async () => {
+        validate.mockResolvedValue(answer(200, {
+            success: true, valid: true, flags: { skill_ide: true, guardrails: false, projects: true },
+        }));
+        boot();
+        await screen.findByText('in skill_ide=true guardrails=false projects=true');
+        expect(validate).toHaveBeenCalledTimes(1);
+        expect(getScenarioFlag).not.toHaveBeenCalled();
+    });
+
+    it('reads the flags itself when an older server sends none', async () => {
+        validate.mockResolvedValue(answer(200, { success: true, valid: true }));
+        boot();
+        await screen.findByText('in skill_ide=false guardrails=true projects=false');
+        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+    });
+
+    it('still drops a token validate rejects, and reads the flags as before', async () => {
+        validate.mockResolvedValue(answer(401, { success: false, valid: false }));
+        boot();
+        await screen.findByText(/^out /);
+        expect(localStorage.getItem('user_auth_token')).toBeNull();
+        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the token and reads the flags when validate cannot be reached', async () => {
+        validate.mockRejectedValue(new TypeError('Failed to fetch'));
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        boot();
+        await screen.findByText('in skill_ide=false guardrails=true projects=false');
+        expect(localStorage.getItem('user_auth_token')).toBe('tb-user-x');
+        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+        error.mockRestore();
+    });
+
+    it('reads no flag before the token check has answered', async () => {
+        let settle: (v: unknown) => void = () => {};
+        validate.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
+        boot();
+        await waitFor(() => expect(validate).toHaveBeenCalled());
+        expect(screen.getByText('loading')).toBeTruthy();
+        expect(getScenarioFlag).not.toHaveBeenCalled();
+        settle(answer(200, { success: true, valid: true, flags: { skill_ide: false, guardrails: false, projects: true } }));
+        await screen.findByText('in skill_ide=false guardrails=false projects=true');
+        expect(getScenarioFlag).not.toHaveBeenCalled();
+    });
+});
