@@ -1,3 +1,5 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { kinds, setDesignProjects } from '@/features/design/projects';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveActiveActivity } from './activeActivity';
@@ -78,4 +80,16 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
             enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
     } finally { enableDesign = false; }
+});
+
+it('uses a distinct sidebar icon for each project kind', () => {
+    enableDesign = true;
+    setDesignProjects(kinds.map(kind => ({ name: kind, title: kind, kind })));
+    try {
+        const { result, unmount } = renderHook(() => useActivityItems());
+        const rows = result.current.find(i => i.key === 'design')!.children!.filter(i => i.type !== 'divider');
+        const icons = kinds.map(kind => renderToStaticMarkup(rows.find(row => row.path === `/design/${kind}`)!.icon));
+        unmount();
+        expect(new Set(icons).size).toBe(kinds.length);
+    } finally { enableDesign = false; setDesignProjects([]); }
 });

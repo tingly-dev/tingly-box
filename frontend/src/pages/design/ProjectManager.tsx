@@ -1,5 +1,8 @@
+import { ProjectIcon } from '@/features/design/ProjectIcon';
+import { ProjectPreview } from './ProjectPreview';
+import type { DesignClient } from '@tingly-dev/tingly-design/client';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemButton, ListItemText, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardActionArea, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemText, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { kinds, type Kind, type Project } from '@/features/design/projects';
 
@@ -10,6 +13,7 @@ interface Props {
     view?: 'all' | 'new' | 'trash';
     switchView?: (trash: boolean) => void;
     api: {
+        files: DesignClient['files'];
         createProject(name: string, title: string, kind: Kind): Promise<Destination>;
         patchProject(name: string, patch: { title: string }): Promise<unknown>;
         duplicateProject(name: string): Promise<Destination>;
@@ -72,7 +76,7 @@ export function ProjectManager({ api, projects, can, open, refresh, view = 'all'
     const failure = error && <Alert severity="error" action={error === 'refreshError' ?
         <Button onClick={() => void run(refresh, false)}>{label('retry')}</Button> : undefined}>{label(error)}</Alert>;
     const row = (p: Project) => <ListItemText primary={p.title || p.name} secondary={`${label(p.kind)} · ${p.name}`} sx={{ overflowWrap: 'anywhere' }} />;
-    return <Stack spacing={2} sx={{ maxWidth: 840, mx: 'auto', py: 4, px: 2 }}>
+    return <Stack spacing={2} sx={{ maxWidth: 1120, mx: 'auto', py: 4, px: 2 }}>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="h5">{label(inTrash ? 'trash' : view === 'new' ? 'new' : 'projects')}</Typography>
             {can('trash') && <Button disabled={busy} onClick={() => {
@@ -100,14 +104,23 @@ export function ProjectManager({ api, projects, can, open, refresh, view = 'all'
                 <TextField autoFocus={view === 'new'} fullWidth size="small" label={label('name')} value={title} disabled={busy} onChange={event => setTitle(event.target.value)} />
                 <Button variant="contained" type="submit" disabled={busy || !title.trim()} sx={{ whiteSpace: 'nowrap' }}>{label('create')}</Button>
             </Stack>}
-            {view !== 'new' && <List>{projects.map(p => <ListItem key={p.name} disablePadding divider sx={{ flexWrap: 'wrap' }}>
-                <ListItemButton disabled={busy} onClick={() => open(p.name)} sx={{ minWidth: 180 }}>{row(p)}</ListItemButton>
-                <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
-                    {can('renameProject') && <Button disabled={busy} onClick={() => { close(); setDraft(p.title); setDialog({ action: 'rename', project: p }); }}>{label('rename')}</Button>}
-                    {can('duplicateProject') && <Button disabled={busy} onClick={() => void run(() => api.duplicateProject(p.name))}>{label('duplicate')}</Button>}
-                    {can('trashProject') && <Button disabled={busy} color="error" onClick={() => { close(); setDialog({ action: 'move', project: p }); }}>{label('move')}</Button>}
-                </Stack>
-            </ListItem>)}</List>}
+            {view !== 'new' && <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))' }}>
+                {projects.map(p => <Card key={p.name} variant="outlined" sx={{ minWidth: 0 }}>
+                    <CardActionArea disabled={busy} onClick={() => open(p.name)}>
+                        <ProjectPreview project={p} api={api} />
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, py: 1 }}>
+                            <ProjectIcon kind={p.kind} />
+                            <Typography noWrap variant="subtitle2" title={p.name} sx={{ flex: 1 }}>{p.title || p.name}</Typography>
+                            <Typography variant="caption" color="text.secondary">{label(p.kind)}</Typography>
+                        </Stack>
+                    </CardActionArea>
+                    <Stack direction="row" sx={{ flexWrap: 'wrap', px: 0.5, pb: 0.5, '& button': { typography: 'caption' } }}>
+                        {can('renameProject') && <Button disabled={busy} onClick={() => { close(); setDraft(p.title); setDialog({ action: 'rename', project: p }); }}>{label('rename')}</Button>}
+                        {can('duplicateProject') && <Button disabled={busy} onClick={() => void run(() => api.duplicateProject(p.name))}>{label('duplicate')}</Button>}
+                        {can('trashProject') && <Button disabled={busy} color="error" onClick={() => { close(); setDialog({ action: 'move', project: p }); }}>{label('move')}</Button>}
+                    </Stack>
+                </Card>)}
+            </Box>}
         </>}
         <Dialog open={!!dialog} onClose={busy ? undefined : close} fullWidth maxWidth="xs">
             {dialog && <>

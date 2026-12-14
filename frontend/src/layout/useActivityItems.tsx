@@ -1,3 +1,4 @@
+import { ProjectIcon } from '@/features/design/ProjectIcon';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +20,7 @@ import {
     Embedding as IconEmbedding,
     Decisions as IconDecisions,
     DeleteOutline as IconTrash,
+    Photo as IconPhoto,
     Palette as IconPalette,
     Cable as IconPlug,
     Users as IconUsers,
@@ -281,14 +283,14 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                         hint: profile.name,
                         icon: profile.id === DEFAULT_DRAWING_ID ? <IconLock sx={{ fontSize: 18 }} /> : profile.refs[0]
                             ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
-                            : <IconPalette sx={{ fontSize: 18 }} />,
+                            : <IconPhoto sx={{ fontSize: 18 }} />,
                     })),
                     ...(enableDesign ? ([
                         { type: 'divider' },
                         { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...designProjects.slice(0, 8).map((p): NavItem => ({
                             path: `/design/${p.name}`, compact: true, label: p.title || p.name,
-                            hint: p.title || p.name, icon: <IconPalette sx={{ fontSize: 18 }} />,
+                            hint: `${p.title || p.name} · ${t(`designWorkspace.${p.kind}`)}`, icon: <ProjectIcon kind={p.kind} />,
                         })),
                         { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
                             match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },

@@ -4,8 +4,9 @@ import { ProjectManager } from './ProjectManager';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key.split('.').pop() }) }));
 const source = { name: 'a', title: 'Same', kind: 'design' } as const;
-function setup(enabled = true) {
-    const api = {
+function setupApi() {
+    return {
+        files: vi.fn().mockResolvedValue({ files: {} }),
         createProject: vi.fn().mockResolvedValue({ name: 'actual' }),
         duplicateProject: vi.fn().mockResolvedValue({ name: 'copy-2' }),
         patchProject: vi.fn().mockResolvedValue({ ok: true }),
@@ -13,6 +14,9 @@ function setup(enabled = true) {
         trash: vi.fn().mockResolvedValue([{ ...source, id: 'item' }]),
         restoreTrashed: vi.fn().mockResolvedValue({ name: 'a-2' }),
     };
+}
+function setup(enabled = true) {
+    const api = setupApi();
     const open = vi.fn();
     const refresh = vi.fn().mockResolvedValue(undefined);
     render(<ProjectManager api={api} projects={[source]} can={() => enabled} open={open} refresh={refresh} />);
@@ -80,4 +84,19 @@ it('requires confirmation before moving a project to trash', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'move' }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(api.trashProject).toHaveBeenCalledExactlyOnceWith('a');
+});
+
+it('previews an actual board in an inert thumbnail without affecting card navigation', async () => {
+    const api = { files: vi.fn().mockResolvedValue({ files: {
+        'canvas.json': { content: JSON.stringify({ order: ['Cover.dc.html'], boards: { 'Cover.dc.html': { w: 960, h: 540 } } }) },
+        'Cover.dc.html': { content: '<h1>Real cover</h1><script>alert(1)</script><meta http-equiv="refresh" content="0;url=https://example.org">' },
+    } }) };
+    const open = vi.fn();
+    const { container } = render(<ProjectManager api={{ ...setupApi(), ...api }} projects={[source]} can={() => false} open={open} refresh={vi.fn()} />);
+    await waitFor(() => expect(container.querySelector('iframe')?.srcdoc).toContain('Real cover'));
+    const frame = container.querySelector('iframe')!;
+    expect(frame.getAttribute('sandbox')).toBe('');
+    expect(frame.srcdoc).not.toMatch(/<script|http-equiv="refresh"/i);
+    fireEvent.click(screen.getByText('Same'));
+    expect(open).toHaveBeenCalledWith('a');
 });
