@@ -26,7 +26,7 @@ interface FeatureFlagsProviderProps {
 }
 
 export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ children }) => {
-    const { isLoading: isAuthLoading } = useAuth();
+    const { isLoading: isAuthLoading, bootFlags } = useAuth();
     const [skillIde, setSkillIde] = useState(false);
     const [enableGuardrails, setEnableGuardrails] = useState(false);
     const [enableProjects, setEnableProjects] = useState(false);
@@ -55,10 +55,18 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
     useEffect(() => {
         // Only load flags after auth initialization is complete
         // This prevents 401 errors during initial load which would clear the token
-        if (!isAuthLoading) {
-            loadFlags();
+        if (isAuthLoading) return;
+        // The startup token check already carried the flags: use them rather
+        // than spend another round trip before any gated page can render.
+        if (bootFlags) {
+            setSkillIde(bootFlags.skill_ide);
+            setEnableGuardrails(bootFlags.guardrails);
+            setEnableProjects(bootFlags.projects);
+            setLoading(false);
+            return;
         }
-    }, [isAuthLoading, loadFlags]);
+        loadFlags();
+    }, [isAuthLoading, bootFlags, loadFlags]);
 
     const refresh = loadFlags;
 

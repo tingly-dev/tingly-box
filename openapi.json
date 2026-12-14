@@ -187,7 +187,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/H"
+                  "$ref": "#/components/schemas/AuthValidateResponse"
                 }
               }
             }
@@ -14666,6 +14666,48 @@
         },
         "required": [
           "attachments"
+        ]
+      },
+      "AuthBootFlags": {
+        "type": "object",
+        "properties": {
+          "guardrails": {
+            "type": "boolean",
+            "description": "Field guardrails"
+          },
+          "projects": {
+            "type": "boolean",
+            "description": "Field projects"
+          },
+          "skill_ide": {
+            "type": "boolean",
+            "description": "Field skill_ide"
+          }
+        },
+        "required": [
+          "skill_ide",
+          "guardrails",
+          "projects"
+        ]
+      },
+      "AuthValidateResponse": {
+        "type": "object",
+        "properties": {
+          "flags": {
+            "$ref": "#/components/schemas/AuthBootFlags"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "Field valid"
+          }
+        },
+        "required": [
+          "success",
+          "valid"
         ]
       },
       "AuthorizationDecision": {

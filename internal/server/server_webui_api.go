@@ -23,6 +23,7 @@ import (
 	shortcutmodule "github.com/tingly-dev/tingly-box/internal/server/module/shortcut"
 	"github.com/tingly-dev/tingly-box/internal/server/module/skill"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/swagger"
 )
 
@@ -55,7 +56,7 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	apiAuth.GET("/auth/validate", s.ValidateAuthToken,
 		swagger.WithDescription("Validate authentication token"),
 		swagger.WithTags("auth"),
-		swagger.WithResponseModel(gin.H{}),
+		swagger.WithResponseModel(AuthValidateResponse{}),
 	)
 
 	// Create authenticated API groups
@@ -325,6 +326,34 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	return rt
 }
 
+// AuthValidateResponse is GET /api/v1/auth/validate's answer. A valid token
+// also gets the global power-up flags, which the web UI needs before it can
+// render any page: folding them in here spares every page load a round trip
+// (three flag reads that could only start once the token was checked).
+// An invalid token gets success and valid false (HTTP 401) and no flags.
+type AuthValidateResponse struct {
+	Success bool `json:"success"`
+	Valid   bool `json:"valid"`
+	// Present only when the token is valid.
+	Flags *AuthBootFlags `json:"flags,omitempty"`
+}
+
+// AuthBootFlags are the global (_global scenario) flags the web UI reads at
+// boot; the same values GET /api/v1/scenario/_global/flag/{flag} returns.
+type AuthBootFlags struct {
+	SkillIDE   bool `json:"skill_ide"`
+	Guardrails bool `json:"guardrails"`
+	Projects   bool `json:"projects"`
+}
+
+func bootFlags(cfg *config.Config) *AuthBootFlags {
+	return &AuthBootFlags{
+		SkillIDE:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+	}
+}
+
 // ValidateAuthToken validates an authentication token without requiring auth
 // This is used during login flow to verify a token before establishing session
 func (s *Server) ValidateAuthToken(c *gin.Context) {
@@ -356,9 +385,10 @@ func (s *Server) ValidateAuthToken(c *gin.Context) {
 
 		// Direct token comparison
 		if token == configToken || strings.TrimPrefix(token, "Bearer ") == configToken {
-			c.JSON(http.StatusOK, gin.H{
-				"success": true,
-				"valid":   true,
+			c.JSON(http.StatusOK, AuthValidateResponse{
+				Success: true,
+				Valid:   true,
+				Flags:   bootFlags(cfg),
 			})
 			return
 		}
