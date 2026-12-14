@@ -11,7 +11,7 @@ export default {
     "description": "Call the image generation or edit endpoint, then decode the base64 response into an image file. The model token is available from GET /api/v1/token."
   },
   "imageProfile": {
-    "recent": "Recent drawings",
+    "recent": "Image",
     "assistant": "Prompt assistant",
     "append": "Add as new group",
     "duplicate": "Duplicate prompt",
