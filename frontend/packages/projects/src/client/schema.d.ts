@@ -3587,6 +3587,10 @@ export interface components {
             url: string;
         };
         StackMergeResult: {
+            /** @description Field base */
+            base: string;
+            /** @description Field lands */
+            lands: number[];
             /** @description Field linked */
             linked?: boolean;
             /** @description Field merged */
