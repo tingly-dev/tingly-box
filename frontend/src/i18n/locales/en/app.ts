@@ -155,7 +155,7 @@ export default {
     "actionError": "Could not complete the action. Check the project and try again.",
     "refreshError": "Action completed, but the list could not be refreshed.",
     "new": "New design",
-    "recent": "Recent designs",
+    "recent": "Design",
     "unavailable": "This action is not available on this server."
   },
   "layout": {

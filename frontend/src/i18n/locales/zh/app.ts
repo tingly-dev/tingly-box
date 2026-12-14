@@ -151,7 +151,7 @@ export default {
     "actionError": "操作失败，请核对项目状态后重试。",
     "refreshError": "操作已完成，但项目列表未刷新。",
     "new": "新建设计",
-    "recent": "最近设计",
+    "recent": "Design",
     "unavailable": "当前服务不支持此操作。"
   },
   "layout": {
