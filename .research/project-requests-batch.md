@@ -14,7 +14,7 @@ The project page read `GET /threads/{id}/requests` once per waiting thread
   (`<config-dir>-project/tingly-project.db`). Both have the same backend, from
   this branch. The embedded UI differs: before = `threadRequests.tsx` and
   `ProjectPage.tsx` from origin/main 129bbc8a1, after = this branch.
-- `measure-workspace-network.mjs` from PR #3191 (`TIMELINE=1 ALL=1
+- `measure-workspace-network.mjs` (`TIMELINE=1 ALL=1
   THROTTLE=slow3g WARM=1`, scenario `project`), four runs per side, run
   alternately on a shared host (load average 25–35).
 - Runs whose warm-up left static files uncached (static wire > 10 KB) or that

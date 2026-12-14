@@ -283,7 +283,8 @@ cached, so they are not quoted.
   remaining ~50 ms per event.
 - The project page's reads come in four waves (detail → thread panel, waiting
   threads' requests and coordinator conversation → its commands), ~0.5 s each
-  under Slow 3G. `GET /threads/:id/requests` is one read per waiting thread; a
-  per-project read would make it one.
+  under Slow 3G. `GET /threads/:id/requests` was one read per waiting thread.
+  It is now one `GET /projects/:id/requests`, which saves ~0.3 s but still
+  leaves four waves ([`project-requests-batch.md`](project-requests-batch.md)).
 - Before any Projects read, the host's boot takes three round trips (auth,
   flags, profiles); on Slow 3G Projects starts reading ~3.5 s in.
