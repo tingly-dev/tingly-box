@@ -8,8 +8,8 @@
 // (projects/internal/db/perfseed_test.go), then:
 //
 //   CHROME=~/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell \
-//   TOKEN=tb-user-… PROJECT=<id> THREAD=<id> FOLDER=<path> SESSION=<id> SESSION2=<id> \
-//   [THROTTLE=slow3g|jitter] [WARM=1] [STEADY=120] node scripts/measure-workspace-network.mjs http://localhost:27461 [scenario…]
+//   TOKEN=tb-user-… PROJECT=<id> THREAD=<id> THREAD2=<id> FOLDER=<path> SESSION=<id> SESSION2=<id> \
+//   [THROTTLE=slow3g|jitter] [WARM=1] [STEADY=120] [ALL=1] node scripts/measure-workspace-network.mjs http://localhost:27461 [scenario…]
 //
 // THROTTLE slow3g is Chrome DevTools' "Slow 3G" (400 ms RTT, 400 kbit/s);
 // jitter is a flaky mobile link (250 ms RTT, 1.6 Mbit/s down). WARM loads the
@@ -40,6 +40,15 @@ const scenarios = {
     'folder-session': { path: folderURL(env.SESSION) },
     // A host page outside Projects: only the nav (the rail's dot) reads Projects there.
     host: { path: env.HOST_PAGE ?? '/credentials/virtual-models' },
+    // Open a project thread, switch to a sibling thread, then to the coordinator chat.
+    'thread-switch': {
+        path: `/projects/${env.PROJECT}?thread=${env.THREAD}`,
+        steps: [
+            ['switch', (page) => go(page, `/projects/${env.PROJECT}?thread=${env.THREAD2}`)],
+            ['coordinator', (page) => go(page, `/projects/${env.PROJECT}`)],
+            ['home', (page) => go(page, '/workspace')],
+        ],
+    },
     // Open a session, switch to another and back: what a switch costs.
     'folder-switch': {
         path: folderURL(env.SESSION),
@@ -63,7 +72,10 @@ for (const [name, sc] of Object.entries(scenarios)) {
     const page = await ctx.newPage();
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Network.enable');
-    if (throttle && !env.WARM) await cdp.send('Network.emulateNetworkConditions', { offline: false, ...throttle });
+    // Throttle from the start, the warm-up load included: changing the
+    // conditions while requests are in flight fails them with
+    // ERR_NETWORK_CHANGED (the app keeps prefetching after load).
+    if (throttle) await cdp.send('Network.emulateNetworkConditions', { offline: false, ...throttle });
 
     const reqs = new Map();
     let phase = 'load';
@@ -72,13 +84,15 @@ for (const [name, sc] of Object.entries(scenarios)) {
         const u = new URL(e.request.url);
         reqs.set(e.requestId, {
             phase, api: u.pathname.startsWith('/api/'), key: `${e.request.method} ${u.pathname}${u.search.replace(/[0-9a-f-]{36}/g, ':id').slice(0, 60)}`,
-            wire: 0, raw: 0, sse: false, done: false,
+            wire: 0, raw: 0, sse: false, done: false, ttfb: 0, start: Date.now(), end: 0,
         });
     });
     cdp.on('Network.responseReceived', (e) => {
         const r = reqs.get(e.requestId);
         if (r && /event-stream/.test(e.response.headers['content-type'] ?? e.response.headers['Content-Type'] ?? '')) r.sse = true;
         if (r) r.enc = e.response.headers['content-encoding'] ?? e.response.headers['Content-Encoding'] ?? '';
+        const t = e.response.timing;
+        if (r && t) r.ttfb = Math.round(t.receiveHeadersEnd - t.sendEnd);
     });
     // Stream bytes count toward the phase they arrive in, not the one the stream opened in.
     const sseBytes = { load: 0, steady: 0 };
@@ -93,6 +107,7 @@ for (const [name, sc] of Object.entries(scenarios)) {
         if (!r) return;
         r.wire = e.encodedDataLength;
         r.done = true;
+        r.end = Date.now();
         // The page's own data: Projects reads, not the host's or the polls.
         if (r.api && /^GET \/api\/v1\/(projects|threads)/.test(r.key) && !r.key.includes('channel-bindings')) lastAPIDone = Date.now();
     });
@@ -115,8 +130,14 @@ for (const [name, sc] of Object.entries(scenarios)) {
             if (Date.now() - t0 > 180_000) return -1;
         }
     };
-    const report = (label, ms) => {
+    const report = (label, ms, t0) => {
         const rows = [...reqs.values()].filter((r) => r.phase === label);
+        // TIMELINE=1: when each API request started and finished (the waterfall).
+        if (env.TIMELINE) {
+            for (const r of rows.filter((x) => x.api && !x.sse).sort((a, b) => a.start - b.start)) {
+                console.log(`  ${String(r.start - t0).padStart(6)} → ${String(r.end ? r.end - t0 : '…').padStart(6)} ms  ${r.key}`);
+            }
+        }
         const api = rows.filter((r) => r.api && !r.sse);
         const stat = rows.filter((r) => !r.api);
         const sum = (a, f) => a.reduce((s, r) => s + r[f], 0);
@@ -124,11 +145,12 @@ for (const [name, sc] of Object.entries(scenarios)) {
         console.log(`api: ${api.length} req, wire ${kb(sum(api, 'wire'))} KB, raw ${kb(sum(api, 'raw'))} KB; static: ${stat.length} files, wire ${kb(sum(stat, 'wire'))} KB; data ready ${ms} ms`);
         const g = new Map();
         for (const r of api) {
-            const e = g.get(r.key) ?? { n: 0, wire: 0, raw: 0, enc: r.enc };
-            e.n++; e.wire += r.wire; e.raw += r.raw; g.set(r.key, e);
+            const e = g.get(r.key) ?? { n: 0, wire: 0, raw: 0, enc: r.enc, ttfb: 0 };
+            e.n++; e.wire += r.wire; e.raw += r.raw; e.ttfb = Math.max(e.ttfb, r.ttfb); g.set(r.key, e);
         }
-        for (const [k, v] of [...g].sort((a, b) => b[1].wire - a[1].wire).slice(0, 12)) {
-            console.log(`  ${String(v.n).padStart(3)}x ${kb(v.wire).padStart(8)} KB wire ${kb(v.raw).padStart(8)} KB raw ${v.enc || '-'}  ${k}`);
+        // ALL=1 lists every request (duplicates show as n > 1), with the slowest server time.
+        for (const [k, v] of [...g].sort((a, b) => b[1].wire - a[1].wire).slice(0, env.ALL ? undefined : 12)) {
+            console.log(`  ${String(v.n).padStart(3)}x ${kb(v.wire).padStart(8)} KB wire ${kb(v.raw).padStart(8)} KB raw ${String(v.ttfb).padStart(5)} ms ${v.enc || '-'}  ${k}`);
         }
     };
 
@@ -136,8 +158,7 @@ for (const [name, sc] of Object.entries(scenarios)) {
     if (env.WARM) {
         // A returning visitor: the app's JS and CSS are already cached.
         await page.goto(base + '/workspace', { waitUntil: 'load', timeout: 180_000 });
-        await page.waitForTimeout(3000);
-        if (throttle) await cdp.send('Network.emulateNetworkConditions', { offline: false, ...throttle });
+        await page.waitForTimeout(throttle ? 15000 : 3000);
         reqs.clear();
         sseBytes.load = 0;
         lastAPIDone = 0;
@@ -145,7 +166,7 @@ for (const [name, sc] of Object.entries(scenarios)) {
     }
     await page.goto(base + sc.path, { waitUntil: 'domcontentloaded', timeout: 180_000 });
     let ms = await settle(t0);
-    report('load', ms);
+    report('load', ms, t0);
     console.log(`  sse during load: ${kb(sseBytes.load)} KB`);
     for (const [label, step] of sc.steps ?? []) {
         phase = label;
@@ -153,7 +174,7 @@ for (const [name, sc] of Object.entries(scenarios)) {
         lastAPIDone = 0;
         await step(page);
         ms = await settle(t0);
-        report(label, ms);
+        report(label, ms, t0);
     }
     if (steadySeconds) {
         phase = 'steady';
