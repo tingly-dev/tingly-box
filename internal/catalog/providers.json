@@ -6644,6 +6644,28 @@
       ],
       "models": [],
       "note": "The default loopback server accepts keyless inference when no API key is configured; network binds require configured authentication."
+    },
+    "rapid-mlx": {
+      "id": "rapid-mlx",
+      "name": "Rapid-MLX",
+      "status": "active",
+      "valid": true,
+      "vendor_family": "rapid-mlx",
+      "region": "self-hosted",
+      "plan": "standard",
+      "type": "self-hosted",
+      "description": "Local inference server for Apple Silicon with OpenAI and Anthropic compatible APIs",
+      "website": "https://rapidmlx.com",
+      "base_url_openai": "http://localhost:8000/v1",
+      "base_url_anthropic": "http://localhost:8000",
+      "no_key_required": true,
+      "supports_models_endpoint": true,
+      "icon": "rapid-mlx",
+      "last_updated": "2026-12-14",
+      "sources": [
+        "https://github.com/raullenchai/Rapid-MLX/blob/70460495835d0b5ea67097c8c833a478ebc5a4d3/README.md"
+      ],
+      "models": []
     }
   }
 }
