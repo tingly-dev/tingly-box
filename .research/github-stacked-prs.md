@@ -48,7 +48,7 @@ Main docs: [About stacked PRs](https://docs.github.com/en/pull-requests/get-star
 
 - Projects reaches GitHub through `gh api` with the user's OAuth token, which has the scopes `repo`, `workflow`, `read:org` and `gist`.
 - `GET /stacks` and the PR `stack` field both answered. No write call was made for this research.
-- The classic `repo` scope covers pull-request writes, so `POST /stacks` and `merge-async` should be allowed. This is an inference that has not been tried.
+- The classic `repo` scope covers pull-request writes. `POST /stacks` worked with it on 2026-12-14 (it linked three of our PRs, answering the full stack object). `merge-async` is expected to work the same way but has not been tried here.
 - Seen in earlier threads (2026-12-10, from the agentboot stack):
   - the sync merge on a stacked PR gave **403** "use the asynchronous merge endpoint";
   - a base edit on a stacked PR gave **422**.
