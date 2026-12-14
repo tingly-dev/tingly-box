@@ -67,6 +67,10 @@ On desktop, choose **Gateway** in the left rail. The **AI Gateway** sidebar open
 - **Team is built into AI Gateway and always available.** No global switch is required. Collapsing the group does not affect access. Disable a specific team on its page to suspend its keys. To delete a non-default team, move or delete its keys first.
 - To enable optional features, use **Preferences → Power-ups** (on a phone, open preferences from **More**). It controls [Guardrails](./guardrails.md), Skills, VModel and Workspace. Image is always available, independently of Image API visibility.
 
+### Logs
+
+Open **Dashboard → Overview → Logs** (`/dashboard/logs`) for model requests and HTTP requests. The gear shortcut, native menus and tray open the same page. On a phone, choose **More → Dashboard**, then **Logs** in the page switcher. Replace old `/system/logs` bookmarks; there is no redirect.
+
 ## 2. Authentication Strategy
 Tingly Box uses two distinct JWT-based tokens. You can view yours by running `tingly-box token`.
 
