@@ -128,6 +128,13 @@ export default {
     }
   },
   "designWorkspace": {
+    "archive": "Download ZIP",
+    "archiveFull": "Full ZIP",
+    "importArchive": "Import ZIP",
+    "archiveJournalSkipped": "The change log was skipped.",
+    "archiveSystemsSkipped": "Standalone design systems were skipped.",
+    "archiveFilesSkipped": "Skipped files: {{count}}.",
+    "archivePartial": "Some items were skipped.",
     "enable": "Enable",
     "enableOpen": "Enable and open",
     "description": "Create and edit design projects. Drawings remain available when disabled.",

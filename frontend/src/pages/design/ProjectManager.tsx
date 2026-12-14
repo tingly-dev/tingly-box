@@ -1,3 +1,5 @@
+import { downloadBlob, slugify } from '@/utils/download';
+import { useNotify } from '@/hooks/useNotify';
 import { ProjectIcon } from '@/features/design/ProjectIcon';
 import { ProjectPreview } from './ProjectPreview';
 import { projectActions, backendSupports, type BackendCapabilities } from '@tingly-dev/tingly-design/contract';
@@ -43,6 +45,10 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const actions = useMemo(() => projectActions(api, { backendCapabilities: capabilities ?? {} }), [api, capabilities]);
     const { trash: listTrash, restore } = actions;
     const canCreate = !!capabilities && backendSupports(capabilities, 'write') && backendSupports(capabilities, 'createProject');
+    const notify = useNotify();
+    const canDownload = !!capabilities && backendSupports(capabilities, 'archive');
+    const canDownloadFull = !!capabilities && backendSupports(capabilities, 'archiveFull');
+    const canImport = canCreate && backendSupports(capabilities, 'importArchive');
     const allowed = !!listTrash;
     const inTrash = allowed && (view === 'trash' || trash !== null);
     useEffect(() => {
@@ -68,6 +74,25 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
             setError((err as { status?: number })?.status === 409 ? 'conflict' : 'actionError');
         } finally { setBusy(false); }
     };
+    const download = (project: Project, full: boolean) => run(async () => {
+        if (full ? !canDownloadFull : !canDownload) return;
+        const blob = await api.archive(project.name, full);
+        downloadBlob(blob, `${slugify(project.title) || project.name}.zip`);
+    }, false);
+    const importZip = (file: File) => run(async () => {
+        if (!canImport) return;
+        const result = await api.importArchive(file, crypto.randomUUID());
+        const warnings = result.notes.map(note => {
+            switch (note.key) {
+                case 'archiveJournalSkipped': return label('archiveJournalSkipped');
+                case 'archiveSystemsSkipped': return label('archiveSystemsSkipped');
+                case 'archiveFilesSkipped': return t('designWorkspace.archiveFilesSkipped', { count: note.params.count });
+                default: return label('archivePartial');
+            }
+        });
+        if (warnings.length && active.current) notify.warning([...new Set(warnings)].join(' '));
+        return { name: result.name };
+    });
     const submitDialog = () => {
         if (!dialog) return;
         const { action, project } = dialog;
@@ -84,11 +109,21 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     return <Stack spacing={2} sx={{ maxWidth: 1120, mx: 'auto', py: 4, px: 2 }}>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="h5">{label(inTrash ? 'trash' : view === 'new' ? 'new' : 'projects')}</Typography>
+            <Stack direction="row" spacing={1}>
+            {!inTrash && canImport && <Button component="label" disabled={busy}>
+                {label('importArchive')}
+                <input hidden type="file" accept=".zip" disabled={busy} onChange={event => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (file) void importZip(file);
+                }} />
+            </Button>}
             {listTrash && <Button disabled={busy} onClick={() => {
                 if (switchView) return switchView(!inTrash);
                 if (inTrash) { setTrash(null); setError(''); }
                 else void run(async () => setTrash(await listTrash()), false);
             }}>{label(inTrash ? 'projects' : 'trash')}</Button>}
+            </Stack>
         </Stack>
         {!dialog && failure}
         {((view === 'trash' && !allowed) || (view === 'new' && !canCreate)) && <Alert severity="info">{label('unavailable')}</Alert>}
@@ -131,6 +166,8 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
                         <Stack direction="row" sx={{ flexWrap: 'wrap', px: 0.5, pb: 0.5, '& button': { typography: 'caption' } }}>
                             {rename && <Button disabled={busy} onClick={() => { close(); setDraft(p.title); setDialog({ action: 'rename', project: p }); }}>{label('rename')}</Button>}
                             {duplicate && <Button disabled={busy} onClick={() => void run(duplicate)}>{label('duplicate')}</Button>}
+                            {canDownload && <Button disabled={busy} onClick={() => void download(p, false)}>{label('archive')}</Button>}
+                            {canDownloadFull && <Button disabled={busy} onClick={() => void download(p, true)}>{label('archiveFull')}</Button>}
                             {remove && <Button disabled={busy} color="error" onClick={() => { close(); setDialog({ action: 'move', project: p }); }}>{label('move')}</Button>}
                         </Stack>
                     </Card>;

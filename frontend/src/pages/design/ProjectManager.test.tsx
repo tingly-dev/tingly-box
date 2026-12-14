@@ -133,3 +133,17 @@ it('does not offer managed-only actions for external projects', () => {
     expect(screen.queryByText('duplicate')).toBeNull();
     expect(screen.queryByText('move')).toBeNull();
 });
+
+it('separates archive read from import and full archive grants', () => {
+    const api = setupApi();
+    const props = { api, projects: [source], open: vi.fn(), refresh: vi.fn() };
+    const { rerender } = render(<ProjectManager {...props} />);
+    expect(screen.queryByText('archive')).toBeNull();
+    const caps = { archive: true, importArchive: true, write: false, createProject: true };
+    rerender(<ProjectManager {...props} capabilities={caps} />);
+    expect(screen.getByText('archive')).toBeVisible();
+    expect(screen.queryByText('archiveFull')).toBeNull();
+    expect(screen.queryByText('importArchive')).toBeNull();
+    rerender(<ProjectManager {...props} capabilities={{ ...caps, write: true }} />);
+    expect(screen.getByText('importArchive')).toBeVisible();
+});

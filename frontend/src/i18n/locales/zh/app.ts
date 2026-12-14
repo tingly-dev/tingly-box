@@ -124,6 +124,13 @@ export default {
     }
   },
   "designWorkspace": {
+    "archive": "下载 ZIP",
+    "archiveFull": "完整 ZIP",
+    "importArchive": "导入 ZIP",
+    "archiveJournalSkipped": "已跳过变更日志。",
+    "archiveSystemsSkipped": "已跳过独立设计系统。",
+    "archiveFilesSkipped": "已跳过 {{count}} 个文件。",
+    "archivePartial": "部分内容未导入。",
     "enable": "启用",
     "enableOpen": "启用并打开",
     "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",

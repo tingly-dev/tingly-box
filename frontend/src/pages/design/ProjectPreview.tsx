@@ -7,7 +7,7 @@ import type { Project } from '@/features/design/projects';
 
 type PreviewModule = typeof import('@tingly-dev/tingly-design/react/preview');
 
-// Go v0.1.0 returns partial cards. Keep the list preview while the SDK
+// Go v0.2.0 (as v0.1.0) returns partial cards. Keep the list preview while the SDK
 // derives missing cover data from files; never load files for offscreen cards.
 function needsFiles(preview?: ProjectPreviewData) {
     switch (preview?.kind) {
