@@ -460,6 +460,16 @@ const stoppedTasks = new Set<string>()
 // Requests answered from a card or a thread page, so they stop being pending.
 const answeredRequests = new Set<string>()
 
+// A thread's transcript entries that still wait on an answer.
+function pendingRequestsOf(th: { id: string; status: string }) {
+    if (th.status !== 'waiting' || !th.id.startsWith('t-')) return []
+    return threadEvents(th as (typeof threads)[number]).filter((e) => {
+        if (e.kind !== 'approval' && e.kind !== 'ask') return false
+        const pl = JSON.parse((e as unknown as { payload: string }).payload) as { request_id: string; state: string }
+        return pl.state === 'pending' && !answeredRequests.has(pl.request_id)
+    })
+}
+
 const sessionEvents = (s: (typeof sessions)[number]) => {
     let n = 0
     const ev = (kind: string, content: string, min: number, extra: Record<string, unknown> = {}) =>
@@ -718,12 +728,15 @@ export const projectsHandlers = [
     http.get('/api/v1/threads/:tid/requests', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
-        if (th.status !== 'waiting' || !th.id.startsWith('t-')) return HttpResponse.json({ requests: [] })
-        const requests = threadEvents(th as (typeof threads)[number]).filter((e) => {
-            if (e.kind !== 'approval' && e.kind !== 'ask') return false
-            const pl = JSON.parse((e as unknown as { payload: string }).payload) as { request_id: string; state: string }
-            return pl.state === 'pending' && !answeredRequests.has(pl.request_id)
-        })
+        return HttpResponse.json({ requests: pendingRequestsOf(th) })
+    }),
+    // What every thread of a project waits on, in one read, oldest first.
+    http.get('/api/v1/projects/:id/requests', ({ params }) => {
+        const id = params.id as string
+        if (!find(id)) return notFound()
+        const list = (id === 'p-latency' ? threads : sessions.filter((x) => x.project_id === id)) as { id: string; status: string }[]
+        const requests = list.flatMap(pendingRequestsOf)
+            .sort((a, b) => String((a as { created_at?: string }).created_at ?? '').localeCompare(String((b as { created_at?: string }).created_at ?? '')))
         return HttpResponse.json({ requests })
     }),
     http.post('/api/v1/threads/:tid/respond', async ({ params, request }) => {

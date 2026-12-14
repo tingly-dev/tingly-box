@@ -2018,6 +2018,28 @@ func (m *Threads) PendingRequests(threadID string) []db.ThreadEvent {
 	return m.prompter(threadID).requests()
 }
 
+// PendingRequestsOf returns what any of the given threads is waiting on, in
+// one list ordered oldest first (each event names its thread): a project
+// page reads every card's requests at once instead of one read per thread.
+// A thread that never asked anything has no prompter and is skipped without
+// creating one.
+func (m *Threads) PendingRequestsOf(threadIDs []string) []db.ThreadEvent {
+	m.mu.Lock()
+	ps := make([]*threadPrompter, 0, len(threadIDs))
+	for _, id := range threadIDs {
+		if p, ok := m.prompts[id]; ok {
+			ps = append(ps, p)
+		}
+	}
+	m.mu.Unlock()
+	out := []db.ThreadEvent{}
+	for _, p := range ps {
+		out = append(out, p.requests()...)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out
+}
+
 // Respond answers a pending approval or question in a thread.
 func (m *Threads) Respond(threadID, requestID string, ans Answer) error {
 	return m.prompter(threadID).resolve(requestID, ans)
