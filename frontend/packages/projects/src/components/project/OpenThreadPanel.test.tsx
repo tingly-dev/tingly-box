@@ -32,7 +32,7 @@ it('hands the page a feed into its transcript and draws what it is given', () =>
     });
     const feed: { current: OpenThreadFeed | null } = { current: null };
     const ring = vi.fn((events: ThreadEvent[]) => <span data-testid="ring">{events.length}</span>);
-    const { unmount } = render(<OpenThreadPanel feed={feed} projectId="p" threadId="a" thread={thread('waiting')} quotaRing={ring} onBack={() => undefined} />);
+    const { unmount } = render(<OpenThreadPanel feed={feed} projectId="p" threadId="a" thread={thread('waiting')} disabled={false} quotaRing={ring} onBack={() => undefined} />);
     expect(transcript).toHaveBeenCalledWith('a');
     expect(feed.current?.threadId).toBe('a');
 
