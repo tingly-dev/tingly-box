@@ -26,7 +26,7 @@ const (
 	// turn the previous process left unfinished and continue it from the
 	// transcript — the interrupted turn's prompt is replayed by the CLI
 	// itself, so the host never re-sends the user's message. Verified
-	// empirically against CLI 2.1.303 (see .design/claude-code-session.md).
+	// empirically against CLI 2.1.303 (see .design/agentboot-runtime.md §1).
 	// The launch must keep stdin open without injecting a user message
 	// (Prepare handles the empty-prompt case); older CLIs ignore the
 	// variable harmlessly.

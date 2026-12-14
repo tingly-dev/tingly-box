@@ -100,12 +100,9 @@
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
 | [afk.md](./afk.md) | AFK — Agent Framework Kit | 设计说明；局部实施状态见正文 |
-| [agentboot-refactor.md](./agentboot-refactor.md) | Agentboot Refactor | 已完成的重构记录；后续决定见附录 |
-| [agentboot-live-control.md](./agentboot-live-control.md) | AgentBoot 会话中途注入消息与在线改参数 | TEP #2114，已用真实 CLI 验证 |
-| [agentboot-primitives.md](./agentboot-primitives.md) | AgentBoot 原语：会话、消息、控制、事件、提问、状态、工具七个原语，由使用场景推出并经三关验证（能否再少、是否够用、三家 agent 对照）；命令和 skill 属于用户输入；新功能＝新的一种控制或事件；服务化细节与分阶段迁移 | 原语已定（2026-12-09），P1–P3b 已实现（#3090），按原语整理 R1–R2（#3104、#3105） |
-| [slash-commands.md](./slash-commands.md) | 会话控制 API（先做 `Compact` / `ContextUsage`）：agentboot 里与后端无关的小接口，Claude 实现映射 `/compact` 与 `get_context_usage`；web/IM 的斜杠命令只是它的前端，`/clear` 等不下发；列出已有同类调用与未来候选 | 设计，未实现；证据见 `.research/slash-commands-claude-code.md` |
+| [agentboot-primitives.md](./agentboot-primitives.md) | AgentBoot 原语（唯一的原语文档）：会话、消息、控制、事件、提问、状态、工具七个原语；命令和 skill 属于用户输入；新功能＝新的一种控制或事件；会话是常驻的服务；服务化约定；分阶段；决定、不采用与待定 | 原语已定；P1–P3b、R1–R7、R4b 已实现，R8 与 P4–P6 待定 |
+| [agentboot-runtime.md](./agentboot-runtime.md) | AgentBoot 运行时：按原语记实现决定（常驻进程与进程池、崩溃续接、插入、在线控制、侧问与压缩、事件转换、提问簿、状态快照与对 CLI 状态的观测、宿主工具、代码组织）及不采用 | 已实现（Claude Code 适配） |
 | [composer-input-history.md](./composer-input-history.md) | Composer 输入历史：`useInputHistory`（@tingly/ui）的按键与光标规则、菜单优先、IME、来源合并与本地存储 | 已实现 |
-| [claude-code-session.md](./claude-code-session.md) | Claude Code: from one-shot processes to a persistent stream session | 已退役：Remote 的 `@cc` 执行路径已删除，聊天走 Projects（remote-into-projects.md） |
 | [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude Code OAuth compatibility — wire identity and version profiles | 已实现 profile；限制见 §B7 |
 | [bot-arch.md](./bot-arch.md) | Bot Architecture — resource, channel, consumers (+ naming) | 设计说明；局部实施状态见正文 |
 | [bot-im-alias-display.md](./bot-im-alias-display.md) | Bot / IM 统一展示格式 `平台 · alias · id`（群聊：`平台群 · alias · id`） 与命名模型（平台名即默认别名，不覆盖用户别名） | 已实现；拆出的后续项见正文 §7 |
@@ -116,14 +113,13 @@
 | [imbot-output.md](./imbot-output.md) | ImBot 输出预估 — Predicted Per-Platform Chat Output, and the Noise Problem | 当前矩阵 + 已标注的修复前推演 |
 | [im-feishu.md](./im-feishu.md) | Feishu/Lark: IM Service Built Directly, Not via the Fat SDK Client | 设计说明；局部实施状态见正文 |
 | [remote-cc-profile.md](./remote-cc-profile.md) | Remote @cc Profile Selection | `@cc` 已退役；bot 的 profile 如何用于 Projects 线程见 remote-into-projects.md |
-| [desk.md](./desk.md) | Desk (MVP)：已并入 Projects；§3 的会话引擎行为仍然适用 | 已退役 |
 | [projects-attachments.md](./projects-attachments.md) | Projects 附件：文件、图片、长文本作为输入，统一落盘在项目 uploads（TEP-2107） | 进行中 |
 | [projects-fetch.md](./projects-fetch.md) | projectsFetch 跨源请求（桌面 Wails）如何重放请求体而不整段读入内存；取舍与浏览器支持 | 已实现 |
 | [projects-panel.md](./projects-panel.md) | Projects 面板：项目和工作目录共用一个侧边栏（TEP-2063） | 已实现 |
 | [projects-desk-absorption.md](./projects-desk-absorption.md) | Desk 并入 Projects：工作目录会话、宿主能力与插槽、切换 | 已实施 |
 | [projects-im.md](./projects-im.md) | IM 聊天并入 Projects：chat 绑定到线程、IM 里审批、点名线程（TEP-2143；旧路径保留的决定见下一行） | 部分实施 |
 | [remote-into-projects.md](./remote-into-projects.md) | Remote 的聊天控制（`@cc`、`@tb`、`/cd` 等）逐项迁到 Projects 的文件夹或项目，Remote 只留接入层 | 已实施；`@tb`/`@cc` 已下线 |
-| [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 提案 |
+| [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 已实施 |
 | [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令，按 AAIF Agent Skills 标准：项目 `.agents/skills/<name>/SKILL.md` 为规范存储，`.claude/skills`、`.claude/commands` 只读兼容，`config.json` 的 `custom_commands` 为全局兜底；解析/发现/校验/监听在独立公共模块 `agentskills`（独立 go.mod、仅标准库），服务端展开、composer 管理对话框 | 已实施（v3：Agent Skills） |
 | [thread-cleanup.md](./thread-cleanup.md) | Projects 线程清理与 worktree 回收：Archive（释放 worktree、保留分支、可 Restore）、Delete、安全检查、批量清理与自动策略；含本机积压实测 | 提案，等待决定；未实施 |
 | [projects-ui.md](./projects-ui.md) | Projects 面板的 UI 对齐：对照 TB 页面和官方 Projects 的审查与分批计划 | 进行中 |
