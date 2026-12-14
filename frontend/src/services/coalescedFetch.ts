@@ -37,6 +37,21 @@ const withCallerSignal = (shared: Promise<Response>, signal: AbortSignal | null 
     });
 };
 
+// News arrived that a read in flight may not reflect (an event on a live
+// stream): later asks must not join the reads already out, though nothing
+// cached is wrong yet, so cached reads stay.
+export const forgetInflight = (): void => {
+    inflight.clear();
+};
+
+// A mutation is starting or has settled: reads in flight may predate it, so
+// later asks must not join them, and cached reads are stale. For callers that
+// send a write with their own fetch (projectsFetch).
+export const noteMutation = (): void => {
+    inflight.clear();
+    epoch += 1;
+};
+
 // Lets authState notice a stale user token (see reportResponse).
 const observe = (url: string, headers: Headers) => (res: Response): Response => {
     reportResponse(url, headers.get('Authorization'), res.status);
@@ -46,15 +61,11 @@ const observe = (url: string, headers: Headers) => (res: Response): Response => 
 export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (method !== 'GET') {
-        inflight.clear();
-        epoch += 1;
+        noteMutation();
         // Not new Request(input, init): that would consume a stream body.
         const url = input instanceof Request ? input.url : String(input);
         const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-        return fetch(input, init).then(observe(url, headers)).finally(() => {
-            inflight.clear();
-            epoch += 1;
-        });
+        return fetch(input, init).then(observe(url, headers)).finally(noteMutation);
     }
 
     const request = new Request(input, init);

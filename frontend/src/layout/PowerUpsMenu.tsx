@@ -15,7 +15,6 @@ import {
     Bolt as IconBolt,
     Folder as IconFolder,
     Shield as IconShield,
-    TestPipe as IconTestPipe,
     Science as IconFlask,
 } from '@/components/icons';
 import { useState } from 'react';
@@ -25,7 +24,7 @@ import type { ExperimentalFeature } from '@/components/ExperimentalFeatureGate';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { api } from '@/services/api';
 import { useBotPlatformSummary } from './useBotPlatformSummary';
-import { SCENARIOS, useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
+import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { announceFeatureDisabled } from './featureNotice';
@@ -63,7 +62,7 @@ interface PowerUpsMenuProps {
     onMouseLeave?: () => void;
 }
 
-// Power-ups — optional rail items (Team, Image, Remote, Bench, …), switched
+// Power-ups — optional features (VModel, Workspace, Guardrails, Skills), switched
 // on and off from a submenu of the user menu (PreferencesMenu), next to the
 // other set-once choices about how the app looks. Flag-backed ones use
 // the same `_global` flags as System → Experimental (which stays as the full
@@ -72,7 +71,7 @@ interface PowerUpsMenuProps {
 export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, onNavigate, onMouseEnter, onMouseLeave }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { skillIde, enableGuardrails, enableBench, enableProjects, loading, refresh } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects, loading, refresh } = useFeatureFlags();
     const [updating, setUpdating] = useState<ExperimentalFeature>();
     const [failed, setFailed] = useState(false);
     const { isHidden, toggleHidden } = useHiddenScenarios();
@@ -84,21 +83,6 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
 
     const iconSx = { fontSize: 20, color: 'text.secondary' };
     const powerUps: PowerUp[] = [
-        // Team and Image are rail items switched through the hidden-scenario
-        // set (the same one the Agent sidebar's edit mode uses); they used to
-        // be cards on the /agent page.
-        ...(['team', 'imagegen'] as const).flatMap((id) => {
-            const s = SCENARIOS.find((x) => x.id === id);
-            return s ? [{
-                key: id,
-                icon: s.icon(20),
-                name: t(id === 'team' ? 'layout.team' : 'layout.image'),
-                description: t(s.descKey),
-                path: id === 'team' ? '/agent/team' : '/image/playground',
-                enabled: !isHidden(id),
-                onToggle: () => toggleHidden(id),
-            }] : [];
-        }),
         // VModel — the built-in synthetic providers (onboarding, demos,
         // dry-runs). The same switch shows the VModel scenario and Credentials
         // sidebar row; existing providers and running services keep working.
@@ -110,16 +94,6 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
             path: '/credentials/virtual-models',
             enabled: !isHidden('vmodel'),
             onToggle: () => toggleHidden('vmodel'),
-        },
-        {
-            key: 'bench',
-            feature: 'bench',
-            icon: <IconTestPipe sx={iconSx} />,
-            name: t('system.experimentalFeatures.bench'),
-            description: t('system.experimentalFeatures.enableBench'),
-            path: '/bench',
-            stage: 'beta' as const,
-            enabled: enableBench,
         },
         {
             key: 'projects',
@@ -161,11 +135,6 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
     const toggle = async (p: PowerUp) => {
         if (p.onToggle) {
             p.onToggle();
-            if (p.enabled && (p.key === 'team' || p.key === 'imagegen')) {
-                onClose();
-                onNavigate?.();
-                announceFeatureDisabled(p.name);
-            }
             return;
         }
         if (!p.feature) return;

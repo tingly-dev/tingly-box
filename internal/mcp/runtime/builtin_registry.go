@@ -140,6 +140,8 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 		cfg.Sources = append(cfg.Sources, server)
 	}
 
+	cfg.Sources = registerBuiltinImages(cfg.Sources)
+
 	// The Advisor is no longer a source. It is a rule/agent flag now, so there
 	// is nothing to seed here; the virtual tool is registered by the server and
 	// resolves its model per request.
@@ -150,4 +152,38 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 	}
 
 	return nil
+}
+
+// registerBuiltinImages seeds the in-process Images source (.design/image-mcp.md),
+// off by default because every call is a paid upstream request. Only the
+// wiring is managed here; the user's switch, name and per-tool policies are
+// kept as they are.
+func registerBuiltinImages(sources []typ.MCPSourceConfig) []typ.MCPSourceConfig {
+	images := typ.MCPSourceConfig{
+		ID:           mcptools.BuiltinImagesSourceID,
+		Name:         mcptools.BuiltinImagesSourceName,
+		Enabled:      typ.BoolPtr(false),
+		ToolPolicies: map[string]typ.MCPToolPolicy{},
+	}
+	index := -1
+	for i := range sources {
+		if sources[i].ID == mcptools.BuiltinImagesSourceID {
+			index = i
+			images = sources[i]
+			break
+		}
+	}
+	images.Origin = "builtin"
+	images.Transport = mcptools.TransportInProcess
+	images.Visibility = typ.ToolVisibilityClient
+	images.Command, images.Args, images.Endpoint = "", nil, ""
+	if images.Name == "" {
+		images.Name = mcptools.BuiltinImagesSourceName
+	}
+	if index >= 0 {
+		sources[index] = images
+		return sources
+	}
+	logrus.Info("mcp: registered builtin images configuration")
+	return append(sources, images)
 }

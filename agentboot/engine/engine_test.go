@@ -310,7 +310,7 @@ func (f *fakeLive) SetPermissionMode(_ context.Context, m string) error {
 }
 
 func TestApplyLive(t *testing.T) {
-	newEngine := func() *Engine { return &Engine{launch: map[string]launchState{}} }
+	newEngine := func() *Engine { return &Engine{residents: map[string]*resident{"id": {}}} }
 	have := launchState{sig: "s", model: "a", mode: "default"}
 
 	t.Run("nothing changed sends nothing", func(t *testing.T) {
@@ -328,7 +328,7 @@ func TestApplyLive(t *testing.T) {
 		if len(f.models) != 1 || f.models[0] != "b" || len(f.modes) != 1 || f.modes[0] != "plan" {
 			t.Fatalf("sent %v %v", f.models, f.modes)
 		}
-		if got := e.launch["id"]; got != want {
+		if got := e.residents["id"].launch; got != want {
 			t.Fatalf("remembered %+v, want %+v", got, want)
 		}
 	})
@@ -431,7 +431,7 @@ func TestLiveSettingsAndDelta(t *testing.T) {
 }
 
 func TestApplyLive_PermissionRules(t *testing.T) {
-	newEngine := func() *Engine { return &Engine{launch: map[string]launchState{}} }
+	newEngine := func() *Engine { return &Engine{residents: map[string]*resident{"id": {}}} }
 	have := launchState{sig: "s", model: "a", mode: "default", live: `{"permissions":{"allow":["Bash(a)"]}}`}
 
 	t.Run("changed rules are pushed and remembered", func(t *testing.T) {
@@ -444,7 +444,7 @@ func TestApplyLive_PermissionRules(t *testing.T) {
 		if len(f.applied) != 1 || len(f.models)+len(f.modes) != 0 {
 			t.Fatalf("applied %v, models %v, modes %v", f.applied, f.models, f.modes)
 		}
-		if got := e.launch["id"]; got != want {
+		if got := e.residents["id"].launch; got != want {
 			t.Fatalf("remembered %+v, want %+v", got, want)
 		}
 	})
@@ -455,7 +455,7 @@ func TestApplyLive_PermissionRules(t *testing.T) {
 		if !e.applyLive("id", f, have, want) {
 			t.Fatal("a refused rule push must not ask for a restart")
 		}
-		if got, ok := e.launch["id"]; ok && got.live == want.live {
+		if got := e.residents["id"].launch; got.live == want.live {
 			t.Fatalf("remembered rules the process refused: %+v", got)
 		}
 		e.applyLive("id", f, have, want)
@@ -493,11 +493,12 @@ func TestRefreshLiveSendsChangedRulesOnce(t *testing.T) {
 		}
 	}
 	write(`{"permissions":{"allow":["Bash(ls)"]}}`)
-	e := &Engine{launch: map[string]launchState{}}
+	e := &Engine{residents: map[string]*resident{}}
 	f := &fakeLive{}
 	if err := e.refreshLive(context.Background(), "s1", f, path); err != nil || len(f.applied) != 0 {
 		t.Fatalf("a process the engine never launched was sent %v (%v)", f.applied, err)
 	}
+	e.residents["s1"] = &resident{}
 	e.setLaunch("s1", launchState{live: liveSettings(agentboot.ExecutionOptions{SettingsPath: path})})
 	if err := e.refreshLive(context.Background(), "s1", f, path); err != nil || len(f.applied) != 0 {
 		t.Fatalf("unchanged rules were sent: %v (%v)", f.applied, err)
@@ -520,6 +521,23 @@ func TestRefreshLiveSendsChangedRulesOnce(t *testing.T) {
 	f.settingsErr = nil
 	if err := e.refreshLive(context.Background(), "s1", f, path); err != nil || len(f.applied) != 3 {
 		t.Fatalf("a failed send is tried again: %v", f.applied)
+	}
+}
+
+// What a process runs with is kept on its resident and goes with it: a
+// session with no process records nothing, and a closed one forgets it.
+func TestLaunchStateLivesOnTheResident(t *testing.T) {
+	e := &Engine{residents: map[string]*resident{}}
+	st := launchState{sig: "s", model: "m", mode: "plan"}
+	e.setLaunch("id", st)
+	if len(e.residents) != 0 {
+		t.Fatal("setLaunch registered a process that does not exist")
+	}
+	r := &resident{launch: st}
+	e.residents["id"] = r
+	e.forgetLaunch("id")
+	if r.launch != (launchState{}) {
+		t.Fatalf("a closed process still reads as started with %+v", r.launch)
 	}
 }
 

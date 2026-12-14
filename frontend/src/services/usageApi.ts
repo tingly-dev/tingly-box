@@ -14,6 +14,7 @@ export const usageApi = {
         /** The Team a request was recorded under (a dashboard Team scope). */
         team_id?: string;
         limit?: number;
+        offset?: number;
         sort_by?: 'total_tokens' | 'request_count' | 'avg_latency';
         sort_order?: 'asc' | 'desc';
     } = {}): Promise<any> =>
@@ -30,6 +31,7 @@ export const usageApi = {
                     user_id: params.user_id,
                     team_id: params.team_id,
                     limit: params.limit,
+                    offset: params.offset,
                     sort_by: params.sort_by,
                     sort_order: params.sort_order,
                 }

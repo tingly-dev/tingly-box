@@ -7,11 +7,10 @@
 // It owns no storage. A host passes a Store, which receives every
 // transcript entry and status change, and keeps its own session records and
 // settings. Projects' threads and working-folder sessions are its host. The
-// behaviour and the reasons for it are in tingly-box's .design/desk.md §3
-// (written for its first host).
+// behaviour and the reasons for it are in tingly-box's .design/agentboot-runtime.md.
 //
 // The public methods are grouped by primitive (tingly-box's
-// .design/agentboot-primitives.md): session.go (Release, Restart, Evict,
+// .design/agentboot-primitives.md): session.go (Open, Release, Restart, Evict,
 // Shutdown, RenderSessionConfig), message.go (Start, Retry, Inject),
 // control.go (Stop, StopTask, Compact, ContextUsage, SideQuestion,
 // RefreshSettings, Support), ask.go (Ask, Answer, Respond and the pending
@@ -167,14 +166,17 @@ type Engine struct {
 	settling   map[string]int
 	settled    map[string]chan struct{}
 	restarting map[string]bool
-	// launch records what each resident process was started with (see
-	// launchSignature), so a changed setting restarts it instead of being
-	// silently ignored.
-	launch map[string]launchState
 	// lastTurn remembers each session's latest turn for Retry (turn.go).
 	lastTurn map[string]lastTurn
-	// residents holds the Conductor of each pooled process (resident.go).
+	// residents holds each pooled process: its Conductor and what it was
+	// started with, so a changed setting restarts it instead of being
+	// silently ignored (resident.go).
 	residents map[string]*resident
+	// starting counts the processes being launched for each session (State's
+	// ProcessStarting).
+	starting map[string]int
+	// shuttingDown: Shutdown has begun; processes ending now need no note.
+	shuttingDown bool
 	// opening marks a session whose process is being opened for a side
 	// question (no turn). begin waits for it so a message and a side question
 	// never open two processes on one session.
@@ -209,6 +211,9 @@ type run struct {
 	// the process directly.
 	unsolicited bool
 	stopped     atomic.Bool // the user stopped it, so its error result is expected
+	// oneShot: no resident process could take the turn (no pool, the pool
+	// full, the launch failed), so it runs on a process of its own.
+	oneShot atomic.Bool
 	// compact collects the compaction events of a turn started by Compact.
 	compact *compactCapture
 	// end is how the turn ended; set before done closes.
@@ -252,10 +257,10 @@ func New(cfg Config) *Engine {
 		settling:       map[string]int{},
 		settled:        map[string]chan struct{}{},
 		restarting:     map[string]bool{},
-		launch:         map[string]launchState{},
 		lastTurn:       map[string]lastTurn{},
 		residents:      map[string]*resident{},
 		opening:        map[string]bool{},
+		starting:       map[string]int{},
 		live:           map[string][]TaskBrief{},
 		stopKeepAlive:  make(chan struct{}),
 	}

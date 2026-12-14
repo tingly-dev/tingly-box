@@ -1,7 +1,7 @@
 import type { Rule } from '@/components/RoutingGraphTypes';
 
-// The Playground picks a provider · model, not a rule (.design/image-layout.md
-// §4). Every run still goes through an imagegen rule on /tingly/imagegen;
+// The Playground picks a provider · model, not a rule (.design/image-workspace.md).
+// Every run still goes through an imagegen rule on /tingly/imagegen;
 // these helpers map between the two so the rule stays out of sight.
 
 export interface DirectService {

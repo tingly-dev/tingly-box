@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // runBatchAgentTests runs every supported agent in sequence. All agents run
 // regardless of earlier failures; the command returns an error iff any agent
@@ -31,6 +34,7 @@ func runBatchAgentTests(useMock bool, providersFile string, opts agentRunOpts) e
 	// no runnable entries) are captured as synthetic failed result rows so they
 	// still show up in the summary rather than vanishing into a log line.
 	allResults := make([]*RealAgentTestResult, 0, len(batchAgents))
+	var runErrors []error
 
 	for i, agentName := range batchAgents {
 		fmt.Printf("══ [%d/%d] agent=%s ══\n", i+1, len(batchAgents), agentName)
@@ -46,6 +50,9 @@ func runBatchAgentTests(useMock bool, providersFile string, opts agentRunOpts) e
 			err = fmt.Errorf("internal: batch invoked without mode")
 		}
 
+		if err != nil {
+			runErrors = append(runErrors, fmt.Errorf("%s: %w", agentName, err))
+		}
 		if len(results) > 0 {
 			allResults = append(allResults, results...)
 		} else if err != nil {
@@ -58,7 +65,9 @@ func runBatchAgentTests(useMock bool, providersFile string, opts agentRunOpts) e
 				Error:     err.Error(),
 			}
 			allResults = append(allResults, synthetic)
-			appendSummary(writer, synthetic)
+			if err := writer.Append(synthetic); err != nil {
+				runErrors = append(runErrors, err)
+			}
 		}
 		fmt.Println()
 	}
@@ -73,7 +82,7 @@ func runBatchAgentTests(useMock bool, providersFile string, opts agentRunOpts) e
 		}
 	}
 	if failCount > 0 {
-		return fmt.Errorf("%d of %d agent runs failed in batch", failCount, len(allResults))
+		runErrors = append(runErrors, fmt.Errorf("%d of %d agent runs failed in batch", failCount, len(allResults)))
 	}
-	return nil
+	return errors.Join(runErrors...)
 }

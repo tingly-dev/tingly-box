@@ -46,6 +46,13 @@ function allNavigateTargets(rs: RouteObject[]): string[] {
 }
 
 describe('route contract', () => {
+    it('opens Logs directly under Dashboard from native menus and the tray hub, with no System alias', () => {
+        expect(SHELL_ROUTES.logs).toBe('/dashboard/logs');
+        expect(routesGo.match(/RouteLogs\s*=\s*"([^"]+)"/)?.[1]).toBe(SHELL_ROUTES.logs);
+        expect(matchRoutes(routes, SHELL_ROUTES.logs)!.at(-1)!.route.path).toBe(SHELL_ROUTES.logs);
+        expect(resolvesToPage('/system/logs')).toBe(false);
+    });
+
     it('resolves the paths the Wails tray navigates to', () => {
         const paths = [...routesGo.matchAll(/^\s*Route\w+\s*=\s*"([^"]+)"/gm)].map((m) => m[1]);
         expect(paths.length).toBeGreaterThan(0);
@@ -77,6 +84,30 @@ describe('route contract', () => {
         const home = matchRoutes(routes, '/workspace')!.at(-1)!.route;
         const list = matchRoutes(routes, '/projects')!.at(-1)!.route;
         expect(home).not.toBe(list);
+    });
+
+    it('mounts Team links directly under the same layout as other gateway pages', () => {
+        const parent = (path: string) => matchRoutes(routes, path)!.at(-2)!.route;
+        for (const path of ['/agent/team', '/agent/team/keys', '/agent/team/t1']) {
+            expect(resolvesToPage(path)).toBe(true);
+            expect(parent(path)).toBe(parent('/agent/codex'));
+        }
+    });
+
+    it('serves Bench and drawing routes without a feature gate', () => {
+        for (const path of ['/bench', '/image/playground', '/image/library', '/image/api']) {
+            const element = matchRoutes(routes, path)!.at(-1)!.route.element;
+            expect(resolvesToPage(path)).toBe(true);
+            expect(isValidElement(element) && element.type).not.toBe(ExperimentalFeatureGate);
+        }
+    });
+
+    it('keeps legacy Image and Team links pointed at the right gateway pages', () => {
+        const target = (path: string) => navigateTargets(matchRoutes(routes, path)!.at(-1)!.route.element);
+        expect(target('/agent/image')).toEqual(['/image/api']);
+        expect(target('/agent/imagegen')).toEqual(['/image/api']);
+        expect(target('/agent/playground')).toEqual(['/image/playground']);
+        expect(target('/tingly-box-token')).toEqual(['/agent/team/keys']);
     });
 
     it('sends legacy MCP links to the tools or profiles page', () => {

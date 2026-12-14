@@ -19,13 +19,7 @@ export default {
   },
   "provider": {
     "pageTitle": "Credentials",
-    "subtitleWithCount": "Managing {{count}} providers and API keys",
-    "subtitleEmpty": "No API keys configured yet",
     "addButton": "Connect AI",
-    "emptyCardTitle": "No Model API Key Configured",
-    "emptyCardSubtitle": "Get started by connecting your first AI provider",
-    "emptyCardButton": "Connect Your First Provider",
-    "emptyCardContent": "Configure your API tokens and keys to access AI services",
     "notifications": {
       "loadFailed": "Failed to load providers: {{error}}",
       "added": "Provider added successfully!",
@@ -35,7 +29,6 @@ export default {
       "updateFailed": "Failed to update provider: {{error}}",
       "deleteFailed": "Failed to delete provider: {{error}}",
       "toggleFailed": "Failed to toggle provider: {{error}}",
-      "loadDetailFailed": "Failed to load provider details: {{error}}"
     }
   },
   "cloudDialog": {
@@ -109,7 +102,6 @@ export default {
       "oauthHint": "Account information and automatically managed credentials"
     },
     "addTitle": "Connect AI",
-    "addDescription": "Select a provider and enter your API key to connect AI services. Multiple protocols can be enabled for providers that support them.",
     "editTitle": "Edit AI Config",
     "addButton": "Connect",
     "protocol": {
@@ -140,7 +132,6 @@ export default {
       "label": "API Key",
       "placeholderAdd": "Your API key",
       "placeholderEdit": "Type to replace the saved key",
-      "helperEdit": "Type to replace the saved key"
     },
     "enabled": "Enabled",
     "export": {
@@ -169,21 +160,15 @@ export default {
       "networkError": "Unable to connect. Please check your network and proxy settings.",
       "cancelled": "Connection test cancelled",
       "timedOut": "Connection test timed out (30s) and was stopped",
-      "failureHint": "You can still add this provider using the 'Add Anyway' button if you're sure the configuration is correct.",
       "responseTime": "Response time: {{time}}ms",
-      "modelsAvailable": "{{count}} models available",
-      "testResult": "Test result: {{result}}"
     },
     "forceAdd": {
       "title": "Add Provider Anyway?",
       "providerInfo": "Please confirm your provider configuration:",
       "message": "The connection check failed. This could be due to network issues, incorrect API key, or the provider not supporting standard verification methods.",
       "explanation": "Some providers may not pass standard checks but still work correctly.",
-      "whyFailed": "Connection check failed:",
       "errorDetails": "Error details",
       "noKey": "Not provided",
-      "confirmNoteTitle": "Are you sure you want to continue?",
-      "confirmNote": "Please verify that your Base URL and API Key are correct before adding. You can still add this provider, but it may not work properly if the configuration is incorrect.",
       "cancel": "Go Back",
       "confirm": "Confirm to Add"
     },
@@ -241,21 +226,15 @@ export default {
     "token": {
       "notSet": "Not set",
       "view": "View Token",
-      "viewTooltip": "View Token"
     },
     "deleteModal": {
       "title": "Delete Provider",
       "description": "Are you sure you want to delete provider \"{{name}}\"? This action cannot be undone.",
-      "cancelButton": "Cancel",
-      "confirmButton": "Delete"
     },
     "tokenModal": {
       "title": "API Key - {{providerName}}",
       "loading": "Loading API key...",
-      "failedToLoad": "Failed to load token",
       "copyButton": "Copy Token",
-      "loadingTooltip": "Loading...",
-      "closeTooltip": "Close"
     }
   },
   "credentialPage": {
@@ -279,7 +258,6 @@ export default {
     "emptyTitle": "Connect your first AI",
     "emptyDescription": "Sign in with a subscription you already have (Claude Code, Codex…) or paste an API key (OpenAI, Anthropic, DeepSeek…). Every credential lands here, and routing rules pick models from them.",
     "sectionOAuth": "OAuth",
-    "oauthProtocolLabel": "Protocol",
     "oauthProtocolDual": "Serves OpenAI and Anthropic clients natively, no translation needed",
     "oauthProtocolSingle": "Native to {{style}} clients; other protocols are converted on the fly",
     "sectionApiKeys": "API Keys",
@@ -328,7 +306,6 @@ export default {
       "keyActions": "Actions for {{name}}"
     },
     "title": "Team Keys",
-    "titleForTeam": "Team Keys · {{team}}",
     "createToken": "Create Token",
     "createDialogTitle": "Create Team Key",
     "displayName": "Display Name",

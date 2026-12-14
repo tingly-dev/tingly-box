@@ -35,7 +35,7 @@ Four global filters (Agent, Provider, Model, Account) apply to the stat cards, c
 - **Model** — concrete model name.
 - **Account** — the main account (`admin`), one sharing key (`user_id`), or a **whole Team** (`Whole team · <name>`, the selectable first entry of each Team group, encoded as `team:<team uuid>` and sent as `team_id`). `features/dashboard/identityScope.ts` turns the value into query params for every request. A Team scope matches the Team a request was recorded under, so a key moved between Teams keeps its history in the old one. Teams without keys get no entry.
 
-`?user=<user_id | team:<id>>&view=requests` opens the page already scoped and on By Request; Team Usage links here. A deep-linked key is only dropped once the key list has loaded and it is not in it; a Team scope once the Team list has loaded.
+`?user=<user_id | team:<id> | team:<id>:<user_id>>&view=requests` opens the page already scoped and on By Request; Team Usage links here. From a scoped account the combined value sends both `team_id` and `user_id`, even after a key moves. A deep-linked key is only dropped once the key list has loaded and it is not in it; a Team scope once the Team list has loaded.
 
 The main analysis pane has three modes:
 
@@ -82,7 +82,7 @@ or range filtering when that limit is reached.
 
 ### Team Usage
 
-Route: `/dashboard/users`.
+Scope is navigation, not another filter. `/dashboard/users` still opens All teams; `/dashboard/users/:teamId` uses the stable ID and waits for `TeamContext` before replacing an unavailable scope with All teams. Failed team lookups keep the URL and offer retry. The desktop sidebar and phone switcher use Gateway headings for Overview (Usage, Quota history, Logs — `/dashboard/logs` is the sole Logs page, including for gear and native shortcuts) above Team usage (All teams followed by `orderTeams`). Both default open and fold independently (`dashboard.overviewOpen`, `dashboard.teamUsageOpen`). `?range=7d&view=team` is an example restorable comparison. Switching scope keeps the range and opens By account; browser history restores the previous dimension. All roster and detail stats for a single team carry `team_id`; changing scope remounts the table and details.
 
 Available ranges are the Usage Dashboard's (`today | yesterday | 3d | 7d | 30d | 90d`, same control). Unlike Dashboard’s completed daily windows, Team Usage ends every range except `yesterday` at the current time:
 
@@ -92,7 +92,9 @@ Available ranges are the Usage Dashboard's (`today | yesterday | 3d | 7d | 30d |
 
 Team Usage answers "who"; it has no request list of its own. On the By account axis the detail card links to the Usage Dashboard's By Request for the same range: **View requests** (that key) and **Whole team · <name>** (its Team), so there is one request view with one set of filters.
 
-The page is a two-stage, full-width drill-down over one of three axes, chosen with a **By account / By model / By provider** toggle in the page header (default: By account):
+The page defaults to **By account**. All teams adds **By team** next to it, before **By model / By provider**. The comparison uses the same summary, sort, search, pagination and share denominator as account usage. A team row opens its scoped accounts. Requests without a visible team (including unassigned primary usage) stay in a non-navigable Unassigned row, not the default team. Only real teams count toward active teams.
+
+The other dimensions use a two-stage drill-down:
 
 1. **Roster table** — searchable, sortable, and paginated.
    - By account: registered users (roster is metadata-driven, from `listAPITokens`).
@@ -104,7 +106,7 @@ The page is a two-stage, full-width drill-down over one of three axes, chosen wi
 
 Selecting a row updates the second stage and scrolls it into view. The tables remain full width so Cache/Input/Output values can be compared as columns instead of being compressed into prose or progress bars.
 
-Account, model, and provider are genuinely orthogonal dimensions the backend already supports independently (`group_by` selects the axis; `user_id`/`model`/`provider` are independent filters — see API contract below), so the toggle exposes axes the backend already modeled rather than adding new backend surface. Each axis's search/sort/pagination/selection/detail-load lifecycle is driven by a shared `useRosterAxis` hook (same file), called once per axis — see "Roster-axis shared infrastructure" below. Each axis's state is fully independent — switching the toggle does not carry a filter typed for one axis over into another. All three rosters and all three detail panels load in parallel regardless of which axis is currently visible, so toggling never shows a loading spinner for already-fetched data; only a range change or manual refresh re-fetches.
+Each axis has independent `useRosterAxis` search, sort, selection and page state. Detail fetches run only for the active axis. Team comparisons have no inline detail fetch.
 
 When the model axis is selected, "which accounts used this model" is filtered by **provider + model together**, not model name alone — the same model name can exist under more than one provider, and filtering on name alone would conflate them. The provider axis has no equivalent collision risk — `provider_uuid` alone is a stable key — so "which accounts used this provider" filters by `provider` only.
 
@@ -177,7 +179,7 @@ Four gzip-compressed JSON endpoints live under `/api/v1/usage/`:
 
 | Endpoint | Main consumers | Important parameters |
 |---|---|---|
-| `/stats` | Dashboard cards/model table; Team user/model tables | `group_by=model\|provider\|scenario\|rule\|user\|daily\|hourly`, time bounds, provider/model/scenario/rule/user/team/status filters, sort, limit ≤ 1000 |
+| `/stats` | Dashboard cards/model table; Team user/model tables | `group_by=model\|provider\|scenario\|rule\|user\|team_user\|daily\|hourly`, time bounds, provider/model/scenario/rule/user/team/status filters, sort, limit ≤ 1000 |
 | `/timeseries` | Dashboard Summary and Activity | `interval=minute\|hour\|day\|week`, time bounds, provider/model/scenario/user/team filters |
 | `/records` | Dashboard By Request | time bounds, provider/model/scenario/user/team/status filters, `limit` ≤ 1000, `offset` |
 | `/performance` | Dashboard Summary | time bounds and provider/model/scenario/user/team filters; successful requests only |
@@ -205,12 +207,12 @@ Usage Dashboard:
 - `/timeseries`, with minute or day interval.
 - `/records`, one page at a time (limit/offset) when By Request is open.
 - `/performance`, for the complete filtered range while Summary is visible.
-- `getProviders` and `listAPITokens` for filter metadata.
+- `getProviders` and all pages of `listAPITokens` for filter metadata.
 
 Team Usage:
 
-- `listAPITokens({ limit: 500 })` for the registered-user roster.
-- `/stats`, `group_by=user`, `limit=500` for user aggregates (account roster).
+- `listAPITokens({ limit: 500, offset })` through the registered-user total.
+- `/stats`, `group_by=team_user`, `limit=1000`, `offset` through the last page. Raw records are grouped by `(team_id, user_id)` (`key` is the recorded team ID), with this pair breaking sort ties for pagination. Rollups lack the team dimension. Both account and team rosters use the same registered identities and additive buckets before any table paging. A moved key contributes once to each historical team for its requests there, even if currently registered elsewhere. Rates use summed counts, never means of percentages.
 - `/stats`, `group_by=model`, `limit=1000` for the model roster.
 - `/stats`, `group_by=provider`, `limit=200` for the provider roster.
 
@@ -361,7 +363,7 @@ Dashboard preserves its existing display conventions:
 
 ## Team Usage frontend data flow
 
-`loadRosters` fetches the token roster, `group_by=user` stats, `group_by=model` stats, and `group_by=provider` stats concurrently — all four, regardless of which axis is currently toggled on. It synthesizes the primary `admin` account, filters `admin` out of sharing-key metadata, then maps every registered identity to a `UserUsageRow`. This roster fetch stays page-specific (not part of the shared hook below) because how each roster is fetched genuinely differs: the account roster is left-joined against registered tokens, model/provider rosters are pure stats reads.
+`loadRosters` fetches the token roster, `group_by=team_user` stats, `group_by=model` stats, and `group_by=provider` stats concurrently — all four, regardless of which axis is currently toggled on. It synthesizes the primary `admin` account, filters `admin` out of sharing-key metadata, then maps every registered identity to a `UserUsageRow`. This roster fetch stays page-specific (not part of the shared hook below) because how each roster is fetched genuinely differs: the account roster is left-joined against registered tokens, model/provider rosters are pure stats reads.
 
 Everything downstream of "here is a roster array" — search, sort, pagination, selection (with fallback to the first visible row when the current selection is filtered out or the roster changes), and the race-guarded load of that selection's "detail" data — is identical across axes and is driven by one shared hook, `useRosterAxis` (`frontend/src/components/dashboard/RosterAxis.tsx`), called once per axis:
 
@@ -371,11 +373,11 @@ const modelAxis = useRosterAxis({ roster: modelRoster, getKey: getModelKey, load
 const providerAxis = useRosterAxis({ roster: providerRoster, getKey: getProviderKey, loadDetail: fetchAccountsForProvider, ... })
 ```
 
-`getKey`/`nameOf`/`searchText` and the three `loadDetail` functions (`fetchModelsForAccount`, `fetchAccountsForModel`, `fetchAccountsForProvider`) are stable module-level functions, not closures — so the hook's internal effects never see a changing function reference and never re-fire on an unrelated render. A model is keyed by `provider_uuid + model` together (`getModelKey`), not model name alone, because the same model name can exist under more than one provider; a provider is keyed by `provider_uuid` alone (`getProviderKey`) — it has no equivalent collision risk.
+The three detail loaders are bound to the current team with stable callbacks. A model is keyed by `provider_uuid + model` together (`getModelKey`), not model name alone, because the same model name can exist under more than one provider; a provider is keyed by `provider_uuid` alone (`getProviderKey`) — it has no equivalent collision risk.
 
-Each `useRosterAxis` call owns one axis's full state independently — its own search/sort/page/selection/detail/detailLoading, and its own internal sequence ref guarding the detail load against out-of-order responses. A filter typed while viewing one axis never silently applies once the user switches to another (see `.design/ux-principles.md` #12, scope side effects to the current surface). `rowsPerPage` is the one piece of state shared across axes (a display-density preference, not a filter), passed into all three hook calls. `activeAxis` (`viewMode === 'account' ? accountAxis : ...`) reads the fields common to every axis (`search`, `sortField`, `sortDirection`, `page`, `handleSort`, `detailLoading`, `visibleRows.length`, `detail.length`) without a three-way ternary at each call site; axis-specific fields (`selected`, `pagedRows`) are read off the specific `accountAxis`/`modelAxis`/`providerAxis` in whichever branch renders that axis's rows. Changing range, or a roster change, reloads all three detail queries; detail for axes not currently shown loads in the background so switching the toggle is instant once it resolves.
+Each `useRosterAxis` call guards its own detail requests against out-of-order responses. `rowsPerPage` is shared across the four axes; the team axis navigates instead of requesting detail.
 
-Per-axis summary tiles and totals are derived from whichever roster backs the active axis (`rows` for accounts, the model roster for models, the provider roster for providers) via one shared reduction (`computeUsageSummary`, same file), so the "Total tokens / Cache hit rate / Requests / Errors" tiles always describe what the visible roster table shows — only the first tile (`Registered users` / `Models used` / `Providers used`, with a “N active” / “across N providers” / “across N models” hint respectively) is axis-specific. “Active” for accounts means `request_count > 0`.
+Per-axis summary tiles and totals are derived from whichever roster backs the active axis (`rows` for accounts, `teamRoster` for teams, the model roster for models, the provider roster for providers) via one shared reduction (`computeUsageSummary`, same file), so the "Total tokens / Cache hit rate / Requests / Errors" tiles always describe what the visible roster table shows — only the first tile (`Registered users` / `Active teams` / `Models used` / `Providers used`, with a “N active” / “across N providers” / “across N models” hint respectively) is axis-specific. “Active” for accounts means `request_count > 0`.
 
 ### Registered users table (By account)
 
@@ -421,7 +423,7 @@ The shared layer intentionally owns metric columns, not the entire table. Dashbo
 
 ### `RosterAxis.tsx` — roster-axis shared infrastructure
 
-Team Usage's three axes (account/model/provider) share a genuinely identical *state* shape even though their *rendering* differs, so this file draws the line at state, not markup: it owns `MetricRow` (the common row shape), `filterAndSort`/`computeUsageSummary` (pure functions), the `useRosterAxis` hook (search/sort/page/selection/detail-load lifecycle for one axis), and `RosterBreakdownTable` (the one "which X used this Y" table shape, parameterized by identity columns). It does not know about accounts, models, or providers specifically — `UserUsagePage.tsx` supplies the axis-specific `getKey`/`nameOf`/`searchText`/`loadDetail` functions and the axis-specific identity columns/headers. A 4th roster axis (the backend already supports `group_by=scenario`/`group_by=rule`) would reuse this file entirely and only add a fourth `useRosterAxis` call plus its own roster fetch and column/header rendering.
+Team Usage's four axes (account/team/model/provider) share a genuinely identical *state* shape even though their *rendering* differs, so this file draws the line at state, not markup: it owns `MetricRow` (the common row shape), `filterAndSort`/`computeUsageSummary` (pure functions), the `useRosterAxis` hook (search/sort/page/selection/detail-load lifecycle for one axis), and `RosterBreakdownTable` (the one "which X used this Y" table shape, parameterized by identity columns). It does not know about accounts, models, or providers specifically — `UserUsagePage.tsx` supplies the axis-specific `getKey`/`nameOf`/`searchText`/`loadDetail` functions and the axis-specific identity columns/headers.
 
 Exported via `components/dashboard/index.ts` like the rest of this directory's shared pieces.
 

@@ -1,19 +1,18 @@
 # AgentBoot 原语：agent 运行时的七个原语与服务化
 
-> 状态：**原语已定**（2026-12-09）；P1–P3b 已实现（PR #3090），按原语整理代码的 R1–R2 已实现（#3104、#3105），P4–P6 未开始（§7）。本文是 agentboot 原语的唯一设计文档。
+> 状态：**原语已定**。本文是 agentboot 原语的唯一设计文档：原语是什么、怎么扩展、怎么映射到
+> 不同的 agent、按什么顺序做。实现上的决定见 [agentboot-runtime.md](./agentboot-runtime.md)。
 >
 > 目标：把 agentboot 的原语理清，做成类似 server 的运行时；支持 Claude Code，以后能接入别的
-> agent。原语从我们自己的实际使用中总结，不照搬外部协议，并能覆盖 `/btw`、`/next`、skill
+> agent。原语从我们自己的实际使用中总结，不照搬外部协议，并能覆盖 `/btw`、下一句建议、skill
 > 这类功能和以后可能加的功能。
 >
-> 相关：[agentboot-refactor.md](./agentboot-refactor.md)、
-> [agentboot-live-control.md](./agentboot-live-control.md)（插入、在线改模型和模式）、
-> [slash-commands.md](./slash-commands.md)（`/compact`、上下文用量、`/btw`）、
-> [claude-code-session.md](./claude-code-session.md)、
+> 相关：[agentboot-runtime.md](./agentboot-runtime.md)（实现）、
+> [`projects/.design/session-commands.md`](../projects/.design/session-commands.md)（宿主的会话命令）、
 > [composer-skills.md](./composer-skills.md)、
-> `projects/.design/worker-loop.md`、`projects/.design/thread-liveness.md`（#3062）、
-> `projects/.design/next-prompt-suggestions.md`（#3076）、
-> `projects/.design/automation-settings.md`（#3060）。
+> [`projects/.design/worker-loop.md`](../projects/.design/worker-loop.md)、
+> [`projects/.design/thread-liveness.md`](../projects/.design/thread-liveness.md)、
+> [`projects/.design/next-prompt-suggestions.md`](../projects/.design/next-prompt-suggestions.md)。
 
 ## 0 结论
 
@@ -25,10 +24,9 @@
   翻译成一条消息或一个控制，agent 永远看不到 `/xxx`。
 - **新功能 = 新的一"种"控制或事件**，不加新原语（§4）。控制和事件都分种类，
   有的种类每个 agent 必须支持，有的是可选的，会话说明自己支持哪些。
-- **存不存、怎么传、怎么编号是实现问题**，不属于原语（§6）。
-- 迁移前最大的问题是 `agentboot/engine` 依赖 Claude 的消息类型，Projects 通过字符串、
-  settings 文件、内置工具名认识 Claude；审批在 engine 和 Projects 各有一份。P1–P3b
-  已解决这几处，代码也已按原语分文件（§7）。
+- **存不存、怎么传、怎么编号是实现问题**，不属于原语（§7）。
+- **一个会话是一个可寻址的常驻进程**：起来以后跨轮留着，接消息、控制和提问，持续产出事件，
+  状态随时可读（§5，实现见 agentboot-runtime.md §1）。
 
 ## 1 使用场景
 
@@ -48,7 +46,7 @@
 | 12 | 换模型 | 设置里改 → **控制**（set_model）；agent 不能在线改时，重开**会话**并续接 |
 | 13 | 刷新页面、断线重连 | 读**事件**历史 ＋ 当前**状态** |
 | 14 | 应用重启后接着干 | **会话**续接 |
-| 15 | 把终端里的会话导进来 | **会话**导入（fork 出一份） |
+| 15 | 把终端里的会话导进来 | **会话**导入（复制它的记录，接着续接同一个 agent 会话） |
 
 每个 use case 都是同一个形状：
 
@@ -148,7 +146,7 @@
 | 自动回答 | 宿主替人回答提问的策略 |
 | 输入历史 | 从事件里挑出用户自己发过的消息 |
 | 排队、槽位、汇报压住 | 宿主的调度策略 |
-| 存不存、编号、传输方式 | 实现（§6） |
+| 存不存、编号、传输方式 | 实现（§7） |
 | 登录和认证 | 网关和宿主的事，不在 agent 原语里 |
 
 ## 3 验证
@@ -195,9 +193,8 @@
 | 状态 | 我们从输出推出 | 部分 | v2 `state_update`（含后台列表） |
 | 工具 | MCP | MCP | MCP；ACP 的 `fs/*`、`terminal/*` 也是宿主提供的工具 |
 
-三家都能对上，没有哪家需要第八个原语。ACP 的事实取自 agentclientprotocol.com
-（2026-12-09），Codex 的取自 agentboot-live-control.md §3 和 agentboot-refactor.md
-§12；接入前要重新核实。
+三家都能对上，没有哪家需要第八个原语。ACP 和 Codex app-server 的事实取自各自的公开协议文档
+（2026-12），接入前要重新核实。
 
 ### 3.4 以后可能加的功能
 
@@ -244,6 +241,7 @@
 | `/compact` | 控制：compact（占用一轮）→ 事件：压缩结果 | 可选 |
 | 下一句建议（设置里开） | 事件：prompt_suggestion（开会话时打开） | 可选 |
 | 停某个后台任务 | 控制：stop_task | 可选 |
+| `/clear` | 会话：在当前线程换一个新会话（宿主做，不发给 agent） | — |
 | `/review` 等 skill | 一条消息 | — |
 
 代码里，对外的清单是 `agentboot.Support`（`Controls`、`Insert`、`Events`），由
@@ -252,116 +250,127 @@ adapter 内部仍用 transport 上的一组可选接口实现（`MidTurnInputEnc
 `SideQuestionReader`、`Compactor` 等），没有对应能力时返回 `Err…Unsupported`。
 web 和 IM 共用的命令表在 `remote/agent`。
 
-## 5 Claude Code 作为第一个适配
+## 5 会话是一个常驻的服务
 
-| 原语 | 今天的 Claude 实现 |
+会话不是"每轮起一个 CLI"，而是一个可寻址的常驻进程。它的生命周期属于**状态**原语：
+
+```
+无进程 ──打开──▶ 启动中 ──▶ 空闲 ⇄ 运行 ⇄ 等人
+   ▲                          │
+   └──── 关闭 / 回收 / 崩溃 ◀──┘   （下一次使用时续接）
+```
+
+| 操作 | 原语 | 说明 |
+|---|---|---|
+| 打开、预热、接上 | 会话 | 可以不开轮就打开；接上 = 读状态 ＋ 订阅事件 |
+| 发消息 | 消息 | 进程常驻时，轮中的消息能插入 |
+| 控制 | 控制 | 空闲时也能发 |
+| 提问 | 提问 | 挂着等回答，重连后仍在 |
+| 事件 | 事件 | 一个读者从进程启动读到退出，轮与轮之间的输出也不漏 |
+| 状态 | 状态 | 进程在不在、在启动、空闲、运行、关闭中；当前模式和模型；是否在降级的一次性进程上跑 |
+| 空闲回收、关闭 | 会话（关闭） | 回收策略属于宿主 |
+| 崩溃、重启 | 事件（出错）＋ 会话（续接） | 轮中崩溃续接中断的那一轮；轮间崩溃留一条说明 |
+
+空闲与运行之间的转换由轮次本身的事件体现（一轮开始、一轮结束）；进程结束（回收、崩溃）
+在宿主的时间线上留一条说明。
+
+## 6 Claude Code 作为第一个适配
+
+| 原语 | Claude 实现 |
 |---|---|
-| 会话 | `--session-id` / `--resume`；`NoInitialTurn`；续接中断的那一轮（中立选项 `ResumeInterruptedTurn`，adapter 写成 `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`）；会话配置 `SessionConfig` 由 adapter 写成 settings 文件；`claude/session` 读写和复制会话文件 |
-| 消息 | stream-json user 消息；轮中写入即插入（`MidTurnInputEncoder`） |
-| 控制 | `interrupt`、`stop_task`、`set_model`、`set_permission_mode`、`apply_flag_settings`、`get_context_usage`、`side_question`、`control_cancel_request`；`/compact` 作为一轮 |
+| 会话 | `claude -p` 流式 JSON 进程，stdin 一直开着；`--session-id` / `--resume`；续接中断的那一轮（中立选项 `ResumeInterruptedTurn`）；会话配置 `SessionConfig` 写成 settings 文件；`claude/session` 读终端里的会话文件 |
+| 消息 | stdin 写 user 消息；轮中写入即插入（`MidTurnInputEncoder`） |
+| 控制 | `interrupt`、`stop_task`、`set_model`、`set_permission_mode`、`apply_flag_settings`、`get_context_usage`、`side_question`、`control_cancel_request`；压缩作为一轮发出 |
 | 事件 | 累加器 ＋ 转换器（Claude 消息 → transcript 条目） |
 | 提问 | `can_use_tool` ↔ `ApprovalResponse` / `AskResponse` |
-| 状态 | 我们从输出推出：本轮、后台任务（`background_tasks_changed`）、活性时钟 |
-| 工具 | `--mcp-config`（Projects MCP 服务的能力 URL）；按工具组（`ToolGroup`）关掉自带工具，adapter 换成 Claude 的工具名 |
+| 状态 | 我们从输出推出；CLI 自报的状态（`session_state_changed`、`initialize`）只观测 |
+| 工具 | `--mcp-config`；按工具组关掉自带工具 |
 
-第二个 agent 能跑 Projects 线程的最低要求：会话（新建 ＋ 续接）、消息、事件（回复、
-工具调用和结果、用量、出错）、提问（或声明"从不提问"）、interrupt、工具（MCP）。
-其余都可降级。
+第二个 agent 能跑 Projects 线程的最低要求：会话（新建 ＋ 续接）、消息、事件（回复、工具调用和
+结果、用量、出错）、提问（或声明"从不提问"）、interrupt、工具（MCP）。其余都可降级。
 
-## 6 服务化：要定的实现细节
+## 7 服务化：要定的实现细节
 
-这些都不是原语，是把原语做成服务时要定的事。
+这些不是原语，是把原语做成服务时要定的事。
 
-- **编号**：会话 id 由我们定；每一轮、每条消息由服务端编号；提问用 agent 的 id
-  加会话前缀；事件在会话内有一个递增序号，客户端只依赖它排序。消息可以带一个
-  去重键，重试时不会插入两次（"结果未知的输入绝不静默重放"）。
-- **存储**：agent 持有它自己的对话（Claude 的 JSONL、任务输出文件）；服务端持有
-  会话记录、事件、排队的消息、挂着的提问；宿主持有产品相关的一切（线程、卡片、
-  汇报、设置）。Projects 继续用 `thread_events` 做事件的存储。服务端从不把事件
-  回放给 agent：进程重启后的连续性靠 agent 自己续接；续接不了就关闭会话并说明
-  原因。哪些事件要存、哪些只推给页面（比如下一句建议），是存储层的规则。
-- **重连**：订阅时带上"读到第几条"，先给当前状态（含挂着的提问和排队的消息），
-  再补之后的事件，再接实时的。
-- **背压**：agent 的输出始终全速读入（读慢了会把 CLI 卡住，Conductor 就是为此而
-  存在）；慢的订阅者被断开，凭序号重连，事件日志就是缓冲。
-- **错误**：用错误码而不是字符串。现有的哨兵错误一一对应：`busy`、`no_turn`、
-  `not_insertable`（附原因）、`unsupported`（附种类）、`rejected`（附 agent 的话）、
-  `unknown_request`、`session_closed`、`not_sent`、`timeout`。一轮的结果单独给：
-  完成、停止、失败、没送出、没启动。
-- **版本**：一个核心协议版本号；控制和事件的每个种类有自己的版本；不认识的事件
-  种类可以忽略。agent 二进制的版本差异由适配层处理，体现在"支持哪些种类"里。
-- **传输**：先保持进程内 Go API（Projects 和 IM 都在同一个进程里）；类型都设计成
-  可 JSON 序列化，以后加 HTTP ＋ SSE 只是一层绑定（Projects 的实时更新本来就走
-  SSE）；JSON-RPC over stdio 只在要桥接 ACP 时才需要。
-- **外部协议只作参照**：ACP v2 走到了和我们相同的几处结论（工作中也接收消息、
-  agent 自己开始工作、后台列表快照、压缩作为一条记录），说明原语方向是对的；我们
-  有而它没有的是侧问、下一句建议、插入和排队的区分、活性时钟、宿主工具的信任
-  标记。以后若要接入 ACP agent，写一个通用的 ACP 适配即可。
+- **编号**：会话 id 由我们定；agent 自己的对话 id（Claude 的 `--resume` id）是会话的属性，
+  `/clear` 和导入会换掉它。每一轮、每条消息由服务端编号；提问用 agent 的 id 加会话前缀；
+  事件在会话内有一个递增序号。消息可以带去重键，重试时不会插入两次。
+- **存储**：agent 持有它自己的对话；服务端持有会话记录、事件、排队的消息、挂着的提问；宿主
+  持有产品相关的一切。服务端从不把事件回放给 agent：进程重启后的连续性靠 agent 自己续接，
+  续接不了就新开并说明。哪些事件要存、哪些只推给页面，是存储层的规则。
+- **重连**：订阅时带上"读到第几条"，先给当前状态（含挂着的提问和排队的消息），再补之后的
+  事件，再接实时的。
+- **背压**：agent 的输出始终全速读入，读慢了会把 CLI 卡住；慢的订阅者被断开，凭序号重连，
+  事件日志就是缓冲。
+- **错误**：用错误码而不是字符串：`busy`、`no_turn`、`not_insertable`（附原因）、
+  `unsupported`（附种类）、`rejected`（附 agent 的话）、`unknown_request`、`session_closed`、
+  `not_sent`、`timeout`。一轮的结果单独给：完成、停止、失败、没送出、没启动。
+- **版本**：一个核心协议版本号；控制和事件的每个种类有自己的版本；不认识的事件种类可以忽略。
+  agent 二进制的版本差异由适配层处理，体现在"支持哪些种类"里。
+- **传输**：先保持进程内 Go API；类型都设计成可 JSON 序列化，以后加 HTTP ＋ SSE 只是一层绑定；
+  JSON-RPC over stdio 只在要桥接 ACP 时才需要。
 
-## 7 迁移
-
-迁移前的问题（P1–P3b 已解决，留作基线）：
-- `agentboot/engine` 依赖 Claude 的消息类型：转换器在 engine 里，按 Claude 的消息类型分支，
-  并直接写 Claude 的环境变量。
-- Projects 通过事件名字符串、`settings.json` 内容、环境变量、内置工具名和会话文件认识 Claude。
-- 审批有两份：engine 的 `webPrompter` 和 `Engine.Respond` 在生产中没人用，Projects 的
-  `threadPrompter` 另做了一套（持久化、策略、超时自动回答）。
-- 线程队列和协调者的输入已在 Projects 里统一为一个回合循环、一张表（`coordinator_inputs`，
-  即 worker inputs 账本），这里不再有重复。
-- 目前只有 Projects 在使用这套运行时；IM 通过 Projects 线程接入。
-
-每步都不改用户可见行为，除非另行说明。
+## 8 分阶段
 
 | 阶段 | 做什么 | 状态 |
 |---|---|---|
-| **P1** | engine 不再依赖 Claude：中立的事件类型（`agentboot/transcript`）；Claude 转换器移到 `agentboot/claude`（`Transcriber`）；续接中断的那一轮改为中立选项 `ResumeInterruptedTurn`。先用 golden 文件锁住现有输出 | 已实现（PR #3090） |
-| **P2** | 控制和事件的种类（`ControlKind`、可选事件），agent 报告自己支持哪些（`Support`）；engine 在侧问前先看支持情况，不为不支持的 agent 打开进程；web 和 IM 共用 `remote/agent` 的命令表 | 已实现（PR #3090） |
-| **P3** | 提问下沉到 engine：每个会话一本提问簿（打开、回答、到点自动回答、重新计时、重启时暂停、随回合过期），宿主通过 `AskHost` 显示和保存卡片；Projects 的 `threadPrompter` 只留策略；engine 自己的默认提问也跑在上面，取代 `webPrompter` | 已实现（PR #3090） |
-| **P3b** | 中立的会话配置 `SessionConfig`，由 Claude 适配层写成 settings 文件；协调者的工具限制改为 `ToolsOff`、`HostToolsAllowed`、`EagerHostTools`。settings 文件和协调者命令行的 golden 文件逐字节不变 | 已实现（PR #3090） |
-| **R1** | 代码按原语分文件：根包和 engine 各一个 `session.go`、`control.go`、`ask.go`、`event.go`（根包另有 `tool.go`，engine 另有 `message.go`、`state.go`），不改名、不改行为 | 已实现（PR #3104，叠在 #3090 上） |
-| **R2** | 状态原语一次读出：`Engine.State(id)` 返回 `Busy`、`CanRetry`、`AwaitingInput`、`Injectable`、`LastActivity`、`Tasks`；原有六个单项读取保留，作为它的视图。同一 PR 修了活性时钟的一个竞态：审批一回答，"等人"计数先撤、活动后记，空档里看门狗会取消刚被回答的那一轮；现在两步在同一把锁里完成 | 已实现（PR #3105，叠在 #3104 上） |
+| P1 | engine 不再依赖 Claude：中立的事件类型（`agentboot/transcript`）、转换器移到适配层；golden 文件锁住输出 | 已实现 |
+| P2 | 控制和事件的种类，agent 报告自己支持哪些（`Support`）；web 和 IM 共用 `remote/agent` 的命令表 | 已实现 |
+| P3 | 提问下沉到 engine：每个会话一本提问簿，宿主通过 `AskHost` 显示和保存卡片 | 已实现 |
+| P3b | 中立的会话配置 `SessionConfig`，由适配层写成 settings 文件；协调者的工具限制改为 `ToolsOff`、`HostToolsAllowed`、`EagerHostTools` | 已实现 |
+| R1 | 代码按原语分文件 | 已实现 |
+| R2 | `Engine.State` 一次读出状态；Projects 经 `Threads.stateOf` 读 | 已实现 |
+| R3 | 一个进程一条记录 | 已实现 |
+| R4 | 适配层打开 CLI 自报的状态和 `initialize`，与推断对照，只观测 | 已实现 |
+| R4b | 计数"结果之后 CLI 还在跑"的区间（后台、排队） | 已实现 |
+| R5–R7 | 进程生命周期进状态；`Engine.Open`；进程在轮间结束时留说明 | 已实现 |
+| R8 | 轮次结束以谁为准 | 待定（§9） |
 | P4 | HTTP ＋ SSE 绑定（等到有进程外的使用者） | 未开始 |
 | P5 | 第二个 agent：Codex app-server 适配（先探测） | 未开始 |
 | P6 | 可选：通用 ACP 适配 | 未开始 |
 
-与计划的差别：
-- P3 原计划的"消息队列下沉"不需要做：队列已经统一（见上），存储按 §6 归宿主。事件序号和订阅
-  也没有做：目前唯一的宿主 Projects 用自己的 `thread_events` 排序和推送，等 P4 有进程外的
-  订阅者时再加。消息的回执仍由现有接口表达：`Start` 是否开轮、`Inject` 的错误（能否插入、
-  为什么）、`TurnEnd.NotSent`。
-- §2.1 的状态还包括"当前模式和模型"，`Engine.State` 暂未给出：engine 只在启动参数里知道
-  它们，宿主自己持有设置。等 P4 需要推送完整状态时再加。
-- 仍留在 Projects 里的 Claude 知识，不在 P1–P3b 范围：沙箱里挂载的 Claude 配置目录
-  （`sandbox.go`）、按事件名字符串读后台任务（`transcript.go`、`db/subagents.go`）、按 Bash
-  命令和 AskUserQuestion 结构做的审批策略、导入终端会话时自己解析 Claude 的会话文件。
+每步都不改用户可见行为，除非另行说明；改公开 API 的步骤先问。
 
 风险（按先后）：
-1. **回合竞态的规则退化**（agent 自己开的一轮、没送出、接管、结算顺序）：最微妙的
-   代码，出过三次事故。只搬代码不改规则；每步都要过 Projects 的 worker 一致性测试
-   和 `-cpu 1,2` 测试。
-2. **Claude 输出格式漂移**：集中在适配层一处处理。
-3. **P3 双写**（运行时事件和 `thread_events`）：让事件日志成为 `Store` 的一个实现，
-   Projects 用自己的那个。
-4. **在没有第二个 agent 前过度抽象**：P5 的 Codex 适配是真正的检验，它用不上的
-   就删掉。
+1. **回合竞态的规则退化**（agent 自己开的一轮、没送出、接管、结算顺序）：最微妙的代码。只搬
+   代码不改规则；每步都要过 Projects 的 worker 一致性测试和 `-cpu 1,2` 测试。
+2. **Claude 输出格式漂移**：集中在适配层一处处理，golden 文件把关。
+3. **在没有第二个 agent 前过度抽象**：P5 是真正的检验，它用不上的就删掉。
 
-## 8 决定与待定
+## 9 决定、不采用与待定
 
-已定（2026-12-09）：
-1. 原语是七个：会话 Session、消息 Message、控制 Control、事件 Event、提问 Ask、状态 State、
-   工具 HostTool；分为容器、交互、记录、现状四组（§2）。
-2. 命令和 skill 属于用户输入，不是原语；不单独定义"扩展"和"能力"，新功能就是新的一种控制
-   或事件，会话说明支持哪些（§4）。
-3. 存储、编号、传输是实现，不是原语（§6）。
-4. 登录和认证不属于原语；子 agent 用现有原语表达。
-5. 命名：agent 的输出统一叫 Event，代码里的 `MessageEvent` 以后改名；`ApprovalRequestEvent`、
-   `AskRequestEvent` 以后归到 Ask 之下（R1 已把它们移到 `agentboot/ask.go`，名字未改；
-   改名会动公开 API，先问）。
-6. 先做进程内的 P1–P3b，在一个 PR（#3090）里完整实现，不拆分。
-7. 代码按原语整理，分步叠在 #3090 上（R1、R2…）；每一步若改公开 API，先问。
-8. 状态原语：加 `Engine.State` 作为一次读出的快照，保留六个单项读取（2026-12-10）。Projects
-   目前没有对同一 engine、同一会话读多项的地方（协调者线程的 `Running` 用另一个 engine），
-   所以暂不改调用方。
+### 决定
 
-待定：
-- P4–P6 的先后：第二个 agent 先接 Codex 还是先做通用 ACP 适配。
+| # | 决定 | 理由 |
+|---|---|---|
+| 1 | 原语是七个：会话、消息、控制、事件、提问、状态、工具；分为容器、交互、记录、现状四组 | 15 个场景和一批难例都落在这七样里，删掉任何一个都有场景表达不了（§3） |
+| 2 | 命令和 skill 属于用户输入，不是原语；不单独定义"扩展"和"能力" | agent 看不到 `/xxx`；新功能就是新的一种控制或事件，会话说明支持哪些（§4） |
+| 3 | 存储、编号、传输是实现，不是原语 | 换一种存法或传法，原语不变（§7） |
+| 4 | 登录和认证不属于原语；子 agent 用现有原语表达（带父会话的会话，或带 parent 的事件） | 它们是网关和宿主的事，或已能表达 |
+| 5 | 提问不并入工具 | 提问由人答，可能等一夜，有自动回答和超时，重连后还在；工具由代码立刻执行 |
+| 6 | 状态不只靠事件推出 | "多久没动静"是我们计时的；进程崩溃后的后台任务要由我们清空 |
+| 7 | 会话是一个常驻进程，生命周期属于状态（§5） | 重连和多端只需读状态；回收和崩溃要能向用户解释 |
+| 8 | 状态以我们的推断为准，CLI 自报的状态先只观测、计数，确认一致后再定以谁为准 | CLI 的状态机能替我们处理最容易出错的竞态，但它在 CLI 里标为内部接口，可能变 |
+| 9 | 状态原语提供一次读出的快照，同时保留单项读取 | 几项一起要时来自同一时刻；只要一项的调用方不必付全部代价 |
+| 10 | 命名：agent 的输出统一叫 Event，代码里的 `MessageEvent` 以后改名；`ApprovalRequestEvent`、`AskRequestEvent` 以后归到 Ask 之下 | 名字跟原语一致；改名会动公开 API，先问 |
+| 11 | 外部协议只作参照 | ACP v2 走到了和我们相同的几处结论，说明方向对；侧问、下一句建议、插入和排队的区分、活性时钟是我们有而它没有的 |
+
+### 不采用
+
+- 第八个原语"请求"（Request）：审批、问题都是 agent 卡住等回答，归在提问里。
+- 把控制并进消息：消息进入对话，控制不进（Stop、侧问）。
+- "扩展"或"能力"作为单独的概念：新功能就是新的一种控制或事件。
+- 把消息队列下沉到运行时：Projects 已把线程和协调者的输入统一成一个回合循环、一张表，存储归宿主。
+- 现在就加事件序号和订阅：唯一的宿主用自己的 `thread_events` 排序和推送，等 P4 有进程外的订阅者再加。
+
+### 待定
+
+- **R8**：轮次结束以我们的推断（`result`）为准，还是以 CLI 的 `idle` 为准。后台 agent 运行
+  期间 CLI 一直是运行中，以 `idle` 为准会让线程在整段时间里显示忙。先看 R4b 在真实使用中的计数。
+- P4–P6 的先后：第二个 agent 先接 Codex 还是先做通用 ACP 适配；适配层的 Driver/Transport 是否
+  适合 JSON-RPC 型 agent。
+- 会话 fork（从某一点复制出一个新会话）：原语里有这个操作，Claude 有 `--fork-session`，尚未实现。
+- 宿主何时用上 `Engine.Open`（预热）和状态里的进程、模式、模型：接口已有，Projects 和 IM 暂不接。
+- 仍留在 Projects 里的 Claude 知识：沙箱里挂载的 Claude 配置目录、按事件名字符串读后台任务、按
+  Bash 命令和 AskUserQuestion 结构做的审批策略、导入终端会话时读 Claude 的会话文件。

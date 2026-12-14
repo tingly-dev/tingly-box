@@ -26,10 +26,10 @@ func requireStateMatchesReaders(t *testing.T, e *Engine, id string) State {
 	return s
 }
 
-func TestState_UnknownSessionIsZero(t *testing.T) {
+func TestState_UnknownSessionIsEmpty(t *testing.T) {
 	e := New(Config{Store: newMemStore()})
 	s := requireStateMatchesReaders(t, e, "nobody")
-	assert.Equal(t, State{}, s)
+	assert.Equal(t, State{Process: ProcessNone}, s)
 }
 
 // A turn blocked on an approval on a live process: busy, waiting for the
@@ -57,6 +57,7 @@ func TestState_DuringApprovalAndAfterRestart(t *testing.T) {
 	assert.True(t, s.Busy)
 	assert.True(t, s.Injectable)
 	assert.False(t, s.CanRetry)
+	assert.Equal(t, ProcessRunning, s.Process)
 	assert.False(t, s.LastActivity.IsZero())
 
 	require.NoError(t, e.Restart("id"))
@@ -65,6 +66,7 @@ func TestState_DuringApprovalAndAfterRestart(t *testing.T) {
 	assert.False(t, s.Busy)
 	assert.False(t, s.AwaitingInput)
 	assert.False(t, s.Injectable)
+	assert.Equal(t, ProcessNone, s.Process)
 }
 
 // A failed turn leaves the session idle and retryable; a retry claims it.

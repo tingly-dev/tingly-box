@@ -2,6 +2,7 @@
 // rendering anything: routes.contract.test.ts walks it to check that every
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
+import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, type ComponentType } from 'react';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
@@ -48,7 +49,7 @@ const IdeaToPromptPage = lazy(() => import('@/pages/image/IdeaToPromptPage'));
 const CredentialPage = lazy(() => import('@/pages/credential/CredentialPage'));
 const System = lazy(() => import('@/pages/system/System'));
 const AccessControl = lazy(() => import('@/pages/system/AccessControl'));
-const LogsPage = lazy(() => import('@/pages/system/LogsPage'));
+const LogsPage = lazy(() => import('@/pages/LogsPage'));
 const ExperimentalPage = lazy(() => import('@/pages/system/ExperimentalPage'));
 const DevelopPage = lazy(() => import('@/pages/system/DevelopPage'));
 const GuardrailsPage = lazy(() => import('@/pages/guardrails/GuardrailsPage'));
@@ -116,7 +117,7 @@ export const appRoutes = (
             <Route path="/help" element={<HelpPage />} />
             {/* The phone shell's management entry; the desktop shell sends it to /agent. */}
             <Route path="/more" element={<MorePage />} />
-            <Route path="/bench" element={<ExperimentalFeatureGate feature="bench"><BenchPage /></ExperimentalFeatureGate>} />
+            <Route path="/bench" element={<BenchPage />} />
             {/* Back-compat: the old standalone Onboarding page was folded into
                 Help — keep old bookmarks/links working. */}
             <Route path="/onboarding" element={<Navigate to="/help" replace />} />
@@ -147,8 +148,7 @@ export const appRoutes = (
             <Route path="/agent/cursor" element={<UseCursorPage />} />
             <Route path="/agent/embed" element={<UseEmbedPage />} />
             <Route path="/agent/decisions" element={<UseDecisionsPage />} />
-            {/* Image is its own rail item: Playground (work surface) + Image API
-                (the imagegen scenario). Old /agent/* paths keep working. */}
+            {/* Image owns the drawing workspace; Gateway owns /image/api. Keep old /agent/* links. */}
             <Route path="/image" element={<Navigate to="/image/playground" replace />} />
             <Route path="/image/playground" element={<ImagePlaygroundPage />} />
             <Route path="/image/profile/:profileId" element={<ImageProfilePage />} />
@@ -169,13 +169,13 @@ export const appRoutes = (
             {/* The old Credentials > Sharing page; keys now live under Team (.design/team.md §9). */}
             <Route path="/tingly-box-token" element={<Navigate to="/agent/team/keys" replace />} />
             <Route path="/system/develop" element={<DevelopPage />} />
-            <Route path="/system/logs" element={<LogsPage />} />
             <Route path="/system/experimental" element={<ExperimentalPage />} />
             {/* Dashboard routes with time range */}
             <Route path="/dashboard" element={<Navigate to="/dashboard/today" replace />} />
             {/* The Overview page was removed; keep its bookmarks working. */}
             <Route path="/dashboard/overview" element={<Navigate to="/dashboard/today" replace />} />
-        <Route path="/dashboard/users" element={<UserUsagePage />} />
+            <Route path={SHELL_ROUTES.logs} element={<LogsPage />} />
+            <Route path="/dashboard/users/:teamId?" element={<UserUsagePage />} />
             <Route path="/dashboard/quota-history" element={<QuotaHistoryPage />} />
             <Route path="/dashboard/:timeRange" element={<DashboardPage />} />
             {/* Token Heatmap merged into the Usage Dashboard; keep old

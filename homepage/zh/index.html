@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tingly Box — 任意智能体，任意模型，一个团队</title>
+  <meta name="description" content="Tingly Box 是开源的 AI 网关：把 Claude Code、Codex、OpenCode 等任意智能体接到任意模型服务商，并用共享密钥、路由规则、用量统计和防护栏统一管理团队的 AI。">
+  <meta property="og:title" content="Tingly Box — 任意智能体，任意模型，一个团队">
+  <meta property="og:description" content="面向智能体和团队的开源 AI 网关。任意智能体 → 任意模型服务商，附带共享密钥、路由、用量、防护栏和 MCP 工具。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/hero.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+</head>
+<body data-product="box">
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="Tingly Box，回到页首">
+        <span class="brand-mark" aria-hidden="true">T</span>
+      </a>
+      <div data-product-switch></div>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#how">工作方式</a>
+        <a href="#agents">智能体与模型</a>
+        <a href="#team">团队</a>
+        <a href="#start">快速开始</a>
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md">文档</a>
+      </nav>
+      <div data-lang-switch></div>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/tingly-dev/tingly-box">
+        <i data-icon="brand-github" aria-hidden="true"></i>
+        <span class="btn-label">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <canvas id="hero-canvas" class="hero-canvas" aria-hidden="true"></canvas>
+      <div id="hero-tip" class="hero-tip" hidden></div>
+      <div class="container hero-copy">
+        <p class="eyebrow">开源 AI 网关 · MPL-2.0</p>
+        <h1 id="hero-title">任意智能体，<br>任意模型，<br><em>全队一个 Box。</em></h1>
+        <p class="lede">Tingly Box 把 Claude Code、Codex、OpenCode、Xcode 等各种智能体接到任意模型服务商，同时为团队提供共享密钥、路由规则、用量统计和防护栏，全部集中管理。</p>
+        <div class="cta">
+          <div class="cmd-stack" role="group" aria-label="先安装，再运行">
+            <div class="cmd-row" data-copy="npm install -g tingly-box">
+              <span class="cmd-step" aria-hidden="true">1</span>
+              <code>npm i -g tingly-box</code>
+              <span class="cmd-hint">安装</span>
+              <button class="copy" type="button" aria-label="复制安装命令">复制</button>
+            </div>
+            <div class="cmd-row" data-copy="tb start">
+              <span class="cmd-step" aria-hidden="true">2</span>
+              <code>tb start</code>
+              <span class="cmd-hint">运行</span>
+              <button class="copy" type="button" aria-label="复制启动命令">复制</button>
+            </div>
+          </div>
+        </div>
+        <p class="hero-level" aria-live="polite">
+          <span class="pulse" aria-hidden="true"></span>
+          <span id="hero-level">任意智能体 ⇄ 任意模型服务商</span>
+        </p>
+      </div>
+    </section>
+
+    <!-- ================= STATS ================= -->
+    <section class="strip" aria-label="一览">
+      <div class="container strip-inner">
+        <div><strong>30+</strong><span>模型服务商，云端与自部署均可</span></div>
+        <div><strong>10+</strong><span>智能体，一键配置或按引导接入</span></div>
+        <div><strong>3 种</strong><span>协议双向互转：Anthropic、OpenAI、Gemini</span></div>
+        <div><strong>&lt; 1 ms</strong><span>网关的典型额外延迟</span></div>
+      </div>
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section id="how" class="section flow" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">工作方式</p>
+          <h2 id="how-title">从一台笔记本到整个团队，都用同一个入口。</h2>
+        </div>
+      </div>
+      <div class="flow-scroll" data-static="true">
+        <div class="flow-sticky">
+          <div class="container flow-inner">
+            <div class="flow-stage">
+              <svg id="flow-svg" viewBox="0 0 1000 640" role="img" aria-label="智能体和团队成员通过 Tingly Box 连接到模型服务商，并接入防护栏、MCP 工具、用量统计和远程控制。"></svg>
+            </div>
+            <ol class="flow-steps">
+              <li class="flow-step">
+                <p class="step-kicker">01 · 你的智能体</p>
+                <h3>继续用你熟悉的工具</h3>
+                <p>Claude Code、Codex、OpenCode、Cursor、Xcode、VS Code，或任何支持 OpenAI / Anthropic API 的应用。</p>
+              </li>
+              <li class="flow-step">
+                <p class="step-kicker">02 · 一个入口</p>
+                <h3>都指向 Tingly Box</h3>
+                <p>一键配置帮你写好 Base URL 和密钥：<code>localhost:12580/tingly/&lt;scenario&gt;</code>。</p>
+              </li>
+              <li class="flow-step">
+                <p class="step-kicker">03 · 任意服务商</p>
+                <h3>路由到任意模型</h3>
+                <p>规则把模型名映射到服务商，支持智能路由和故障转移。协议双向转换；通过 OAuth 还能复用你已有的额度。</p>
+              </li>
+              <li class="flow-step">
+                <p class="step-kicker">04 · 你的团队</p>
+                <h3>分发共享密钥</h3>
+                <p>每位成员在共享的团队入口上拿到专属密钥。模型规则集中管理，数据按人隔离。</p>
+              </li>
+              <li class="flow-step">
+                <p class="step-kicker">05 · 扩展</p>
+                <h3>按需打开更多能力</h3>
+                <p>防护栏、MCP 工具、用量统计和远程控制均已内置，需要时打开即可。</p>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= AGENTS & PROVIDERS ================= -->
+    <section id="agents" class="section" aria-labelledby="agents-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">任意智能体 → 任意模型服务商</p>
+          <h2 id="agents-title">智能体你自己挑，背后的模型也随你选。</h2>
+          <p class="section-lede">智能体保持各自的原生协议。Tingly Box 在 Anthropic、OpenAI 和 Gemini 格式之间互相转换，于是 Claude Code 可以跑在 DeepSeek 上，Codex 也能跑在 Claude 上。</p>
+        </div>
+
+        <div class="brands">
+          <div class="brand-group">
+            <h3 class="group-title">智能体</h3>
+            <div class="brand-subs" id="logos-agents"></div>
+          </div>
+          <div class="brand-group">
+            <h3 class="group-title">模型服务商</h3>
+            <div class="brand-subs" id="logos-providers"></div>
+          </div>
+        </div>
+
+        <div class="features">
+          <article class="feature">
+            <i class="feature-icon" data-icon="click" aria-hidden="true"></i>
+            <h3>一键配置智能体</h3>
+            <p>Claude Code、OpenCode 和 Codex 自动配置好；Xcode、VS Code 等在应用内有分步引导。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="adjustments-horizontal" aria-hidden="true"></i>
+            <h3>Claude Code 方案</h3>
+            <p>在多个方案之间切换，每个方案给不同档位指定不同模型：Opus 走一家服务商，Haiku 走另一家。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="key" aria-hidden="true"></i>
+            <h3>API 密钥与 OAuth</h3>
+            <p>用密钥添加服务商，或通过 OAuth 登录，把已经付费的额度用在任何兼容的工具里。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="route" aria-hidden="true"></i>
+            <h3>智能路由</h3>
+            <p>按成本、速度或你自定的策略在模型和密钥之间路由，内置负载均衡和故障转移。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="server" aria-hidden="true"></i>
+            <h3>自部署模型</h3>
+            <p>vLLM、SGLang、Ollama、LM Studio、LocalAI 和 Jan 都像云服务商一样接入，默认值已预先填好。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="photo" aria-hidden="true"></i>
+            <h3>图像 API</h3>
+            <p>图像生成和编辑也走同一个网关，入口是 <code>/tingly/imagegen</code>，并附带内置的 Playground。</p>
+          </article>
+        </div>
+
+        <figure class="frame">
+          <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/agent</span></div>
+          <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/1-1-agents.png" alt="Tingly Box 的智能体页面，列出 Claude Code、Claude Desktop、Codex、OpenCode、Xcode、VS Code 以及 SDK 场景" loading="lazy" width="1440" height="900">
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================= TEAM ================= -->
+    <section id="team" class="section section-alt" aria-labelledby="team-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">团队 AI 管理</p>
+          <h2 id="team-title">人人都能用上 AI，管理只在一处。</h2>
+          <p class="section-lede">一个团队入口，背后是集中管理的模型规则。成员各有自己的密钥；你能看到每个人的用量，并做隔离和策略管控。</p>
+        </div>
+
+        <div class="team-grid">
+          <ol class="team-steps">
+            <li>
+              <span class="num">1</span>
+              <div>
+                <h3>一次定好规则</h3>
+                <p>打开<b>团队</b>，决定团队可以调用哪些模型、由哪些服务商提供。</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">2</span>
+              <div>
+                <h3>分发共享密钥</h3>
+                <p>在 <b>Team 密钥</b> 里为每位成员创建一个密钥。吊销或轮换某个人的密钥，不影响其他人。</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">3</span>
+              <div>
+                <h3>看清谁在用什么</h3>
+                <p><b>仪表盘 → 团队用量</b> 按成员和模型展示 token、延迟和费用估算。</p>
+              </div>
+            </li>
+          </ol>
+          <div class="tabs" data-tabs>
+            <div class="tab-list" role="tablist" aria-label="团队截图">
+              <button role="tab" aria-selected="true" aria-controls="shot-team" id="tab-team">模型规则</button>
+              <button role="tab" aria-selected="false" aria-controls="shot-usage" id="tab-usage" tabindex="-1">团队用量</button>
+            </div>
+            <figure class="frame" role="tabpanel" id="shot-team" aria-labelledby="tab-team">
+              <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/team</span></div>
+              <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/2-1-team.png" alt="团队页面：Base URL、插件，以及把每个模型路由到服务商的模型规则" loading="lazy" width="1440" height="900">
+            </figure>
+            <figure class="frame" role="tabpanel" id="shot-usage" aria-labelledby="tab-usage" hidden>
+              <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/dashboard</span></div>
+              <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/4-1-team-usage.png" alt="按成员拆分的团队用量仪表盘" loading="lazy" width="1440" height="900">
+            </figure>
+          </div>
+        </div>
+
+        <div class="features features-4">
+          <article class="feature">
+            <i class="feature-icon" data-icon="shield-check" aria-hidden="true"></i>
+            <h3>防护栏</h3>
+            <p>对请求和响应做策略检查，自带内置防护，并对受保护的凭证做脱敏。</p>
+            <a class="more" href="https://github.com/tingly-dev/tingly-box/blob/main/docs/guardrails.md">防护栏指南 <i data-icon="arrow-up-right" aria-hidden="true"></i></a>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="plug-connected" aria-hidden="true"></i>
+            <h3>MCP 网关</h3>
+            <p>MCP 服务器注册一次，所有智能体共用，可按来源分开或聚合提供，内置 <code>web_search</code> 和 <code>web_fetch</code>。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="device-mobile-message" aria-hidden="true"></i>
+            <h3>远程控制</h3>
+            <p>在 Telegram、微信、企业微信、飞书、Lark 或钉钉里驱动智能体，任何设备都行。</p>
+            <ul class="mini-logos" id="logos-im"></ul>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="chart-bar" aria-hidden="true"></i>
+            <h3>用量分析</h3>
+            <p>每个请求的 token、延迟、费用估算和所选模型，按人员和场景一目了然。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= GALLERY ================= -->
+    <section class="section" aria-labelledby="gallery-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">看看里面</p>
+          <h2 id="gallery-title">把复杂的部分摆在明处的界面。</h2>
+        </div>
+        <div class="tabs" data-tabs>
+          <div class="tab-list" role="tablist" aria-label="产品截图">
+            <button role="tab" aria-selected="true" aria-controls="g-dash" id="gt-dash">仪表盘</button>
+            <button role="tab" aria-selected="false" aria-controls="g-connect" id="gt-connect" tabindex="-1">连接 AI</button>
+            <button role="tab" aria-selected="false" aria-controls="g-models" id="gt-models" tabindex="-1">选择模型</button>
+            <button role="tab" aria-selected="false" aria-controls="g-remote" id="gt-remote" tabindex="-1">远程控制</button>
+            <button role="tab" aria-selected="false" aria-controls="g-image" id="gt-image" tabindex="-1">图像 Playground</button>
+          </div>
+          <figure class="frame" role="tabpanel" id="g-dash" aria-labelledby="gt-dash">
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/dashboard</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/4-2-dashboard.png" alt="用量仪表盘" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="g-connect" aria-labelledby="gt-connect" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/credential</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/6-1-connect-ai.png" alt="连接 AI 对话框：API 密钥、OAuth 和自部署服务商" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="g-models" aria-labelledby="gt-models" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/agent</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/1-3-model-select.png" alt="为路由规则选择模型" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="g-remote" aria-labelledby="gt-remote" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/remote</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/5-1-remote.png" alt="远程控制机器人配置" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="g-image" aria-labelledby="gt-image" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/image</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/3-1-image-playground.png" alt="图像生成 Playground" loading="lazy" width="1440" height="900">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= QUICK START ================= -->
+    <section id="start" class="section section-alt" aria-labelledby="start-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">快速开始</p>
+          <h2 id="start-title">一分钟跑起来。</h2>
+          <p class="section-lede">支持 macOS、Linux 和 Windows。通过 npm 安装，各平台的二进制文件就在包里，所以在受限网络里只需要一个 npm 镜像。</p>
+        </div>
+        <div class="start-grid">
+          <div class="term" data-tabs>
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="term-tabs" role="tablist" aria-label="安装方式">
+                <button role="tab" aria-selected="true" aria-controls="i-npm" id="it-npm">npm</button>
+                <button role="tab" aria-selected="false" aria-controls="i-npx" id="it-npx" tabindex="-1">npx</button>
+                <button role="tab" aria-selected="false" aria-controls="i-docker" id="it-docker" tabindex="-1">Docker</button>
+                <button role="tab" aria-selected="false" aria-controls="i-openai" id="it-openai" tabindex="-1">OpenAI SDK</button>
+                <button role="tab" aria-selected="false" aria-controls="i-anthropic" id="it-anthropic" tabindex="-1">Anthropic SDK</button>
+              </div>
+              <button class="copy" type="button" aria-label="复制命令">复制</button>
+            </div>
+<pre role="tabpanel" id="i-npm" aria-labelledby="it-npm"><code><span class="c"># 安装（推荐）</span>
+npm install -g tingly-box@latest
+
+tb start   <span class="c"># 在后台运行（--no-daemon 改为前台）</span>
+tb open    <span class="c"># 打开网页界面</span>
+
+<span class="c"># 更新：重新安装，再重启</span>
+npm install -g tingly-box@latest &amp;&amp; tb restart
+
+<span class="c"># 网络受限时，任意 npm 镜像都可以</span>
+npm install -g tingly-box@latest --registry=https://registry.npmmirror.com</code></pre>
+<pre role="tabpanel" id="i-npx" aria-labelledby="it-npx" hidden><code><span class="c"># 不全局安装，直接运行一次</span>
+npx -y tingly-box@latest
+
+<span class="c"># 使用镜像</span>
+npx --registry=https://registry.npmmirror.com -y tingly-box@latest</code></pre>
+<pre role="tabpanel" id="i-docker" aria-labelledby="it-docker" hidden><code>mkdir tingly-data
+docker run -d --name tingly-box \
+  -p 12580:12580 \
+  -v "$(pwd)/tingly-data:/app/.tingly-box" \
+  ghcr.io/tingly-dev/tingly-box</code></pre>
+<pre role="tabpanel" id="i-openai" aria-labelledby="it-openai" hidden><code><span class="c"># 任何兼容 OpenAI 的客户端都一样</span>
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="your-tingly-model-token",
+    base_url="http://localhost:12580/tingly/openai/v1",
+)</code></pre>
+<pre role="tabpanel" id="i-anthropic" aria-labelledby="it-anthropic" hidden><code><span class="c"># 任何兼容 Anthropic 的客户端都一样</span>
+from anthropic import Anthropic
+
+client = Anthropic(
+    api_key="your-tingly-model-token",
+    base_url="http://localhost:12580/tingly/anthropic",
+)</code></pre>
+          </div>
+          <ol class="next-steps">
+            <li><span class="num">1</span><div><b>打开界面</b><p>运行 <code>tb open</code>，或访问 <code>http://localhost:12580</code></p></div></li>
+            <li><span class="num">2</span><div><b>连接 AI</b><p>通过 API 密钥、OAuth 或自部署地址添加服务商。</p></div></li>
+            <li><span class="num">3</span><div><b>选一个智能体</b><p>Claude Code、Codex、OpenCode……然后应用配置。</p></div></li>
+            <li><span class="num">4</span><div><b>邀请团队</b><p>可选：设置规则，分发共享密钥。</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOCS ================= -->
+    <section class="section" aria-labelledby="docs-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">了解更多</p>
+          <h2 id="docs-title">文档与社区</h2>
+        </div>
+        <div class="doc-links">
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md"><i data-icon="book" aria-hidden="true"></i><b>用户手册</b><span>安装、配置与运维</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/docker.md"><i data-icon="server" aria-hidden="true"></i><b>Docker 指南</b><span>Compose、自定义镜像、问题排查</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/guardrails.md"><i data-icon="shield-check" aria-hidden="true"></i><b>防护栏</b><span>策略、内置防护、凭证脱敏</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/issues"><i data-icon="bug" aria-hidden="true"></i><b>Issues</b><span>报告问题或提出需求</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/discussions"><i data-icon="messages" aria-hidden="true"></i><b>讨论区</b><span>提问、想法和配置求助</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/CONTRIBUTING.md"><i data-icon="git-pull-request" aria-hidden="true"></i><b>参与贡献</b><span>从源码构建并提交 PR</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CLOSING CTA ================= -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="container closing-inner">
+        <div>
+          <h2 id="closing-title">一分钟接入你的第一个智能体。</h2>
+          <p>开源，跑在你自己的机器上，额外延迟不到一毫秒。</p>
+        </div>
+        <div class="closing-actions">
+          <div class="cmd-stack cmd-dark" role="group" aria-label="先安装，再运行">
+            <div class="cmd-row" data-copy="npm install -g tingly-box">
+              <span class="cmd-step" aria-hidden="true">1</span>
+              <code>npm i -g tingly-box</code>
+              <span class="cmd-hint">安装</span>
+              <button class="copy" type="button" aria-label="复制安装命令">复制</button>
+            </div>
+            <div class="cmd-row" data-copy="tb start">
+              <span class="cmd-step" aria-hidden="true">2</span>
+              <code>tb start</code>
+              <span class="cmd-hint">运行</span>
+              <button class="copy" type="button" aria-label="复制启动命令">复制</button>
+            </div>
+          </div>
+          <a class="btn btn-light" href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i>在 GitHub 上点 Star</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span>Tingly Box</span>
+      </div>
+      <p class="tagline">智能，尽在掌握。</p>
+      <p class="fine">
+        基于 <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE.txt">MPL-2.0</a> 开源 ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE-COMMERCIAL.txt">商业许可</a> ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/privacy_policy/PRIVACY_POLICY.CN.md">隐私政策</a> ·
+        文中标志均为其各自所有者的商标。
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

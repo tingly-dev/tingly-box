@@ -22,8 +22,8 @@ func TestXAIClientCompatibilityHeaders(t *testing.T) {
 		paths = append(paths, r.URL.Path)
 		for key, want := range map[string]string{
 			"Authorization": "Bearer oauth-token", "X-XAI-Token-Auth": "xai-grok-cli",
-			"x-grok-client-version": "1.0.98", "x-grok-client-identifier": "grok-shell",
-			"x-authenticateresponse": "authenticate-response", "User-Agent": "grok-shell/1.0.98",
+			"x-grok-client-version": "1.0.106", "x-grok-client-identifier": "grok-shell",
+			"x-authenticateresponse": "authenticate-response", "User-Agent": "grok-shell/1.0.106",
 		} {
 			if got := r.Header.Get(key); got != want {
 				t.Errorf("%s = %q, want %q", key, got, want)

@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import ProjectPage from './ProjectPage';
 import { writeLocal } from '../utils/storage';
 import { useProjectEvents } from '../hooks/useProjectEvents';
@@ -8,24 +10,37 @@ import { ProjectsHostProvider } from '../host/ProjectsHost';
 
 const m = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), patch: vi.fn(), placement: { overview: 'side', thread: 'side', overviewFloat: false, setThread: vi.fn() } }));
 const transcript = vi.hoisted(() => vi.fn());
+// How often the mocked panes rendered: a streamed thread event must not render the page around the thread.
+const renders = vi.hoisted(() => ({ conversation: 0, thread: 0 }));
 const emptyTranscript = () => ({ events: [] as unknown[], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(async () => undefined), subagents: {} });
 transcript.mockImplementation(emptyTranscript);
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../client', async (actual) => ({ ...await actual<typeof import('../client')>(), api: { GET: m.get, PUT: m.put, POST: m.post, PATCH: m.patch } }));
 vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: transcript }));
-vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div> }));
-vi.mock('../components/project/OverviewPane', () => ({ OverviewPane: ({ onOpen }: { onOpen: (id: string) => void }) => <button onClick={() => onOpen('a')}>open thread</button> }));
+vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => { renders.conversation++; return <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div>; } }));
+// The Overview stands in as one button, plus the real Needs you view it is handed (the page's decision cards live there).
+vi.mock('../components/project/OverviewPane', async () => {
+    const { NeedsYouView } = await vi.importActual<typeof import('../components/project/NeedsYouView')>('../components/project/NeedsYouView');
+    return {
+        OverviewPane: ({ onOpen, needs, threads }: { onOpen: (id: string) => void; needs?: Omit<Parameters<typeof NeedsYouView>[0], 'threads' | 'onOpen'>; threads: Parameters<typeof NeedsYouView>[0]['threads'] }) => (
+            <>
+                <button onClick={() => onOpen('a')}>open thread</button>
+                {needs && <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />}
+            </>
+        ),
+    };
+});
 vi.mock('../components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main, side }: { main: React.ReactNode; side: React.ReactNode }) => <>{main}{side}</> }));
 vi.mock('../hooks/usePlacement', () => ({ usePlacement: () => m.placement }));
-vi.mock('../components/project/ThreadPanel', () => ({ ThreadPanel: ({ composerContext, modelControl, effortControl, belowComposer, quotaRing, settingsSaving, canSend, onBack, liveTasks, nextPrompt }: { nextPrompt?: string; liveTasks?: unknown[]; quotaRing?: React.ReactNode; composerContext: React.ReactNode; modelControl: React.ReactNode; effortControl: React.ReactNode; belowComposer: React.ReactNode; settingsSaving: boolean; canSend: () => boolean; onBack: () => void }) => <div data-testid="thread" data-next-prompt={nextPrompt ?? ''} data-live-tasks={liveTasks?.length ?? 0} data-saving={settingsSaving} data-can-send={canSend()}><button onClick={onBack}>back</button>{quotaRing}{modelControl}{effortControl}{composerContext}{belowComposer}</div> }));
+vi.mock('../components/project/ThreadPanel', () => ({ ThreadPanel: ({ actions, composerContext, modelControl, effortControl, belowComposer, quotaRing, settingsSaving, canSend, onBack, liveTasks, nextPrompt }: { actions?: React.ReactNode; nextPrompt?: string; liveTasks?: unknown[]; quotaRing?: React.ReactNode; composerContext: React.ReactNode; modelControl: React.ReactNode; effortControl: React.ReactNode; belowComposer: React.ReactNode; settingsSaving: boolean; canSend: () => boolean; onBack: () => void }) => { renders.thread++; return <div data-testid="thread" data-next-prompt={nextPrompt ?? ''} data-live-tasks={liveTasks?.length ?? 0} data-saving={settingsSaving} data-can-send={canSend()}><button onClick={onBack}>back</button>{actions}{quotaRing}{modelControl}{effortControl}{composerContext}{belowComposer}</div>; } }));
 vi.mock('../components/ModelPicker', () => ({ ModelPicker: ({ value, defaultLabel, disabled, onChange }: { value: string; defaultLabel?: string; disabled?: boolean; onChange: (v: string) => void }) => <button disabled={disabled} onClick={() => onChange('worker-choice')}>{value || defaultLabel}</button> }));
 const host = { paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' } };
 const p = { id: 'p', type: 'project', main_thread_id: 'main', name: 'Project', thread_model: 'project-choice', thread_permission_mode: 'auto', primary_repo_path: '/one', repos: [{ path: '/one', base_branch: 'main', kind: 'git', workspace_mode: 'worktree' }, { path: '/two', base_branch: 'main', kind: 'git', workspace_mode: 'shared' }] };
 const a = { id: 'a', project_id: 'p', model: 'observed-upstream', status: 'idle' };
 const b = { id: 'b', project_id: 'p', model_override: 'sibling-choice', status: 'idle' };
 function Switch() { const nav = useNavigate(); return <button onClick={() => nav('/projects/p?thread=b')}>switch</button>; }
-afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
+afterEach(() => { resetPermissionModes(); m.placement.thread = 'side'; cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
 
 it('keeps the coordinator idle when /clear is refused while it works', async () => {
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
@@ -102,10 +117,9 @@ it('lists a waiting decision the loaded transcript no longer holds', async () =>
         : url === '/api/v1/threads/{id}/decisions' ? { decisions: [card] }
             : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    const strip = await screen.findByRole('region', { name: 'rail.coordinatorStatus' });
-    await waitFor(() => expect(within(strip).getByTestId('decision-count')).toHaveTextContent('1'));
-    fireEvent.click(within(strip).getByRole('button', { name: 'rail.coordinatorStatusShow' }));
-    expect(await screen.findByTestId('decision-card')).toHaveTextContent('Merge the old PR?');
+    // In the Overview's Needs you tab, which it opens on while something waits.
+    const inbox = await screen.findByRole('region', { name: 'needsYou.decisions' });
+    expect(within(inbox).getByTestId('decision-card')).toHaveTextContent('Merge the old PR?');
 });
 
 it('shows the coordinator status atop its conversation, not in the Overview', async () => {
@@ -150,6 +164,19 @@ it('uses independent worker values, guards saves across thread switching and nev
     await waitFor(() => expect(screen.queryByRole('option', { name: 'session.permissionDefault' })).not.toBeInTheDocument());
 });
 
+
+it.each(['main', 'side', 'float'])('offers one placement action for a %s thread', async (where) => {
+    m.placement.thread = where;
+    m.get.mockImplementation(async (url: string) => ({ data:
+        url === '/api/v1/projects/{id}' ? { project: p, threads: [a], coordinator_busy: false }
+            : url.endsWith('permission-modes') ? { modes: ['auto'] } : { thread: a }, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await screen.findByTestId('thread');
+    const action = screen.getByRole('button', { name: /^window\.(dock|dockMain|float)$/ });
+    expect(action).toHaveAccessibleName(where === 'float' ? 'window.dockMain' : 'window.float');
+    fireEvent.click(action);
+    expect(m.placement.setThread).toHaveBeenCalledWith(where === 'float' ? 'main' : 'float');
+});
 
 it('switches the main surface to a thread and returns to the preserved project conversation', async () => {
     m.placement.thread = 'main';
@@ -314,7 +341,7 @@ it('shows the coordinator auto-answer off by default and persists a choice', asy
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: { coordinator_auto_answer: 'now' } }));
 });
 
-it('answers a waiting decision from the coordinator status bar with the same choose endpoint', async () => {
+it('answers a waiting decision from the Needs you tab with the same choose endpoint', async () => {
     const decision = {
         id: 'dec1', kind: 'decision', content: 'Merge?', created_at: '', updated_at: '',
         payload: JSON.stringify({ question: 'Merge the PR?', options: [{ label: 'Merge main and push' }, { label: "I'll handle it" }], recommended: 0 }),
@@ -326,9 +353,8 @@ it('answers a waiting decision from the coordinator status bar with the same cho
         : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     m.post.mockResolvedValue({ data: decision, response: new Response() });
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'rail.coordinatorStatusShow' }));
-    const cards = await screen.findAllByTestId('decision-card');
-    fireEvent.click(within(cards[0]).getAllByRole('button', { name: 'conversation.choose' })[0]);
+    const inbox = await screen.findByRole('region', { name: 'needsYou.decisions' });
+    fireEvent.click(within(inbox).getAllByRole('button', { name: 'conversation.choose' })[0]);
     await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: 'main', eid: 'dec1' } }, body: { index: 0 } }));
 });
 
@@ -367,4 +393,47 @@ it('hands each conversation the next prompt the stream suggests, and takes it ba
     fire({ thread_id: 'main', text: '' });
     expect(screen.getByTestId('defaults')).toHaveAttribute('data-next-prompt', '');
     expect(screen.getByTestId('thread')).toHaveAttribute('data-next-prompt', 'run the tests');
+});
+
+it('opens the project settings when a project card gear lands with ?settings=basic', async () => {
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?settings=basic']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+});
+
+it('streams the open thread into its panel without rendering the page around it', async () => {
+    // A transcript that holds what it is given, like the real one.
+    const applied: Record<string, ReturnType<typeof vi.fn>> = {};
+    const caughtUp: Record<string, ReturnType<typeof vi.fn>> = {};
+    transcript.mockImplementation((tid: string) => {
+        const [events, setEvents] = useState<unknown[]>([]);
+        applied[tid] ??= vi.fn((e: unknown) => setEvents((list) => [...list, e]));
+        caughtUp[tid] ??= vi.fn(async () => undefined);
+        return { events, apply: applied[tid], edit: vi.fn(), catchUp: caughtUp[tid], subagents: {} };
+    });
+    m.get.mockImplementation(async (url: string) => ({ data:
+        url === '/api/v1/projects/{id}' ? { project: p, threads: [a], coordinator_busy: false }
+            : url.endsWith('permission-modes') ? { modes: ['auto'] } : { thread: a, background_tasks: [] }, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await screen.findByTestId('defaults');
+    await screen.findByTestId('thread');
+    await waitFor(() => expect(m.get.mock.calls.some(([u]) => u === '/api/v1/threads/{id}')).toBe(true));
+    await act(async () => undefined);
+
+    const page = renders.conversation;
+    const panel = renders.thread;
+    const onEvent = vi.mocked(useProjectEvents).mock.calls.at(-1)![1];
+    for (let i = 0; i < 3; i++) act(() => onEvent({ type: 'thread_event', data: { id: `e${i}`, thread_id: 'a', kind: 'assistant', payload: 'hi' } } as never));
+    expect(applied.a).toHaveBeenCalledTimes(3);
+    expect(applied.main).not.toHaveBeenCalled();
+    // The panel drew each event; the page (the conversation beside it) none.
+    expect(renders.thread).toBe(panel + 3);
+    expect(renders.conversation).toBe(page);
+
+    // A reconnect reads what the open thread missed.
+    const onOpen = vi.mocked(useProjectEvents).mock.calls.at(-1)![2]!;
+    act(() => onOpen());
+    expect(caughtUp.a).toHaveBeenCalled();
 });

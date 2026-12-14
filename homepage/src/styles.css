@@ -492,3 +492,116 @@ h3 { font-size: 1.02rem; font-weight: 600; }
 .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.6s ease, transform 0.6s ease; }
 .reveal.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
+
+/* ================= product switcher (nav) ================= */
+/* One segmented control listing every product (src/products.ts); the thumb
+   slides to the option picked before its page opens. Same ink-on-surface
+   selection as the tab lists: no accent colour of its own. */
+.switch {
+  position: relative; display: inline-flex; gap: 2px; padding: 3px; margin-left: -12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+}
+.switch a {
+  position: relative; z-index: 1;
+  padding: 6px 12px; border-radius: 999px;
+  color: var(--ink-2); text-decoration: none; font: 600 0.86rem/1 var(--sans); white-space: nowrap;
+  transition: color 0.2s;
+}
+.switch a:hover { color: var(--ink); }
+.switch a[aria-current="page"] { color: var(--bg); }
+.switch[data-moving] a[aria-current="page"] { color: var(--ink-2); }
+.switch-thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0));
+  border-radius: 999px; background: var(--ink);
+  transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.22s cubic-bezier(0.3, 0.7, 0.2, 1);
+  view-transition-name: product-thumb;
+}
+/* while sliding, the option the thumb moves to takes the inverted colour */
+.switch[data-moving] a.is-target { color: var(--bg); }
+.switch-short { display: none; }
+@media (max-width: 560px) { .switch-long { display: none; } .switch-short { display: inline; } }
+/* the language switcher sits before the GitHub button, quieter and smaller */
+.switch-lang { margin-left: 0; }
+.switch-lang a { padding: 5px 10px; font-size: 0.8rem; }
+.nav-links + .switch-lang { margin-left: 8px; }
+@media (max-width: 860px) { .switch-lang { margin-left: auto; } .nav .btn { margin-left: 0; } }
+@media (max-width: 560px) { .nav-inner { gap: 10px; } .nav .btn-label { display: none; } .nav .btn-sm { padding: 0 10px; } }
+@media (prefers-reduced-motion: reduce) { .switch-thumb { transition: none; } }
+/* Browsers with cross-document view transitions keep the thumb moving into the next page. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+/* ================= projects page ================= */
+.hero-split { min-height: min(820px, calc(100svh - 60px)); display: flex; align-items: center; padding: 56px 0 64px; }
+.hero-split-inner { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 40px; align-items: center; }
+.hero-split .hero-copy { padding: 0; }
+.hero-split .hero-copy > * { max-width: 580px; }
+.hero-split h1 { font-size: clamp(2.4rem, 4vw, 3.6rem); }
+.hero-split .lede { text-wrap: pretty; }
+@media (max-width: 959px) {
+  .hero-split { min-height: 0; padding: 32px 0 56px; }
+  .hero-split-inner { grid-template-columns: 1fr; gap: 36px; }
+}
+
+/* the hero's graph (src/hero/graph.ts): icon tiles and the messages between
+   them. Brand logos keep their colours; everything else is ink. */
+.pg-wrap { position: relative; }
+.pg { display: block; width: 100%; height: auto; overflow: visible; }
+.pg.is-idle { cursor: pointer; }
+.pg-tile { fill: var(--surface); stroke: var(--line-strong); }
+.pg-brand { fill: var(--hero-brand-bg); stroke: none; }
+.pg-brand-t { font-family: var(--sans); font-weight: 700; fill: var(--hero-brand-fg); }
+.pg-tabler { color: var(--ink-2); }
+.pg-label { font: 500 13px var(--sans); fill: var(--ink-3); }
+.pg-edge { fill: none; stroke-linejoin: round; stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; transition: stroke 0.3s, stroke-width 0.3s; }
+.pg-edge.live { stroke: var(--ink-2); stroke-width: 2; stroke-dasharray: none; }
+.pg-packet { fill: var(--ink); transition: opacity 0.15s; }
+.pg-node-body { transform-box: fill-box; transform-origin: center; }
+.pg-node-body.hit { animation: pg-hit 0.45s ease-out; }
+@keyframes pg-hit { 40% { transform: scale(1.1); } }
+.pg-node .pg-tile { filter: drop-shadow(0 6px 14px rgba(16, 18, 24, 0.08)); }
+/* threads come and go: a turning ring while at work, a tick when done */
+.pg-thread { transition: opacity 0.45s ease; }
+.pg-thread .pg-node-body { transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.pg-thread[data-life="absent"], .pg-thread[data-life="gone"] { opacity: 0; }
+.pg-thread[data-life="absent"] .pg-node-body { transform: scale(0.4); }
+.pg-thread[data-life="gone"] .pg-node-body { transform: scale(0.85); }
+.pg-ring { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 6 8; stroke-linecap: round; opacity: 0.8; }
+.pg.is-playing .pg-thread[data-life="running"] .pg-ring { animation: pg-turn 2.4s linear infinite; transform-box: fill-box; transform-origin: center; }
+.pg-thread[data-life="done"] .pg-ring { stroke-dasharray: none; stroke: var(--ink-2); }
+@keyframes pg-turn { to { transform: rotate(360deg); } }
+.pg-done { opacity: 0; transition: opacity 0.25s; }
+.pg-thread[data-life="done"] .pg-done { opacity: 1; }
+.pg-done-dot { fill: var(--ink); }
+.pg-done-tick { fill: none; stroke: var(--bg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pg-edge { transition: stroke 0.3s, stroke-width 0.3s, opacity 0.45s; }
+.pg-edge.gone { opacity: 0; }
+.pg-edge-dyn:not(.live) { opacity: 0; }
+.pg-flash { fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-linejoin: round; animation: pg-flash 0.62s ease-out forwards; }
+@keyframes pg-flash { from { opacity: 0.7; } to { opacity: 0; } }
+.pg-packet-small { fill: var(--ink-2); }
+.pg-level-track { fill: var(--line); }
+.pg-level { fill: var(--ink-3); transition: width 0.3s ease-out; }
+.pg-slot { fill: none; stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 3 4; }
+@media (prefers-reduced-motion: reduce) { .pg-node-body.hit { animation: none; } }
+
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.steps .num { margin-bottom: 16px; }
+@media (max-width: 1000px) { .steps { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .steps { grid-template-columns: 1fr; } }
+.features-flush { margin: 0; }
+#remote .section-head { margin-bottom: 24px; }
+#remote .team-grid { align-items: center; }
+.frame-wide { margin-top: 56px; }
+.start-grid-top { align-items: start; }
+
+/* ================= Chinese pages ================= */
+/* Instrument Serif has no CJK: Noto Serif SC (loaded by the zh pages) takes the
+   Chinese, and the headings get the line height and spacing CJK needs. Italic
+   CJK is a faux slant, so the emphasised line stays upright there. */
+html:lang(zh) { --serif: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', serif; }
+html:lang(zh) .hero h1 { line-height: 1.14; letter-spacing: 0.01em; font-size: clamp(2.5rem, 5vw, 4.2rem); }
+html:lang(zh) .hero h1 em, html:lang(zh) .tagline { font-style: normal; }
+html:lang(zh) h2 { line-height: 1.25; letter-spacing: 0.01em; }
+html:lang(zh) .eyebrow, html:lang(zh) .step-kicker { letter-spacing: 0.1em; }
+html:lang(zh) .strip strong { font-size: 2rem; }

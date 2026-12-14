@@ -74,6 +74,20 @@ dismisses the card; an opened row has nothing to preview.
   outputs, at most 20 lines; a subagent card what it was asked and its report,
   not its steps (those are read lazily when the card opens); a compaction its
   summary.
+- Thread info folded the same way previews the same way: in the coordinator's
+  conversation a thread's report row its report, and a `start_thread` /
+  `propose_threads` / `message_thread` call the thread's title over its task
+  (or who the message goes to over the message) as text, not escaped JSON,
+  followed by the call's output. In a thread, the task heading over its
+  progress list previews the whole task when its one line hides some of it.
+  Other coordinator tools (`get_thread`, `list_threads`, …) keep the tool
+  preview: their output is already text.
+- A call that cites the user's messages (`cite`) shows them under the text it
+  goes with, as quotes with their time and source, in the preview and in the
+  opened row (`transcript/CitedQuotes.tsx`; `projects/.design/report-citations.md`
+  § Showing what was cited). A thread's report row shows the user's words its
+  report carries (quoted to the thread that turn, and told to it directly) the
+  same way, in its preview and opened.
 - Shortened, not refused: a text past 60 lines or 3000 characters shows its
   start and a hint pinned to the card's bottom ("Shortened — click to see it
   all"). A call whose output the server clipped says the same. Large outputs
@@ -86,4 +100,36 @@ dismisses the card; an opened row has nothing to preview.
   phone's run/error rows open sheets and have no preview. A click's focus is
   not a keyboard focus, so it never re-opens the card under the pointer.
 - Not previewed: the pending approval's "Details" (the card is live and already
-  shows its subject) and the pinned checklist (outside the transcript).
+  shows its subject), a proposal card (live too, its rows are buttons; a task
+  its three-line clamp cut reads whole in the `propose_threads` call's preview), the pinned checklist's progress list (outside the
+  transcript; only its task heading previews), a thread's live line (a click
+  opens the thread, it hides nothing folded) and the thread rail's folded cards
+  (outside the conversation; their header already carries the gist).
+
+## Transcript text size
+
+`TranscriptFontControl` (**A− · 100% · A+**) sits on the same row, just left of
+the detail toggle; when the row also holds the coordinator's thread-defaults
+button, the order is thread defaults, text size, detail. It changes how large a
+session's transcript reads, not the app.
+
+- **Steps:** the browser's zoom steps from 50% to 200% (50, 67, 75, 80, 90,
+  100, 110, 125, 150, 175, 200). A− / A+ are disabled at their end; the
+  middle button shows the size and resets to 100% (disabled at 100%). Neutral
+  outlined buttons like the toggle, no colour; a labelled group, each button
+  has an aria label and a tooltip.
+- **How it scales:** CSS `zoom` on the transcript column, with its max width
+  divided by the same factor so the column stays as wide as the composer.
+  Theme sizes are `rem`, so a font-size variable on the container would miss
+  most text; `zoom` scales text, code, tool rows, cards, icons and spacing
+  together and the layout reflows. Rejected: rewriting transcript sizes in
+  `em` (large, and every new component would have to remember it); scaling the
+  root font size (changes the whole app).
+- **Not scaled:** the composer and the controls above it (they are app chrome
+  and keep their size so the row lines up), and portaled overlays (hover
+  previews, menus, dialogs). On a phone the control is hidden and the thread
+  keeps 100%; the phone's browser zoom covers it.
+- **Persistence:** one browser-wide value for the coordinator chat and every
+  thread in every project, `tingly-project.transcript.fontScale`; it is a
+  reading preference of the person at this screen, not of a project. Invalid
+  or missing values mean 100%. Open panes and tabs follow a change.

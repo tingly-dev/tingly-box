@@ -34,8 +34,8 @@ Tingly Box **connects any agent to any model** — for you and your whole team, 
   * One of the best protocol implementation, support translate cross each others
   * Care about the cache, efficient and cost-effective
   * Edge-cloud relay for sustained performance.
-* **Power-ups**
-  * Guardrails, MCP Gateway, and Usage Analytics
+* **[Gateway and workspace features](./docs/user-manual.md#gateway-navigation)**
+  * MCP tools and profiles, built-in Bench (Experimental), optional Guardrails and Skills, and Dashboard usage analytics
   * Image API — image generation and editing through the same gateway, with a built-in playground
   * Remote Control — drive agents via Telegram, Weixin, WeCom, Feishu, Lark, and DingTalk
 * **Production-Ready**
@@ -152,9 +152,7 @@ For Docker Compose (recommended for isolated env), building your own image, or t
 - Xcode (require manual config)
 - ……
 
-Any application is ready to use.
-
-> We've provided detailed config guide in application
+Open **Gateway → Claude Code** or **Gateway → Agents** and follow the client’s setup guide. For the phone switcher and hidden entries, see [Gateway navigation](./docs/user-manual.md#gateway-navigation).
 
 ![Agent Integration Demo](./docs/images/1-2-claude-code.png)
 
@@ -163,10 +161,12 @@ Any application is ready to use.
 <details>
 <summary><strong>Team - Shared Model Deployment</strong></summary>
 
+**Team is built into AI Gateway and always available. No global switch is required.** Disable an individual team or delete it when eligible without removing Team from navigation.
+
 Give your whole team one endpoint backed by centrally managed model rules. Each member gets a dedicated Team Key, and usage is tracked per user.
 
 1. Open Web UI like `http://localhost:12580`
-2. Navigate to **Team**, configure the model rules, then hand out keys via **Team Keys**
+2. Open **Gateway → Team**, choose a team and configure its rules. Hand out keys from **Team Keys**.
 3. Track per-user consumption under **Dashboard → Team usage**
 
 ![Team Demo](./docs/images/2-1-team.png)
@@ -178,7 +178,7 @@ Give your whole team one endpoint backed by centrally managed model rules. Each 
 <details>
 <summary><strong>Image API</strong></summary>
 
-Route image generation and editing through the same gateway. Point any OpenAI-compatible image client at `http://localhost:12580/tingly/imagegen` and pick the upstream image models with rules, like any other scenario. Try prompts right away in **Image → Playground**.
+Route image generation and editing through the same gateway. Point any OpenAI-compatible image client at `http://localhost:12580/tingly/imagegen` and configure routing rules in **Gateway → API → Image API**. The drawing workspace is always available under **Image** on desktop or **More → Image** on a phone.
 
 ![Image Playground Demo](./docs/images/3-1-image-playground.png)
 
@@ -228,7 +228,7 @@ Tingly Box now supports remote control through popular IM platforms. Interact wi
 **Quick Setup**
 
 1. Open Web UI like `http://localhost:12580`
-2. Turn on **Projects** under **Power-ups** in the gear menu at the bottom of the left rail, then open **IM** in the rail
+2. Enable **Workspace** in **Preferences → Power-ups**, then open **Workspace → IM Bots**.
 3. Configure your preferred IM platform bot
 4. Start interacting with your agents remotely
 
@@ -352,7 +352,7 @@ Then open `http://localhost:12580` in your browser.
 
 **[Guardrails](./docs/guardrails.md)** – Policy-based safety checks, built-in protections, and protected credential masking
 
-**[MCP Web Tools](./docs/mcp-web-tools.md)** – Local stdio MCP server for `web_search` / `web_fetch`
+**[MCP tools and profiles](./docs/mcp-testing.md)** – Gateway navigation and verification
 
 ## Contributing
 

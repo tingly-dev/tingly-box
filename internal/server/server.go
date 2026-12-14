@@ -57,6 +57,11 @@ type Server struct {
 	httpServer *http.Server
 	watcher    *config.Watcher
 
+	// schema is true only for the route-description server GenerateOpenAPI
+	// builds: route registration must then skip anything that touches disk
+	// or starts work (see engineModules / apiModules).
+	schema bool
+
 	// multi-mode logger for text + JSON + memory output
 	multiLogger *obs.MultiLogger
 
@@ -422,6 +427,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	}
 	server.mcpRuntime = mcpruntime.NewRuntime(cfg.GetMCPRuntimeConfig)
 	server.mcpRuntime.SetClientPool(server.clientPool)
+	server.registerImageMCP()
 
 	// Register adviser as virtual tool if configured
 	server.registerAdviserFromConfig()

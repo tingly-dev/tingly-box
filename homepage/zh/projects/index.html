@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tingly Projects — 智能协调，多线并行，无限可能</title>
+  <meta name="description" content="Tingly Projects：协调者统筹全局，Claude Code 线程并行推进；知识库、沙箱、GitHub 随取随用，需要你拍板时，在你常用的聊天应用里找到你。Tingly Box 的一部分，开源。">
+  <meta property="og:title" content="Tingly Projects — 智能协调，多线并行，无限可能">
+  <meta property="og:description" content="协调者统筹全局，Claude Code 线程并行推进，知识库、沙箱、GitHub 随取随用。Tingly Box 的一部分。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/7-1-projects.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+</head>
+<body data-product="projects">
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="Tingly Projects，回到页首">
+        <span class="brand-mark" aria-hidden="true">T</span>
+      </a>
+      <div data-product-switch></div>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#how">工作方式</a>
+        <a href="#features">功能</a>
+        <a href="#remote">手机跟进</a>
+        <a href="#start">快速开始</a>
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md">文档</a>
+      </nav>
+      <div data-lang-switch></div>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/tingly-dev/tingly-box">
+        <i data-icon="brand-github" aria-hidden="true"></i>
+        <span class="btn-label">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero hero-split" id="top" aria-labelledby="hero-title">
+      <div class="container hero-split-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">Tingly Projects · 协调与并行</p>
+          <h1 id="hero-title">智能协调，<br>多线并行，<br><em>无限可能。</em></h1>
+          <p class="lede">协调者统筹全局，Claude Code 线程并行推进；知识库、沙箱、GitHub 随取随用。需要你拍板时，它在你常用的聊天应用里找到你。</p>
+        </div>
+
+        <!-- 各部分如何协同：由 src/hero/graph.ts 绘制并播放。 -->
+        <div class="pg-wrap">
+          <svg id="pj-graph" class="pg" viewBox="0 0 560 610" role="img" aria-label="Tingly Projects 的工作方式：你通过 Telegram、飞书、微信或钉钉与 Tingly Box 对话；它按需在线程矩阵里开出、收起线程；线程使用 GitHub、知识库、沙箱和文件系统；需要拍板的事经聊天找回你。"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STATS ================= -->
+    <section class="strip" aria-label="一览">
+      <div class="container strip-inner">
+        <div><strong>1 个</strong><span>协调者坐镇一个项目：规划、分派、提问</span></div>
+        <div><strong>并行</strong><span>线程各有独立的工作树和分支</span></div>
+        <div><strong>6 款</strong><span>聊天应用，在手机上随时跟进</span></div>
+        <div><strong>任意模型</strong><span>沿用 Tingly Box 的路由规则</span></div>
+      </div>
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section id="how" class="section" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">工作方式</p>
+          <h2 id="how-title">说清要做什么，只在关键处出手。</h2>
+          <p class="section-lede">一个项目包含一个目标、它涉及的代码仓库，以及一位协调者：一个常驻项目的 Claude Code 会话，把每项任务交给一个独立的线程去做。</p>
+        </div>
+        <ol class="steps">
+          <li class="feature">
+            <span class="num">1</span>
+            <h3>写下目标</h3>
+            <p>比如“把 /charge 的 p99 压到 300 毫秒以内，重试一个都不能丢”，再加上它可以改动的代码仓库。</p>
+          </li>
+          <li class="feature">
+            <span class="num">2</span>
+            <h3>协调者做规划</h3>
+            <p>它先读代码，把工作拆成若干任务，每项任务开一个线程，并在对话里说明理由。</p>
+          </li>
+          <li class="feature">
+            <span class="num">3</span>
+            <h3>线程并行推进</h3>
+            <p>每个线程都是一个 Claude Code，在自己的工作树和分支上提交代码、发起 PR，再回来汇报。</p>
+          </li>
+          <li class="feature">
+            <span class="num">4</span>
+            <h3>由你拍板</h3>
+            <p>问题、待批准的操作和失败的轮次都汇总在一个列表里等你。审阅完成的工作，合并，然后继续。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section id="features" class="section section-alt" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">你能得到</p>
+          <h2 id="features-title">多人协作一个目标，进度一目了然。</h2>
+        </div>
+        <div class="features features-flush">
+          <article class="feature">
+            <i class="feature-icon" data-icon="messages" aria-hidden="true"></i>
+            <h3>常驻的协调者</h3>
+            <p>每个项目有一个长期运行的 Claude Code 会话。它记得目标，负责启动和引导线程，也能替线程回答常规问题。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="git-branch" aria-hidden="true"></i>
+            <h3>线程各走各的分支</h3>
+            <p>每项任务跑在自己的 git 工作树里，线程之间互不干扰。随时可以分叉一个线程，或者叫停它。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="hand-stop" aria-hidden="true"></i>
+            <h3>只有决定才来找你</h3>
+            <p>决策卡片、权限请求和失败的轮次统一归到“等你处理”；页面在后台时，浏览器会弹出通知。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="git-pull-request" aria-hidden="true"></i>
+            <h3>PR 状态尽在眼前</h3>
+            <p>线程在 GitHub 上发起 PR，检查结果、冲突和合并状态都显示出来，改动可以直接在线程里查看。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="folder" aria-hidden="true"></i>
+            <h3>小任务用工作目录</h3>
+            <p>一次性的小事不必建项目：在本机任意文件夹里开一个 Claude Code 会话，之后随时接着做。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="route" aria-hidden="true"></i>
+            <h3>跑在 Tingly Box 上</h3>
+            <p>协调者和线程都走网关的 Claude Code 路由：沿用你已配置好的模型规则、服务商、用量和配额。</p>
+          </article>
+        </div>
+        <figure class="frame frame-wide">
+          <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/projects</span></div>
+          <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/7-1-projects.png" alt="Tingly Projects 中的一个项目：左侧是与协调者的对话，右侧按“等你处理”“待审阅”“进行中”“已完成”分组列出线程" loading="lazy" width="1440" height="900">
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================= REMOTE ================= -->
+    <section id="remote" class="section" aria-labelledby="remote-title">
+      <div class="container team-grid">
+        <div>
+          <div class="section-head">
+            <p class="eyebrow">离开工位也不掉线</p>
+            <h2 id="remote-title">在手机上随时跟进。</h2>
+            <p class="section-lede">把一个聊天绑定到项目或文件夹。进展和问题会发到聊天里，你的回复直接回到线程。</p>
+          </div>
+          <ul class="mini-logos" id="logos-im"></ul>
+        </div>
+        <figure class="frame">
+          <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/bots</span></div>
+          <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/5-1-remote.png" alt="IM 机器人页面，聊天已绑定到项目" loading="lazy" width="1440" height="900">
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================= QUICK START ================= -->
+    <section id="start" class="section section-alt" aria-labelledby="start-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">快速开始</p>
+          <h2 id="start-title">五分钟开出第一个项目。</h2>
+          <p class="section-lede">Tingly Projects 内置在 Tingly Box 里。你需要先安装 <a href="https://code.claude.com/docs/en/overview">Claude Code</a>，并在 Tingly Box 中接入一个模型。</p>
+        </div>
+        <div class="start-grid start-grid-top">
+          <div class="term">
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="term-tabs" aria-hidden="true"><button type="button" aria-selected="true" tabindex="-1">shell</button></div>
+              <button class="copy" type="button" aria-label="复制命令">复制</button>
+            </div>
+<pre><code><span class="c"># 安装 Tingly Box 和 Claude Code</span>
+npm install -g tingly-box@latest @anthropic-ai/claude-code
+
+tb start   <span class="c"># 在后台运行</span>
+tb open    <span class="c"># 打开网页界面</span>
+
+<span class="c"># 网络受限时，任意 npm 镜像都可以</span>
+npm install -g tingly-box@latest --registry=https://registry.npmmirror.com</code></pre>
+          </div>
+          <ol class="next-steps">
+            <li><span class="num">1</span><div><b>打开工作区</b><p>左侧栏底部的齿轮菜单 → 扩展 → 工作区。</p></div></li>
+            <li><span class="num">2</span><div><b>新建项目</b><p>写下目标，也可以加上它涉及的代码仓库。</p></div></li>
+            <li><span class="num">3</span><div><b>描述工作</b><p>协调者会开出线程。等你处理的事，回答即可。</p></div></li>
+            <li><span class="num">4</span><div><b>绑定聊天</b><p>可选：在 Telegram、飞书、微信等应用里跟进项目。</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOCS ================= -->
+    <section class="section" aria-labelledby="docs-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">了解更多</p>
+          <h2 id="docs-title">文档与社区</h2>
+        </div>
+        <div class="doc-links">
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md"><i data-icon="book" aria-hidden="true"></i><b>用户手册</b><span>安装、配置与运维</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/remote-coder-setup.md"><i data-icon="device-mobile-message" aria-hidden="true"></i><b>聊天接入</b><span>接入机器人并绑定聊天</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/issues"><i data-icon="bug" aria-hidden="true"></i><b>Issues</b><span>报告问题或提出需求</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/discussions"><i data-icon="messages" aria-hidden="true"></i><b>讨论区</b><span>提问、想法和配置求助</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/CONTRIBUTING.md"><i data-icon="git-pull-request" aria-hidden="true"></i><b>参与贡献</b><span>从源码构建并提交 PR</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i><b>源码</b><span>Projects 的代码就在 Tingly Box 仓库里</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CLOSING CTA ================= -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="container closing-inner">
+        <div>
+          <h2 id="closing-title">把下一个目标交出去。</h2>
+          <p>开源，跑在你自己的机器上，用你选的模型。</p>
+        </div>
+        <div class="closing-actions">
+          <div class="cmd-stack cmd-dark" role="group" aria-label="先安装，再运行">
+            <div class="cmd-row" data-copy="npm install -g tingly-box">
+              <span class="cmd-step" aria-hidden="true">1</span>
+              <code>npm i -g tingly-box</code>
+              <span class="cmd-hint">安装</span>
+              <button class="copy" type="button" aria-label="复制安装命令">复制</button>
+            </div>
+            <div class="cmd-row" data-copy="tb start">
+              <span class="cmd-step" aria-hidden="true">2</span>
+              <code>tb start</code>
+              <span class="cmd-hint">运行</span>
+              <button class="copy" type="button" aria-label="复制启动命令">复制</button>
+            </div>
+          </div>
+          <a class="btn btn-light" href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i>在 GitHub 上点 Star</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span>Tingly Projects</span>
+      </div>
+      <p class="tagline">智能，尽在掌握。</p>
+      <p class="fine">
+        基于 <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE.txt">MPL-2.0</a> 开源 ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE-COMMERCIAL.txt">商业许可</a> ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/privacy_policy/PRIVACY_POLICY.CN.md">隐私政策</a> ·
+        文中标志均为其各自所有者的商标。
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

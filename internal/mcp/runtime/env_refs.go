@@ -42,7 +42,7 @@ func ValidateEnabledMCPSourceEnvRefs(sources []typ.MCPSourceConfig) []EnvRefIssu
 			continue
 		}
 		// Skip in-process transports — they have no subprocess environment requirements.
-		if sources[i].Transport == "advisor" {
+		if sources[i].Transport == "advisor" || sources[i].Transport == string(TransportInProcess) {
 			continue
 		}
 		sourceCopy := sources[i]

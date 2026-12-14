@@ -293,3 +293,51 @@ func TestSessionOfDoesNotCacheAMissingSession(t *testing.T) {
 	require.NoError(t, f.store.SaveThread(th))
 	assert.Equal(t, "sess-1", f.threads.sessionOf(th.ID))
 }
+
+// The report a follow-up turn sends in place of a held one still carries what
+// the held turn was given: the user's words quoted to it, and what the user
+// told it directly. Without them the coordinator would read the follow-up's
+// report as given none of the user's words.
+func TestFollowUpTurnKeepsTheHeldReportsQuotes(t *testing.T) {
+	f, tasks := backgroundFixture(t, func(turn *enginetest.Turn) error {
+		if turn.Opts.Resume {
+			turn.Say("Reviewers found nothing; merged.", 1, 1)
+			return nil
+		}
+		turn.Say("Reviewers are running.", 1, 1)
+		return nil
+	})
+	f.threads.HoldGrace = 300 * time.Millisecond
+	asked := db.ThreadEvent{ThreadID: f.project.MainThreadID, Kind: db.EvUser, Content: "review it, then merge"}
+	require.NoError(t, f.store.AddThreadEvent(&asked))
+	relay := fromThread(f.project.MainThreadID)
+
+	for name, spec := range map[string]StartSpec{
+		"quoted":    {Task: "review and merge" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] review it, then merge", Origin: "coordinator"},
+		"user said": {Task: "review it, then merge", Origin: "user"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tasks.Store(1)
+			th, err := f.threads.Start(context.Background(), f.project, spec)
+			require.NoError(t, err)
+			waitFirstTurn(t, f, th.ID)
+			f.noReport(t, 100*time.Millisecond)
+
+			tasks.Store(0)
+			threadStore{f.threads}.Append(f.threads.sessionOf(th.ID), tasksChanged())
+			_, _, err = f.threads.sendWith(context.Background(), th.ID, "reviewers done", nil, relay, SendInsert)
+			require.NoError(t, err)
+			rep := f.report(t)
+			assert.Equal(t, "Reviewers found nothing; merged.", rep.Text)
+			if spec.Origin == "coordinator" {
+				require.Len(t, rep.Cites, 1, "the held turn's quote")
+				assert.Equal(t, short(asked.ID), rep.Cites[0].ID)
+				assert.Equal(t, "review it, then merge", rep.Cites[0].Text)
+			} else {
+				require.Len(t, rep.UserWords, 1, "what the user told the held turn")
+				assert.Equal(t, "review it, then merge", rep.UserWords[0].Text)
+			}
+			f.noReport(t, 400*time.Millisecond)
+		})
+	}
+}

@@ -17,8 +17,7 @@
   },
   "types": "./src/embed.ts",
   "sideEffects": [
-    "./src/i18n/index.ts",
-    "./src/notifications/engine.ts"
+    "./src/i18n/index.ts"
   ],
   "scripts": {
     "dev": "vite --port 3010",

@@ -16,8 +16,7 @@ export const session: Dict<typeof sessionEn> = {
         defaults: '项目线程默认设置', defaultsHelp: '新线程创建时复制这些默认值，已有线程保持各自的设置不受影响。单个线程的选择也不会修改这里。',
         nextTurn: '启动设置在下一次开启轮次时应用。插入会加入当前轮；需要新设置时请选择“本轮结束后发送”或先停止当前轮次。',
         modelNextTurn: '更改在下一轮生效',
-        modelUnknown: '尚未记录',
-        lastModel: '最近报告的模型', configuredModel: '配置的模型',
+        configuredModel: '配置的模型',
     },
     session: {
         localHint: '请先在 Claude Code 中关闭该会话，再在此处继续；同一会话请勿同时在多处运行。', loadLocal: '加载本地会话', noLocal: '此目录下没有找到 Claude Code 会话。',

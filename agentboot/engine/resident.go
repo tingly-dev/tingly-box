@@ -11,18 +11,75 @@ import (
 // starts, and what happens between them — background task progress, and the
 // turn Claude Code starts on its own when a background task finishes after
 // the turn that launched it. Reading only during the host's turns would leave
-// that output unread and misattributed to the next message (.design/desk.md
-// §3.7).
+// that output unread and misattributed to the next message (.design/agentboot-runtime.md
+// §1).
+//
+// It is the one record of a held process: its reader, and what it was
+// started with and has since been told (launch). Both live and go with the
+// process, so nothing about a process outlives it or is kept apart from it.
 type resident struct {
 	c      *agentboot.Conductor
 	cancel context.CancelFunc
+	// launch is what the process runs with: what it was started with, then
+	// what live control requests changed (turn.go). Guarded by e.mu.
+	launch launchState
+	// closedByEngine: the engine closed it (Evict, Release, Restart,
+	// Shutdown), so its end needs no note. Guarded by e.mu.
+	closedByEngine bool
+	// conversation: the process continues a conversation (opened with
+	// resume) or has run a turn. A warmed process (Open) for a session that
+	// has never run has none, so its end has nothing to resume and gets no
+	// note. Guarded by e.mu.
+	conversation bool
 }
 
-// newResident starts conducting a freshly opened process. Call it right
-// after Open, before the first turn's events pile up.
-func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *resident {
+// startResident launches session id's process and makes it the session's
+// resident. The caller has reserved the pool's room for id (pool.Reserve);
+// a failure gives it back. prompt is the first turn, submitted at launch
+// (empty with opts.NoInitialTurn). On an error no process is left running
+// and nothing is registered; a pool.Open error is returned as it came.
+func (e *Engine) startResident(ctx context.Context, id, dir, prompt string, opts agentboot.ExecutionOptions, want launchState) (*resident, error) {
+	opened, err := e.agent.Open(ctx, "", dir, prompt, opts)
+	if err != nil {
+		e.pool.Unreserve(id)
+		return nil, err
+	}
+	if err := e.pool.Open(ctx, id, opened); err != nil {
+		closeCtx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
+		_ = opened.Close(closeCtx)
+		cancel()
+		return nil, err
+	}
+	r := e.newResident(id, opened, want)
+	if opts.Resume || prompt != "" {
+		e.mu.Lock()
+		r.conversation = true
+		e.mu.Unlock()
+	}
+	return r, nil
+}
+
+// beginStarting marks a process launch for id under way, from the pool's
+// room being claimed to the process being registered (State's
+// ProcessStarting); the returned func ends it.
+func (e *Engine) beginStarting(id string) func() {
+	e.mu.Lock()
+	e.starting[id]++
+	e.mu.Unlock()
+	return func() {
+		e.mu.Lock()
+		if e.starting[id]--; e.starting[id] <= 0 {
+			delete(e.starting, id)
+		}
+		e.mu.Unlock()
+	}
+}
+
+// newResident starts conducting a freshly opened process, started with
+// want. Call it right after Open, before the first turn's events pile up.
+func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession, want launchState) *resident {
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &resident{cancel: cancel}
+	r := &resident{cancel: cancel, launch: want}
 	// One transcript for the process's life: its dedupe state spans turns
 	// and it resets its usage tally at each turn's result.
 	conv := e.newTranscript()
@@ -41,20 +98,34 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *
 		OnUnsolicitedTurnComplete: func(res *agentboot.Result, err error) {
 			e.endUnsolicitedTurn(sessionID, res, err)
 		},
-		OnTerminated: func(string) {
+		OnExit: func(exit agentboot.SessionStateEvent) {
 			cancel()
 			e.mu.Lock()
 			gone := e.residents[sessionID] == r
 			if gone {
 				delete(e.residents, sessionID)
 			}
+			quiet := r.closedByEngine || e.shuttingDown || !r.conversation
 			e.mu.Unlock()
-			if gone {
-				// Its background tasks ended with it.
-				e.clearTasks(sessionID)
-				e.actMu.Lock()
-				delete(e.activity, sessionID)
-				e.actMu.Unlock()
+			if !gone {
+				return
+			}
+			// Its background tasks ended with it.
+			e.clearTasks(sessionID)
+			e.actMu.Lock()
+			delete(e.activity, sessionID)
+			e.actMu.Unlock()
+			// A turn in flight reports its own end, and the engine's own
+			// closes are the host's doing. What is left ended between
+			// turns with nobody asking: say so, or the next message's
+			// slower start is a mystery.
+			if quiet || exit.DuringTurn {
+				return
+			}
+			if exit.Closed {
+				e.appendSystem(sessionID, ProcessClosedIdleNote)
+			} else {
+				e.appendSystem(sessionID, processExitedNote(exit.Reason))
 			}
 		},
 	})
@@ -97,6 +168,33 @@ func (e *Engine) record(sessionID string, conv agentboot.Transcript, raw any) {
 		e.trackTasks(sessionID, m)
 		e.store.Append(sessionID, m)
 		e.noteTask(sessionID, m)
+	}
+}
+
+// The transcript notes of a process that ended between turns without the
+// engine closing it: the pool closed it after it sat idle (or to make room
+// for another session), or it exited by itself.
+// A host can recognize them by these texts (the exit note by its prefix).
+const (
+	ProcessClosedIdleNote = "Claude's process was closed while idle; the next message resumes the conversation"
+	ProcessExitedNote     = "Claude's process exited between turns"
+)
+
+// processExitedNote is ProcessExitedNote with why: the process's own failure,
+// or nothing for a clean exit (whose reason is the session's "closed").
+func processExitedNote(reason string) string {
+	note := ProcessExitedNote
+	if reason != "" && reason != "closed" {
+		note += " (" + reason + ")"
+	}
+	return note + "; the next message resumes the conversation"
+}
+
+// markClosedByEngine records that the engine itself is closing id's resident
+// process, so its end adds no note. The caller holds e.mu.
+func (e *Engine) markClosedByEngine(id string) {
+	if r := e.residents[id]; r != nil {
+		r.closedByEngine = true
 	}
 }
 

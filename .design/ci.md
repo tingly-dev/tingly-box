@@ -14,6 +14,7 @@
 | 层 | 何时 | 跑什么 | Workflow |
 |---|---|---|---|
 | PR | 每次 push（只在改到前端时） | 前端 build / lint / `@tingly/projects` 检查 | `verify-frontend.yml` |
+| PR | 改到 `go.mod` / `go.sum` / `go.work(.sum)` / notices / 许可证脚本时 | Go 依赖许可证门禁（另加 CI 自身的 lint） | `verify-ci.yml` |
 | PR | 每次 push（不限路径，秒级） | 只差大小写的路径冲突（`case-collisions`） | `verify-repo.yml` |
 | 每日 | 03:23（UTC+8），`main` 与上次绿色 run 同一提交则跳过；可手动触发 | cli / gui 编译、根模块 / projects / remote / sandbox 测试（sandbox 装上 bubblewrap 跑一致性测试；microVM 的一致性测试 runner 上没有 KVM 环境，跳过，本地跑）、IM 集成测试、catalog check、完整 harness | `daily.yml` |
 | 发版 | tag `v*` 或手动 | 前端构建 → 完整 harness（门禁）→ CLI 与 GUI 全平台构建、发布、发布后校验 | `release.yml` → `release-cli.yml` / `release-gui.yml` / `verify-release-*.yml` |
@@ -33,7 +34,7 @@
 | `harness-npm.yml`、`docker-source.yml` | 仅手动 | 在用 |
 | `verify-repo.yml` | 每个 PR（无 paths 过滤）+ 手动 | 在用：`case-collisions`，仓库级的廉价检查放这里 |
 | `verify-config-apply.yml` | PR：config apply 相关路径（`configapply`、`scenario` 模块、`internal/agent`、`internal/config/apply_config*`、`ai/agent`、Agent 页前端与 `frontend/e2e` 等） | 在用：`harness-config-apply`，经真实路由把 Claude Code / Codex / OpenCode 的 apply 写进隔离 HOME 再校验；`e2e-config-apply`，真实二进制（内嵌 Web UI）+ 隔离 HOME + 转发端口后的 headless Chromium 点 Apply、改名、1M 开关，再与 CLI `agent apply` 比对文件 |
-| `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script，`script/ci/` | 在用（actionlint + shellcheck，0.2 分钟） |
+| `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script，`script/ci/`，`go.mod` / `go.sum` / `go.work(.sum)` / `THIRD_PARTY_NOTICES.md` | 在用（actionlint + shellcheck，0.2 分钟；Go 依赖许可证门禁） |
 | `harness-docker.yml` | PR / push main：`build/docker/**` | 在用（只在 docker 路径变化时，<5 分钟） |
 | `homepage.yml` | PR / push main：`homepage/**` | 在用 |
 | `issue-area.yml` | issue 打开 | 在用 |
@@ -69,7 +70,8 @@
 
 - **新检查放哪**：先问“只在改到它自己那块时才有信号吗？”是 → 做成按路径触发的 PR 检查，并且要便宜
   （经验线：中位数 <3 分钟）；否 / 偏重 / 偏集成 → 放进 `daily.yml`，让发版去兜底。不要再加“每个 PR 都跑一遍
-  Go”的 job。
+  Go”的 job。Go 依赖的许可证门禁（`go-license`）按这条放在 `verify-ci.yml`：只在 go.mod/go.sum、notices
+  或脚本改动时触发，不编译不测试，缓存热时几十秒（详见 [licenses.md](./licenses.md)）。
 - **路径过滤**：workflow 自身的文件、它用到的 composite action 都要在 `paths` 里，否则改了它却不验证。
   `paths` 里的否定模式（`!…`）要放在它所否定的模式之后。
 - **并发**：PR 级 workflow 用 `concurrency: <name>-${{ github.ref }}` 加 `cancel-in-progress: true`；
@@ -134,7 +136,7 @@ script/ci/run frontend-lint go-projects --dry-run
 |---|---|---|---|---|
 | `verify-frontend` compile-frontend | 安装 + `gen:api`、typecheck、build、`@tingly/projects` typecheck/test/build、vitest、lint（oxlint + style-literal + api-array） | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-projects` / `-test` / `-lint` | 现在 | setup-node、corepack、pnpm store 缓存 |
 | `build-frontend`（发版） | typecheck、build | `frontend-typecheck`、`frontend-build` | 现在 | 删 dev 文件、上传 `frontend-dist` |
-| `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts` | `ci-lint`（另外检查 `script/ci`） | 现在 | — |
+| `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts`；Go 依赖许可证 allowlist 与 notices 新鲜度 | `ci-lint`、`go-license`（另有检查 `script/ci`） | 现在 | — |
 | `verify-repo`（每个 PR，无 paths 过滤） | 同一目录下只差大小写的路径：任意文件/目录同名（`README.md`/`readme.md`、`Docs/`/`docs/`），以及代码文件去掉最后一个扩展名（`.d.ts` 算一个）后的导入名（`Button.tsx`/`button.ts`、`foo.test.ts`/`Foo.test.tsx`）。只看 `git ls-files`，所以 node_modules、未入库的生成 client、`libs/*` submodule 内容天然不在范围内；可传目录限定范围（递归），全仓约 0.15s；`--self-test` 先用临时 git 仓库 fixture 验证规则（CI 带上） | `case-collisions`（`paths: *`，`run changed` 总会跑） | 现在 | — |
 | `daily` compile-cli / compile-gui | `go build` + `go vet` cli / gui | `compile-cli`、`compile-gui` | 现在 | GTK4/WebKitGTK 的 apt 安装 |
 | `daily` test-projects / remote / sandbox | 边界检查、vet、`test -race`；sandbox 还断言 bubblewrap 一致性测试没被跳过 | `boundary-*`、`go-projects` / `go-remote` / `go-sandbox` | 现在 | bubblewrap/passt/nftables 安装、sysctl |

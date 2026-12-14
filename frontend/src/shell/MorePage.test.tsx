@@ -6,7 +6,6 @@ import type { ActivityItem } from '@/layout/types';
 const items: ActivityItem[] = [
     { key: 'scenario', icon: null, label: 'Agent', defaultPath: '/agent' },
     { key: 'projects', icon: null, label: 'Workspace', defaultPath: '/workspace' },
-    { key: 'team', icon: <i>T</i>, label: 'Team', defaultPath: '/agent/team' },
     { key: 'credential', icon: <i>C</i>, label: 'Credentials', defaultPath: '/credentials' },
     { key: 'system', icon: <i>S</i>, label: 'System', defaultPath: '/system', railHidden: true },
 ];
@@ -41,7 +40,7 @@ describe('MorePage', () => {
     it('lists what is neither Workspace nor Agent, then system, preferences and help', async () => {
         (await shell()).setShellPref('mobile');
         await renderAt();
-        expect(screen.getByRole('link', { name: /Team/ })).toHaveAttribute('href', '/agent/team');
+        expect(screen.queryByRole('link', { name: /Team/ })).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Credentials/ })).toHaveAttribute('href', '/credentials');
         expect(screen.getByRole('link', { name: /System/ })).toHaveAttribute('href', '/system');
         expect(screen.getByRole('link', { name: /layout.help/ })).toHaveAttribute('href', '/help');

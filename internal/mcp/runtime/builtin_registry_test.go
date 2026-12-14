@@ -96,8 +96,9 @@ func TestRegisterBuiltinTools_RegistersWebtoolsSources(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotNil(t, saved)
-	// The Advisor is no longer a source; only the two web-tool sources are seeded.
-	require.Len(t, saved.Sources, 2)
+	// The Advisor is no longer a source; the two web-tool sources and the
+	// in-process Images source are seeded.
+	require.Len(t, saved.Sources, 3)
 
 	var webtools, serverWebtools *typ.MCPSourceConfig
 	for i := range saved.Sources {

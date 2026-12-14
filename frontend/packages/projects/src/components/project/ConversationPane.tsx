@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Button, Chip, Collapse, Paper, Typography } from '@mui/material';
+import { Box, Button, Chip, Collapse, Paper, Stack, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
@@ -19,22 +19,26 @@ import { EffortPicker } from '../EffortPicker';
 import { ControlTooltip } from '../ControlTooltip';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { useHandler } from '../../hooks/useHandler';
 import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { useConversationScroll } from '../../hooks/useConversationScroll';
 import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
+import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
 import { Settings } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
+import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
-import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
+import { CardTime, MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
-import { DecisionCard } from './DecisionCard';
+import { DecisionCard, ShowLink } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
+import { LoadingPill, useShowAfter } from '../common/LoadingPill';
 import { readLocal, writeLocal } from '../../utils/storage';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
@@ -86,6 +90,43 @@ interface UpdatePayload {
     title: string;
     kind: string;
     status: string;
+    /** The user's messages the system quoted to the thread in the turn the report ends. */
+    cites?: { id: string; at?: string; text?: string; verified?: boolean; superseded_by?: string }[];
+    /** What the user told the thread directly since it last reported. */
+    user_words?: { id: string; at?: string; via?: string; text: string; answering?: string }[];
+}
+
+/**
+ * The user's words a report carries, as the coordinator reads them: what the
+ * system quoted to the thread that turn (<cited>) and what the user told the
+ * thread directly (<user_said>), each as a quote, not as ids or tags.
+ */
+function ReportQuotes({ pl }: { pl: UpdatePayload }) {
+    const { t } = useTranslation('projects');
+    const cites = (pl.cites ?? []).filter((c) => c.verified !== false);
+    const said = pl.user_words ?? [];
+    if (cites.length === 0 && said.length === 0) return null;
+    return (
+        <Stack spacing={1} sx={{ mt: 1 }}>
+            {cites.length > 0 && (
+                <QuoteList label={t('conversation.reportCited')}>
+                    {cites.map((c) => (
+                        <MessageQuote key={c.id} id={c.id} text={c.text ?? ''} at={c.at}
+                            note={c.superseded_by ? t('conversation.supersededBy', { id: c.superseded_by }) : undefined} />
+                    ))}
+                </QuoteList>
+            )}
+            {said.length > 0 && (
+                <QuoteList label={t('conversation.reportUserSaid')}>
+                    {said.map((w) => (
+                        <MessageQuote key={w.id} id={w.id} text={w.text} at={w.at}
+                            source={w.via === 'im' ? t('conversation.viaChat') : t('conversation.citedWeb')}
+                            note={w.answering ? t('conversation.answering', { card: w.answering }) : undefined} />
+                    ))}
+                </QuoteList>
+            )}
+        </Stack>
+    );
 }
 
 /**
@@ -102,10 +143,23 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
     const pl = parse<UpdatePayload>(message.payload);
     if (!pl) return null;
     if (detail === 'concise' && pl.kind === 'finished') return null;
-    const hasText = message.content.trim() !== '';
+    const quotes = (pl.cites?.length ?? 0) + (pl.user_words?.length ?? 0) > 0;
+    const hasText = message.content.trim() !== '' || quotes;
     const toggle = () => hasText && setOpen((v) => !v);
+    // Folded, the report reads on hover or focus like any folded transcript row.
+    const preview = () => {
+        const shown = clip(message.content.trim());
+        return (
+            <>
+                {shown.text && <PreviewSection text={shown.text} mono={false} />}
+                <ReportQuotes pl={pl} />
+                {shown.clipped && <PreviewHint>{t('conversation.previewClipped')}</PreviewHint>}
+            </>
+        );
+    };
     return (
         <Box>
+            <HoverPreview disabled={open || !hasText} render={preview}>
             <DisclosureRow variant="inline" open={open} onToggle={hasText ? toggle : undefined} sx={{ fontSize: fontSizes.sm }}>
                 <Box component="span" title={t(`thread.status.${pl.status}`)} sx={{ display: 'inline-flex', flexShrink: 0 }}>
                     <ThreadStateMark status={pl.status} />
@@ -118,9 +172,11 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
                     {t('conversation.openThread')}
                 </Box>
             </DisclosureRow>
+            </HoverPreview>
             <Collapse in={open} unmountOnExit>
                 <Box sx={{ mt: 0.5, ml: 0.5, pl: 1.5, borderLeft: 2, borderColor: 'divider', color: 'text.secondary', fontSize: fontSizes.sm }}>
                     <Markdown text={message.content} />
+                    <ReportQuotes pl={pl} />
                 </Box>
             </Collapse>
         </Box>
@@ -204,8 +260,17 @@ function originLines(pl: SuggestionsPayload | null | undefined, t: TFunction): s
     ];
 }
 
-function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled }: {
-    message: TranscriptEntry;
+/** How many threads a proposal card can still start: not started, not dismissed, not expired. */
+export function openProposals(payload: unknown): number {
+    return (parse<SuggestionsPayload>(payload)?.suggestions ?? []).filter((s) => !s.dismissed && !s.thread_id && !s.superseded).length;
+}
+
+/** A proposal card: the conversation renders it, and the Overview's Needs you tab while a thread is still to start. */
+export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, onShow, disabled }: {
+    /** A conversation entry (timestamp) or the event itself (created_at): when the card was asked. */
+    message: Pick<TranscriptEntry, 'id' | 'payload'> & { timestamp?: string; created_at?: string };
+    /** Outside the conversation (the Needs you tab): a link back to this card in it, as a decision card has. */
+    onShow?: (id: string) => void;
     threads: Map<string, Thread>;
     onAction: (messageId: string, action: string, indexes: number[]) => Promise<void>;
     onOpen: (id: string) => void;
@@ -264,8 +329,13 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
         );
     };
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="suggestions-card">
-            <Typography variant="overline" color="text.secondary">{pl?.title || t('conversation.suggested')}</Typography>
+        <Paper variant="outlined" data-testid="suggestions-card" data-event-id={message.id}
+            sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="overline" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{pl?.title || t('conversation.suggested')}</Typography>
+                <CardTime at={message.created_at ?? message.timestamp} />
+                {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
+            </Box>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
             {originLines(pl, t).map((line) => (
                 <Typography key={line} variant="body2" color="text.secondary" data-testid="proposal-origin" sx={{ mt: 0.25 }}>{line}</Typography>
@@ -337,6 +407,8 @@ interface Props {
     messages: ThreadEvent[];
     /** Older messages exist than the loaded ones. */
     more?: boolean;
+    /** The conversation is reading from the server: a loading pill floats above the composer. */
+    loading?: boolean;
     onLoadEarlier?: () => Promise<void>;
     /** Reads a call that was read clipped in full, when it is opened. */
     onReadWhole?: (call: string) => Promise<void>;
@@ -401,7 +473,13 @@ interface Props {
     onFileRevealed?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
+// The conversation's requests are answered on their cards, not here. One
+// function for every render, as is the message source below: new ones would
+// draw every transcript row again for each streamed event.
+const noRespond = async () => false;
+const imMessageSource = (message: TranscriptEntry) => message.imSource ? <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} /> : null;
+
+export function ConversationPane({ projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -413,6 +491,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     });
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
+    const [fontScale] = useTranscriptScale();
     // The conversation reads no subagent steps (they come with it); it only
     // reads a clipped call whole when it is opened.
     const wholeCalls = useMemo<SubagentSteps | undefined>(() => onReadWhole && ({
@@ -425,6 +504,8 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     // again), and new entries followed only while the view is at the bottom.
     const inputHistory = useMemo(() => userInputHistory(messages), [messages]);
     const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
+    // Loading replaces the jump pill while it shows: they float in the same spot.
+    const showLoading = useShowAfter(loading);
     const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
     const toggleSettings = () => {
         writeLocal('conversation.threadDefaultsOpen', settingsOpen ? '0' : '1');
@@ -478,6 +559,16 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     );
     // Every file in the conversation, which a preview steps through.
     const galleryFiles = useMemo(() => blockAttachments(blocks), [blocks]);
+    // The page's handlers are new functions on each of its renders (each
+    // streamed event): held stable, so renderCustom, and with it every
+    // transcript row, stays the same until what the cards show changes.
+    const openThread = useHandler(onOpenThread);
+    const openTasks = useHandler((list: Thread[], anchor: HTMLElement) => onOpenTasks?.(list, anchor));
+    const cardAction = useHandler(onCardAction);
+    const chooseDecision = useHandler(onChooseDecision);
+    const dismissDecision = useHandler(async (id: string, reason: DismissReason) => onDismissDecision?.(id, reason));
+    const tasksOpen = onOpenTasks ? openTasks : undefined;
+    const decisionDismiss = onDismissDecision ? dismissDecision : undefined;
     const renderCustom = useMemo(() => (message: TranscriptEntry) => {
         switch (message.kind) {
             case 'thread_started': {
@@ -486,17 +577,17 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
                         {ids.map((id) => {
                             const th = threads.get(id);
-                            return th ? <ThreadCard key={id} thread={th} onOpen={onOpenThread} onTasks={onOpenTasks} /> : null;
+                            return th ? <ThreadCard key={id} thread={th} onOpen={openThread} onTasks={tasksOpen} /> : null;
                         })}
                     </Box>
                 );
             }
             case 'suggestions':
-                return <SuggestionsCard message={message} threads={threads} onAction={onCardAction} onOpen={onOpenThread} onTasks={onOpenTasks} disabled={disabled} />;
+                return <SuggestionsCard message={message} threads={threads} onAction={cardAction} onOpen={openThread} onTasks={tasksOpen} disabled={disabled} />;
             case 'decision':
-                return <DecisionCard message={message} threads={threads} auto={decisionAuto} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={onOpenThread} disabled={disabled} />;
+                return <DecisionCard message={message} threads={threads} auto={decisionAuto} onChoose={chooseDecision} onDismiss={decisionDismiss} onOpen={openThread} disabled={disabled} />;
             case 'thread_update':
-                return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={onOpenThread} /></Box>;
+                return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={openThread} /></Box>;
             case 'system':
                 // The transcript shows system notes as they read; the settings
                 // notice is the conversation's own word for it.
@@ -507,7 +598,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             default:
                 return null;
         }
-    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, t]);
+    }, [threads, disabled, openThread, tasksOpen, cardAction, chooseDecision, decisionDismiss, decisionAuto, t]);
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 
@@ -567,7 +658,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                 onScroll={onScroll}
                 sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}
             >
-                <Box ref={contentRef} sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
+                <Box ref={contentRef} sx={{ ...transcriptScaleSx(fontScale, 800), mx: 'auto', width: '100%' }}>
                     {more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                     {messages.length === 0 && (
                         <Box sx={{ py: { xs: 3, md: 6 }, maxWidth: 650 }}>
@@ -594,10 +685,10 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                             subagents={wholeCalls}
                             working={busy}
                             expandAll={false}
-                            onRespond={async () => false}
+                            onRespond={noRespond}
                             codeBlock={CodeBlock}
                             attachments={attachments}
-                            messageSource={(message) => message.imSource ? <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} /> : null}
+                            messageSource={imMessageSource}
                             renderCustom={renderCustom}
                         />
                         </AttachmentGallery>
@@ -605,7 +696,8 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                 </Box>
             </Box>
             <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
-                {awayFromBottom && (
+                <LoadingPill show={showLoading} />
+                {awayFromBottom && !showLoading && (
                     <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>

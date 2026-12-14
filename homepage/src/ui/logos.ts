@@ -1,18 +1,19 @@
-import type { Brand, BrandGroup } from '../data/brands';
+import { localName, type Brand, type BrandGroup } from '../data/brands';
+import { tr } from './i18n';
 import { iconSvg } from './icons';
 
 function logo(b: Brand, labelled: boolean): HTMLLIElement {
   const li = document.createElement('li');
   const img = document.createElement('img');
   img.src = b.icon;
-  img.alt = labelled ? '' : b.name;
-  img.title = b.name;
+  img.alt = labelled ? '' : localName(b.name);
+  img.title = localName(b.name);
   img.loading = 'lazy';
   img.width = img.height = 28;
   li.append(img);
   if (labelled) {
     const name = document.createElement('span');
-    name.textContent = b.name;
+    name.textContent = localName(b.name);
     li.append(name);
   }
   return li;
@@ -48,18 +49,18 @@ export function renderLogoGroups(id: string, groups: BrandGroup[], columns: 2 | 
   if (!root) return;
   for (const [i, g] of groups.entries()) {
     if (import.meta.env.DEV && (g.brands.length + 1) % columns !== 0) {
-      console.warn(`brand group "${g.label}" leaves a gap: ${g.brands.length} brands + more tile is not a multiple of ${columns}`);
+      console.warn(`brand group "${g.label.en}" leaves a gap: ${g.brands.length} brands + more tile is not a multiple of ${columns}`);
     }
     const section = document.createElement('div');
     section.className = 'brand-sub';
     const label = document.createElement('p');
     label.className = 'sub-label';
-    label.textContent = g.label;
+    label.textContent = tr(g.label);
     const ul = document.createElement('ul');
     ul.className = `brand-grid cols-${columns}`;
     ul.id = `${id}-${i}`;
     section.append(label, ul);
     root.append(section);
-    renderLogos(ul.id, g.brands, { more: g.more });
+    renderLogos(ul.id, g.brands, { more: tr(g.more) });
   }
 }

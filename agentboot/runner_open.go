@@ -13,14 +13,14 @@ import (
 // Open starts the agent process and returns a [PersistentSession]: unlike
 // Execute, the process stays alive after the first turn's terminal result,
 // ready for further Send calls, until Close is called or the process exits
-// unexpectedly. See .design/claude-code-session.md for the motivating design.
+// unexpectedly. See .design/agentboot-runtime.md §1 for the motivating design.
 //
 // prompt is the session's first turn — Open both starts the process and
 // submits this prompt, exactly like Execute does for a one-shot run.
 //
 // Open only supports [OutputFormatStreamJSON]: that is the one wire format
 // whose multi-turn behavior over a single stdin has been verified (see
-// .design/claude-code-session.md §3.1).
+// .design/agentboot-runtime.md §1).
 func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions) (PersistentSession, error) {
 	r.mu.RLock()
 	defaultFormat := r.defaultFormat
@@ -130,13 +130,20 @@ func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions)
 		shutdownGracePeriod: shutdownGracePeriod,
 		stderr:              stderr,
 		done:                make(chan struct{}),
+		sessionID:           opts.SessionID,
 	}
 
 	// Input feeder: delivers the first turn's message (built by the driver
 	// into spec.InitialInput) via encoder. Every turn after that bypasses
 	// this entirely — Send encodes directly onto the same encoder.
+	// The agent's handshake goes first, so it is read before the first
+	// turn's message (observed only; agent_state.go).
+	hello := s.handshake()
 	if spec.InitialInput != nil {
 		go func() {
+			if hello != nil {
+				hello()
+			}
 			for {
 				select {
 				case m, ok := <-spec.InitialInput:
@@ -152,6 +159,8 @@ func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions)
 				}
 			}
 		}()
+	} else if hello != nil {
+		go hello()
 	}
 
 	go s.pump(decoderEvents, decoderErr)

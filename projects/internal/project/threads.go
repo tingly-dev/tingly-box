@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,6 +91,10 @@ type Report struct {
 	// UserWords are what the user told the thread directly since its last
 	// report, as the system copied it.
 	UserWords []UserWord
+	// quoted is the quotes the turn was given, one list per message (Cites
+	// is read from them); a follow-up turn that replaces a held report
+	// reads the held turn's with its own.
+	quoted [][]string
 	// Events are the PR changes of a github report (Thread is the first one's).
 	Events []prEvent
 }
@@ -1096,7 +1101,7 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 			q.eventID = ev.ID
 		}
 	}
-	followingUp := m.engineOf(threadID).Busy(m.sessionOf(threadID))
+	followingUp := m.stateOf(threadID).Busy
 	m.mu.Lock()
 	if a, busy := m.active[threadID]; busy || followingUp {
 		if !busy {
@@ -1573,7 +1578,7 @@ func (m *Threads) next(threadID string) {
 			m.changed(threadID)
 			return
 		}
-		if m.engineOf(threadID).Busy(m.sessionOf(threadID)) {
+		if m.stateOf(threadID).Busy {
 			return
 		}
 		m.mu.Lock()
@@ -1633,8 +1638,15 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
 	if !session {
 		report.Text = stripCites(report.Text)
-		report.Cites = m.turnCites(t, tally.quoted)
+		report.quoted = tally.quoted
 		report.UserWords = m.userWordsSinceReport(threadID)
+		if prevHeld != nil {
+			// This turn's report replaces the held one: what that turn was
+			// given is part of it, or the coordinator never hears it.
+			report.quoted = append(slices.Clone(prevHeld.quoted), report.quoted...)
+			report.UserWords = mergeUserWords(prevHeld.UserWords, report.UserWords)
+		}
+		report.Cites = m.turnCites(t, report.quoted)
 		if r := tally.reply; r != nil && report.Text != strings.TrimSpace(r.Content) && strings.TrimSpace(r.Content) == strings.TrimSpace(tally.text) {
 			// The CITES line is for the system: the reply in the transcript
 			// reads as the report does, so the two show as one.
@@ -1920,11 +1932,27 @@ func (m *Threads) stopEnding(threadID string) <-chan struct{} {
 
 // Running reports whether a thread has a turn in flight or waiting.
 func (m *Threads) Running(threadID string) bool {
+	return m.runningWith(threadID, m.stateOf(threadID))
+}
+
+// runningWith is Running given the thread's session state, already read.
+func (m *Threads) runningWith(threadID string, st engine.State) bool {
 	m.mu.Lock()
 	_, ok := m.active[threadID]
 	restarting := m.restarting[threadID]
 	m.mu.Unlock()
-	return ok || restarting || m.engineOf(threadID).Busy(m.sessionOf(threadID))
+	return ok || restarting || st.Busy
+}
+
+// stateOf reads what the thread's session is doing now, in one read of the
+// engine that runs it (a coordinator's thread runs on the coordinator's).
+// Read it once where several of its fields go together.
+func (m *Threads) stateOf(threadID string) engine.State {
+	e := m.engineOf(threadID)
+	if e == nil {
+		return engine.State{Process: engine.ProcessNone}
+	}
+	return e.State(m.sessionOf(threadID))
 }
 
 // StopProject interrupts every running thread of a project (pause, archive,
@@ -1988,6 +2016,28 @@ func (m *Threads) PendingRequest(threadID, requestID string) (db.ThreadEvent, bo
 // show to be answered without opening the thread.
 func (m *Threads) PendingRequests(threadID string) []db.ThreadEvent {
 	return m.prompter(threadID).requests()
+}
+
+// PendingRequestsOf returns what any of the given threads is waiting on, in
+// one list ordered oldest first (each event names its thread): a project
+// page reads every card's requests at once instead of one read per thread.
+// A thread that never asked anything has no prompter and is skipped without
+// creating one.
+func (m *Threads) PendingRequestsOf(threadIDs []string) []db.ThreadEvent {
+	m.mu.Lock()
+	ps := make([]*threadPrompter, 0, len(threadIDs))
+	for _, id := range threadIDs {
+		if p, ok := m.prompts[id]; ok {
+			ps = append(ps, p)
+		}
+	}
+	m.mu.Unlock()
+	out := []db.ThreadEvent{}
+	for _, p := range ps {
+		out = append(out, p.requests()...)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out
 }
 
 // Respond answers a pending approval or question in a thread.

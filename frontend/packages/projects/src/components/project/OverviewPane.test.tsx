@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Thread } from '../../client';
+import type { Thread, ThreadEvent } from '../../client';
 import { OverviewPane } from './OverviewPane';
 
 const m = vi.hoisted(() => ({ finish: vi.fn(), archiveSession: vi.fn() }));
@@ -211,5 +211,44 @@ describe('OverviewPane bulk actions', () => {
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'overview.bulkArchive' }));
         await waitFor(() => expect(m.archiveSession).toHaveBeenCalledTimes(2));
         expect(m.finish).not.toHaveBeenCalled();
+    });
+});
+
+describe('OverviewPane Needs you tab', () => {
+    const card = { id: 'd1', kind: 'decision', content: '', created_at: '', updated_at: '', payload: JSON.stringify({ question: 'Tag 2.4?', options: [{ label: 'Yes' }, { label: 'Wait' }], recommended: 0 }) } as ThreadEvent;
+    const none = { project: { id: 'p' } as never, decisions: [] as ThreadEvent[], proposals: [] as ThreadEvent[], threadMap: new Map(), onChooseDecision: vi.fn(async () => {}), onShowDecision: vi.fn(), onCardAction: vi.fn(async () => {}) };
+    const needs = { ...none, decisions: [card] };
+    const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
+
+    it('leads with Needs you, carries the waiting count there, and opens on it while something waits', () => {
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        const names = screen.getAllByRole('tab').map((t) => t.textContent);
+        expect(names[0]).toBe('needsYou.title1');
+        expect(names[1]).toBe('overview.threads');
+        expect(tab('needsYou')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('region', { name: 'needsYou.decisions' })).toBeInTheDocument();
+    });
+
+    it('opens on Threads when no card waits, even with threads waiting or failed', () => {
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={none} />);
+        expect(screen.getAllByRole('tab')[0].textContent).toBe('needsYou.title');
+        expect(tab('overview.threads')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('remembers the tab the user picked, per browser', () => {
+        const { unmount } = render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        fireEvent.click(tab('overview.library'));
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        expect(tab('overview.library')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('opens a band window on its own tab without remembering it', () => {
+        const { unmount } = render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} initialTab="links" />);
+        expect(tab('links.title')).toHaveAttribute('aria-selected', 'true');
+        fireEvent.click(tab('overview.library'));
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        expect(tab('needsYou')).toHaveAttribute('aria-selected', 'true');
     });
 });

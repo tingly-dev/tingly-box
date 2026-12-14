@@ -191,7 +191,12 @@ func decisionsTarget(apiBase string) (path string, override []option.RequestOpti
 // translate to and from the OpenAI request/response shape so callers see one
 // uniform surface regardless of the upstream.
 func (c *OpenAIClient) ImagesGenerate(ctx context.Context, req openai.ImageGenerateParams) (*openai.ImagesResponse, error) {
-	switch imagegen.DetectVendor(c.provider) {
+	vendor := imagegen.DetectVendor(c.provider)
+	output := imagegen.GenerationOutput(&req)
+	if err := output.ValidateRoute(vendor, string(req.Model)); err != nil {
+		return nil, err
+	}
+	switch vendor {
 	case imagegen.VendorDashScope, imagegen.VendorMinimax:
 		adapter, err := imagegen.New(c.provider, string(req.Model))
 		if err != nil {
@@ -205,7 +210,8 @@ func (c *OpenAIClient) ImagesGenerate(ctx context.Context, req openai.ImageGener
 		return resp.ToOpenAI(), nil
 	default:
 		imagegen.OmitReasoningEffort(&req)
-		return c.client.Images.Generate(ctx, req)
+		resp, err := c.client.Images.Generate(ctx, req)
+		return imagegen.CheckedOutput(output.Format, resp, err)
 	}
 }
 
@@ -217,7 +223,12 @@ func (c *OpenAIClient) ImagesGenerate(ctx context.Context, req openai.ImageGener
 // MiniMax has no edit surface and is rejected with a clear error instead of a
 // confusing upstream 404.
 func (c *OpenAIClient) ImagesEdit(ctx context.Context, req openai.ImageEditParams) (*openai.ImagesResponse, error) {
-	switch imagegen.DetectVendor(c.provider) {
+	vendor := imagegen.DetectVendor(c.provider)
+	output := imagegen.EditOutput(&req)
+	if err := output.ValidateRoute(vendor, string(req.Model)); err != nil {
+		return nil, err
+	}
+	switch vendor {
 	case imagegen.VendorMinimax:
 		return nil, fmt.Errorf("provider %s does not support image editing (/images/edits)", c.provider.Name)
 	case imagegen.VendorXAI, imagegen.VendorQianfan, imagegen.VendorDashScope:
@@ -237,7 +248,8 @@ func (c *OpenAIClient) ImagesEdit(ctx context.Context, req openai.ImageEditParam
 		return resp.ToOpenAI(), nil
 	default:
 		imagegen.OmitReasoningEffort(&req)
-		return c.client.Images.Edit(ctx, req)
+		resp, err := c.client.Images.Edit(ctx, req)
+		return imagegen.CheckedOutput(output.Format, resp, err)
 	}
 }
 

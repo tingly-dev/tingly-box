@@ -43,6 +43,9 @@ interface Props {
     onTasks?: (threads: Thread[], anchor: HTMLElement) => void;
     /** Opens a status's thread list from its heading or closed count. */
     onStatusList?: (status: string, anchor: HTMLElement) => void;
+    /** How many things wait on the user, and the way to them (the Needs you window). */
+    needsYou?: number;
+    onNeedsYou?: () => void;
     onLibrary: () => void;
     onLinks: () => void;
 }
@@ -52,7 +55,7 @@ interface Props {
  * first. Closed, it is one line of counts. Finished work stays out
  * of the way: the Overview window lists it.
  */
-export function OverviewBand({ threads, selectedId, open, onToggle, onOpen, onTasks, onStatusList, onLibrary, onLinks }: Props) {
+export function OverviewBand({ threads, selectedId, open, onToggle, onOpen, onTasks, onStatusList, needsYou = 0, onNeedsYou, onLibrary, onLinks }: Props) {
     const { t } = useTranslation('projects');
     const groups = STATUS_ORDER.map((s) => ({ key: s, list: threads.filter((th) => th.status === s) })).filter((g) => g.list.length > 0);
     const openLinks = collectLinks(threads).filter(isOpenLink).length;
@@ -83,6 +86,7 @@ export function OverviewBand({ threads, selectedId, open, onToggle, onOpen, onTa
                     {!open && groups.map((g) => <StatusHeading key={g.key} label={t(`overview.group.${g.key}`)} status={g.key} count={g.list.length}
                         onClick={onStatusList && ((e) => { e.stopPropagation(); onStatusList(g.key, e.currentTarget); })} />)}
                 </Box>
+                {onNeedsYou && <Button size="small" onClick={onNeedsYou}>{needsYou > 0 ? t('needsYou.titleCount', { count: needsYou }) : t('needsYou.title')}</Button>}
                 <Button size="small" onClick={onLibrary}>{t('overview.library')}</Button>
                 <Button size="small" onClick={onLinks}>{openLinks > 0 ? t('links.titleCount', { count: openLinks }) : t('links.title')}</Button>
                 <Tooltip title={open ? t('band.collapse') : t('band.expand')}>

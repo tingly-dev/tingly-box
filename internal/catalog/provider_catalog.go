@@ -895,20 +895,14 @@ func (tm *ProviderCatalogManager) GetModelInfoForProvider(provider *typ.Provider
 // GetMaxTokensForModelByProvider, so it works regardless of the provider's
 // display name.
 func (tm *ProviderCatalogManager) GetOpenAIEndpointOverrideForModel(provider *typ.Provider, model string) ai.OpenAIEndpointMode {
-	if tm == nil || provider == nil || model == "" {
-		return ai.EndpointModeUnknown
-	}
-	tmpl := tm.findTemplateByProvider(provider)
-	if tmpl == nil {
-		return ai.EndpointModeUnknown
-	}
-	for _, m := range tmpl.Models {
-		if m.ID != model {
-			continue
-		}
-		return openAIEndpointModeFromList(m.OpenAIEndpoints)
-	}
-	return ai.EndpointModeUnknown
+	info, _ := tm.GetModelInfoForProvider(provider, model)
+	return info.OpenAIEndpointMode()
+}
+
+// OpenAIEndpointMode returns the model's declaration, or EndpointModeUnknown
+// when the provider default should apply.
+func (m ModelInfo) OpenAIEndpointMode() ai.OpenAIEndpointMode {
+	return openAIEndpointModeFromList(m.OpenAIEndpoints)
 }
 
 // openAIEndpointModeFromList folds a ModelInfo.OpenAIEndpoints list into the

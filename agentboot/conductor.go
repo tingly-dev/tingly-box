@@ -28,6 +28,11 @@ type ConductorHooks struct {
 	// OnTerminated reports the process ending — Close, a crash, or a
 	// protocol error. The Conductor is done after it.
 	OnTerminated func(reason string)
+
+	// OnExit reports the process ending like OnTerminated, just before it,
+	// with whether the host closed it and whether a turn was in flight
+	// (see [SessionStateEvent]).
+	OnExit func(SessionStateEvent)
 }
 
 // Conductor drives every turn of a [PersistentSession] from one reader that
@@ -298,6 +303,9 @@ func (c *Conductor) read() {
 				continue
 			}
 			c.finish(nil, &SessionTerminatedError{Reason: e.Reason, ProcessFailure: e.Reason != sessionReasonClosed})
+			if c.hooks.OnExit != nil {
+				c.hooks.OnExit(e)
+			}
 			if c.hooks.OnTerminated != nil {
 				c.hooks.OnTerminated(e.Reason)
 			}

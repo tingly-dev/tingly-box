@@ -128,6 +128,23 @@ func userWordsOf(events []db.ThreadEvent) []UserWord {
 	return out
 }
 
+// mergeUserWords is earlier then later, oldest first, each word once, at most
+// userWordsMax (the latest).
+func mergeUserWords(earlier, later []UserWord) []UserWord {
+	seen := map[string]bool{}
+	var out []UserWord
+	for _, w := range append(slices.Clone(earlier), later...) {
+		if !seen[w.ID] {
+			seen[w.ID] = true
+			out = append(out, w)
+		}
+	}
+	if len(out) > userWordsMax {
+		out = out[len(out)-userWordsMax:]
+	}
+	return out
+}
+
 // userWordsSinceReport is what the user told the thread since it last reported
 // (or failed), which the coordinator has not heard.
 func (m *Threads) userWordsSinceReport(threadID string) []UserWord {

@@ -6,7 +6,6 @@ import { useAuth } from './AuthContext';
 interface FeatureFlagsContextType {
     skillIde: boolean;
     enableGuardrails: boolean;
-    enableBench: boolean;
     enableProjects: boolean;
     loading: boolean;
     refresh: () => Promise<void>;
@@ -27,10 +26,9 @@ interface FeatureFlagsProviderProps {
 }
 
 export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ children }) => {
-    const { isLoading: isAuthLoading } = useAuth();
+    const { isLoading: isAuthLoading, bootFlags } = useAuth();
     const [skillIde, setSkillIde] = useState(false);
     const [enableGuardrails, setEnableGuardrails] = useState(false);
-    const [enableBench, setEnableBench] = useState(false);
     const [enableProjects, setEnableProjects] = useState(false);
     const [loading, setLoading] = useState(true);
 
@@ -38,15 +36,13 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
     // memoized context value below can depend on a stable `refresh`).
     const loadFlags = useCallback(async () => {
         try {
-            const [skillIdeResult, guardrailsResult, benchResult, projectsResult] = await Promise.all([
+            const [skillIdeResult, guardrailsResult, projectsResult] = await Promise.all([
                 api.getScenarioFlag('_global', 'skill_ide'),
                 api.getScenarioFlag('_global', 'guardrails'),
-                api.getScenarioFlag('_global', 'bench'),
                 api.getScenarioFlag('_global', 'projects'),
             ]);
             setSkillIde(skillIdeResult?.data?.value || false);
             setEnableGuardrails(guardrailsResult?.data?.value || false);
-            setEnableBench(benchResult?.data?.value || false);
             setEnableProjects(projectsResult?.data?.value || false);
         } catch (error) {
             // Silently fail - flags will default to false
@@ -59,16 +55,26 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
     useEffect(() => {
         // Only load flags after auth initialization is complete
         // This prevents 401 errors during initial load which would clear the token
-        if (!isAuthLoading) {
-            loadFlags();
+        if (isAuthLoading) return;
+        // The startup token check already carried the flags: use them rather
+        // than spend another round trip before any gated page can render.
+        if (bootFlags) {
+            // `=== true`: a field a future server leaves out reads as off,
+            // as the flag reads below do, instead of putting undefined in state.
+            setSkillIde(bootFlags.skill_ide === true);
+            setEnableGuardrails(bootFlags.guardrails === true);
+            setEnableProjects(bootFlags.projects === true);
+            setLoading(false);
+            return;
         }
-    }, [isAuthLoading, loadFlags]);
+        loadFlags();
+    }, [isAuthLoading, bootFlags, loadFlags]);
 
     const refresh = loadFlags;
 
     const value = useMemo(() => ({
-        skillIde, enableGuardrails, enableBench, enableProjects, loading, refresh,
-    }), [skillIde, enableGuardrails, enableBench, enableProjects, loading, refresh]);
+        skillIde, enableGuardrails, enableProjects, loading, refresh,
+    }), [skillIde, enableGuardrails, enableProjects, loading, refresh]);
 
     return (
         <FeatureFlagsContext.Provider value={value}>

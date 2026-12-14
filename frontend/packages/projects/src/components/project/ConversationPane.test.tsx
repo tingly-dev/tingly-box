@@ -454,6 +454,11 @@ describe('proposal cards', () => {
         for (const key of ['padding', 'borderRadius', 'backgroundColor'] as const) expect(row[key]).toBe(option[key]);
     });
 
+    it('has no hover preview, like the approval card: it is live and its rows are buttons', () => {
+        show(props([suggestion({ suggestions: [{ title: 'A', task: 'line 1\nline 2\nline 3\nline 4' }] })]));
+        expect(screen.getByTestId('suggestions-card').querySelector('[data-hover-preview]')).toBeNull();
+    });
+
     it('wraps the card actions on a narrow card', () => {
         show(props([suggestion({ suggestions: [{ title: 'A', task: 'a' }, { title: 'B', task: 'b' }] })]));
         expect(getComputedStyle(screen.getByTestId('proposal-card-actions')).flexWrap).toBe('wrap');
@@ -502,6 +507,24 @@ describe('conversation scroll position', () => {
         first.unmount();
         show(p);
         expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(400);
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+    });
+
+    it('swaps the jump pill for the loading pill while a read is slow', async () => {
+        const p = props([event('assistant', 'one'), event('user', 'two')]);
+        const first = show(p);
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        first.unmount();
+        const view = show({ ...p, loading: true });
+        // Not at once: a fast read never flashes it.
+        expect(screen.queryByTestId('loading-pill')).toBeNull();
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByTestId('loading-pill')).toHaveTextContent('conversation.loading'));
+        expect(screen.queryByRole('button', { name: /conversation.latest/ })).toBeNull();
+        view.rerender(wrap({ ...p, loading: false }));
+        expect(screen.queryByTestId('loading-pill')).toBeNull();
         expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
     });
 

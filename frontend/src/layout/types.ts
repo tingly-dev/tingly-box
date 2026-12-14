@@ -4,12 +4,21 @@ export interface LayoutProps {
     children?: ReactNode;
 }
 
+export type GatewayGroup = 'Claude Code' | 'Agents' | 'Team' | 'API' | 'MCP' | 'Power-ups';
+
+export type NavGroup = GatewayGroup | 'dashboardOverview' | 'teamUsage';
+
 export interface NavItemBase {
+    group?: NavGroup;
+    experimental?: boolean;
     type?: undefined;
     path: string;
     label: string;
     icon?: ReactNode;
     subtitle?: string;
+    /** Render this link as the action beside a section title in the desktop sidebar. */
+    sectionActionFor?: string;
+    compact?: boolean;
     /**
      * Optional short status count rendered right-aligned on the label's own
      * line (e.g. "2/3"), with `tooltip`-style hover text spelling it out.

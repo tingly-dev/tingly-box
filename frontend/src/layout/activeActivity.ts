@@ -6,6 +6,8 @@ import type { ActivityItem } from './types';
  * in (`saved`), and without one it is the Agent activity.
  */
 export function resolveActiveActivity(items: ActivityItem[], pathname: string, saved: string | null): string {
+    // Team and MCP links belong to Gateway even while the lists are loading.
+    if (/^\/(mcp|agent\/team)(?:\/|$)/.test(pathname)) return 'scenario';
     if (pathname === '/help') return 'help';
     const isActive = (path: string) => pathname === path;
     const isChildActive = (children?: ActivityItem['children']) =>

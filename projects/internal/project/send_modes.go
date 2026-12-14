@@ -11,7 +11,7 @@ import (
 )
 
 // SendMode is how a user's message meets a turn that is already running
-// (.design/agentboot-live-control.md §3). With no turn running every mode is
+// (.design/agentboot-runtime.md §2). With no turn running every mode is
 // a plain send. Interrupting a turn is not a way of sending: it is Stop.
 type SendMode string
 

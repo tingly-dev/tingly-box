@@ -6,6 +6,7 @@ import type {Team} from '@/types/team';
 interface TeamContextType {
     teams: Team[];
     loading: boolean;
+    error: string;
     refresh: () => Promise<void>;
 }
 
@@ -21,11 +22,17 @@ export const TeamProvider: React.FC<{children: ReactNode}> = ({children}) => {
     const [teams, setTeams] = useState<Team[]>([]);
     const [loading, setLoading] = useState(true);
 
+    const [error, setError] = useState('');
     const refresh = useCallback(async () => {
         setLoading(true);
         try {
             const result = await api.listTeams();
-            if (result.success) setTeams(result.data?.teams || []);
+            if (result.success) {
+                setTeams(result.data?.teams || []);
+                setError('');
+            } else {
+                setError(result.error?.message || 'Unable to load teams');
+            }
         } finally {
             setLoading(false);
         }
@@ -33,5 +40,5 @@ export const TeamProvider: React.FC<{children: ReactNode}> = ({children}) => {
 
     useEffect(() => { void refresh(); }, [refresh]);
 
-    return <TeamContext.Provider value={{teams, loading, refresh}}>{children}</TeamContext.Provider>;
+    return <TeamContext.Provider value={{teams, loading, error, refresh}}>{children}</TeamContext.Provider>;
 };

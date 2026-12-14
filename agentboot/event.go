@@ -71,6 +71,12 @@ func (TurnCompleteEvent) isStreamEvent() {}
 type SessionStateEvent struct {
 	State  SessionState
 	Reason string
+	// Closed: the host ended the process (Close); false when the process
+	// ended by itself (a crash, or a protocol error).
+	Closed bool
+	// DuringTurn: a turn was in flight when the process ended (or when Close
+	// was called); that turn reports its own end.
+	DuringTurn bool
 }
 
 func (SessionStateEvent) isStreamEvent() {}

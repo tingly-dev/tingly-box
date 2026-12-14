@@ -89,16 +89,13 @@ func (e *lbExpect) check(o lbOutcome) error {
 		}
 	}
 
-	// AttemptsContain: last request must include each serviceID (set membership).
+	var attempts []string
+	if lastTrace != nil {
+		attempts = lastTrace.Attempts
+	}
 	for _, wantID := range e.AttemptsContain {
-		found := false
-		if lastTrace != nil {
-			if slices.Contains(lastTrace.Attempts, wantID) {
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("expect: attempts_contain: service %q not found in attempts (got %v)", wantID, lastTrace.Attempts)
+		if !slices.Contains(attempts, wantID) {
+			return fmt.Errorf("expect: attempts_contain: service %q not found in attempts (got %v)", wantID, attempts)
 		}
 	}
 

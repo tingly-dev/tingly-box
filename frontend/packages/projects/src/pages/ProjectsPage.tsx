@@ -53,6 +53,11 @@ export default function ProjectsPage() {
             setCreating(true);
             setParams({}, { replace: true });
         }
+        // The sidebar's gear lands here with ?defaults=1.
+        if (params.get('defaults')) {
+            setEditingDefaults(true);
+            setParams({}, { replace: true });
+        }
         // A delete lands here with ?leftovers=<id>: what is left on disk.
         const id = params.get('leftovers');
         if (id) {

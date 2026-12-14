@@ -146,6 +146,9 @@ func routeAddress(source typ.MCPSourceConfig) string {
 		}
 		return ""
 	}
+	if source.Command == "" {
+		return "" // in-process sources have neither
+	}
 	return filepath.Base(source.Command)
 }
 

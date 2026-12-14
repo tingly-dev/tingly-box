@@ -119,17 +119,31 @@ func (e *Engine) SideQuestion(ctx context.Context, id, dir, question string, res
 		return agentboot.SideQuestionAnswer{}, agentboot.ErrSideQuestionUnsupported
 	}
 
+	res, err := e.openIdle(ctx, id, dir, resume, launch)
+	if errors.Is(err, ErrBusy) {
+		// A turn is starting its own process; its resident will appear, but
+		// this call must not race it. The host can ask again in a moment.
+		return agentboot.SideQuestionAnswer{}, agentboot.ErrNoProcess
+	}
+	if err != nil {
+		return agentboot.SideQuestionAnswer{}, err
+	}
+	return res.c.SideQuestion(ctx, question)
+}
+
+// openIdle returns id's resident process, opening one without a turn when
+// there is none (Open, SideQuestion). ErrBusy: a turn is starting its own.
+// The caller has checked that there is a pool.
+func (e *Engine) openIdle(ctx context.Context, id, dir string, resume bool, launch Launch) (*resident, error) {
 	e.sideMu.Lock()
 	defer e.sideMu.Unlock()
 	if res, ok := e.residentFor(id); ok {
-		return res.c.SideQuestion(ctx, question)
+		return res, nil
 	}
 	e.mu.Lock()
 	if e.runs[id] != nil || e.restarting[id] {
-		// A turn is starting its own process; its resident will appear, but
-		// this call must not race it. The host can ask again in a moment.
 		e.mu.Unlock()
-		return agentboot.SideQuestionAnswer{}, agentboot.ErrNoProcess
+		return nil, ErrBusy
 	}
 	e.opening[id] = true
 	e.mu.Unlock()
@@ -144,11 +158,7 @@ func (e *Engine) SideQuestion(ctx context.Context, id, dir, question string, res
 		opts = launch(ctx)
 	}
 	want := launchState{sig: launchSignature(opts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(opts)}
-	res, err := e.openResident(ctx, id, dir, resume, opts, want)
-	if err != nil {
-		return agentboot.SideQuestionAnswer{}, err
-	}
-	return res.c.SideQuestion(ctx, question)
+	return e.openResident(ctx, id, dir, resume, opts, want)
 }
 
 // openResident starts a persistent process for session id without submitting
@@ -160,6 +170,7 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 	opts.NoInitialTurn = true
 	opts.PermissionPromptTool = "stdio"
 	// Claim the pool's room before launching, as openPersistentTurn does.
+	defer e.beginStarting(id)()
 	if rerr := e.pool.Reserve(ctx, id); rerr != nil {
 		if errors.Is(rerr, pool.ErrKeyAlreadyOpen) {
 			// Another opener got there first; use its process.
@@ -169,27 +180,14 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 		}
 		return nil, rerr
 	}
-	opened, err := e.agent.Open(ctx, "", dir, "", opts)
-	if err != nil {
-		e.pool.Unreserve(id)
-		return nil, err
-	}
-	if perr := e.pool.Open(ctx, id, opened); perr != nil {
-		closeCtx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
-		_ = opened.Close(closeCtx)
-		cancel()
-		if errors.Is(perr, pool.ErrKeyAlreadyOpen) {
-			// Another opener won the race; use its process.
-			if res, ok := e.residentFor(id); ok {
-				return res, nil
-			}
+	res, err := e.startResident(ctx, id, dir, "", opts, want)
+	if errors.Is(err, pool.ErrKeyAlreadyOpen) {
+		// Another opener won the race; use its process.
+		if res, ok := e.residentFor(id); ok {
+			return res, nil
 		}
-		return nil, perr
 	}
-	e.mu.Lock()
-	e.launch[id] = want
-	e.mu.Unlock()
-	return e.newResident(id, opened), nil
+	return res, err
 }
 
 // Stop cancels id's in-flight turn, if any, and returns a channel closed

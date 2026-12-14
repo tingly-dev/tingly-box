@@ -3,7 +3,7 @@ import { Box } from '@mui/material';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle, CircleDashed, GitCommit, Merge, Spinner, Star, Stream } from '../icons';
+import { CheckCircle, CircleDashed, Merge, Spinner, Star, Stream } from '../icons';
 import type { Thread } from '../../client';
 import { radius } from '@tingly/ui/theme/radius';
 import { ThreadLinkPills } from './ThreadLinkPills';
@@ -145,14 +145,13 @@ const pill = {
 
 /** A thread at a glance, as small pills: on a card its issues and PRs
  * (`ThreadLinkPills`, `links`), that its work was merged, and the background
- * tasks it runs. Its commits show only where the thread is read in detail
- * (the open thread's header, `work`): in a list or on a board a count of
- * commits says nothing about what to do next. On a card whose leading pill is
+ * tasks it runs. Never its commits: a count of commits says nothing about
+ * what to do next (the rail's Pull requests card has them). On a card whose leading pill is
  * the merged PR of the thread's own branch, that pill already says merged. The details sit in the
  * tooltip, so a pill stays one icon and one word. The running-tasks pill is a
  * count of what is running elsewhere: given `onTasks` it opens what the count
  * counts, instead of only explaining itself. */
-export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks = false, work: showWork = false, onTasks }: { thread: Thread; /** False where the tasks already have their own control (the open thread's header). */ tasks?: boolean; /** True on a card: its issues and PRs as pills (the list unfolds them under the row instead). */ links?: boolean; /** True in the open thread's header: its commits. */ work?: boolean; /** Opens the thread's task list from the pill; without it the pill stays a plain count. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void }) {
+export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks = false, onTasks }: { thread: Thread; /** False where the tasks already have their own control (the open thread's header). */ tasks?: boolean; /** True on a card: its issues and PRs as pills (the list unfolds them under the row instead). */ links?: boolean; /** Opens the thread's task list from the pill; without it the pill stays a plain count. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void }) {
     const { t } = useTranslation('projects');
     const open = (e: { stopPropagation(): void; currentTarget: HTMLElement }) => {
         e.stopPropagation();
@@ -179,14 +178,6 @@ export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks
         work = (
             <Box component="span" title={t('thread.mergedInto', { base: thread.base_branch })} sx={pill}>
                 <Merge />{t('thread.mergedBadge')}
-            </Box>
-        );
-    } else if (showWork && !thread.merged_at && thread.branch && thread.commits_ahead > 0) {
-        work = (
-            <Box component="span"
-                title={[thread.branch, t('thread.commits', { count: thread.commits_ahead }), t('thread.files', { count: thread.files_changed })].filter(Boolean).join(' · ')}
-                sx={pill}>
-                <GitCommit />{t('thread.commits', { count: thread.commits_ahead })}
             </Box>
         );
     }

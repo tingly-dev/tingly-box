@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { armWorkspaceImHint } from '../utils/imHint';
 import WorkspaceHomePage from './WorkspaceHomePage';
@@ -83,6 +84,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    resetPermissionModes();
     cleanup();
     vi.useRealTimers();
     m.get.mockReset();
@@ -90,6 +92,35 @@ afterEach(() => {
 });
 
 describe('WorkspaceHomePage', () => {
+    it('shows only starred cards in shared list order, even on Learn, and opens the selected project', async () => {
+        m.projects = [{ ...project(3), starred: true }, project(2), { ...project(1), starred: true, paused: true }];
+        show();
+        await settle();
+        const cards = within(screen.getByRole('region', { name: 'workspaceHome.starredProjects' }));
+        expect(cards.getAllByText(/^Project /).map((el) => el.textContent)).toEqual(['Project 3', 'Project 1']);
+        fireEvent.click(cards.getByText('Project 1'));
+        expect(screen.getByTestId('where')).toHaveTextContent('/projects/p1');
+    });
+
+    it('tracks shared stars without duplicating cards for recent threads or leaving an empty section', async () => {
+        m.projects = [project(1)];
+        m.all = m.projects;
+        m.threads = [thread('a'), thread('b')];
+        show();
+        await settle();
+        const section = () => screen.queryByRole('region', { name: 'workspaceHome.starredProjects' });
+        expect(section()).toBeNull();
+        // Trigger a render with each new shared-list snapshot.
+        m.projects = [{ ...project(1), starred: true }];
+        fireEvent.click(tab('workspaceHome.tabLearn'));
+        fireEvent.click(tab('workspaceHome.tabRecent'));
+        expect(screen.getAllByRole('button', { name: 'common.unstar' })).toHaveLength(1);
+        expect(recentRows()).toHaveLength(2);
+        m.projects = [project(1)];
+        fireEvent.click(tab('workspaceHome.tabLearn'));
+        expect(section()).toBeNull();
+    });
+
     it('opens on the start box, with the tabs below it', async () => {
         show();
         await settle();
@@ -104,7 +135,7 @@ describe('WorkspaceHomePage', () => {
     it('reads recent threads across every project in the statuses that are still open', async () => {
         show();
         await settle();
-        expect(m.get).toHaveBeenCalledWith('/api/v1/threads', { params: { query: { status: 'waiting,failed,working,ready' } } });
+        expect(m.get).toHaveBeenCalledWith('/api/v1/threads', { params: { query: { status: 'waiting,failed,working,ready', brief: true } } });
     });
 
     it('lands a user with no threads on Learn', async () => {

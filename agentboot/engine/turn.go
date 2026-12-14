@@ -147,6 +147,11 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 		return
 	}
 
+	e.mu.Lock()
+	if r := e.runs[sessionID]; r != nil && r.done == done {
+		r.oneShot.Store(true)
+	}
+	e.mu.Unlock()
 	settled := &settleStore{LifecycleStore: e.store}
 	opts.Store = settled
 	conv := e.newTranscript()
@@ -249,9 +254,8 @@ func outputSeen(res *agentboot.Result) bool {
 }
 
 // runPersistentTurn drives one turn through a long-lived Claude Code process
-// kept in e.pool, mirroring remoteagent.ClaudeCodeExecutor's own
-// runPersistentTurn (.design/claude-code-session.md §5.3) — same pool package, same
-// Open-or-Acquire-then-Send shape, same fallback contract.
+// kept in e.pool (.design/agentboot-runtime.md §1): Open-or-Acquire-then-Send,
+// with the fallback contract below.
 //
 // handled=false means nothing was sent to any process yet (Open or the
 // pool's own bookkeeping failed before a turn started), so the caller must
@@ -281,7 +285,7 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 			return agentboot.ErrSessionClosed, true
 		}
 		e.mu.Lock()
-		have := e.launch[sessionID]
+		have := res.launch
 		e.mu.Unlock()
 		if have.sig != sig || !e.applyLive(sessionID, res.c, have, want) {
 			// Gateway or profile settings changed since this process
@@ -306,7 +310,7 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 		// with a short fixed pause. A retry that also fails returns the
 		// final error with handled=true (the turn ran on a persistent
 		// process) — never falling through to a one-shot re-run; see
-		// .design/claude-code-session.md §5.4.
+		// .design/agentboot-runtime.md §1.
 		for attempt := 0; ; attempt++ {
 			res, werr = e.openPersistentTurn(ctx, sessionID, projectPath, prompt, opts, want, prompter)
 			if werr == nil || ctx.Err() != nil || attempt >= maxPreOutputRetries ||
@@ -327,6 +331,9 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 			return nil, false
 		}
 	} else {
+		e.mu.Lock()
+		res.conversation = true
+		e.mu.Unlock()
 		_, werr = res.c.RunTurn(ctx, prompt, prompter)
 		switch {
 		case errors.Is(werr, agentboot.ErrTurnInFlight):
@@ -445,31 +452,23 @@ func (e *Engine) openPersistentTurn(ctx context.Context, sessionID, projectPath,
 	// closed again after it had taken the prompt, and with it the session
 	// id: the one-shot fallback launching that id next is refused by the
 	// CLI ("Session ID … is already in use", exit 1).
+	started := e.beginStarting(sessionID)
 	if rerr := e.pool.Reserve(ctx, sessionID); rerr != nil {
+		started()
 		logrus.WithError(rerr).Warnf("engine: no room in the process pool for session %s; running its turn one-shot", sessionID)
 		return nil, rerr
 	}
-	opened, operr := e.agent.Open(ctx, "", projectPath, prompt, opts)
-	if operr != nil {
-		e.pool.Unreserve(sessionID)
-		return nil, operr
+	res, err := e.startResident(ctx, sessionID, projectPath, prompt, opts, want)
+	started()
+	if err != nil {
+		return nil, err
 	}
-	if perr := e.pool.Open(ctx, sessionID, opened); perr != nil {
-		closeCtx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
-		_ = opened.Close(closeCtx)
-		cancel()
-		return nil, perr
-	}
-	e.mu.Lock()
-	e.launch[sessionID] = want
-	e.mu.Unlock()
-	res := e.newResident(sessionID, opened)
 	// Restart may have canceled this turn before the resident was registered.
 	if ctx.Err() != nil {
 		res.cancel()
 		closeCtx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
 		defer cancel()
-		_ = opened.Close(closeCtx)
+		_ = res.c.Session().Close(closeCtx)
 		<-res.c.Done()
 		return res, ctx.Err()
 	}
@@ -600,7 +599,11 @@ func (e *Engine) checkInitMode(sessionID string, conv agentboot.Transcript, raw 
 		return
 	}
 	e.mu.Lock()
-	have, r := e.launch[sessionID], e.residents[sessionID]
+	r := e.residents[sessionID]
+	var have launchState
+	if r != nil {
+		have = r.launch
+	}
 	e.mu.Unlock()
 	if r == nil || got != "default" || have.refused != "" || modeFallback[have.mode] == "" {
 		return
@@ -609,10 +612,22 @@ func (e *Engine) checkInitMode(sessionID string, conv agentboot.Transcript, raw 
 	go e.fallBack(sessionID, r.c, have, have)
 }
 
+// setLaunch records st as what sessionID's resident process runs with. A
+// session with no resident has nothing to record it on: its next process
+// starts from its own launch options.
 func (e *Engine) setLaunch(sessionID string, st launchState) {
 	e.mu.Lock()
-	e.launch[sessionID] = st
+	if r := e.residents[sessionID]; r != nil {
+		r.launch = st
+	}
 	e.mu.Unlock()
+}
+
+// forgetLaunch drops what sessionID's resident process was recorded to run
+// with, once the engine has closed it: if its reader has not yet let it go,
+// a late line must not act on the settings of a process that is gone.
+func (e *Engine) forgetLaunch(sessionID string) {
+	e.setLaunch(sessionID, launchState{})
 }
 
 // liveSettingsKeys are the top-level settings keys a running process takes
@@ -665,7 +680,11 @@ func liveSettings(opts agentboot.ExecutionOptions) string {
 // refreshLive is RefreshSettings for the process ctl controls.
 func (e *Engine) refreshLive(ctx context.Context, id string, ctl liveController, path string) error {
 	e.mu.Lock()
-	have, known := e.launch[id]
+	var have launchState
+	r, known := e.residents[id]
+	if known {
+		have = r.launch
+	}
 	e.mu.Unlock()
 	want := liveSettings(agentboot.ExecutionOptions{SettingsPath: path})
 	if !known || have.live == want {

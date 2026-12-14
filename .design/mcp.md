@@ -14,13 +14,14 @@ Sub-documents own the details:
 | Web backends layout (DeepSeek / Serper / Jina, `internal/webtools`) | `arch/web-server-tools-arch.md`, `deepseek.md` |
 | Claude Code profile → MCP profile (`--mcp-config`), MCP token, Projects launches | `claude-profile-mcp.md` |
 | GitHub preset (fixed tool subset, repo scope) | `github-mcp.md` |
+| Built-in Images source (`image_generate` / `image_edit`, in process, over the image routes) | `image-mcp.md` |
 | Paste a command or config into the connection form | `mcp-paste-import.md` |
 
 ## 1. Concepts
 
 | Concept | What it is | Reaches an agent / model through |
 |---|---|---|
-| **MCP source** (connection) | An MCP the user connected (stdio / HTTP / SSE, or the GitHub preset). Its tools are **ordinary MCP tools**. The built-in `webtools` source (Search/Fetch over the `mcp-builtin` binary) is one of these, off by default. | A **profile endpoint** only. Never injected into model requests. |
+| **MCP source** (connection) | An MCP the user connected (stdio / HTTP / SSE, or the GitHub preset). Its tools are **ordinary MCP tools**. The built-in `webtools` source (Search/Fetch over the `mcp-builtin` binary) is one of these, off by default. So is the built-in `images` source (image generation/editing, in process, `image-mcp.md`), also off by default. | A **profile endpoint** only. Never injected into model requests. |
 | **MCP profile** (`typ.MCPProfile`) | One entry point: `/api/v1/mcp/<id>`, with its own tool list and per-tool switches. | The agent is configured with that endpoint and calls the tools itself; the agent's own permissions decide. |
 | **Built-in tool** (Server Tool, `server-tool.md`) | A capability injected into model requests instead of being exposed on an endpoint: **Web Tool** and **Advisor**. Not connectable, not in profiles, not on any endpoint. | **Gateway injection** into Chat / Anthropic requests; the gateway executes the calls and strips them from the stream. |
 | **Advisor** | The built-in that consults another model. It reads the whole conversation, which only the gateway sees, so it exists only as injection. An **ordinary server tool**: the rule's internal `advisor` flag names the consultation model. It has no source or settings; no UI writes the flag yet (`tools.md` §4). | Injected when the resolved flags name a provider+model. |
@@ -135,15 +136,14 @@ shared rate limit).
 
 ## 5. Pages
 
-Sidebar (Power-ups rail, `useActivityItems.tsx`): **MCP Tools**, then one row
-per MCP profile (Default shows as "Default MCP Server", caption "Default
-profile"; custom ones show their name, caption "MCP profile"), then "New
+Desktop sidebar and phone switcher ([AI Gateway](./ui-redesign.md#智能网关导航) → MCP, not Power-ups): **MCP Tools**, then one row
+per MCP profile (Default shows as "Default server" in this group, caption "Default MCP profile"; custom ones show their name, caption "MCP profile"), then "New
 profile". **Server Tools is not in the sidebar**; its route
 `/mcp/server-tools` still exists (`MCPServerToolsPage`) until the parked
 frontend lands, but the Advisor source is retired, so it has nothing to list.
 Web Tool is not a Server Tools page setting (§6).
 
-> **Staged frontend** (`tools.md` §6): rename this to **Connections** +
+> **Staged frontend** ([target IA](./tools.md) §6, not current navigation): rename this to **Connections** +
 > **Access profiles**, drop the Default row in favor of "All tools", show the
 > Default-retirement notice, and redirect Server Tools to Connections. Parked on
 > a separate frontend branch until this backend lands.
@@ -233,6 +233,8 @@ policy state, not key readiness.
 
 ## 9. History: decisions that were reversed
 
+Earlier UI validation records: [relationships](../docs/mcp-usage-relationships-validation.md), [responsibility split](../docs/mcp-responsibility-split-validation.md) and [display cleanup](../docs/mcp-ui-dedup-validation.md). Their page names and counts describe those revisions only.
+
 - **Advisor as a source-backed Server Tool, and the Default profile as an
   object (changed 2026-12)**: the Advisor source, its settings and its global
   switch/readiness are gone. It is an ordinary server tool selected by the
@@ -265,7 +267,7 @@ Kept short so the reasoning is not lost; the current behaviour is above.
   Server Tools page now shows only Advisor and was removed from the sidebar
   (#2894). Its source and settings were later removed; only the internal rule
   flag remains (`tools.md` §4).
-- **"MCP Integration" as the Default profile name**: the sidebar now shows
+- **"MCP Integration" as the Default profile name**: the full name became
   "Default MCP Server" with a "Default profile" caption.
 - **Tool lists: three shapes, bulk control as an All ▾ menu (2026-11-22)**:
   a flat `source / tool` profile list, spaced cards in the drawer and a card list

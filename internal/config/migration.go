@@ -294,7 +294,7 @@ func normalizeLegacyConfigBaseline(c *Config) bool {
 	if dropSmartGuideWildcardRules(c) {
 		needsSave = true
 	}
-	if normalizeCodexEndpointMode(c) {
+	if normalizeOAuthEndpointModes(c) {
 		needsSave = true
 	}
 
@@ -649,36 +649,33 @@ func dropSmartGuideWildcardRules(c *Config) bool {
 	return needsSave
 }
 
-// normalizeCodexEndpointMode sets OpenAIEndpointMode=responses on existing
-// Codex OAuth providers. Codex's API only exposes /responses (no
-// /chat/completions); the mode is declared on Codex providers at OAuth
-// instantiation, but providers created before that don't carry it. Without
-// the backfill, the resolver's default-Chat semantics would silently send
-// /chat/completions requests to Codex and fail.
-//
-// Idempotent: only flips the mode when issuer is Codex and the mode is unset.
-// Unlike the other baseline sub-steps, this never reports dirty: providers
-// live in SQLite (db.ProviderStore) and are backfilled directly there, so
-// there is no Config JSON state for the caller to persist.
-// Folded from the dated migrate20260518 migration (2026-05-18).
-func normalizeCodexEndpointMode(c *Config) bool {
+// normalizeOAuthEndpointModes backfills issuer-declared capabilities: Codex
+// serves Responses only, Grok serves Chat and Responses. Endpoint mode is a
+// capability declaration, not a user preference. Providers live in SQLite,
+// so this idempotent repair never marks Config JSON dirty.
+func normalizeOAuthEndpointModes(c *Config) bool {
 	// Providers live in SQLite (the JSON c.Providers slice is legacy backup).
 	// Backfill the DB-stored ones directly so the resolver sees the right mode.
 	if c.providerStore != nil {
 		if oauthProviders, err := c.providerStore.ListOAuth(); err == nil {
 			for _, p := range oauthProviders {
-				if p.OAuthDetail == nil || p.OAuthDetail.GetIssuer() != ai.IssuerCodex {
+				if p.OAuthDetail == nil {
 					continue
 				}
-				if p.OpenAIEndpointMode == ai.EndpointModeResponses {
+				issuer := p.OAuthDetail.GetIssuer()
+				if issuer != ai.IssuerCodex && issuer != ai.IssuerXAI {
 					continue
 				}
-				p.OpenAIEndpointMode = ai.EndpointModeResponses
+				mode := ai.OpenAIEndpointModeForIssuer(issuer)
+				if p.OpenAIEndpointMode == mode {
+					continue
+				}
+				p.OpenAIEndpointMode = mode
 				if err := c.providerStore.Save(p); err != nil {
-					logrus.WithError(err).WithField("provider_uuid", p.UUID).Warn("Failed to backfill openai_endpoint_mode on Codex provider")
+					logrus.WithError(err).WithField("provider_uuid", p.UUID).Warn("Failed to backfill OAuth openai_endpoint_mode")
 					continue
 				}
-				logrus.WithField("provider_uuid", p.UUID).Info("Backfilled openai_endpoint_mode=responses on Codex provider (db)")
+				logrus.WithFields(logrus.Fields{"provider_uuid": p.UUID, "issuer": issuer, "mode": mode}).Info("Backfilled OAuth openai_endpoint_mode (db)")
 			}
 		} else {
 			logrus.WithError(err).Warn("Failed to list OAuth providers for openai_endpoint_mode backfill")

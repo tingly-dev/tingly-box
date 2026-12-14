@@ -51,6 +51,41 @@ describe('useTranscript', () => {
         expect(queries()[3]).toEqual({ since: ev('d', 4).updated_at, clip: true });
     });
 
+    it('reports loading while a read is in flight: the first page, then an earlier one', async () => {
+        let land: (v: unknown) => void = () => undefined;
+        m.get.mockReturnValueOnce(new Promise((r) => (land = r)));
+        const { result } = renderHook(() => useTranscript('t1'));
+        await waitFor(() => expect(result.current.loading).toBe(true));
+        expect(result.current.events).toBeNull();
+        await act(async () => land(answer([ev('c', 3)], true)));
+        expect(result.current.loading).toBe(false);
+
+        m.get.mockReturnValueOnce(new Promise((r) => (land = r)));
+        let earlier: Promise<void> = Promise.resolve();
+        act(() => { earlier = result.current.loadEarlier(); });
+        expect(result.current.loading).toBe(true);
+        await act(async () => { land(answer([ev('a', 1)])); await earlier; });
+        expect(result.current.loading).toBe(false);
+    });
+
+    it('stops loading when a read fails', async () => {
+        m.get.mockRejectedValueOnce(new Error('offline'));
+        const { result } = renderHook(() => useTranscript('t1'));
+        await waitFor(() => expect(m.get).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(result.current.events).toBeNull();
+    });
+
+    it('does not carry one thread\'s read over to another', async () => {
+        m.get.mockReturnValueOnce(new Promise(() => undefined));
+        const { result, rerender } = renderHook(({ id }) => useTranscript(id), { initialProps: { id: 't1' } });
+        await waitFor(() => expect(result.current.loading).toBe(true));
+        m.get.mockResolvedValueOnce(answer([ev('a', 1, 't2')]));
+        rerender({ id: 't2' });
+        await waitFor(() => expect(result.current.events?.map((e) => e.id)).toEqual(['a']));
+        expect(result.current.loading).toBe(false);
+    });
+
     it('keeps a live entry that arrives before the first read lands', async () => {
         let land: (v: unknown) => void = () => undefined;
         m.get.mockReturnValueOnce(new Promise((r) => (land = r)));

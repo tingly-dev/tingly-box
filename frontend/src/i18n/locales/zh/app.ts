@@ -2,10 +2,11 @@
 export default {
   "logViewer": {
     "views": "日志视图",
+    "debugMode": "调试模式",
     "tabs": {
-      "requests": "请求",
+      "requests": "模型请求",
       "usage": "用量",
-      "system": "系统"
+      "system": "HTTP 请求"
     },
     "search": "搜索请求",
     "errorsOnly": "只看错误",
@@ -31,6 +32,8 @@ export default {
     "refreshRequests": "刷新请求",
     "newRequests_other": "{{count}} 个新请求",
     "columns": {
+      "level": "级别",
+      "message": "消息",
       "time": "时间",
       "agent": "Agent",
       "model": "模型",
@@ -127,12 +130,12 @@ export default {
     "workspaceGate": { "title": "开启工作区", "text": "开启工作区扩展功能后，即可使用项目、工作目录和 IM 聊天。", "enable": "开启工作区", "error": "无法开启工作区，请重试。" },
     "projects": "项目",
     "projectsWaiting": "有线程或会话在等你处理",
-    "appTitle": "Tingly Box",
     "slogan": "智能，尽在掌握。",
     "version": "版本<br/>{{version}}",
     "settings": "设置",
     "nav": {
-      "home": "智能应用",
+      "home": "智能网关",
+      "gatewayRail": "智能网关",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.
       "useOpenAI": "OpenAI SDK",
@@ -170,7 +173,7 @@ export default {
       "doneEditing": "完成",
       "expand": "展开侧边栏"
     },
-    "featureSwitch": { "disable": "关闭 {{name}}", "disabledTitle": "{{name}} 已关闭", "disabledText": "你可以在偏好设置 → 扩展中重新开启。", "teamTitle": "Team 已开启", "teamText": "Team 默认开启，可以点击此按钮关闭。" },
+    "featureSwitch": { "disable": "关闭 {{name}}", "disabledTitle": "{{name}} 已关闭", "disabledText": "你可以在偏好设置 → 扩展中重新开启。" },
     "coachMarks": {
       "gotIt": "知道了",
       "agentVisibility": {
@@ -179,15 +182,12 @@ export default {
       },
       "powerUps": {
         "title": "扩展功能的开关移到了这里",
-        "text": "Team、Image、项目、Bench 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
+        "text": "VModel、工作区、护栏 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
       }
     },
     "activityBar": {
       "disconnected": "已断开",
-      "disconnectedDebug": "已断开（调试）",
       "offline": "离线",
-      "devMode": "开发",
-      "newVersionAvailable": "更新",
       "error": "错误",
       "theme": "主题",
       "light": "浅色",
@@ -197,7 +197,6 @@ export default {
       "ds": "DeepSeek",
       "click": "点击",
       "feedback": "反馈",
-      "feedbackTooltip": "发送反馈（跳转到 GitHub Issues）",
       "preferences": "偏好设置",
       "allSettings": "全部设置"
     },
@@ -216,7 +215,10 @@ export default {
     // 标题继续用 nav.useTeam（全局统一保留英文 "Team"，见 .design/team.md §3）。
     "team": "团队",
     "usage": "用量",
+    "experimentalBadge": "实验性",
     "bench": "测试台",
+    "dashboardOverview": "总览",
+    "allTeams": "所有团队",
     "userUsage": "团队用量",
     "quotaHistory": "Quota 历史",
     "heatmap": "热力图",
@@ -226,7 +228,6 @@ export default {
     "remote": "IM",
     "image": "Image",
     "imageRail": "Image",
-    "imagePlayground": "Playground",
     "remoteControl": "远程控制",
     "notify": "IM 通知",
     "imBots": "IM 机器人",
@@ -247,7 +248,6 @@ export default {
     "protectedCredentials": "密钥保护",
     "mcp": "MCP",
     "sources": "来源",
-    "localMode": "本地模式",
     "credentials": "凭证",
     "virtualModels": "虚拟模型",
     "virtualModelsNavLabel": "VModel",
@@ -268,10 +268,8 @@ export default {
     "help": "帮助与技巧",
     "helpShort": "帮助",
     "powerUps": "扩展",
-    "powerUpsRail": "扩展",
     "tools": "工具",
     "servertool": "服务端工具",
-    "botsRunning": "{{total}} 个 bot 中 {{active}} 个在运行"
   },
   "system": {
     "pageTitle": "服务器状态",
@@ -285,13 +283,6 @@ export default {
       "lastUpdated": "最后更新：{{time}}",
       "loading": "加载中...",
       "unavailable": "不可用"
-    },
-    "prompts": {
-      "enterPort": "输入服务器端口：",
-      "enterClientId": "输入客户端 ID（web）："
-    },
-    "confirmations": {
-      "stopServer": "您确定要停止服务器吗？"
     },
     "notifications": {
       "startSuccess": "{{message}}",
@@ -325,14 +316,10 @@ export default {
     "accessControl": {
       "userToken": "用户令牌（控制面板）",
       "modelToken": "模型令牌（API 代理）",
-      "userTokenDesc": "此令牌保护对 Web 控制面板的访问。请与 API 用户分享模型令牌。",
-      "modelTokenDesc": "与需要 API 访问权限的用户分享此令牌。",
       "copy": "复制",
       "copied": "已复制！",
       "resetToken": "重置令牌",
       "resetting": "重置中...",
-      "viewFullToken": "查看完整令牌",
-      "fullTokenWarning": "请保护好您的令牌。任何拥有此令牌的人都可以访问您的控制面板。",
       "secure": "令牌是安全的（随机生成）",
       "warning": {
         "default": "您正在使用默认的用户令牌。这是一个安全风险！请重置为安全的随机令牌。",
@@ -374,10 +361,8 @@ export default {
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
       "skills": "Skills",
       "guardrails": "Guardrails",
-      "bench": "Bench",
       "enableIdeSkills": "管理来自 IDE 的代码片段和技能",
       "enableGuardrails": "阻止有风险的工具调用并过滤敏感输出",
-      "enableBench": "探针测试工作台 —— 原始客户端请求、flag 覆盖与 payload 编辑",
       "on": "On",
       "off": "Off",
       "enabled": "已启用",
@@ -391,7 +376,6 @@ export default {
       "version": "版本",
       "license": "许可证",
       "github": "GitHub",
-      "devMode": "开发模式",
       "available": "可用",
       "copyVersion": "复制版本号",
       "versionCopied": "版本号已复制到剪贴板",
@@ -445,8 +429,6 @@ export default {
     }
   },
   "update": {
-    "newVersionAvailable": "新版本可用",
-    "versionAvailable": "最新：{{latest}}（您当前使用 {{current}}）",
     "download": "下载",
     "close": "关闭",
     "checking": "正在检查更新...",
@@ -502,15 +484,11 @@ export default {
     "tokenHelper": "输入您的用户身份验证令牌以访问 UI 和管理功能",
     "loginButton": "登录",
     "validating": "验证中...",
-    "generateTokenButton": "生成新令牌",
     "errors": {
       "invalidToken": "令牌无效。请检查您的令牌后重试。",
       "validationFailed": "令牌验证失败。请检查您的连接后重试。",
       "enterValidToken": "请输入有效的令牌"
     },
-    "success": {
-      "loginSuccess": "登录成功！正在重定向..."
-    }
   },
   "home": {
     "tabs": {
@@ -526,7 +504,6 @@ export default {
     "token": {
       "generated": "{{label}} 已复制到剪贴板！",
       "copyFailed": "复制到剪贴板失败",
-      "generationFailed": "生成令牌失败：{{error}}",
       "refresh": {
         "title": "确认刷新令牌",
         "alert": "重要提醒",
@@ -534,24 +511,16 @@ export default {
         "button": "确认刷新"
       }
     },
-    "notifications": {
-      "providerAdded": "提供商添加成功！",
-      "providerAddFailed": "添加提供商失败：{{error}}"
-    }
   },
   "onboarding": {
     "title": "欢迎使用 Tingly Box",
     "subtitle": "添加你的第一个 AI 提供商。可以从清单里挑一个，也可以用「粘贴并识别」贴入一段配置文本让系统自动识别。",
     "hint": "识别完全在本地完成，粘贴的内容不会发送到任何第三方。",
     "browse": {
-      "searchPlaceholder": "搜索提供商",
       "empty": "没有匹配的提供商。",
       "selectProvider": "选择此提供商",
-      "customProvider": "自定义提供商",
-      "customProviderHint": "使用自定义接入地址",
       "section": {
         "global": "国际",
-        "china": "中国大陆",
         "custom": "自定义"
       }
     },
@@ -572,8 +541,8 @@ export default {
     "success": "服务商添加成功！现在可以创建场景了。",
     "dialog": {
       "title": "服务商已添加",
-      "message": "你的 AI 服务商已成功添加。要前往智能应用页面开始使用吗？",
-      "goToAgents": "前往智能应用",
+      "message": "你的 AI 服务商已成功添加。要前往智能网关页面开始使用吗？",
+      "goToAgents": "前往智能网关",
       "stay": "留在本页"
     }
   },
@@ -582,12 +551,10 @@ export default {
     "openAI": {
       "label": "OpenAI 基础 URL",
       "copyTooltip": "复制 OpenAI 基础 URL",
-      "copyCurlTooltip": "复制 OpenAI cURL 示例"
     },
     "anthropic": {
       "label": "Anthropic 基础 URL",
       "copyTooltip": "复制 Anthropic 基础 URL",
-      "copyCurlTooltip": "复制 Anthropic cURL 示例"
     },
     "docker": {
       "tooltip": "Docker 模式。要从容器访问，请配置网络：Linux 上使用 --network=host，或在 Docker Desktop（Mac/Windows）上使用 host.docker.internal"
@@ -595,15 +562,10 @@ export default {
     "authentication": {
       "title": "身份验证",
       "apiKeyLabel": "API 密钥",
-      "showTokenTooltip": "显示令牌",
-      "hideTokenTooltip": "隐藏令牌",
-      "copyTokenTooltip": "复制令牌",
-      "generateTooltip": "生成新令牌"
     },
     "notifications": {
       "copied": "{{label}} 已复制到剪贴板！",
       "copyFailed": "复制到剪贴板失败",
-      "generateFailed": "生成令牌失败：{{error}}"
     }
   },
   "hub": {

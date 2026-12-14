@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Box, Button, Chip, IconButton, Menu, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../client';
-import { ArrowForward, Check, MoreHoriz } from '../icons';
+import { ArrowForward, Check, ExpandMore, MoreHoriz } from '../icons';
 import { decisionAutoAt, decisionClosedText, decisionSource, parsePayload, type DecisionAuto, type DecisionMessage, type DecisionPayload, type DismissReason } from './decision';
 import { CardHeader } from '../../transcript';
 
@@ -34,6 +34,16 @@ function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; thre
     );
 }
 
+/** A card's quiet link back to where it lives (the conversation, a thread): a link, not the card, so acting on the card never jumps. */
+export function ShowLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+    return (
+        <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} onClick={onClick}
+            sx={{ flexShrink: 0, p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+            {children}
+        </Button>
+    );
+}
+
 /**
  * A question the coordinator needs answered: a choice that changes the goal
  * or a step that cannot be undone. The recommended option leads; an answered
@@ -45,8 +55,9 @@ function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; thre
  * conversation. Both places call the same choose handler.
  *
  * A card that closed unanswered (its PR settled, a newer card replaced it, it
- * expired, the coordinator withdrew it or the user dismissed it) stays, with
- * its options dimmed and the reason in place of the buttons. A card still
+ * expired, the coordinator withdrew it or the user dismissed it) stays as a
+ * card with its question and the reason; its options, never picked, fold
+ * behind "Options (N)" and open dimmed. A card still
  * waiting can be closed by the user from its menu: handled (answered in the
  * chat or done elsewhere) or dismissed.
  */
@@ -70,6 +81,8 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
     const [typing, setTyping] = useState(false);
     const [text, setText] = useState('');
     const [menu, setMenu] = useState<HTMLElement | null>(null);
+    // A closed card keeps its frame and question but folds its options: they were never picked.
+    const [showOptions, setShowOptions] = useState(false);
     const d = parsePayload<DecisionPayload>(message.payload);
     if (!d) return null;
     const closed = decisionClosedText(d, t);
@@ -100,7 +113,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
     return (
         <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
-            <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')}
+            <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')} at={message.created_at ?? message.timestamp}
                 auto={auto && !answered ? (autoAt ? t('conversation.decisionAutoAt', { time: autoAt.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : t('conversation.decisionAutoNever')) : undefined}
                 autoTitle={t('conversation.decisionAutoBy')}>
                 {onDismiss && !answered && message.id && (
@@ -115,14 +128,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                         </Menu>
                     </>
                 )}
-                {onShow && message.id && (
-                    // A link, not the card: choosing an option here never jumps.
-                    <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />}
-                        onClick={() => onShow(message.id!)}
-                        sx={{ flexShrink: 0, p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                        {t('conversation.showInConversation')}
-                    </Button>
-                )}
+                {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
             </CardHeader>
             <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
             <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
@@ -131,9 +137,16 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                 <Box data-testid="decision-closed" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.75, minWidth: 0 }}>
                     <Chip size="small" variant="outlined" label={t('conversation.decisionClosedLabel')} sx={{ height: 20, flexShrink: 0 }} />
                     <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} title={closed}>{closed}</Typography>
+                    {d.options.length > 0 && (
+                        <Button size="small" color="inherit" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}
+                            endIcon={<ExpandMore sx={{ fontSize: '16px !important', transform: showOptions ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />}
+                            sx={{ flexShrink: 0, ml: 'auto', p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                            {t('conversation.decisionOptions', { count: d.options.length })}
+                        </Button>
+                    )}
                 </Box>
             )}
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
+            {(!closed || showOptions) && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
                 {d.options.map((o, i) => {
                     const picked = answered && d.chosen === i;
                     const recommended = !answered && d.recommended === i;
@@ -190,7 +203,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                         </Box>
                     </Box>
                 )}
-            </Box>
+            </Box>}
         </Paper>
     );
 }

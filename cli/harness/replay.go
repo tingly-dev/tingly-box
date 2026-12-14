@@ -280,7 +280,7 @@ func resolveReplayAgents(arg string) ([]string, error) {
 	if parseAgentType(arg) == "" {
 		return nil, fmt.Errorf("unknown agent: %q (available: claude, codex, opencode, batch)", arg)
 	}
-	return []string{strings.ToLower(arg)}, nil
+	return []string{string(parseAgentType(arg))}, nil
 }
 
 // resolveReplayScenarios validates the --scenario filter, defaulting to all.
@@ -335,11 +335,14 @@ func loadFixture(agentType protocoltest.AgentType, scenario string) ([]byte, err
 
 // rewriteModel sets the top-level "model" field of a JSON request body.
 func rewriteModel(body []byte, model string) ([]byte, error) {
-	var m map[string]interface{}
+	var m map[string]json.RawMessage
 	if err := json.Unmarshal(body, &m); err != nil {
 		return nil, err
 	}
-	m["model"] = model
+	if m == nil {
+		return nil, fmt.Errorf("fixture must be a JSON object")
+	}
+	m["model"], _ = json.Marshal(model)
 	return json.Marshal(m)
 }
 
