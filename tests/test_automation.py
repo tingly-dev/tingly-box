@@ -17,6 +17,7 @@ Example usage:
 
 import json
 import os
+import secrets
 import shutil
 import signal
 import socket
@@ -106,6 +107,7 @@ class TestAutomation:
         self.verbose = verbose
         self.temp_dir: Optional[Path] = None
         self.server_process: Optional[subprocess.Popen] = None
+        self._model_token = ""
 
         # Paths
         self.server_binary = self.project_dir / "build" / "tingly-box"
@@ -205,12 +207,18 @@ class TestAutomation:
 
         filtered_providers = [p for p in providers if p.get("uuid") in provider_uuids]
 
+        # Pre-seed strong tokens: startup replaces a missing, default or
+        # guessable token (see .design/security.md), which would leave this
+        # harness holding a stale one.
         model_token = config.get("model_token", "")
-        jwt_secret = config.get("jwt_secret", "1765265404669863000")
+        if not model_token or model_token == "tingly-box-model-token":
+            model_token = "tb-model-" + secrets.token_hex(32)
+        self._model_token = model_token
+        jwt_secret = config.get("jwt_secret") or secrets.token_hex(32)
 
         test_config = {
             "rules": rules,
-            "user_token": config.get("user_token", "tingly-box-user-token"),
+            "user_token": "tb-user-" + secrets.token_hex(32),
             "model_token": model_token,
             "encrypt_providers": config.get("encrypt_providers", False),
             "scenarios": scenarios,
@@ -410,14 +418,14 @@ class TestAutomation:
                     "start",
                     "--config-dir", str(self.temp_dir),
                     "--port", str(self.test_port),
-                "--browser", "false"
+                    # Foreground, so this process is the server and
+                    # _cleanup can stop it (start daemonizes by default);
+                    # the browser stays closed unless --browser is passed.
+                    "--no-daemon",
                 ],
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
-                cwd=str(self.temp_dir),
-                # The fixture may pin the legacy default user token; keep it
-                # instead of having startup replace it (see .design/security.md).
-                env={**os.environ, "TINGLY_BOX_KEEP_LEGACY_TOKENS": "1"},
+                cwd=str(self.temp_dir)
             )
 
         logger.info("Server started")
@@ -437,12 +445,8 @@ class TestAutomation:
 
         url = f"http://localhost:{self.test_port}/tingly/openai/v1/models"
         logger.info(f"Waiting for server to be ready at {url}")
-        model_token = ""
-        try:
-            config = self._load_config()
-            model_token = config.get("model_token", "")
-        except Exception:
-            model_token = ""
+        # The token written into the test config, not the fixture's.
+        model_token = self._model_token
 
         for attempt in range(1, max_attempts + 1):
             try:

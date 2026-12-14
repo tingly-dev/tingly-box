@@ -82,9 +82,14 @@ anyone on the network could use it. A new user token is printed with its
 `SECURITY` banner telling the operator to re-apply client configs, since
 those clients now get 401.
 
-**Escape hatch for tests:** `TINGLY_BOX_KEEP_LEGACY_TOKENS=1` keeps such a
-token and only warns. It is for harnesses and fixtures that pin the legacy
-values (`tests/test_automation.py` sets it), never for a reachable server.
+**Tests that need a known token pre-seed a strong one in `config.json`**
+(decision 2026-12-14): startup keeps any token that is not empty, a default
+or guessable, so a harness writes e.g. `tb-user-<64 hex>` before starting the
+server (`tests/test_automation.py`) or reads `config.json` after startup
+(`internal/protocoltest`, `tests/stress/soak.py`). There is no switch to keep
+legacy tokens and no env var that sets a token: both were tried and dropped,
+since pre-seeding already covers tests and fewer ways in means fewer ways to
+leave a weak token on a reachable server.
 
 **Age warning:** `config.json` records `token_rotated_at` per token
 (`user`, `model`, `mcp`), set on generation and by every `Set*Token`

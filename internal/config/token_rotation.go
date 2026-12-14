@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -19,17 +18,6 @@ const (
 // TokenRotationWarnAfter is how old a token may get before startup warns
 // that it is due for a reset.
 const TokenRotationWarnAfter = 30 * 24 * time.Hour
-
-// KeepLegacyTokensEnv, when "1" or "true", keeps a well-known default or
-// guessable legacy token instead of replacing it at startup (a warning is
-// still logged). It exists for test harnesses and fixtures that pin those
-// values; never set it on a server others can reach.
-const KeepLegacyTokensEnv = "TINGLY_BOX_KEEP_LEGACY_TOKENS"
-
-func keepLegacyTokens() bool {
-	v := os.Getenv(KeepLegacyTokensEnv)
-	return v == "1" || v == "true"
-}
 
 // stampTokenLocked records that a token of kind was set at now. c.mu held
 // (or c not yet shared).
@@ -50,7 +38,8 @@ func (c *Config) TokenRotatedAtFor(kind string) time.Time {
 // ensureTokens runs at startup, before the config is shared. It
 //   - generates any missing token;
 //   - replaces a well-known default or guessable legacy token (a known
-//     credential is no credential), unless KeepLegacyTokensEnv is set;
+//     credential is no credential). Any other token is kept, which is how
+//     tests get a known one: they write a strong token into config.json;
 //   - records when each token was set, starting the clock now for tokens
 //     older versions wrote without a date;
 //   - warns about tokens older than TokenRotationWarnAfter.
@@ -58,28 +47,21 @@ func (c *Config) TokenRotatedAtFor(kind string) time.Time {
 // It reports whether the config changed and must be saved.
 func (c *Config) ensureTokens(now time.Time) (bool, error) {
 	changed := false
-	keep := keepLegacyTokens()
 
 	// User token.
-	switch {
-	case c.UserToken == "":
-		if err := c.newUserToken(now, "Generated new UserToken for control panel:"); err != nil {
+	if c.UserToken == "" || IsDefaultToken(c.UserToken) {
+		headline := "Generated new UserToken for control panel:"
+		if c.UserToken != "" {
+			headline = "SECURITY: replaced the well-known default UserToken. New token:"
+		}
+		if err := c.newUserToken(now, headline); err != nil {
 			return false, err
 		}
 		changed = true
-	case IsDefaultToken(c.UserToken) && !keep:
-		if err := c.newUserToken(now, "SECURITY: replaced the well-known default UserToken. New token:"); err != nil {
-			return false, err
-		}
-		changed = true
-	case IsDefaultToken(c.UserToken):
-		logrus.Warnf("SECURITY WARNING: using the well-known default UserToken (kept because %s is set). Reset it in System > Access Control.", KeepLegacyTokensEnv)
 	}
 
 	// Model token.
-	legacyModel := c.ModelToken == constant.DefaultModelToken || IsPredictableModelToken(c.ModelToken)
-	switch {
-	case c.ModelToken == "" || (legacyModel && !keep):
+	if c.ModelToken == "" || c.ModelToken == constant.DefaultModelToken || IsPredictableModelToken(c.ModelToken) {
 		token, err := GenerateModelToken()
 		if err != nil {
 			return false, fmt.Errorf("failed to generate secure model token: %w", err)
@@ -95,8 +77,6 @@ func (c *Config) ensureTokens(now time.Time) (bool, error) {
 		c.ModelToken = token
 		c.stampTokenLocked(TokenKindModel, now)
 		changed = true
-	case legacyModel:
-		logrus.Warnf("SECURITY WARNING: the model token is a default or guessable legacy value (kept because %s is set). Reset it in System > Access Control.", KeepLegacyTokensEnv)
 	}
 
 	// MCP token.

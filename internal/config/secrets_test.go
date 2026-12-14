@@ -133,19 +133,20 @@ func TestUpgradeFromLegacyConfig(t *testing.T) {
 	assert.Equal(t, os.FileMode(0600), fileMode(t, path))
 }
 
-// Test harnesses that pin the legacy values opt out with an env var.
-func TestKeepLegacyTokensEnv(t *testing.T) {
-	t.Setenv(KeepLegacyTokensEnv, "1")
+// Test harnesses that need a known token pre-seed a strong one in
+// config.json (tests/test_automation.py does): startup keeps it, since only
+// defaults and guessable values are replaced.
+func TestPreseededStrongTokensAreKept(t *testing.T) {
 	dir := t.TempDir()
-	legacyModel := legacyModelToken(t)
-	writeConfig(t, dir, map[string]any{"user_token": constant.DefaultUserToken, "model_token": legacyModel})
+	user, model, mcp := "tb-user-"+generateSecret(), "fixture-model-"+generateSecret(), "tb-mcp-"+generateSecret()
+	writeConfig(t, dir, map[string]any{"user_token": user, "model_token": model, "mcp_token": mcp})
 
 	logs := captureLogs(t)
 	cfg := openConfig(t, dir)
-	assert.Equal(t, constant.DefaultUserToken, cfg.GetUserToken())
-	assert.Equal(t, legacyModel, cfg.GetModelToken())
-	assert.Contains(t, logs.String(), "SECURITY WARNING: using the well-known default UserToken")
-	assert.Contains(t, logs.String(), "SECURITY WARNING: the model token is a default or guessable")
+	assert.Equal(t, user, cfg.GetUserToken())
+	assert.Equal(t, model, cfg.GetModelToken())
+	assert.Equal(t, mcp, cfg.GetMCPToken())
+	assert.NotContains(t, logs.String(), "SECURITY")
 }
 
 func TestTokenAgeWarning(t *testing.T) {
