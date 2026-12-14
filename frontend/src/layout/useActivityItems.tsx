@@ -18,7 +18,7 @@ import {
     Lock as IconLock,
     Embedding as IconEmbedding,
     Decisions as IconDecisions,
-    Photo as IconPhoto,
+    DeleteOutline as IconTrash,
     Palette as IconPalette,
     Cable as IconPlug,
     Users as IconUsers,
@@ -36,6 +36,7 @@ import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
 import { MCP_DEFAULT_PROFILE_ID } from '@/features/mcp/types';
 import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
+import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { orderTeams, teamPath } from '@/utils/team';
@@ -59,11 +60,24 @@ const VMODEL_PATH = '/credentials/virtual-models';
 // The usage charts' URLs, one per time range (/dashboard/today, /dashboard/7d, …).
 const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 
-export function useActivityItems(usageSearch = ''): ActivityItem[] {
+export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[] {
     const { t } = useTranslation();
     const { skillIde, enableGuardrails, enableProjects } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
+    const designProjects = useDesignProjects();
+    const drawing = pathname.startsWith('/image/') && pathname !== '/image/api';
+    useEffect(() => {
+        if (import.meta.env.VITE_DESIGN !== 'true' || !drawing) return;
+        let active = true;
+        // Old drawing deep links also need the recent projects, never the editor bundle.
+        void import('@/features/design/client').then(async ({ connect, readProjects }) => {
+            if (!active) return;
+            const { list } = await readProjects(await connect());
+            if (active) setDesignProjects(list);
+        }).catch(() => { /* Drawing stays usable without a Design service. */ });
+        return () => { active = false; };
+    }, [drawing]);
     const imageProfiles = useImageProfiles();
     const mcpProfiles = useMCPProfiles();
     const { teams } = useTeamContext();
@@ -254,10 +268,9 @@ export function useActivityItems(usageSearch = ''): ActivityItem[] {
                 children: scenarioChildren,
             },
             {
-                key: 'image',
-                icon: <IconPhoto sx={{ fontSize: 22 }} />,
-                label: t('layout.image', { defaultValue: 'Image' }),
-                railLabel: t('layout.imageRail', { defaultValue: 'Image' }),
+                key: 'design',
+                icon: <IconPalette sx={{ fontSize: 22 }} />,
+                label: t('designWorkspace.title', { defaultValue: 'Design' }),
                 defaultPath: '/image/playground',
                 children: [
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
@@ -270,6 +283,17 @@ export function useActivityItems(usageSearch = ''): ActivityItem[] {
                             ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
                             : <IconPalette sx={{ fontSize: 18 }} />,
                     })),
+                    ...(import.meta.env.VITE_DESIGN === 'true' ? ([
+                        { type: 'divider' },
+                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
+                        ...designProjects.slice(0, 8).map((p): NavItem => ({
+                            path: `/design/${p.name}`, compact: true, label: p.title || p.name,
+                            hint: p.title || p.name, icon: <IconPalette sx={{ fontSize: 18 }} />,
+                        })),
+                        { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
+                            match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },
+                        { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash /> },
+                    ] satisfies NavItem[]) : []),
                     { type: 'divider' },
                     {
                         path: '/image/idea-to-prompt', label: t('imageProfile.assistant'), icon: <IconWriting />,
@@ -349,5 +373,5 @@ export function useActivityItems(usageSearch = ''): ActivityItem[] {
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff]);
+    }, [t, skillIde, enableGuardrails, enableProjects, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff]);
 }

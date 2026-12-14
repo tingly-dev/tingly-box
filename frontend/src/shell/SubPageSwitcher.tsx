@@ -67,6 +67,7 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                             {group[0].group ? <GatewayHeading group={group[0].group} state={folds} phone />
                                 : i > 0 && <Divider component="li" sx={{ mx: 2, my: 0.5 }} />}
                             {(!group[0].group || folds.isOpen(group[0].group)) && <Box component="li" sx={{ listStyle: 'none' }}>
+                                {group[0].sectionActionFor && <Typography variant="subtitle2" sx={{ px: 2.5, pt: 1, color: 'text.secondary' }}>{group[0].sectionActionFor}</Typography>}
                                 {group.map((page) => (
                                     <ListItem key={page.path} component="div" disablePadding sx={{ opacity: page.hidden ? 0.5 : 1 }}>
                                         <ListItemButton

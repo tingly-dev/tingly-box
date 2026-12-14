@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react';
+import { setDesignProjects } from '@/features/design/projects';
 import { api } from '../services/api';
 import { authEvents } from '../services/authState';
 import { getControlApiClient } from '../services/openapi';
@@ -127,6 +128,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     const logout = () => {
+        if (import.meta.env.VITE_DESIGN === 'true') {
+            setDesignProjects([]);
+            void fetch('/api/v1/design/api/session', { method: 'DELETE', keepalive: true }).catch(() => {});
+        }
         setToken(null);
         localStorage.removeItem('user_auth_token');
     };

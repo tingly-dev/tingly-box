@@ -9,6 +9,7 @@ export interface SubPage {
     path: string;
     label: string;
     subtitle?: string;
+    sectionActionFor?: string;
     icon?: ReactNode;
     active: boolean;
 }
@@ -36,6 +37,7 @@ export function subPageGroups(item: ActivityItem | undefined, pathname: string, 
             path: child.path,
             label: child.label,
             subtitle: child.subtitle,
+            sectionActionFor: child.sectionActionFor,
             icon: child.icon,
             active: child.match ? child.match(pathname) : child.path === pathname,
         });

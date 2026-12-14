@@ -138,3 +138,8 @@ describe('route contract', () => {
         expect(isValidElement<{ feature: string }>(skills) && skills.props.feature).toBe('skill_ide');
     });
 });
+
+it('reserves separate creation and trash views without shadowing project names', () => {
+    if (import.meta.env.VITE_DESIGN !== 'true') return;
+    for (const path of ['/design', '/design/new/blank', '/design/trash/list', '/design/trash', '/design/new']) expect(resolvesToPage(path)).toBe(true);
+});

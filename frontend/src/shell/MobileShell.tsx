@@ -20,14 +20,14 @@ import { usePhoneShellBody } from './usePhoneShellBody';
 
 // Workspace pages lay themselves out edge to edge; every other page is a
 // padded, scrolling column. (Same split as the desktop Layout.)
-const isWorkspacePath = (path: string) => path === '/workspace' || path === '/projects' || path.startsWith('/projects/');
+const isWorkspacePath = (path: string) => /^\/design\/[^/]+$/.test(path) || path === '/workspace' || path === '/projects' || path.startsWith('/projects/');
 
 /** The phone's frame: the page above, three tabs below. Pages without a phone version render as they are, in one column. */
 export default function MobileShell({ children }: LayoutProps) {
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
     const { enableProjects } = useFeatureFlags();
-    const items = useActivityItems(pathname.startsWith('/dashboard/users') ? search : '');
+    const items = useActivityItems(pathname.startsWith('/dashboard/users') ? search : '', pathname);
 
     useEffect(() => { void syncUiPrefs(); }, []);
     useEffect(() => { rememberAgentPath(pathname); }, [pathname]);
