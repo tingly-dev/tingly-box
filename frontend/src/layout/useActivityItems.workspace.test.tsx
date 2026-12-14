@@ -91,5 +91,7 @@ it('uses a distinct sidebar icon for each project kind', () => {
         const icons = kinds.map(kind => renderToStaticMarkup(rows.find(row => row.path === `/design/${kind}`)!.icon));
         unmount();
         expect(new Set(icons).size).toBe(kinds.length);
+        expect(icons[kinds.indexOf('dashboard')]).toContain('tabler-icon-chart-bar');
+        expect(icons[kinds.indexOf('design')]).toContain('canvas-easel');
     } finally { enableDesign = false; setDesignProjects([]); }
 });
