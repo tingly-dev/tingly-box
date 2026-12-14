@@ -89,7 +89,11 @@ were already visibility-gated.
 
 - Call the API through `api.*` / `controlApi` / `fetchUIAPI` — that is what
   makes duplicate GETs fold together. A raw `fetch` to `/api/v1` does not
-  (and does not invalidate the read cache after a write).
+  (and does not invalidate the read cache after a write). Projects' calls go
+  through `projectsFetch`, which folds its JSON GETs the same way (the typed
+  client's, and any that ask for `application/json`; never an event stream
+  or a download) and counts its writes as mutations
+  (`projects/.design/live-updates.md`, 2026-12).
 - Do **not** add a static `import` of `openai`, `recharts`, `three`, a locale
   bundle or other large libraries to code reachable from `Layout`/`App`;
   check `dist/index.html`'s modulepreload list after `pnpm build`.

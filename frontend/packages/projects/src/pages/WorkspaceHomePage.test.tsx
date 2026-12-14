@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { armWorkspaceImHint } from '../utils/imHint';
 import WorkspaceHomePage from './WorkspaceHomePage';
@@ -83,6 +84,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    resetPermissionModes();
     cleanup();
     vi.useRealTimers();
     m.get.mockReset();
@@ -133,7 +135,7 @@ describe('WorkspaceHomePage', () => {
     it('reads recent threads across every project in the statuses that are still open', async () => {
         show();
         await settle();
-        expect(m.get).toHaveBeenCalledWith('/api/v1/threads', { params: { query: { status: 'waiting,failed,working,ready' } } });
+        expect(m.get).toHaveBeenCalledWith('/api/v1/threads', { params: { query: { status: 'waiting,failed,working,ready', brief: true } } });
     });
 
     it('lands a user with no threads on Learn', async () => {

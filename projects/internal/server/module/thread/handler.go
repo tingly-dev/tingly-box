@@ -286,6 +286,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/threads", h.needing, tag,
 		swagger.WithDescription("The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first"),
 		swagger.WithQuery("status", "string", "Comma-separated thread statuses, e.g. waiting,failed (required)"),
+		swagger.WithQuery("brief", "boolean", "Leave out each thread's task and last report (empty), for a list that shows only rows"),
 		swagger.WithResponseModel(ThreadsResponse{}))
 	api.POST("/projects/:id/threads", h.create, tag,
 		swagger.WithDescription("Start a thread in a folder project"),
@@ -624,6 +625,13 @@ func (h *Handler) needing(c *gin.Context) {
 		threads = []db.Thread{}
 	}
 	h.svc.Threads.Annotate(threads)
+	// A list of rows (the Workspace home) shows neither the task nor the
+	// last report, which are most of each thread's bytes.
+	if c.Query("brief") == "true" {
+		for i := range threads {
+			threads[i].Task, threads[i].LastReport = "", ""
+		}
+	}
 	c.JSON(http.StatusOK, ThreadsResponse{Threads: threads})
 }
 
