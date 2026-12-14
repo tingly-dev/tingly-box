@@ -4,7 +4,7 @@
 // (services/openapi.ts), so the typed calls, the event stream and Library
 // downloads are all authenticated. Kept small and page-free: the nav (the
 // rail's waiting dot) uses it too, eagerly.
-import { coalescedFetch, noteMutation } from './coalescedFetch';
+import { coalescedFetch, forgetInflight, noteMutation } from './coalescedFetch';
 import { getControlApiHeaders } from './openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
 
@@ -42,10 +42,30 @@ function explicitContentType(headers: HeadersInit | undefined): boolean {
  * bodies would be buffered twice.
  */
 function sharedRead(input: RequestInfo | URL, req: Request): boolean {
-    if (req.method !== 'GET') return false;
-    const accept = req.headers.get('Accept') ?? '';
-    if (accept.includes('text/event-stream')) return false;
-    return input instanceof Request || accept.includes('application/json');
+    // A caller that asks for a part, or to bypass the cache, wants its own answer.
+    if (req.method !== 'GET' || isEventStream(req) || req.cache !== 'default' || req.headers.has('Range')) return false;
+    return input instanceof Request || (req.headers.get('Accept') ?? '').includes('application/json');
+}
+
+const isEventStream = (req: Request): boolean => req.method === 'GET' && (req.headers.get('Accept') ?? '').includes('text/event-stream');
+
+/**
+ * An event stream whose opening and every chunk drop the shared reads in
+ * flight. A page reads again because of an event (a thread changed, a
+ * binding moved) or because the stream came back (anything may have changed
+ * while it was down); a read that went out before may not show it, so the
+ * new read must not join it and get the older answer.
+ */
+function withNewsMarker(res: Response): Response {
+    forgetInflight();
+    if (!res.body) return res;
+    const body = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+            forgetInflight();
+            controller.enqueue(chunk);
+        },
+    }));
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
 /**
@@ -66,8 +86,9 @@ export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit
     if (sharedRead(input, req)) {
         const url = new URL(req.url);
         const target = url.origin !== window.location.origin || base === window.location.origin ? req.url : `${base}${url.pathname}${url.search}`;
-        return coalescedFetch(target, { method: 'GET', headers, signal: req.signal });
+        return coalescedFetch(target, { method: 'GET', headers, signal: req.signal, credentials: req.credentials });
     }
+    if (isEventStream(req)) return withNewsMarker(await sendProjectsRequest(req, init, base, headers));
     if (req.method === 'GET' || req.method === 'HEAD') return sendProjectsRequest(req, init, base, headers);
     noteMutation();
     try {
