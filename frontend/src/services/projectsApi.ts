@@ -4,6 +4,7 @@
 // (services/openapi.ts), so the typed calls, the event stream and Library
 // downloads are all authenticated. Kept small and page-free: the nav (the
 // rail's waiting dot) uses it too, eagerly.
+import { coalescedFetch, noteMutation } from './coalescedFetch';
 import { getControlApiHeaders } from './openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
 
@@ -33,6 +34,28 @@ function explicitContentType(headers: HeadersInit | undefined): boolean {
     return headers != null && new Headers(headers).has('Content-Type');
 }
 
+/**
+ * Whether a request is a JSON read that may share one network request with
+ * identical reads in flight (coalescedFetch): a GET from the typed client
+ * (which always passes a Request) or one that asks for JSON. Event streams
+ * never are (each needs its own connection and abort), nor downloads, whose
+ * bodies would be buffered twice.
+ */
+function sharedRead(input: RequestInfo | URL, req: Request): boolean {
+    if (req.method !== 'GET') return false;
+    const accept = req.headers.get('Accept') ?? '';
+    if (accept.includes('text/event-stream')) return false;
+    return input instanceof Request || accept.includes('application/json');
+}
+
+/**
+ * The fetch Projects' pages and the nav go through. Identical JSON reads in
+ * flight at once share one request: the nav's waiting dot and the project
+ * list, or a folder's sessions read by the sidebar and by the page, are asked
+ * for together on every Workspace page load. A write drops the shared reads,
+ * as the host's own API client does, so a read after it never joins an older
+ * one.
+ */
 export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const req = new Request(input, init);
     const [base, auth] = await Promise.all([getApiBaseUrl(), getControlApiHeaders()]);
@@ -40,7 +63,21 @@ export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit
     for (const [name, value] of Object.entries(auth)) {
         if (!headers.has(name)) headers.set(name, value);
     }
+    if (sharedRead(input, req)) {
+        const url = new URL(req.url);
+        const target = url.origin !== window.location.origin || base === window.location.origin ? req.url : `${base}${url.pathname}${url.search}`;
+        return coalescedFetch(target, { method: 'GET', headers, signal: req.signal });
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') return sendProjectsRequest(req, init, base, headers);
+    noteMutation();
+    try {
+        return await sendProjectsRequest(req, init, base, headers);
+    } finally {
+        noteMutation();
+    }
+}
 
+async function sendProjectsRequest(req: Request, init: RequestInit | undefined, base: string, headers: Headers): Promise<Response> {
     // Projects builds same-origin URLs. In a browser tab that origin is the
     // gateway; the desktop window is served from elsewhere and reaches the
     // gateway on its own port, so the request moves there.
@@ -91,7 +128,8 @@ export const waitingOf = (threads: ProjectSummaryLite['threads']): number => (th
  * event stream. Rejects when the list cannot be read.
  */
 export async function waitingByProject(signal?: AbortSignal): Promise<Map<string, number>> {
-    const res = await projectsFetch('/api/v1/projects', { signal });
+    // JSON: shared with the Projects pages' own read of the list when both load together.
+    const res = await projectsFetch('/api/v1/projects', { signal, headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
     const body = (await res.json()) as { projects?: ProjectSummaryLite[] };
     return new Map((body.projects ?? []).map((p) => [p.id, waitingOf(p.threads)]));

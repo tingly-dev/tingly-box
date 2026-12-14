@@ -35,15 +35,19 @@ const withCallerSignal = (shared: Promise<Response>, signal: AbortSignal | null 
     });
 };
 
+// A mutation is starting or has settled: reads in flight may predate it, so
+// later asks must not join them, and cached reads are stale. For callers that
+// send a write with their own fetch (projectsFetch).
+export const noteMutation = (): void => {
+    inflight.clear();
+    epoch += 1;
+};
+
 export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (method !== 'GET') {
-        inflight.clear();
-        epoch += 1;
-        return fetch(input, init).finally(() => {
-            inflight.clear();
-            epoch += 1;
-        });
+        noteMutation();
+        return fetch(input, init).finally(noteMutation);
     }
 
     const request = new Request(input, init);
