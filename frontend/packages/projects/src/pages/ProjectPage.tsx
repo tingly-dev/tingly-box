@@ -110,7 +110,7 @@ export default function ProjectPage() {
     // owner/name of each git directory's GitHub repository, by path: what "PR #12" in a message links to.
     const [githubRepos, setGithubRepos] = useState<Record<string, string>>({});
     // What the threads wait on, answered from their cards.
-    const requests = useThreadRequestsStore(threads);
+    const requests = useThreadRequestsStore(id, threads);
     const { observe: observeRequest, refresh: refreshRequests } = requests;
     // The project conversation: the main thread's events.
     const [busy, setBusy] = useState(false);

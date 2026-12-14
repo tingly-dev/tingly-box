@@ -916,6 +916,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /threads/{id}/requests per thread. Answer one with /threads/{id}/respond
+         * @description The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /threads/{id}/requests per thread. Answer one with /threads/{id}/respond
+         */
+        get: operations["apiV1ProjectsIdRequestsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/restore": {
         parameters: {
             query?: never;
@@ -5600,6 +5620,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdRequestsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsResponse"];
                 };
             };
         };
