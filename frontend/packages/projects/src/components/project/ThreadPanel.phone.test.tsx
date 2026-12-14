@@ -36,15 +36,20 @@ const approval = {
 const props = { projectId: 'p', threadId: 't', thread, events: [user, approval], running: true, disabled: false, onBack: () => {} };
 
 describe('the thread page on a phone', () => {
-    it('uses the compact bar and moves the thread details into the ⋯ menu', () => {
+    it('opens details directly from the compact bar', () => {
         render(<ThreadPanel {...props} />);
         expect(screen.getByText('Work')).toBeInTheDocument();
-        // The wide-screen Details icon is gone; the same cards open from the menu.
-        expect(screen.queryByRole('button', { name: 'rail.title' })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'rail.title' }));
+        expect(screen.queryByRole('button', { name: 'thread.resolveQuick' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'rail.title' }));
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getByRole('region', { name: 'rail.status' })).toBeInTheDocument();
+    });
+
+    it('keeps Resolve but not a duplicate Details item in More', () => {
+        render(<ThreadPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'thread.actions' }));
+        expect(screen.getByRole('menuitem', { name: 'thread.resolve' })).toBeEnabled();
+        expect(screen.queryByRole('menuitem', { name: 'rail.title' })).toBeNull();
     });
 
     it('docks the pending request above the composer and keeps it out of the transcript', () => {

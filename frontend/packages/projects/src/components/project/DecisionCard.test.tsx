@@ -27,6 +27,13 @@ describe('DecisionCard', () => {
         expect(auto).toHaveAttribute('title', 'conversation.decisionAutoBy');
     });
 
+    it('says when it was asked, from a conversation entry\'s timestamp too', () => {
+        render(<DecisionCard {...base} message={{ ...message({}), timestamp: '2026-12-10T10:00:00Z' }} />);
+        const time = within(screen.getByTestId('card-header')).getByTestId('card-time');
+        expect(time).toHaveAttribute('dateTime', '2026-12-10T10:00:00Z');
+        expect(time.getAttribute('title')).toMatch(/2026/);
+    });
+
     it('says an auto-answered card was answered by the coordinator', () => {
         render(<DecisionCard {...base} message={message({ chosen: 0, auto: true })} />);
         expect(screen.getByLabelText('conversation.autoAnswered')).toBeInTheDocument();

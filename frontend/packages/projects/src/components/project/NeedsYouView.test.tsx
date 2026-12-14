@@ -65,6 +65,24 @@ describe('NeedsYouView', () => {
         expect(screen.queryByText('Flaky test')).not.toBeInTheDocument();
     });
 
+    it('says when each card was asked, with the full time on hover', () => {
+        vi.useFakeTimers({ now: new Date('2026-11-13T10:30:00Z'), toFake: ['Date'] });
+        try {
+            const at = { created_at: '2026-11-13T10:25:00Z' };
+            withRequests({ a: [approval('r1', 'a', 'go test ./...')] },
+                <NeedsYouView {...base} threads={[th('a', 'Tune the pool', 'waiting')]} decisions={[{ ...decision(), ...at }]}
+                    proposals={[{ ...proposal('s1', [{ title: 'Backfill the cache', task: 'warm it' }]), ...at }]} />);
+            const times = screen.getAllByTestId('card-time');
+            // The decision, the request (asked 10:00) and the proposal, each in its own header line.
+            expect(times.map((el) => el.textContent)).toEqual(['5 minutes ago', '30 minutes ago', '5 minutes ago']);
+            expect(within(screen.getByTestId('decision-card')).getByTestId('card-header')).toContainElement(times[0]);
+            expect(times[1]).toHaveAttribute('dateTime', '2026-11-13T10:00:00Z');
+            expect(times[1].getAttribute('title')).toMatch(/November 13, 2026/);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('starts a proposal through the same action as the conversation, and links back to it there', () => {
         const onCardAction = vi.fn(async () => {});
         const onShowDecision = vi.fn();
