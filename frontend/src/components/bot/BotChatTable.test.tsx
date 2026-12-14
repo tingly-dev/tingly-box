@@ -54,7 +54,7 @@ const bindings = (bound: Record<string, string>): BotChatBindings => ({
 });
 
 const renderTable = (props: Partial<Parameters<typeof BotChatTable>[0]> & { access: RemoteAccess }) => {
-    const handlers = { onEnableBot: vi.fn(), onEnableRemote: vi.fn(), onEdit: vi.fn(), onProfile: vi.fn() };
+    const handlers = { onNotify: vi.fn(), onEnableBot: vi.fn(), onEnableRemote: vi.fn(), onEdit: vi.fn(), onProfile: vi.fn() };
     render(<MemoryRouter><BotChatTable bot={bot()} profileName="Default" {...handlers} {...props} /></MemoryRouter>);
     return handlers;
 };
@@ -94,9 +94,9 @@ describe('BotChatTable', () => {
         expect(within(row).getByRole('button', { name: 'Move' })).toBeInTheDocument();
     });
 
-    it('Manage opens that one chat only, with the closed gate and its fix', () => {
+    it('Control opens that one chat only, with the closed gate and its fix', () => {
         renderTable({ access: access([dm('1', 'Ann', []), dm('2', 'Bob')]), bindings: bindings({}) });
-        fireEvent.click(screen.getByRole('button', { name: /Manage .*Ann/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Control .*Ann/ }));
         const dialog = screen.getByRole('dialog');
         expect(within(dialog).getByText('Manage direct chat')).toBeInTheDocument();
         expect(within(dialog).queryByText(/Bob/)).toBeNull();
@@ -107,7 +107,7 @@ describe('BotChatTable', () => {
 
     it("a group's dialog manages its people", async () => {
         renderTable({ access: access([], [crew]), bindings: bindings({ 'telegram:-9': 'Docs' }) });
-        fireEvent.click(screen.getByRole('button', { name: /Manage .*Crew/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Control .*Crew/ }));
         const dialog = screen.getByRole('dialog');
         expect(within(dialog).getByText('Manage group')).toBeInTheDocument();
         fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Maya' }));
