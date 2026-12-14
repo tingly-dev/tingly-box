@@ -1,4 +1,4 @@
-// Package design hosts one trusted, single-admin Design workspace per TB config.
+// Package design hosts one trusted, single-admin Design workspace per OS user.
 package design
 
 import (

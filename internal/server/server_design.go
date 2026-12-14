@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -15,31 +16,52 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-func (s *Server) mountDesign(ctx context.Context) {
-	// The single-admin adapter cannot infer tenant identity under custom auth.
-	if s.config == nil || s.config.ConfigDir == "" || s.customUserAuthMiddleware != nil {
-		return
+// Use the installed Tingly-Design app's managed projects, not its config
+// or external links. No per-instance or environment overrides in TB.
+func (s *Server) openDesign(ctx context.Context) (*design.Workspace, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
 	}
-	root := filepath.Join(s.config.ConfigDir, "design-projects")
-	if err := os.MkdirAll(root, 0700); err != nil {
-		logrus.WithError(err).Warn("Design workspace unavailable")
-		return
-	}
-	info, err := os.Lstat(root)
-	if err != nil || !info.IsDir() {
-		logrus.Warn("Invalid Design workspace root")
-		return
+	root := home
+	for _, part := range []string{".tingly-design", "projects"} {
+		root = filepath.Join(root, part)
+		if err := os.Mkdir(root, 0700); err != nil && !os.IsExist(err) {
+			return nil, err
+		}
+		info, err := os.Lstat(root)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return nil, &os.PathError{Op: "open", Path: root, Err: os.ErrInvalid}
+		}
 	}
 	h, err := design.New(root, s.config.GetUserToken)
 	if err != nil {
-		logrus.WithError(err).Warn("Design workspace unavailable")
-		return
+		return nil, err
 	}
 	context.AfterFunc(ctx, func() { h.Close() })
+	return h, nil
+}
+
+func (s *Server) mountDesign(ctx context.Context) {
+	// The single-admin adapter cannot infer tenant identity under custom auth.
+	if s.config == nil || s.customUserAuthMiddleware != nil {
+		return
+	}
+	// Leave the user's home untouched until Design is enabled.
+	open := sync.OnceValues(func() (*design.Workspace, error) { return s.openDesign(ctx) })
 	enabled := func() bool { return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign) }
 	serve := func(c *gin.Context) {
 		if !enabled() {
 			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		h, err := open()
+		if err != nil {
+			logrus.WithError(err).Warn("Design workspace unavailable")
+			c.AbortWithStatus(http.StatusServiceUnavailable)
 			return
 		}
 		// Recheck long-lived event streams when another tab turns Design off.

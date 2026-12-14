@@ -1,12 +1,16 @@
 package server
 
 import (
-	"github.com/stretchr/testify/require"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestDesignRuntimeSwitch(t *testing.T) {
+	t.Setenv("DC_PROJECTS", filepath.Join(t.TempDir(), "ignored"))
 	h := newApplyHarness(t, harnessOptions{})
 	const prefix = "/api/v1/design"
 	check := func(method, path string, cookie *http.Cookie, want int) *http.Cookie {
@@ -33,9 +37,17 @@ func TestDesignRuntimeSwitch(t *testing.T) {
 		require.Equal(t, 200, code)
 	}
 	check("POST", "/session", nil, 403)
+	require.NoDirExists(t, filepath.Join(h.home, ".tingly-design"))
 	toggle(true)
 	cookie := check("POST", "/session", nil, 200)
 	require.NotNil(t, cookie)
+	root := filepath.Join(h.home, ".tingly-design", "projects")
+	require.DirExists(t, root)
+	require.NoDirExists(t, filepath.Join(h.cfg.ConfigDir, "design-projects"))
+	require.NoDirExists(t, os.Getenv("DC_PROJECTS"))
+	require.NoError(t, os.Mkdir(filepath.Join(root, "shared"), 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared", "canvas.json"), []byte(`{"title":"Standalone"}`), 0600))
+	check("GET", "/api/projects/shared/files", cookie, 200)
 	check("GET", "/api/projects", cookie, 200)
 	toggle(false)
 	for _, path := range []string{"/api/projects", "/api/projects/demo/events", "/api/projects/demo/raw/a.png"} {
