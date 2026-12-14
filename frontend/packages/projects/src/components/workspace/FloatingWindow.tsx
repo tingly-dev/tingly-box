@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Badge, Box, IconButton, Paper, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { Close, FloatWindow, Minimize, OverviewPane as DockIcon } from '../icons';
+import { Close, FloatWindow, Minimize, OverviewPane, DockMain } from '../icons';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -46,7 +46,7 @@ interface Props {
     onClose: () => void;
     /** Put the content back in the side pane (or wherever it docks). */
     onDock?: () => void;
-    dockLabel?: string;
+    dockTarget?: 'main' | 'side';
     children: ReactNode;
 }
 
@@ -61,8 +61,10 @@ export function FloatingWindow(props: Props) {
     return props.open ? <Window {...props} /> : null;
 }
 
-function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0, attention, onClose, onDock, dockLabel, children }: Props) {
+function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0, attention, onClose, onDock, dockTarget, children }: Props) {
     const { t } = useTranslation('projects');
+    const DockIcon = dockTarget === 'main' ? DockMain : OverviewPane;
+    const dockLabel = t(dockTarget === 'main' ? 'window.dockMain' : 'window.dock');
     const key = `${storageKey}.window`;
     const [rect, setRect] = useState<Rect>(() => initialRect(key, defaultSize, clearRight));
     const [minimized, setMinimized] = useState(false);
@@ -131,8 +133,8 @@ function Window({ title, storageKey, defaultSize = DEFAULT_SIZE, clearRight = 0,
             >
                 <Typography noWrap component="div" sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, fontWeight: 600 }}>{title}</Typography>
                 {onDock && (
-                    <Tooltip title={dockLabel ?? t('window.dock')}>
-                        <IconButton size="small" onClick={onDock} aria-label={dockLabel ?? t('window.dock')}><DockIcon fontSize="small" /></IconButton>
+                    <Tooltip title={dockLabel}>
+                        <IconButton size="small" onClick={onDock} aria-label={dockLabel}><DockIcon fontSize="small" /></IconButton>
                     </Tooltip>
                 )}
                 <Tooltip title={t('window.minimize')}>

@@ -161,6 +161,7 @@ export const project: PluralDict<typeof en> = {
             cleared: 'Здесь вас больше ничего не ждёт.',
         },
         resolve: 'Отметить решённым', reopen: 'Открыть заново',
+        actions: 'Действия с потоком',
         resolveQuick: 'Отметить решённым',
         archive: 'В архив', archiveConfirm: 'Архивировать этот поток?',
         archiveFrees: 'Освободится около {{worktree}} worktree и {{tmp}} временных файлов. Restore восстановит worktree из ветки.',

@@ -8,7 +8,7 @@ import type { Thread } from '../../client';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { timeAgo } from '../../utils/format';
-import { Checklist, CollapseAll, ExpandAll } from '../icons';
+import { CollapseAll, ExpandAll, MultiSelect } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
@@ -81,8 +81,9 @@ function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, foldin
                     )}
                     {canSelect && pickable.length > 0 && (
                         <ButtonBase aria-label={t('overview.select')} title={t('overview.select')} onClick={onToggleSelecting}
-                            sx={{ width: 28, height: 28, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}><Checklist fontSize="small" /></ButtonBase>
+                            sx={{ width: 28, height: 28, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}><MultiSelect fontSize="small" /></ButtonBase>
                     )}
+                    {(folding || (canSelect && pickable.length > 0)) && <Box aria-hidden sx={{ height: 18, borderLeft: 1, borderColor: 'divider' }} />}
                     <Box sx={{ flexShrink: 0 }}><ViewSwitch view={view} onChange={onView} /></Box>
                 </>
             )}

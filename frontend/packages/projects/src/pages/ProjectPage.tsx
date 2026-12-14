@@ -644,7 +644,7 @@ export default function ProjectPage() {
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
                 )}
                 onBack={closeThread}
-                backLabel={threadAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
+                backLabel={threadAt === 'side' && overviewAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
                 hideTitle={threadAt === 'float'}
                 initialFocus={params.get('focus') ?? undefined}
                 initialTask={params.get('task') ?? undefined}
@@ -658,16 +658,11 @@ export default function ProjectPage() {
                 decisionAuto={decisionAuto}
                 revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
                 onFileRevealed={threadRevealDone}
-                actions={canPlace && overviewAt !== 'top' && (
-                    <Tooltip title={t(threadAt === 'float' ? 'window.dock' : 'window.float')}>
-                        <IconButton
-                            size="small"
-                            onClick={() => {
-                                if (threadAt === 'float') dockThread();
-                                else placement.setThread('float');
-                            }}
-                            aria-label={t(threadAt === 'float' ? 'window.dock' : 'window.float')}
-                        ><FloatWindow fontSize="small" /></IconButton>
+                actions={canPlace && overviewAt !== 'top' && threadAt !== 'float' && (
+                    <Tooltip title={t('window.float')}>
+                        <IconButton size="small" onClick={() => placement.setThread('float')} aria-label={t('window.float')}>
+                            <FloatWindow fontSize="small" />
+                        </IconButton>
                     </Tooltip>
                 )}
             />
@@ -919,6 +914,7 @@ export default function ProjectPage() {
                 clearRight={floatedFromOverview && pane.open ? pane.width : 0}
                 attention={!!selected && needsUser(selected.status)}
                 onClose={closeThread}
+                dockTarget="main"
                 onDock={dockThread}
             >
                 {threadEl}

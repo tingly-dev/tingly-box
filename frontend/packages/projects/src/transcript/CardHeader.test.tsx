@@ -1,6 +1,7 @@
 import {cleanup, render, screen, within} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {PendingRequestCard, TranscriptHostProvider} from './index';
+import {cardTimeLabel} from './CardHeader';
 import type {TranscriptBlock} from './model';
 
 type RequestBlock = Extract<TranscriptBlock, {type: 'request'}>;
@@ -40,5 +41,52 @@ describe('the header of a thread request card says who asks and what it wants', 
     it('says a question waits for the user when nothing answers it', () => {
         render(<PendingRequestCard block={ask()} onRespond={respond}/>);
         expect(within(header()).getByTestId('card-auto')).toHaveTextContent('Won’t auto-answer');
+    });
+});
+
+describe('a waiting card says when it was asked', () => {
+    const now = Date.parse('2026-12-10T10:30:00Z');
+
+    it('says how long ago while recent, in the UI language', () => {
+        expect(cardTimeLabel('2026-12-10T10:25:00Z', 'en', now)).toMatch(/minutes? ago/);
+        expect(cardTimeLabel('2026-12-10T10:25:00Z', 'zh', now)).toMatch(/分钟前/);
+        expect(cardTimeLabel('2026-12-09T11:00:00Z', 'en', now)).toMatch(/hours? ago/);
+    });
+
+    it('says the day and the time of day once a day old, as the transcript dividers do', () => {
+        const label = cardTimeLabel('2026-12-07T09:00:00Z', 'en', now);
+        expect(label).toMatch(/Dec 7/);
+        expect(label).toContain(' · ');
+    });
+
+    it('says nothing for a card without a valid time', () => {
+        expect(cardTimeLabel('', 'en', now)).toBe('');
+        expect(cardTimeLabel('nope', 'en', now)).toBe('');
+    });
+
+    it('shows the time in the header line of an approval and a question, the full time on hover', () => {
+        vi.useFakeTimers({now: new Date('2026-12-10T10:05:00Z'), toFake: ['Date']});
+        try {
+            render(<PendingRequestCard block={approval} onRespond={respond}/>);
+            const time = within(header()).getByTestId('card-time');
+            expect(time).toHaveTextContent('5 minutes ago');
+            expect(time).toHaveAttribute('dateTime', '2026-12-10T10:00:00Z');
+            expect(time.getAttribute('title')).toMatch(/December 10, 2026/);
+            cleanup();
+            render(<PendingRequestCard block={ask()} onRespond={respond}/>);
+            expect(within(header()).getByTestId('card-time')).toHaveTextContent('5 minutes ago');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('reads "now" for a stamp a little ahead of the clock', () => {
+        vi.useFakeTimers({now: new Date('2026-12-10T09:59:58Z'), toFake: ['Date']});
+        try {
+            render(<PendingRequestCard block={approval} onRespond={respond}/>);
+            expect(within(header()).getByTestId('card-time')).toHaveTextContent('now');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

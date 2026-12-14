@@ -87,8 +87,10 @@ const autoNote = (t: TFunction, questions: AskQuestion[], autoAt: string, lang?:
 // question's options as buttons (the suggested one marked), a box for
 // other words, and one send. A single question with a single choice goes
 // out on the click itself.
-const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
+const QuestionCard = ({requestId, title, questions, autoAt, at, onRespond}: {
     requestId: string;
+    // When the thread asked.
+    at?: string;
     // When the thread goes with the suggestion unless answered first.
     autoAt?: string;
     // The question as the engine summarized it, used when there are no
@@ -161,6 +163,7 @@ const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
         <Paper data-request-id={requestId} variant="outlined" sx={{p: 1.5, borderRadius: radius.card, borderColor: 'primary.main'}}>
             <CardHeader who={asker || t('projects.transcript.askerThread', {defaultValue: 'This thread'})}
                 kind={t('projects.transcript.kindAsk', {defaultValue: 'Ask'})}
+                at={at}
                 auto={submitted ? undefined : autoAt
                     ? <span data-testid="auto-answer-note">{autoNote(t, shown, autoAt, i18n?.language)}</span>
                     : t('projects.transcript.autoNever', {defaultValue: 'Won’t auto-answer'})}
