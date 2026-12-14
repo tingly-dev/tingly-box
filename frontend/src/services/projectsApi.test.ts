@@ -123,3 +123,96 @@ describe('projectsFetch cross-origin body', () => {
         expect(sentCall(fetchSpy).body).toBeUndefined();
     });
 });
+
+describe('projectsFetch shared reads', () => {
+    // A response the test releases, so reads overlap while it is in flight.
+    const held = () => {
+        const pending: Array<() => void> = [];
+        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>((resolve) => {
+            pending.push(() => resolve(new Response(JSON.stringify({ projects: [{ id: 'p1', threads: { waiting: 1 } }] }), { status: 200 })));
+        }));
+        return { spy, release: () => pending.splice(0).forEach((r) => r()) };
+    };
+
+    it('sends one request for the nav dot and the typed client reading the list together', async () => {
+        const { spy, release } = held();
+        const dot = waitingByProject();
+        const page = projectsFetch(new Request('/api/v1/projects'));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+        release();
+        expect(await dot).toEqual(new Map([['p1', 1]]));
+        // Each caller reads its own copy of the body.
+        expect((await (await page).json()).projects).toHaveLength(1);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(new Headers((spy.mock.calls[0][1] as RequestInit).headers).get('authorization')).toBe('Bearer test');
+    });
+
+    it('never shares an event stream or a download', async () => {
+        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 200 }));
+        await Promise.all([
+            projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } }),
+            projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } }),
+            projectsFetch('/api/v1/projects/p1/library/raw?path=a.png'),
+            projectsFetch('/api/v1/projects/p1/library/raw?path=a.png'),
+        ]);
+        expect(spy).toHaveBeenCalledTimes(4);
+    });
+
+    it('does not let a read after a write join a read from before it', async () => {
+        const { spy, release } = held();
+        const before = projectsFetch(new Request('/api/v1/projects'));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+        spy.mockImplementationOnce(async () => new Response('{}', { status: 200 }));
+        await projectsFetch('/api/v1/projects', { method: 'POST', body: '{}' });
+        const after = projectsFetch(new Request('/api/v1/projects'));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+        release();
+        await Promise.all([before, after]);
+    });
+
+    it('does not let a read sent because of a streamed event join one sent before it', async () => {
+        const enc = new TextEncoder();
+        let push!: (text: string) => void;
+        const stream = new ReadableStream<Uint8Array>({ start: (c) => { push = (text) => c.enqueue(enc.encode(text)); } });
+        const pending: Array<() => void> = [];
+        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            if (String(input instanceof Request ? input.url : input).includes('/events')) return new Response(stream, { status: 200 });
+            return new Promise<Response>((resolve) => { pending.push(() => resolve(new Response('{"projects":[]}', { status: 200 }))); });
+        });
+        const res = await projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } });
+        const reader = res.body!.getReader();
+        const before = projectsFetch(new Request('/api/v1/projects'));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+        // A thread changed: the page reads the list again.
+        push('data: {"type":"thread"}\n\n');
+        expect(new TextDecoder().decode((await reader.read()).value)).toContain('"thread"');
+        const after = projectsFetch(new Request('/api/v1/projects'));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+        pending.splice(0).forEach((r) => r());
+        await Promise.all([before, after]);
+    });
+
+    it('does not let the read after a stream reconnects join one sent while it was down', async () => {
+        const pending: Array<() => void> = [];
+        const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            if (String(input instanceof Request ? input.url : input).includes('/events')) return new Response(new ReadableStream(), { status: 200 });
+            return new Promise<Response>((resolve) => { pending.push(() => resolve(new Response('{"projects":[]}', { status: 200 }))); });
+        });
+        const before = projectsFetch(new Request('/api/v1/projects'));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+        await projectsFetch('/api/v1/projects/events', { headers: { Accept: 'text/event-stream' } });
+        const after = projectsFetch(new Request('/api/v1/projects'));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+        pending.splice(0).forEach((r) => r());
+        await Promise.all([before, after]);
+    });
+
+    it('gives a read that bypasses the cache its own request', async () => {
+        const { spy, release } = held();
+        const a = projectsFetch(new Request('/api/v1/projects'));
+        const b = projectsFetch(new Request('/api/v1/projects', { cache: 'no-store' }));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+        release();
+        await Promise.all([a, b]);
+    });
+});

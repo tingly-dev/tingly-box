@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import ProjectPage from './ProjectPage';
 import { writeLocal } from '../utils/storage';
 import { useProjectEvents } from '../hooks/useProjectEvents';
@@ -36,7 +37,7 @@ const p = { id: 'p', type: 'project', main_thread_id: 'main', name: 'Project', t
 const a = { id: 'a', project_id: 'p', model: 'observed-upstream', status: 'idle' };
 const b = { id: 'b', project_id: 'p', model_override: 'sibling-choice', status: 'idle' };
 function Switch() { const nav = useNavigate(); return <button onClick={() => nav('/projects/p?thread=b')}>switch</button>; }
-afterEach(() => { m.placement.thread = 'side'; cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
+afterEach(() => { resetPermissionModes(); m.placement.thread = 'side'; cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
 
 it('keeps the coordinator idle when /clear is refused while it works', async () => {
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
