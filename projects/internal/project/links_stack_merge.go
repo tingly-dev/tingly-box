@@ -58,8 +58,12 @@ type StackMergeResult struct {
 	// is still on it; the PRs' next reading shows the outcome) or failed.
 	Status  string `json:"status" enum:"merged,enqueued,pending,failed"`
 	Message string `json:"message,omitempty"`
-	// Merged are the PRs GitHub now says are merged, bottom first.
-	Merged []int `json:"merged"`
+	// Lands are the PRs the merge takes, bottom first; Merged are those
+	// GitHub now says are merged.
+	Lands []int `json:"lands"`
+	// Base is the branch the stack merges into.
+	Base   string `json:"base"`
+	Merged []int  `json:"merged"`
 	// Linked is set when the merge first linked the chain into a stack.
 	Linked bool `json:"linked,omitempty"`
 }
@@ -219,7 +223,7 @@ func (l *Links) MergeStack(ctx context.Context, threadID, repo string, number in
 	if err != nil {
 		return StackMergeResult{}, err
 	}
-	out := StackMergeResult{Merged: []int{}}
+	out := StackMergeResult{Merged: []int{}, Lands: pre.landing(), Base: pre.Base}
 	if pre.StackNumber == 0 {
 		nums := make([]int, 0, len(pre.PRs))
 		for _, p := range pre.PRs {

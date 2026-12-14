@@ -208,3 +208,11 @@ func (g ghCLI) MergeAsyncResult(ctx context.Context, r GitHubRepo, number int, u
 	}
 	return out.merge(), nil
 }
+
+func (g ghCLI) AddToStack(ctx context.Context, r GitHubRepo, stack int, numbers []int) (*GitHubStack, error) {
+	var out ghStack
+	if err := g.api(ctx, r, "POST", fmt.Sprintf("%s/stacks/%d/add", r.path(), stack), map[string]any{"pull_requests": numbers}, &out); err != nil {
+		return nil, err
+	}
+	return out.stack(), nil
+}

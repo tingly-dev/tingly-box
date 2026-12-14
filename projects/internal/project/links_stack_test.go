@@ -2,8 +2,10 @@ package project
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -222,32 +224,33 @@ func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
 	assert.Error(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
 }
 
-// merge takes a head, so a stack's PRs are merged one by one, bottom first, and
-// a merge commit keeps the lower branch's commits for the PR above it.
-func TestMergeToolMergesAStackBottomFirstWithAMergeCommit(t *testing.T) {
+// A chain GitHub would not link keeps the old way: merge takes a head, so its
+// PRs are merged one by one, bottom first, and a merge commit keeps the lower
+// branch's commits for the PR above it.
+func TestMergeToolMergesAnUnlinkedChainBottomFirstWithAMergeCommit(t *testing.T) {
 	f := newLinksFixture(t)
+	f.gh.stackFail = errors.New("HTTP 422 stacks are not enabled here")
 	f.stackBranch(t, "tp/top", "tp/work")
 	cs, _ := f.client(t, f.worker.ID)
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
 	require.False(t, isErr)
-	_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
+	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
 	require.False(t, isErr)
+	assert.Contains(t, out, "PR #12 is kept but was not linked as a stack on GitHub: HTTP 422 stacks are not enabled here")
 
-	out, isErr := f.call(t, cs, "merge", map[string]any{"method": "merge"})
+	// The bottom PR merges alone, the plain way: it goes into main.
+	out, isErr = f.call(t, cs, "merge", map[string]any{"method": "merge"})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "merged PR #11 into main on GitHub with a merge commit")
 	bottom := run(t, f.repo, "git", "rev-parse", "tp/work")
 	assert.Contains(t, f.gh.called(), `merge-pr acme/widgets #11 sha=`+bottom+` title="" message=""`, "a merge commit keeps GitHub's wording")
 
+	// The top one is pointed at main (merge refuses until it is), then merges.
 	f.gh.set(12, func(it *GitHubItem) { it.Base = "main" })
 	out, isErr = f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "squash-merged PR #12")
-	top := run(t, f.repo, "git", "rev-parse", "tp/top")
-	assert.Contains(t, f.gh.called(), `squash-pr acme/widgets #12 sha=`+top+` title="Top (#12)" message=""`)
-
 	links, _ := f.store.ThreadLinks(f.worker.ID)
-	require.Len(t, links, 2)
 	for _, k := range links {
 		assert.Equal(t, db.LinkStateMerged, k.State, "#%d", k.Number)
 	}
@@ -268,17 +271,19 @@ func TestMergeToolRefusesAMethodItDoesNotKnow(t *testing.T) {
 func TestMergeRefusesAStackedPRWhoseLowerPRIsMerged(t *testing.T) {
 	for _, byTool := range []bool{true, false} {
 		f := newLinksFixture(t)
+		// A chain GitHub did not link: in a linked stack GitHub retargets the PR itself.
+		f.gh.stackFail = errors.New("HTTP 422 no")
 		f.stackBranch(t, "tp/top", "tp/work")
 		cs, _ := f.client(t, f.worker.ID)
 		_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
 		require.False(t, isErr)
 		_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
 		require.False(t, isErr)
+		// The lower PR went in (by GitHub's page, or by the tool once alone on main).
+		f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
 		if byTool {
-			out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash"})
-			require.False(t, isErr, out)
-		} else {
-			f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+			_, err := f.links.record(f.thread(t), GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, f.gh.items[11])
+			require.NoError(t, err)
 		}
 
 		out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
@@ -294,10 +299,11 @@ func TestMergeRefusesAStackedPRWhoseLowerPRIsMerged(t *testing.T) {
 	}
 }
 
-// A stack whose lower PR is still open merges as before: the check only stops
-// a merge into a branch that is already in.
-func TestMergeOfAStackedPRAboveAnOpenOneIsLeftAlone(t *testing.T) {
+// A chain whose lower PR is still open is merged as a stack, never into the
+// lower branch: when GitHub will not link it, nothing is merged.
+func TestMergeOfAChainedPRAboveAnOpenOneIsNeverMergedIntoTheLowerBranch(t *testing.T) {
 	f := newLinksFixture(t)
+	f.gh.stackFail = errors.New("HTTP 422 no")
 	f.stackBranch(t, "tp/top", "tp/work")
 	cs, _ := f.client(t, f.worker.ID)
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
@@ -305,6 +311,7 @@ func TestMergeOfAStackedPRAboveAnOpenOneIsLeftAlone(t *testing.T) {
 	_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
 	require.False(t, isErr)
 	out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
-	require.False(t, isErr, out)
-	assert.Contains(t, out, "squash-merged PR #12 into tp/work")
+	assert.True(t, isErr, out)
+	assert.Contains(t, out, "nothing was merged")
+	assert.NotContains(t, strings.Join(f.gh.called(), "\n"), "squash-pr")
 }

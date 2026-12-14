@@ -1,6 +1,6 @@
 # Stacked PRs in the panel
 
-> Status: **decided and built** (the "medium" option: show the stack, and merge it up to a PR from the panel). Research, numbers and the audit are in [`.research/github-stacked-prs.md`](../../.research/github-stacked-prs.md). Builds on [github-tools.md](./github-tools.md), which covers the link record, the refresher and the thread tools' stack rules. This doc is about the human side only: the agents' `merge` tool is unchanged.
+> Status: **decided and built** (the "medium" option: show the stack, and merge it up to a PR from the panel). Research, numbers and the audit are in [`.research/github-stacked-prs.md`](../../.research/github-stacked-prs.md). Builds on [github-tools.md](./github-tools.md), which covers the link record, the refresher and the thread tools' stack rules. This doc is about the panel; the thread tools link and merge stacks through the same client ([github-tools.md](./github-tools.md), Stacked work).
 
 ## Context
 
@@ -52,7 +52,7 @@
      - `pending`: a toast; GitHub finishes the merge, and the next reading shows it;
      - `failed`: the dialog stays open with GitHub's reason.
    - The click is the approval, as it already is for the Merge dialog.
-   - The async client (`MergeAsync`, `MergeAsyncResult`, `MergeAsyncOnce`) stays independent of the panel, so the agents' tool can use it later.
+   - The async client (`MergeAsync`, `MergeAsyncResult`, `MergeAsyncOnce`) is independent of the panel; the threads' `merge` tool uses it too.
    - *Why:* it is the one step the user used to leave the panel for. The endpoint is atomic, so the confirm can promise "all or none".
 5. **An unlinked chain is linked as part of that merge.**
    - When the PRs chain but GitHub has no stack, the confirm says so, and the merge links the whole chain first (`POST /stacks`, bottom to top), then merges.
@@ -69,7 +69,6 @@
 - **Retarget and rebase helpers (full).** GitHub retargets and rebases native stacks by itself, and there is no REST endpoint to rebase a stack. Rebasing a branch locally stays the thread's work.
 - **A dedicated stack view or graph.** It is a new component, and the existing rows can carry the order.
 - **Polling the async merge until it ends.** It spends the request budget while the panel waits. A single bounded read, followed by the refresher, says the same.
-- **Changing the agents' `merge` tool here.** It is a separate decision. The tool keeps refusing stacked PRs (GitHub's 403) until it adopts the async client.
 
 ## Screenshots (mock, en and zh)
 

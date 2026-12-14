@@ -437,3 +437,6 @@ func TestJourneyAStackedPRIsNotMergedIntoAMergedBranch(t *testing.T) {
 		"squash-pr #8 into main",
 	}, gh.calls, "nothing is merged into the merged lower branch")
 }
+func (g *stubGitHub) AddToStack(context.Context, project.GitHubRepo, int, []int) (*project.GitHubStack, error) {
+	return nil, fmt.Errorf("no stacks here")
+}

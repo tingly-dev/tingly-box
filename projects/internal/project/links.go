@@ -333,6 +333,8 @@ func (l *Links) CreatePR(ctx context.Context, t *db.Thread, title, body, head, b
 	if r.rival != nil {
 		fmt.Fprintf(&b, "\nPR #%d (%s → %s) is still open against the same base. If this one replaces it, close it with the close tool (the user is asked).", r.rival.Number, r.rival.Head, r.rival.Base)
 	}
+	// A PR on another open PR's branch joins that PR's GitHub stack.
+	b.WriteString(l.linkIntoStack(ctx, r.repo, r.item))
 	return b.String(), nil
 }
 
@@ -364,6 +366,9 @@ type MergeOutcome struct {
 	Existed bool
 	// Merged is set when the PR was merged (squash or merge commit).
 	Merged bool
+	// Stack is set when the PR is in a stack (or on a chain of open PRs) and
+	// was merged with the PRs below it through GitHub's async merge.
+	Stack *StackMergeResult
 }
 
 // Merge publishes the thread's branch the way in.Method says, on GitHub: it
@@ -403,6 +408,13 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 	case MergeCommit:
 		also, then = []string{GitHubMerge}, ", then merge its PR with a merge commit"
 	}
+	// A stacked PR merges with every open PR below it: the card says which.
+	var stacked *StackPreview
+	if in.Method != MergeMergeRequest {
+		if stacked = l.stackOfHead(ctx, t, in.Head); stacked != nil {
+			then = fmt.Sprintf(", then merge its PR on GitHub as part of its stack into %s: %s go in together (all or none, GitHub's async merge)", orBranch(stacked.Base), numberList(stacked.landing()))
+		}
+	}
 	r, err := l.createPR(ctx, t, title, body, in.Head, "", false, false, false, also, then)
 	if err != nil {
 		return MergeOutcome{}, err
@@ -415,6 +427,26 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 		into := orBranch(below.Base)
 		return out, fmt.Errorf("PR #%d (%s → %s) was not merged: its base %s is the branch of PR #%d, already merged into %s, so this merge would land in %s and never reach %s. Point it at %s first with update (number %d, base %s), then merge again. The branch was pushed; nothing was merged",
 			r.item.Number, r.item.Head, r.item.Base, r.item.Base, below.Number, into, r.item.Base, into, into, r.item.Number, into)
+	}
+	// The PR's records are fresh now (createPR read it): what the merge takes
+	// is decided again, and must not be more than the card said.
+	if now := l.stackOfHead(ctx, t, in.Head); now != nil {
+		if stacked == nil || !within(now.landing(), stacked.landing()) {
+			return out, fmt.Errorf("PR #%d (%s → %s) sits on PR #%d's branch: merging it merges %s together, which the approval did not say. Nothing was merged; call merge again to merge the stack",
+				r.item.Number, r.item.Head, r.item.Base, belowOf(now, r.item.Base), numberList(now.landing()))
+		}
+		res, err := l.MergeStack(ctx, t.ID, r.repo.Slug(), r.item.Number, in.Method)
+		if err != nil {
+			return out, err
+		}
+		if res.Status == AsyncFailed {
+			return out, fmt.Errorf("GitHub did not merge PR #%d or the PRs below it (%s): %s. Nothing was merged", r.item.Number, numberList(res.Lands), orUnread(res.Message))
+		}
+		out.Stack, out.Merged = &res, res.Status == AsyncMerged
+		if k, err := l.store.FindThreadLink(t.ID, r.repo.Slug(), r.item.Number); err == nil {
+			out.Item.State = k.State
+		}
+		return out, nil
 	}
 	sha, err := git(ctx, t.Cwd, "rev-parse", "refs/heads/"+r.head)
 	if err != nil {
@@ -442,6 +474,30 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 	}
 	out.Item, out.Merged = it, true
 	return out, nil
+}
+
+// within is whether every number of a is in b.
+func within(a, b []int) bool {
+	in := map[int]bool{}
+	for _, n := range b {
+		in[n] = true
+	}
+	for _, n := range a {
+		if !in[n] {
+			return false
+		}
+	}
+	return true
+}
+
+// belowOf is the number of the stack's PR whose branch is base.
+func belowOf(p *StackPreview, base string) int {
+	for _, e := range p.PRs {
+		if e.Head == base {
+			return e.Number
+		}
+	}
+	return p.PRs[0].Number
 }
 
 // mergedBelow is the thread's PR whose head is pr's base when GitHub says it
@@ -1262,6 +1318,9 @@ func describeItem(kind string, it GitHubItem) string {
 	}
 	if kind == db.LinkPR && it.State == db.LinkStateOpen {
 		fmt.Fprintf(&b, "\nchecks: %s\nmergeable: %s", orUnread(it.CI), orUnread(it.MergeState))
+	}
+	if kind == db.LinkPR {
+		b.WriteString(stackLine(it))
 	}
 	if body := strings.TrimSpace(it.Body); body != "" {
 		b.WriteString("\n\n" + clip(body, viewBodyMax))
