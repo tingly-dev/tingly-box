@@ -1,5 +1,3 @@
-//go:build design
-
 package server
 
 import (

@@ -1,5 +1,3 @@
-//go:build design
-
 // Package design hosts one trusted, single-admin Design workspace per TB config.
 package design
 
