@@ -2750,6 +2750,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "brief",
+            "in": "query",
+            "description": "Leave out each thread's task and last report (empty), for a list that shows only rows",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

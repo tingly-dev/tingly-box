@@ -6026,6 +6026,8 @@ export interface operations {
             query?: {
                 /** @description Comma-separated thread statuses, e.g. waiting,failed (required) */
                 status?: string;
+                /** @description Leave out each thread's task and last report (empty), for a list that shows only rows */
+                brief?: boolean;
             };
             header?: never;
             path?: never;
