@@ -93,5 +93,6 @@ it('uses a distinct sidebar icon for each project kind', () => {
         expect(new Set(icons).size).toBe(kinds.length);
         expect(icons[kinds.indexOf('dashboard')]).toContain('tabler-icon-chart-bar');
         expect(icons[kinds.indexOf('design')]).toContain('canvas-easel');
+        expect(icons[kinds.indexOf('docs')]).toContain('tabler-icon-file-text');
     } finally { enableDesign = false; setDesignProjects([]); }
 });

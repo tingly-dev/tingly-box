@@ -1,6 +1,6 @@
 import { SvgIcon, type SvgIconProps } from '@mui/material';
 import { IconPresentation } from '@tabler/icons-react';
-import { Article, BarChart, Movie, Palette, tablerMui } from '@/components/icons';
+import { BarChart, Movie, Palette, TextSnippet, tablerMui } from '@/components/icons';
 import type { Kind } from './projects';
 
 function CanvasEasel(props: SvgIconProps) {
@@ -14,7 +14,7 @@ function CanvasEasel(props: SvgIconProps) {
 
 const icons = {
     design: CanvasEasel, slides: tablerMui(IconPresentation),
-    'design-system': Palette, dashboard: BarChart, docs: Article, motion: Movie,
+    'design-system': Palette, dashboard: BarChart, docs: TextSnippet, motion: Movie,
 };
 
 export function ProjectIcon({ kind, size = 18 }: { kind: Kind; size?: number }) {
