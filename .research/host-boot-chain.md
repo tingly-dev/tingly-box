@@ -9,15 +9,15 @@ Decision: `.design/frontend-data-loading.md` "Boot chain".
 - Two real servers built from the same tree, before = origin/main 129bbc8a1,
   after = this branch, each with an isolated HOME and config dir, the same
   seeded Projects database (`TestSeedPerfWorkspace`), Projects turned on.
-- `frontend/scripts/measure-workspace-network.mjs` as extended in PR #3191
-  (`TIMELINE=1`), with two local tweaks: `STATIC=1` lists static files in the
-  waterfall too, and `WARM=2` loads the page twice before measuring. With one
-  warm-up load, the lazily loaded locale chunk (`en-*.js`) often failed with
+- `frontend/scripts/measure-workspace-network.mjs` with `TIMELINE=1`, plus two
+  options added here: `STATIC=1` lists static files in the waterfall too, and
+  `WARM=2` loads the page twice before measuring. With one warm-up load, the lazily loaded locale chunk (`en-*.js`) often failed with
   `ERR_NETWORK_CHANGED` and was fetched again in the measured load, where it
   gated rendering and added 0.3–1 s at random.
 - `THROTTLE=slow3g` (400 ms RTT, 400 kbit/s), scenario `workspace` (the
   Workspace home), runs alternated A/B, five each. Times are from navigation
-  start; the document itself takes ~0.45 s.
+  start; the document itself takes ~0.45 s. Command per run:
+  `TOKEN=… THROTTLE=slow3g WARM=2 TIMELINE=1 STATIC=1 ALL=1 node scripts/measure-workspace-network.mjs http://localhost:<port> workspace`.
 
 ## Before
 

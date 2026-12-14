@@ -12,8 +12,11 @@
 //   [THROTTLE=slow3g|jitter] [WARM=1] [STEADY=120] [ALL=1] node scripts/measure-workspace-network.mjs http://localhost:27461 [scenario…]
 //
 // THROTTLE slow3g is Chrome DevTools' "Slow 3G" (400 ms RTT, 400 kbit/s);
-// jitter is a flaky mobile link (250 ms RTT, 1.6 Mbit/s down). WARM loads the
-// app once first, so its JS and CSS are cached (a returning visitor).
+// jitter is a flaky mobile link (250 ms RTT, 1.6 Mbit/s down). WARM=N loads the
+// app N times first, so its JS and CSS are cached (a returning visitor); under
+// Slow 3G use WARM=2: one load often leaves the lazy locale chunk uncached
+// (ERR_NETWORK_CHANGED), and refetching it in the measured load skews it.
+// TIMELINE=1 prints the API waterfall; STATIC=1 adds the static files to it.
 import { chromium } from 'playwright';
 
 const base = process.argv[2] ?? 'http://localhost:27461';
@@ -134,7 +137,7 @@ for (const [name, sc] of Object.entries(scenarios)) {
         const rows = [...reqs.values()].filter((r) => r.phase === label);
         // TIMELINE=1: when each API request started and finished (the waterfall).
         if (env.TIMELINE) {
-            for (const r of rows.filter((x) => x.api && !x.sse).sort((a, b) => a.start - b.start)) {
+            for (const r of rows.filter((x) => (env.STATIC || x.api) && !x.sse).sort((a, b) => a.start - b.start)) {
                 console.log(`  ${String(r.start - t0).padStart(6)} → ${String(r.end ? r.end - t0 : '…').padStart(6)} ms  ${r.key}`);
             }
         }
@@ -157,8 +160,10 @@ for (const [name, sc] of Object.entries(scenarios)) {
     let t0 = Date.now();
     if (env.WARM) {
         // A returning visitor: the app's JS and CSS are already cached.
-        await page.goto(base + '/workspace', { waitUntil: 'load', timeout: 180_000 });
-        await page.waitForTimeout(throttle ? 15000 : 3000);
+        for (let w = 0; w < Number(env.WARM); w++) {
+            await page.goto(base + '/workspace', { waitUntil: 'load', timeout: 180_000 });
+            await page.waitForTimeout(throttle ? 15000 : 3000);
+        }
         reqs.clear();
         sseBytes.load = 0;
         lastAPIDone = 0;
