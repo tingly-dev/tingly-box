@@ -60,6 +60,20 @@ describe('ProjectLinks', () => {
         expect(onOpen).toHaveBeenCalledWith('b');
     });
 
+    it('marks each item with its thread\'s number as a chip that opens the thread', () => {
+        const onOpen = vi.fn();
+        render(<ProjectLinks projectId="p1" threads={[thread([link({ number: 7 })], { id: 'n93', seq: 93, title: 'Cache keys' }), thread([link({ number: 8 })], { id: 'main', seq: 0, title: 'Coordinator' })]} onOpen={onOpen} />);
+        const chip = screen.getByRole('button', { name: 'links.openThread:#93 Cache keys' });
+        expect(chip).toHaveTextContent('#93');
+        expect(chip).toHaveAttribute('data-thread-chip');
+        expect(screen.getByText('Cache keys')).toBeInTheDocument();
+        fireEvent.click(chip);
+        expect(onOpen).toHaveBeenCalledWith('n93');
+        // The coordinator's own thread has no number: its title stays the way in.
+        expect(screen.getByRole('button', { name: 'Coordinator' })).toBeInTheDocument();
+        expect(document.querySelectorAll('[data-thread-chip]')).toHaveLength(1);
+    });
+
     it('says what it is for when no thread touched anything', () => {
         render(<ProjectLinks projectId="p1" threads={[thread([])]} onOpen={vi.fn()} />);
         expect(screen.getByText('links.empty')).toBeInTheDocument();

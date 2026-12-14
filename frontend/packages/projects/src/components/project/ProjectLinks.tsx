@@ -14,6 +14,7 @@ import { ListRow } from '../ListRow';
 import { useFoldTimeout } from '../workspace/StatusGroups';
 import { collectLinks, type ProjectLink } from './LinksCard';
 import { colorOf, linkParts, LinkIcon, spin } from './linkView';
+import { pill } from './ThreadLinkPills';
 import { groupStacks, placeOf, stackPlaces, type StackPlace } from './stacks';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
 
@@ -26,7 +27,7 @@ export const isOpenLink = ({ link }: ProjectLink) => link.state === 'open';
  * kind and state in the mark, `#12 title` as a link to GitHub, under it where
  * it stands and the thread it came from (a link that opens the thread), at the
  * right how old the reading is, then the row's refresh and details. */
-function ItemRow({ item: { link, owner, threadId }, onOpen, place }: { item: ProjectLink; onOpen: (threadId: string) => void; place?: StackPlace }) {
+function ItemRow({ item: { link, owner, threadId, seq }, onOpen, place }: { item: ProjectLink; onOpen: (threadId: string) => void; place?: StackPlace }) {
     const { t, i18n } = useTranslation('projects');
     const peek = useLinkPeek(link, threadId, false, place);
     const read = timeAgo(link.refreshed_at, i18n.language);
@@ -36,11 +37,18 @@ function ItemRow({ item: { link, owner, threadId }, onOpen, place }: { item: Pro
                 mark={<LinkIcon link={link} />}
                 title={<Link href={link.url.startsWith('https://') ? link.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit" title={`${link.repo}#${link.number}`}>#{link.number} {link.title}</Link>}
                 // Where it stands leads: a narrow pane clips the thread's title, never the checks.
-                subtitle={<Box component="span" sx={{ display: 'flex', columnGap: 0.75, minWidth: 0 }}>
+                subtitle={<Box component="span" sx={{ display: 'flex', alignItems: 'center', columnGap: 0.75, minWidth: 0 }}>
                     {linkParts(link, t, place).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
                     {link.last_error && <Box component="span" title={link.last_error} sx={{ flexShrink: 0, color: (theme) => colorOf(theme, 'warning') }}>{t('links.stale', { age: read })}</Box>}
-                    <Link component="button" type="button" underline="hover" color="text.secondary" onClick={() => onOpen(threadId)} title={t('links.openThread', { title: owner })}
-                        sx={{ minWidth: 0, fontSize: 'inherit', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{owner}</Link>
+                    {seq > 0
+                        // The thread's number as a chip that opens it, then its title: the number never clips, the title may.
+                        ? <>
+                            <Box component="button" type="button" data-thread-chip onClick={() => onOpen(threadId)} title={t('links.openThread', { title: `#${seq} ${owner}` })} aria-label={t('links.openThread', { title: `#${seq} ${owner}` })}
+                                sx={{ font: 'inherit', bgcolor: 'transparent', ...pill, height: 20, fontVariantNumeric: 'tabular-nums' }}>#{seq}</Box>
+                            <Box component="span" sx={{ minWidth: 0, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{owner}</Box>
+                        </>
+                        : <Link component="button" type="button" underline="hover" color="text.secondary" onClick={() => onOpen(threadId)} title={t('links.openThread', { title: owner })}
+                            sx={{ minWidth: 0, fontSize: 'inherit', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{owner}</Link>}
                 </Box>}
                 // Short, as the Library's: the pane is narrow and the title needs the room.
                 meta={link.state === 'open' && !link.last_error && read ? <span title={`${t('links.readTitle')} · ${read}`}>{timeAgo(link.refreshed_at, i18n.language, true)}</span> : undefined}
