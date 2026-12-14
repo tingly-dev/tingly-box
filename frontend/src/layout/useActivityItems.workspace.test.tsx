@@ -63,12 +63,12 @@ it('keeps desktop Team Keys and Add Team without inventing a default team when e
 });
 
 it.each(['true','false'])('unifies creation and deep links under Design with SDK=%s', enabled => {
-    vi.stubEnv('VITE_DESIGN', 'true');
     enableDesign = enabled === 'true';
     try {
         const items = renderHook(() => useActivityItems()).result.current;
         expect(items.filter(i => ['image', 'design'].includes(i.key)).map(i => i.key)).toEqual(['design']);
         const rows = items.find(i => i.key === 'design')!.children!.filter(i => i.type !== 'divider');
+        expect(rows.some(row => row.path === '#enable-design')).toBe(enabled === 'false');
         const actions = rows.filter(i => i.sectionActionFor).map(i => i.path);
         expect(actions).toEqual(enabled === 'true' ? ['/image/playground', '/design/new/blank'] : ['/image/playground']);
         for (const path of ['/image', '/image/profile/not-loaded', '/image/library', '/image/to-prompt']) {
@@ -77,5 +77,5 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
             enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
-    } finally { enableDesign = false; vi.unstubAllEnvs(); }
+    } finally { enableDesign = false; }
 });

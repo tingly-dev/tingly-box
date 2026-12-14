@@ -128,10 +128,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     const logout = () => {
-        if (import.meta.env.VITE_DESIGN === 'true') {
-            setDesignProjects([]);
-            void fetch('/api/v1/design/api/session', { method: 'DELETE', keepalive: true }).catch(() => {});
-        }
+        setDesignProjects([]);
+        void fetch('/api/v1/design/api/session', { method: 'DELETE', keepalive: true }).catch(() => {});
         setToken(null);
         localStorage.removeItem('user_auth_token');
     };

@@ -1,7 +1,5 @@
 import { Box } from '@mui/material';
-// @ts-ignore Optional until the public SDK release.
 import { DesignProvider, DesignEditor } from '@tingly-dev/tingly-design/react';
-// @ts-ignore Optional until the public SDK release.
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
 import '@tingly-dev/tingly-design/styles.css';
 

@@ -139,7 +139,7 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
             skill_ide: t('system.experimentalFeatures.skills'),
             guardrails: t('system.experimentalFeatures.guardrails'),
             projects: t('system.experimentalFeatures.projects'),
-            design: t('designWorkspace.title'),
+            design: 'Tingly-Design',
         }[requestedFeature]
         : undefined;
 
@@ -197,9 +197,9 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                 </Alert>
             )}
 
-            {import.meta.env.VITE_DESIGN === 'true' && featureRow(
+            {featureRow(
                 'design', <Palette sx={{ fontSize: 16, color: 'text.secondary' }} />,
-                t('designWorkspace.title'), t('designWorkspace.description'), isEnabled('design'),
+                'Tingly-Design', t('designWorkspace.description'), isEnabled('design'),
                 () => toggle('design'),
             )}
             {/* Projects Section */}

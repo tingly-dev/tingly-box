@@ -124,13 +124,14 @@ export default {
     }
   },
   "designWorkspace": {
-    "enable": "启用 Design",
+    "enable": "启用",
+    "enableOpen": "启用并打开",
     "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
     "title": "Design",
     "projects": "全部设计",
     "name": "项目名称",
     "create": "创建并打开",
-    "error": "无法打开 Design，请检查连接后重试。",
+    "error": "无法打开 Tingly-Design，请检查连接后重试。",
     "retry": "重试",
     "kind": "项目类型",
     "design": "画布",

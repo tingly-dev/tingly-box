@@ -1,9 +1,7 @@
 import { fetchUIAPI } from '@/services/api';
 import { getApiBaseUrl } from '@/utils/protocol';
-// @ts-ignore Optional until the public SDK release. Vite excludes this page in normal builds.
 import { createDesignClient } from '@tingly-dev/tingly-design/client';
 
-// @ts-ignore Optional until the public SDK release.
 import { backendSupports } from '@tingly-dev/tingly-design/contract';
 export const connect = async () => {
     if (await getApiBaseUrl() !== window.location.origin) throw new Error('Design requires a same-origin host');

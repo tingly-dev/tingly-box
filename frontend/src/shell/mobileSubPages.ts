@@ -28,7 +28,7 @@ export function subPageGroups(item: ActivityItem | undefined, pathname: string, 
             groups.push([]);
             continue;
         }
-        if ((!editing && child.hidden) || child.path.startsWith('#')) continue;
+        if ((!editing && child.hidden) || (child.path.startsWith('#') && child.path !== '#enable-design')) continue;
         groups[groups.length - 1].push({
             group: child.group,
             experimental: child.experimental,

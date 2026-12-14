@@ -263,13 +263,10 @@ describe('Gateway navigation', () => {
 });
 
 it('switches drawings and design projects in the same phone sheet', () => {
-    vi.stubEnv('VITE_DESIGN', 'true');
-    try {
-        const design = activities().find(i => i.key === 'design')!;
-        for (const path of ['/design/new/blank', '/design', '/design/trash/list', '/image/profile/i1']) {
-            const pages = subPageGroups(design, path).flat();
-            expect(pages.filter(row => row.active).map(row => row.path)).toEqual([path]);
-            expect(pages.map(row => row.path)).toEqual(expect.arrayContaining(['/image/playground', '/design', '/design/trash/list']));
-        }
-    } finally { vi.unstubAllEnvs(); }
+    const design = activities().find(i => i.key === 'design')!;
+    for (const path of ['/design/new/blank', '/design', '/design/trash/list', '/image/profile/i1']) {
+        const pages = subPageGroups(design, path).flat();
+        expect(pages.filter(row => row.active).map(row => row.path)).toEqual([path]);
+        expect(pages.map(row => row.path)).toEqual(expect.arrayContaining(['/image/playground', '/design', '/design/trash/list']));
+    }
 });

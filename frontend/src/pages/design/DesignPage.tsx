@@ -4,7 +4,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { connect, readProjects } from '@/features/design/client';
 import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
-// @ts-ignore Optional until the public SDK release.
 import { backendSupports, type Health } from '@tingly-dev/tingly-design/contract';
 import { ProjectManager, type Capability } from './ProjectManager';
 

@@ -36,7 +36,6 @@ export default defineConfig(({ mode, command }) => {
     // a `USE_MOCK=true vite ...` prefix is POSIX-only and breaks on Windows.
     // A real `USE_MOCK` env var still overrides it (loadEnv merges process.env).
     const env = loadEnv(mode, process.cwd(), '');
-    const design = env.VITE_DESIGN === 'true';
     const useMock = env.USE_MOCK === 'true';
     console.log("use mock", useMock)
 
@@ -54,7 +53,7 @@ export default defineConfig(({ mode, command }) => {
     return {
         plugins: [
             react(),
-            design && designSandbox(),
+            designSandbox(),
             // Bundle analyzer - only in analyze mode for development
             // Run with: pnpm build -- --mode analyze
             mode === 'analyze' && visualizer({

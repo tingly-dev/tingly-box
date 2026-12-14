@@ -4,7 +4,6 @@ import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
 import { MoreHoriz } from '@/components/icons';
-import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { resolveActiveActivity } from '@/layout/activeActivity';
 import { useActivityItems } from '@/layout/useActivityItems';
 import type { LayoutProps } from '@/layout/types';
@@ -26,7 +25,6 @@ const isWorkspacePath = (path: string) => /^\/design\/[^/]+$/.test(path) || path
 export default function MobileShell({ children }: LayoutProps) {
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
-    const { enableProjects } = useFeatureFlags();
     const items = useActivityItems(pathname.startsWith('/dashboard/users') ? search : '', pathname);
 
     useEffect(() => { void syncUiPrefs(); }, []);
@@ -34,8 +32,8 @@ export default function MobileShell({ children }: LayoutProps) {
     usePhoneShellBody();
 
     const tabs = useMemo(
-        () => buildTabs(items, { label: t('mobile.more.tab'), icon: <MoreHoriz sx={{ fontSize: 22 }} /> }, enableProjects),
-        [items, t, enableProjects],
+        () => buildTabs(items, { label: t('mobile.more.tab'), icon: <MoreHoriz sx={{ fontSize: 22 }} /> }),
+        [items, t],
     );
     const saved = sessionStorage.getItem('layout.activeActivity') || localStorage.getItem('layout.activeActivity');
     const active = activeTab(tabs, items, pathname, saved);

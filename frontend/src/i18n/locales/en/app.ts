@@ -128,13 +128,14 @@ export default {
     }
   },
   "designWorkspace": {
-    "enable": "Enable Design",
+    "enable": "Enable",
+    "enableOpen": "Enable and open",
     "description": "Create and edit design projects. Drawings remain available when disabled.",
     "title": "Design",
     "projects": "All designs",
     "name": "Project name",
     "create": "Create and open",
-    "error": "Could not open Design. Check the connection and try again.",
+    "error": "Could not open Tingly-Design. Check the connection and try again.",
     "retry": "Retry",
     "kind": "Project type",
     "design": "Canvas",

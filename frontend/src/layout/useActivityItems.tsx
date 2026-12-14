@@ -68,7 +68,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
     const designProjects = useDesignProjects();
     const drawing = pathname.startsWith('/image/') && pathname !== '/image/api';
     useEffect(() => {
-        if (import.meta.env.VITE_DESIGN !== 'true' || !enableDesign || !drawing) return;
+        if (!enableDesign || !drawing) return;
         let active = true;
         // Old drawing deep links also need the recent projects, never the editor bundle.
         void import('@/features/design/client').then(async ({ connect, readProjects }) => {
@@ -283,7 +283,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                             ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
                             : <IconPalette sx={{ fontSize: 18 }} />,
                     })),
-                    ...(import.meta.env.VITE_DESIGN === 'true' && enableDesign ? ([
+                    ...(enableDesign ? ([
                         { type: 'divider' },
                         { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...designProjects.slice(0, 8).map((p): NavItem => ({
@@ -293,7 +293,10 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                         { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
                             match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },
                         { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash /> },
-                    ] satisfies NavItem[]) : []),
+                    ] satisfies NavItem[]) : ([
+                        { type: 'divider' },
+                        { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },
+                    ] satisfies NavItem[])),
                     { type: 'divider' },
                     {
                         path: '/image/idea-to-prompt', label: t('imageProfile.assistant'), icon: <IconWriting />,

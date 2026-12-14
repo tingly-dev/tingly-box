@@ -111,11 +111,11 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
                 ? t('bots.activeCount', { defaultValue: 'active {{active}} / {{total}}', active: botTotals.active, total: botTotals.total })
                 : undefined,
         },
-        ...(import.meta.env.VITE_DESIGN === 'true' ? [{
+        {
             key: 'design', feature: 'design' as const, icon: <Palette sx={iconSx} />,
-            name: t('designWorkspace.title'), description: t('designWorkspace.description'),
+            name: 'Tingly-Design', description: t('designWorkspace.description'),
             path: '/design', enabled: enableDesign,
-        }] : []),
+        },
         {
             key: 'guardrails',
             feature: 'guardrails',

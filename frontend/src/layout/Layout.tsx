@@ -184,29 +184,28 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Tooltip>
     );
 
-    const toggleFeature = activeActivity === 'projects' && flags.enableProjects ? 'projects'
-        : activeActivity === 'design' && flags.enableDesign && import.meta.env.VITE_DESIGN === 'true' ? 'design' : null;
-    const disableFeature = async () => {
-        if (!toggleFeature || featureBusy) return;
+    const canDisableProjects = activeActivity === 'projects' && flags.enableProjects;
+    const disableProjects = async () => {
+        if (!canDisableProjects || featureBusy) return;
         setFeatureBusy(true);
         try {
-            const result = await api.setScenarioFlag('_global', toggleFeature, false);
+            const result = await api.setScenarioFlag('_global', 'projects', false);
             if (!result.success) throw new Error('Feature update rejected');
             await flags.refresh();
         } catch {
             notify.error(t('system.experimentalFeatures.enableFailed'));
             return;
         } finally { setFeatureBusy(false); }
-        navigate(toggleFeature === 'design' ? '/image/playground' : '/agent');
+        navigate('/agent');
         announceFeatureDisabled(activeActivityLabel);
     };
 
     const sidebarHeaderAction = (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            {toggleFeature && (
+            {canDisableProjects && (
                 <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
                     <IconButton size="small" disabled={featureBusy || flags.loading}
-                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableFeature()} sx={{ color: 'text.secondary' }}>
+                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableProjects()} sx={{ color: 'text.secondary' }}>
                         <IconPower size={18} />
                     </IconButton>
                 </Tooltip>
