@@ -195,6 +195,49 @@
         }
       }
     },
+    "/api/v1/bots/capabilities": {
+      "get": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "List the capabilities of several bots in one request; the query is comma-separated bot UUIDs.",
+        "description": "List the capabilities of several bots in one request; the query is comma-separated bot UUIDs.",
+        "operationId": "apiV1BotsCapabilitiesGet",
+        "parameters": [
+          {
+            "name": "bots",
+            "in": "query",
+            "description": "Comma-separated bot UUIDs (at most 200)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityBatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bots query parameter is required or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bots/{bot}/capabilities": {
       "get": {
         "tags": [
@@ -14935,6 +14978,31 @@
           "updated_at"
         ]
       },
+      "BotCapabilitySummary": {
+        "type": "object",
+        "properties": {
+          "bot_running": {
+            "type": "boolean",
+            "description": "Field bot_running"
+          },
+          "bot_uuid": {
+            "type": "string",
+            "description": "Field bot_uuid"
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "Field capabilities",
+            "items": {
+              "$ref": "#/components/schemas/BotCapability"
+            }
+          }
+        },
+        "required": [
+          "bot_uuid",
+          "capabilities",
+          "bot_running"
+        ]
+      },
       "BotInteractOption": {
         "type": "object",
         "properties": {
@@ -15187,6 +15255,21 @@
         },
         "required": [
           "answer"
+        ]
+      },
+      "CapabilityBatchResponse": {
+        "type": "object",
+        "properties": {
+          "bots": {
+            "type": "array",
+            "description": "Field bots",
+            "items": {
+              "$ref": "#/components/schemas/BotCapabilitySummary"
+            }
+          }
+        },
+        "required": [
+          "bots"
         ]
       },
       "CapabilityListResponse": {

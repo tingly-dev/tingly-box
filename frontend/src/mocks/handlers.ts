@@ -4227,6 +4227,21 @@ export const handlers = [
     // Bot access + interaction APIs. The fixtures intentionally include an
     // authorized Direct Chat, an observed-but-denied Direct Chat, and a Group
     // so the Notify work surface can exercise every primary state.
+    // Batch capability read (GET /api/v1/bots/capabilities?bots=a,b) — the
+    // bots pages use this in place of one request per bot. Mirrors the
+    // single-bot fixture below, keyed by the requested UUIDs.
+    http.get('/api/v1/bots/capabilities', ({ request }) => {
+        const uuids = new URL(request.url).searchParams.get('bots')?.split(',').filter(Boolean) ?? []
+        return HttpResponse.json({bots: uuids.map((uuid) => ({
+            bot_uuid: uuid,
+            capabilities: [
+                {bot_uuid: uuid, capability: 'remote_control', enabled: true, config: {}},
+                {bot_uuid: uuid, capability: 'notify', enabled: true, config: {}},
+            ],
+            bot_running: true,
+        }))})
+    }),
+
     http.get('/api/v1/bots/:bot/capabilities', ({ params }) => {
         return HttpResponse.json({capabilities: [
             {bot_uuid: params.bot, capability: 'remote_control', enabled: true, config: {}},

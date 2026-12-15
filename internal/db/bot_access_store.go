@@ -268,6 +268,26 @@ func (s *BotAccessStore) ListCapabilities(ctx context.Context, botUUID string) (
 	return out, nil
 }
 
+// ListCapabilitiesForBots returns the capabilities of several bots in one
+// query, keyed by bot UUID. Bots without rows are absent from the map (callers
+// render them as "no capabilities", the same thing ListCapabilities returns).
+// This exists so a list page does not issue one request (and one query) per
+// bot; the single-bot ListCapabilities stays for detail pages.
+func (s *BotAccessStore) ListCapabilitiesForBots(ctx context.Context, botUUIDs []string) (map[string][]access.BotCapability, error) {
+	out := make(map[string][]access.BotCapability, len(botUUIDs))
+	if len(botUUIDs) == 0 {
+		return out, nil
+	}
+	var rows []botCapabilityRecord
+	if err := s.db.WithContext(ctx).Where("bot_uuid IN ?", botUUIDs).Order("bot_uuid, capability").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.BotUUID] = append(out[r.BotUUID], access.BotCapability{BotUUID: r.BotUUID, Name: access.CapabilityName(r.Capability), Enabled: r.Enabled, Config: json.RawMessage(r.Config), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+	}
+	return out, nil
+}
+
 func (s *BotAccessStore) GetCapability(ctx context.Context, botUUID string, name access.CapabilityName) (access.BotCapability, bool, error) {
 	var r botCapabilityRecord
 	err := s.db.WithContext(ctx).Where("bot_uuid = ? AND capability = ?", botUUID, name).First(&r).Error

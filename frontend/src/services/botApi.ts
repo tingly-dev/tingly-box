@@ -55,6 +55,24 @@ export const listBotCapabilities = (botUUID: string): Promise<{capabilities: Bot
         params: {path: {bot: botUUID}},
     })) as Promise<{capabilities: BotCapability[]; bot_running: boolean}>;
 
+// One bot's entry in the batch response; same pair as the single-bot call
+// above plus the UUID so callers can join it back onto their bot list.
+export interface BotCapabilities {
+    bot_uuid: string;
+    capabilities: BotCapability[];
+    bot_running: boolean;
+}
+
+// Capabilities of several bots in one request (GET /api/v1/bots/capabilities
+// with a comma-separated `bots` query). List pages use this instead of one
+// request per bot; the single-bot listBotCapabilities above stays for detail
+// surfaces (BotAccessDialog) that only need one.
+export const listBotsCapabilities = (botUUIDs: string[]): Promise<{bots: BotCapabilities[]}> =>
+    botAccessCall((client, headers) => client.GET('/api/v1/bots/capabilities', {
+        headers,
+        params: {query: {bots: botUUIDs.join(',')}},
+    })) as Promise<{bots: BotCapabilities[]}>;
+
 export const setBotCapability = (botUUID: string, capability: 'notify' | 'remote_control', enabled: boolean): Promise<{capability: BotCapability; bot_running: boolean; reason?: string}> =>
     botAccessCall((client, headers) => client.PUT('/api/v1/bots/{bot}/capabilities/{capability}', {
         headers,
@@ -64,21 +82,29 @@ export const setBotCapability = (botUUID: string, capability: 'notify' | 'remote
 
 // Capability records are exposed separately from the generated bot settings
 // model. Keep the join in one place so every bot surface gets the same
-// per-bot failure fallback.
+// per-bot failure fallback. One batch request covers the whole list (the
+// bots pages render a page of bots at once); a failed batch leaves every bot
+// with an empty capability list, which is the same thing a failed per-bot
+// read used to produce.
 export async function enrichBotsWithCapabilities(bots: BotSettings[]): Promise<BotSettings[]> {
-    return Promise.all(bots.map(async (bot) => {
-        try {
-            const result = await listBotCapabilities(bot.uuid!);
-            // The generated CapabilityListResponse types `capability` as a
-            // bare string (OpenAPI has no enum for it); the app's own
-            // BotCapability narrows it to the two real values the backend
-            // ever sends. Safe to assert — this is the runtime contract, not
-            // a guess.
-            return {...bot, capabilities: (result.capabilities || []) as BotCapability[]};
-        } catch {
-            return {...bot, capabilities: []};
+    if (bots.length === 0) return bots;
+    const uuids = bots.map((bot) => bot.uuid).filter((uuid): uuid is string => Boolean(uuid));
+    try {
+        const byBot = new Map<string, BotCapability[]>();
+        if (uuids.length > 0) {
+            const result = await listBotsCapabilities(uuids);
+            for (const entry of result.bots || []) {
+                byBot.set(entry.bot_uuid, (entry.capabilities || []) as BotCapability[]);
+            }
         }
-    }));
+        // The generated CapabilityListResponse types `capability` as a bare
+        // string (OpenAPI has no enum for it); the app's own BotCapability
+        // narrows it to the two real values the backend ever sends. Safe to
+        // assert — this is the runtime contract, not a guess.
+        return bots.map((bot) => ({...bot, capabilities: byBot.get(bot.uuid!) ?? []}));
+    } catch {
+        return bots.map((bot) => ({...bot, capabilities: []}));
+    }
 }
 
 export const setBotDirectChatAlias = (botUUID: string, chatID: string, alias: string) =>
