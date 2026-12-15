@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/catalog"
+	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 )
 
 // providerCatalogViewIcons is the ?view value for the slim projection: each
@@ -53,7 +54,7 @@ func (h *Handler) ListProviderCatalogs(c *gin.Context) {
 	templates := h.catalogManager.GetAllTemplates()
 	version := h.catalogManager.GetVersion()
 
-	c.JSON(http.StatusOK, ProviderCatalogResponse{
+	etag.JSON(c, http.StatusOK, ProviderCatalogResponse{
 		Success: true,
 		Data:    templates,
 		Version: version,
@@ -79,7 +80,9 @@ func (h *Handler) listProviderCatalogIcons(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, ProviderCatalogIconsResponse{
+	// Same revalidation as the full list: a logo-only page that reloads sends
+	// its ETag back and gets a 304 instead of the projection.
+	etag.JSON(c, http.StatusOK, ProviderCatalogIconsResponse{
 		Success: true,
 		Data:    icons,
 		Version: h.catalogManager.GetVersion(),

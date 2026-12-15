@@ -8,6 +8,7 @@ import {
     controlApi,
     getControlApiClient as getClient,
     getControlApiHeaders as getAuthHeaders,
+    revalidate,
 } from './openapi';
 
 export const systemApi = {
@@ -43,7 +44,7 @@ export const systemApi = {
 
     // Get provider catalog entries (service providers for dropdown)
     getProviderCatalogs: async (): Promise<any> =>
-        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {headers})),
+        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {headers, ...revalidate})),
 
     // Get the catalog's slim logo projection (~1/6 of the full entries): what
     // pages that only draw provider logos read. See services/providerIconCatalog.ts.
@@ -51,6 +52,7 @@ export const systemApi = {
         controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {
             headers,
             params: {query: {view: 'icons'}},
+            ...revalidate,
         })),
 
     // Model ordering is authoritative from the backend (config.SortProviderModels); do not re-sort here.
@@ -213,7 +215,7 @@ export const systemApi = {
 
     // Get MCP runtime config
     getMCPConfig: async (): Promise<any> => {
-        return controlApi((client, headers) => client.GET('/api/v1/mcp/config', {headers}));
+        return controlApi((client, headers) => client.GET('/api/v1/mcp/config', {headers, ...revalidate}));
     },
 
     // Set MCP runtime config

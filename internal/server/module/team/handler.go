@@ -10,6 +10,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
+	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 )
 
 type Handler struct {
@@ -53,7 +54,7 @@ func (h *Handler) List(c *gin.Context) {
 	for i := range records {
 		teams[i] = recordToInfo(&records[i])
 	}
-	c.JSON(http.StatusOK, ListResponse{Teams: teams})
+	etag.JSON(c, http.StatusOK, ListResponse{Teams: teams})
 }
 
 func (h *Handler) Create(c *gin.Context) {

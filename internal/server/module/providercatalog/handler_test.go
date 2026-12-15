@@ -163,3 +163,37 @@ func TestListProviderCatalogsUnknownView(t *testing.T) {
 		t.Errorf("message %q should name the supported view", resp.Message)
 	}
 }
+
+// TestListProviderCatalogs_Revalidates pins the boot-read contract: both views
+// carry an ETag, and a second read that echoes it costs a 304 with no body.
+func TestListProviderCatalogs_Revalidates(t *testing.T) {
+	h, _ := newEmbeddedHandler(t)
+	router := setupTestRouter(h)
+
+	for _, target := range []string{"/provider-catalog", "/provider-catalog?view=icons"} {
+		t.Run(target, func(t *testing.T) {
+			first := get(t, router, target)
+			if first.Code != http.StatusOK {
+				t.Fatalf("first read status = %d: %s", first.Code, first.Body.String())
+			}
+			tag := first.Header().Get("ETag")
+			if tag == "" {
+				t.Fatal("no ETag on the first read")
+			}
+			if first.Body.Len() == 0 {
+				t.Fatal("first read carried no body")
+			}
+
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			req.Header.Set("If-None-Match", tag)
+			second := httptest.NewRecorder()
+			router.ServeHTTP(second, req)
+			if second.Code != http.StatusNotModified {
+				t.Fatalf("revalidated read status = %d, want 304", second.Code)
+			}
+			if second.Body.Len() != 0 {
+				t.Errorf("304 carried a body: %q", second.Body.String())
+			}
+		})
+	}
+}

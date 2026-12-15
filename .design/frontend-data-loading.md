@@ -111,6 +111,16 @@ were already visibility-gated.
   quota-history, agent and credentials); the mock's catalog is a slice, so
   the bytes it reports understate the ~81 KB saved per icon-only page in a
   real catalog.
+- **Returning visitors revalidate the stable boot reads instead of
+  re-downloading them** (`internal/server/module/etag`, `services/openapi.ts`).
+  Teams, scenario descriptors, the MCP config and the provider catalog answer
+  with a content-hash ETag and `Cache-Control: private, no-cache`, and those
+  four frontend reads ask the HTTP cache to revalidate (`cache: 'no-cache'`),
+  so an unchanged read is a 304 with no body. The provider catalog alone is
+  ~97 KB on a cold read. A change — a new team, an edited MCP config — makes
+  the next conditional read a full 200 with a new ETag. The slim
+  `?view=icons` projection carries the same ETag, so a logo-only page's reload
+  is a 304 too.
 
 ## Second pass: every page, not only Workspace (2026-12)
 
