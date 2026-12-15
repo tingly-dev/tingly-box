@@ -171,12 +171,8 @@ func (h *Handler) GetScenarioFlags(c *gin.Context) {
 		flags[name] = h.config.GetScenarioFlag(scenario, name)
 	}
 
-	strings := []string{
-		constant.FlagThinkingEffort, constant.FlagRecordingV2, constant.FlagCustomUserAgent,
-		constant.FlagWebTool, constant.FlagMCPProfile,
-	}
-	stringFlags := make(map[string]string, len(strings))
-	for _, name := range strings {
+	stringFlags := make(map[string]string, len(constant.KnownStringFlags))
+	for _, name := range constant.KnownStringFlags {
 		stringFlags[name] = h.config.GetScenarioStringFlag(scenario, name)
 	}
 

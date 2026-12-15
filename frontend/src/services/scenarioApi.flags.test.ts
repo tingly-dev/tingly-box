@@ -1,32 +1,43 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const controlApi = vi.hoisted(() => vi.fn());
-vi.mock('./openapi', () => ({ controlApi }));
+const rawGet = vi.hoisted(() => vi.fn());
+vi.mock('./openapi', () => ({
+    controlApi,
+    getControlApiClient: async () => ({ GET: rawGet }),
+    getControlApiHeaders: async () => ({}),
+    // Same shape controlApi's unwrap returns.
+    unwrap: (r: { data?: any; error?: any }) => r.data ?? { success: false, error: 'not found' },
+}));
 
 import { scenarioApi } from './scenarioApi';
 
+// Order matters: the batch test runs first; the 404 test latches the client to
+// the per-flag path for the rest of the file (the route's absence is a server
+// property, remembered once).
 describe('getScenarioFlags', () => {
     it('answers from the batch route', async () => {
-        controlApi.mockResolvedValueOnce({
-            success: true,
-            data: { scenario: 'scen-batch', flags: { projects: true }, string_flags: { web_tool: 'mcp_web_search' } },
+        rawGet.mockResolvedValueOnce({
+            data: { success: true, data: { scenario: 'scen-batch', flags: { projects: true }, string_flags: { web_tool: 'mcp_web_search' } } },
+            response: { status: 200 },
         });
         const res = await scenarioApi.getScenarioFlags('scen-batch');
         expect(res.data.flags.projects).toBe(true);
         expect(res.data.string_flags.web_tool).toBe('mcp_web_search');
-        expect(controlApi).toHaveBeenCalledTimes(1);
+        expect(rawGet).toHaveBeenCalledTimes(1);
+        expect(controlApi).not.toHaveBeenCalled();
     });
 
     it('reads the flags one by one from a server without the batch route', async () => {
+        rawGet.mockResolvedValue({ error: { error: 'not found' }, response: { status: 404 } });
         controlApi.mockImplementation(async (request: (client: unknown, headers: Record<string, string>) => Promise<any>) => {
             const response = await request({
                 GET: async (path: string, opts: { params: { path: { flag: string } } }) => {
-                    if (path.endsWith('/flags')) return { error: { error: 'not found' } };
                     const flag = opts.params.path.flag;
                     return { data: { success: true, data: { value: path.includes('string-flag') ? `v-${flag}` : flag === 'projects' } } };
                 },
             }, {});
-            return response.data ?? { success: false, error: 'not found' };
+            return response.data;
         });
 
         const res = await scenarioApi.getScenarioFlags('scen-old-server');
@@ -34,7 +45,11 @@ describe('getScenarioFlags', () => {
         expect(res.data.flags.guardrails).toBe(false);
         expect(res.data.string_flags.web_tool).toBe('v-web_tool');
         expect(res.data.string_flags.mcp_profile).toBe('v-mcp_profile');
-        // One batch attempt plus six bools and five strings.
-        expect(controlApi).toHaveBeenCalledTimes(12);
+        // Six bools and five strings; the route is not probed again.
+        expect(controlApi).toHaveBeenCalledTimes(11);
+        expect(rawGet).toHaveBeenCalledTimes(1);
+
+        await scenarioApi.getScenarioFlags('scen-old-server-2');
+        expect(rawGet).toHaveBeenCalledTimes(1); // latched
     });
 });

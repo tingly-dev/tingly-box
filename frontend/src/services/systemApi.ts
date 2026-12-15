@@ -133,9 +133,7 @@ export const systemApi = {
             signal,
         })),
 
-    // The version context and an agent page's launch command both ask for
-    // this on the same load; it cannot change while the server runs.
-    getVersion: async (): Promise<string> => readCached('version', async (): Promise<string> => {
+    getVersion: async (): Promise<string> => {
         try {
             const client = await getClient();
             const headers = await getAuthHeaders();
@@ -154,7 +152,7 @@ export const systemApi = {
             console.error('Failed to get version:', error);
             return 'Unknown';
         }
-    }),
+    },
 
     getLatestVersion: async (): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v1/info/version/check', {headers})),

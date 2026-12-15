@@ -56,7 +56,7 @@ The duplicate reads it caused on the agent page (2× each of `/providers`,
 | a read-only POST no longer invalidates reads | `coalescedFetch` takes `{ readOnly: true }` (via `fetchUIAPI`'s third argument); the quota batch query uses it, so `readCache` entries (providers, scenario config, string flags) survive it. |
 | the client-config status waits for its inputs | `useClientConfigStatus(tool, deps, enabled)`; the agent page passes `!isLoading`, so a load reads the status once instead of once before the rules arrive and again after. |
 | small repeats folded | `getVersion` and `getWebToolSetup` go through `readCache` (the version context and an agent page's launch command both read the version; each plugin strip on a page reads the web-tool setup). |
-| one flags read per page | `GET /scenario/:scenario/flags` returns every registered bool and string flag in one call; the agent strip (four string flags) and the experimental-features page (three bools) read it once. The fallback reads them one by one on a server without the route. |
+| one flags read per page | `GET /scenario/:scenario/flags` returns every registered bool and string flag in one call; the agent strip's four string flags are now one read. The experimental-features page reads none: it renders from the flags the startup token check already delivered. The fallback (404 only, remembered) reads per flag on a server without the route. |
 | five-minute series for the one-day charts | `GET /usage/timeseries?interval=5m` buckets in SQL; the "today"/"yesterday" chart already folded minute data into five-minute buckets client-side, so it was fetching five points to keep one. 161.5 KB → 33.4 KB decoded, 29.4 KB → ~6 KB gzipped, and a fifth of the points to parse. |
 
 No visible UI changed. No API shape changed: `5m` is a new value for an
@@ -84,7 +84,7 @@ API bytes). Before → after:
 | | `/projects` | 17 → 11 | 99.6 → 4.3 |
 | | `/projects/folder` | 19 → 14 | 99.8 → 4.5 |
 | Settings | `/system` | 17 → 12 | 99.8 → 4.5 |
-| | `/system/experimental` | 18 → 11 | 99.8 → 4.6 |
+| | `/system/experimental` | 18 → 10 | 99.8 → 4.3 |
 | | `/mcp/tools` | 16 → 11 | 101.6 → 6.4 |
 | | `/mcp/profile/default` | 17 → 13 | 101.7 → 6.5 |
 | | `/guardrails` | 18 → 14 | 99.8 → 4.5 |

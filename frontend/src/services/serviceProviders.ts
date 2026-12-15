@@ -93,11 +93,6 @@ async function loadProviderCatalogs(): Promise<Record<string, ServiceProvider>> 
     return loadPromise!;
 }
 
-// Export a function to get service providers (lazy loading)
-export async function getServiceProviders(): Promise<Record<string, ServiceProvider>> {
-    return loadProviderCatalogs();
-}
-
 // Synchronous getter for cached providers (returns empty object if not loaded)
 export function getServiceProvidersSync(): Record<string, ServiceProvider> {
     return cachedProviders || {};

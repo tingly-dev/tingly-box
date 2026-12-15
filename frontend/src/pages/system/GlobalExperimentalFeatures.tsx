@@ -3,7 +3,7 @@ import type {ExperimentalFeature} from '@/components/ExperimentalFeatureGate';
 import { Folder as IconFolder, Psychology as IconBrain, Shield as IconShield } from '@/components/icons';
 import {Alert, Box, Chip, Typography,} from '@mui/material';
 import {alpha} from '@mui/material/styles';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router-dom';
 import {api} from '../../services/api';
@@ -26,48 +26,32 @@ interface GlobalExperimentalFeaturesProps {
 const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({ requestedFeature, returnTo }) => {
     const {t} = useTranslation();
     const navigate = useNavigate();
-    const [features, setFeatures] = useState<Record<string, boolean>>({});
-    const [guardrailsEnabled, setGuardrailsEnabled] = useState(false);
-    const [projectsEnabled, setProjectsEnabled] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const {skillIde, enableGuardrails, enableProjects, loading, refresh} = useFeatureFlags();
+    // The context already owns these three flags (it takes them from the startup
+    // token check), so the page does not read them again. A toggle records its
+    // accepted value here until the context's re-read lands, so the chip flips
+    // on click instead of a round trip later.
+    const [pending, setPending] = useState<Partial<Record<ExperimentalFeature, boolean>>>({});
     const [updatingFeature, setUpdatingFeature] = useState<ExperimentalFeature>();
     const [actionError, setActionError] = useState(false);
-    const {refresh} = useFeatureFlags();
 
-    const loadFeatures = useCallback(async () => {
-        try {
-            setLoading(true);
-            // Every global flag in one read instead of one request per row.
-            const result = await api.getScenarioFlags('_global');
-            const flags: Record<string, boolean> = result?.data?.flags ?? {};
-            const newFeatures: Record<string, boolean> = {};
-            SKILL_FEATURES.forEach((f) => {
-                newFeatures[f.key] = flags[f.key] === true;
-            });
-            setFeatures(newFeatures);
-            setGuardrailsEnabled(flags.guardrails === true);
-            setProjectsEnabled(flags.projects === true);
-        } catch (error) {
-            console.error('Failed to load global experimental features:', error);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    const isEnabled = (featureKey: ExperimentalFeature): boolean => {
+        if (pending[featureKey] !== undefined) return pending[featureKey]!;
+        if (featureKey === 'skill_ide') return skillIde;
+        if (featureKey === 'guardrails') return enableGuardrails;
+        return enableProjects;
+    };
 
-    const finishUpdate = async (
-        featureKey: ExperimentalFeature,
-        newValue: boolean,
-        updateLocalState: () => void,
-    ) => {
+    const finishUpdate = async (featureKey: ExperimentalFeature, newValue: boolean) => {
         setActionError(false);
         setUpdatingFeature(featureKey);
+        setPending(prev => ({...prev, [featureKey]: newValue}));
         try {
             const result = await api.setScenarioFlag('_global', featureKey, newValue);
             if (!result.success) throw new Error('Feature update was rejected');
 
             // First enablement of Workspace: its home's IM hint pops once, there.
             if (featureKey === 'projects' && newValue) armWorkspaceImHint();
-            updateLocalState();
             await refresh();
             if (newValue && requestedFeature === featureKey && returnTo) {
                 navigate(returnTo, {replace: true});
@@ -75,47 +59,32 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
         } catch (error) {
             console.error(`Failed to set ${featureKey}:`, error);
             setActionError(true);
-            loadFeatures();
+            // Drop the optimistic value: the context still holds what the
+            // server last said.
+            setPending(prev => {
+                const next = {...prev};
+                delete next[featureKey];
+                return next;
+            });
         } finally {
             setUpdatingFeature(undefined);
         }
     };
 
-    const toggleFeature = (featureKey: 'skill_ide') => {
-        const newValue = !features[featureKey];
-        return finishUpdate(
-            featureKey,
-            newValue,
-            () => setFeatures(prev => ({...prev, [featureKey]: newValue})),
-        );
-    };
-
-    const toggleGuardrails = () => {
-        const newValue = !guardrailsEnabled;
-        return finishUpdate('guardrails', newValue, () => setGuardrailsEnabled(newValue));
-    };
-
-    const toggleProjects = () => {
-        const newValue = !projectsEnabled;
-        return finishUpdate('projects', newValue, () => setProjectsEnabled(newValue));
-    };
-
-    useEffect(() => {
-        void loadFeatures();
-    }, [loadFeatures]);
+    const toggle = (featureKey: ExperimentalFeature) => finishUpdate(featureKey, !isEnabled(featureKey));
 
     if (loading) {
         return null;
     }
 
-    const chipStyle = (isEnabled: boolean) => ({
-        bgcolor: isEnabled ? 'primary.main' : 'action.hover',
-        color: isEnabled ? 'primary.contrastText' : 'text.primary',
-        fontWeight: isEnabled ? 600 : 400,
-        border: isEnabled ? 'none' : '1px solid',
+    const chipStyle = (on: boolean) => ({
+        bgcolor: on ? 'primary.main' : 'action.hover',
+        color: on ? 'primary.contrastText' : 'text.primary',
+        fontWeight: on ? 600 : 400,
+        border: on ? 'none' : '1px solid',
         borderColor: 'divider',
         '&:hover': {
-            bgcolor: isEnabled ? 'primary.dark' : 'action.selected',
+            bgcolor: on ? 'primary.dark' : 'action.selected',
         },
     });
 
@@ -202,8 +171,8 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                         <IconBrain sx={{ fontSize: 16, color: 'text.secondary' }} />,
                         t(feature.labelKey),
                         t(feature.descriptionKey),
-                        features[feature.key] || false,
-                        () => toggleFeature(feature.key),
+                        isEnabled(feature.key),
+                        () => toggle(feature.key),
                     )}
                 </React.Fragment>
             )}
@@ -214,11 +183,11 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                 <IconShield sx={{ fontSize: 16, color: 'text.secondary' }} />,
                 t('system.experimentalFeatures.guardrails'),
                 t('system.experimentalFeatures.enableGuardrails'),
-                guardrailsEnabled,
-                toggleGuardrails,
+                isEnabled('guardrails'),
+                () => toggle('guardrails'),
             )}
 
-            {guardrailsEnabled && (
+            {isEnabled('guardrails') && (
                 <Alert severity="info" sx={{ mt: 1 }}>
                     <Typography variant="body2">
                         {t('system.experimentalFeatures.guardrailsEnabledInfo')}
@@ -232,11 +201,11 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                 <IconFolder sx={{ fontSize: 16, color: 'text.secondary' }} />,
                 t('system.experimentalFeatures.projects'),
                 t('system.experimentalFeatures.enableProjects'),
-                projectsEnabled,
-                toggleProjects,
+                isEnabled('projects'),
+                () => toggle('projects'),
             )}
 
-            {projectsEnabled && (
+            {isEnabled('projects') && (
                 <Alert severity="info" sx={{ mt: 1 }}>
                     <Typography variant="body2">
                         {t('system.experimentalFeatures.projectsEnabledInfo')}

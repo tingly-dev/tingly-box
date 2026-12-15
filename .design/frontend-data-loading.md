@@ -121,16 +121,20 @@ team, the dashboard once it has provider rows) keep it.
   and an agent page's launch command both read the version; each plugin strip
   reads the setup).
 - **A page's flags are one read** (`GET /scenario/:scenario/flags`,
-  `api.getScenarioFlags`). An agent's plugin strip read four string flags, the
-  experimental-features page three bools, each as its own request; the batch
-  route answers all registered flags (bool and string) through the same getters
-  as the per-flag endpoints, so they cannot disagree. A server without the
-  route is still handled: the client falls back to the per-flag reads.
+  `api.getScenarioFlags`). An agent's plugin strip read four string flags as
+  four requests; the batch route answers all registered flags (bool and string)
+  through the same getters as the per-flag endpoints, so they cannot disagree.
+  The experimental-features page no longer reads at all: it renders the three
+  global flags from `FeatureFlagsContext`, which already has them from the
+  startup token check (its toggle keeps an optimistic value until the context
+  re-reads). Only a 404 disables the batch route for the session (remembered,
+  not re-probed); a failing server reports the failure instead of falling back
+  to an "all off" answer.
 - **One-day charts ask for five-minute buckets** (`GET /usage/timeseries?interval=5m`;
-  `internal/db` buckets in SQL). Both charts already folded the minute series
-  into five-minute buckets client-side, so the minute request was five times
-  the points for data one fifth of which was drawn: 161.5 KB → 33.4 KB decoded
-  on a midday "today" range.
+  `internal/db` buckets in SQL). The chart already drew five-minute buckets by
+  folding the minute series client-side, so the minute request was five times
+  the points for data one fifth of which was drawn; the client-side fold is
+  gone with it. 161.5 KB → 33.4 KB decoded on a midday "today" range.
 
 ## Rules going forward
 
