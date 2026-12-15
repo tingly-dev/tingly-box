@@ -56,6 +56,7 @@ The duplicate reads it caused on the agent page (2× each of `/providers`,
 | a read-only POST no longer invalidates reads | `coalescedFetch` takes `{ readOnly: true }` (via `fetchUIAPI`'s third argument); the quota batch query uses it, so `readCache` entries (providers, scenario config, string flags) survive it. |
 | the client-config status waits for its inputs | `useClientConfigStatus(tool, deps, enabled)`; the agent page passes `!isLoading`, so a load reads the status once instead of once before the rules arrive and again after. |
 | small repeats folded | `getVersion` and `getWebToolSetup` go through `readCache` (the version context and an agent page's launch command both read the version; each plugin strip on a page reads the web-tool setup). |
+| five-minute series for the one-day charts | `GET /usage/timeseries?interval=5m` buckets in SQL; the "today"/"yesterday" chart already folded minute data into five-minute buckets client-side, so it was fetching five points to keep one. 161.5 KB → 33.4 KB decoded, 29.4 KB → ~6 KB gzipped, and a fifth of the points to parse. |
 
 No visible UI changed. No API shape changed.
 
@@ -73,7 +74,7 @@ API bytes). Before → after:
 | | `/agent/team/keys` | 17 → 16 | 99.6 → 4.5 |
 | provider credentials | `/credentials` | 18 → 18 | 103.5 → 103.5 |
 | | `/credentials/virtual-models` | 16 → 15 | 102.0 → 6.9 |
-| usage dashboard | `/dashboard/today` | 21 → 21 | 277.7 → 277.7 |
+| usage dashboard | `/dashboard/today` | 21 → 18 | 277.7 → 149.5 |
 | | `/dashboard/7d` | 21 → 21 | 118.1 → 118.1 |
 | | `/dashboard/users` | 20 → 19 | 117.6 → 22.5 |
 | | `/dashboard/quota-history` | 17 → 17 | 108.4 → 111.5 |
@@ -97,6 +98,13 @@ dashboard once provider rows exist (provider logos), `/dashboard/today` (its
 Elsewhere the single request that disappears and almost all of the bytes saved
 are the catalog read; the duplicate reads the quota batch invalidated account
 for another 7 requests on the agent page.
+
+The table is an isolated A/B: both builds are the same tree except for this
+change. The branch also merges `origin/main`, where #3194 folds the boot flags
+into `/auth/validate` and removes the three `scenario/_global/flag/*` reads
+from every load. Measured on the merged branch, the same pages are 2–5
+requests lighter again: `/system` 12, `/projects` 11, `/workspace` 15,
+`/agent` 29, `/credentials` 14, `/dashboard/today` 18, `/bots/overview` 13.
 
 In-app navigation (`NAV=1`, one warm app; a click, not a reload). The new
 build pays the catalog on the first page that needs it rather than at boot, so
@@ -134,9 +142,6 @@ agent pages ~950 KB with the Projects prefetch).
   reads. A `?view=icons` projection would turn the dashboard/quota-history/team
   pages' 95 KB into ~17 KB, at the cost of a second fetch on pages with a
   picker unless the icon code prefers an already-loaded full catalog.
-- **Today's minute-granularity timeseries** (161.5 KB decoded, 29.4 KB gzip at
-  mid-day, growing to ~330 KB by midnight). A 5-minute bucket or a fields
-  projection would cut it, but both change what the chart shows.
 - **Two project-list reads per page** when Projects is on: the rail's
   `waitingByProject` and `@tingly/projects`' thread-status store each read
   `GET /api/v1/projects` ~200 ms apart (the in-flight folding does not catch

@@ -12877,12 +12877,13 @@
           {
             "name": "interval",
             "in": "query",
-            "description": "Time bucket: minute, hour, day, week",
+            "description": "Time bucket: 5m (five minutes), minute, hour, day, week",
             "required": false,
             "schema": {
               "type": "string",
               "default": "hour",
               "enum": [
+                "5m",
                 "minute",
                 "hour",
                 "day",

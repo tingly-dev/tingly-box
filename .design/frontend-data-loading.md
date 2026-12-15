@@ -120,6 +120,11 @@ team, the dashboard once it has provider rows) keep it.
 - `readCache` covers `getVersion` and `getWebToolSetup` (the version context
   and an agent page's launch command both read the version; each plugin strip
   reads the setup).
+- **One-day charts ask for five-minute buckets** (`GET /usage/timeseries?interval=5m`;
+  `internal/db` buckets in SQL). Both charts already folded the minute series
+  into five-minute buckets client-side, so the minute request was five times
+  the points for data one fifth of which was drawn: 161.5 KB → 33.4 KB decoded
+  on a midday "today" range.
 
 ## Rules going forward
 
@@ -190,9 +195,6 @@ still reads them one by one.
 - `/api/v2/providers` returns full provider records (with model lists) to
   callers that need `uuid/name/auth_type`; a slim variant would shrink the
   largest repeated payload (15.6 KB in the mock, more in real configs).
-- Dashboard "today" pulls a minute-granularity timeseries (161.5 KB decoded,
-  29.4 KB gzipped at midday, ~330 KB by midnight) for a chart that cannot show
-  every point; coarser buckets or fewer fields would cut it.
 - Dashboard "Activity" tab: the 12-month heatmap pulls a per-day timeseries
   with every token field (76 KB in the mock) for a grid that needs only totals.
 - When Projects is on, the rail and `@tingly/projects`' thread-status store
