@@ -123,6 +123,7 @@ export const project: Dict<typeof projectEn> = {
         empty: '现在没有等你的事。',
     },
     overview: {
+        by: { label: '显示', threads: '线程 · {{count}}', links: 'Issue 与 PR · {{count}}' },
         view: { label: '视图', list: '列表', board: '看板' },
         threads: '线程', threadsWaiting: '线程 · {{count}} 个等你处理', library: '文件库', pin: '置顶', unpin: '取消置顶', pinned: '已置顶', pinnedWorking: '已置顶 · 运行中',
         threadCount_one: '{{count}} 个线程', threadCount_other: '{{count}} 个线程',
@@ -161,6 +162,7 @@ export const project: Dict<typeof projectEn> = {
             cleared: '这里已没有等你处理的事项。',
         },
         resolve: '标记为已解决', reopen: '重新打开',
+        actions: '线程操作',
         resolveQuick: '标为已解决',
         archive: '归档', archiveConfirm: '归档这个线程？',
         archiveFrees: '将释放约 {{worktree}} 的 worktree 和 {{tmp}} 的临时文件。Restore 可从分支重建 worktree。',

@@ -19,6 +19,7 @@ import { EffortPicker } from '../EffortPicker';
 import { ControlTooltip } from '../ControlTooltip';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { useHandler } from '../../hooks/useHandler';
 import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { useConversationScroll } from '../../hooks/useConversationScroll';
 import { MoreControls } from './MoreControls';
@@ -32,7 +33,7 @@ import { DisclosureRow } from '../common/Disclosure';
 import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
-import { MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
+import { CardTime, MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard, ShowLink } from './DecisionCard';
@@ -266,7 +267,8 @@ export function openProposals(payload: unknown): number {
 
 /** A proposal card: the conversation renders it, and the Overview's Needs you tab while a thread is still to start. */
 export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, onShow, disabled }: {
-    message: Pick<TranscriptEntry, 'id' | 'payload'>;
+    /** A conversation entry (timestamp) or the event itself (created_at): when the card was asked. */
+    message: Pick<TranscriptEntry, 'id' | 'payload'> & { timestamp?: string; created_at?: string };
     /** Outside the conversation (the Needs you tab): a link back to this card in it, as a decision card has. */
     onShow?: (id: string) => void;
     threads: Map<string, Thread>;
@@ -331,6 +333,7 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography variant="overline" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{pl?.title || t('conversation.suggested')}</Typography>
+                <CardTime at={message.created_at ?? message.timestamp} />
                 {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
             </Box>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
@@ -470,6 +473,12 @@ interface Props {
     onFileRevealed?: () => void;
 }
 
+// The conversation's requests are answered on their cards, not here. One
+// function for every render, as is the message source below: new ones would
+// draw every transcript row again for each streamed event.
+const noRespond = async () => false;
+const imMessageSource = (message: TranscriptEntry) => message.imSource ? <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} /> : null;
+
 export function ConversationPane({ projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
@@ -550,6 +559,16 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
     );
     // Every file in the conversation, which a preview steps through.
     const galleryFiles = useMemo(() => blockAttachments(blocks), [blocks]);
+    // The page's handlers are new functions on each of its renders (each
+    // streamed event): held stable, so renderCustom, and with it every
+    // transcript row, stays the same until what the cards show changes.
+    const openThread = useHandler(onOpenThread);
+    const openTasks = useHandler((list: Thread[], anchor: HTMLElement) => onOpenTasks?.(list, anchor));
+    const cardAction = useHandler(onCardAction);
+    const chooseDecision = useHandler(onChooseDecision);
+    const dismissDecision = useHandler(async (id: string, reason: DismissReason) => onDismissDecision?.(id, reason));
+    const tasksOpen = onOpenTasks ? openTasks : undefined;
+    const decisionDismiss = onDismissDecision ? dismissDecision : undefined;
     const renderCustom = useMemo(() => (message: TranscriptEntry) => {
         switch (message.kind) {
             case 'thread_started': {
@@ -558,17 +577,17 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
                         {ids.map((id) => {
                             const th = threads.get(id);
-                            return th ? <ThreadCard key={id} thread={th} onOpen={onOpenThread} onTasks={onOpenTasks} /> : null;
+                            return th ? <ThreadCard key={id} thread={th} onOpen={openThread} onTasks={tasksOpen} /> : null;
                         })}
                     </Box>
                 );
             }
             case 'suggestions':
-                return <SuggestionsCard message={message} threads={threads} onAction={onCardAction} onOpen={onOpenThread} onTasks={onOpenTasks} disabled={disabled} />;
+                return <SuggestionsCard message={message} threads={threads} onAction={cardAction} onOpen={openThread} onTasks={tasksOpen} disabled={disabled} />;
             case 'decision':
-                return <DecisionCard message={message} threads={threads} auto={decisionAuto} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={onOpenThread} disabled={disabled} />;
+                return <DecisionCard message={message} threads={threads} auto={decisionAuto} onChoose={chooseDecision} onDismiss={decisionDismiss} onOpen={openThread} disabled={disabled} />;
             case 'thread_update':
-                return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={onOpenThread} /></Box>;
+                return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={openThread} /></Box>;
             case 'system':
                 // The transcript shows system notes as they read; the settings
                 // notice is the conversation's own word for it.
@@ -579,7 +598,7 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
             default:
                 return null;
         }
-    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, t]);
+    }, [threads, disabled, openThread, tasksOpen, cardAction, chooseDecision, decisionDismiss, decisionAuto, t]);
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 
@@ -666,10 +685,10 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
                             subagents={wholeCalls}
                             working={busy}
                             expandAll={false}
-                            onRespond={async () => false}
+                            onRespond={noRespond}
                             codeBlock={CodeBlock}
                             attachments={attachments}
-                            messageSource={(message) => message.imSource ? <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} /> : null}
+                            messageSource={imMessageSource}
                             renderCustom={renderCustom}
                         />
                         </AttachmentGallery>

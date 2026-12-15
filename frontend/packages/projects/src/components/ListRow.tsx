@@ -6,6 +6,8 @@ import { radius } from '@tingly/ui/theme/radius';
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'onClick'> {
     /** The state or kind of the row, in a fixed slot at the left. */
     mark?: ReactNode;
+    /** Sit the mark beside the title line rather than centred on the title and subtitle together. */
+    markAtTitle?: boolean;
     title: ReactNode;
     /** The line under the title: what it waits on, what it did. */
     subtitle?: ReactNode;
@@ -29,13 +31,16 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'onClick'
     onClick?: (e?: MouseEvent<HTMLDivElement>) => void;
 }
 
+/** The height of the title line (body1's line height on the base size): where a mark sits with `markAtTitle`. */
+const TITLE_LINE = `calc(${fontSizes.base} * 1.6)`;
+
 /**
  * The one row of Projects: a mark slot, a title with an optional subtitle,
  * then badges, meta and trailing controls. Threads, sessions, subagents and
  * background tasks all use it, so the same level of information sits in the
  * same place with the same type.
  */
-export function ListRow({ mark, title, subtitle, badges, meta, footer, trail, end, selected, unseen, outlined, stacked, onClick, sx, ...rest }: Props & { sx?: object }) {
+export function ListRow({ mark, markAtTitle, title, subtitle, badges, meta, footer, trail, end, selected, unseen, outlined, stacked, onClick, sx, ...rest }: Props & { sx?: object }) {
     const line = { display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 } as const;
     return (
         <Box
@@ -57,7 +62,7 @@ export function ListRow({ mark, title, subtitle, badges, meta, footer, trail, en
             }}
         >
             <Box sx={trail != null ? line : { display: 'contents' }}>
-            {mark != null && <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 16, flexShrink: 0, color: 'text.secondary' }}>{mark}</Box>}
+            {mark != null && <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 16, flexShrink: 0, color: 'text.secondary', ...(markAtTitle && { alignSelf: 'flex-start', height: TITLE_LINE }) }}>{mark}</Box>}
             <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography noWrap component="div" sx={{ fontSize: fontSizes.base, fontWeight: unseen ? 650 : 500, color: 'text.primary' }}>{title}</Typography>
                 {subtitle != null && <Typography noWrap component="div" sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{subtitle}</Typography>}

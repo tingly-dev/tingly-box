@@ -34,7 +34,7 @@ type Runtime struct {
 	closed            bool // set once Close() begins; blocks creating new sources
 	virtualRegistry   *coretool.VirtualToolRegistry
 	sessionStore      *SessionStore
-	sweeper           *time.Ticker
+	sweeper           func() // stops the session sweeper
 
 	// Cache for enabled server tool names to avoid repeated full enumeration.
 	enabledNamesCache   map[string]struct{}
@@ -98,7 +98,7 @@ func (r *Runtime) Close() {
 	}
 
 	if r.sweeper != nil {
-		r.sweeper.Stop()
+		r.sweeper()
 	}
 
 	// closed must be set in the same critical section as the snapshot, and

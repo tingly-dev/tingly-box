@@ -71,6 +71,21 @@ func TestRequestsOfAThreadWithNothingPendingIsEmpty(t *testing.T) {
 	assert.Equal(t, 404, c.do("GET", "/threads/nope/requests", nil, &map[string]any{}))
 }
 
+func TestRequestsOfAProjectWithNothingPendingIsEmpty(t *testing.T) {
+	_, c := newServer(t, quietAgents())
+	var p db.Project
+	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &p))
+	var th db.Thread
+	require.Equal(t, 201, c.do("POST", "/projects/"+p.ID+"/threads", map[string]any{"content": "look around"}, &th))
+	var out struct {
+		Requests []db.ThreadEvent `json:"requests"`
+	}
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/requests", nil, &out))
+	assert.NotNil(t, out.Requests)
+	assert.Empty(t, out.Requests)
+	assert.Equal(t, 404, c.do("GET", "/projects/nope/requests", nil, &map[string]any{}))
+}
+
 func TestProjectThreadsOfAnUnknownProjectIs404(t *testing.T) {
 	_, c := newServer(t, quietAgents())
 	var e map[string]any

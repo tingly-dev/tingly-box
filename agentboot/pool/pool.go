@@ -5,7 +5,7 @@
 // distinct concern from the process/protocol lifecycle Runner and
 // PersistentSession own: a Pool only ever calls the public
 // PersistentSession interface (Status/Close), never anything about how the
-// underlying process runs. See .design/claude-code-session.md §5.3.
+// underlying process runs. See .design/agentboot-runtime.md §1.
 package pool
 
 import (
@@ -92,9 +92,8 @@ type entry struct {
 }
 
 // Pool holds at most one [agentboot.PersistentSession] per caller-defined
-// key. The caller decides what a key means (e.g. tingly-box keys @cc's pool
-// by chatID+agent+project, the same tuple remote/session.Manager.FindBy
-// already uses).
+// key. The caller decides what a key means (the engine keys it by session
+// id).
 //
 // Pool never evicts a Running session (a turn in flight): capacity eviction
 // only considers Idle entries, and the idle sweep only ever inspects Idle

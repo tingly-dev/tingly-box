@@ -10,8 +10,8 @@ import {
     IconFiles,
     IconArrowUp,
     IconBellOff,
-    IconChevronsDown,
-    IconChevronsUp,
+    IconArrowsMoveVertical,
+    IconFold,
     IconCircleDashed,
     IconCircleDashedCheck,
     IconCircleDot,
@@ -34,7 +34,7 @@ import {
     IconGitPullRequest,
     IconHandStop,
     IconHistoryToggle,
-    IconChecklist,
+    IconCopyCheck,
 	IconLayoutKanban,
     IconLayoutSidebarLeftCollapse,
     IconLayoutSidebarLeftExpand,
@@ -51,6 +51,7 @@ import {
     IconPaperclip,
     IconPencil,
     IconPlus,
+    IconPictureInPictureOff,
     IconPictureInPictureOn,
     IconRefresh,
     IconPlayerStopFilled,
@@ -66,8 +67,8 @@ export * from '@tingly/ui/icons';
 export const Star = tablerMuiFilled(IconStarFilled);
 
 export const Stack = tablerMui(IconStack2);
-export const ExpandAll = tablerMui(IconChevronsDown);
-export const CollapseAll = tablerMui(IconChevronsUp);
+export const ExpandAll = tablerMui(IconArrowsMoveVertical);
+export const CollapseAll = tablerMui(IconFold);
 export const BellOff = tablerMui(IconBellOff);
 export const Unarchive = tablerMui(IconArchiveOff);
 export const Folder = tablerMui(IconFolder);
@@ -105,11 +106,12 @@ export const NewFolder = tablerMui(IconFolderPlus);
 export const CircleDashed = tablerMui(IconCircleDashed);
 /** Mark a thread resolved: the header's one-click button. */
 export const ResolveThread = tablerMui(IconCircleDashedCheck);
+export const DockMain = tablerMui(IconPictureInPictureOff);
 export const FloatWindow = tablerMui(IconPictureInPictureOn);
 export const Minimize = tablerMui(IconMinus);
 export const LayoutIcon = tablerMui(IconLayout2);
 export const Kanban = tablerMui(IconLayoutKanban);
-export const Checklist = tablerMui(IconChecklist);
+export const MultiSelect = tablerMui(IconCopyCheck);
 
 // The tree view of a change, and a changed file by how it changed.
 export const ViewTree = tablerMui(IconListTree);

@@ -128,7 +128,7 @@ describe('the thread task on a phone', () => {
 
     it('drops the task entry from the ⋯ menu', () => {
         renderPhone(<ThreadPanel {...props(th({ task: 'Build the login page' }), [todos])} />);
-        fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
+        fireEvent.click(screen.getByRole('button', { name: 'thread.actions' }));
         expect(screen.queryByRole('menuitem', { name: 'thread.showTask' })).toBeNull();
     });
 });

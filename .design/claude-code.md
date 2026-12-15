@@ -6,10 +6,11 @@ share an implementation contract.
 
 | Document | Scope | Status |
 |---|---|---|
-| [claude-code-session.md](./claude-code-session.md) | `@cc` persistent subprocess sessions, isolation, pool and rollout | P0–P2 implemented; opt-in, default off; P3 observability remains |
+| [agentboot-runtime.md](./agentboot-runtime.md) | How agentboot runs Claude Code: one resident process per session, the pool, crash recovery, live control, state | Implemented |
 | [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude OAuth wire identity, `claude_code_version`, headers, betas and billing hash | Implemented profiles; limits and upgrade checklist in the document |
 | [claude-code-config.md](./claude-code-config.md) | Quick Config, model slots and generated client settings | Current design |
 | [claude-profile-mcp.md](./claude-profile-mcp.md) | Tingly Box MCP for Claude Code profiles (`--mcp-config`, MCP token, no injection) | Partly built; Projects launches next |
+| [`.research/claude-code/`](../.research/claude-code/README.md) | Per-release analyses of the official CLI (latest: 2.1.347) with gap lists against our OAuth and request handling | Research, one file per version |
 
 ## Auto mode and `CLAUDE_CODE_AUTO_MODE_SERVER`
 
@@ -45,5 +46,4 @@ server. The user's choice always wins over the default. Where the default is set
 Claude Code calls the variable temporary and may remove it; revisit when it
 does.
 
-The original session sections §1–§7 now live in `claude-code-session.md`;
-the original compatibility sections §B0–§B8 live in `claude-code-oauth-compat.md`.
+Session lifecycle is in `agentboot-runtime.md`; wire identity in `claude-code-oauth-compat.md`.
