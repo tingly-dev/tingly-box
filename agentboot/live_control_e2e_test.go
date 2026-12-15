@@ -35,7 +35,7 @@ func openLive(t *testing.T, ctx context.Context, prompt string, opts agentboot.E
 
 // A message injected while Claude is in the middle of a tool call is seen
 // by the model in the same turn: one turn, one result, and the answer obeys
-// the injected instruction. (.design/agentboot-live-control.md §2)
+// the injected instruction. (.design/agentboot-runtime.md §2)
 //
 // Run with: go test -tags e2e -run TestE2E_Live ./agentboot/
 func TestE2E_LiveInjectIntoRunningTurn(t *testing.T) {

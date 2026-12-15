@@ -254,7 +254,7 @@ export default {
     "activeCount": "active {{active}} / {{total}}",
     "card": {
       "notifyChip": "Notify",
-      "remoteAgentChip": "Remote"
+      "remoteAgentChip": "Control"
     },
     "overview": {
       "guide": {
@@ -262,7 +262,7 @@ export default {
         "howItWorks": "How it works",
         "step1": "Pick the chat app and connect its bot: paste its token, or scan a QR code for Weixin.",
         "step2": "Message the bot from the chat you want to use; it shows up under the bot, then click Allow in its row.",
-        "step3": "Turn on Remote to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat in its bot's card below."
+        "step3": "Turn on Control to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat in its bot's card below."
       },
       "allPlatforms": "All",
       "connectBot": "Connect a bot",
@@ -306,7 +306,8 @@ export default {
     "notBound": "Not bound",
     "paused": "Paused",
     "move": "Move",
-    "manageLabel": "Manage {{chat}}",
+    "manageLabel": "Control · {{chat}}",
+    "notifyLabel": "Notify · {{chat}}",
     "retry": "Retry",
     "loadFailed": "Couldn’t read who can use this bot: {{error}}",
     "noneAnswered": "None of the chats below gets an answer.",
@@ -355,7 +356,6 @@ export default {
       "openProject": "Open project",
     },
     "manage": {
-      "action": "Manage",
       "titleDirect": "Manage direct chat",
       "titleGroup": "Manage group",
       "saving": "Saving…",
@@ -452,6 +452,7 @@ export default {
     "remoteControl": "Remote Control",
     "titleAll": "{{name}} access",
     "titleRemote": "Who can control {{name}}",
+    "renameFailed": "Failed to save alias",
     "rename": "Rename",
     "unpairedChat": "Unpaired chat",
     "unpairedHint": "Pair first — an unpaired chat can't be given control."

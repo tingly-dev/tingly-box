@@ -7,10 +7,11 @@ behind a popover.
 ## Thread info rail (`ThreadInfoRail`)
 
 - Sits beside the conversation inside `ThreadPanel` when the panel is at least
-  `RAIL_MIN_PANEL` (880px) wide; below that nothing changes (header chips and
-  popovers stay). A folder session's main area is wide enough; a project's
-  thread pane usually is not, until it is floated or docked wide. "Hide
-  details" in the thread menu turns it off (`thread.rail`, per browser).
+  `RAIL_MIN_PANEL` (880px) wide. The header toggles the rail (`thread.rail`,
+  per browser). In a narrower desktop panel, Details temporarily replaces
+  the conversation. Project threads use the same info circle in both modes,
+  highlighted while open. On phones it opens a dialog instead; working-folder
+  sessions still open that dialog from More.
 - Cards: Status (state, context fill, turns, last turn, last active; see
   "Status fields"), Environment (folder, base → branch, profile · model,
   permission mode, session id; read-only: the pickers stay at the message box),

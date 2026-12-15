@@ -17,7 +17,7 @@ function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; thre
     const { t } = useTranslation('projects');
     const { thread: title, item } = decisionSource(d, threads, t);
     return (
-        <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.25 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.5, px: 0.25 }}>
             <span>{t('conversation.decisionAbout')}</span>
             {/* Inside the thread it is about, the thread is "this thread", not a link back to where the user already is. */}
             {d.thread_id && d.thread_id === here && <Box component="span" sx={{ flexShrink: 0, fontWeight: 600, color: 'text.primary' }}>{t('conversation.decisionHere')}</Box>}
@@ -111,9 +111,12 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
     const words = text.trim();
     const sendCustom = () => { if (words && !busy && !disabled) void choose(-1, words); };
     return (
+        <Box sx={{ minWidth: 0 }}>
+        {/* What the card is about leads it from outside, the way an author line leads a message. */}
+        <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
         <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
-            <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')}
+            <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')} at={message.created_at ?? message.timestamp}
                 auto={auto && !answered ? (autoAt ? t('conversation.decisionAutoAt', { time: autoAt.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : t('conversation.decisionAutoNever')) : undefined}
                 autoTitle={t('conversation.decisionAutoBy')}>
                 {onDismiss && !answered && message.id && (
@@ -130,7 +133,6 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                 )}
                 {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
             </CardHeader>
-            <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
             <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
             {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
             {closed && (
@@ -205,5 +207,6 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                 )}
             </Box>}
         </Paper>
+        </Box>
     );
 }

@@ -247,13 +247,19 @@ func (v *VersionCmdKong) Run() error {
 }
 
 // SwaggerCmdKong generates OpenAPI schema
+//
+// It is a pure generator: it never asks appManager for the config, so it
+// reads no ~/.tingly-box, opens no database, runs no migrations and starts
+// no bots or listeners (see server.GenerateOpenAPI). The only file it writes
+// is the output.
 type SwaggerCmdKong struct {
 	Output string `kong:"flag,name='output',short='o',help='Output file path'"`
 	Stdout bool   `kong:"flag,name='stdout',help='Write to stdout'"`
+	DryRun bool   `kong:"flag,name='dry-run',help='Generate the schema and report what would be written, without writing it'"`
 }
 
-func (s *SwaggerCmdKong) Run(appManager *app.AppManager) error {
-	return runSwagger(appManager, s.Output, s.Stdout)
+func (s *SwaggerCmdKong) Run() error {
+	return runSwagger(s.Output, s.Stdout, s.DryRun, os.Stdout, os.Stderr)
 }
 
 // Build information set by cli/tingly-box/main_kong.go at startup.
@@ -341,30 +347,35 @@ func runStatusCmd(appManager *app.AppManager) error {
 	return nil
 }
 
-// runSwagger extracts swagger logic from SwaggerCommand
-func runSwagger(appManager *app.AppManager, output string, stdout bool) error {
-	cfg := appManager.GetGlobalConfig()
-	if cfg == nil {
-		return fmt.Errorf("config not available")
-	}
-
-	json, err := server.GenerateOpenAPI(cfg)
+// runSwagger generates the OpenAPI schema and writes it to stdout or output
+// (default openapi.json). With dryRun it only reports what it would write.
+func runSwagger(output string, stdout, dryRun bool, out, errOut io.Writer) error {
+	spec, err := server.GenerateOpenAPI()
 	if err != nil {
+		logrus.WithError(err).Error("swagger: failed to generate OpenAPI schema")
 		return fmt.Errorf("failed to generate OpenAPI schema: %w", err)
 	}
 
 	if stdout {
-		fmt.Println(json)
-	} else {
-		if output == "" {
-			output = "openapi.json"
+		if dryRun {
+			fmt.Fprintf(errOut, "Dry run: would write %d bytes of OpenAPI schema to stdout\n", len(spec))
+			return nil
 		}
-		if err := os.WriteFile(output, []byte(json), 0644); err != nil {
-			return fmt.Errorf("failed to write to file %s: %w", output, err)
-		}
-		fmt.Fprintf(os.Stderr, "OpenAPI schema written to: %s\n", output)
+		fmt.Fprintln(out, spec)
+		return nil
 	}
-
+	if output == "" {
+		output = "openapi.json"
+	}
+	if dryRun {
+		fmt.Fprintf(errOut, "Dry run: would write %d bytes of OpenAPI schema to %s\n", len(spec), output)
+		return nil
+	}
+	if err := os.WriteFile(output, []byte(spec), 0644); err != nil {
+		logrus.WithError(err).WithField("output", output).Error("swagger: failed to write OpenAPI schema")
+		return fmt.Errorf("failed to write to file %s: %w", output, err)
+	}
+	fmt.Fprintf(errOut, "OpenAPI schema written to: %s\n", output)
 	return nil
 }
 

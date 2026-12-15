@@ -120,6 +120,7 @@ export const project = {
         empty: 'Nothing waits on you right now.',
     },
     overview: {
+        by: { label: 'Show', threads: 'Threads · {{count}}', links: 'Issues & PRs · {{count}}' },
         view: { label: 'View', list: 'List', board: 'Board' },
         threads: 'Threads', threadsWaiting: 'Threads · {{count}} waiting', library: 'Library', pin: 'Pin to top', unpin: 'Unpin', pinned: 'Pinned', pinnedWorking: 'Pinned · running',
         threadCount_one: '{{count}} thread', threadCount_other: '{{count}} threads',
@@ -158,6 +159,7 @@ export const project = {
             cleared: 'Nothing is waiting on you here any more.',
         },
         resolve: 'Mark resolved', reopen: 'Reopen',
+        actions: 'Thread actions',
         resolveQuick: 'Mark resolved',
         archive: 'Archive', archiveConfirm: 'Archive this thread?',
         archiveFrees: 'This frees about {{worktree}} of worktree and {{tmp}} of scratch. Restore rebuilds the worktree from the branch.',

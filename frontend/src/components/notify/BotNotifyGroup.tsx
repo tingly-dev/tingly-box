@@ -48,6 +48,7 @@ import { radius } from '@tingly/ui/theme/radius';
 // graph's empty fork explain why (the "Bot is off" leaf text).
 export interface BotNotifyGroupProps {
     bot: BotSettings;
+    target: Pick<NotifyTarget, 'kind' | 'id'>;
     onToggle: (uuid: string, enabled: boolean) => void;
     isToggling?: boolean;
 }
@@ -113,7 +114,7 @@ const ProbeResultLine: React.FC<{result: ChatProbeResult; onDismiss: () => void}
 
 
 
-const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isToggling}) => {
+const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, target: selectedTarget, onToggle, isToggling}) => {
     const {t} = useTranslation();
     const entities = useEntityLabels();
     const targetText = useCallback((target: NotifyTarget) => entities.text(entities.target(target)), [entities]);
@@ -124,7 +125,7 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [testTargetID, setTestTargetID] = useState<string | null>(null);
-    const [showDisabled, setShowDisabled] = useState(false);
+    const [showDisabled, setShowDisabled] = useState(true);
     const [busyTarget, setBusyTarget] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
     const deleteTargetItem = targets.find((candidate) => candidate.id === deleteTarget);
@@ -134,13 +135,13 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
         setLoading(true);
         setError(null);
         try {
-            setTargets(await loadNotifyTargets(bot.uuid));
+            setTargets(await loadNotifyTargets(bot.uuid, selectedTarget));
         } catch (loadError) {
             setError((loadError as Error).message);
         } finally {
             setLoading(false);
         }
-    }, [bot.uuid]);
+    }, [bot.uuid, selectedTarget]);
 
     // Eager-load only when the bot is enabled (a stopped bot has no reachable
     // chats). Re-fetch on enable transitions so toggling on surfaces fresh chats.

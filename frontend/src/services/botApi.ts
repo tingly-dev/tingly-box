@@ -55,11 +55,11 @@ export const listBotCapabilities = (botUUID: string): Promise<{capabilities: Bot
         params: {path: {bot: botUUID}},
     })) as Promise<{capabilities: BotCapability[]; bot_running: boolean}>;
 
-export const setBotCapability = (botUUID: string, capability: 'notify' | 'remote_control', enabled: boolean): Promise<{capability: BotCapability; bot_running: boolean; reason?: string}> =>
+export const setBotCapability = (botUUID: string, capability: 'notify' | 'remote_control', enabled: boolean, config: Record<string, unknown> = {}): Promise<{capability: BotCapability; bot_running: boolean; reason?: string}> =>
     botAccessCall((client, headers) => client.PUT('/api/v1/bots/{bot}/capabilities/{capability}', {
         headers,
         params: {path: {bot: botUUID, capability}},
-        body: {enabled, config: {}},
+        body: {enabled, config},
     })) as Promise<{capability: BotCapability; bot_running: boolean; reason?: string}>;
 
 // Capability records are exposed separately from the generated bot settings

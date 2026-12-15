@@ -8,17 +8,27 @@ version in `final/`).
 
 - **Table** (`components/bot/BotChatTable.tsx`, one per bot card, also with the Workspace off): chat · bound to
   (Workspace on) · messages (what happens to a message, then who may use the chat) · the first closed gate's fix, or
-  Move · Manage. A stop that is the bot's (off, paused, Remote off) is one banner above the rows. No chat yet: the
+  Move · Control · Notify. On phones the row wraps with actions below the chat. A stop that is the bot's (off, paused, Remote off) is one banner above the rows. No chat yet: the
   `/pair` command and the group steps. The route is `components/bot/chatRoute.ts` (tested per gate).
-- **Manage** opens `ChatManageDialog` for that one chat: the old route diagram, scoped to it — who may use it (the
+- **Inline chat alias**: the pencil beside each direct chat or group edits only its local alias, via the same
+  bot UUID + target kind + internal ID endpoints as the dialog. Enter/check saves and reloads the table; Esc
+  discards. Errors keep the draft. Clearing restores the platform name or ID; the external name never changes.
+- **Control** opens `ChatManageDialog` for that one chat: the old route diagram, scoped to it — who may use it (the
   first node, edited in place: DM can control / no access / blocked, any folder and files, `/pair` when unpaired;
   group switch and its people, add by ID, invite code) → the bot (Remote on/off) → Claude Code (the bot's profile,
   click to change) → the bound project (click to bind / move). The closed gate is amber with why and its fix under
   it; the nodes after it are dimmed. Rename next to the chat's name. Full screen below `sm`; the route scrolls
   sideways rather than stacking (the graph convention).
-- **Remote chip** is a bot-level menu (`RemoteChipMenu`): on/off, the Claude Code profile for new folder sessions,
-  and how to add someone (`/pair`). `RemoteAgentBotCard`, `RemoteControlGraph` and the card's Access button are gone.
-- **IM Notify** is unchanged (the user's call).
+- **Bot row** (`BotCardList`, `/bots/overview`): the platform, alias and copyable ID identify the bot. The pencil
+  edits only `name` (Enter/check to save, Esc/cancel to discard; clearing restores the fallback). The gear opens
+  settings, not the alias. On phones the platform logo leaves room for the name and actions wrap.
+- **Group header** has no Control or Notify actions. The gear opens connection and bot-wide settings
+  (`RemoteChipMenu`): the Remote switch, new folder sessions’ profile and pairing. These remain bot-wide.
+- **Notify** on each chat row opens the original `BotNotifyGroup` diagram with exactly one path:
+  `POST /notify` → bot → this direct chat or group. The lookup uses the bot UUID, target kind and internal ID,
+  not the external binding ID or alias. Refresh, test sends and API guide share the same scope; blocked targets
+  are visible for re-enabling. No fallback to another chat. Reopening remounts the graph and clears probe state.
+  The switch in the graph header still controls the whole bot’s Notify capability immediately, not chat access.
 - Bindings come from Projects through `BotChatsLayer` (`bindingsFor`, `chatKey` / `imDestination` exported by
   `@tingly/projects`); with the Workspace off the table has no binding column and the route ends at Claude Code.
 - Not changed: Projects' own `BotChats` (standalone `ImSettingsPage`) still reads `ImChat.state` (paired ≠ can

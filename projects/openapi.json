@@ -2153,6 +2153,39 @@
         }
       }
     },
+    "/api/v1/projects/{id}/requests": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /threads/{id}/requests per thread. Answer one with /threads/{id}/respond",
+        "description": "The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /threads/{id}/requests per thread. Answer one with /threads/{id}/respond",
+        "operationId": "apiV1ProjectsIdRequestsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/restore": {
       "post": {
         "tags": [
@@ -2716,6 +2749,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "brief",
+            "in": "query",
+            "description": "Leave out each thread's task and last report (empty), for a list that shows only rows",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
