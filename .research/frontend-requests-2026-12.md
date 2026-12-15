@@ -58,7 +58,8 @@ The duplicate reads it caused on the agent page (2× each of `/providers`,
 | small repeats folded | `getVersion` and `getWebToolSetup` go through `readCache` (the version context and an agent page's launch command both read the version; each plugin strip on a page reads the web-tool setup). |
 | five-minute series for the one-day charts | `GET /usage/timeseries?interval=5m` buckets in SQL; the "today"/"yesterday" chart already folded minute data into five-minute buckets client-side, so it was fetching five points to keep one. 161.5 KB → 33.4 KB decoded, 29.4 KB → ~6 KB gzipped, and a fifth of the points to parse. |
 
-No visible UI changed. No API shape changed.
+No visible UI changed. No API shape changed: `5m` is a new value for an
+existing parameter, and every existing caller gets what it got before.
 
 ## After
 
@@ -67,44 +68,47 @@ API bytes). Before → after:
 
 | area | page | requests | API KB |
 |---|---|---|---|
-| agent / provider | `/agent` | 40 → 31 | 123.9 → 120.5 |
-| | `/agent/claude_code` | 40 → 31 | 123.9 → 120.5 |
-| | `/agent/openai` | 29 → 28 | 120.9 → 118.4 |
-| token / team | `/agent/team` | 30 → 30 | 104.6 → 104.6 |
-| | `/agent/team/keys` | 17 → 16 | 99.6 → 4.5 |
-| provider credentials | `/credentials` | 18 → 18 | 103.5 → 103.5 |
-| | `/credentials/virtual-models` | 16 → 15 | 102.0 → 6.9 |
+| agent / provider | `/agent` | 40 → 28 | 123.9 → 119.9 |
+| | `/agent/claude_code` | 40 → 27 | 123.9 → 119.9 |
+| | `/agent/openai` | 29 → 24 | 120.9 → 117.8 |
+| token / team | `/agent/team` | 30 → 26 | 104.6 → 104.5 |
+| | `/agent/team/keys` | 17 → 12 | 99.6 → 4.3 |
+| provider credentials | `/credentials` | 18 → 14 | 103.5 → 103.3 |
+| | `/credentials/virtual-models` | 16 → 12 | 102.0 → 6.8 |
 | usage dashboard | `/dashboard/today` | 21 → 18 | 277.7 → 149.5 |
-| | `/dashboard/7d` | 21 → 21 | 118.1 → 118.1 |
-| | `/dashboard/users` | 20 → 19 | 117.6 → 22.5 |
-| | `/dashboard/quota-history` | 17 → 17 | 108.4 → 111.5 |
-| Workspace | `/workspace` | 20 → 19 | 99.8 → 4.7 |
-| | `/projects` | 17 → 16 | 99.6 → 4.5 |
-| | `/projects/folder` | 19 → 18 | 99.8 → 4.7 |
-| Settings | `/system` | 17 → 16 | 99.8 → 4.7 |
-| | `/system/experimental` | 18 → 17 | 99.8 → 4.7 |
-| | `/mcp/tools` | 16 → 15 | 101.6 → 6.6 |
-| | `/mcp/profile/default` | 17 → 16 | 101.7 → 6.7 |
-| | `/guardrails` | 18 → 17 | 99.8 → 4.7 |
-| | `/guardrails/rules` | 18 → 17 | 99.8 → 4.7 |
-| | `/prompt/skill` | 18 → 17 | 99.8 → 4.7 |
-| IM / Remote | `/bots/overview` | 18 → 17 | 99.6 → 4.6 |
-| | `/bots/telegram` | 17 → 16 | 99.6 → 4.5 |
+| | `/dashboard/7d` | 21 → 18 | 118.1 → 118.0 |
+| | `/dashboard/users` | 20 → 15 | 117.6 → 22.4 |
+| | `/dashboard/quota-history` | 17 → 13 | 108.4 → 117.6* |
+| Workspace | `/workspace` | 20 → 15 | 99.8 → 4.5 |
+| | `/projects` | 17 → 11 | 99.6 → 4.3 |
+| | `/projects/folder` | 19 → 14 | 99.8 → 4.5 |
+| Settings | `/system` | 17 → 12 | 99.8 → 4.5 |
+| | `/system/experimental` | 18 → 14 | 99.8 → 4.5 |
+| | `/mcp/tools` | 16 → 11 | 101.6 → 6.4 |
+| | `/mcp/profile/default` | 17 → 13 | 101.7 → 6.5 |
+| | `/guardrails` | 18 → 14 | 99.8 → 4.5 |
+| | `/guardrails/rules` | 18 → 14 | 99.8 → 4.5 |
+| | `/prompt/skill` | 18 → 14 | 99.8 → 4.5 |
+| IM / Remote | `/bots/overview` | 18 → 15 | 99.6 → 4.4 |
+| | `/bots/telegram` | 17 → 11 | 99.6 → 4.3 |
+
+\*Quota history still reads the catalog for its provider logos, and its own
+payload grows as quota samples accumulate (the isolated 5.3 KB → 9 KB here);
+the request drop is the boot flags.
 
 Pages that still transfer ~100 KB are the ones that really read the catalog:
 credentials and the agent/team pages (provider pickers and names), the
-dashboard once provider rows exist (provider logos), `/dashboard/today` (its
-161.5 KB timeseries is the rest), and `quota-history` (logos for its rows).
-Elsewhere the single request that disappears and almost all of the bytes saved
-are the catalog read; the duplicate reads the quota batch invalidated account
-for another 7 requests on the agent page.
+dashboard once provider rows exist (provider logos), `/dashboard/today` (the
+5-minute timeseries is the rest), and `quota-history` (logos for its rows).
+Elsewhere the requests that disappear are the catalog read and the boot flags;
+the duplicate reads the quota batch invalidated account for another 7 on the
+agent page.
 
-The table is an isolated A/B: both builds are the same tree except for this
-change. The branch also merges `origin/main`, where #3194 folds the boot flags
-into `/auth/validate` and removes the three `scenario/_global/flag/*` reads
-from every load. Measured on the merged branch, the same pages are 2–5
-requests lighter again: `/system` 12, `/projects` 11, `/workspace` 15,
-`/agent` 29, `/credentials` 14, `/dashboard/today` 18, `/bots/overview` 13.
+Attribution: of the 5–9 requests saved per page, three are `origin/main`'s
+#3194 (the boot flags moved into `/auth/validate`, which arrived in the merge
+this branch carries); the rest and the bytes are this change. The measured A/B
+of this change alone, on the pre-merge tree, is the same picture shifted up by
+three requests (e.g. `/system` 17 → 16 → 12).
 
 In-app navigation (`NAV=1`, one warm app; a click, not a reload). The new
 build pays the catalog on the first page that needs it rather than at boot, so
@@ -112,17 +116,21 @@ its `/agent` transition is higher while every other transition is lower:
 
 | transition | requests before → after | API KB before → after |
 |---|---|---|
-| → `/agent` (first page using the catalog) | 24 → 17 | 24.2 → 116.1 |
+| → `/agent` (first page using the catalog) | 24 → 17 | 24.2 → 115.6 |
 | → `/agent/team` | 14 → 12 | 2.6 → 2.0 |
-| → `/agent/openai` | 13 → 12 | 8.6 → 6.1 |
+| → `/agent/openai` | 13 → 12 | 8.6 → 5.7 |
 | → `/credentials` | 3 → 2 | 3.9 → 1.5 |
-| → `/dashboard/today` | 5 → 6 | 175.7 → 178.1 |
+| → `/dashboard/today` | 5 → 6 | 175.7 → 50.1 |
 | → `/dashboard/7d` | 4 → 4 | 16.1 → 16.1 |
 | → `/dashboard/users` | 5 → 5 | 18.1 → 18.1 |
+| → `/dashboard/quota-history` | 2 → 2 | 14.0 → 19.3* |
 | → `/credentials/virtual-models` | 1 → 0 | 2.5 → 0 |
-| → `/workspace`, `/projects`, `/projects/folder` | 5/1/3 → 5/1/3 | 0.2/0/0.2 → 0.2/0/0.2 |
+| → `/workspace`, `/projects`, `/projects/folder` | 5/1/3 → 5/1/1 | 0.2/0/0.2 → 0.2/0/0 |
 
-(Session total is lower in every order: the catalog is fetched at most once.)
+\*Quota history is data-dependent (samples accumulate while the server runs).
+
+(Session total is lower in every order: the catalog is fetched at most once,
+and the one-day series is a fifth of its former size.)
 
 Idle, 65 s, page visible: unchanged — `info/health` every 30 s on every page
 (`/system` also polls its own `/api/v1/status`), the Projects event stream's
