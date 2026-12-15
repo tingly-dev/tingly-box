@@ -195,6 +195,49 @@
         }
       }
     },
+    "/api/v1/bots/capabilities": {
+      "get": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "List the capabilities of several bots in one request; the query is comma-separated bot UUIDs.",
+        "description": "List the capabilities of several bots in one request; the query is comma-separated bot UUIDs.",
+        "operationId": "apiV1BotsCapabilitiesGet",
+        "parameters": [
+          {
+            "name": "bots",
+            "in": "query",
+            "description": "Comma-separated bot UUIDs (at most 200)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityBatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bots query parameter is required or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bots/{bot}/capabilities": {
       "get": {
         "tags": [
@@ -8713,6 +8756,39 @@
         }
       }
     },
+    "/api/v1/scenario/{scenario}/flags": {
+      "get": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Get every registered flag (bool and string) of a scenario in one call",
+        "description": "Get every registered flag (bool and string) of a scenario in one call",
+        "operationId": "apiV1ScenarioScenarioFlagsGet",
+        "parameters": [
+          {
+            "name": "scenario",
+            "in": "path",
+            "description": "Path parameter 'scenario'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFlagsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/scenario/{scenario}/int-flag/{flag}": {
       "get": {
         "tags": [
@@ -12877,12 +12953,13 @@
           {
             "name": "interval",
             "in": "query",
-            "description": "Time bucket: minute, hour, day, week",
+            "description": "Time bucket: 5m (five minutes), minute, hour, day, week",
             "required": false,
             "schema": {
               "type": "string",
               "default": "hour",
               "enum": [
+                "5m",
                 "minute",
                 "hour",
                 "day",
@@ -15019,6 +15096,31 @@
           "updated_at"
         ]
       },
+      "BotCapabilitySummary": {
+        "type": "object",
+        "properties": {
+          "bot_running": {
+            "type": "boolean",
+            "description": "Field bot_running"
+          },
+          "bot_uuid": {
+            "type": "string",
+            "description": "Field bot_uuid"
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "Field capabilities",
+            "items": {
+              "$ref": "#/components/schemas/BotCapability"
+            }
+          }
+        },
+        "required": [
+          "bot_uuid",
+          "capabilities",
+          "bot_running"
+        ]
+      },
       "BotInteractOption": {
         "type": "object",
         "properties": {
@@ -15271,6 +15373,21 @@
         },
         "required": [
           "answer"
+        ]
+      },
+      "CapabilityBatchResponse": {
+        "type": "object",
+        "properties": {
+          "bots": {
+            "type": "array",
+            "description": "Field bots",
+            "items": {
+              "$ref": "#/components/schemas/BotCapabilitySummary"
+            }
+          }
+        },
+        "required": [
+          "bots"
         ]
       },
       "CapabilityListResponse": {
@@ -24770,6 +24887,52 @@
         "required": [
           "unified",
           "separate"
+        ]
+      },
+      "ScenarioFlagsData": {
+        "type": "object",
+        "properties": {
+          "flags": {
+            "type": "object",
+            "description": "Field flags",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "scenario": {
+            "type": "string",
+            "description": "Field scenario",
+            "example": "claude_code"
+          },
+          "string_flags": {
+            "type": "object",
+            "description": "Field string_flags",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "scenario",
+          "flags",
+          "string_flags"
+        ]
+      },
+      "ScenarioFlagsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ScenarioFlagsData"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success",
+            "example": true
+          }
+        },
+        "required": [
+          "success",
+          "data"
         ]
       },
       "ScenarioIntFlagUpdateRequest": {

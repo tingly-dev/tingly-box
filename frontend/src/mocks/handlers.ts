@@ -3025,6 +3025,21 @@ export const handlers = [
         return HttpResponse.json({ success: true, data: { scenario, ...body } })
     }),
 
+    // Every flag of a scenario in one read (the batch the pages use).
+    http.get('/api/v1/scenario/:scenario/flags', ({ params }) => {
+        const { scenario } = params as { scenario: string }
+        const stringFlags = ['thinking_effort', 'recording_v2', 'custom_user_agent', 'web_tool', 'mcp_profile']
+        return HttpResponse.json({
+            success: true,
+            data: {
+                scenario,
+                // Mock mode keeps the gated features on so their pages are screenshot-able.
+                flags: { unified: true, separate: false, skip_usage: false, guardrails: true, skill_ide: true, projects: true },
+                string_flags: Object.fromEntries(stringFlags.map((flag) => [flag, mockScenarioStringFlags.get(`${scenario}/${flag}`) ?? ''])),
+            },
+        })
+    }),
+
     // Experimental feature flags (guardrails, skill_ide) —
     // enable them all in mock mode so their gated pages are screenshot-able.
     http.get('/api/v1/scenario/:scenario/flag/:flag', ({ params }) => {
@@ -3956,7 +3971,11 @@ export const handlers = [
         }
 
         let data
-        if (interval === 'minute') {
+        if (interval === '5m') {
+            // today / yesterday: the five-minute buckets the chart draws
+            const count = inferCount(5 * 60 * 1000) || 288
+            data = generatePoints(Math.min(count, 288), 5 * 60 * 1000, 5000, true)
+        } else if (interval === 'minute') {
             // today / yesterday: one point per 15 minutes → 96 points
             const count = inferCount(15 * 60 * 1000) || 96
             data = generatePoints(Math.min(count, 96), 15 * 60 * 1000, 12000, true)
@@ -4232,6 +4251,21 @@ export const handlers = [
     // Bot access + interaction APIs. The fixtures intentionally include an
     // authorized Direct Chat, an observed-but-denied Direct Chat, and a Group
     // so the Notify work surface can exercise every primary state.
+    // Batch capability read (GET /api/v1/bots/capabilities?bots=a,b) — the
+    // bots pages use this in place of one request per bot. Mirrors the
+    // single-bot fixture below, keyed by the requested UUIDs.
+    http.get('/api/v1/bots/capabilities', ({ request }) => {
+        const uuids = new URL(request.url).searchParams.get('bots')?.split(',').filter(Boolean) ?? []
+        return HttpResponse.json({bots: uuids.map((uuid) => ({
+            bot_uuid: uuid,
+            capabilities: [
+                {bot_uuid: uuid, capability: 'remote_control', enabled: true, config: {}},
+                {bot_uuid: uuid, capability: 'notify', enabled: true, config: {}},
+            ],
+            bot_running: true,
+        }))})
+    }),
+
     http.get('/api/v1/bots/:bot/capabilities', ({ params }) => {
         return HttpResponse.json({capabilities: [
             {bot_uuid: params.bot, capability: 'remote_control', enabled: true, config: {}},

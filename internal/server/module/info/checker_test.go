@@ -1,8 +1,10 @@
 package info
 
 import (
+	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -43,6 +45,61 @@ func TestCompareVersions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// countingTransport fails every registry lookup and counts how many the
+// Checker actually made.
+type countingTransport struct{ calls int }
+
+func (t *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	t.calls++
+	return nil, errors.New("no network")
+}
+
+// A failed lookup is not retried on the next request within the failure TTL:
+// offline, every page load used to pay both 10 s timeouts again.
+func TestCheckLatestVersion_RemembersFailure(t *testing.T) {
+	tr := &countingTransport{}
+	vc := &Checker{
+		httpClient: &http.Client{Transport: tr, Timeout: time.Second},
+		cache:      &cache{ttl: 2 * time.Hour, errTTL: 5 * time.Minute},
+	}
+
+	if _, _, err := vc.CheckLatestVersion(); err == nil {
+		t.Fatal("expected an error from the failing transport")
+	}
+	if tr.calls != 2 {
+		t.Fatalf("first lookup made %d registry calls, want 2 (npm then mirror)", tr.calls)
+	}
+
+	if _, _, err := vc.CheckLatestVersion(); err == nil {
+		t.Fatal("expected the remembered error")
+	}
+	if tr.calls != 2 {
+		t.Errorf("second lookup made %d registry calls in total, want still 2", tr.calls)
+	}
+}
+
+// TestCheckLatestVersion_Concurrent drives the shared Checker from several
+// goroutines: the mutex must cover the cache, not just each field. Run with
+// -race.
+func TestCheckLatestVersion_Concurrent(t *testing.T) {
+	vc := New()
+	vc.cache.latestVersion = "0.9.9"
+	vc.cache.checkTime = time.Now()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			version, _, err := vc.CheckLatestVersion()
+			if err != nil || version != "0.9.9" {
+				t.Errorf("CheckLatestVersion() = %q, %v; want 0.9.9, nil", version, err)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // TestNew tests the Checker initialization.

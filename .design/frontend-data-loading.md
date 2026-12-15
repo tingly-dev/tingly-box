@@ -2,8 +2,9 @@
 
 How much the web UI downloads (JS) and asks the backend (API requests) when a
 page opens, the numbers before and after the first pass of trimming, and the
-rules that keep it from creeping back. No API shape was changed; the backend
-dashboard-aggregation work is independent of this.
+rules that keep it from creeping back. The first pass changed no API shape;
+the follow-up below (bot capabilities in one request) added an endpoint. The
+backend dashboard-aggregation work is independent of this.
 
 ## How it is measured
 
@@ -13,6 +14,12 @@ what the frontend sends; payload *sizes* are the mock's (the real backend's are
 larger — see "Payloads"). The header of the script has the commands. Bundle
 sizes come from `pnpm build` and the `<link rel="modulepreload">` list in
 `dist/index.html` (that list is what ships on every first paint).
+
+`frontend/scripts/measure-pages.mjs` does the same against a **real server**
+(every host area, cold and `NAV=1` in-app transitions, long tasks, idle; see
+its header), and that is what the per-area numbers below are measured with:
+[`.research/frontend-requests-2026-12.md`](../.research/frontend-requests-2026-12.md)
+has the setup, the seeded database and the before/after tables for every page.
 
 ## Result (first pass)
 
@@ -93,6 +100,51 @@ were already visibility-gated.
   ~97 KB on a cold read. A change — a new team, an edited MCP config — makes
   the next conditional read a full 200 with a new ETag.
 
+## Second pass: every page, not only Workspace (2026-12)
+
+Numbers and method: [`.research/frontend-requests-2026-12.md`](../.research/frontend-requests-2026-12.md).
+The catalog was by far the biggest repeated read: 95 KB (17.7 KB gzipped) on
+every first load, for a module most pages never use. Host pages drop from
+~100 KB to ~5 KB; the pages that really read the catalog (credentials, agent,
+team, the dashboard once it has provider rows) keep it.
+
+- **The provider catalog loads on first use, not on import**
+  (`services/serviceProviders.ts`). `subscribeToProviders` starts the fetch, so
+  only a picker, logo or filter that mounts pays it. Never fetch from module
+  top level: the layout reaches this module through the quota menu's logo
+  chain, which made the import itself a per-page request.
+- **`/info/version/check` has one checker per server** (`info.NewHandler` owns
+  it; the checker is mutex-guarded and remembers a failure for 5 min). A
+  per-request checker meant every page load did a registry round trip and paid
+  both 10 s timeouts offline.
+- **A POST that only reads keeps the read cache** (`coalescedFetch`'s
+  `{ readOnly: true }`, passed via `fetchUIAPI`'s third argument). The quota
+  batch query is one; as a plain POST it dropped every 5 s cached read and
+  made the agent page read providers, its scenario and four string flags
+  twice.
+- **A status hook with inputs waits for them**
+  (`useClientConfigStatus(tool, deps, enabled)`); the agent page passes
+  `!isLoading`, so it reads the status after the rules arrive instead of also
+  before.
+- `readCache` covers `getVersion` and `getWebToolSetup` (the version context
+  and an agent page's launch command both read the version; each plugin strip
+  reads the setup).
+- **A page's flags are one read** (`GET /scenario/:scenario/flags`,
+  `api.getScenarioFlags`). An agent's plugin strip read four string flags as
+  four requests; the batch route answers all registered flags (bool and string)
+  through the same getters as the per-flag endpoints, so they cannot disagree.
+  The experimental-features page no longer reads at all: it renders the three
+  global flags from `FeatureFlagsContext`, which already has them from the
+  startup token check (its toggle keeps an optimistic value until the context
+  re-reads). Only a 404 disables the batch route for the session (remembered,
+  not re-probed); a failing server reports the failure instead of falling back
+  to an "all off" answer.
+- **One-day charts ask for five-minute buckets** (`GET /usage/timeseries?interval=5m`;
+  `internal/db` buckets in SQL). The chart already drew five-minute buckets by
+  folding the minute series client-side, so the minute request was five times
+  the points for data one fifth of which was drawn; the client-side fold is
+  gone with it. 161.5 KB → 33.4 KB decoded on a midday "today" range.
+
 ## Rules going forward
 
 - Call the API through `api.*` / `controlApi` / `fetchUIAPI` — that is what
@@ -111,6 +163,17 @@ were already visibility-gated.
   (server side effect, OAuth callback) changes behind the UI's back.
 - A new poller: gate on `document.visibilityState`, pick ≥15 s unless a user is
   actively waiting.
+- Never start a request at module top level. If a module has data a component
+  reads, load it from the first subscriber (`services/serviceProviders.ts` is
+  the reference) so pages that never render that component do not pay for it.
+- A POST that only reads goes through `fetchUIAPI(url, init, { readOnly: true })`
+  (or `coalescedFetch`'s third argument); otherwise it drops every readCache
+  entry for nothing.
+- A hook that re-reads when its inputs change should not read before its
+  inputs have loaded: take an `enabled` flag (see `useClientConfigStatus`).
+- A page that needs several scenario flags reads them with
+  `api.getScenarioFlags(scenario)` in one call, not one `getScenarioFlag` /
+  `getScenarioStringFlag` per key.
 
 ## Boot chain (2026-12)
 
@@ -138,6 +201,34 @@ still reads them one by one.
   starts ~2.07 s → ~1.31 s after navigation, data ready ~2.97 s → ~2.36 s,
   20 → 17 API requests (`.research/host-boot-chain.md`).
 
+## Second pass: bot capabilities in one request
+
+The bots pages (`BotOverviewPage`, `PlatformBotPage` via `useBotList`) joined
+capabilities onto the bot list with one `GET /api/v1/bots/{bot}/capabilities`
+per bot (`enrichBotsWithCapabilities`). That is one request per bot on every
+list load, and one SQL lookup per bot on the server.
+
+`GET /api/v1/bots/capabilities?bots=uuid1,uuid2` (comma-separated, at most
+200) now answers the whole list in one call; it reads all rows with one
+`IN` query and returns `{bots: [{bot_uuid, capabilities, bot_running}]}`.
+`enrichBotsWithCapabilities` uses it, so a page of N bots costs 1 request
+instead of N. The single-bot endpoint stays for surfaces that need one bot
+(`BotAccessDialog`).
+
+Measured with `scripts/measure-data-loading.mjs` on the mock build,
+`cold:/bots/overview`, three runs each (the harness counts the page's boot
+twice — the MSW worker's first install reloads once — so every number below
+is doubled; halve it for a real visit). Bot count in the mock: 6.
+
+| | capability requests | all API requests (load) |
+|---|---|---|
+| before | 12 (6 per boot) | 59–61 |
+| after | 2 (1 per boot) | 49–50 |
+
+The remaining per-bot `chats` and `groups` reads are per-row table content
+(they back each bot's chats table), not a join of the same field; they are
+not covered by this change.
+
 ## Not done (candidates, need an API or product decision)
 
 - ~~Rail "waiting" dot reads the whole project list every 30 s~~: it follows
@@ -148,11 +239,20 @@ still reads them one by one.
   (`flags`), so a gated page renders one round trip sooner (2026-12, see
   "Boot chain" below). `info/version/check`, `mcp/config`, `teams`,
   `scenario-descriptors` are still sent once per page load.
+- The provider catalog is still 95 KB because it carries `models` and docs the
+  web UI never reads; a `?view=icons` projection (16.6 KB for all 85 entries)
+  would cut the pages that read it for logos only.
 - `/api/v2/providers` returns full provider records (with model lists) to
   callers that need `uuid/name/auth_type`; a slim variant would shrink the
   largest repeated payload (15.6 KB in the mock, more in real configs).
 - Dashboard "Activity" tab: the 12-month heatmap pulls a per-day timeseries
   with every token field (76 KB in the mock) for a grid that needs only totals.
+- When Projects is on, the rail and `@tingly/projects`' thread-status store
+  each read `GET /api/v1/projects` on every page (~200 ms apart, not folded);
+  they need one shared list.
+- Only `info/health` polls on host pages (every 30 s); `/system` also polls its
+  own `/status`. No ETag/304 on the stable boot reads, so returning visitors
+  re-download them on every reload.
 - ~~`BrandIcons` (138 KB) is eager~~: its logos are files now, not data URIs
   (2026-12, `.research/first-visit-bundle.md`).
 - ~~The Projects chunk (`ProjectsRoute`, 425 KB)~~ is one chunk per page now,

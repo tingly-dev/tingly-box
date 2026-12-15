@@ -39,6 +39,13 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(ScenarioUpdateResponse{}),
 	)
 
+	// GET /scenario/:scenario/flags - Every registered flag of a scenario in one call
+	router.GET("/scenario/:scenario/flags", h.GetScenarioFlags,
+		swagger.WithDescription("Get every registered flag (bool and string) of a scenario in one call"),
+		swagger.WithTags("scenarios"),
+		swagger.WithResponseModel(ScenarioFlagsResponse{}),
+	)
+
 	// GET /scenario/:scenario/flag/:flag - Get a specific flag value for a scenario
 	router.GET("/scenario/:scenario/flag/:flag", h.GetScenarioFlag,
 		swagger.WithDescription("Get a specific flag value for a scenario"),
