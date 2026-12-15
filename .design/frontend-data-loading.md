@@ -2,8 +2,9 @@
 
 How much the web UI downloads (JS) and asks the backend (API requests) when a
 page opens, the numbers before and after the first pass of trimming, and the
-rules that keep it from creeping back. No API shape was changed; the backend
-dashboard-aggregation work is independent of this.
+rules that keep it from creeping back. The first pass changed no API shape;
+the follow-up below (bot capabilities in one request) added an endpoint. The
+backend dashboard-aggregation work is independent of this.
 
 ## How it is measured
 
@@ -191,6 +192,34 @@ still reads them one by one.
 - Measured: Slow 3G, app cached, the Workspace home's first Projects read
   starts ~2.07 s → ~1.31 s after navigation, data ready ~2.97 s → ~2.36 s,
   20 → 17 API requests (`.research/host-boot-chain.md`).
+
+## Second pass: bot capabilities in one request
+
+The bots pages (`BotOverviewPage`, `PlatformBotPage` via `useBotList`) joined
+capabilities onto the bot list with one `GET /api/v1/bots/{bot}/capabilities`
+per bot (`enrichBotsWithCapabilities`). That is one request per bot on every
+list load, and one SQL lookup per bot on the server.
+
+`GET /api/v1/bots/capabilities?bots=uuid1,uuid2` (comma-separated, at most
+200) now answers the whole list in one call; it reads all rows with one
+`IN` query and returns `{bots: [{bot_uuid, capabilities, bot_running}]}`.
+`enrichBotsWithCapabilities` uses it, so a page of N bots costs 1 request
+instead of N. The single-bot endpoint stays for surfaces that need one bot
+(`BotAccessDialog`).
+
+Measured with `scripts/measure-data-loading.mjs` on the mock build,
+`cold:/bots/overview`, three runs each (the harness counts the page's boot
+twice — the MSW worker's first install reloads once — so every number below
+is doubled; halve it for a real visit). Bot count in the mock: 6.
+
+| | capability requests | all API requests (load) |
+|---|---|---|
+| before | 12 (6 per boot) | 59–61 |
+| after | 2 (1 per boot) | 49–50 |
+
+The remaining per-bot `chats` and `groups` reads are per-row table content
+(they back each bot's chats table), not a join of the same field; they are
+not covered by this change.
 
 ## Not done (candidates, need an API or product decision)
 
