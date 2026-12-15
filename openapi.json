@@ -15497,6 +15497,36 @@
           "updated_at"
         ]
       },
+      "ChannelPatch": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        }
+      },
+      "ChannelSwitches": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        },
+        "required": [
+          "browser",
+          "im"
+        ]
+      },
       "ChooseRequest": {
         "type": "object",
         "properties": {
@@ -16254,6 +16284,14 @@
           "success",
           "data"
         ]
+      },
+      "ConfigPatch": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationPatch"
+          }
+        }
       },
       "CoordinatorPromptRequest": {
         "type": "object",
@@ -20898,6 +20936,53 @@
           "output_tokens"
         ]
       },
+      "NotificationPatch": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          }
+        },
+        "required": [
+          "coordinator",
+          "threads",
+          "needs_you",
+          "permissions",
+          "failures"
+        ]
+      },
       "OAuthAuthorizeRequest": {
         "type": "object",
         "properties": {
@@ -22310,6 +22395,9 @@
             "type": "boolean",
             "description": "Field auto_start_requests"
           },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -22516,6 +22604,17 @@
           "starred",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ProjectConfig": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/Notifications"
+          }
+        },
+        "required": [
+          "notifications"
         ]
       },
       "ProjectDefaultsResponse": {
@@ -22754,6 +22853,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
           },
           "coordinator_auto_answer": {
             "type": "string",
@@ -27396,6 +27498,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConfigPatch"
           },
           "coordinator_auto_answer": {
             "type": "string",

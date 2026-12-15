@@ -173,6 +173,9 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		// A project from before the setting does not wake its coordinator about
 		// conflicts: they show on the thread's card.
 		"UPDATE projects SET notify_pr_conflicts = false WHERE notify_pr_conflicts IS NULL",
+		// A project from before the wide config has none: every config setting
+		// reads its default (notifications all on, as they were).
+		"UPDATE projects SET config_json = '' WHERE config_json IS NULL",
 		"UPDATE threads SET reported_model = '' WHERE reported_model IS NULL",
 		"UPDATE threads SET effort_override = '' WHERE effort_override IS NULL",
 		"UPDATE threads SET agent = '' WHERE agent IS NULL",
