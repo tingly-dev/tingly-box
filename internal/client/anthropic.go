@@ -192,7 +192,7 @@ func newAnthropicClientWithTransport(provider *typ.Provider, baseURL string, tra
 // vertexAnthropicOptions).
 func anthropicTransport(provider *typ.Provider, model string, sessionID typ.SessionID) http.RoundTripper {
 	base := GetGlobalTransportPool().GetTransport(provider.UUID, model, provider.ProxyURL, ai.Issuer(""), sessionID)
-	return providerTransportChain(base, provider)
+	return anthropicProviderTransportChain(base, provider)
 }
 
 // ProviderType returns the provider type

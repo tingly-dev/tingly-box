@@ -77,6 +77,17 @@ func providerTransportChain(base http.RoundTripper, provider *typ.Provider) http
 	return wrapWithLogging(wrapWithRuleFlags(base, provider, true), provider)
 }
 
+// anthropicProviderTransportChain is providerTransportChain for the generic
+// Anthropic client: its rule-flag layer also replays inbound x-app and
+// allowlisted anthropic-beta values on api_key providers.
+func anthropicProviderTransportChain(base http.RoundTripper, provider *typ.Provider) http.RoundTripper {
+	rf := wrapWithRuleFlags(base, provider, true)
+	if t, ok := rf.(*ruleFlagTransport); ok {
+		t.forwardAnthropicHeaders = t.applyExtraHeaders
+	}
+	return wrapWithLogging(wrapWithAdvisorLoopback(rf), provider)
+}
+
 // newOpenAIClientWithTransport builds the SDK client for baseURL on an already
 // assembled transport. Constructors that need a non-pooled base or a rewritten
 // base URL (e.g. vmodel) call this directly.

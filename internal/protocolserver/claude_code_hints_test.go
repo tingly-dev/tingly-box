@@ -1,6 +1,8 @@
 package protocolserver
 
 import (
+	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -74,4 +76,31 @@ func TestApplyClaudeCodeClientHints_NoExtrasIsNoOp(t *testing.T) {
 	stashClaudeCodeBodyExtras(c, []byte(`{"model":"m"}`))
 	applyClaudeCodeClientHints(c)
 	assert.True(t, typ.GetClaudeCodeClientHints(c.Request.Context()).IsZero())
+}
+
+func TestApplyAnthropicInboundHeaders(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+	c.Request.Header.Set("x-app", "cli")
+	c.Request.Header.Add("anthropic-beta", "claude-code-20250219, foo")
+	applyAnthropicInboundHeaders(c)
+	h := typ.GetAnthropicInboundHeaders(c.Request.Context())
+	if h.XApp != "cli" || len(h.Betas) != 2 {
+		t.Fatalf("got %+v", h)
+	}
+}
+
+// Only Anthropic-protocol inbound attaches the headers.
+func TestResolveRuleFlags_AnthropicInboundHeadersGatedByProtocol(t *testing.T) {
+	for src, want := range map[protocol.APIType]bool{
+		protocol.TypeAnthropicBeta: true, protocol.TypeAnthropicV1: true, protocol.TypeOpenAIChat: false,
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("POST", "/", nil)
+		c.Request.Header.Set("x-app", "cli")
+		ResolveRuleFlagsWithScenario(c, nil, "", nil, src, protocol.TypeAnthropicBeta, nil)
+		if got := typ.GetAnthropicInboundHeaders(c.Request.Context()).XApp == "cli"; got != want {
+			t.Errorf("source %v: attached=%v want %v", src, got, want)
+		}
+	}
 }
