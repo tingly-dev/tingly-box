@@ -169,3 +169,11 @@ describe('rowParts', () => {
         expect(rowParts(link({ draft: true } as Partial<ThreadLink>), t).map((p) => p.text)).toEqual(['links.draft']);
     });
 });
+
+describe('projectLinks', () => {
+    it('lists the coordinator once even when the threads already hold it', async () => {
+        const { projectLinks } = await import('./ProjectLinks');
+        const coordinator = thread([link({ number: 40 })], { id: 'main', seq: 0 });
+        expect(projectLinks([coordinator, thread([link({ number: 2 })], { id: 'b' })], coordinator).map((r) => r.threadId)).toEqual(['main', 'b']);
+    });
+});

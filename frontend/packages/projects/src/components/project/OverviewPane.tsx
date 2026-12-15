@@ -8,7 +8,7 @@ import { threadOps } from './threadOps';
 import { ThreadsView } from '../workspace/ThreadsView';
 import { Library } from './Library';
 import { isOpenLink, ProjectLinks, projectLinks } from './ProjectLinks';
-import { BY_KEY, BySwitch, useThreadsBy } from '../workspace/ViewSwitch';
+import { BySwitch, useThreadsBy } from '../workspace/ViewSwitch';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { NeedsYouView, needsYouCount } from './NeedsYouView';
@@ -27,14 +27,11 @@ const TAB_KEY = 'overview.tab';
 const TABS: OverviewTab[] = ['needs', 'threads', 'library'];
 
 /** The tab the user last picked, per browser. Issues & PRs was a tab of its
- * own: that choice is now the Threads tab showing its issues and PRs. */
+ * own: that choice reads as the Threads tab (`useThreadsBy` reads it as its
+ * view), until the user picks a tab again. */
 function storedTab(): OverviewTab | null {
     const v = readLocal(TAB_KEY);
-    if (v === 'links') {
-        writeLocal(TAB_KEY, 'threads');
-        writeLocal(BY_KEY, 'links');
-        return 'threads';
-    }
+    if (v === 'links') return 'threads';
     return v && (TABS as string[]).includes(v) ? (v as OverviewTab) : null;
 }
 

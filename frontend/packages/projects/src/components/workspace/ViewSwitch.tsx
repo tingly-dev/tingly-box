@@ -47,9 +47,16 @@ export function ViewSwitch({ view, onChange }: { view: ThreadsView; onChange: (v
 export type ThreadsBy = 'threads' | 'links';
 export const BY_KEY = 'overview.by';
 
+/** The stored view; before there was one, an Issues & PRs tab choice (it was a tab of its own) reads as that view. */
+function storedBy(): ThreadsBy {
+    const v = readLocal(BY_KEY);
+    if (v === 'links' || v === 'threads') return v;
+    return readLocal('overview.tab') === 'links' ? 'links' : 'threads';
+}
+
 /** The Threads | Issues & PRs choice, remembered per browser; threads until chosen. A band window opens on the view it was asked for and remembers nothing. */
 export function useThreadsBy(asked?: ThreadsBy, remember = true): [ThreadsBy, (v: ThreadsBy) => void] {
-    const [by, setBy] = useState<ThreadsBy>(() => asked ?? (readLocal(BY_KEY) === 'links' ? 'links' : 'threads'));
+    const [by, setBy] = useState<ThreadsBy>(() => asked ?? storedBy());
     return [by, (v) => {
         if (remember) writeLocal(BY_KEY, v);
         setBy(v);

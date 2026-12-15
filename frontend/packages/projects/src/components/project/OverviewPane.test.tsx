@@ -200,8 +200,10 @@ describe('OverviewPane tabs', () => {
         show();
         expect(screen.getByRole('tab', { name: /^overview\.threads/, selected: true })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /^overview\.by\.links/ })).toHaveAttribute('aria-pressed', 'true');
-        expect(localStorage.getItem('tingly-project.overview.tab')).toBe('threads');
-        expect(localStorage.getItem('tingly-project.overview.by')).toBe('links');
+        // Reading writes nothing: the old value stays until the user picks again.
+        expect(localStorage.getItem('tingly-project.overview.tab')).toBe('links');
+        fireEvent.click(screen.getByRole('button', { name: /^overview\.by\.threads/ }));
+        expect(localStorage.getItem('tingly-project.overview.by')).toBe('threads');
     });
 });
 

@@ -188,5 +188,5 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
 
 /** The project's items: every thread's, and the coordinator's own, newest first. */
 export function projectLinks(threads: Thread[], coordinator?: Thread): ProjectLink[] {
-    return collectLinks(coordinator ? [coordinator, ...threads] : threads);
+    return collectLinks(coordinator ? [coordinator, ...threads.filter((th) => th.id !== coordinator.id)] : threads);
 }
