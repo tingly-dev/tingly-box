@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import Box from '@mui/material/Box';
 import { ThemeProvider } from '@mui/material/styles';
 import createAppTheme from '@tingly/ui/theme';
 import { MemoryRouter } from 'react-router-dom';
@@ -39,6 +40,7 @@ describe('conversation presentation', () => {
         const view = render(<ThemeProvider theme={createAppTheme(mode)}><MemoryRouter>
             <section data-testid="project"><ConversationPane {...props([event('user', 'Same user message'), event('assistant', text)])} /></section>
             <section data-testid="thread"><Transcript blocks={blocks} working={false} onRespond={vi.fn()} /><ThreadMarkdown content={text} /></section>
+            <Box data-testid="neutral-fill" sx={{ bgcolor: 'action.hover' }} />
         </MemoryRouter></ThemeProvider>);
         const project = within(screen.getByTestId('project'));
         const thread = within(screen.getByTestId('thread'));
@@ -52,6 +54,12 @@ describe('conversation presentation', () => {
         }
         expect(getComputedStyle(a).fontSize).toBe('14px');
         expect(getComputedStyle(a.parentElement!).maxWidth).toBe('80%');
+        // The user's bubble is the theme's neutral fill on the paper surface:
+        // no primary tint and no hairline (cards own the border).
+        const neutral = getComputedStyle(screen.getByTestId('neutral-fill')).backgroundColor;
+        expect(neutral).not.toBe('');
+        expect(getComputedStyle(a.parentElement!).backgroundColor).toBe(neutral);
+        expect(getComputedStyle(a.parentElement!).borderTopWidth).not.toBe('1px');
         for (const label of ['Heading', 'Quote', 'List item', 'Name']) {
             for (const key of ['color', 'fontSize', 'lineHeight', 'fontWeight', 'marginBottom', 'paddingLeft', 'borderLeftColor'] as const) {
                 expect(getComputedStyle(project.getByText(label))[key]).toBe(getComputedStyle(thread.getByText(label))[key]);

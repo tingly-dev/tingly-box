@@ -190,6 +190,7 @@
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |
 | [homepage-switcher.md](./homepage-switcher.md) | GitHub Pages 首页：产品与语言切换器（Tingly Box ⇄ Tingly Projects、EN ⇄ 中文，注册表可扩展、按浏览器记住、每页一个 URL）、Projects 页（智能协调·多线并行·无限可能）与其自上而下的节点协同图 | 已实现 |
 | [workspace-layout.md](./workspace-layout.md) | Workspace 布局 — 保留全部摆放、统一内容与交互的一致性契约（方案 C）；备选 A / B；首页部分已批准；与 [projects-placement.md](./projects-placement.md) 相关 | 提案，等待决定；未实施 |
+| [conversation-surface.md](./conversation-surface.md) | Workspace 对话区底色与气泡：对话区用纸面（白），用户气泡中性填充 `action.hover`、无边框，回复无气泡，卡片保留细边；备选（加边气泡、维持灰底）未采用 | 已定并实现 |
 | [projects-main-layout.md](./projects-main-layout.md) | 项目页布局：面板第一个 Tab“等你处理”（协调者决定和线程请求放在一起）；页头的低频操作收进 `⋯`，绑定的聊天改成只有图标的胶囊；其余整理提案被否决 | 已定并实现 |
 | [mobile-ui.md](./mobile-ui.md) | Mobile UI（TEP-2558）：底栏、网关切页、更多与配置页；`mobile-prototype/` 为原型 | 手机壳与配置页已实施，需手动开启；其余见 Rollout |
 | [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 历史走查；非当前入口表 |
