@@ -120,6 +120,12 @@ team, the dashboard once it has provider rows) keep it.
 - `readCache` covers `getVersion` and `getWebToolSetup` (the version context
   and an agent page's launch command both read the version; each plugin strip
   reads the setup).
+- **A page's flags are one read** (`GET /scenario/:scenario/flags`,
+  `api.getScenarioFlags`). An agent's plugin strip read four string flags, the
+  experimental-features page three bools, each as its own request; the batch
+  route answers all registered flags (bool and string) through the same getters
+  as the per-flag endpoints, so they cannot disagree. A server without the
+  route is still handled: the client falls back to the per-flag reads.
 - **One-day charts ask for five-minute buckets** (`GET /usage/timeseries?interval=5m`;
   `internal/db` buckets in SQL). Both charts already folded the minute series
   into five-minute buckets client-side, so the minute request was five times
@@ -152,6 +158,9 @@ team, the dashboard once it has provider rows) keep it.
   entry for nothing.
 - A hook that re-reads when its inputs change should not read before its
   inputs have loaded: take an `enabled` flag (see `useClientConfigStatus`).
+- A page that needs several scenario flags reads them with
+  `api.getScenarioFlags(scenario)` in one call, not one `getScenarioFlag` /
+  `getScenarioStringFlag` per key.
 
 ## Boot chain (2026-12)
 

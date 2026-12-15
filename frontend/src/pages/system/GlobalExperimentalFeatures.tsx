@@ -37,24 +37,16 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
     const loadFeatures = useCallback(async () => {
         try {
             setLoading(true);
-            // Load skill features
-            const results = await Promise.all(
-                SKILL_FEATURES.map(f => api.getScenarioFlag('_global', f.key))
-            );
+            // Every global flag in one read instead of one request per row.
+            const result = await api.getScenarioFlags('_global');
+            const flags: Record<string, boolean> = result?.data?.flags ?? {};
             const newFeatures: Record<string, boolean> = {};
-            SKILL_FEATURES.forEach((f, i) => {
-                newFeatures[f.key] = results[i]?.data?.value || false;
+            SKILL_FEATURES.forEach((f) => {
+                newFeatures[f.key] = flags[f.key] === true;
             });
             setFeatures(newFeatures);
-
-            // Load Guardrails flag
-            const guardrailsResult = await api.getScenarioFlag('_global', 'guardrails');
-            setGuardrailsEnabled(guardrailsResult?.data?.value || false);
-
-            // Load Projects flag
-            const projectsResult = await api.getScenarioFlag('_global', 'projects');
-            setProjectsEnabled(projectsResult?.data?.value || false);
-
+            setGuardrailsEnabled(flags.guardrails === true);
+            setProjectsEnabled(flags.projects === true);
         } catch (error) {
             console.error('Failed to load global experimental features:', error);
         } finally {

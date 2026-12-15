@@ -56,6 +56,7 @@ The duplicate reads it caused on the agent page (2× each of `/providers`,
 | a read-only POST no longer invalidates reads | `coalescedFetch` takes `{ readOnly: true }` (via `fetchUIAPI`'s third argument); the quota batch query uses it, so `readCache` entries (providers, scenario config, string flags) survive it. |
 | the client-config status waits for its inputs | `useClientConfigStatus(tool, deps, enabled)`; the agent page passes `!isLoading`, so a load reads the status once instead of once before the rules arrive and again after. |
 | small repeats folded | `getVersion` and `getWebToolSetup` go through `readCache` (the version context and an agent page's launch command both read the version; each plugin strip on a page reads the web-tool setup). |
+| one flags read per page | `GET /scenario/:scenario/flags` returns every registered bool and string flag in one call; the agent strip (four string flags) and the experimental-features page (three bools) read it once. The fallback reads them one by one on a server without the route. |
 | five-minute series for the one-day charts | `GET /usage/timeseries?interval=5m` buckets in SQL; the "today"/"yesterday" chart already folded minute data into five-minute buckets client-side, so it was fetching five points to keep one. 161.5 KB → 33.4 KB decoded, 29.4 KB → ~6 KB gzipped, and a fifth of the points to parse. |
 
 No visible UI changed. No API shape changed: `5m` is a new value for an
@@ -68,10 +69,10 @@ API bytes). Before → after:
 
 | area | page | requests | API KB |
 |---|---|---|---|
-| agent / provider | `/agent` | 40 → 28 | 123.9 → 119.9 |
-| | `/agent/claude_code` | 40 → 27 | 123.9 → 119.9 |
-| | `/agent/openai` | 29 → 24 | 120.9 → 117.8 |
-| token / team | `/agent/team` | 30 → 26 | 104.6 → 104.5 |
+| agent / provider | `/agent` | 40 → 25 | 123.9 → 119.9 |
+| | `/agent/claude_code` | 40 → 24 | 123.9 → 119.9 |
+| | `/agent/openai` | 29 → 23 | 120.9 → 117.9 |
+| token / team | `/agent/team` | 30 → 24 | 104.6 → 104.5 |
 | | `/agent/team/keys` | 17 → 12 | 99.6 → 4.3 |
 | provider credentials | `/credentials` | 18 → 14 | 103.5 → 103.3 |
 | | `/credentials/virtual-models` | 16 → 12 | 102.0 → 6.8 |
@@ -83,7 +84,7 @@ API bytes). Before → after:
 | | `/projects` | 17 → 11 | 99.6 → 4.3 |
 | | `/projects/folder` | 19 → 14 | 99.8 → 4.5 |
 | Settings | `/system` | 17 → 12 | 99.8 → 4.5 |
-| | `/system/experimental` | 18 → 14 | 99.8 → 4.5 |
+| | `/system/experimental` | 18 → 11 | 99.8 → 4.6 |
 | | `/mcp/tools` | 16 → 11 | 101.6 → 6.4 |
 | | `/mcp/profile/default` | 17 → 13 | 101.7 → 6.5 |
 | | `/guardrails` | 18 → 14 | 99.8 → 4.5 |
