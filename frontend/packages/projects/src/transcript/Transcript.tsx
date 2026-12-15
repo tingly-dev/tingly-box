@@ -91,12 +91,13 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
             {message.author && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25}}>{message.author}</Typography>}
+            {/* What the message answers sits above it, like its author, not inside the user's words. */}
+            {message.context && message.content.trim() !== '' && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25, maxWidth: userMessageWidth, textAlign: 'right'}}>{message.context}</Typography>}
             {files.length > 0 && (Attachments
                 ? <Box sx={{maxWidth: userMessageWidth}}><Attachments items={files}/></Box>
                 : <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.5}}>{files.map((f) => f.name).join(', ')}</Typography>)}
             {message.content.trim() !== '' && (
                 <Box sx={{...userBubble, overflow: 'hidden'}}>
-                    {message.context && <Typography variant="caption" sx={{display: 'block', color: 'text.secondary', mb: 0.25}}>{message.context}</Typography>}
                     {phone
                         ? <ClampedText lines={10} bubble><Typography variant="body1" sx={conversationText}>{text}</Typography></ClampedText>
                         : <Typography variant="body1" sx={conversationText}>{text}</Typography>}
