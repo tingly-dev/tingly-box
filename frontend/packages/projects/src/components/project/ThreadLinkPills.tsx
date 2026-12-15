@@ -7,7 +7,8 @@ import { radius } from '@tingly/ui/theme/radius';
 import { colorOf, keyParts, LinkIcon, linkParts, stripLinks } from './linkView';
 import { groupStacks, placeOf, stackPlaces } from './stacks';
 
-const pill = {
+/** The outlined pill of a card's issue or PR (and the Issues & PRs tab's thread chip). */
+export const pill = {
     display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.75, borderRadius: radius.chip, flexShrink: 0,
     fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
     textDecoration: 'none', cursor: 'pointer', '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },

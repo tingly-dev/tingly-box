@@ -14,7 +14,8 @@ import { useFoldTimeout } from '../workspace/StatusGroups';
 import { collectLinks, type ProjectLink } from './LinksCard';
 import { colorOf, linkParts, LinkIcon, spin } from './linkView';
 import { stop, subRowSx, subRowsSx } from './ThreadLinks';
-import { NumberedTitle, threadRef, ThreadStateMark } from './threadStatus';
+import { pill } from './ThreadLinkPills';
+import { threadRef, ThreadStateMark } from './threadStatus';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
 import { groupStacks, placeOf, stackPlaces, type StackPlace } from './stacks';
 
@@ -59,9 +60,14 @@ function OwnerRows({ owners, coordinatorId, onOpen }: { owners: ProjectLink[]; c
                         ? <Box component="span" sx={{ flex: '1 1 7rem', minWidth: 0, color: 'text.secondary' }}>{t('links.coordinator')}</Box>
                         : <>
                             {o.status && <ThreadStateMark status={o.status} />}
+                            {/* The thread's number as a chip (the outlined pill of a card's PR), then its title: both open it. */}
+                            {o.seq > 0 && (
+                                <Box component="button" type="button" data-thread-chip onClick={() => onOpen(o.threadId)} aria-label={t('links.openThread', { title: threadRef({ seq: o.seq, title: o.owner }) })}
+                                    title={t('links.openThread', { title: threadRef({ seq: o.seq, title: o.owner }) })} sx={{ font: 'inherit', bgcolor: 'transparent', ...pill, height: 20, fontVariantNumeric: 'tabular-nums' }}>#{o.seq}</Box>
+                            )}
                             <Link component="button" type="button" underline="hover" color="text.primary" onClick={() => onOpen(o.threadId)} title={t('links.openThread', { title: threadRef({ seq: o.seq, title: o.owner }) })}
                                 sx={{ flex: '1 1 7rem', minWidth: 0, fontSize: 'inherit', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                <NumberedTitle thread={{ seq: o.seq, title: o.owner }} />
+                                {o.owner}
                             </Link>
                             {o.status && <Box component="span" sx={{ flexShrink: 0, color: 'text.secondary' }}>{t(`thread.status.${o.status}`)}</Box>}
                         </>}

@@ -87,7 +87,7 @@ describe('ProjectLinks', () => {
         // The thread's state mark, `#93 title` that opens it, then its state.
         expect(line).toHaveTextContent('#93Cache keys');
         expect(line).toHaveTextContent('thread.status.ready');
-        fireEvent.click(within(line).getByRole('button', { name: '#93Cache keys' }));
+        fireEvent.click(within(line).getByRole('button', { name: 'Cache keys' }));
         expect(onOpen).toHaveBeenCalledWith('n93');
         // A thread with no number shows its title, still the way in.
         expect(screen.getByRole('button', { name: 'Coordinator' })).toBeInTheDocument();
@@ -189,5 +189,17 @@ describe('projectLinks', () => {
         expect(within(prs).getAllByRole('link').map((a) => a.textContent)).toEqual(['#9 Alone', '#2 Top', '#1 Bottom']);
         expect(within(prs).getAllByText('links.stack.group:2')).toHaveLength(1);
         expect(within(prs).getAllByText('links.stack.place')).toHaveLength(2);
+    });
+
+    it('marks each thread under an item with its number as a chip that opens it', () => {
+        const onOpen = vi.fn();
+        render(<ProjectLinks projectId="p1" threads={[thread([link({ number: 7 })], { id: 'n93', seq: 93, title: 'Cache keys' }), thread([link({ number: 8 })], { id: 'n0', title: 'Unnumbered' })]} onOpen={onOpen} />);
+        const chips = document.querySelectorAll('[data-thread-chip]');
+        expect(chips).toHaveLength(1);
+        expect(chips[0]).toHaveTextContent('#93');
+        expect(chips[0]).toHaveAccessibleName('links.openThread:#93 Cache keys');
+        fireEvent.click(chips[0]);
+        expect(onOpen).toHaveBeenCalledWith('n93');
+        expect(screen.getByText('Cache keys')).toBeInTheDocument();
     });
 });

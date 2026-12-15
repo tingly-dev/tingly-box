@@ -186,7 +186,7 @@ describe('OverviewPane tabs', () => {
         expect(within(prs).getByText('links.coordinator')).toBeInTheDocument();
         // Still the Threads tab, with the switch where the thread count was.
         expect(screen.getByRole('tab', { name: /^overview\.threads/, selected: true })).toBeInTheDocument();
-        fireEvent.click(within(prs).getByRole('button', { name: '#2Cache keys' }));
+        fireEvent.click(within(prs).getByRole('button', { name: 'Cache keys' }));
         expect(onOpen).toHaveBeenCalledWith('r1');
         unmount();
         render(<OverviewPane {...props} />);
