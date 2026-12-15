@@ -49,6 +49,8 @@ type fakeGitHub struct {
 	asyncQueued bool
 	// asyncLater are the requests still pending, by uuid.
 	asyncLater map[string]int
+	// stackFail is why GitHub refuses to link or extend a stack.
+	stackFail error
 }
 
 // fakeToken is the token the fake signs git in with: GitHub's shape, so
@@ -251,8 +253,15 @@ func (g *fakeGitHub) Read(_ context.Context, r GitHubRepo, n int) (GitHubItem, e
 	}
 	it.Rate = g.rate
 	if it.IsPR {
-		// Like the GraphQL read: the default branch comes with every PR.
+		// Like the GraphQL read: the default branch comes with every PR, and
+		// the stack's PRs with a stacked one.
 		it.DefaultBranch = g.def
+		if st := g.stackHolding(n); st != nil {
+			for _, p := range st.PRs {
+				m := g.items[p.Number]
+				it.StackPRs = append(it.StackPRs, GitHubStackPR{Number: m.Number, Title: m.Title, URL: m.URL, State: m.State, Head: m.Head, Base: m.Base})
+			}
+		}
 	}
 	return it, err
 }

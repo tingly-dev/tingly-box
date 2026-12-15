@@ -47,6 +47,9 @@ func (g *fakeGitHub) CreateStack(_ context.Context, r GitHubRepo, nums []int) (*
 	if err := g.log("create-stack %s %v", r.Slug(), nums); err != nil {
 		return nil, err
 	}
+	if g.stackFail != nil {
+		return nil, g.stackFail
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for i, n := range nums {
@@ -58,8 +61,8 @@ func (g *fakeGitHub) CreateStack(_ context.Context, r GitHubRepo, nums []int) (*
 	if g.stacks == nil {
 		g.stacks = map[int]*GitHubStack{}
 	}
-	g.next++
-	st := &GitHubStack{Number: g.next, Base: g.items[nums[0]].Base, Open: true}
+	// Stacks share GitHub's numbers with PRs; far apart here, so tests read well.
+	st := &GitHubStack{Number: 901 + len(g.stacks), Base: g.items[nums[0]].Base, Open: true}
 	for i, n := range nums {
 		it := g.items[n]
 		it.Stack = &db.LinkStack{Number: st.Number, Position: i + 1, Size: len(nums), Base: st.Base}
@@ -67,6 +70,30 @@ func (g *fakeGitHub) CreateStack(_ context.Context, r GitHubRepo, nums []int) (*
 		st.PRs = append(st.PRs, GitHubStackPR{Number: n})
 	}
 	g.stacks[st.Number] = st
+	return st, nil
+}
+
+func (g *fakeGitHub) AddToStack(_ context.Context, r GitHubRepo, number int, nums []int) (*GitHubStack, error) {
+	if err := g.log("add-to-stack %s #%d %v", r.Slug(), number, nums); err != nil {
+		return nil, err
+	}
+	if g.stackFail != nil {
+		return nil, g.stackFail
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	st := g.stacks[number]
+	if st == nil || len(nums) == 0 || g.items[nums[0]].Base != g.items[st.PRs[len(st.PRs)-1].Number].Head {
+		return nil, fmt.Errorf("GitHub POST repos/%s/stacks/%d/add: HTTP 422 the pull requests cannot extend the stack", r.Slug(), number)
+	}
+	for _, n := range nums {
+		st.PRs = append(st.PRs, GitHubStackPR{Number: n})
+	}
+	for i, p := range st.PRs {
+		it := g.items[p.Number]
+		it.Stack = &db.LinkStack{Number: st.Number, Position: i + 1, Size: len(st.PRs), Base: st.Base}
+		g.items[p.Number] = it
+	}
 	return st, nil
 }
 

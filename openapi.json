@@ -25921,6 +25921,18 @@
       "StackMergeResult": {
         "type": "object",
         "properties": {
+          "base": {
+            "type": "string",
+            "description": "Field base"
+          },
+          "lands": {
+            "type": "array",
+            "description": "Field lands",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
           "linked": {
             "type": "boolean",
             "description": "Field linked"
@@ -25950,6 +25962,8 @@
         },
         "required": [
           "status",
+          "lands",
+          "base",
           "merged"
         ]
       },

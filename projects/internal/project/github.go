@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -49,7 +50,9 @@ type GitHubItem struct {
 	// Checks break an open PR's CI down.
 	Checks *db.LinkChecks
 	// Stack is the PR's place in a GitHub stack; nil when it is in none.
-	Stack *db.LinkStack
+	// StackPRs are the stack's PRs, bottom first, when the read carried them.
+	Stack    *db.LinkStack
+	StackPRs []GitHubStackPR
 	// DefaultBranch is the repository's default branch, when the read
 	// carried it.
 	DefaultBranch string
@@ -101,6 +104,9 @@ type GitHub interface {
 	// CreateStack links open PRs, bottom first, into a stack: each one's base
 	// must be the head of the one before.
 	CreateStack(ctx context.Context, r GitHubRepo, numbers []int) (*GitHubStack, error)
+	// AddToStack puts open PRs, bottom first, on top of stack: the first one's
+	// base must be the head of the stack's top PR.
+	AddToStack(ctx context.Context, r GitHubRepo, stack int, numbers []int) (*GitHubStack, error)
 	// MergeAsync asks GitHub to merge PR number in the background (or queue
 	// it); in a stack, every open PR below it goes with it, all or none. It
 	// is the only merge GitHub accepts for a stacked PR.
@@ -405,7 +411,7 @@ const readQuery = `query($owner:String!,$name:String!,$number:Int!){
       __typename
       ... on Issue{number url title body state author{login}}
       ... on PullRequest{number url title body state author{login} isDraft headRefName baseRefName mergeable mergeStateStatus
-        stack{number size baseRefName} stackEntry{position}
+        stack{number size baseRefName entries(first:30){nodes{position pullRequest{number title url state isDraft headRefName baseRefName}}}} stackEntry{position}
         commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){totalCount nodes{
           __typename
           ... on CheckRun{name status conclusion detailsUrl}
@@ -456,6 +462,20 @@ type gqlRead struct {
 					Number      int    `json:"number"`
 					Size        int    `json:"size"`
 					BaseRefName string `json:"baseRefName"`
+					Entries     struct {
+						Nodes []struct {
+							Position    int `json:"position"`
+							PullRequest *struct {
+								Number      int    `json:"number"`
+								Title       string `json:"title"`
+								URL         string `json:"url"`
+								State       string `json:"state"`
+								IsDraft     bool   `json:"isDraft"`
+								HeadRefName string `json:"headRefName"`
+								BaseRefName string `json:"baseRefName"`
+							} `json:"pullRequest"`
+						} `json:"nodes"`
+					} `json:"entries"`
 				} `json:"stack"`
 				StackEntry *struct {
 					Position int `json:"position"`
@@ -504,6 +524,13 @@ func (g ghCLI) Read(ctx context.Context, r GitHubRepo, number int) (GitHubItem, 
 		it.Stack = &db.LinkStack{Number: n.Stack.Number, Size: n.Stack.Size, Base: n.Stack.BaseRefName}
 		if n.StackEntry != nil {
 			it.Stack.Position = n.StackEntry.Position
+		}
+		nodes := n.Stack.Entries.Nodes
+		sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].Position < nodes[j].Position })
+		for _, e := range nodes {
+			if p := e.PullRequest; p != nil {
+				it.StackPRs = append(it.StackPRs, GitHubStackPR{Number: p.Number, Title: p.Title, URL: p.URL, State: strings.ToLower(p.State), Draft: p.IsDraft, Head: p.HeadRefName, Base: p.BaseRefName})
+			}
 		}
 	}
 	if it.State != "open" {
