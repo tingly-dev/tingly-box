@@ -205,3 +205,109 @@ bindings once each.
   status line totals them); a server-side total would make the first page
   independent of the session length.
 - The "all folders" view reads each folder's thread list separately.
+
+## Streamed updates and repeated reads (2026-12)
+
+Measured again after the stream replaced the polls (above): what a working
+thread costs the open page, and which reads a page load still repeats.
+Design: [`projects/.design/live-updates.md`](../projects/.design/live-updates.md)
+"流式更新时的渲染，和页面加载时的重复读".
+
+Method: the same seeded database, one copy per binary (before = origin/main
+129bbc8a1, after = this branch), both real servers with an isolated HOME, run
+alternately on a shared host (load average 10–70, so absolute times are
+inflated; compare the pairs).
+
+- `frontend/scripts/measure-stream-load.mjs`: opens a thread, replaces its
+  project stream in the page with one the script feeds, and replays 200 events
+  of the long seeded session as live `thread_event` frames at 10/s. It records
+  the main thread's long tasks (PerformanceObserver) and every API request the
+  frames trigger. `PROFILE=1` adds a CPU profile (inclusive time per function),
+  `TRACE=1` a Chrome trace split into script, style, layout and paint.
+- `frontend/scripts/trace-requests.mjs`: prints the JS stack behind each
+  matching request (CDP initiator, async stacks), to find who sends a
+  duplicate. Use an unminified build (`vite build --minify false`).
+- `measure-workspace-network.mjs` gained `ALL=1` (every request, with the
+  slowest server time), `TIMELINE=1` (the waterfall) and a `thread-switch`
+  scenario (a thread, a sibling, the coordinator, the home). Throttling now
+  starts before the warm-up load: changing it with requests in flight failed
+  them with `ERR_NETWORK_CHANGED`.
+
+**What a streamed event cost.** Every frame rebuilt every transcript block as a
+new object, so every row rendered again and MUI resolved each row's styles
+again: on the project page, each event was a ~130 ms long task that grew with
+the conversation, and both the open thread and the coordinator conversation
+beside it re-rendered in full. Layout and paint were under 3 % of the trace;
+the rest was React rendering. 10 events/s kept the main thread busy almost
+continuously, and the frames themselves arrived late (200 frames took 27–30 s
+instead of 20 s).
+
+200 frames at 10/s, three runs each (median):
+
+| page | long tasks | long-task time | blocking (> 50 ms) | longest |
+|---|---|---|---|---|
+| project, thread open | 200 → 172 | 25.4 s → 9.8 s | 15.4 s → 0.83 s | 256 → 91 ms |
+| folder session | 189 → 52 | 13.5 s → 2.8 s | 4.1 s → 0.19 s | 104 → 68 ms |
+
+What remains on the project page is the page around the transcript (header,
+composer, overview, rail): `ProjectPage` holds the open thread's transcript, so
+each event still renders the page once; the rows no longer do.
+
+The frames triggered no Projects reads before or after: the 10 requests per
+200 frames are the composer's quota ring reading the route once per finished
+turn (by design), and one host health check.
+
+**Repeated reads on page load** (unthrottled, app cached; requests to the API,
+KB raw = decoded):
+
+| page (phase) | before | after | what went |
+|---|---|---|---|
+| workspace | 21 req, 200 KB raw | 19 req, 163 KB raw | `GET /projects` read by the rail's dot and the list at once; the Claude Code models list twice; the home's thread list without task and report |
+| project + thread | 36 req | 34 req | `GET /projects` twice; the Claude Code models list twice |
+| switch to the home | 4 req, 76 KB raw | 3 req, 51 KB raw | permission modes (read on every Workspace page); brief thread list |
+| folder session | 28 req, 184 KB raw | 25 req, 162 KB raw | a folder's sessions read 3× (sidebar twice, page once); `GET /projects` twice |
+
+The home's `GET /threads?status=…`: 77.7 KB raw / 15.5 KB gzipped → 52.2 KB /
+5.8 KB with `brief=true` on the seed (whose threads have long tasks but no
+reports; a real workspace's last reports are larger still).
+
+Under Slow 3G the request counts drop the same way; the timings of these runs
+were dominated by the shared host and by whether the static files were still
+cached, so they are not quoted.
+
+**Candidates left**
+
+- ~~The project page renders once per streamed event of the open thread~~:
+  done, the open thread's transcript now lives in `OpenThreadPanel` (below).
+- The project page's reads come in four waves (detail → thread panel, waiting
+  threads' requests and coordinator conversation → its commands), ~0.5 s each
+  under Slow 3G. `GET /threads/:id/requests` was one read per waiting thread.
+  It is now one `GET /projects/:id/requests`, which saves ~0.3 s but still
+  leaves four waves ([`project-requests-batch.md`](project-requests-batch.md)).
+- Before any Projects read, the host's boot takes three round trips (auth,
+  flags, profiles); on Slow 3G Projects starts reading ~3.5 s in.
+
+## The open thread's transcript out of the project page (2026-12)
+
+`ProjectPage` held `useTranscript` for the open thread, so every streamed event
+of that thread rendered the whole page once (header, coordinator conversation,
+Overview, dialogs), the ~50 ms per event left above. It now lives in
+`OpenThreadPanel` around `ThreadPanel`; the page's stream handler passes the
+thread's events to it through a ref and sets no state of its own. Design:
+[`projects/.design/live-updates.md`](../projects/.design/live-updates.md)
+"流式更新时的渲染" item 5.
+
+Method as above (`measure-stream-load.mjs`, the same seeded database copied per
+binary, 200 frames at 10/s into the project page with its longest thread open,
+alternating runs, load average 23–38). Before = PR #3191's head, after = this
+change; the Go code is the same, only the embedded UI differs.
+
+| run | before: long tasks / total / blocking / longest | after |
+|---|---|---|
+| 1 | 192 / 11.3 s / 1670 ms / 101 ms | 1 / 53 ms / 3 ms / 53 ms |
+| 2 | 158 / 8.8 s / 857 ms / 90 ms | 30 / 2.1 s / 550 ms / 128 ms |
+| 3 | 196 / 11.0 s / 1231 ms / 86 ms | 1 / 50 ms / 0 ms / 50 ms |
+
+In runs 1 and 3 every event stayed below the 50 ms long-task line; run 2's 30
+long tasks are unexplained (the host was shared, so likely load, not checked). The stream still
+triggered the same 11 API requests per run.

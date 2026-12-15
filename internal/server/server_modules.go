@@ -85,7 +85,10 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	}
 
 	sm := s.config.StoreManager()
-	if sm != nil {
+	if schema {
+		// Schema generation has no store manager; the handler is only referenced.
+		mods = append(mods, usagemodule.NewHandler(nil))
+	} else if sm != nil {
 		mods = append(mods, usagemodule.NewHandler(sm.Usage()))
 	}
 
@@ -102,15 +105,18 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	// Chats bound to a Projects project talk to its coordinator instead of
 	// @cc / @tb; the bridge is created now and bound to Projects below.
 	chatBridge := projectsmodule.NewChatBridge()
-	imbotHandler, err := imbot.NewHandler(ctx, s.config, s.channelRegistry, chat.WithProjectRouter(chatBridge))
-	if err != nil {
+	var imbotHandler *imbot.Handler
+	if schema {
+		// Schema generation must not build a BotManager: its background
+		// sync starts every enabled bot.
+		mods = append(mods, imbot.NewSchemaHandler())
+	} else if h, err := imbot.NewHandler(ctx, s.config, s.channelRegistry, chat.WithProjectRouter(chatBridge)); err != nil {
 		logrus.WithError(err).Warn("Failed to create imbotsettings handler, imbot settings APIs will not be available")
 	} else {
+		imbotHandler = h
 		mods = append(mods, imbotHandler)
-		if !schema {
-			// Store handler reference for shutdown
-			s.imbotSettingsHandler = imbotHandler
-		}
+		// Store handler reference for shutdown
+		s.imbotSettingsHandler = imbotHandler
 	}
 
 	// Bot interaction API — the general, caller-facing surface for driving a
@@ -171,11 +177,11 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		}
 		chatBridge.Bind(app, s.channelRegistry, s.projectsEnabled, start, chatDisabled)
 		mods = append(mods, projectsmodule.NewHandler(app, s.projectsEnabled, start))
-		if !schema {
-			s.projects = app
-			if s.projectsEnabled() {
-				start()
-			}
+		// Schema generation never starts it, but keeps it so GenerateOpenAPI
+		// can close its in-memory database and background loops.
+		s.projects = app
+		if !schema && s.projectsEnabled() {
+			start()
 		}
 	}
 

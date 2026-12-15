@@ -93,8 +93,8 @@ const (
 )
 
 // LifecycleStore receives session lifecycle transitions from the agentboot runner.
-// remote/session.Manager implements this interface; the interface lives here
-// so the runner has no dependency on the bot or remote layers.
+// A host implements it (the engine's Store embeds it); the interface lives
+// here so the runner has no dependency on any host.
 //
 // The runner calls:
 //   - SetRunning after the process starts successfully

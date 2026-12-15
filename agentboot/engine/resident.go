@@ -11,8 +11,8 @@ import (
 // starts, and what happens between them — background task progress, and the
 // turn Claude Code starts on its own when a background task finishes after
 // the turn that launched it. Reading only during the host's turns would leave
-// that output unread and misattributed to the next message (.design/desk.md
-// §3.7).
+// that output unread and misattributed to the next message (.design/agentboot-runtime.md
+// §1).
 //
 // It is the one record of a held process: its reader, and what it was
 // started with and has since been told (launch). Both live and go with the

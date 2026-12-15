@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useRef, type Rea
 import { api } from '../services/api';
 import { authEvents } from '../services/authState';
 import { getControlApiClient } from '../services/openapi';
+import type { components } from '@/client';
 import {
     Dialog,
     DialogTitle,
@@ -14,10 +15,20 @@ import { ErrorOutline as ErrorOutlineIcon } from '@/components/icons';
 import { elevation } from '@tingly/ui/theme/elevation';
 import { radius } from '@tingly/ui/theme/radius';
 
+/** The global power-up flags the startup token check came back with. */
+export type BootFlags = components['schemas']['AuthBootFlags'];
+
 interface AuthContextType {
     token: string | null;
     isAuthenticated: boolean;
     isLoading: boolean;
+    /**
+     * Flags from the startup validate response, so FeatureFlagsProvider needs
+     * no request of its own. Null when the check didn't run or didn't answer
+     * with them (no stored token, a /login/<token> link, an older server, a
+     * network error): the provider then reads the flags itself.
+     */
+    bootFlags: BootFlags | null;
     login: (token: string) => Promise<void>;
     logout: () => void;
 }
@@ -96,6 +107,7 @@ const AuthPromptDialog: React.FC<{
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const [token, setToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [bootFlags, setBootFlags] = useState<BootFlags | null>(null);
     const [authPromptOpen, setAuthPromptOpen] = useState(false);
 
     // Track whether initialization is complete
@@ -160,6 +172,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                         if (result.response.ok) {
                             // Token is valid
                             setToken(finalToken);
+                            setBootFlags(result.data?.flags ?? null);
                             await api.initialize();
                         } else {
                             // Token is invalid
@@ -230,7 +243,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }, []);
 
     return (
-        <AuthContext.Provider value={{ token, isAuthenticated, isLoading, login, logout }}>
+        <AuthContext.Provider value={{ token, isAuthenticated, isLoading, bootFlags, login, logout }}>
             {children}
             <AuthPromptDialog open={authPromptOpen} onGoToLogin={handleGoToLogin} />
         </AuthContext.Provider>

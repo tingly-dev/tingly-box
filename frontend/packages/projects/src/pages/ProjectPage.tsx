@@ -5,7 +5,7 @@ import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams }
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
 import { ConversationPane, openProposals } from '../components/project/ConversationPane';
-import { OverviewPane, type OverviewTab } from '../components/project/OverviewPane';
+import { OverviewPane, type OverviewOpen } from '../components/project/OverviewPane';
 import { needsYouCount } from '../components/project/NeedsYouView';
 import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
 import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
@@ -20,7 +20,7 @@ import { primaryPath, projectDirectories } from '../components/project/RepoField
 import { useElementWidth } from '../hooks/useElementWidth';
 import { ProjectImTags, useProjectIm, type ProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
-import { ThreadPanel } from '../components/project/ThreadPanel';
+import { OpenThreadPanel, type OpenThreadFeed } from '../components/project/OpenThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { WaitNotice } from '../components/project/WaitNotice';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
@@ -110,7 +110,7 @@ export default function ProjectPage() {
     // owner/name of each git directory's GitHub repository, by path: what "PR #12" in a message links to.
     const [githubRepos, setGithubRepos] = useState<Record<string, string>>({});
     // What the threads wait on, answered from their cards.
-    const requests = useThreadRequestsStore(threads);
+    const requests = useThreadRequestsStore(id, threads);
     const { observe: observeRequest, refresh: refreshRequests } = requests;
     // The project conversation: the main thread's events.
     const [busy, setBusy] = useState(false);
@@ -184,8 +184,9 @@ export default function ProjectPage() {
     useEffect(() => { loadPermissionModes().then(setModes).catch(() => undefined); }, []);
 
     const mainThreadId = project?.main_thread_id ?? '';
-    // The conversation (the main thread) and the open thread: their latest
-    // entries, then only what changes (useTranscript).
+    // The conversation (the main thread): its latest entries, then only what
+    // changes (useTranscript). The open thread's transcript lives in its panel
+    // (OpenThreadPanel), so its streamed events don't render this page.
     const conversation = useTranscript(mainThreadId);
     const { apply: applyMain, edit: editMain } = conversation;
     const messages = conversation.events;
@@ -201,9 +202,7 @@ export default function ProjectPage() {
             return m && m.kind === 'user' ? [m] : [];
         });
     }, [messages, queuedIds]);
-    const opened = useTranscript(threadId);
-    const { apply: applyOpened } = opened;
-    const threadEvents = opened.events;
+    const openFeed = useRef<OpenThreadFeed | null>(null);
     // The coordinator's cards still waiting, read whole rather than from the
     // transcript window (a card can scroll past it).
     const [serverDecisions, setServerDecisions] = useState<ThreadEvent[]>([]);
@@ -310,7 +309,7 @@ export default function ProjectPage() {
                         setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, e, threadId) } : cur);
                     }
                 } else if (e.thread_id === threadId) {
-                    applyOpened(e);
+                    if (openFeed.current?.threadId === threadId) openFeed.current.apply(e);
                     // The live tasks come with the thread, not its transcript.
                     if (changesLiveTasks(e)) void loadThread(threadId);
                 }
@@ -342,7 +341,7 @@ export default function ProjectPage() {
                 break;
             }
         }
-    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, applyOpened, load, loadThread, refreshDecisions]);
+    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread, refreshDecisions]);
 
     const resolveRecovery = async () => {
         if (!recovery || !recoveryAction) return;
@@ -426,17 +425,13 @@ export default function ProjectPage() {
         if (threadId) {
             void loadThread(threadId);
             void refreshThreadCards(threadId);
-            opened.catchUp().catch(() => undefined);
+            openFeed.current?.catchUp().catch(() => undefined);
         }
     });
 
     const selected = threads.find((th) => th.id === threadId);
     useDocumentTitle([project?.name]);
     const settings = useThreadSettings(selected, false, (saved) => setThreads((list) => list.map((th) => th.id === saved.id ? mergeThreadSettings(th, saved, false) : th)));
-    // A turn is in flight while the thread works or waits on a request it
-    // raised (approvals only exist inside a running turn).
-    const threadRunning = selected?.status === 'working'
-        || (selected?.status === 'waiting' && !!threadEvents?.some((e) => (e.kind === 'approval' || e.kind === 'ask') && e.payload?.includes('"state":"pending"')));
 
     const threadMap = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
     // The coordinator's cards still waiting for an answer, so the status bar
@@ -598,25 +593,20 @@ export default function ProjectPage() {
     const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' };
     const threadEl = threadId ? (
         <ReferenceProvider value={threadReferences}>
-            <ThreadPanel
+            <OpenThreadPanel
                 // Per thread: its draft and menus start fresh.
                 key={threadId}
+                feed={openFeed}
                 projectId={id}
                 threadId={threadId}
                 nextPrompt={nextPrompts[threadId]}
                 thread={selected}
-                events={threadEvents}
-                more={opened.more}
-                loading={opened.loading}
-                onLoadEarlier={opened.loadEarlier}
-                subagents={opened.subagents}
-                running={threadRunning}
                 liveTasks={liveTasks}
                 disabled={blocked}
                 settingsSaving={settings.saving}
                 canSend={settings.canSend}
                 railExtra={selected && workerLaunch && session?.railCards?.({ thread: selected, launch: workerLaunch })}
-                quotaRing={selected && workerLaunch && threadEvents && session?.quotaRing ? session.quotaRing({ session: { ...selected, ...workerLaunch }, events: threadEvents }) : undefined}
+                quotaRing={selected && workerLaunch && session?.quotaRing ? (events) => session.quotaRing!({ session: { ...selected, ...workerLaunch }, events }) : undefined}
                 configuredModel={selected?.model_override || t('threadSettings.defaultModel')}
                 permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.projectDefault')} · ${t(`session.mode.${project?.thread_permission_mode || 'auto'}`)}`}
                 modelControl={selected && (
@@ -678,8 +668,8 @@ export default function ProjectPage() {
         }
     };
     const docked = !pane.narrow && overviewAt === 'side';
-    const overviewEl = (initialTab?: OverviewTab) => (
-        <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
+    const overviewEl = (initialTab?: OverviewOpen) => (
+        <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
@@ -724,7 +714,7 @@ export default function ProjectPage() {
                 sideAlwaysOpen={overviewAt !== 'side'}
                 paneToggle={paneToggle}
                 top={overviewAt === 'top' ? (
-                    <OverviewBand threads={threads} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} needsYou={waiting} onNeedsYou={() => setBandWindow('needs')} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
+                    <OverviewBand threads={threads} coordinator={coordinator} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} needsYou={waiting} onNeedsYou={() => setBandWindow('needs')} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
