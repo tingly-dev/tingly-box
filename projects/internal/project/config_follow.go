@@ -23,8 +23,8 @@ const ConfigRefreshTimeout = 30 * time.Second
 // The host calls it when it notices the agent configuration changed — an
 // applied Claude Code setting, a saved profile or rule.
 func (s *Service) RefreshConfigs(ctx context.Context) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
+	s.Threads.configRefreshMu.Lock()
+	defer s.Threads.configRefreshMu.Unlock()
 
 	projects, err := s.Store.ListProjects("", false)
 	if err != nil {
@@ -58,17 +58,6 @@ func (s *Service) RefreshConfigsAsync() {
 	}()
 }
 
-// RefreshThreadConfig applies one thread's current configuration to its
-// resident process, now. The page's model, mode and profile pickers call it
-// so their choice reaches a turn already running instead of only the next one.
-func (s *Service) RefreshThreadConfig(threadID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), ConfigRefreshTimeout)
-	defer cancel()
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-	s.Threads.refreshLaunch(ctx, threadID)
-}
-
 // refreshLaunchNow applies a thread's configuration after a setting of its
 // own changed. It waits for the live control, so a page that just saved a
 // mode or model knows the running process took it; when the change needs a
@@ -77,6 +66,8 @@ func (s *Service) RefreshThreadConfig(threadID string) {
 func (m *Threads) refreshLaunchNow(threadID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), ConfigRefreshTimeout)
 	defer cancel()
+	m.configRefreshMu.Lock()
+	defer m.configRefreshMu.Unlock()
 	m.refreshLaunch(ctx, threadID)
 }
 

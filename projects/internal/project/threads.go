@@ -173,6 +173,10 @@ type Threads struct {
 	mu         sync.Mutex
 	startMu    sync.Mutex      // serializes a launch with the restart reservation
 	restarting map[string]bool // protected by mu
+	// configRefreshMu serialises configuration refreshes (a config change, a
+	// thread's own picker): each pass rewrites the settings files and drives
+	// resident processes, so two passes must not interleave.
+	configRefreshMu sync.Mutex
 	// closing is set by Shutdown: what waits behind a turn stays queued (and
 	// saved) for the next start instead of starting a turn now.
 	closing bool
@@ -1401,7 +1405,7 @@ func (m *Threads) workerSettings(p *db.Project, t *db.Thread, host string) (stri
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return "", err
 	}
-	return path, os.WriteFile(path, out, 0600)
+	return path, writeFileIfChanged(path, out, 0600)
 }
 
 // sessionSettings lets a folder thread read the folder's uploads, which live
@@ -1434,7 +1438,7 @@ func (m *Threads) sessionSettings(p *db.Project, t *db.Thread, host string) (str
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return host, err
 	}
-	return path, os.WriteFile(path, out, 0o644)
+	return path, writeFileIfChanged(path, out, 0o644)
 }
 
 // sessionEntrypoint is what Claude Code records as the way a session was
