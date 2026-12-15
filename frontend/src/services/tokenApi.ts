@@ -13,6 +13,7 @@ import {
     errorMessage,
     getControlApiClient as getClient,
     getControlApiHeaders as getAuthHeaders,
+    revalidate,
 } from './openapi';
 
 async function teamApiCall<T>(
@@ -99,7 +100,7 @@ export const tokenApi = {
         })),
 
     listTeams: async (): Promise<any> =>
-        teamApiCall((client, headers) => client.GET('/api/v1/teams', {headers})),
+        teamApiCall((client, headers) => client.GET('/api/v1/teams', {headers, ...revalidate})),
 
     createTeam: async (data: {name: string}): Promise<any> =>
         teamApiCall((client, headers) => client.POST('/api/v1/teams', {headers, body: data})),

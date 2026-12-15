@@ -8,6 +8,7 @@ import {
     controlApi,
     getControlApiClient as getClient,
     getControlApiHeaders as getAuthHeaders,
+    revalidate,
 } from './openapi';
 
 export const systemApi = {
@@ -43,7 +44,7 @@ export const systemApi = {
 
     // Get provider catalog entries (service providers for dropdown)
     getProviderCatalogs: async (): Promise<any> =>
-        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {headers})),
+        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {headers, ...revalidate})),
 
     // Model ordering is authoritative from the backend (config.SortProviderModels); do not re-sort here.
     updateProviderModelsByUUID: async (uuid: string): Promise<any> =>
@@ -205,7 +206,7 @@ export const systemApi = {
 
     // Get MCP runtime config
     getMCPConfig: async (): Promise<any> => {
-        return controlApi((client, headers) => client.GET('/api/v1/mcp/config', {headers}));
+        return controlApi((client, headers) => client.GET('/api/v1/mcp/config', {headers, ...revalidate}));
     },
 
     // Set MCP runtime config

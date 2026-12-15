@@ -10,6 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/bind"
+	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
@@ -42,7 +43,7 @@ func NewHandler(cfg *config.Config, rcControl RemoteControlController) *Handler 
 // GetScenarioDescriptors returns all registered scenario descriptors from the registry.
 func (h *Handler) GetScenarioDescriptors(c *gin.Context) {
 	descriptors := typ.RegisteredScenarioDescriptors()
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": descriptors})
+	etag.JSON(c, http.StatusOK, gin.H{"success": true, "data": descriptors})
 }
 
 func (h *Handler) GetScenarios(c *gin.Context) {
