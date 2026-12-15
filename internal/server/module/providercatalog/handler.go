@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/catalog"
+	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 )
 
 // Handler handles provider catalog HTTP requests
@@ -34,7 +35,7 @@ func (h *Handler) ListProviderCatalogs(c *gin.Context) {
 	templates := h.catalogManager.GetAllTemplates()
 	version := h.catalogManager.GetVersion()
 
-	c.JSON(http.StatusOK, ProviderCatalogResponse{
+	etag.JSON(c, http.StatusOK, ProviderCatalogResponse{
 		Success: true,
 		Data:    templates,
 		Version: version,

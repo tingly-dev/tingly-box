@@ -1,5 +1,5 @@
 // Scenario control-plane API: per-scenario config + flags + descriptors.
-import {controlApi, getControlApiClient, getControlApiHeaders, unwrap} from './openapi';
+import {controlApi, getControlApiClient, getControlApiHeaders, revalidate, unwrap} from './openapi';
 import {readCached} from './readCache';
 
 // Unwrapped per-flag reads, shared by the single-flag endpoints below and by
@@ -123,6 +123,6 @@ export const scenarioApi = {
 
     // Scenario descriptors (includes supports_profiles flag)
     getScenarioDescriptors: async (): Promise<any> => {
-        return controlApi((client, headers) => client.GET('/api/v1/scenario-descriptors', {headers}));
+        return controlApi((client, headers) => client.GET('/api/v1/scenario-descriptors', {headers, ...revalidate}));
     },
 };

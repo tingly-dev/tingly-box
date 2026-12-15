@@ -6,6 +6,12 @@ import { coalescedFetch } from './coalescedFetch';
 
 export type ApiClient = ReturnType<typeof createClient<paths>>;
 
+// The stable boot reads (teams, scenario descriptors, MCP config, provider
+// catalog) answer with an ETag (internal/server/module/etag). Asking the HTTP
+// cache to revalidate keeps the stored body but checks it with the server on
+// every load, so an unchanged read costs a 304 with no body, not a re-download.
+export const revalidate = { cache: 'no-cache' } as const;
+
 let clientPromise: Promise<ApiClient> | null = null;
 
 export const getControlApiClient = async (): Promise<ApiClient> => {
