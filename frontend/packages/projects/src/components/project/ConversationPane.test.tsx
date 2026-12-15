@@ -256,7 +256,10 @@ describe('conversation presentation', () => {
         show({ ...props([answer({ thread_id: 't1', thread_seq: 12, thread_title: 'Fix login', number: 2728, link_kind: 'pr' }), answer({})]), threads: new Map([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]) });
         const lead = screen.getByText('conversation.decisionAbout #12 Fix login · conversation.decisionPR');
         const pick = screen.getAllByText("I'll handle it")[0];
-        expect(lead.parentElement).toBe(pick.parentElement);
+        // The line sits above the bubble, like an author line; the bubble holds only the user's words.
+        const bubble = pick.parentElement!;
+        expect(lead.parentElement).toBe(bubble.parentElement);
+        expect(bubble).not.toContainElement(lead);
         expect(lead.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getByText('conversation.answerTo')).toBeInTheDocument();
     });
