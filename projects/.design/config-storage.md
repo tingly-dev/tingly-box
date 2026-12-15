@@ -36,4 +36,4 @@ Projects 同时使用项目目录里的文件、`projects` 表的列和独立表
 
 如果未来「简单设置」多到 `projects` 行本身成了负担，正确做法是**一次性**把它们收进一个带类型访问器的 `settings` JSON 列（仍随项目读写），而不是每加一个设置就多一张表。任何真正需要索引或独立运行时状态的项，仍应留在独立表。
 
-这个宽字段已经落地：`projects.config_json`（`db.ProjectConfig`，稀疏 JSON、读取合并默认、未知键保留），第一个入住的是项目通知设置。后续的简单设置按同一方式迁入，不再新增列。
+这个宽字段已经落地：`projects.config_json`（`db.ProjectConfig`，稀疏 JSON、读取合并默认、未知键保留），第一个入住的是项目通知设置。见 [notification-settings.md](notification-settings.md)；后续的简单设置按同一方式迁入，不再新增列。

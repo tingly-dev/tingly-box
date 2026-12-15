@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
@@ -17,6 +17,7 @@ import { useModels } from '../../hooks/useModels';
 import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
+import { useChannelBindings } from '../im/useImBindings';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
 import { estimateTokens } from '../../utils/tokens';
 import { usageEntries } from '../usage/usageData';
@@ -97,6 +98,8 @@ const sameGroups = (a: readonly string[], b: readonly string[]) => [...a].sort()
 // 基本 and 运行 line up instead of sizing to their value.
 const CONTROL_HEIGHT = 40;
 const NUMERIC_WIDTH = 200;
+// The two switch columns of the notification settings.
+const CHANNEL_WIDTH = 72;
 // The trailing unit/suffix slot inside a numeric control; memory puts the
 // MiB/GiB picker here, the other quotas reserve it so their number area matches.
 const UNIT_WIDTH = 72;
@@ -399,6 +402,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
+    const [notifications, setNotifications] = useState<NotificationPrefs>(() => notificationsOf(project));
     const automation = useAutomation(project);
     const automationRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -418,6 +422,11 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setThreadEffort((project.thread_effort || '') as Effort), [project.thread_effort]);
     useEffect(() => setMode((project.thread_permission_mode || 'auto') as Mode), [project.thread_permission_mode]);
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
+    // Reset the switches only when the saved values change, not on every list
+    // refresh: a new project object with the same config must not wipe an edit
+    // in progress.
+    const savedNotificationsKey = JSON.stringify(notificationsOf(project));
+    useEffect(() => setNotifications(notificationsOf(project)), [savedNotificationsKey]);
     useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
     // A directory's remote page is recorded when it is added; a remote changed
     // later (or a directory added before pages were recorded) is caught up here,
@@ -439,6 +448,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
         || runningValue !== project.max_running_threads || dirDirty || automation.dirty
+        || (!defaults && JSON.stringify(notifications) !== savedNotificationsKey)
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
     const canSave = (defaults || !!name.trim()) && !runningInvalid && !automation.expiryInvalid;
 
@@ -464,12 +474,13 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const discard = () => {
         setName(project.name); setGoal(project.goal); fillDefaults(project);
         setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
+        setNotifications(notificationsOf(project));
     };
 
     const save = () => {
         const body: Patch = {
             // The defaults hold no name, goal or directories.
-            ...(defaults ? {} : { name, goal }),
+            ...(defaults ? {} : { name, goal, config: { notifications } }),
             ...(automation.dirty ? automation.body : {}),
             coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
@@ -530,6 +541,8 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                 <Box ref={automationRef}>
                     <AutomationCard form={automation} />
                 </Box>
+
+                {!defaults && <NotificationsCard project={project} value={notifications} onChange={setNotifications} />}
 
                 {!defaults && <><Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
                     action={repos.some((r) => r.kind === 'git') && (
@@ -626,6 +639,76 @@ function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: st
             </Box>
             <Switch checked={checked} onChange={(_, on) => onChange(on)} slotProps={{ input: { role: 'switch', 'aria-label': label } }} />
         </Box>
+    );
+}
+
+// The notification kinds a project can switch, in the order the server lists
+// them (db.NotificationKinds). The labels are the workspace's own words for
+// what a notification says.
+const NOTIFICATION_KINDS = ['coordinator', 'threads', 'needs_you', 'permissions', 'failures'] as const;
+type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+type NotificationChannels = { browser: boolean; im: boolean };
+type NotificationPrefs = Record<NotificationKind, NotificationChannels>;
+
+/** The project's notification switches as the form edits them. A project that
+ * has no config yet (or an older server) has everything on: the behaviour
+ * every project had before the setting. */
+function notificationsOf(project: Project): NotificationPrefs {
+    const saved = project.config?.notifications;
+    return Object.fromEntries(NOTIFICATION_KINDS.map((kind) => [kind, {
+        browser: saved?.[kind]?.browser !== false,
+        im: saved?.[kind]?.im !== false,
+    }])) as NotificationPrefs;
+}
+
+// Who hears what, where: one row per kind, a switch per channel. The IM column
+// is shown only when a chat is bound to this project, because otherwise there
+// is nothing to send to. The switches sit in the project's config field
+// (.design/notification-settings.md).
+function NotificationsCard({ project, value, onChange }: {
+    project: Project; value: NotificationPrefs; onChange: (v: NotificationPrefs) => void;
+}) {
+    const { t } = useTranslation('projects');
+    const { im } = useProjectsHost();
+    const { bindings } = useChannelBindings(!!im);
+    const bound = !!im && !!bindings?.some((b) => b.project_id === project.id);
+    const set = (kind: NotificationKind, channel: keyof NotificationChannels, on: boolean) =>
+        onChange({ ...value, [kind]: { ...value[kind], [channel]: on } });
+    const toggle = (kind: NotificationKind, channel: keyof NotificationChannels) =>
+        t('projectSettings.notifications.toggle', {
+            kind: t(`projectSettings.notifications.kind.${kind}`),
+            channel: t(`projectSettings.notifications.channel.${channel}`),
+        });
+    return (
+        <Card title={t('projectSettings.notifications.title')} hint={t('projectSettings.notifications.help')}>
+            <Box role="group" aria-label={t('projectSettings.notifications.title')}
+                sx={{ display: 'grid', gridTemplateColumns: bound ? `minmax(0, 1fr) ${CHANNEL_WIDTH}px ${CHANNEL_WIDTH}px` : `minmax(0, 1fr) ${CHANNEL_WIDTH}px`, alignItems: 'center', columnGap: 1 }}>
+                <Box />
+                <Typography variant="caption" color="text.secondary" align="center">{t('projectSettings.notifications.channel.browser')}</Typography>
+                {bound && <Typography variant="caption" color="text.secondary" align="center">{t('projectSettings.notifications.channel.im')}</Typography>}
+                {NOTIFICATION_KINDS.map((kind) => (
+                    <Fragment key={kind}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                            <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>{t(`projectSettings.notifications.kind.${kind}`)}</Typography>
+                            <Hint text={t(`projectSettings.notifications.kindHelp.${kind}`)} />
+                        </Box>
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                            <Switch checked={value[kind].browser} onChange={(_, on) => set(kind, 'browser', on)}
+                                slotProps={{ input: { role: 'switch', 'aria-label': toggle(kind, 'browser') } }} />
+                        </Box>
+                        {bound && (
+                            <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                                <Switch checked={value[kind].im} onChange={(_, on) => set(kind, 'im', on)}
+                                    slotProps={{ input: { role: 'switch', 'aria-label': toggle(kind, 'im') } }} />
+                            </Box>
+                        )}
+                    </Fragment>
+                ))}
+            </Box>
+            <Typography variant="caption" color="text.secondary">
+                {bound ? t('projectSettings.notifications.foot') : t('projectSettings.notifications.footNoIM')}
+            </Typography>
+        </Card>
     );
 }
 

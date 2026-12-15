@@ -265,6 +265,12 @@ const (
 	ThreadResolved = "resolved"
 )
 
+// What a waiting thread waits for (Thread.WaitKind).
+const (
+	WaitApproval = "approval" // a permission request
+	WaitAsk      = "ask"      // a question
+)
+
 // RestingStatus is where an open thread rests when nothing runs and nothing
 // waits on the user: ready while its branch has commits that were not merged
 // from the Overview, idle otherwise. It is the one rule for it; see
@@ -318,6 +324,11 @@ type Thread struct {
 	Grants []ThreadGrant `gorm:"serializer:json;type:text" json:"grants,omitempty"`
 	// WaitReason says why a waiting thread needs the user.
 	WaitReason string `gorm:"type:text" json:"wait_reason,omitempty"`
+	// WaitKind is what a waiting thread waits for (WaitApproval, WaitAsk), read
+	// from its pending requests; empty when it waits for something else, or is
+	// not waiting. Never stored: it is filled in by Threads.Annotate, so the
+	// browser can tell an approval from a question without a second request.
+	WaitKind string `gorm:"-" json:"wait_kind,omitempty"`
 	// Queued is true while a working thread's turn waits for a free slot under
 	// its project's running limit; it has not started yet.
 	Queued bool `json:"queued,omitempty"`

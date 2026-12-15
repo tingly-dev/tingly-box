@@ -193,6 +193,7 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
     expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual([
         'projectSettings.threadDefaults',
         'projectSettings.automation.title',
+        'projectSettings.notifications.title',
         'projectSettings.workingDir',
         'projectSettings.runtimeDiagnostics',
         'projectSettings.projectManagement',
