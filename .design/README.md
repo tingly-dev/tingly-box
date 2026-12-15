@@ -192,6 +192,7 @@
 | [workspace-layout.md](./workspace-layout.md) | Workspace 布局 — 保留全部摆放、统一内容与交互的一致性契约（方案 C）；备选 A / B；首页部分已批准；与 [projects-placement.md](./projects-placement.md) 相关 | 提案，等待决定；未实施 |
 | [conversation-surface.md](./conversation-surface.md) | Workspace 对话区底色与气泡：对话区用纸面（白），用户气泡中性填充 `action.hover`、无边框，回复无气泡，卡片保留细边；备选（加边气泡、维持灰底）未采用 | 已定并实现 |
 | [projects-main-layout.md](./projects-main-layout.md) | 项目页布局：面板第一个 Tab“等你处理”（协调者决定和线程请求放在一起）；页头的低频操作收进 `⋯`，绑定的聊天改成只有图标的胶囊；其余整理提案被否决 | 已定并实现 |
+| [projects-threads-tab.md](./projects-threads-tab.md) | “线程” Tab 有两种视图：`线程 | Issue 与 PR`，Issue 与 PR 不再单独占一个 Tab；已结束的折叠成组；协调者自己的 PR 也列出来 | 已定并实现 |
 | [mobile-ui.md](./mobile-ui.md) | Mobile UI（TEP-2558）：底栏、网关切页、更多与配置页；`mobile-prototype/` 为原型 | 手机壳与配置页已实施，需手动开启；其余见 Rollout |
 | [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 历史走查；非当前入口表 |
 | [refactor-frontend-2026-09.md](./refactor-frontend-2026-09.md) | Frontend Refactor 2026-09 — Plan & Survey Reports (merged) | 已完成的历史审计与交付记录 |

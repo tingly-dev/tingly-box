@@ -11,7 +11,12 @@ const linkKey = (l: ThreadLink) => `${l.repo}/${l.kind}/${l.number}`;
 const ROWS_SHOWN = 3;
 
 // The row these lines sit in opens the thread: what is clicked here stays here.
-const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
+export const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
+
+/** The block of lines under a list row (a thread's items, an item's threads): indented behind a rule. */
+export const subRowsSx = { mt: 0.5, ml: 0.5, pl: 1, borderLeft: 1, borderColor: 'divider', fontSize: fontSizes.sm, lineHeight: 1.4 } as const;
+/** One line of that block: a 14px mark, the name that clips, then where it stands. */
+export const subRowSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, minWidth: 0, minHeight: 24, '& svg': { mt: 0, fontSize: 14 } } as const;
 
 /**
  * A thread's issues and PRs under its row in the list view, one line each, as
@@ -31,10 +36,10 @@ export function ThreadLinkRows({ links }: { links: ThreadLink[] | undefined }) {
     const folds = list.length > ROWS_SHOWN + 1;
     const shown = folds && !all ? list.slice(0, ROWS_SHOWN) : list;
     return (
-        <Box data-link-rows onClick={stop} onKeyDown={stop} sx={{ mt: 0.5, ml: 0.5, pl: 1, borderLeft: 1, borderColor: 'divider', fontSize: fontSizes.sm, lineHeight: 1.4 }}>
+        <Box data-link-rows onClick={stop} onKeyDown={stop} sx={subRowsSx}>
             {shown.map((l) => (
                 <Box key={linkKey(l)} data-link-row={`${l.kind}-${l.number}`}
-                    sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, minWidth: 0, minHeight: 24, '& svg': { mt: 0, fontSize: 14 } }}>
+                    sx={subRowSx}>
                     <LinkIcon link={l} />
                     <Link href={l.url.startsWith('https://') ? l.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" title={`${l.repo}#${l.number} ${l.title}`}
                         sx={{ flex: '1 1 7rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
