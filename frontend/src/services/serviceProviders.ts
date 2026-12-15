@@ -43,9 +43,16 @@ const listeners: Set<ProviderListener> = new Set();
 
 export function subscribeToProviders(listener: ProviderListener): () => void {
     listeners.add(listener);
-    // If already loaded, notify immediately
     if (cachedProviders) {
+        // Already loaded: notify immediately.
         listener();
+    } else {
+        // First subscriber starts the load. The catalog is ~95 KB (17 KB gzipped)
+        // and only provider pickers, logos and filters read it, so importing this
+        // module must not fetch it: the layout's quota menu reaches this module
+        // through the logo chain, which used to pull the whole catalog on every
+        // page's first load, dashboards and Workspace included.
+        void loadProviderCatalogs();
     }
     // Return unsubscribe function
     return () => listeners.delete(listener);
@@ -96,11 +103,7 @@ export function getServiceProvidersSync(): Record<string, ServiceProvider> {
     return cachedProviders || {};
 }
 
-// Initialize provider templates on module load
-// This ensures the provider list is available when components mount
-getServiceProviders().catch(err => console.error('Failed to initialize provider templates:', err));
-
-// Get dropdown options for service provider selection
+// Fill the dropdown options for service provider selection.
 export function getServiceProviderOptions(): ServiceProviderOption[] {
     const options: ServiceProviderOption[] = [];
     const serviceProviders = getServiceProvidersSync();

@@ -12,6 +12,11 @@
 // when it settles, so a read issued after a write never joins a read that
 // began before the write landed. Each caller gets its own Response clone, so
 // bodies are read (and mutated, e.g. sorted in place) independently.
+//
+// A POST can be a read (the provider-quota batch query takes its ids in a
+// body). Those callers pass `{ readOnly: true }`: the request is neither
+// coalesced nor allowed to drop reads cached before it, since nothing it
+// touches is what those reads return.
 
 const inflight = new Map<string, Promise<Response>>();
 
@@ -19,6 +24,11 @@ const inflight = new Map<string, Promise<Response>>();
 // older epoch may predate a write and is never served (see readCache.ts).
 let epoch = 0;
 export const mutationEpoch = (): number => epoch;
+
+export interface CoalescedOptions {
+    /** A non-GET request that only reads: it does not invalidate cached reads. */
+    readOnly?: boolean;
+}
 
 const keyOf = (url: string, headers: Headers): string =>
     `${url}\n${headers.get('Authorization') ?? ''}`;
@@ -35,9 +45,10 @@ const withCallerSignal = (shared: Promise<Response>, signal: AbortSignal | null 
     });
 };
 
-export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit, opts: CoalescedOptions = {}): Promise<Response> => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (method !== 'GET') {
+        if (opts.readOnly) return fetch(input, init);
         inflight.clear();
         epoch += 1;
         return fetch(input, init).finally(() => {

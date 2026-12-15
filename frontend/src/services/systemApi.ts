@@ -133,7 +133,9 @@ export const systemApi = {
             signal,
         })),
 
-    getVersion: async (): Promise<string> => {
+    // The version context and an agent page's launch command both ask for
+    // this on the same load; it cannot change while the server runs.
+    getVersion: async (): Promise<string> => readCached('version', async (): Promise<string> => {
         try {
             const client = await getClient();
             const headers = await getAuthHeaders();
@@ -152,7 +154,7 @@ export const systemApi = {
             console.error('Failed to get version:', error);
             return 'Unknown';
         }
-    },
+    }),
 
     getLatestVersion: async (): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v1/info/version/check', {headers})),
@@ -228,7 +230,9 @@ export const systemApi = {
     deleteMCPProfile: (id: string) => controlApi((client,headers) => client.DELETE('/api/v1/mcp/profiles/{profile_id}',{headers,params:{path:{profile_id:id}}})),
 
     // Web Tool rows (source + key per tool), shared by every rule; keys are write-only.
-    getWebToolSetup: () => controlApi((client, headers) => client.GET('/api/v1/webtool/setup', {headers})),
+    // Several plugin strips on one page each ask for this on mount.
+    getWebToolSetup: () => readCached('webtool:setup', () =>
+        controlApi((client, headers) => client.GET('/api/v1/webtool/setup', {headers}))),
     updateWebToolSetup: (body: components['schemas']['WebToolSetupRequest']) =>
         controlApi((client, headers) => client.PUT('/api/v1/webtool/setup', {headers, body})),
     testWebTool: (body: components['schemas']['WebToolTestRequest']) =>
