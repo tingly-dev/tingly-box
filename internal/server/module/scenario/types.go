@@ -91,6 +91,20 @@ type ScenarioFlagResponse struct {
 	} `json:"data"`
 }
 
+// ScenarioFlagsData carries every registered flag of one scenario: the typed
+// and extension bools, and the string flags.
+type ScenarioFlagsData struct {
+	Scenario    typ.RuleScenario  `json:"scenario" example:"claude_code"`
+	Flags       map[string]bool   `json:"flags"`
+	StringFlags map[string]string `json:"string_flags"`
+}
+
+// ScenarioFlagsResponse is the batch answer of GET /scenario/:scenario/flags.
+type ScenarioFlagsResponse struct {
+	Success bool              `json:"success" example:"true"`
+	Data    ScenarioFlagsData `json:"data"`
+}
+
 // ScenarioUpdateResponse represents the response for updating scenario
 type ScenarioUpdateResponse struct {
 	Success bool               `json:"success" example:"true"`

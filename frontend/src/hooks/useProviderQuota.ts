@@ -63,7 +63,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
       const response = await fetchUIAPI('/provider-quota/batch', {
         method: 'POST',
         body: JSON.stringify({ provider_uuids: providerUuids }),
-      });
+      }, { readOnly: true });
 
       if (response.data) {
         setQuotaData(prev => ({ ...prev, ...response.data }));

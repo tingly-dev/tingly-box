@@ -8713,6 +8713,39 @@
         }
       }
     },
+    "/api/v1/scenario/{scenario}/flags": {
+      "get": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Get every registered flag (bool and string) of a scenario in one call",
+        "description": "Get every registered flag (bool and string) of a scenario in one call",
+        "operationId": "apiV1ScenarioScenarioFlagsGet",
+        "parameters": [
+          {
+            "name": "scenario",
+            "in": "path",
+            "description": "Path parameter 'scenario'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFlagsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/scenario/{scenario}/int-flag/{flag}": {
       "get": {
         "tags": [
@@ -12877,12 +12910,13 @@
           {
             "name": "interval",
             "in": "query",
-            "description": "Time bucket: minute, hour, day, week",
+            "description": "Time bucket: 5m (five minutes), minute, hour, day, week",
             "required": false,
             "schema": {
               "type": "string",
               "default": "hour",
               "enum": [
+                "5m",
                 "minute",
                 "hour",
                 "day",
@@ -24770,6 +24804,52 @@
         "required": [
           "unified",
           "separate"
+        ]
+      },
+      "ScenarioFlagsData": {
+        "type": "object",
+        "properties": {
+          "flags": {
+            "type": "object",
+            "description": "Field flags",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "scenario": {
+            "type": "string",
+            "description": "Field scenario",
+            "example": "claude_code"
+          },
+          "string_flags": {
+            "type": "object",
+            "description": "Field string_flags",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "scenario",
+          "flags",
+          "string_flags"
+        ]
+      },
+      "ScenarioFlagsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ScenarioFlagsData"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success",
+            "example": true
+          }
+        },
+        "required": [
+          "success",
+          "data"
         ]
       },
       "ScenarioIntFlagUpdateRequest": {
