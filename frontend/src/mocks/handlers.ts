@@ -2620,7 +2620,23 @@ export const handlers = [
     // ============================================
     // v2 Provider Catalog API (for ConnectProviderDialog)
     // ============================================
-    http.get('/api/v2/provider-catalog', () => {
+    http.get('/api/v2/provider-catalog', ({ request }) => {
+        const data = getMockProviderCatalogs()
+        // ?view=icons is the slim logo projection the real backend serves; the
+        // mock answers in the same shape so icon-only pages read it too.
+        if (new URL(request.url).searchParams.get('view') === 'icons') {
+            return HttpResponse.json({
+                success: true,
+                data: Object.fromEntries(Object.entries(data).map(([key, p]: [string, any]) => [key, {
+                    id: p.id,
+                    icon: p.icon,
+                    auth_type: p.auth_type,
+                    canonical_domain: p.canonical_domain,
+                    base_url_openai: p.base_url_openai,
+                    base_url_anthropic: p.base_url_anthropic,
+                }])),
+            })
+        }
         return HttpResponse.json({
             success: true,
             data: getMockProviderCatalogs(),

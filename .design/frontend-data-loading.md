@@ -3,8 +3,10 @@
 How much the web UI downloads (JS) and asks the backend (API requests) when a
 page opens, the numbers before and after the first pass of trimming, and the
 rules that keep it from creeping back. The first pass changed no API shape;
-the follow-up below (bot capabilities in one request) added an endpoint. The
-backend dashboard-aggregation work is independent of this.
+the later additions below add endpoints and optional parameters (bot
+capabilities in one request, the provider-catalog `view=icons` projection, the
+scenario flags batch, the `5m` usage interval). The backend
+dashboard-aggregation work is independent of this.
 
 ## How it is measured
 
@@ -91,6 +93,24 @@ were already visibility-gated.
   first render.
 - **Health check skips hidden tabs** and re-checks the moment the tab is
   visible again (`HealthContext`).
+- **Provider catalog: a slim projection for logo-only pages** (2026-12,
+  `?view=icons`). `GET /api/v2/provider-catalog` is 97 KB of JSON in the
+  embedded catalog (16.7% of it is everything except the `models` array) and
+  was fetched on module import, because every page that draws a provider logo
+  reaches the shared catalog module. The dashboard, quota history and
+  agent/team pages read it only to map a provider's API host to a logo; they
+  now ask for `?view=icons`, the same envelope reduced to `id`, `icon`,
+  `auth_type`, `canonical_domain` and the two base URLs: 16,259 B, 16.7% of
+  the full list (mock: 8,939 B → 2,374 B). `services/providerIconCatalog.ts`
+  owns that read (`utils/providerIcon.ts` falls back to the full catalog while
+  it is not loaded), and stands down when the page already reads the full one.
+  The full list now loads only where it is read: the credentials page, and
+  the provider pickers — `ProviderFormDialog`'s hook is gated on `open`, so a
+  page that merely mounts the dialog stack no longer pays for it. Mock-mode
+  request counts are unchanged (21 / 17 / 33 / 18 on dashboard-today,
+  quota-history, agent and credentials); the mock's catalog is a slice, so
+  the bytes it reports understate the ~81 KB saved per icon-only page in a
+  real catalog.
 - **Returning visitors revalidate the stable boot reads instead of
   re-downloading them** (`internal/server/module/etag`, `services/openapi.ts`).
   Teams, scenario descriptors, the MCP config and the provider catalog answer
@@ -98,7 +118,9 @@ were already visibility-gated.
   four frontend reads ask the HTTP cache to revalidate (`cache: 'no-cache'`),
   so an unchanged read is a 304 with no body. The provider catalog alone is
   ~97 KB on a cold read. A change — a new team, an edited MCP config — makes
-  the next conditional read a full 200 with a new ETag.
+  the next conditional read a full 200 with a new ETag. The slim
+  `?view=icons` projection carries the same ETag, so a logo-only page's reload
+  is a 304 too.
 
 ## Second pass: every page, not only Workspace (2026-12)
 

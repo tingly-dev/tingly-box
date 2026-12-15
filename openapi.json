@@ -13267,9 +13267,23 @@
         "tags": [
           "providers"
         ],
-        "summary": "Get all provider catalog entries",
-        "description": "Get all provider catalog entries",
+        "summary": "Get provider catalog entries; view=icons returns only the logo fields (id, icon, auth_type and hosts), which is all icon-only pages need.",
+        "description": "Get provider catalog entries; view=icons returns only the logo fields (id, icon, auth_type and hosts), which is all icon-only pages need.",
         "operationId": "apiV2Provider-catalogGet",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Projection to return. Omit for full entries; \"icons\" returns only the fields needed to draw a provider logo (id, icon, auth_type, canonical_domain, base_url_openai, base_url_anthropic).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "icons"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -13519,6 +13533,20 @@
         "summary": "Get all provider catalog entries",
         "description": "Get all provider catalog entries\n\nDEPRECATED: Use /provider-catalog instead; this alias is kept for backward compatibility.",
         "operationId": "apiV2Provider-templatesGet",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Projection to return. Omit for full entries; \"icons\" returns only the fields needed to draw a provider logo.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "icons"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",

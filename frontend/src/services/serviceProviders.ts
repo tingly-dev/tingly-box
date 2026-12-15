@@ -41,17 +41,20 @@ let loadPromise: Promise<Record<string, ServiceProvider>> | null = null;
 type ProviderListener = () => void;
 const listeners: Set<ProviderListener> = new Set();
 
-export function subscribeToProviders(listener: ProviderListener): () => void {
+// The full catalog used to load when this module was imported, which made every
+// page (they all reach it through the provider logo) pay ~95 KB for a list most
+// of them never read. A subscriber now starts it — the pickers and the
+// credentials page mount these hooks — and icon-only surfaces read the slim
+// projection in `providerIconCatalog.ts` instead.
+//
+// `enabled` false subscribes without starting the load: a picker dialog stays
+// mounted while closed, and must not pull the large list until it is shown.
+export function subscribeToProviders(listener: ProviderListener, enabled = true): () => void {
     listeners.add(listener);
     if (cachedProviders) {
         // Already loaded: notify immediately.
         listener();
-    } else {
-        // First subscriber starts the load. The catalog is ~95 KB (17 KB gzipped)
-        // and only provider pickers, logos and filters read it, so importing this
-        // module must not fetch it: the layout's quota menu reaches this module
-        // through the logo chain, which used to pull the whole catalog on every
-        // page's first load, dashboards and Workspace included.
+    } else if (enabled) {
         void loadProviderCatalogs();
     }
     // Return unsubscribe function
@@ -96,6 +99,12 @@ async function loadProviderCatalogs(): Promise<Record<string, ServiceProvider>> 
 // Synchronous getter for cached providers (returns empty object if not loaded)
 export function getServiceProvidersSync(): Record<string, ServiceProvider> {
     return cachedProviders || {};
+}
+
+// Whether the full catalog has been requested and has not settled yet. Let the
+// logo-only projection stand down when this page is already reading this list.
+export function isProviderCatalogLoading(): boolean {
+    return loadPromise !== null;
 }
 
 // Fill the dropdown options for service provider selection.
@@ -276,13 +285,13 @@ export function searchProviders(providers: UniqueProvider[], query: string): Uni
 
 // Re-render the calling component when the provider templates load/refresh,
 // then return the selector's current value. Shared by all template hooks so
-// the subscription lifecycle exists once.
-function useProviderSelector<T>(select: () => T): T {
+// the subscription lifecycle exists once. `enabled` false keeps the (large)
+// full catalog from loading until the surface that needs it is actually shown,
+// e.g. a picker dialog that is mounted but closed.
+function useProviderSelector<T>(select: () => T, enabled = true): T {
     const [, forceUpdate] = React.useReducer(x => x + 1, 0);
 
-    React.useEffect(() => {
-        return subscribeToProviders(forceUpdate);
-    }, []);
+    React.useEffect(() => subscribeToProviders(forceUpdate, enabled), [enabled]);
 
     return select();
 }
@@ -294,11 +303,11 @@ export function useProviderCatalogLoaded(): void {
 }
 
 // React hook for provider catalog entries (API-key picker list).
-export function useProviderCatalogs(): UniqueProvider[] {
-    return useProviderSelector(getAllUniqueProviders);
+export function useProviderCatalogs(enabled = true): UniqueProvider[] {
+    return useProviderSelector(getAllUniqueProviders, enabled);
 }
 
 // Reactive accessor for cloud-credential provider catalog entries (Cloud picker section).
-export function useCloudProviders(): UniqueProvider[] {
-    return useProviderSelector(getCloudProviders);
+export function useCloudProviders(enabled = true): UniqueProvider[] {
+    return useProviderSelector(getCloudProviders, enabled);
 }

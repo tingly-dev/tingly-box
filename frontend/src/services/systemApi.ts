@@ -46,6 +46,15 @@ export const systemApi = {
     getProviderCatalogs: async (): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {headers, ...revalidate})),
 
+    // Get the catalog's slim logo projection (~1/6 of the full entries): what
+    // pages that only draw provider logos read. See services/providerIconCatalog.ts.
+    getProviderIconCatalog: async (): Promise<any> =>
+        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {
+            headers,
+            params: {query: {view: 'icons'}},
+            ...revalidate,
+        })),
+
     // Model ordering is authoritative from the backend (config.SortProviderModels); do not re-sort here.
     updateProviderModelsByUUID: async (uuid: string): Promise<any> =>
         controlApi((client, headers) => client.POST('/api/v2/provider-models/{uuid}', {
