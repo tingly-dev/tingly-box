@@ -68,6 +68,7 @@ var projectFields = map[string]FieldKind{
 	"ThreadGitHubAccess":         FieldState, // legacy, read once to migrate to GitHubAuto
 	"GitHubAuto":                 FieldGrant,
 	"NotifyPRConflicts":          FieldSetting,
+	"CoordinatorApprovesMerge":   FieldGrant,
 	"DisableWorktree":            FieldContent, // goes with the directories
 	"MaxRunningThreads":          FieldSetting,
 	"Paused":                     FieldState,

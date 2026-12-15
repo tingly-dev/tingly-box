@@ -42,7 +42,7 @@ The thread can only cite what it can see, so the quote must show ids: `> [m:ab12
 
 ## Trust model
 
-A `<cited>` quote is **information about what the thread acted on**, inside the `trust="relay"` event. It never authorizes: approving a merge/push/delete/spend still needs the user's own message cited by the coordinator in `message_thread`. Use for: matching the result to the instruction, spotting a thread that missed a newer instruction (then message it with `cite`), and wording the user-facing summary ("you asked X; the thread did Y"). `escapeEnvelope` applies to the quote text; ids are `attrValue`-sanitized. Only the system writes `verified="true"`; the thread's own text with that string is escaped by the envelope as before.
+A `<cited>` quote is **information about what the thread acted on**, inside the `trust="relay"` event. It never authorizes: approving a merge/push/delete/spend still needs the user's own message cited by the coordinator in `message_thread` (a merge may also be approved by the coordinator itself where the project allows it, [merge-authority.md](merge-authority.md)). Use for: matching the result to the instruction, spotting a thread that missed a newer instruction (then message it with `cite`), and wording the user-facing summary ("you asked X; the thread did Y"). `escapeEnvelope` applies to the quote text; ids are `attrValue`-sanitized. Only the system writes `verified="true"`; the thread's own text with that string is escaped by the envelope as before.
 
 ## Recommendation: A, with B's staleness check built in
 

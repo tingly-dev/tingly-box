@@ -22310,6 +22310,10 @@
             "type": "boolean",
             "description": "Field auto_start_requests"
           },
+          "coordinator_approves_merge": {
+            "type": "boolean",
+            "description": "Field coordinator_approves_merge"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -22511,6 +22515,7 @@
           "thread_cpu",
           "github_auto",
           "notify_pr_conflicts",
+          "coordinator_approves_merge",
           "max_running_threads",
           "paused",
           "starred",
@@ -22755,6 +22760,10 @@
             "type": "boolean",
             "description": "Field auto_start_requests"
           },
+          "coordinator_approves_merge": {
+            "type": "boolean",
+            "description": "Field coordinator_approves_merge"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -22962,6 +22971,7 @@
           "thread_cpu",
           "github_auto",
           "notify_pr_conflicts",
+          "coordinator_approves_merge",
           "max_running_threads",
           "paused",
           "starred",
@@ -27396,6 +27406,10 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "coordinator_approves_merge": {
+            "type": "boolean",
+            "description": "Field coordinator_approves_merge"
           },
           "coordinator_auto_answer": {
             "type": "string",
