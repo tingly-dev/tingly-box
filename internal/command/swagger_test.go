@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sirupsen/logrus"
 )
 
 // `tingly-box swagger` must be a pure generator: with HOME pointed at an
@@ -30,6 +33,34 @@ func TestSwagger_IsSideEffectFree(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	t.Chdir(cwd)
 
+	// A sentinel config with a database in HOME, as on a real machine. The
+	// old command loaded it, ran its migrations and started its bots; schema
+	// generation must not even open it. Keeping the files here also proves
+	// the generator does not read (or fall back to) the real home.
+	confDir := filepath.Join(home, ".tingly-box")
+	dbDir := filepath.Join(confDir, "db")
+	if err := os.MkdirAll(dbDir, 0o755); err != nil {
+		t.Fatalf("make sentinel config dir: %v", err)
+	}
+	configPath := filepath.Join(confDir, "config.json")
+	dbPath := filepath.Join(dbDir, "tingly.db")
+	for path, data := range map[string]string{configPath: `{}`, dbPath: "sentinel-db"} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatalf("write sentinel %s: %v", path, err)
+		}
+	}
+
+	// Capture the process logs: a started BotManager or a migration must be
+	// visible here, not just in the file tree.
+	var logs bytes.Buffer
+	prevLogrus, prevLog := logrus.StandardLogger().Out, log.Writer()
+	logrus.SetOutput(&logs)
+	log.SetOutput(&logs)
+	defer func() {
+		logrus.SetOutput(prevLogrus)
+		log.SetOutput(prevLog)
+	}()
+
 	listenersBefore := listeningSockets(t)
 	goroutinesBefore := runtime.NumGoroutine()
 
@@ -47,10 +78,27 @@ func TestSwagger_IsSideEffectFree(t *testing.T) {
 		t.Errorf("generated openapi.json differs from the committed one (%d vs %d bytes): run `task codegen`", len(got), len(committed))
 	}
 
-	assertDirEntries(t, "HOME", home)
 	assertDirEntries(t, "TMPDIR", tmp)
 	assertDirEntries(t, "cwd", cwd)
 	assertDirEntries(t, "output dir", outDir, "openapi.json")
+
+	// HOME still holds only the sentinels we put there: no config rewrite, no
+	// migrated database, no keys/log/memory directory created by a service.
+	assertDirEntries(t, "HOME", home, ".tingly-box")
+	assertDirEntries(t, "config dir", confDir, "config.json", "db")
+	assertDirEntries(t, "db dir", dbDir, "tingly.db")
+	if got, err := os.ReadFile(configPath); err != nil || string(got) != "{}" {
+		t.Errorf("config.json was rewritten (err=%v): %q", err, got)
+	}
+	if got, err := os.ReadFile(dbPath); err != nil || string(got) != "sentinel-db" {
+		t.Errorf("tingly.db was migrated (err=%v): %q", err, got)
+	}
+
+	for _, bad := range []string{"BotManager", "Bot started", "Skill api initialized", "Migration", "Connecting to"} {
+		if strings.Contains(logs.String(), bad) {
+			t.Errorf("swagger logged %q; it started a service:\n%s", bad, logs.String())
+		}
+	}
 
 	if after := listeningSockets(t); len(after) > len(listenersBefore) {
 		t.Errorf("swagger opened a listener: listening sockets %v -> %v", listenersBefore, after)
