@@ -2,8 +2,9 @@
 
 How much the web UI downloads (JS) and asks the backend (API requests) when a
 page opens, the numbers before and after the first pass of trimming, and the
-rules that keep it from creeping back. No API shape was changed; the backend
-dashboard-aggregation work is independent of this.
+rules that keep it from creeping back. The first pass changed no API shape;
+the follow-up below (bot capabilities in one request) added an endpoint. The
+backend dashboard-aggregation work is independent of this.
 
 ## How it is measured
 
@@ -89,7 +90,11 @@ were already visibility-gated.
 
 - Call the API through `api.*` / `controlApi` / `fetchUIAPI` — that is what
   makes duplicate GETs fold together. A raw `fetch` to `/api/v1` does not
-  (and does not invalidate the read cache after a write).
+  (and does not invalidate the read cache after a write). Projects' calls go
+  through `projectsFetch`, which folds its JSON GETs the same way (the typed
+  client's, and any that ask for `application/json`; never an event stream
+  or a download) and counts its writes as mutations
+  (`projects/.design/live-updates.md`, 2026-12).
 - Do **not** add a static `import` of `openai`, `recharts`, `three`, a locale
   bundle or other large libraries to code reachable from `Layout`/`App`;
   check `dist/index.html`'s modulepreload list after `pnpm build`.
@@ -100,14 +105,70 @@ were already visibility-gated.
 - A new poller: gate on `document.visibilityState`, pick ≥15 s unless a user is
   actively waiting.
 
+## Boot chain (2026-12)
+
+A page behind a power-up (Workspace, Skills, Guardrails) can only render once
+two things are known: the stored token is good (`AuthContext`, which gates every
+route) and the power-up is on (`ExperimentalFeatureGate`). They used to be two
+round trips in a row: `GET /auth/validate`, then three flag reads, which under
+HTTP/1.1's six connections also queued behind the other boot reads.
+
+**Decision:** the validate answer carries the global power-up flags
+(`AuthValidateResponse.flags`: `skill_ide`, `guardrails`, `projects`), only
+for a valid token. `FeatureFlagsProvider` takes them from `useAuth().bootFlags`
+and reads the flags itself only when they're missing (no stored token, a
+`/login/<token>` link, an older server, validate unreachable). `refresh()`
+still reads them one by one.
+
+- Kept: nothing authenticated is sent before validate answers, and validate's
+  status codes and the token handling around them are unchanged. Starting the
+  gated page's reads in parallel with validate would save the last round trip,
+  but a stale token would then send a burst of 401s; not worth it.
+- Rejected: a separate `/bootstrap` endpoint. It would need its own 401
+  handling next to validate's; the flags are a few bytes on a call every page
+  load already makes.
+- Measured: Slow 3G, app cached, the Workspace home's first Projects read
+  starts ~2.07 s → ~1.31 s after navigation, data ready ~2.97 s → ~2.36 s,
+  20 → 17 API requests (`.research/host-boot-chain.md`).
+
+## Second pass: bot capabilities in one request
+
+The bots pages (`BotOverviewPage`, `PlatformBotPage` via `useBotList`) joined
+capabilities onto the bot list with one `GET /api/v1/bots/{bot}/capabilities`
+per bot (`enrichBotsWithCapabilities`). That is one request per bot on every
+list load, and one SQL lookup per bot on the server.
+
+`GET /api/v1/bots/capabilities?bots=uuid1,uuid2` (comma-separated, at most
+200) now answers the whole list in one call; it reads all rows with one
+`IN` query and returns `{bots: [{bot_uuid, capabilities, bot_running}]}`.
+`enrichBotsWithCapabilities` uses it, so a page of N bots costs 1 request
+instead of N. The single-bot endpoint stays for surfaces that need one bot
+(`BotAccessDialog`).
+
+Measured with `scripts/measure-data-loading.mjs` on the mock build,
+`cold:/bots/overview`, three runs each (the harness counts the page's boot
+twice — the MSW worker's first install reloads once — so every number below
+is doubled; halve it for a real visit). Bot count in the mock: 6.
+
+| | capability requests | all API requests (load) |
+|---|---|---|
+| before | 12 (6 per boot) | 59–61 |
+| after | 2 (1 per boot) | 49–50 |
+
+The remaining per-bot `chats` and `groups` reads are per-row table content
+(they back each bot's chats table), not a join of the same field; they are
+not covered by this change.
+
 ## Not done (candidates, need an API or product decision)
 
 - ~~Rail "waiting" dot reads the whole project list every 30 s~~: it follows
   the all-projects event stream now (2026-12, `projects/.design/live-updates.md`
   "推送代替轮询"); the IM bindings and schedules polls went the same way.
-- Five separate `GET /scenario/_global/flag/<name>` calls at startup; a batch
-  read would make it one request. Same for `info/version/check`, `mcp/config`,
-  `teams`, `scenario-descriptors` which every page load sends once.
+- ~~Separate `GET /scenario/_global/flag/<name>` calls at startup~~: the
+  startup `GET /auth/validate` answers a valid token with the power-up flags
+  (`flags`), so a gated page renders one round trip sooner (2026-12, see
+  "Boot chain" below). `info/version/check`, `mcp/config`, `teams`,
+  `scenario-descriptors` are still sent once per page load.
 - `/api/v2/providers` returns full provider records (with model lists) to
   callers that need `uuid/name/auth_type`; a slim variant would shrink the
   largest repeated payload (15.6 KB in the mock, more in real configs).

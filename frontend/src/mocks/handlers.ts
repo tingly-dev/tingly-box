@@ -2910,7 +2910,12 @@ export const handlers = [
     // --- Playground (imagegen) mocks ---
 
     http.get('/api/v1/auth/validate', () => {
-        return HttpResponse.json({ valid: true, user: { username: 'admin', role: 'admin' } })
+        // The boot flags match the flag reads below: every power-up on.
+        return HttpResponse.json({
+            success: true,
+            valid: true,
+            flags: { skill_ide: true, guardrails: true, projects: true },
+        })
     }),
 
     http.get('/api/v1/auth/token', () => {

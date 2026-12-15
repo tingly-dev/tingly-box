@@ -1,6 +1,7 @@
 # Claude Code live control — observed behaviour
 
-Run against Claude Code CLI 2.1.302 (2026-10-18), `claude -p --input-format
+Facts measured against the real CLI. Each section names its CLI version; the
+first three were measured on 2.1.302 (2026-10-18) with `claude -p --input-format
 stream-json --output-format stream-json --verbose --replay-user-messages
 --permission-prompt-tool stdio`. Reproduce with `live-control-spike.py
 {inject,control,adddir <withupdate|plain>}` (needs `claude` and credentials)

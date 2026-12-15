@@ -37,7 +37,7 @@ const refused = (status: number, error: string) => ({ error: { error }, response
 
 let store: ThreadRequests;
 const Probe = ({ threads, onOpen }: { threads: Thread[]; onOpen: (id: string) => void }) => {
-    store = useThreadRequestsStore(threads);
+    store = useThreadRequestsStore('p1', threads);
     return (
         <ThreadRequestsProvider value={store}>
             {threads.map((th) => (
@@ -77,7 +77,7 @@ describe('a waiting thread card', () => {
     it('shows what is asked and offers to review it', async () => {
         const { get } = show([approval('r1', 'npm test')]);
         const open = await strip();
-        expect(get).toHaveBeenCalledWith('/api/v1/threads/{id}/requests', { params: { path: { id: 't1' } } });
+        expect(get).toHaveBeenCalledWith('/api/v1/projects/{id}/requests', { params: { path: { id: 'p1' } } });
         expect(screen.getByTestId('subtitle')).toHaveTextContent('Bash');
         expect(screen.getByTestId('subtitle')).toHaveTextContent('npm test');
         expect(open).toHaveAttribute('aria-haspopup', 'dialog');
@@ -175,6 +175,8 @@ describe('a waiting thread card', () => {
         expect(await within(dialog).findByText('thread.requests.settled')).toBeInTheDocument();
         expect(within(dialog).queryByRole('button', { name: 'Allow' })).toBeNull();
         expect(notify).not.toHaveBeenCalled();
+        // Only that thread is read again, not the whole project.
+        await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/threads/{id}/requests', { params: { path: { id: 't1' } } }));
     });
 
     it('reports a refused answer and keeps the request to try again', async () => {
@@ -218,5 +220,105 @@ describe('a waiting thread card', () => {
         await strip();
         act(() => store.refresh());
         await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    });
+
+    it('reads every waiting thread of the project in one request', async () => {
+        const threads = [thread(), thread({ id: 't2', title: 'Ship', status: 'waiting' }), thread({ id: 't3', status: 'working' })];
+        const { get } = show([approval('r1', 'npm test'), approval('r2', 'make deploy', 'pending', 't2'), approval('r3', 'rm -rf build', 'pending', 't3')], threads);
+        await waitFor(() => expect(store.hydrated('t1') && store.hydrated('t2')).toBe(true));
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(get).toHaveBeenCalledWith('/api/v1/projects/{id}/requests', { params: { path: { id: 'p1' } } });
+        expect(store.byThread.t1.map((r) => r.id)).toEqual(['r1']);
+        expect(store.byThread.t2.map((r) => r.id)).toEqual(['r2']);
+        // A thread that is not waiting has nothing to answer from its card.
+        expect(store.byThread.t3).toBeUndefined();
+    });
+
+    it('reads once more when another thread starts waiting, and only takes that thread from it', async () => {
+        const get = vi.spyOn(api, 'GET').mockResolvedValue(ok({ requests: [approval('r1', 'npm test')] }) as never);
+        const onOpen = vi.fn();
+        const { rerender } = render(<Probe threads={[thread(), thread({ id: 't2', status: 'working' })]} onOpen={onOpen} />);
+        await strip();
+        // The next read no longer lists t1's request (say, the read raced its answer); a frame settles t1, not this read.
+        get.mockResolvedValue(ok({ requests: [approval('r2', 'make deploy', 'pending', 't2')] }) as never);
+        rerender(<Probe threads={[thread(), thread({ id: 't2', status: 'waiting' })]} onOpen={onOpen} />);
+        await waitFor(() => expect(store.byThread.t2?.map((r) => r.id)).toEqual(['r2']));
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(store.byThread.t1.map((r) => r.id)).toEqual(['r1']);
+    });
+
+    it('keeps what the cards show when the project read fails', async () => {
+        const get = vi.spyOn(api, 'GET').mockResolvedValue(refused(500, 'down') as never);
+        render(<Probe threads={[thread()]} onOpen={vi.fn()} />);
+        await waitFor(() => expect(store.hydrated('t1')).toBe(true));
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(store.byThread).toEqual({});
+    });
+
+    describe('one project read racing the stream', () => {
+        // A GET that answers when the test says so.
+        const deferred = () => {
+            const calls: { path: string; resolve: (requests: ThreadEvent[]) => void }[] = [];
+            const get = vi.spyOn(api, 'GET').mockImplementation(((path: string) => new Promise((resolve) => {
+                calls.push({ path, resolve: (requests) => resolve(ok({ requests }) as never) });
+            })) as never);
+            return { calls, get };
+        };
+        const two = [thread(), thread({ id: 't2', title: 'Ship', status: 'waiting' })];
+
+        it('a frame that lands during the read wins for its thread; the other thread still takes the read', async () => {
+            const { calls } = deferred();
+            render(<Probe threads={two} onOpen={vi.fn()} />);
+            await waitFor(() => expect(calls).toHaveLength(1));
+            // t1's request is answered elsewhere after the read was sent; the read still lists it.
+            act(() => store.observe(approval('r1', 'npm test', 'allowed')));
+            await act(async () => calls[0].resolve([approval('r1', 'npm test'), approval('r2', 'make deploy', 'pending', 't2')]));
+            expect(store.byThread.t1).toBeUndefined();
+            expect(store.byThread.t2.map((r) => r.id)).toEqual(['r2']);
+            expect(store.hydrated('t2')).toBe(true);
+        });
+
+        it('a reconnect reads every waiting thread again in one request, and an older read cannot land over it', async () => {
+            const { calls } = deferred();
+            render(<Probe threads={two} onOpen={vi.fn()} />);
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => store.refresh());
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls.every((c) => c.path === '/api/v1/projects/{id}/requests')).toBe(true);
+            await act(async () => calls[1].resolve([approval('r2', 'make deploy', 'pending', 't2')]));
+            // The first read answers last, with a request already settled: ignored.
+            await act(async () => calls[0].resolve([approval('r1', 'npm test'), approval('r2', 'make deploy', 'pending', 't2')]));
+            expect(store.byThread.t1).toBeUndefined();
+            expect(store.byThread.t2.map((r) => r.id)).toEqual(['r2']);
+        });
+
+        it('a 409 re-reads only that thread, and the project read still in flight does not land over it', async () => {
+            const { calls } = deferred();
+            vi.spyOn(api, 'POST').mockResolvedValue(refused(409, 'no pending request with that id') as never);
+            render(<HostNotifyProvider notify={notify}><Probe threads={two} onOpen={vi.fn()} /></HostNotifyProvider>);
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => store.observe(approval('r1', 'npm test')));
+            await act(async () => { expect(await store.respond('t1', 'r1', true, '')).toBe('settled'); });
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].path).toBe('/api/v1/threads/{id}/requests');
+            await act(async () => calls[1].resolve([]));
+            await act(async () => calls[0].resolve([approval('r1', 'npm test'), approval('r2', 'make deploy', 'pending', 't2')]));
+            expect(store.byThread.t1).toBeUndefined();
+            expect(store.byThread.t2.map((r) => r.id)).toEqual(['r2']);
+        });
+
+        it('a read of the project left behind does not land on the next one', async () => {
+            const { calls } = deferred();
+            const { rerender } = render(<Probe threads={[thread()]} onOpen={vi.fn()} />);
+            await waitFor(() => expect(calls).toHaveLength(1));
+            // The page moves to another project: its thread list is emptied, then the new one arrives.
+            rerender(<Probe threads={[]} onOpen={vi.fn()} />);
+            rerender(<Probe threads={[thread({ id: 'u1', project_id: 'p2' })]} onOpen={vi.fn()} />);
+            await waitFor(() => expect(calls).toHaveLength(2));
+            await act(async () => calls[0].resolve([approval('r1', 'npm test')]));
+            expect(store.byThread.t1).toBeUndefined();
+            await act(async () => calls[1].resolve([approval('ru', 'ls', 'pending', 'u1')]));
+            expect(store.byThread.u1.map((r) => r.id)).toEqual(['ru']);
+        });
     });
 });

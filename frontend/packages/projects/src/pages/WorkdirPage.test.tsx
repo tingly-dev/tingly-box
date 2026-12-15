@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { forgetTranscripts } from '../hooks/useTranscript';
 import WorkdirPage from './WorkdirPage';
@@ -48,6 +49,7 @@ beforeEach(() => {
     m.archive.mockResolvedValue({ data: {}, response: new Response() });
 });
 afterEach(() => {
+    resetPermissionModes();
     cleanup();
     forgetTranscripts();
     for (const f of [m.get, m.archive, m.post, m.put, m.reload]) f.mockReset();

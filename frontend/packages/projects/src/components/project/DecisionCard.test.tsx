@@ -20,11 +20,20 @@ describe('DecisionCard', () => {
             message={{ ...message({ thread_id: 't1', number: 214, link_kind: 'pr' }), created_at: '2026-12-10T10:00:00Z' }} />);
         const card = screen.getByTestId('decision-card');
         expect(within(card).getByTestId('card-header')).toHaveTextContent('conversation.decisionWho·conversation.decisionKind');
-        // Away from the thread, its name opens it.
-        expect(within(card).getByRole('button', { name: '#66 Fix login' })).toBeInTheDocument();
+        // Away from the thread, its name opens it; the line leads the card from outside its frame.
+        const source = screen.getByRole('button', { name: '#66 Fix login' });
+        expect(card).not.toContainElement(source);
+        expect(source.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         const auto = within(card).getByTestId('card-auto');
         expect(auto).toHaveTextContent('conversation.decisionAutoAt');
         expect(auto).toHaveAttribute('title', 'conversation.decisionAutoBy');
+    });
+
+    it('says when it was asked, from a conversation entry\'s timestamp too', () => {
+        render(<DecisionCard {...base} message={{ ...message({}), timestamp: '2026-12-10T10:00:00Z' }} />);
+        const time = within(screen.getByTestId('card-header')).getByTestId('card-time');
+        expect(time).toHaveAttribute('dateTime', '2026-12-10T10:00:00Z');
+        expect(time.getAttribute('title')).toMatch(/2026/);
     });
 
     it('says an auto-answered card was answered by the coordinator', () => {

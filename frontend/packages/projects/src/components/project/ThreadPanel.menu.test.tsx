@@ -43,7 +43,7 @@ const subagents: TranscriptSubagents = {
 
 /** The menu in reading order; a rule between groups shows as "—". */
 const menuRows = async (): Promise<string[]> => {
-    fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(common.more|thread.actions)$/ }));
     const menu = await screen.findByRole('menu');
     const isRule = (el: Element) => el.getAttribute('role') === 'separator' || el.classList.contains('MuiDivider-root') || !!el.querySelector('.MuiDivider-root');
     return [...menu.children].map((el) => (isRule(el) ? '—' : el.textContent || ''));
@@ -116,24 +116,25 @@ describe('the thread menu', () => {
     });
 });
 
-describe('the resolve button in the header', () => {
+describe('thread header actions', () => {
     const resolveButton = () => screen.queryByRole('button', { name: 'thread.resolveQuick' });
 
-    it('leads the header’s icon group and resolves the thread in one click', async () => {
-        render(<ThreadPanel {...props(th({ seq: 3 }))} />);
-        const button = resolveButton()!;
-        expect(button).toBeInTheDocument();
+    it('keeps details, placement and More in order and resolves only through More', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3 }))} actions={<button>float</button>} />);
+        expect(resolveButton()).not.toBeInTheDocument();
         const details = screen.getByRole('button', { name: /^rail\./ });
-        const more = screen.getByRole('button', { name: 'common.more' });
-        expect(button.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(button.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        fireEvent.click(button);
+        const float = screen.getByRole('button', { name: 'float' });
+        const more = screen.getByRole('button', { name: 'thread.actions' });
+        expect(details.compareDocumentPosition(float) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(float.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(more).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(more);
+        expect(more).toHaveAttribute('aria-expanded', 'true');
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'thread.resolve' }));
         expect(m.ops!.finish).toHaveBeenCalledTimes(1);
-        // The menu keeps its own Resolve.
-        expect((await menuRows())[0]).toBe('thread.resolve');
     });
 
-    it('resolves a folder session the same way', () => {
+    it('keeps quick resolve for a folder session', () => {
         render(<ThreadPanel {...props(th({ seq: 3 }), { folder: true })} />);
         fireEvent.click(resolveButton()!);
         expect(m.ops!.finish).toHaveBeenCalledTimes(1);

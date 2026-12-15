@@ -65,4 +65,4 @@ CLI wraps it; a message that becomes its own turn is a plain user message).
 - Same behaviour as noted for 2.1.302 in `agentboot/claude/ref/live-control.md`.
 
 Not tested: other agents (only Claude Code is a production AgentBoot agent;
-the capability seam is described in `.design/agentboot-live-control.md`).
+the capability seam is described in `.design/agentboot-runtime.md` §2).

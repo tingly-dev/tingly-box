@@ -453,12 +453,24 @@ const coordinatorOf = (p: Proj) => {
         ...usageOf({ turns, input_tokens: input, updated_at }), agent: 'llm', seq: 0, project_id: p.id, parent_id: '', branch: '', repo_path: '', cwd: `/Users/me/.tingly-project/projects/${p.id}`,
         reported_model: 'claude-sonnet-4-5', session_id: '7d1f3a90-2c4e-4b7a-8e61-0a9b5c2d4f13',
         context_tokens: p.id === 'p-latency' ? 112_000 : 41_000,
+        // A PR the coordinator opened itself: no thread owns it, and Issues & PRs lists it as the coordinator's.
+        links: p.id === 'p-latency' ? [link({ number: 219, title: 'Bump the Go toolchain to 1.26 in CI', head: 'projects/go-1.26', base: 'main', ci: 'passing', merge_state: 'clean', created_at: ago(25) })] : [],
     }
 }
 
 const stoppedTasks = new Set<string>()
 // Requests answered from a card or a thread page, so they stop being pending.
 const answeredRequests = new Set<string>()
+
+// A thread's transcript entries that still wait on an answer.
+function pendingRequestsOf(th: { id: string; status: string }) {
+    if (th.status !== 'waiting' || !th.id.startsWith('t-')) return []
+    return threadEvents(th as (typeof threads)[number]).filter((e) => {
+        if (e.kind !== 'approval' && e.kind !== 'ask') return false
+        const pl = JSON.parse((e as unknown as { payload: string }).payload) as { request_id: string; state: string }
+        return pl.state === 'pending' && !answeredRequests.has(pl.request_id)
+    })
+}
 
 const sessionEvents = (s: (typeof sessions)[number]) => {
     let n = 0
@@ -718,12 +730,15 @@ export const projectsHandlers = [
     http.get('/api/v1/threads/:tid/requests', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
-        if (th.status !== 'waiting' || !th.id.startsWith('t-')) return HttpResponse.json({ requests: [] })
-        const requests = threadEvents(th as (typeof threads)[number]).filter((e) => {
-            if (e.kind !== 'approval' && e.kind !== 'ask') return false
-            const pl = JSON.parse((e as unknown as { payload: string }).payload) as { request_id: string; state: string }
-            return pl.state === 'pending' && !answeredRequests.has(pl.request_id)
-        })
+        return HttpResponse.json({ requests: pendingRequestsOf(th) })
+    }),
+    // What every thread of a project waits on, in one read, oldest first.
+    http.get('/api/v1/projects/:id/requests', ({ params }) => {
+        const id = params.id as string
+        if (!find(id)) return notFound()
+        const list = (id === 'p-latency' ? threads : sessions.filter((x) => x.project_id === id)) as { id: string; status: string }[]
+        const requests = list.flatMap(pendingRequestsOf)
+            .sort((a, b) => String((a as { created_at?: string }).created_at ?? '').localeCompare(String((b as { created_at?: string }).created_at ?? '')))
         return HttpResponse.json({ requests })
     }),
     http.post('/api/v1/threads/:tid/respond', async ({ params, request }) => {
