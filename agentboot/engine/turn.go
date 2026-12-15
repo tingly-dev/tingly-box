@@ -254,9 +254,8 @@ func outputSeen(res *agentboot.Result) bool {
 }
 
 // runPersistentTurn drives one turn through a long-lived Claude Code process
-// kept in e.pool, mirroring remoteagent.ClaudeCodeExecutor's own
-// runPersistentTurn (.design/claude-code-session.md §5.3) — same pool package, same
-// Open-or-Acquire-then-Send shape, same fallback contract.
+// kept in e.pool (.design/agentboot-runtime.md §1): Open-or-Acquire-then-Send,
+// with the fallback contract below.
 //
 // handled=false means nothing was sent to any process yet (Open or the
 // pool's own bookkeeping failed before a turn started), so the caller must
@@ -311,7 +310,7 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 		// with a short fixed pause. A retry that also fails returns the
 		// final error with handled=true (the turn ran on a persistent
 		// process) — never falling through to a one-shot re-run; see
-		// .design/claude-code-session.md §5.4.
+		// .design/agentboot-runtime.md §1.
 		for attempt := 0; ; attempt++ {
 			res, werr = e.openPersistentTurn(ctx, sessionID, projectPath, prompt, opts, want, prompter)
 			if werr == nil || ctx.Err() != nil || attempt >= maxPreOutputRetries ||

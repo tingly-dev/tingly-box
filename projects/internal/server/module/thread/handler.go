@@ -283,9 +283,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/threads", h.list, tag,
 		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
+	api.GET("/projects/:id/requests", h.projectRequests, tag,
+		swagger.WithDescription("The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /threads/{id}/requests per thread. Answer one with /threads/{id}/respond"),
+		swagger.WithResponseModel(RequestsResponse{}))
 	api.GET("/threads", h.needing, tag,
 		swagger.WithDescription("The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first"),
 		swagger.WithQuery("status", "string", "Comma-separated thread statuses, e.g. waiting,failed (required)"),
+		swagger.WithQuery("brief", "boolean", "Leave out each thread's task and last report (empty), for a list that shows only rows"),
 		swagger.WithResponseModel(ThreadsResponse{}))
 	api.POST("/projects/:id/threads", h.create, tag,
 		swagger.WithDescription("Start a thread in a folder project"),
@@ -624,6 +628,13 @@ func (h *Handler) needing(c *gin.Context) {
 		threads = []db.Thread{}
 	}
 	h.svc.Threads.Annotate(threads)
+	// A list of rows (the Workspace home) shows neither the task nor the
+	// last report, which are most of each thread's bytes.
+	if c.Query("brief") == "true" {
+		for i := range threads {
+			threads[i].Task, threads[i].LastReport = "", ""
+		}
+	}
 	c.JSON(http.StatusOK, ThreadsResponse{Threads: threads})
 }
 
@@ -729,6 +740,23 @@ func (h *Handler) requests(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, RequestsResponse{Requests: h.svc.Threads.PendingRequests(t.ID)})
+}
+
+func (h *Handler) projectRequests(c *gin.Context) {
+	if _, err := h.svc.Store.GetProject(c.Param("id")); err != nil {
+		apierr.Store(c, err, "project")
+		return
+	}
+	threads, err := h.svc.Store.ListThreads(c.Param("id"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	ids := make([]string, len(threads))
+	for i, t := range threads {
+		ids[i] = t.ID
+	}
+	c.JSON(http.StatusOK, RequestsResponse{Requests: h.svc.Threads.PendingRequestsOf(ids)})
 }
 
 func (h *Handler) decisions(c *gin.Context) {

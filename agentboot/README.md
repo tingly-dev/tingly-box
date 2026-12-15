@@ -30,14 +30,10 @@ treat this as the change-review checklist, not an aspiration.
   variants (`MessageEvent`, `ApprovalRequestEvent`, `AskRequestEvent`,
   `ErrorEvent`), `ControlResponse` (`ApprovalResponse`, `AskResponse`),
   `Prompter`, `Result`, `AgentType`, `OutputFormat`, `Config`.
-- **Claude message model** — `claude.Message` and its concrete types
-  (`AssistantMessage`, `SystemMessage`, `UserMessage`, `ToolUseMessage`,
-  `ToolResultMessage`, `StreamEventMessage`, `ResultMessage`), their
-  `SDK*`/`SystemSubtype*`/`ContentBlockType*` constants, `StreamEvent`,
-  `TextDelta`, `InputJSONDelta`, content-block types and
-  `UnmarshalContentBlock`. `MessageEvent.Raw` carries these concrete types by
-  design (§8 of `.design/agentboot-refactor.md`) — this is intentionally not
-  provider-neutral, and consumers are expected to type-switch on it.
+- **Claude message model** — `claude.Message` and its concrete types travel
+  in `MessageEvent.Raw`, but only the adapter's own `Transcriber` reads them;
+  the engine and the hosts consume `agentboot/transcript` entries. Nothing
+  outside agentboot type-switches on `Raw`.
 - **Claude production config** — `claude.Config`, `claude.PermissionMode` +
   its constants, `IsValidPermissionMode`, `claude.NewService`,
   `claude.WithProjectsDir`, the `claude.ContextKey*` execution-context keys.
@@ -65,13 +61,15 @@ treat this as the change-review checklist, not an aspiration.
   `EagerHostTools`, `ResumeInterruptedTurn`: what a host grants a session,
   written by the agent's adapter (P3b).
 - **Persistent sessions** — `AgentService.Open` (returns a `PersistentSession`
-  via the optional `PersistentAgent` capability interface — see
-  `.design/claude-code-session.md`), `RunTurnWithPrompter`, `TurnCompleteEvent`,
-  `SessionStateEvent` + its `SessionState*` constants, and the `pool` package
+  via the optional `PersistentAgent` capability interface), `Conductor`,
+  `RunTurnWithPrompter`, `TurnCompleteEvent`,
+  `SessionStateEvent` (with `Closed`, `DuringTurn`) + its `SessionState*`
+  constants, and the `pool` package
   (`pool.New`, `pool.Config`) for capacity/idle-managed multi-turn sessions.
   Live changes to a running session — `Inject` (add a message to the turn in
   flight), `SetModel`, `SetPermissionMode`, `ApprovalResponse.AddDirectories` —
-  are described in `.design/agentboot-live-control.md`.
+  and the engine's `Open`, `State` (incl. `Process`, `Mode`, `Model`,
+  `OneShot`) and process notes are described in `.design/agentboot-runtime.md`.
 
 Changing or removing anything in this list is a breaking change for
 tingly-box and should be reviewed as one. Anything reachable only through
@@ -301,7 +299,12 @@ agentboot/
 ├── runner_state.go       # Run state and terminal error conversion
 ├── run.go                # High-level MessageSink consumer
 ├── service.go            # AgentService — the single public entry point (registry + query + execute)
+├── runner_open.go        # Runner.Open: start a persistent (resident) session
+├── persistent_session.go # PersistentSession: one process, many turns; turn accounting, controls, inject
 ├── conductor.go          # One reader per resident process (turns, unsolicited turns, tasks)
+├── agent_state.go        # The agent's own state reports, compared with ours (observe only)
+├── idle_watch.go         # Spans where the agent stays running past a turn's result (observe only)
+├── stderr_tail.go        # The end of the process's stderr, for crash reasons
 ├── engine/               # Drive sessions for a page; session/message/control/ask/event/state.go by primitive, turn/resident/activity/tasks.go under them
 ├── pool/                 # Resident process pool
 ├── transcript/           # Agent-neutral transcript entries (kinds, usage, task payloads)
@@ -318,6 +321,8 @@ agentboot/
     ├── environment.go    # Clean/merged CLI environment
     ├── accumulator.go    # Per-message accumulation
     ├── transcript.go     # Claude messages → transcript entries (Transcriber)
+    ├── agent_state.go    # session_state_changed and the initialize handshake
+    ├── ref/              # Measured CLI facts (live-control.md) and the stream-json schema
     ├── message.go        # Claude wire message types
     ├── content.go        # Content block decoding
     ├── prompt_builder.go # Prompt assembly

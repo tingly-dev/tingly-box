@@ -125,7 +125,11 @@ team, the dashboard once it has provider rows) keep it.
 
 - Call the API through `api.*` / `controlApi` / `fetchUIAPI` — that is what
   makes duplicate GETs fold together. A raw `fetch` to `/api/v1` does not
-  (and does not invalidate the read cache after a write).
+  (and does not invalidate the read cache after a write). Projects' calls go
+  through `projectsFetch`, which folds its JSON GETs the same way (the typed
+  client's, and any that ask for `application/json`; never an event stream
+  or a download) and counts its writes as mutations
+  (`projects/.design/live-updates.md`, 2026-12).
 - Do **not** add a static `import` of `openai`, `recharts`, `three`, a locale
   bundle or other large libraries to code reachable from `Layout`/`App`;
   check `dist/index.html`'s modulepreload list after `pnpm build`.
@@ -144,15 +148,42 @@ team, the dashboard once it has provider rows) keep it.
 - A hook that re-reads when its inputs change should not read before its
   inputs have loaded: take an `enabled` flag (see `useClientConfigStatus`).
 
+## Boot chain (2026-12)
+
+A page behind a power-up (Workspace, Skills, Guardrails) can only render once
+two things are known: the stored token is good (`AuthContext`, which gates every
+route) and the power-up is on (`ExperimentalFeatureGate`). They used to be two
+round trips in a row: `GET /auth/validate`, then three flag reads, which under
+HTTP/1.1's six connections also queued behind the other boot reads.
+
+**Decision:** the validate answer carries the global power-up flags
+(`AuthValidateResponse.flags`: `skill_ide`, `guardrails`, `projects`), only
+for a valid token. `FeatureFlagsProvider` takes them from `useAuth().bootFlags`
+and reads the flags itself only when they're missing (no stored token, a
+`/login/<token>` link, an older server, validate unreachable). `refresh()`
+still reads them one by one.
+
+- Kept: nothing authenticated is sent before validate answers, and validate's
+  status codes and the token handling around them are unchanged. Starting the
+  gated page's reads in parallel with validate would save the last round trip,
+  but a stale token would then send a burst of 401s; not worth it.
+- Rejected: a separate `/bootstrap` endpoint. It would need its own 401
+  handling next to validate's; the flags are a few bytes on a call every page
+  load already makes.
+- Measured: Slow 3G, app cached, the Workspace home's first Projects read
+  starts ~2.07 s → ~1.31 s after navigation, data ready ~2.97 s → ~2.36 s,
+  20 → 17 API requests (`.research/host-boot-chain.md`).
+
 ## Not done (candidates, need an API or product decision)
 
 - ~~Rail "waiting" dot reads the whole project list every 30 s~~: it follows
   the all-projects event stream now (2026-12, `projects/.design/live-updates.md`
   "推送代替轮询"); the IM bindings and schedules polls went the same way.
-- Five separate `GET /scenario/_global/flag/<name>` calls at startup; a batch
-  read would make it one request. Same for `info/version/check`, `mcp/config`,
-  `teams`, `scenario-descriptors` which every page load sends once. (The boot
-  flags folded into `/auth/validate` in #3194 cover part of this.)
+- ~~Separate `GET /scenario/_global/flag/<name>` calls at startup~~: the
+  startup `GET /auth/validate` answers a valid token with the power-up flags
+  (`flags`), so a gated page renders one round trip sooner (2026-12, see
+  "Boot chain" below). `info/version/check`, `mcp/config`, `teams`,
+  `scenario-descriptors` are still sent once per page load.
 - The provider catalog is still 95 KB because it carries `models` and docs the
   web UI never reads; a `?view=icons` projection (16.6 KB for all 85 entries)
   would cut the pages that read it for logos only.

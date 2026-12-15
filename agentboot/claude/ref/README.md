@@ -1,53 +1,28 @@
-# Claude Code — stream-json 参考资料目录
+# Claude Code 参考资料（`agentboot/claude/ref`）
 
-本目录存放 Claude Code `--output-format stream-json` 输出格式的参考资料，用于驱动
-`agentboot/claude` 的解析/校验逻辑与 `stream-json.schema.json` 的维护。
+实测或采集到的 Claude Code CLI 事实，供 `agentboot/claude` 适配层查对。只记事实，每条注明 CLI
+版本；设计决定在 [`.design/agentboot-runtime.md`](../../../.design/agentboot-runtime.md)。
 
-## 文件清单
+## 文件
 
-| 文件 | 说明 | 用途 |
+| 文件 | 内容 | 谁在用 |
 | --- | --- | --- |
-| [`stream-json.schema.json`](./stream-json.schema.json) | NDJSON 流消息的 JSON Schema（draft-07）。顶层 `oneOf` 覆盖 `system` / `assistant` / `user` / `tool_use` / `tool_result` / `result` / `stream_event` 七类 envelope，内部 `$defs` 定义 message / content block / delta / usage 等。 | 解析器与测试校验的权威 schema |
-| [`stream-json.md`](./stream-json.md) | 一次真实 `claude -p` 调用的采集日志（含 `init`→`assistant(tool_use)`→`user`→`assistant(text)`→`result` 完整流，已用 Z.AI 提供的 `glm-4.7` 后端）。 | 真实样本，验证字段与时序 |
-| [`assistant.json`](./assistant.json) | 单条 `assistant` 消息的完整结构样本（来自 **Go Anthropic SDK** 的结构体序列化）。 | 暴露 SDK 内部 tagged-union 字段与 usage 细节 |
+| [`live-control.md`](./live-control.md) | 常驻进程的实测行为：轮中插入、控制请求、`apply_flag_settings`、`initialize`、`session_state_changed`、空闲与结果分开的情形 | 代码注释引用；对应的流录在 `../testdata/claude-2.1.337-session-state*.jsonl`，被测试读 |
+| [`live-control-spike.py`](./live-control-spike.py)、[`live-settings-spike.py`](./live-settings-spike.py) | 复现上面事实的脚本（要 `claude` 和凭证；探测时按项目约定隔离 HOME、关闭自动更新） | 手工 |
+| [`stream-json.schema.json`](./stream-json.schema.json) | stream-json 消息的 JSON Schema（draft-07），宽松、向前兼容 | 只作参考，没有代码或测试加载它 |
+| [`assistant.json`](./assistant.json) | 一条 `assistant` 消息的完整结构样本（由 Go Anthropic SDK 序列化） | 只作参考 |
 
-## schema 信息来源
+## schema 的来源
 
-`stream-json.schema.json` 的字段以**多方交叉验证**为准。重要前提：Anthropic **未正式文档化**
-完整 stream-json schema（见 [issue #24612](https://github.com/anthropics/claude-code/issues/24612)），
-因此字段属「观察性」、可能随 CLI/SDK 版本变化。schema 全程采用 forward-compatible 设计
-（`additionalProperties: true`、subtype 用宽松字符串），避免新字段导致校验失败。
+Anthropic 没有正式文档化完整的 stream-json schema（[issue #24612](https://github.com/anthropics/claude-code/issues/24612)），
+字段都是观察到的、可能随版本变化，所以 schema 一律宽松（`additionalProperties: true`、subtype
+用字符串）。来源优先级：本地样本 > 官方文档（[CLI reference](https://code.claude.com/docs/en/cli-reference)、
+[Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)、
+[Messages API streaming](https://platform.claude.com/docs/en/build-with-claude/streaming)）>
+社区整理（[takopi cheatsheet](https://takopi.dev/reference/runners/claude/stream-json-cheatsheet/)）。
 
-### 一手/官方
-- **GitHub Issue #24612** — [`claude -p --output-format stream-json`](https://github.com/anthropics/claude-code/issues/24612)
-  消息类型与字段最集中的社区汇总，明确指出文档缺口。
-- **Claude Code CLI Reference** — [`code.claude.com/docs/en/cli-reference`](https://code.claude.com/docs/en/cli-reference)
-  `--output-format` 选项（`text` / `json` / `stream-json`）。
-- **Agent SDK reference (Python/TS)** — [`code.claude.com/docs/en/agent-sdk`](https://code.claude.com/docs/en/agent-sdk/python)
-  流式事件、result 消息结构、subagent `parent_tool_use_id`。
-- **Anthropic Messages API — Create a Message (streaming)** — [`docs.claude.com/.../streaming`](https://platform.claude.com/docs/en/build-with-claude/streaming)
-  底层 SSE 事件名与字段：`message_start` / `content_block_*` / `message_delta` / `message_stop` /
-  `ping` / `error`，以及 delta 类型 `text_delta` / `input_json_delta` / `thinking_delta` /
-  `signature_delta`，`stop_reason` 取值（含 `pause_turn`、`refusal`）。
+## 约定
 
-### 本地采集样本（本目录，优先级最高）
-- `assistant.json` 实测可见的、schema 当前以 forward-compatible 方式覆盖（未严格建模）的字段：
-  - `message.container`（`id` / `expires_at` / `skills`）
-  - `message.context_management`（`applied_edits`）
-  - `usage.cache_creation.ephemeral_1h_input_tokens` / `ephemeral_5m_input_tokens`
-  - `usage.inference_geo`
-  - `usage.server_tool_use.web_fetch_requests`（schema 已覆盖 `web_search_requests`）
-  - content block 的 SDK tagged-union 容器（`OfBetaMCPToolResultBlockContent` / `OfString` / `OfContent` …）
-
-### 社区/第三方
-- **takopi stream-json cheatsheet** — [`takopi.dev/.../stream-json-cheatsheet`](https://takopi.dev/reference/runners/claude/stream-json-cheatsheet/)
-  逐消息类型字段清单，含 `result` 的 `result_reason` / `duration_api_ms` / `permission_denials`。
-- **Go genai provider 常量**（`github.com/maruel/genai/providers/anthropic`）—
-  类型化的 delta 与 stop_reason 常量，用于交叉核对枚举值。
-
-## 维护约定
-
-1. **新增字段默认可选**。仅在多个来源确认取值集合时，才用 `enum` 收紧；否则保持 forward-compatible。
-2. **改动后用 `stream-json.md` / `assistant.json` 回归校验**，确保真实样本仍通过 schema。
-3. **优先以本地采集样本为准**，其次官方 API 文档，最后社区资料——三者冲突时以样本为准。
-4. 更新时在本文件「信息来源」补充新增引用链接。
+1. 新字段默认可选；只有多个来源确认了取值集合才用 `enum` 收紧。
+2. 新的实测事实写进 `live-control.md`，注明 CLI 版本和探测方式；要被测试用的流，录进 `../testdata/`。
+3. 不放带真实账号、聊天 id 或个人路径的原始日志。

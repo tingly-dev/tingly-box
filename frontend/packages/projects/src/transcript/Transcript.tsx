@@ -7,7 +7,7 @@ import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import {usePhoneShell} from '@tingly/ui/hooks/usePhoneShell';
 import type {TFunction} from 'i18next';
 import type {ReactNode} from 'react';
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
 import {TranscriptHostProvider, useDraft, useTranscriptHost} from './context';
@@ -27,6 +27,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { conversationText, messageSpacing, userBubble, userMessageWidth } from './conversationStyles';
 import {conciseBlock, type MessageDetail} from './messageDetail';
 import {messageCopyText} from './copyText';
+import {shareEqual} from './share';
 import {exactLabel, fullLabel, markLabel, metaTime, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
 
 // Respond answers a request. remember asks to allow the tool from now on
@@ -90,12 +91,13 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
             {message.author && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25}}>{message.author}</Typography>}
+            {/* What the message answers sits above it, like its author, not inside the user's words. */}
+            {message.context && message.content.trim() !== '' && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25, maxWidth: userMessageWidth, textAlign: 'right'}}>{message.context}</Typography>}
             {files.length > 0 && (Attachments
                 ? <Box sx={{maxWidth: userMessageWidth}}><Attachments items={files}/></Box>
                 : <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.5}}>{files.map((f) => f.name).join(', ')}</Typography>)}
             {message.content.trim() !== '' && (
                 <Box sx={{...userBubble, overflow: 'hidden'}}>
-                    {message.context && <Typography variant="caption" sx={{display: 'block', color: 'text.secondary', mb: 0.25}}>{message.context}</Typography>}
                     {phone
                         ? <ClampedText lines={10} bubble><Typography variant="body1" sx={conversationText}>{text}</Typography></ClampedText>
                         : <Typography variant="body1" sx={conversationText}>{text}</Typography>}
@@ -572,6 +574,7 @@ const RequestCard = ({block, onRespond}: {
         <Paper data-request-id={message.request_id} variant="outlined" sx={{p: 1.5, borderRadius: radius.card, borderColor: 'primary.main'}}>
             <CardHeader who={asker || t('projects.transcript.askerThread', {defaultValue: 'This thread'})}
                 kind={t('projects.transcript.kindApproval', {defaultValue: 'Approval'})}
+                at={message.timestamp}
                 auto={t('projects.transcript.autoNeverApproval', {defaultValue: 'Won’t auto-approve'})}
                 autoTitle={t('projects.transcript.autoNeverApprovalWhy', {defaultValue: 'A thread’s auto-answer answers questions, never approvals'})}/>
             <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1, mt: 0.5}}>
@@ -625,6 +628,7 @@ export const PendingRequestCard = ({block, onRespond}: {block: RequestBlock; onR
                 title={message.content}
                 questions={askQuestions(message.payload)}
                 autoAt={message.autoAt}
+                at={message.timestamp}
                 onRespond={(...args) => onRespond(requestId, ...args)}
             />
         )
@@ -708,101 +712,142 @@ const shownBlocks = (blocks: TranscriptBlock[], pendingRequestId?: string, detai
 const holdsPending = (block: TranscriptBlock | undefined, pendingRequestId?: string): boolean =>
     block?.type === 'request' && !!pendingRequestId && block.message.request_id === pendingRequestId;
 
+// BlockRowProps are what one row draws from. Each is a primitive or an object
+// shared with the previous render when it did not change (shareEqual), so a
+// row whose block did not change skips rendering when another is added.
+interface BlockRowProps {
+    item: ShownBlock;
+    anchored: boolean;
+    phone: boolean;
+    // The row is the live end of a working turn (a run of calls), or the
+    // turn is live (an agent card); false on rows that do not show either.
+    live: boolean;
+    hold: boolean;
+    pendingRequestId?: string;
+    expandAll: boolean;
+    onRespond?: Respond;
+    // Bumped at local midnight: a message's time (today's shows only the
+    // hour) is drawn again with its date.
+    day: number;
+}
+
+const BlockRow = memo(({item: {block: b, index: i, files}, anchored, phone, live, hold, pendingRequestId, expandAll, onRespond}: BlockRowProps) => {
+    const {messageSource, renderCustom: renderHostCustom} = useTranscriptHost();
+    const anchor = anchored ? {'data-block': i} : {};
+    switch (b.type) {
+        case 'user':
+            return (
+                <Box {...anchor} sx={phone ? undefined : stampHost}>
+                    <UserBubble message={b.message} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
+                </Box>
+            );
+        case 'assistant':
+            if (files) {
+                return (
+                    <Box {...anchor} sx={phone ? undefined : stampHost}>
+                        <FilesGroup messages={files}/>
+                        <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
+                    </Box>
+                );
+            }
+            return (
+                <Box {...anchor} sx={phone ? undefined : stampHost}>
+                    <AssistantText message={b.message} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} user={false} phone={phone}/>
+                </Box>
+            );
+        case 'activity':
+            if (phone) return <Box {...anchor} sx={blockCv}><PhoneActivityRow steps={b.steps} live={live}/></Box>;
+            return <ActivityRun steps={b.steps} live={live} hold={hold} expandAll={expandAll} pendingRequestId={pendingRequestId}/>;
+        case 'agent':
+            return <AgentCard block={b} turnLive={live} expandAll={expandAll} pendingRequestId={pendingRequestId} onRespond={onRespond!}/>;
+        case 'request':
+            // On the phone the live request is docked above the composer,
+            // not repeated in the transcript.
+            if (phone && b.message.request_id && b.message.request_id === pendingRequestId) return null;
+            if (!b.message.request_id || b.message.request_id !== pendingRequestId) return <SettledRequest block={b}/>;
+            return <PendingRequestCard block={b} onRespond={onRespond!}/>;
+        case 'error':
+            if (phone) return <Box {...anchor} sx={blockCv}><PhoneErrorRow message={b.message}/></Box>;
+            return (
+                <Stack {...anchor} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: (theme) => getReadableAccent(theme, 'error')}}>
+                    <ErrorOutline sx={{fontSize: 18, mt: 0.25}}/>
+                    <Typography variant="body2" sx={{color: 'inherit', whiteSpace: 'pre-wrap', wordBreak: 'break-word'}}>{b.message.content}</Typography>
+                </Stack>
+            );
+        case 'command':
+            return <Box {...anchor} sx={phone ? blockCv : undefined}><CommandCard message={b.message}/></Box>;
+        case 'system': {
+            // A host's lifecycle notes are often its own words; give
+            // its renderer the first look, then show the text quietly.
+            const hostNode = renderHostCustom?.(b.message);
+            if (hostNode) return <Box {...anchor}>{hostNode}</Box>;
+            return (
+                <Typography {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
+                    {b.message.content}
+                </Typography>
+            );
+        }
+        case 'custom':
+            if (renderHostCustom) {
+                const hostNode = renderHostCustom(b.message);
+                return hostNode != null ? <Box {...anchor}>{hostNode}</Box> : null;
+            }
+            return (
+                <Typography {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
+                    {b.message.content}
+                </Typography>
+            );
+    }
+    return null;
+});
+
+// The key a row keeps while the list grows: a request by its id (a card that
+// settles stays the same element), anything else by its block index.
+const rowKey = ({block, index}: ShownBlock): string | number =>
+    block.type === 'request' && block.message.request_id ? block.message.request_id : index;
+
 // BlockList renders a run of blocks: the conversation, or a subagent's own
 // work inside its card.
 const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anchored = false, newFrom = -1, timeMarked = false}: BlockListProps) => {
-    const {detail, renderCustom: renderHostCustom, messageSource} = useTranscriptHost();
+    const {detail, renderCustom: renderHostCustom} = useTranscriptHost();
     const phone = usePhoneShell();
-    useDayRollover(timeMarked);
-    const items = shownBlocks(blocks, pendingRequestId, detail, phone);
+    const day = useDayRollover(timeMarked);
+    // The rows of the last render, so the ones that did not change keep their objects.
+    const shown = useRef<ShownBlock[]>([]);
+    const items = shareEqual(shown.current, shownBlocks(blocks, pendingRequestId, detail, phone));
+    useEffect(() => { shown.current = items; });
     // A merged run of calls keeps its first index, so the divider goes
     // before the first item at or past newFrom.
     const dividerAt = newFrom >= 0 ? items.find((x) => x.index >= newFrom)?.index : undefined;
-    const render = ({block: b, index: i, last, files}: ShownBlock, at: number) => {
-            const anchor = anchored ? {'data-block': i} : {};
-            switch (b.type) {
-                case 'user':
-                    return (
-                        <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            <UserBubble message={b.message} phone={phone}/>
-                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
-                        </Box>
-                    );
-                case 'assistant':
-                    if (files) {
-                        return (
-                            <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                                <FilesGroup messages={files}/>
-                                <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
-                            </Box>
-                        );
-                    }
-                    return (
-                        <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            <AssistantText message={b.message} phone={phone}/>
-                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} user={false} phone={phone}/>
-                        </Box>
-                    );
-                case 'activity':
-                    if (phone) return <Box key={i} {...anchor} sx={blockCv}><PhoneActivityRow steps={b.steps} live={working && last}/></Box>;
-                    return <ActivityRun key={i} steps={b.steps} live={working && last} hold={holdsPending(items[at + 1]?.block, pendingRequestId)} expandAll={expandAll} pendingRequestId={pendingRequestId}/>;
-                case 'agent':
-                    return <AgentCard key={i} block={b} turnLive={working} expandAll={expandAll} pendingRequestId={pendingRequestId} onRespond={onRespond}/>;
-                case 'request':
-                    // On the phone the live request is docked above the composer,
-                    // not repeated in the transcript.
-                    if (phone && b.message.request_id && b.message.request_id === pendingRequestId) return null;
-                    if (!b.message.request_id || b.message.request_id !== pendingRequestId) return <SettledRequest key={b.message.request_id ?? i} block={b}/>;
-                    return <PendingRequestCard key={b.message.request_id} block={b} onRespond={onRespond}/>;
-                case 'error':
-                    if (phone) return <Box key={i} {...anchor} sx={blockCv}><PhoneErrorRow message={b.message}/></Box>;
-                    return (
-                        <Stack key={i} {...anchor} direction="row" spacing={0.75} sx={{alignItems: 'flex-start', color: (theme) => getReadableAccent(theme, 'error')}}>
-                            <ErrorOutline sx={{fontSize: 18, mt: 0.25}}/>
-                            <Typography variant="body2" sx={{color: 'inherit', whiteSpace: 'pre-wrap', wordBreak: 'break-word'}}>{b.message.content}</Typography>
-                        </Stack>
-                    );
-                case 'command':
-                    return <Box key={i} {...anchor} sx={phone ? blockCv : undefined}><CommandCard message={b.message}/></Box>;
-                case 'system': {
-                    // A host's lifecycle notes are often its own words; give
-                    // its renderer the first look, then show the text quietly.
-                    const custom = renderHostCustom?.(b.message);
-                    if (custom) return <Box key={i} {...anchor}>{custom}</Box>;
-                    return (
-                        <Typography key={i} {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
-                            {b.message.content}
-                        </Typography>
-                    );
-                }
-                case 'custom': {
-                    if (renderHostCustom) {
-                        const custom = renderHostCustom(b.message);
-                        if (custom != null) return <Box key={i} {...anchor}>{custom}</Box>;
-                        return null;
-                    }
-                    return (
-                        <Typography key={i} {...anchor} variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
-                            {b.message.content}
-                        </Typography>
-                    );
-                }
-            }
-    };
-    // A block a host chose not to draw takes no part in telling when time
-    // passed, or its marker would stand over nothing.
-    const nodes = items.map((item, at) => render(item, at));
-    const marks = timeMarked ? timeMarks(items.map((item, at) => (nodes[at] == null ? undefined : blockTime(item.block)))) : undefined;
+    const rows = items.map((item, at) => {
+        const b = item.block;
+        // A block a host chose not to draw takes no part in telling when time
+        // passed, or its marker would stand over nothing. (Asking the host
+        // here only reads whether it draws one; the row draws its own.)
+        const drawn = !(b.type === 'request' && phone && !!b.message.request_id && b.message.request_id === pendingRequestId)
+            && !(b.type === 'custom' && renderHostCustom && renderHostCustom(b.message) == null);
+        const node = (
+            <BlockRow key={rowKey(item)} item={item} day={day} anchored={anchored} phone={phone} expandAll={expandAll}
+                live={b.type === 'activity' ? working && item.last : b.type === 'agent' ? working : false}
+                hold={b.type === 'activity' && holdsPending(items[at + 1]?.block, pendingRequestId)}
+                pendingRequestId={b.type === 'activity' || b.type === 'agent' || b.type === 'request' ? pendingRequestId : undefined}
+                onRespond={b.type === 'agent' || b.type === 'request' ? onRespond : undefined}/>
+        );
+        return {item, node, drawn};
+    });
+    const marks = timeMarked ? timeMarks(rows.map(({item, drawn}) => (drawn ? blockTime(item.block) : undefined))) : undefined;
     return (
         <>
-            {items.map((item, at) => {
+            {rows.map(({item, node}, at) => {
                 const mark = marks?.get(at);
-                if (!mark && item.index !== dividerAt) return nodes[at];
+                if (!mark && item.index !== dividerAt) return node;
                 return (
                     <Fragment key={`mark-${item.index}`}>
                         {mark && <TimeDivider mark={mark}/>}
                         {item.index === dividerAt && <NewDivider/>}
-                        {nodes[at]}
+                        {node}
                     </Fragment>
                 );
             })}
@@ -811,14 +856,16 @@ const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anc
 };
 
 // useDayRollover re-renders at local midnight, so a "Today" marker turns
-// into "Yesterday" while the page stays open.
-const useDayRollover = (on: boolean) => {
-    const [, tick] = useState(0);
+// into "Yesterday" while the page stays open. It returns the day's count,
+// which the rows take so a message's time shows its date from then on.
+const useDayRollover = (on: boolean): number => {
+    const [day, tick] = useState(0);
     useEffect(() => {
         if (!on) return;
         const timer = setTimeout(() => tick((n) => n + 1), Math.max(1000, nextMidnight(serverNow()) - serverNow() + 1000));
         return () => clearTimeout(timer);
     });
+    return day;
 };
 
 // TimeDivider says when, between two blocks: quiet, centred, and named for
@@ -1469,7 +1516,11 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
     const groups = useMemo(() => todoGroups(blocks), [blocks]);
     const currentGroup = groups.at(-1);
     // The user's messages on the page, for a call's cited ids to read.
-    const users = useMemo(() => blocks.flatMap((b) => (b.type === 'user' ? [b.message] : [])), [blocks]);
+    // The same array while they do not change, so the rows reading it (cited
+    // quotes) are not drawn again for every streamed event.
+    const lastUsers = useRef<TranscriptEntry[]>([]);
+    const users = useMemo(() => shareEqual(lastUsers.current, blocks.flatMap((b) => (b.type === 'user' ? [b.message] : []))), [blocks]);
+    useEffect(() => { lastUsers.current = users; });
 
     return (
         <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>

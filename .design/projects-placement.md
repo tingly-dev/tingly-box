@@ -16,18 +16,18 @@ Two choices, kept apart, in the header’s **More → Layout** menu and remember
 | Surface | Choices |
 |---|---|
 | Overview | side pane (default), floating window, top bar |
-| Thread | side pane (default), floating window |
+| Thread | main pane (default), side pane, floating window |
 
 - **Floating window**: drag by the title bar, resize from the corner, minimise to a pill
   in the corner (with a dot when something waits on the user), dock back from the title
-  bar. Position and size are remembered. It sits over the page and takes no room from the
+  bar only. A thread moves to the main pane; the Overview docks to the side.
+  Position and size are remembered. It sits over the page and takes no room from the
   conversation.
 - **Overview in a window** is independent of the thread: opening a thread there opens it
-  in the side pane or its own window; the Overview stays.
+  in the chosen placement; the Overview stays.
 - **Overview as a top bar**: one column per status, what needs the user first; collapsed
-  it is one line of counts. The conversation and the open thread split below it, so the
-  thread always sits in the lower split and its placement choice is greyed out with the
-  reason. The Library moves to its own window from the bar.
+  it is one line of counts. Threads open below the band, in the main area or, for a saved
+  non-main placement, alongside the conversation. Pop out is unavailable. The Library moves to its own window from the bar.
 - **Docked Overview on desktop**: the resize edge spans the full height. The project header stays
   in the main column, with its toggle beside that edge even when a thread replaces the Overview.
   The Overview tabs line up with the header; view-specific tools stay below the tabs. A window

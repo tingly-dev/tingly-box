@@ -123,6 +123,7 @@ export const project: PluralDict<typeof en> = {
         empty: 'Сейчас вас ничего не ждёт.',
     },
     overview: {
+        by: { label: 'Показать', threads: 'Потоки · {{count}}', links: 'Issues и PR · {{count}}' },
         view: { label: 'Вид', list: 'Список', board: 'Доска' },
         threads: 'Потоки', threadsWaiting: 'Потоки · ждут: {{count}}', library: 'Библиотека', pin: 'Закрепить сверху', unpin: 'Открепить', pinned: 'Закреплено', pinnedWorking: 'Закреплено · выполняется',
         threadCount_one: '{{count}} поток', threadCount_few: '{{count}} потока', threadCount_many: '{{count}} потоков', threadCount_other: '{{count}} потока',
@@ -161,6 +162,7 @@ export const project: PluralDict<typeof en> = {
             cleared: 'Здесь вас больше ничего не ждёт.',
         },
         resolve: 'Отметить решённым', reopen: 'Открыть заново',
+        actions: 'Действия с потоком',
         resolveQuick: 'Отметить решённым',
         archive: 'В архив', archiveConfirm: 'Архивировать этот поток?',
         archiveFrees: 'Освободится около {{worktree}} worktree и {{tmp}} временных файлов. Restore восстановит worktree из ветки.',

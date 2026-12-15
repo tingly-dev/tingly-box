@@ -1,7 +1,7 @@
 # Skills in the composer, and loading them in Projects
 
 Tracking issue: #3063. Builds on `custom-composer-commands.md` (the project's
-own skills, PR #2914) and `slash-commands.md`.
+own skills, PR #2914) and `projects/.design/session-commands.md`.
 
 ## What the composer offers
 
