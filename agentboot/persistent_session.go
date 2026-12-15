@@ -39,7 +39,7 @@ const SideQuestionTimeout = 2 * time.Minute
 // PersistentSession is a long-lived, multi-turn counterpart to
 // [ExecutionHandle]: one underlying agent process stays alive across
 // multiple Send calls instead of exiting after a single turn. See
-// .design/claude-code-session.md for the design this implements.
+// .design/agentboot-runtime.md §1 for the design this implements.
 //
 // Lifecycle:
 //  1. [Runner.Open] starts the process, submits its prompt as the first

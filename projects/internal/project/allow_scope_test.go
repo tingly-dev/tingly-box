@@ -114,3 +114,34 @@ func TestPendingRequestsListsWhatTheThreadWaitsOn(t *testing.T) {
 	assert.Empty(t, f.threads.PendingRequests(th.ID), "an answered request is no longer pending")
 	assert.NotNil(t, f.threads.PendingRequests("no-such-thread"), "a thread with nothing pending lists an empty set, not null")
 }
+
+func TestPendingRequestsOfListsEveryThreadOldestFirst(t *testing.T) {
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if _, err := turn.Approve("req-1", "Bash", map[string]any{"command": "make test"}); err != nil {
+			return err
+		}
+		turn.Say("done", 1, 1)
+		return nil
+	})
+	a, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "first"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, a.ID, db.ThreadWaiting)
+	b, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "second"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, b.ID, db.ThreadWaiting)
+
+	all := f.threads.PendingRequestsOf([]string{b.ID, a.ID, "no-such-thread"})
+	require.Len(t, all, 2)
+	assert.Equal(t, a.ID, all[0].ThreadID, "oldest first, whatever order the threads are named in")
+	assert.Equal(t, b.ID, all[1].ThreadID)
+
+	require.NoError(t, f.threads.Respond(a.ID, "req-1", Answer{Allow: false}))
+	left := f.threads.PendingRequestsOf([]string{a.ID, b.ID})
+	require.Len(t, left, 1)
+	assert.Equal(t, b.ID, left[0].ThreadID)
+	assert.NotNil(t, f.threads.PendingRequestsOf(nil), "nothing pending is an empty list, not null")
+	f.threads.mu.Lock()
+	_, made := f.threads.prompts["no-such-thread"]
+	f.threads.mu.Unlock()
+	assert.False(t, made, "reading a thread that never asked does not create its prompter")
+}

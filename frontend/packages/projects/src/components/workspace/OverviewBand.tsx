@@ -3,8 +3,7 @@ import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
 import { DisclosureChevron } from '../common/Disclosure';
-import { collectLinks } from '../project/LinksCard';
-import { isOpenLink } from '../project/ProjectLinks';
+import { isOpenLink, projectLinks } from '../project/ProjectLinks';
 import { STATUS_ORDER } from '../project/threadStatus';
 import { StatusHeading } from './StatusGroups';
 import { StatusColumns } from './StatusColumns';
@@ -35,6 +34,8 @@ function useBandHeight() {
 
 interface Props {
     threads: Thread[];
+    /** The coordinator's thread: its own open issues and PRs count on the Issues & PRs button. */
+    coordinator?: Thread;
     selectedId?: string;
     open: boolean;
     onToggle: () => void;
@@ -55,10 +56,10 @@ interface Props {
  * first. Closed, it is one line of counts. Finished work stays out
  * of the way: the Overview window lists it.
  */
-export function OverviewBand({ threads, selectedId, open, onToggle, onOpen, onTasks, onStatusList, needsYou = 0, onNeedsYou, onLibrary, onLinks }: Props) {
+export function OverviewBand({ threads, coordinator, selectedId, open, onToggle, onOpen, onTasks, onStatusList, needsYou = 0, onNeedsYou, onLibrary, onLinks }: Props) {
     const { t } = useTranslation('projects');
     const groups = STATUS_ORDER.map((s) => ({ key: s, list: threads.filter((th) => th.status === s) })).filter((g) => g.list.length > 0);
-    const openLinks = collectLinks(threads).filter(isOpenLink).length;
+    const openLinks = projectLinks(threads, coordinator).filter(isOpenLink).length;
     const shown = groups.filter((g) => g.key !== 'resolved');
     const { stored, setStored, commit } = useBandHeight();
     const columns = useRef<HTMLDivElement>(null);

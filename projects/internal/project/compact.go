@@ -12,7 +12,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
-// /compact for a thread (.design/slash-commands.md): the user's line is a
+// /compact for a thread (projects/.design/session-commands.md): the user's line is a
 // message like any other, then a compaction runs as the thread's turn and
 // leaves one card in the transcript.
 

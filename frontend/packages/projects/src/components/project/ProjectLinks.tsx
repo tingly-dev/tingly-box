@@ -1,5 +1,5 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
-import { Box, Collapse, IconButton, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { useCallback, useId, useMemo, type ReactNode } from 'react';
+import { Box, Collapse, IconButton, Link, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Thread } from '../../client';
 import { describeOutcome, useLinkRefresh } from '../../hooks/useLinkRefresh';
@@ -8,43 +8,103 @@ import { timeAgo } from '../../utils/format';
 import { Refresh, Spinner } from '../icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
-import { radius } from '@tingly/ui/theme/radius';
 import { DisclosureRow } from '../common/Disclosure';
 import { ListRow } from '../ListRow';
 import { useFoldTimeout } from '../workspace/StatusGroups';
 import { collectLinks, type ProjectLink } from './LinksCard';
 import { colorOf, linkParts, LinkIcon, spin } from './linkView';
-import { groupStacks, placeOf, stackPlaces, type StackPlace } from './stacks';
+import { stop, subRowSx, subRowsSx } from './ThreadLinks';
+import { NumberedTitle, threadRef, ThreadStateMark } from './threadStatus';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
-
-type Filter = 'open' | 'closed';
+import { groupStacks, placeOf, stackPlaces, type StackPlace } from './stacks';
 
 /** Whether an item is still open; merged and closed ones are finished. */
 export const isOpenLink = ({ link }: ProjectLink) => link.state === 'open';
 
-/** One item of the page, as a row of the Threads tab's list (`ListRow`): its
+/** One issue or PR with every thread that recorded it: the item the row
+ * shows (the freshest reading) and its threads, the one that opened it first. */
+interface Item {
+    key: string;
+    link: ProjectLink['link'];
+    owners: ProjectLink[];
+}
+
+/** The rows of the page: one per issue or PR, however many threads recorded it, newest first. */
+export function itemsOf(rows: ProjectLink[]): Item[] {
+    const byKey = new Map<string, Item>();
+    for (const r of rows) {
+        const key = `${r.link.repo}/${r.link.kind}/${r.link.number}`;
+        const item = byKey.get(key);
+        if (!item) byKey.set(key, { key, link: r.link, owners: [r] });
+        else {
+            item.owners.push(r);
+            if (Date.parse(r.link.refreshed_at ?? '') > Date.parse(item.link.refreshed_at ?? '')) item.link = r.link;
+        }
+    }
+    const opened = (r: ProjectLink) => (r.link.role === 'opened' ? 0 : 1);
+    for (const item of byKey.values()) item.owners.sort((a, b) => opened(a) - opened(b));
+    return [...byKey.values()];
+}
+
+/** An item's threads under its row, one line each, the way a thread's row
+ * lists its issues and PRs: the thread's state mark, `#3 title` that opens
+ * it, and its state. The coordinator's own item says so, with nothing to open. */
+function OwnerRows({ owners, coordinatorId, onOpen }: { owners: ProjectLink[]; coordinatorId?: string; onOpen: (threadId: string) => void }) {
+    const { t } = useTranslation('projects');
+    return (
+        <Box data-owner-rows onClick={stop} onKeyDown={stop} sx={subRowsSx}>
+            {owners.map((o) => (
+                <Box key={o.threadId} data-owner-row={o.threadId} sx={subRowSx}>
+                    {o.threadId === coordinatorId
+                        ? <Box component="span" sx={{ flex: '1 1 7rem', minWidth: 0, color: 'text.secondary' }}>{t('links.coordinator')}</Box>
+                        : <>
+                            {o.status && <ThreadStateMark status={o.status} />}
+                            <Link component="button" type="button" underline="hover" color="text.primary" onClick={() => onOpen(o.threadId)} title={t('links.openThread', { title: threadRef({ seq: o.seq, title: o.owner }) })}
+                                sx={{ flex: '1 1 7rem', minWidth: 0, fontSize: 'inherit', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                <NumberedTitle thread={{ seq: o.seq, title: o.owner }} />
+                            </Link>
+                            {o.status && <Box component="span" sx={{ flexShrink: 0, color: 'text.secondary' }}>{t(`thread.status.${o.status}`)}</Box>}
+                        </>}
+                </Box>
+            ))}
+        </Box>
+    );
+}
+
+/** Where an item stands, as its row's second line says it: "Open" is left
+ * out (the mark already says so), and what is wrong (failing checks,
+ * conflicts, blocked, behind) comes last. */
+export function rowParts(link: ProjectLink['link'], t: Parameters<typeof linkParts>[1], place?: StackPlace) {
+    const parts = linkParts(link, t, place).filter((p) => !(link.state === 'open' && !link.draft && p.text === t('links.open')));
+    const problems = new Set(['links.checksFailing', 'links.conflicts', 'links.blocked', 'links.behind'].map((k) => t(k)));
+    const wrong = (p: { text: string }) => problems.has(p.text);
+    return [...parts.filter((p) => !wrong(p)), ...parts.filter(wrong)];
+}
+
+/** One issue or PR, drawn as a thread is in the thread list (`ListRow`): its
  * kind and state in the mark, `#12 title` as a link to GitHub, under it where
- * it stands and the thread it came from (a link that opens the thread), at the
- * right how old the reading is, then the row's refresh and details. */
-function ItemRow({ item: { link, owner, threadId }, onOpen, place }: { item: ProjectLink; onOpen: (threadId: string) => void; place?: StackPlace }) {
+ * it stands, at the right how old the reading is and the row's refresh and
+ * details, and below the row the threads it belongs to, as a thread's row
+ * lists its PRs. */
+function ItemRow({ item: { link, owners }, onOpen, coordinatorId, place }: { item: Item; onOpen: (threadId: string) => void; coordinatorId?: string; /** Its place in a stack, when it is in one. */ place?: StackPlace }) {
     const { t, i18n } = useTranslation('projects');
-    const peek = useLinkPeek(link, threadId, false, place);
+    // A row's refresh (and a stack merge) goes through a thread that records the item: the one that opened it.
+    const peek = useLinkPeek(link, owners[0].threadId, false, place);
     const read = timeAgo(link.refreshed_at, i18n.language);
     return (
         <Box {...peek.row} sx={peekRowSx}>
             <ListRow
                 mark={<LinkIcon link={link} />}
+                markAtTitle
                 title={<Link href={link.url.startsWith('https://') ? link.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit" title={`${link.repo}#${link.number}`}>#{link.number} {link.title}</Link>}
-                // Where it stands leads: a narrow pane clips the thread's title, never the checks.
-                subtitle={<Box component="span" sx={{ display: 'flex', columnGap: 0.75, minWidth: 0 }}>
-                    {linkParts(link, t, place).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
+                subtitle={<Box component="span" sx={{ display: 'flex', alignItems: 'center', columnGap: 0.75, minWidth: 0 }}>
+                    {rowParts(link, t, place).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
                     {link.last_error && <Box component="span" title={link.last_error} sx={{ flexShrink: 0, color: (theme) => colorOf(theme, 'warning') }}>{t('links.stale', { age: read })}</Box>}
-                    <Link component="button" type="button" underline="hover" color="text.secondary" onClick={() => onOpen(threadId)} title={t('links.openThread', { title: owner })}
-                        sx={{ minWidth: 0, fontSize: 'inherit', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{owner}</Link>
                 </Box>}
                 // Short, as the Library's: the pane is narrow and the title needs the room.
                 meta={link.state === 'open' && !link.last_error && read ? <span title={`${t('links.readTitle')} · ${read}`}>{timeAgo(link.refreshed_at, i18n.language, true)}</span> : undefined}
                 end={peek.actions}
+                trail={<OwnerRows owners={owners} coordinatorId={coordinatorId} onOpen={onOpen} />}
                 sx={{ py: 0.75 }}
             />
             {peek.overlay}
@@ -52,39 +112,43 @@ function ItemRow({ item: { link, owner, threadId }, onOpen, place }: { item: Pro
     );
 }
 
+/** The fold key of the finished group; folded until the user opens it, as the thread list's Resolved. */
+const CLOSED = 'closed';
+
 /**
- * The project's issues and PRs on a page of their own, drawn the way the
- * Threads tab draws its threads: the same toolbar (Open | Closed and the
- * refresh where the count and the view switch are), then quiet folding groups,
- * PRs and issues, of `ListRow`s. Only the list scrolls; the toolbar stays put.
+ * The project's issues and PRs, the Threads tab's other view
+ * (`.design/projects-threads-tab.md`), drawn the way the thread list draws its
+ * threads: the same toolbar (the view switch where the count is, the refresh at
+ * the end), then quiet folding groups of `ListRow`s: open PRs, open issues, and
+ * the merged and closed ones folded at the bottom. Only the list scrolls; the
+ * toolbar stays put. The coordinator's own items are listed with the threads'.
  */
-export function ProjectLinks({ projectId, threads, onOpen }: { projectId: string; threads: Thread[]; onOpen: (threadId: string) => void }) {
+export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: {
+    projectId: string;
+    threads: Thread[];
+    /** The coordinator's thread: the PRs and issues it opened itself are listed too. */
+    coordinator?: Thread;
+    onOpen: (threadId: string) => void;
+    /** Leads the toolbar: the view switch. */
+    lead?: ReactNode;
+}) {
     const { t } = useTranslation('projects');
     const call = useCallback(() => unwrap(api.POST('/api/v1/projects/{id}/links/refresh', { params: { path: { id: projectId } } })), [projectId]);
     const { busy, outcome, run } = useLinkRefresh(call);
     const said = describeOutcome(outcome, t);
-    const [choice, setChoice] = useState<Filter | null>(null);
     const [folds, setFolds] = useGroupFolds(`${projectId}.links`);
     const timeout = useFoldTimeout();
     const base = useId();
-    const scroller = useRef<HTMLDivElement>(null);
     // Every thread event re-renders the list; the sort only moves when a thread's links do.
-    const rows = useMemo(() => collectLinks(threads), [threads]);
-    // Stacks across the project's threads: a stack's PRs may come from more than one.
-    const places = useMemo(() => stackPlaces(rows.map((r) => r.link)), [rows]);
+    const rows = useMemo(() => projectLinks(threads, coordinator), [threads, coordinator]);
     const open = rows.filter(isOpenLink);
     const closed = rows.filter((r) => !isOpenLink(r));
-    // Until the user picks, the page opens on what is open, or on what finished when nothing is: not on an empty list.
-    const filter: Filter = choice ?? (open.length > 0 ? 'open' : 'closed');
-    const shown = filter === 'open' ? open : closed;
-    const pick = (v: Filter) => {
-        // The other list starts at its top; a refresh or a thread event keeps the place.
-        if (v !== filter && scroller.current) scroller.current.scrollTop = 0;
-        setChoice(v);
-    };
-    const group = (key: string, label: string, list: ProjectLink[]) => {
+    // Stacks across the project's threads: a stack's PRs may come from more than one.
+    const places = useMemo(() => stackPlaces(rows.map((r) => r.link)), [rows]);
+    const group = (key: string, label: string, rowsIn: ProjectLink[]) => {
+        const list = itemsOf(rowsIn);
         if (list.length === 0) return null;
-        const unfolded = !folds[key];
+        const unfolded = key in folds ? !folds[key] : key !== CLOSED;
         const bodyId = `${base}-${key}`;
         return (
             <Box component="section" aria-label={label} sx={{ mb: 1.5 }}>
@@ -94,15 +158,15 @@ export function ProjectLinks({ projectId, threads, onOpen }: { projectId: string
                     <Box component="span" sx={{ fontSize: fontSizes.sm, color: 'text.disabled' }}>{list.length}</Box>
                 </DisclosureRow>
                 <Collapse in={unfolded} timeout={timeout} id={bodyId}>
-                    {groupStacks(list, (r) => r.link, places).map((item, i, all) => {
-                        const place = placeOf(places, item.link);
-                        // An open stack's rows sit together under one line that says so; a finished one's rows each say where they landed.
+                    {groupStacks(list, (i) => i.link, places).map((item, i, all) => {
+                        const place = item.link.state === 'open' ? placeOf(places, item.link) : undefined;
+                        // An open stack's rows sit together, top first, under one line that says so.
                         const prev = i > 0 ? placeOf(places, all[i - 1].link) : undefined;
-                        const first = !!place && item.link.state === 'open' && prev?.key !== place.key;
+                        const first = !!place && prev?.key !== place.key;
                         return (
-                            <Box key={`${item.threadId}/${item.link.repo}/${item.link.kind}/${item.link.number}`}>
-                                {first && place && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', px: 1.5, pt: 0.75 }}>{t('links.stack.group', { count: place.size, base: place.base })}</Typography>}
-                                <ItemRow item={item} onOpen={onOpen} place={item.link.state === 'open' ? place : undefined} />
+                            <Box key={item.key}>
+                                {first && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', px: 1.5, pt: 0.75 }}>{t('links.stack.group', { count: place.size, base: place.base })}</Typography>}
+                                <ItemRow item={item} onOpen={onOpen} coordinatorId={coordinator?.id} place={place} />
                             </Box>
                         );
                     })}
@@ -110,17 +174,10 @@ export function ProjectLinks({ projectId, threads, onOpen }: { projectId: string
             </Box>
         );
     };
-    const button = (value: Filter, label: string) => (
-        <ToggleButton value={value} sx={{ px: 1, py: 0.25, border: 0, borderRadius: radius.row, fontSize: fontSizes.sm, textTransform: 'none', color: 'text.secondary', '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' } }}>{label}</ToggleButton>
-    );
-    const empty = rows.length === 0 ? t('links.empty') : shown.length === 0 ? t(filter === 'open' ? 'links.noneOpen' : 'links.noneClosed') : null;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
-                <ToggleButtonGroup exclusive size="small" value={filter} aria-label={t('links.filter')} onChange={(_, v: Filter | null) => v && pick(v)} sx={{ gap: 0.25 }}>
-                    {button('open', t('links.filterOpen', { count: open.length }))}
-                    {button('closed', t('links.filterClosed', { count: closed.length }))}
-                </ToggleButtonGroup>
+                {lead && <Box sx={{ flexShrink: 0 }}>{lead}</Box>}
                 <Box sx={{ flex: 1 }} />
                 {said && <Typography role="status" sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{said}</Typography>}
                 {open.length > 0 && (
@@ -130,14 +187,20 @@ export function ProjectLinks({ projectId, threads, onOpen }: { projectId: string
                 )}
             </Box>
             {/* A plain block, not a flex column: a flex item that clips (a card, a Collapse) shrinks to the pane and cuts its own rows instead of letting the pane scroll. */}
-            <Box ref={scroller} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
-                {empty != null
-                    ? <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{empty}</Typography>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+                {rows.length === 0
+                    ? <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('links.empty')}</Typography>
                     : <Box sx={{ py: 1 }}>
-                        {group('pr', t('links.prs'), shown.filter((r) => r.link.kind === 'pr'))}
-                        {group('issue', t('links.issues'), shown.filter((r) => r.link.kind === 'issue'))}
+                        {group('pr', t('links.prs'), open.filter((r) => r.link.kind === 'pr'))}
+                        {group('issue', t('links.issues'), open.filter((r) => r.link.kind === 'issue'))}
+                        {group(CLOSED, t('links.closedGroup'), closed)}
                     </Box>}
             </Box>
         </Box>
     );
+}
+
+/** The project's items: every thread's, and the coordinator's own, newest first. */
+export function projectLinks(threads: Thread[], coordinator?: Thread): ProjectLink[] {
+    return collectLinks(coordinator ? [coordinator, ...threads.filter((th) => th.id !== coordinator.id)] : threads);
 }

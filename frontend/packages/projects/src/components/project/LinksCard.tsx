@@ -118,11 +118,15 @@ export interface ProjectLink {
     threadId: string;
     /** The title of the thread that opened or touched it. */
     owner: string;
+    /** That thread's number in the project; 0 for the coordinator's own. */
+    seq: number;
+    /** That thread's status, for the line that names it under the item. */
+    status?: string;
 }
 
 /** Every issue and PR the project's threads touched, newest first, each with its thread. */
 export function collectLinks(threads: Thread[]): ProjectLink[] {
     return threads
-        .flatMap((th) => (th.links ?? []).map((link) => ({ link, threadId: th.id, owner: th.title })))
+        .flatMap((th) => (th.links ?? []).map((link) => ({ link, threadId: th.id, owner: th.title, seq: th.seq ?? 0, status: th.status })))
         .sort((a, b) => Date.parse(b.link.created_at) - Date.parse(a.link.created_at));
 }
