@@ -1,10 +1,7 @@
 package config
 
 import (
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -46,43 +43,6 @@ func generateSecret() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-// isWeakSecret reports whether a signing secret is one older versions made
-// from the clock (time.Now().UnixNano() in decimal): about 19 digits that
-// carry only the install time, so they are guessable.
-func isWeakSecret(secret string) bool {
-	if secret == "" {
-		return true
-	}
-	if len(secret) > 20 {
-		return false
-	}
-	for _, r := range secret {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-// IsPredictableModelToken reports whether token is the model token older
-// fresh installs wrote: "tingly-box-" + an HS256 JWT signed with an empty key
-// whose only variable claims are the issue time. Anyone who can guess the
-// install time to the second can rebuild it, so it is not a secret.
-func IsPredictableModelToken(token string) bool {
-	jwtPart, ok := strings.CutPrefix(token, "tingly-box-")
-	if !ok {
-		return false
-	}
-	parts := strings.Split(jwtPart, ".")
-	if len(parts) != 3 {
-		return false
-	}
-	mac := hmac.New(sha256.New, nil)
-	mac.Write([]byte(parts[0] + "." + parts[1]))
-	want := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-	return hmac.Equal([]byte(want), []byte(parts[2]))
 }
 
 func GenerateUserToken() (string, error) {

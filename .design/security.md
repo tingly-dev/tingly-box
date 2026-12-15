@@ -57,10 +57,9 @@ variable claims were the issue time, so anyone who could guess the install
 second could rebuild it. A token must be random, not derived; signing it
 adds nothing because tokens are compared as strings, never verified.
 
-`JWTSecret` and `multi_tenant.api_token_secret` are 32 bytes from
-`crypto/rand` (hex). Older versions wrote `time.Now().UnixNano()`; startup
-replaces such a value (empty, or ≤ 20 decimal digits) silently, because
-nothing verifies a signature made with it.
+`JWTSecret` and `multi_tenant.api_token_secret` are generated as 32 bytes
+from `crypto/rand` (hex) when empty. Older versions generated them from the
+clock; existing values are left as they are (see "No time-based checks").
 
 `config.json` holds every token and secret, so `Save` writes it `0600` and
 tightens an existing `0644` file. Token checks use a constant-time compare
@@ -68,34 +67,32 @@ tightens an existing `0644` file. Token checks use a constant-time compare
 
 ### Legacy installs
 
-The two `Default*Token` constants are retained in
-`internal/constant/constant.go`, but their **only** remaining purpose is
-detection (`config.ensureTokens`, `internal/config/token_rotation.go`).
+**There are no default tokens** (decision 2026-12-15). The two
+`Default*Token` constants in `internal/constant/constant.go` are only the
+strings older versions shipped, kept so startup can recognise them
+(`config.ensureTokens`, `internal/config/token_bootstrap.go`):
 
-**Known tokens are replaced at startup** (decision 2026-12-11, reversing the
-earlier warn-only policy). A token that is the well-known default
-(`tingly-box-user-token`, `tingly-box-model-token`) or the guessable legacy
-model token (`config.IsPredictableModelToken`: its JWT verifies with an
-empty key) is no credential: the CLI binds every interface by default, so
-anyone on the network could use it. A new user token is printed with its
-`/login/<token>` link, as on a first run. A replaced model token gets a
-`SECURITY` banner telling the operator to re-apply client configs, since
-those clients now get 401.
+- An **empty** token gets a random one.
+- A token that still holds a **well-known default**
+  (`tingly-box-user-token`, `tingly-box-model-token`) is replaced at startup,
+  with a log line saying why: a known token is no credential, and the CLI
+  binds every interface by default. A new user token is printed with its
+  `/login/<token>` link, as on a first run; a replaced model token gets a
+  `SECURITY` banner telling the operator to re-apply client configs, since
+  those clients now get 401.
+- **Any other value is kept.** Tests that need a known token write a strong
+  one into `config.json` before starting the server
+  (`tests/test_automation.py`) or read `config.json` after startup
+  (`internal/protocoltest`, `tests/stress/soak.py`). A switch to keep legacy
+  tokens and env vars that set a token were both tried and dropped.
 
-**Tests that need a known token pre-seed a strong one in `config.json`**
-(decision 2026-12-14): startup keeps any token that is not empty, a default
-or guessable, so a harness writes e.g. `tb-user-<64 hex>` before starting the
-server (`tests/test_automation.py`) or reads `config.json` after startup
-(`internal/protocoltest`, `tests/stress/soak.py`). There is no switch to keep
-legacy tokens and no env var that sets a token: both were tried and dropped,
-since pre-seeding already covers tests and fewer ways in means fewer ways to
-leave a weak token on a reachable server.
-
-**Age warning:** `config.json` records `token_rotated_at` per token
-(`user`, `model`, `mcp`), set on generation and by every `Set*Token`
-(Web UI reset, CLI). Startup warns about any token older than 30 days.
-Tokens from versions that kept no date count from the upgrade. Tokens
-are not rotated by age: that would break clients on a schedule.
+**No time-based checks** (decision 2026-12-15, to keep this change small).
+Not detected: a model token that an older first run derived from the install
+time (`"tingly-box-" + JWT`), and clock-derived `jwt_secret` /
+`api_token_secret`. Users of those installs can reset the model token in
+System > Access Control. A warning for tokens older than 30 days was
+considered acceptable but left out; it would need a per-token reset date in
+`config.json`.
 
 ### Why keep the default constants at all
 

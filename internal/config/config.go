@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
@@ -39,13 +38,10 @@ type Config struct {
 	// file rules are ignored on reload. The "rules" key is no longer mirrored
 	// by Save() (dual-write removed): it is read only for the legacy import and
 	// written back as null.
-	LegacyRules []typ.Rule `yaml:"-" json:"rules"`
-	UserToken   string     `yaml:"user_token" json:"user_token"`   // User token for UI and control API authentication
-	ModelToken  string     `yaml:"model_token" json:"model_token"` // Model token for OpenAI and Anthropic API authentication
-	MCPToken    string     `yaml:"mcp_token" json:"mcp_token"`     // MCP token for the MCP profile endpoints only
-	// TokenRotatedAt records when each token ("user", "model", "mcp") was
-	// last set, so startup can warn about tokens older than 30 days.
-	TokenRotatedAt     map[string]time.Time `yaml:"token_rotated_at,omitempty" json:"token_rotated_at,omitempty"`
+	LegacyRules        []typ.Rule           `yaml:"-" json:"rules"`
+	UserToken          string               `yaml:"user_token" json:"user_token"`               // User token for UI and control API authentication
+	ModelToken         string               `yaml:"model_token" json:"model_token"`             // Model token for OpenAI and Anthropic API authentication
+	MCPToken           string               `yaml:"mcp_token" json:"mcp_token"`                 // MCP token for the MCP profile endpoints only
 	InternalAPIToken   string               `json:"-"`                                          // Internal API token for probe testing (generated at startup, not persisted)
 	EncryptProviders   bool                 `yaml:"encrypt_providers" json:"encrypt_providers"` // Whether to encrypt provider info (default false)
 	Scenarios          []typ.ScenarioConfig `yaml:"scenarios" json:"scenarios"`                 // Scenario-specific configurations
@@ -316,20 +312,11 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 
 	// Ensure tokens exist even for existing configs
 	updated := false
-	if isWeakSecret(cfg.JWTSecret) {
-		// Empty, or the clock-derived value older versions wrote. Only token
-		// generation signs with it (tokens are compared as strings, never
-		// verified against it), so replacing it invalidates nothing.
+	if cfg.JWTSecret == "" {
 		cfg.JWTSecret = generateSecret()
 		updated = true
 	}
-	if isWeakSecret(cfg.MultiTenantConfig.APITokenSecret) && cfg.MultiTenantConfig.APITokenSecret != "" {
-		// Same clock-derived form as JWTSecret; nothing verifies signatures
-		// made with it (sharing keys are looked up in the database).
-		cfg.MultiTenantConfig.APITokenSecret = generateSecret()
-		updated = true
-	}
-	tokensChanged, err := cfg.ensureTokens(time.Now())
+	tokensChanged, err := cfg.ensureTokens()
 	if err != nil {
 		return nil, err
 	}

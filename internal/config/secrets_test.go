@@ -7,13 +7,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
-	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/constant"
-	"github.com/tingly-dev/tingly-box/pkg/auth"
 )
 
 var hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -59,7 +57,6 @@ func TestFreshInstallGeneratesRandomSecrets(t *testing.T) {
 	assert.Regexp(t, hex64, cfg.GetAPITokenSecret())
 	assert.NotEqual(t, constant.DefaultUserToken, cfg.GetUserToken())
 	assert.NotEqual(t, constant.DefaultModelToken, cfg.GetModelToken())
-	assert.False(t, IsPredictableModelToken(cfg.GetModelToken()))
 	assert.NotEqual(t, cfg.GetJWTSecret(), cfg.GetAPITokenSecret())
 
 	// Two installs share nothing.
@@ -97,39 +94,28 @@ func TestSecretsSurviveRestart(t *testing.T) {
 
 func TestUpgradeFromLegacyConfig(t *testing.T) {
 	dir := t.TempDir()
-	// What older versions wrote on a fresh install: clock-derived secrets and
-	// a model token signed with an empty key.
-	legacy := map[string]any{
+	// The well-known defaults older versions shipped, and missing secrets.
+	writeConfig(t, dir, map[string]any{
 		"user_token":  constant.DefaultUserToken,
-		"model_token": legacyModelToken(t),
-		"jwt_secret":  "1796984676282459481",
-		"multi_tenant": map[string]any{
-			"enabled":          true,
-			"api_token_secret": "1796984676380229120",
-		},
-	}
-	raw, err := json.Marshal(legacy)
-	require.NoError(t, err)
+		"model_token": constant.DefaultModelToken,
+	})
 	path := filepath.Join(dir, "config.json")
-	require.NoError(t, os.WriteFile(path, raw, 0644))
 	require.NoError(t, os.Chmod(path, 0644))
 
 	logs := captureLogs(t)
 	cfg := openConfig(t, dir)
 
-	assert.Regexp(t, hex64, cfg.GetJWTSecret())
-	assert.Regexp(t, hex64, cfg.GetAPITokenSecret())
-	// Known or guessable tokens are no credential: replaced, and said so.
+	// A known token is no credential: replaced, and the log says why.
 	assert.Regexp(t, `^tb-user-[0-9a-f]{64}$`, cfg.GetUserToken())
 	assert.Regexp(t, `^tb-model-[0-9a-f]{64}$`, cfg.GetModelToken())
 	assert.Contains(t, logs.String(), "replaced the well-known default UserToken")
 	assert.Contains(t, logs.String(), "/login/"+cfg.GetUserToken())
-	assert.Contains(t, logs.String(), "replaced the model token")
+	assert.Contains(t, logs.String(), "replaced the well-known default model token")
 	assert.NotContains(t, logs.String(), cfg.GetModelToken())
+	// Empty means generate.
 	assert.Regexp(t, `^tb-mcp-[0-9a-f]{64}$`, cfg.GetMCPToken())
-	for _, kind := range []string{TokenKindUser, TokenKindModel, TokenKindMCP} {
-		assert.WithinDuration(t, time.Now(), cfg.TokenRotatedAtFor(kind), time.Minute, kind)
-	}
+	assert.Regexp(t, hex64, cfg.GetJWTSecret())
+	// And the file holding them is no longer world-readable.
 	assert.Equal(t, os.FileMode(0600), fileMode(t, path))
 }
 
@@ -149,63 +135,9 @@ func TestPreseededStrongTokensAreKept(t *testing.T) {
 	assert.NotContains(t, logs.String(), "SECURITY")
 }
 
-func TestTokenAgeWarning(t *testing.T) {
-	dir := t.TempDir()
-	old := time.Now().Add(-45 * 24 * time.Hour).UTC().Truncate(time.Second)
-	fresh := time.Now().Add(-2 * 24 * time.Hour).UTC().Truncate(time.Second)
-	writeConfig(t, dir, map[string]any{
-		"user_token":  "tb-user-" + generateSecret(),
-		"model_token": "tb-model-" + generateSecret(),
-		"mcp_token":   "tb-mcp-" + generateSecret(),
-		// The model token has no date: an older version wrote it.
-		"token_rotated_at": map[string]any{"user": old, "mcp": fresh},
-	})
-
-	logs := captureLogs(t)
-	cfg := openConfig(t, dir)
-	assert.Contains(t, logs.String(), "the user token was last reset 45 days ago")
-	assert.NotContains(t, logs.String(), "the mcp token was last reset")
-	assert.NotContains(t, logs.String(), "the model token was last reset")
-	assert.Equal(t, old, cfg.TokenRotatedAtFor(TokenKindUser))
-	assert.WithinDuration(t, time.Now(), cfg.TokenRotatedAtFor(TokenKindModel), time.Minute, "undated token counts from the upgrade")
-
-	// Resetting a token restarts its clock.
-	require.NoError(t, cfg.SetUserToken("tb-user-"+generateSecret()))
-	assert.WithinDuration(t, time.Now(), cfg.TokenRotatedAtFor(TokenKindUser), time.Minute)
-}
-
-func legacyModelToken(t *testing.T) string {
-	t.Helper()
-	token, err := auth.NewJWTManager("").GenerateToken("tingly-box")
-	require.NoError(t, err)
-	return "tingly-box-" + token
-}
-
 func writeConfig(t *testing.T, dir string, cfg map[string]any) {
 	t.Helper()
 	raw, err := json.Marshal(cfg)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.json"), raw, 0600))
-}
-
-func TestIsPredictableModelToken(t *testing.T) {
-	empty, err := auth.NewJWTManager("").GenerateToken("tingly-box")
-	require.NoError(t, err)
-	keyed, err := auth.NewJWTManager(generateSecret()).GenerateToken("tingly-box")
-	require.NoError(t, err)
-	random, err := GenerateModelToken()
-	require.NoError(t, err)
-
-	assert.True(t, IsPredictableModelToken("tingly-box-"+empty))
-	assert.False(t, IsPredictableModelToken("tingly-box-"+keyed))
-	assert.False(t, IsPredictableModelToken(empty), "only the tingly-box- form was ever written")
-	assert.False(t, IsPredictableModelToken(random))
-	assert.False(t, IsPredictableModelToken(""))
-}
-
-func TestIsWeakSecret(t *testing.T) {
-	assert.True(t, isWeakSecret(""))
-	assert.True(t, isWeakSecret("1796984676282459481"))
-	assert.False(t, isWeakSecret(generateSecret()))
-	assert.False(t, isWeakSecret("my-own-secret"))
 }
