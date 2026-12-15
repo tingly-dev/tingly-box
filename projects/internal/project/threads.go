@@ -1334,12 +1334,12 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	}
 	// A Stop that landed while the turn was launching found nothing to
 	// interrupt in the engine, and its cancel does not reach a turn the engine
-	// owns. It left cancelCurrent for us: stop the turn now that it exists.
+	// owns. It left cancelCurrent for us: interrupt the turn now that it exists.
 	m.mu.Lock()
 	stopped := a.cancelCurrent
 	m.mu.Unlock()
 	if stopped {
-		m.engine.Stop(m.sessionOf(threadID))
+		m.engine.BeginInterrupt(m.sessionOf(threadID))
 	}
 }
 
@@ -1879,16 +1879,26 @@ func (m *Threads) lastAsked(t *db.Thread) (queued, bool) {
 // has exited (nil when no turn was running).
 func (m *Threads) stop(threadID string, by Source) <-chan struct{} {
 	m.stopQueued(threadID, by)
-	done, _ := m.engineOf(threadID).Stop(m.sessionOf(threadID))
+	done, _ := m.engineOf(threadID).BeginInterrupt(m.sessionOf(threadID))
 	return done
 }
 
 // stopTurn is Stop, returning a channel closed once the stopped turn has
-// exited (nil when no turn was running).
+// ended, or nil when no turn was in flight. The interrupt is sent before it
+// returns; the channel only says when the turn finished.
 func (m *Threads) stopTurn(threadID string, by Source) <-chan struct{} {
 	m.markStopped(threadID, by)
-	done, _ := m.engineOf(threadID).Stop(m.sessionOf(threadID))
+	done, _ := m.engineOf(threadID).BeginInterrupt(m.sessionOf(threadID))
 	return done
+}
+
+// StopAndWait stops the running turn and returns once the agent has ended it,
+// or ctx expires with it still ending. It is the Stop button's call: the
+// agent gets an interrupt control, and its process and background tasks
+// survive. Use Restart for the explicit "kill the process" action.
+func (m *Threads) StopAndWait(ctx context.Context, threadID string, by Source) (bool, error) {
+	m.markStopped(threadID, by)
+	return m.engineOf(threadID).InterruptTurn(ctx, m.sessionOf(threadID))
 }
 
 // markStopped stops the message in flight, or the one about to start: a turn
@@ -2426,8 +2436,9 @@ const (
 // AutoAnswerAfter is how long a question waits under AutoAnswerDelay.
 var AutoAnswerAfter = 5 * time.Minute
 
-// MaxAutoAnswerMinutes caps a custom delay ("delay:<minutes>"): the answer
-// must come before the idle reclaim (65 minutes) takes the process.
+// MaxAutoAnswerMinutes caps a custom delay ("delay:<minutes>"). A question
+// being waited on keeps the turn (and so the process) open, so the idle
+// reclaim cannot take it meanwhile; the cap is a product limit.
 const MaxAutoAnswerMinutes = 60
 
 // parseAutoAnswer splits a setting into its mode and the delay it waits:

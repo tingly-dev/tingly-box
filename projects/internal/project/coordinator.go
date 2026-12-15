@@ -286,6 +286,20 @@ func (c *Coordinator) StopTurn(projectID string) error {
 	return nil
 }
 
+// StopTurnWait is the Stop button's coordinator stop: it sends the running
+// turn an interrupt and returns once the agent ended it, or ctx expires with
+// it still ending. The process and its work survive; Restart closes it.
+func (c *Coordinator) StopTurnWait(ctx context.Context, projectID string) (bool, error) {
+	if !c.live() {
+		return false, errNoSessions
+	}
+	main, err := c.mainOf(projectID)
+	if err != nil {
+		return false, err
+	}
+	return c.threads.StopAndWait(ctx, main, Source{})
+}
+
 // Restart closes the project's coordinator process, stopping a turn in flight
 // the way the stop button does (its message and partial reply stay), and lets
 // the next turn resume the same Claude session in a fresh process. It never

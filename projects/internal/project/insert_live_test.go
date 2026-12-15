@@ -22,15 +22,18 @@ import (
 
 // fakeClaude is a stand-in Claude Code process: it records every user
 // message written to its stdin and lets the test decide when the turn ends.
+// Control requests (set_model, apply_flag_settings, ...) are answered with
+// success and recorded, so live configuration paths can be asserted.
 type fakeClaude struct {
-	factory *process.FakeFactory
-	got     chan string
-	mu      sync.Mutex
-	h       *process.FakeHandle
+	factory  *process.FakeFactory
+	got      chan string
+	controls chan map[string]any
+	mu       sync.Mutex
+	h        *process.FakeHandle
 }
 
 func newFakeClaude(t *testing.T) *fakeClaude {
-	f := &fakeClaude{factory: process.NewFakeFactory(), got: make(chan string, 16)}
+	f := &fakeClaude{factory: process.NewFakeFactory(), got: make(chan string, 16), controls: make(chan map[string]any, 16)}
 	f.factory.OnStart = func(_ context.Context, _ process.LaunchSpec, h *process.FakeHandle) {
 		f.mu.Lock()
 		f.h = h
@@ -43,6 +46,13 @@ func newFakeClaude(t *testing.T) *fakeClaude {
 					h.FinishOutput()
 					h.SignalExit(nil)
 					return
+				}
+				if v["type"] == "control_request" {
+					f.controls <- v
+					req, _ := v["request"].(map[string]any)
+					b, _ := json.Marshal(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": v["request_id"], "response": req}})
+					_, _ = h.WriteOutput(append(b, '\n'))
+					continue
 				}
 				msg, _ := v["message"].(map[string]any)
 				if text, ok := msg["content"].(string); ok {

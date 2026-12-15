@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/codeximport"
 	"github.com/tingly-dev/tingly-box/internal/server/module/configapply"
@@ -141,8 +142,13 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		mods = append(mods, notifymodule.NewBotAPIHandler(s.channelRegistry, s.interactionRegistry, chatManager, s.config.StoreManager().BotAccess()))
 	}
 
+	applyHandler := configapply.NewHandler(s.config)
+	// An applied Claude Code setting changes the env and settings Projects
+	// threads launch with; tell Projects so its resident processes follow it
+	// instead of waiting for their next turn.
+	applyHandler.OnAgentConfigChanged(s.projectsConfigChanged)
 	mods = append(mods,
-		configapply.NewHandler(s.config),
+		applyHandler,
 		// UI-only preferences shared by the browser and desktop UIs
 		uiprefs.NewHandler(s.config),
 		codeximport.NewHandler(nil, s.config),
@@ -180,6 +186,15 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		// Schema generation never starts it, but keeps it so GenerateOpenAPI
 		// can close its in-memory database and background loops.
 		s.projects = app
+		if !schema {
+			// Rules, profiles, the listen address and the token all change
+			// what Projects launch; the watcher sees every config save (and a
+			// hand edit of config.json) and Projects brings its resident
+			// sessions to the new configuration.
+			if s.watcher != nil {
+				s.watcher.AddCallback(func(*serverconfig.Config) { s.projectsConfigChanged() })
+			}
+		}
 		if !schema && s.projectsEnabled() {
 			start()
 		}

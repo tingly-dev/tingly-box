@@ -1,0 +1,152 @@
+package project
+
+import (
+	"context"
+	"time"
+
+	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
+	"github.com/tingly-dev/tingly-box/projects/internal/db"
+)
+
+// ConfigRefreshTimeout bounds one pass over every resident session.
+const ConfigRefreshTimeout = 30 * time.Second
+
+// RefreshConfigs brings every resident Claude Code process to the host's
+// current configuration without waiting for its next turn: a changed model,
+// permission mode or permission rules are pushed live, and a change only a
+// fresh process can read (env, gateway, a profile's remaining settings, MCP)
+// closes an idle process with no background work, or is left for the next
+// turn's launch to restart. A session with no process needs nothing: its next
+// launch already builds from the current configuration.
+//
+// The host calls it when it notices the agent configuration changed — an
+// applied Claude Code setting, a saved profile or rule.
+func (s *Service) RefreshConfigs(ctx context.Context) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	projects, err := s.Store.ListProjects("", false)
+	if err != nil {
+		logrus.WithError(err).Debug("projects: cannot list projects for a configuration refresh")
+		return
+	}
+	for i := range projects {
+		if ctx.Err() != nil {
+			return
+		}
+		p := &projects[i]
+		folder := p.Type == db.ProjectFolder
+		threads, err := s.Store.ListThreads(p.ID)
+		if err != nil {
+			continue
+		}
+		for j := range threads {
+			s.Threads.refreshLaunchOf(ctx, p, &threads[j], folder)
+		}
+		s.Threads.refreshCoordinator(ctx, p)
+	}
+}
+
+// RefreshConfigsAsync is RefreshConfigs in the background with its own
+// timeout, for callers that must not block (an HTTP save, a config watcher).
+func (s *Service) RefreshConfigsAsync() {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), ConfigRefreshTimeout)
+		defer cancel()
+		s.RefreshConfigs(ctx)
+	}()
+}
+
+// RefreshThreadConfig applies one thread's current configuration to its
+// resident process, now. The page's model, mode and profile pickers call it
+// so their choice reaches a turn already running instead of only the next one.
+func (s *Service) RefreshThreadConfig(threadID string) {
+	ctx, cancel := context.WithTimeout(context.Background(), ConfigRefreshTimeout)
+	defer cancel()
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	s.Threads.refreshLaunch(ctx, threadID)
+}
+
+// refreshLaunchNow applies a thread's configuration after a setting of its
+// own changed. It waits for the live control, so a page that just saved a
+// mode or model knows the running process took it; when the change needs a
+// restart it only closes an idle process, so it stays quick. A failure leaves
+// the change to the next turn, which builds the same launch.
+func (m *Threads) refreshLaunchNow(threadID string) {
+	ctx, cancel := context.WithTimeout(context.Background(), ConfigRefreshTimeout)
+	defer cancel()
+	m.refreshLaunch(ctx, threadID)
+}
+
+// refreshLaunch rebuilds and applies id's launch configuration. It costs
+// nothing when the session has no resident process.
+func (m *Threads) refreshLaunch(ctx context.Context, threadID string) {
+	t, err := m.store.GetThread(threadID)
+	if err != nil {
+		return
+	}
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return
+	}
+	if m.isCoordinator(threadID) {
+		m.refreshCoordinator(ctx, p)
+		return
+	}
+	m.refreshLaunchOf(ctx, p, t, p.Type == db.ProjectFolder)
+}
+
+// refreshLaunchOf is refreshLaunch for a thread and project already read.
+func (m *Threads) refreshLaunchOf(ctx context.Context, p *db.Project, t *db.Thread, folder bool) {
+	if t.ArchivedAt != nil || m.stateOf(t.ID).Process == engine.ProcessNone {
+		return
+	}
+	_, opts, err := m.turnLaunch(ctx, t.ID, t, p, folder)
+	if err != nil {
+		logrus.WithError(err).WithField("thread_id", t.ID).Debug("projects: cannot rebuild a thread's launch for a configuration refresh")
+		return
+	}
+	got, err := m.engine.RefreshConfig(m.sessionOf(t.ID), opts)
+	if err != nil {
+		logrus.WithError(err).WithField("thread_id", t.ID).Warn("projects: cannot apply the changed configuration to a running thread")
+		return
+	}
+	if got != engine.ConfigUnchanged && got != engine.ConfigNoProcess {
+		logrus.WithFields(logrus.Fields{"thread_id": t.ID, "refresh": got}).Info("projects: applied a configuration change to a resident thread")
+	}
+}
+
+// refreshCoordinator applies the project's current configuration to its
+// resident coordinator process.
+func (m *Threads) refreshCoordinator(ctx context.Context, p *db.Project) {
+	c := m.coord
+	if c == nil || c.tools == nil || p.MainThreadID == "" {
+		return
+	}
+	main, err := m.store.GetThread(p.MainThreadID)
+	if err != nil || main.SessionID == "" {
+		return
+	}
+	if c.engine.State(main.SessionID).Process == engine.ProcessNone {
+		return
+	}
+	config, err := c.tools.config(main.ID)
+	if err != nil {
+		return
+	}
+	opts, err := c.launchOptions(ctx, p, config)
+	if err != nil {
+		logrus.WithError(err).WithField("project_id", p.ID).Debug("projects: cannot rebuild the coordinator launch for a configuration refresh")
+		return
+	}
+	got, err := c.engine.RefreshConfig(main.SessionID, opts)
+	if err != nil {
+		logrus.WithError(err).WithField("project_id", p.ID).Warn("projects: cannot apply the changed configuration to a running coordinator")
+		return
+	}
+	if got != engine.ConfigUnchanged && got != engine.ConfigNoProcess {
+		logrus.WithFields(logrus.Fields{"project_id": p.ID, "refresh": got}).Info("projects: applied a configuration change to a resident coordinator")
+	}
+}
