@@ -12,7 +12,7 @@
 > wire 元素、官方客户端怎么生成它们、我们对齐到什么程度、哪些地方有意不对齐。结论全部来自官方 npm 包的逆向和
 > 真实二进制的抓包，可复现（§B2）。
 >
-> flag 有三个取值：空值 **Default**（解析为最新版本，当前即 2.1.328）、原生 profile **2.1.328**、**2.1.86**（Legacy 模拟，需显式选择）。先看 §B0；升版看 §B6。
+> flag 有三个取值：空值 **Default**（解析为最新版本，当前即 2.1.347）、原生 profile **2.1.347**、**2.1.86**（Legacy 模拟，需显式选择）。先看 §B0；升版看 §B6。
 
 ---
 
@@ -33,8 +33,8 @@ Anthropic 按 `User-Agent` 里的 claude-cli 版本做门控，低于要求的�
 
 | 值 | 行为 |
 |---|---|
-| `""`（Default） | 跟随 `typ.ClaudeCodeVersionLatest`，当前解析为 `2.1.328`。存量配置里没写这个字段的规则自动走这一档，无需迁移 |
-| `2.1.328` | 原生客户端 profile（§B3；2.1.258→2.1.280 见 §B8，→2.1.328 见 §B9）。存量配置里写着 `2.1.280` 的规则按未知值走 Default，即最新 |
+| `""`（Default） | 跟随 `typ.ClaudeCodeVersionLatest`，当前解析为 `2.1.347`。存量配置里没写这个字段的规则自动走这一档，无需迁移 |
+| `2.1.347` | 原生客户端 profile（§B3；2.1.258→2.1.280 见 §B8，→2.1.328 见 §B9，→2.1.347 见 §B10）。存量配置里写着 `2.1.280` 的规则按未知值走 Default，即最新 |
 | `2.1.86`（Legacy） | 与 flag 出现之前**逐字节相同**的 2.1.86 模拟：`claude_round_tripper.go` 的常量、静态 beta 串、随机 `cch`、按字节的 fingerprint、`\u003c` 转义都原样保留 |
 
 - 定义在 `typ.RuleFlags.ClaudeCodeVersion`（registry：`claude_code_version`，enum，`request_anthropic` 分类）；
@@ -61,9 +61,9 @@ Anthropic 按 `User-Agent` 里的 claude-cli 版本做门控，低于要求的�
 
 ✅ = 已实现并有测试；↩ = 不合成，只在入站已带时校验后保留；— = 依赖代理侧看不到的信息，无法对齐。
 
-| 类别 | 项 | Legacy（2.1.86） | 2.1.328（默认） | 备注 |
+| 类别 | 项 | Legacy（2.1.86） | 2.1.347（默认） | 备注 |
 |---|---|---|---|---|
-| client header | `User-Agent` | `claude-cli/2.1.86 (external, cli)` | ✅ `claude-cli/2.1.328 (external, cli)` | |
+| client header | `User-Agent` | `claude-cli/2.1.86 (external, cli)` | ✅ `claude-cli/2.1.347 (external, cli)` | |
 | client header | `X-Stainless-Package/Runtime-Version` | `0.74.0` / `v24.3.0` | ✅ `0.128.0` / `v26.12.1` | 原生 Bun 二进制伪装的 Node 版本（Bun 1.4.4） |
 | client header | `X-Stainless-OS/Arch` | Go 的 `linux`/`amd64` | ✅ SDK 映射名 `Linux`/`x64`、`MacOS`/`arm64` | |
 | client header | `x-stainless-helper-method` | 发 `stream` | ✅ 不发 | CLI 不用 `.stream()` helper |
@@ -74,13 +74,13 @@ Anthropic 按 `User-Agent` 里的 claude-cli 版本做门控，低于要求的�
 | beta | `anthropic-beta` | 固定串（含已废弃的 `token-efficient-tools`），可能两行 | ✅ 单值，逐请求合成：model 基线 + body 派生 + 入站白名单回放，按官方 push 顺序（2.1.328 顺序变了，§B9.2） | §B3.2、§B9.2 |
 | beta | `structured-outputs` 灰度分支（`tengu_tool_pear`） | — | — | 改为按 body `format` 派生 |
 | beta | count_tokens | Legacy 串 | ✅ 四项子集 | 与 CLI 相同，不含 context-1m |
-| billing header | `cc_version` 与 fingerprint | 2.1.86，按字节取字符 | ✅ 2.1.328（`say hi` → `.593`）；跳过 `<system-reminder>`；按 UTF-16 码元取字符 | §B3.3.2 |
+| billing header | `cc_version` 与 fingerprint | 2.1.86，按字节取字符 | ✅ 2.1.347（`say hi` → `.c1c`）；跳过 `<system-reminder>`；按 UTF-16 码元取字符 | §B3.3.2 |
 | billing header | `cc_entrypoint` | `cli` | ✅ `cli` | |
-| billing header | `cch` | 每请求随机 5 hex | ✅ 请求体 xxHash64（Zig 变体），只替换 billing header 里的占位符 | 2.1.280 的 6 组、2.1.328 的 5 组抓包都逐字节复现；§B3.3.4、§B9.5 |
+| billing header | `cch` | 每请求随机 5 hex | ✅ 请求体 xxHash64（Zig 变体），只替换 billing header 里的占位符 | 2.1.280 的 6 组、2.1.328 的 5 组、2.1.347 的 2 组抓包都逐字节复现；§B3.3.4、§B9.5 |
 | billing header | 入站 `cc_workload` / `cc_is_subagent` | 整块覆盖 | ✅ 校验后保留 | |
 | billing header | `cc_prev_req` / `cc_prompt_id` / `cc_turn_origin` | 丢弃 | ↩ | 合成需跨请求状态（§B7）；2.1.328 新增的 `cc_prompt_index` / `cc_turn_index` / `cc_prev_msg` / `cc_prev_*_index` 同样只透传 |
 | body | JSON 转义还原为 JS 形态（`\u003c` → `<`） | Go 转义 | ✅ | 也是 cch 预像必需 |
-| metadata | `device_id` / `account_uuid` 改写、`session_id` 保留 | ✅ | ✅ | |
+| metadata | `device_id` / `account_uuid` 改写、`session_id` 保留 | ✅ | ✅ | 2.1.347 起另带 `cc_entrypoint`（§B10） |
 | metadata | `parent_session_id` | 丢弃 | ✅ 透传 | |
 | metadata | `ti` / `tk` | — | — | remote 专属，本地 CLI 不发 |
 | preamble | 三句身份句 | ✅ | ✅ | 未变 |
@@ -109,7 +109,7 @@ Claude OAuth 链路（`ClientPool.GetAnthropicClient` → `NewClaudeClient`）�
 
 ```bash
 curl -sS https://registry.npmjs.org/@anthropic-ai/claude-code | jq '.["dist-tags"]'
-V=2.1.328   # 取 latest
+V=2.1.347   # 取 latest
 curl -sSL https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-$V.tgz | tar xz
 ```
 
@@ -212,7 +212,7 @@ env -i PATH=$PATH TERM=xterm HOME=$PWD/h \
 
 ## B3. 逆向结论：官方客户端怎么生成这些字段
 
-> 抓包和符号名来自 2.1.258（与 2.1.86 对比），结论由 2.1.280 / 2.1.328 沿用；差异见 §B8（→2.1.280）、§B9（→2.1.328，以其抓包为准，beta 顺序与 `-p` 之外的结论已按它修正）。
+> 抓包和符号名来自 2.1.258（与 2.1.86 对比），结论由 2.1.280 / 2.1.328 / 2.1.347 沿用；差异见 §B8（→2.1.280）、§B9（→2.1.328）、§B10（→2.1.347）。
 
 ### B3.1 Client headers（抓包，`-p` 模式，OAuth token）
 
@@ -498,7 +498,7 @@ You are a Claude agent, built on Anthropic's Claude Agent SDK.
   `claude_code_hints_test.go`、`transform/vendor_claude_relay_test.go`。
   Legacy 护栏：`TestClaudeClient_LegacyProfileUnchanged`、`TestApplyAnthropicBetaMetadataTransform_LegacyUnchanged`。
 - **网关端到端**：`internal/protocoltest/flags.go` 的 `claude_code_version` case（`go test ./internal/protocoltest/ -run
-  TestRuleFlags/claude_code_version`，或 `harness matrix --mode=flags`）让同一请求分别以 Legacy、2.1.328 与未设置（Default）走完真实网关，
+  TestRuleFlags/claude_code_version`，或 `harness matrix --mode=flags`）让同一请求分别以 Legacy、2.1.347 与未设置（Default）走完真实网关，
   逐项断言上游收到的 UA、beta、子 agent 头、`x-app`、billing header、metadata，以及 count_tokens。升版后先跑它。
 - **抓包回放**：设 `TINGLY_CC_CAPTURE_DIR=<抓包目录>` 后，`TestRewriteClaudeCodeCCH_LiveCaptures` 对真实 body 逐字节重算 `cch`。
 - **真实上游**：唯一能证明服务端接受 `cch` 和指纹的方式。harness 的 real-provider 模式支持 Claude Code OAuth entry
@@ -616,7 +616,7 @@ preamble 三句、fingerprint salt 与 `[4,7,20]`、`metadata.user_id` 形状、
 
 | 项 | 2.1.280 | 2.1.328 | 实现 |
 |---|---|---|---|
-| UA / SDK / runtime | `claude-cli/2.1.280` / `0.112.1` / `v26.3.0` | `claude-cli/2.1.328` / **`0.128.0`** / **`v26.12.1`**（Bun 1.4.4） | `typ.ClaudeCodeVersion2_1_328`、`nativeStainless*` |
+| UA / SDK / runtime | `claude-cli/2.1.280` / `0.112.1` / `v26.3.0` | `claude-cli/2.1.328` / **`0.128.0`** / **`v26.12.1`**（Bun 1.4.4） | `typ.ClaudeCodeVersion2_1_347`（§B9 当时为 `…2_1_328`）、`nativeStainless*` |
 | `thinking-token-count` | 基线里，紧跟 `interleaved-thinking` | **不在基线**：按请求在 `tool-provenance` 之后、`advanced-tool-use` 之前 push | `claudeCodeBetaEmissionOrder` |
 | `tool-provenance-2026-10-26` | 无 | OAuth 订阅 + 直连时每次都发（API key 不发） | 基线（`OAuth` 时加） |
 | `mid-conversation-system-2026-04-07` | 基线 header | 注册为"无 header"，**不再发送** | 删除常量与判断 |
@@ -676,4 +676,29 @@ Claude Code 内嵌的 gateway protocol 文档对网关的错误有两条硬约�
 
 没做：429 的 `Retry-After`（限额路径 `writeSelectionError` 已设；上游 429 透传的头不在这里改）、`anthropic-ratelimit-unified-*`（G5/G6）、OpenAI 路由（形状不同，不加外层 `type`）。
 golden（`internal/protocoltest/testdata/golden/wire/anthropic_*`）里 Anthropic 入口的错误体多了 `,"type":"error"`，已重生成。
+
+## B10. 2.1.328 → 2.1.347 的差异
+
+触发：例行跟踪（latest 已是 2.1.347，我们停在 2.1.328，落后 19 个版本；Anthropic 按 UA 版本门控）。
+分析：这次官方包里的 JS 已是**字节码**（`/usr/bin/strings` 只剩字符串表，`import{` 为 0），无法再切出明文 bundle，
+所以结论全部来自 **真实二进制 `-p` 抓包**（`proxy_oauth` / `direct_oauth` / `direct_key`，方式同 §B2.4）与字符串表检索。
+完整记录：`.research/claude-code/2.1.347.md`。
+
+| 项 | 2.1.328 | 2.1.347 | 处理 |
+|---|---|---|---|
+| `User-Agent` | `claude-cli/2.1.328 (external, sdk-cli)` | `claude-cli/2.1.347 (…)` | 版本常量 |
+| `X-Stainless-Package-Version` / `-Runtime-Version` | `0.128.0` / `v26.12.1` | **同** | 无 |
+| `anthropic-beta` | 见 §B9.2 | **三组抓包逐字符相同** | 无 |
+| billing header | `cc_version=2.1.328.<fp>; cc_entrypoint=…` | 同形，`cc_version=2.1.347.<fp>` | 版本参数；`cch` 重放逐字节通过（seed/预像不变） |
+| `metadata.user_id` | `device_id, account_uuid, session_id[, parent_session_id]` | 新增 **`cc_entrypoint`**（`-p`=`sdk-cli`；我们按交互式 persona 发 `cli`，与 UA / billing header 一致） | `nativeMetadataUserID.CCEntrypoint` |
+| 直连头 | `x-claude-code-request-class`、`x-claude-1p-request-class`、`x-claude-code-prompt-id`、`x-client-request-id`、`x-claude-code-sandy-plover: []` | **同** | 无 |
+| body | `thinking:{adaptive,display:omitted}`、`output_config:{effort:high}`、`max_tokens:32000`、`context_management{clear_thinking}` | **同** | 无 |
+| fingerprint | `say hi` → `2.1.328.593` | `say hi` → `2.1.347.c1c`（Node 独立复算一致） | 测试向量更新 |
+
+字符串表里出现的、本次 `-p` 抓包**未发送**的新 beta（`evaluate-safeguards-2026-11-21`、`agent-memory-2026-07-22`、
+`mcp-tunnels-2026-06-22`、`output-300k-2026-03-24` 等）只按入站白名单方式处理：真实客户端发了才会被回放，不主动合成。
+换行：`claude_code_version` 旧值 `2.1.328` 变为未知值 → 按 Default 解析为最新（2.1.347），存量配置无需迁移。
+
+**未覆盖**：交互式 TTY 抓包（`cc_entrypoint=cli`、`redact-thinking`、metadata 的 `cc_entrypoint` 真实值）、多请求会话、
+count_tokens、子 agent / 压缩请求；字节码形态下 beta 顺序只以抓包为准，字符串表无法交叉验证。
 

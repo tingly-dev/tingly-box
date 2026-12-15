@@ -816,7 +816,7 @@ func baseRuleFlagCases() []flagCase {
 
 		// ── claude_code_version ──────────────────────────────────────────────
 		// On the real Claude OAuth path: unset follows the default (latest
-		// native client); "2.1.86" keeps the legacy emulation; "2.1.328"
+		// native client); "2.1.86" keeps the legacy emulation; "2.1.347"
 		// re-signs the request as the native client (.design/claude-code-oauth-compat.md
 		// §B0–§B8).
 		{key: "claude_code_version", run: func(t flagTB, env *TestEnv) {
@@ -844,7 +844,7 @@ func baseRuleFlagCases() []flagCase {
 				_ = env.appConfig.GetGlobalConfig().AddRequestConfig(rule)
 			}
 			addRule("pv-flag-ccver-legacy", typ.ClaudeCodeVersionLegacy)
-			addRule("pv-flag-ccver-328", typ.ClaudeCodeVersion2_1_328)
+			addRule("pv-flag-ccver-328", typ.ClaudeCodeVersion2_1_347)
 			addRule("pv-flag-ccver-default", typ.ClaudeCodeVersionDefault)
 
 			type upstream struct {
@@ -930,9 +930,9 @@ func baseRuleFlagCases() []flagCase {
 				t.Errorf("legacy metadata must not carry parent_session_id: %v", legacy.meta)
 			}
 
-			// 2.1.328: native client identity.
+			// 2.1.347: native client identity.
 			native := send("pv-flag-ccver-328")
-			if got := native.headers.Get("User-Agent"); got != "claude-cli/2.1.328 (external, cli)" {
+			if got := native.headers.Get("User-Agent"); got != "claude-cli/2.1.347 (external, cli)" {
 				t.Errorf("native User-Agent = %q", got)
 			}
 			// Inbound per-turn flag replayed, foreign message-batches dropped.
@@ -969,7 +969,7 @@ func baseRuleFlagCases() []flagCase {
 				t.Fatalf("system blocks = %d, want 2 (billing header rebuilt in place): %v", len(native.system), native.system)
 			}
 			// cch algorithm is pinned in internal/client/claude_cch_test.go.
-			if want := regexp.MustCompile(`^x-anthropic-billing-header: cc_version=2\.1\.328\.593; cc_entrypoint=cli; cch=[0-9a-f]{5}; cc_is_subagent=true;$`); !want.MatchString(native.system[0]) {
+			if want := regexp.MustCompile(`^x-anthropic-billing-header: cc_version=2\.1\.347\.c1c; cc_entrypoint=cli; cch=[0-9a-f]{5}; cc_is_subagent=true;$`); !want.MatchString(native.system[0]) {
 				t.Errorf("native billing header = %q", native.system[0])
 			}
 			if strings.Contains(native.system[0], "cch=00000;") {
@@ -1036,8 +1036,8 @@ func baseRuleFlagCases() []flagCase {
 			if got, want := countTokens("pv-flag-ccver-ct-default", typ.ClaudeCodeVersionDefault).Get("User-Agent"), "claude-cli/"+typ.ClaudeCodeVersionLatest+" (external, cli)"; got != want {
 				t.Errorf("default count_tokens User-Agent = %q, want %q", got, want)
 			}
-			ct := countTokens("pv-flag-ccver-ct-328", typ.ClaudeCodeVersion2_1_328)
-			if got := ct.Get("User-Agent"); got != "claude-cli/2.1.328 (external, cli)" {
+			ct := countTokens("pv-flag-ccver-ct-328", typ.ClaudeCodeVersion2_1_347)
+			if got := ct.Get("User-Agent"); got != "claude-cli/2.1.347 (external, cli)" {
 				t.Errorf("native count_tokens User-Agent = %q", got)
 			}
 			if got := ct.Values("Anthropic-Beta"); len(got) != 1 || got[0] != "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27" {

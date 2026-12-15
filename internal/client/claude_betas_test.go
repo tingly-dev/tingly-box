@@ -336,7 +336,7 @@ func TestClaudeClient_WireHeaders(t *testing.T) {
 	assert.Equal(t, "claude-code-20250219,oauth-2025-04-20,context-1m-2025-08-07,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,tool-provenance-2026-10-26,thinking-token-count-2026-05-13,effort-2025-11-24", betas[0])
 	assert.Equal(t, 1, strings.Count(betas[0], "context-1m-2025-08-07"))
 
-	assert.Equal(t, "claude-cli/2.1.328 (external, cli)", captured.Get("User-Agent"))
+	assert.Equal(t, "claude-cli/2.1.347 (external, cli)", captured.Get("User-Agent"))
 	assert.Equal(t, "cli", captured.Get("X-App"))
 	assert.Equal(t, "main", captured.Get("X-Claude-Code-Request-Class"))
 	assert.Equal(t, "11111111-2222-3333-4444-555555555555", captured.Get("X-Claude-Code-Session-Id"))
@@ -468,7 +468,7 @@ func TestClaudeClient_WireHintHeaders(t *testing.T) {
 	_, err := c.BetaMessagesNew(ctx, req)
 	require.NoError(t, err)
 
-	assert.Equal(t, "claude-cli/2.1.328 (external, cli)", captured.Get("User-Agent"))
+	assert.Equal(t, "claude-cli/2.1.347 (external, cli)", captured.Get("User-Agent"))
 	assert.Equal(t, "0.128.0", captured.Get("X-Stainless-Package-Version"))
 	assert.Equal(t, "v26.12.1", captured.Get("X-Stainless-Runtime-Version"))
 	assert.Equal(t, "subagent", captured.Get("X-Claude-Code-Request-Class"))
