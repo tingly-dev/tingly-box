@@ -641,6 +641,13 @@ func (s *Server) setupConfigWatcher() {
 
 	s.watcher = watcher
 
+	// Projects is built in setupRoutes, before this watcher exists; tell it
+	// here that a saved config (rules, profiles, the listen address, the
+	// token, a hand edit) changes what its resident sessions launch with.
+	if !s.schema {
+		watcher.AddCallback(func(*config.Config) { s.projectsConfigChanged() })
+	}
+
 	// Add callback for configuration changes
 	watcher.AddCallback(func(newConfig *config.Config) {
 		logrus.Debugln("Configuration updated, reloading...")

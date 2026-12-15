@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 
+	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
 )
 
@@ -64,7 +65,13 @@ func (e *Engine) RefreshConfig(id string, opts agentboot.ExecutionOptions) (Conf
 	}
 
 	restart, rulesRefused := e.applyLaunchLive(id, res.c, have, want)
-	if !restart && have.sig == want.sig && !rulesRefused {
+	if !restart && have.sig == want.sig {
+		// A refused permission-rule push is not a restart reason: the process
+		// keeps running, the rules wait for its next natural start and the
+		// next turn tries again (message-channel.md).
+		if rulesRefused {
+			logrus.WithField("session_id", id).Info("engine: permission rules not applied live; they wait for the process's next start")
+		}
 		return ConfigApplied, nil
 	}
 
@@ -159,25 +166,23 @@ func (e *Engine) BeginInterrupt(id string) (<-chan struct{}, bool) {
 		w.stopped.Store(true)
 	}
 	res, resident := e.residentFor(id)
-	if resident {
+	if resident && res.c.Session().Status() == agentboot.SessionStateRunning {
 		// The agent ends the turn itself and reports the result; anything the
 		// process holds — background tasks, subagents — survives.
-		if err := res.c.Interrupt(context.Background()); err != nil {
-			// An agent without an interrupt, or a process already gone: the
-			// context is the only signal left (a one-shot process, or a
-			// session the backend closes, as PersistentSession documents).
-			r.cancel()
+		if err := res.c.Interrupt(context.Background()); err == nil {
 			if w != nil {
 				w.cancel()
 			}
-		}
-	} else {
-		// A one-shot process exits with its turn, so cancelling is the stop.
-		r.cancel()
-		if w != nil {
-			w.cancel()
+			return r.done, true
 		}
 	}
+	// Either the process has no turn in flight yet (the message is still being
+	// launched, so Interrupt would be a no-op) or the agent refused it: cancel
+	// the turn. A turn not yet sent aborts on the way in; a resident that is
+	// just getting its prompt then takes the conductor's interrupt, and a
+	// one-shot process exits with its turn. The resident process itself is
+	// never closed here.
+	r.cancel()
 	if w != nil {
 		w.cancel()
 	}

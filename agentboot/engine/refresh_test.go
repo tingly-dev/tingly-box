@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,6 +15,136 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/process"
 )
+
+// A Stop that lands after a turn claimed the session but before its prompt was
+// sent still stops it: the interrupt has nothing to take yet, so the turn is
+// cancelled and aborts on the way in. The idle process stays.
+func TestEngine_InterruptDuringLaunchStopsTheTurn(t *testing.T) {
+	p := newLiveProc(t, serveTurns(t))
+	e, rec := p.engine(t)
+	dir := t.TempDir()
+	require.NoError(t, e.Open(context.Background(), "id", dir, false, func(context.Context) agentboot.ExecutionOptions {
+		return agentboot.ExecutionOptions{}
+	}))
+	assert.Equal(t, ProcessIdle, e.State("id").Process)
+
+	launched := make(chan struct{})
+	release := make(chan struct{})
+	require.True(t, e.Start("id", dir, "hello", true, func(context.Context) agentboot.ExecutionOptions {
+		close(launched)
+		<-release
+		return agentboot.ExecutionOptions{}
+	}))
+	<-launched
+
+	done, ok := e.BeginInterrupt("id")
+	require.True(t, ok)
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the turn did not end")
+	}
+
+	end := rec.wait(t)
+	assert.True(t, end.Stopped, "the turn was stopped before its prompt was sent")
+	assert.Equal(t, ProcessIdle, e.State("id").Process, "the idle process stays")
+	assert.Len(t, p.factory.Starts(), 1)
+}
+
+// A turn claimed while a configuration refresh is closing an idle process
+// waits for that restart and then starts, instead of being refused as "not
+// sent" with nothing left to wake its queue.
+func TestEngine_StartWaitsForAConfigRestart(t *testing.T) {
+	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {
+		for {
+			v := read(dec, in)
+			if v == nil {
+				// The close takes a moment, so the restart is observable.
+				time.Sleep(150 * time.Millisecond)
+				h.FinishOutput()
+				h.SignalExit(nil)
+				return
+			}
+			if v["type"] == "control_request" {
+				send(t, h, map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": v["request_id"]}})
+				continue
+			}
+			if v["type"] == "user" {
+				send(t, h, map[string]any{"type": "system", "subtype": "init", "session_id": "s1"})
+				result(t, h)
+			}
+		}
+	})
+	e, rec := p.engine(t)
+	opts := agentboot.ExecutionOptions{Model: "m"}
+	require.True(t, e.Start("id", t.TempDir(), "one", false, func(context.Context) agentboot.ExecutionOptions { return opts }))
+	next(t, p.in)
+	rec.wait(t)
+
+	changed := opts
+	changed.Env = []string{"TINGLY_TEST=1"}
+	refreshed := make(chan ConfigRefresh, 1)
+	go func() {
+		got, _ := e.RefreshConfig("id", changed)
+		refreshed <- got
+	}()
+	eventually(t, "the refresh never started its restart", func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return e.restarting["id"]
+	})
+
+	assert.True(t, e.Start("id", t.TempDir(), "two", true, func(context.Context) agentboot.ExecutionOptions { return changed }),
+		"the turn waited for the restart instead of being refused")
+	next(t, p.in)
+	end := rec.wait(t)
+	assert.NoError(t, end.Err)
+	assert.Equal(t, ConfigRestarted, <-refreshed)
+	assert.Len(t, p.factory.Starts(), 2)
+}
+
+// A process that refuses the permission-rule layer keeps running: the rules
+// wait for its next natural start, as the design says, instead of every rule
+// edit cold-restarting idle threads.
+func TestEngine_RefreshConfigKeepsTheProcessWhenRulesAreRefused(t *testing.T) {
+	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {
+		for {
+			v := read(dec, in)
+			if v == nil {
+				h.FinishOutput()
+				h.SignalExit(nil)
+				return
+			}
+			switch v["type"] {
+			case "control_request":
+				req, _ := v["request"].(map[string]any)
+				resp := map[string]any{"subtype": "success", "request_id": v["request_id"]}
+				if req["subtype"] == "apply_flag_settings" {
+					resp = map[string]any{"subtype": "error", "request_id": v["request_id"], "error": "Unsupported control request subtype: apply_flag_settings"}
+				}
+				send(t, h, map[string]any{"type": "control_response", "response": resp})
+			case "user":
+				send(t, h, map[string]any{"type": "system", "subtype": "init", "session_id": "s1"})
+				result(t, h)
+			}
+		}
+	})
+	e, rec := p.engine(t)
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	require.NoError(t, os.WriteFile(settings, []byte(`{"permissions":{"allow":["Bash(a)"]}}`), 0o600))
+	opts := agentboot.ExecutionOptions{Model: "m", SettingsPath: settings}
+	require.True(t, e.Start("id", t.TempDir(), "hello", false, func(context.Context) agentboot.ExecutionOptions { return opts }))
+	next(t, p.in)
+	rec.wait(t)
+
+	require.NoError(t, os.WriteFile(settings, []byte(`{"permissions":{"allow":["Bash(b)"]}}`), 0o600))
+	got, err := e.RefreshConfig("id", opts)
+	require.NoError(t, err)
+	assert.Equal(t, ConfigApplied, got)
+	assert.Equal(t, ProcessIdle, e.State("id").Process, "a refused rule layer must not close the process")
+	assert.Len(t, p.factory.Starts(), 1)
+}
 
 // resultError is the result line the CLI sends after an interrupt: the turn
 // ended because it was stopped, so its result is an error the engine expects.

@@ -56,6 +56,16 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 		time.Sleep(10 * time.Millisecond)
 		e.mu.Lock()
 	}
+	// A configuration refresh may be closing this session's idle process. Let
+	// it finish (its close is bounded by the session's grace period) so the
+	// message starts on the fresh process instead of being refused as "not
+	// sent" with nothing left to wake its queue after the restart.
+	deadline = time.Now().Add(agentboot.SessionCloseTimeout + 5*time.Second)
+	for e.restarting[id] && time.Now().Before(deadline) {
+		e.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		e.mu.Lock()
+	}
 	if _, busy := e.runs[id]; busy || e.restarting[id] || ctx.Err() != nil {
 		e.mu.Unlock()
 		cancel()

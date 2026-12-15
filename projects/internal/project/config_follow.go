@@ -48,13 +48,35 @@ func (s *Service) RefreshConfigs(ctx context.Context) {
 	}
 }
 
-// RefreshConfigsAsync is RefreshConfigs in the background with its own
-// timeout, for callers that must not block (an HTTP save, a config watcher).
+// RefreshConfigsAsync is RefreshConfigs in the background, one pass at a time:
+// a call while a pass is running asks for one more pass at its end instead of
+// queueing a second, so a burst of config saves does not drive the sessions
+// repeatedly. It returns at once.
 func (s *Service) RefreshConfigsAsync() {
+	s.refreshMu.Lock()
+	if s.refreshRunning {
+		s.refreshAgain = true
+		s.refreshMu.Unlock()
+		return
+	}
+	s.refreshRunning = true
+	s.refreshMu.Unlock()
+
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), ConfigRefreshTimeout)
-		defer cancel()
-		s.RefreshConfigs(ctx)
+		for {
+			ctx, cancel := context.WithTimeout(context.Background(), ConfigRefreshTimeout)
+			s.RefreshConfigs(ctx)
+			cancel()
+
+			s.refreshMu.Lock()
+			if !s.refreshAgain {
+				s.refreshRunning = false
+				s.refreshMu.Unlock()
+				return
+			}
+			s.refreshAgain = false
+			s.refreshMu.Unlock()
+		}
 	}()
 }
 

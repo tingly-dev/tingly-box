@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
-	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/codeximport"
 	"github.com/tingly-dev/tingly-box/internal/server/module/configapply"
@@ -186,15 +185,6 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		// Schema generation never starts it, but keeps it so GenerateOpenAPI
 		// can close its in-memory database and background loops.
 		s.projects = app
-		if !schema {
-			// Rules, profiles, the listen address and the token all change
-			// what Projects launch; the watcher sees every config save (and a
-			// hand edit of config.json) and Projects brings its resident
-			// sessions to the new configuration.
-			if s.watcher != nil {
-				s.watcher.AddCallback(func(*serverconfig.Config) { s.projectsConfigChanged() })
-			}
-		}
 		if !schema && s.projectsEnabled() {
 			start()
 		}
