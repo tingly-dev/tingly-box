@@ -147,6 +147,15 @@ func workerProfile(t *db.Thread) string {
 	return ""
 }
 
+// threadProfile is the profile a thread launches under: a folder's own, or a
+// worker's pinned one. "" is the host's default routing.
+func threadProfile(t *db.Thread, folder bool) string {
+	if folder {
+		return t.Profile
+	}
+	return workerProfile(t)
+}
+
 // SetModel sets the model the thread's next turn asks for. Empty is the
 // default model of the thread's profile (the connection's when it has none).
 func (m *Threads) SetModel(ctx context.Context, id, model string) (*db.Thread, error) {
@@ -160,10 +169,7 @@ func (m *Threads) SetModel(ctx context.Context, id, model string) (*db.Thread, e
 	}
 	folder := m.isFolder(t.ProjectID)
 	if l, ok := m.env.(Launcher); ok && model != "" {
-		profile := t.Profile
-		if !folder {
-			profile = workerProfile(t)
-		}
+		profile := threadProfile(t, folder)
 		if err := l.CheckLaunch(ctx, profile, model); err != nil {
 			return nil, err
 		}

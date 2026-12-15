@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -85,22 +84,10 @@ func TestThreadModelChangeReachesTheResidentProcess(t *testing.T) {
 	_, err := f.threads.SetModel(context.Background(), th.ID, "m2")
 	require.NoError(t, err)
 
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		select {
-		case c := <-fc.controls:
-			req, _ := c["request"].(map[string]any)
-			if req["subtype"] != "set_model" {
-				continue
-			}
-			assert.Equal(t, "m2", req["model"])
-			assert.Len(t, fc.factory.Starts(), 1, "a live model change must not restart the process")
-			assert.Equal(t, "m2", f.threads.stateOf(th.ID).Model)
-			return
-		case <-time.After(time.Until(deadline)):
-			t.Fatal("the process was never sent set_model")
-		}
-	}
+	req := fc.nextControl(t, "set_model")
+	assert.Equal(t, "m2", req["model"])
+	assert.Len(t, fc.factory.Starts(), 1, "a live model change must not restart the process")
+	assert.Equal(t, "m2", f.threads.stateOf(th.ID).Model)
 }
 
 // Stop is an interrupt, not a kill: the turn ends and the same process takes
@@ -113,19 +100,7 @@ func TestStopKeepsTheProcessForTheNextTurn(t *testing.T) {
 	fc.next(t)
 
 	f.threads.Stop(th.ID, Source{})
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		select {
-		case c := <-fc.controls:
-			req, _ := c["request"].(map[string]any)
-			if req["subtype"] != "interrupt" {
-				continue
-			}
-		case <-time.After(time.Until(deadline)):
-			t.Fatal("the process was never sent an interrupt")
-		}
-		break
-	}
+	fc.nextControl(t, "interrupt")
 	fc.endTurn(t, "stopped")
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
 

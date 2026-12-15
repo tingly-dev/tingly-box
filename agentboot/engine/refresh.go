@@ -54,12 +54,7 @@ func (e *Engine) RefreshConfig(id string, opts agentboot.ExecutionOptions) (Conf
 	have := res.launch
 	e.mu.Unlock()
 
-	want := launchState{
-		sig:   launchSignature(opts),
-		model: opts.Model,
-		mode:  opts.PermissionMode,
-		live:  liveSettings(opts),
-	}
+	want := newLaunchState(opts)
 	if have.sig == want.sig && have.model == want.model && have.mode == want.mode && have.live == want.live {
 		return ConfigUnchanged, nil
 	}
@@ -86,8 +81,6 @@ func (e *Engine) RefreshConfig(id string, opts agentboot.ExecutionOptions) (Conf
 		return ConfigRestartPending, nil
 	}
 	e.restarting[id] = true
-	resident := e.residents[id]
-	e.markClosedByEngine(id)
 	e.mu.Unlock()
 	defer func() {
 		e.mu.Lock()
@@ -95,23 +88,9 @@ func (e *Engine) RefreshConfig(id string, opts agentboot.ExecutionOptions) (Conf
 		e.mu.Unlock()
 	}()
 
-	if resident != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
-		defer cancel()
-		resident.cancel()
-		if err := resident.c.Session().Close(ctx); err != nil {
-			return ConfigRestartPending, err
-		}
-		select {
-		case <-resident.c.Done():
-		case <-ctx.Done():
-			return ConfigRestartPending, ctx.Err()
-		}
-	}
-	if e.pool != nil {
-		e.pool.Remove(id)
-	}
-	e.forgetLaunch(id)
+	// The engine's own close: mark it as ours (no "process exited" note) and
+	// let the pool close and drop it with its own timeout and policy.
+	e.Evict(id)
 	return ConfigRestarted, nil
 }
 
@@ -154,16 +133,9 @@ func (e *Engine) InterruptTurn(ctx context.Context, id string) (bool, error) {
 // effect at once. A session with no turn in flight reports false and a nil
 // channel.
 func (e *Engine) BeginInterrupt(id string) (<-chan struct{}, bool) {
-	e.mu.Lock()
-	r, ok := e.runs[id]
-	w := e.waiting[id]
-	e.mu.Unlock()
-	if !ok {
+	r, w := e.claimStop(id)
+	if r == nil {
 		return nil, false
-	}
-	r.stopped.Store(true)
-	if w != nil {
-		w.stopped.Store(true)
 	}
 	res, resident := e.residentFor(id)
 	if resident && res.c.Session().Status() == agentboot.SessionStateRunning {

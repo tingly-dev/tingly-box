@@ -50,22 +50,12 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 	// A side question may be opening this session's process without a turn.
 	// Let it finish (it is short) so the turn joins that process instead of
 	// starting a second one on the same session.
-	deadline := time.Now().Add(3 * time.Second)
-	for e.opening[id] && time.Now().Before(deadline) {
-		e.mu.Unlock()
-		time.Sleep(10 * time.Millisecond)
-		e.mu.Lock()
-	}
+	e.waitWhileLocked(func() bool { return e.opening[id] }, 3*time.Second)
 	// A configuration refresh may be closing this session's idle process. Let
 	// it finish (its close is bounded by the session's grace period) so the
 	// message starts on the fresh process instead of being refused as "not
 	// sent" with nothing left to wake its queue after the restart.
-	deadline = time.Now().Add(agentboot.SessionCloseTimeout + 5*time.Second)
-	for e.restarting[id] && time.Now().Before(deadline) {
-		e.mu.Unlock()
-		time.Sleep(10 * time.Millisecond)
-		e.mu.Lock()
-	}
+	e.waitWhileLocked(func() bool { return e.restarting[id] }, agentboot.SessionCloseTimeout+5*time.Second)
 	if _, busy := e.runs[id]; busy || e.restarting[id] || ctx.Err() != nil {
 		e.mu.Unlock()
 		cancel()
@@ -91,6 +81,18 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 
 	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
 	return r, true
+}
+
+// waitWhileLocked holds e.mu and waits until cond is false or limit passes,
+// releasing the lock between polls. The caller must hold e.mu on entry and
+// gets it back on return.
+func (e *Engine) waitWhileLocked(cond func() bool, limit time.Duration) {
+	deadline := time.Now().Add(limit)
+	for cond() && time.Now().Before(deadline) {
+		e.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		e.mu.Lock()
+	}
 }
 
 func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, cancel context.CancelFunc, done chan struct{}) {
@@ -282,7 +284,7 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 		return errCanceledBeforeLaunch, true
 	}
 	sig := launchSignature(opts)
-	want := launchState{sig: sig, model: opts.Model, mode: opts.PermissionMode, live: liveSettings(opts)}
+	want := newLaunchState(opts)
 	persistentSession, found := e.pool.Acquire(sessionID)
 	res, conducted := e.residentFor(sessionID)
 	if found && (!conducted || res.c.Session() != persistentSession) {
@@ -414,7 +416,7 @@ func (e *Engine) recoverInterruptedTurn(ctx context.Context, sessionID, projectP
 	recOpts := opts
 	recOpts.Resume = true
 	recOpts.ResumeInterruptedTurn = true
-	recWant := launchState{sig: launchSignature(recOpts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(recOpts)}
+	recWant := newLaunchState(recOpts)
 	return e.openPersistentTurn(ctx, sessionID, projectPath, "", recOpts, recWant, prompter)
 }
 
@@ -505,6 +507,17 @@ type launchState struct {
 	// cannot run, whose fallback mode the process is in meanwhile. It is
 	// asked for again only when the model changes.
 	refused string
+}
+
+// newLaunchState is the state a process launched with opts runs with, the
+// same value a turn compares before it starts one.
+func newLaunchState(opts agentboot.ExecutionOptions) launchState {
+	return launchState{
+		sig:   launchSignature(opts),
+		model: opts.Model,
+		mode:  opts.PermissionMode,
+		live:  liveSettings(opts),
+	}
 }
 
 // liveControlTimeout bounds applyLive; a process that does not answer in

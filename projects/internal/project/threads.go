@@ -1145,9 +1145,8 @@ var needsInputRe = regexp.MustCompile(`(?m)^\s*NEEDS_INPUT:\s*(.+)$`)
 // thread has already been marked failed and noted.
 func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread, p *db.Project, folder bool) (model string, opts agentboot.ExecutionOptions, err error) {
 	env, defModel, settings := m.launchEnv(ctx, t, folder)
-	profile := t.Profile
+	profile := threadProfile(t, folder)
 	if !folder {
-		profile = workerProfile(t)
 		if l, ok := m.env.(Launcher); ok && profile != "" {
 			env, settings, err = l.LaunchEnv(ctx, profile)
 			if err == nil {

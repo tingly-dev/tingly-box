@@ -119,17 +119,9 @@ func (m *Threads) refreshLaunchOf(ctx context.Context, p *db.Project, t *db.Thre
 	// A profile that is gone would make turnLaunch mark the thread failed (the
 	// right answer for its next turn, not for a background refresh of a turn
 	// that may be running): skip it here and leave that to the next turn.
-	profile := t.Profile
-	if !folder {
-		profile = workerProfile(t)
-	}
-	if profile != "" {
-		if l, ok := m.env.(Launcher); ok {
-			if err := l.CheckLaunch(ctx, profile, ""); err != nil {
-				logrus.WithError(err).WithField("thread_id", t.ID).Debug("projects: skip a configuration refresh; the thread's profile is unavailable")
-				return
-			}
-		}
+	if profile := threadProfile(t, folder); profile != "" && !m.Launchable(profile) {
+		logrus.WithField("thread_id", t.ID).Debug("projects: skip a configuration refresh; the thread's profile is unavailable")
+		return
 	}
 	_, opts, err := m.turnLaunch(ctx, t.ID, t, p, folder)
 	if err != nil {
@@ -137,13 +129,7 @@ func (m *Threads) refreshLaunchOf(ctx context.Context, p *db.Project, t *db.Thre
 		return
 	}
 	got, err := m.engine.RefreshConfig(m.sessionOf(t.ID), opts)
-	if err != nil {
-		logrus.WithError(err).WithField("thread_id", t.ID).Warn("projects: cannot apply the changed configuration to a running thread")
-		return
-	}
-	if got != engine.ConfigUnchanged && got != engine.ConfigNoProcess {
-		logrus.WithFields(logrus.Fields{"thread_id": t.ID, "refresh": got}).Info("projects: applied a configuration change to a resident thread")
-	}
+	logRefreshResult("thread", "thread_id", t.ID, got, err)
 }
 
 // refreshCoordinator applies the project's current configuration to its
@@ -170,11 +156,16 @@ func (m *Threads) refreshCoordinator(ctx context.Context, p *db.Project) {
 		return
 	}
 	got, err := c.engine.RefreshConfig(main.SessionID, opts)
+	logRefreshResult("coordinator", "project_id", p.ID, got, err)
+}
+
+// logRefreshResult reports what one resident session's refresh did.
+func logRefreshResult(noun, field, value string, got engine.ConfigRefresh, err error) {
 	if err != nil {
-		logrus.WithError(err).WithField("project_id", p.ID).Warn("projects: cannot apply the changed configuration to a running coordinator")
+		logrus.WithError(err).WithField(field, value).Warn("projects: cannot apply the changed configuration to a running " + noun)
 		return
 	}
 	if got != engine.ConfigUnchanged && got != engine.ConfigNoProcess {
-		logrus.WithFields(logrus.Fields{"project_id": p.ID, "refresh": got}).Info("projects: applied a configuration change to a resident coordinator")
+		logrus.WithFields(logrus.Fields{field: value, "refresh": got}).Info("projects: applied a configuration change to a resident " + noun)
 	}
 }

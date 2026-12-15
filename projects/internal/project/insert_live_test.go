@@ -14,7 +14,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/agentboot/pool"
 	"github.com/tingly-dev/tingly-box/agentboot/process"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -92,12 +91,28 @@ func (f *fakeClaude) next(t *testing.T) string {
 	}
 }
 
+// nextControl waits for the next control request of subtype and returns its
+// request body, skipping the others (the session's initialize, say).
+func (f *fakeClaude) nextControl(t *testing.T, subtype string) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		select {
+		case c := <-f.controls:
+			req, _ := c["request"].(map[string]any)
+			if req["subtype"] == subtype {
+				return req
+			}
+		case <-time.After(time.Until(deadline)):
+			t.Fatalf("the process was never sent %s", subtype)
+			return nil
+		}
+	}
+}
+
 func liveThreads(t *testing.T, fc *fakeClaude) *testFixture {
 	t.Helper()
-	svc, err := agentboot.NewAgentService(agentboot.DefaultConfig())
-	require.NoError(t, err)
-	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithFactory(claude.Config{}, fc.factory))
-	return newFixtureWith(t, &enginetest.Agent{}, Agents{Service: svc, Pool: pool.New(pool.Config{})})
+	return liveThreadsWithHost(t, fc, staticEnv{})
 }
 
 func threadInsertable(f *testFixture, id string) bool {
