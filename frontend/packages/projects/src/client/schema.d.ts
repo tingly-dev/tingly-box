@@ -3786,6 +3786,8 @@ export interface components {
              * @description Field updated_at
              */
             updated_at: string;
+            /** @description Field wait_kind */
+            wait_kind?: string;
             /** @description Field wait_reason */
             wait_reason?: string;
             /**

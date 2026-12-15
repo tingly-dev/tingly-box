@@ -44,6 +44,7 @@ func (m *Threads) republish(threadID string) {
 func (m *Threads) AnnotateOne(t *db.Thread) {
 	t.Insertable, t.RunningTasks = m.live(t)
 	t.Queue = m.queueOf(t)
+	t.WaitKind = m.waitKind(t)
 }
 
 // live reads t's two live facts, whether a message sent now would join its
@@ -103,7 +104,42 @@ func (m *Threads) Annotate(ts []db.Thread) {
 	for i := range ts {
 		ts[i].Insertable, ts[i].RunningTasks = m.live(&ts[i])
 		ts[i].Queue = m.queueOf(&ts[i])
+		ts[i].WaitKind = m.waitKind(&ts[i])
 	}
+}
+
+// waitKind is what a waiting thread waits for, from its pending requests: an
+// approval (permissions) or a question. Empty when it is not waiting, waits
+// for something else (a failed start, say), or its asks are not in hand yet —
+// a reader then treats it as a question, the quieter of the two. With several
+// requests pending, the oldest decides, as it is the one that stopped the
+// thread first.
+func (m *Threads) waitKind(t *db.Thread) string {
+	if t.Status != db.ThreadWaiting || m.engine == nil {
+		return ""
+	}
+	p := m.prompter(t.ID)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var oldest *askState
+	for _, st := range p.asks {
+		if st == nil || st.event == nil {
+			continue
+		}
+		if oldest == nil || st.opened.CreatedAt.Before(oldest.opened.CreatedAt) {
+			oldest = st
+		}
+	}
+	if oldest == nil {
+		return ""
+	}
+	switch oldest.kind {
+	case db.EvApproval:
+		return db.WaitApproval
+	case db.EvAsk:
+		return db.WaitAsk
+	}
+	return ""
 }
 
 func (m *Threads) holdGrace() time.Duration {
