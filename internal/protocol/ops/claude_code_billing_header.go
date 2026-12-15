@@ -214,6 +214,7 @@ type nativeMetadataUserID struct {
 	DeviceID        string `json:"device_id"`
 	AccountUUID     string `json:"account_uuid"`
 	SessionID       string `json:"session_id"`
+	CCEntrypoint    string `json:"cc_entrypoint,omitempty"` // 2.1.346+
 	ParentSessionID string `json:"parent_session_id,omitempty"`
 }
 
@@ -240,6 +241,11 @@ func buildNativeMetadataUserID(raw string, extra map[string]any) string {
 	}
 	if m.SessionID == "" {
 		m.SessionID = uuid.New().String()
+	}
+	// The CLI names the entrypoint it is running as; ours is the interactive
+	// terminal, the same one the User-Agent and billing header claim.
+	if m.CCEntrypoint == "" {
+		m.CCEntrypoint = claudeCodeEntrypoint
 	}
 	b, err := json.Marshal(m)
 	if err != nil {

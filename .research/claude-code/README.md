@@ -1,10 +1,11 @@
 # Claude Code release analyses
 
-One file per analysed Claude Code release (read-only reverse engineering of the npm package: request construction, OAuth, gateway behaviour), each with a
+One file per analysed Claude Code release (read-only reverse engineering of the npm package: request construction, OAuth, gateway behaviour), newest first, each with a
 "changes since <previous version>" section and a gap list against tingly-box. Older files are never overwritten; a new release gets a new file.
 
 | Version | File | Scope |
 |---|---|---|
+| 2.1.347 | [2.1.347.md](./2.1.347.md) | Changes since 2.1.328: bytecode packaging, `metadata.user_id.cc_entrypoint`, fingerprint vector; wire captures and `cch` replay |
 | 2.1.328 | [2.1.328.md](./2.1.328.md) | Requests (headers, betas, billing header, body), OAuth, embedded gateway protocol, gap list vs tingly-box; §9 = live `-p` wire captures (proxy/direct × OAuth/API key), `cch` verified against our code |
 
 Earlier analyses live in the design docs rather than here:
