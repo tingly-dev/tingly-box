@@ -100,6 +100,8 @@ import WeComSvg from '@/assets/icons/wecom.svg?url';
 import WeixinSvg from '@/assets/icons/weixin.svg?url';
 import XcodeSvg from '@/assets/icons/xcode.svg?url';
 import VSCodeSvg from '@/assets/icons/vscode.svg?url';
+import AmpSvg from '@/assets/icons/amp.svg?url';
+import AmpMonoSvg from '@/assets/icons/amp-mono.svg?url';
 // Not in @lobehub/icons yet; taken from @zenmux/icons (MIT, brand artwork
 // belongs to its owners).
 import WorkBuddySvg from '@/assets/icons/workbuddy.svg?url';
@@ -210,6 +212,7 @@ export const Xcode = createBrandIcon(XcodeSvg, 'Xcode', true);
 export const VSCode = createBrandIcon(VSCodeSvg, 'VS Code', true);
 export const Cursor = createBrandIcon(CursorSvg, 'Cursor', false, true);
 export const Pi = createBrandIcon(PiSvg, 'Pi', false, true);
+export const Amp = createBrandIcon(AmpSvg, 'Amp', false, false, AmpMonoSvg);
 
 // Tingly-Box's own mark (full colour, so no dark-mode inversion). Marks a
 // provider that is itself another Tingly-Box gateway.

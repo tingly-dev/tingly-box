@@ -94,6 +94,30 @@ func (ph *ProtocolHandler) RegisterRoutes(engine *gin.Engine, modelAuth gin.Hand
 	scenarioV1.Use(ph.limitsMiddleware)
 	ph.SetupMixinEndpoints(scenarioV1, modelAuth)
 	scenarioV1.HEAD("", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	// Amp's backend protocol. With amp.url pointing at this gateway, the Amp
+	// CLI sends model calls to /api/provider/<provider>/v1/... (no
+	// /tingly/<scenario> prefix) and account/thread calls to /api/... .
+	// Model calls are served under the "amp" scenario; account calls are
+	// proxied to Amp upstream with the Amp API key. See .design/amp.md.
+	ampProvider := engine.Group("/api/provider/:provider")
+	ampProvider.Use(middleware.ClearServerIOTimeouts())
+	ampProvider.Use(ph.ampScenarioMiddleware)
+	ampProvider.Use(ph.contextMiddleware)
+	ampProvider.Use(ph.tracingMiddleware)
+	ampProvider.Use(ph.limitsMiddleware)
+	ampProvider.POST("/v1/messages", anthropicErrorConventions, ph.ampLocalAuth, ph.ampProviderDispatch([]string{"anthropic"}, ph.HandleAnthropicMessages))
+	ampProvider.POST("/v1/messages/count_tokens", anthropicErrorConventions, ph.ampLocalAuth, ph.ampProviderDispatch([]string{"anthropic"}, ph.AnthropicCountTokens))
+	ampProvider.POST("/v1/chat/completions", ph.ampLocalAuth, ph.ampProviderDispatch([]string{"openai"}, ph.HandleOpenAIChatCompletions))
+	ampProvider.POST("/v1/responses", ph.ampLocalAuth, DeclareOperation(OperationResponses), ph.ampProviderDispatch([]string{"openai"}, ph.HandleResponsesCreate))
+	ampProvider.GET("/v1/models", ph.ampLocalAuth, ph.ampModelsDispatch)
+	ampProvider.POST("/v1beta/models/*rest", ph.ampLocalAuth, ph.ampProxyUpstream)
+
+	for _, prefix := range ampPassthroughPrefixes {
+		amp := engine.Group(prefix)
+		amp.Any("", ph.ampProxyUpstream)
+		amp.Any("/*rest", ph.ampProxyUpstream)
+	}
 }
 
 // SetupMixinEndpoints registers the protocol-mixed endpoint set (OpenAI +

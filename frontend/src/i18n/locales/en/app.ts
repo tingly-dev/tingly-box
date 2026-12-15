@@ -147,6 +147,7 @@ export default {
       "useClaudeCode": "Claude Code",
       "useClaudeDesktop": "Claude Desktop",
       "useOpenCode": "OpenCode",
+      "useAmp": "Amp",
       "usePi": "Pi",
       "useWorkBuddy": "WorkBuddy",
       "useDsh": "DeepSeek",

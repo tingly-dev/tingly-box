@@ -210,6 +210,43 @@ type DshConfigPreviewResponse struct {
 	Message         string   `json:"message,omitempty"`
 }
 
+// AmpConfigResponse returns the gateway-owned values currently persisted in
+// Amp's local config so the frontend can restore Apply state on reopen. The
+// credential itself is never returned.
+type AmpConfigResponse struct {
+	Success bool   `json:"success"`
+	Exists  bool   `json:"exists"`
+	URL     string `json:"url"`
+	HasKey  bool   `json:"hasKey"`
+}
+
+// PreviewAmpConfigRequest is the body of the Amp preview: the address the
+// manual config points at (the one the browser reached tb at).
+type PreviewAmpConfigRequest struct {
+	BaseURL string `json:"baseUrl,omitempty"`
+}
+
+// ApplyAmpConfigResponse is the response for ApplyAmpConfigFromState.
+type ApplyAmpConfigResponse struct {
+	Success        bool               `json:"success"`
+	SettingsResult config.ApplyResult `json:"settingsResult"`
+	SecretsResult  config.ApplyResult `json:"secretsResult"`
+	URL            string             `json:"url"`
+	Message        string             `json:"message,omitempty"`
+}
+
+// AmpConfigPreviewResponse is the response for GetAmpConfigPreview: the two
+// JSON documents an apply to fresh files would write. The secrets document
+// carries a placeholder key, never the real Amp credential.
+type AmpConfigPreviewResponse struct {
+	Success      bool   `json:"success"`
+	SettingsJSON string `json:"settingsJson"`
+	SecretsJSON  string `json:"secretsJson"`
+	URL          string `json:"url"`
+	HasKey       bool   `json:"hasKey"`
+	Message      string `json:"message,omitempty"`
+}
+
 // ApplyWorkBuddyConfigResponse is the response for ApplyWorkBuddyConfigFromState.
 type ApplyWorkBuddyConfigResponse struct {
 	config.WorkBuddyApplyResult
