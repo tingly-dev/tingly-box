@@ -94,6 +94,21 @@ func (m *Threads) refreshLaunchOf(ctx context.Context, p *db.Project, t *db.Thre
 	if t.ArchivedAt != nil || m.stateOf(t.ID).Process == engine.ProcessNone {
 		return
 	}
+	// A profile that is gone would make turnLaunch mark the thread failed (the
+	// right answer for its next turn, not for a background refresh of a turn
+	// that may be running): skip it here and leave that to the next turn.
+	profile := t.Profile
+	if !folder {
+		profile = workerProfile(t)
+	}
+	if profile != "" {
+		if l, ok := m.env.(Launcher); ok {
+			if err := l.CheckLaunch(ctx, profile, ""); err != nil {
+				logrus.WithError(err).WithField("thread_id", t.ID).Debug("projects: skip a configuration refresh; the thread's profile is unavailable")
+				return
+			}
+		}
+	}
 	_, opts, err := m.turnLaunch(ctx, t.ID, t, p, folder)
 	if err != nil {
 		logrus.WithError(err).WithField("thread_id", t.ID).Debug("projects: cannot rebuild a thread's launch for a configuration refresh")
