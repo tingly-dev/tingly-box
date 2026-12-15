@@ -41,11 +41,21 @@ let loadPromise: Promise<Record<string, ServiceProvider>> | null = null;
 type ProviderListener = () => void;
 const listeners: Set<ProviderListener> = new Set();
 
-export function subscribeToProviders(listener: ProviderListener): () => void {
+// The full catalog used to load when this module was imported, which made every
+// page (they all reach it through the provider logo) pay ~95 KB for a list most
+// of them never read. A subscriber now starts it — the pickers and the
+// credentials page mount these hooks — and icon-only surfaces read the slim
+// projection in `providerIconCatalog.ts` instead.
+//
+// `enabled` false subscribes without starting the load: a picker dialog stays
+// mounted while closed, and must not pull the large list until it is shown.
+export function subscribeToProviders(listener: ProviderListener, enabled = true): () => void {
     listeners.add(listener);
-    // If already loaded, notify immediately
     if (cachedProviders) {
+        // Already loaded: notify immediately.
         listener();
+    } else if (enabled) {
+        void loadProviderCatalogs();
     }
     // Return unsubscribe function
     return () => listeners.delete(listener);
@@ -86,11 +96,6 @@ async function loadProviderCatalogs(): Promise<Record<string, ServiceProvider>> 
     return loadPromise!;
 }
 
-// Export a function to get service providers (lazy loading)
-export async function getServiceProviders(): Promise<Record<string, ServiceProvider>> {
-    return loadProviderCatalogs();
-}
-
 // Synchronous getter for cached providers (returns empty object if not loaded)
 export function getServiceProvidersSync(): Record<string, ServiceProvider> {
     return cachedProviders || {};
@@ -102,13 +107,7 @@ export function isProviderCatalogLoading(): boolean {
     return loadPromise !== null;
 }
 
-// The full catalog used to load when this module was imported, which made every
-// page (they all reach it through the provider logo) pay ~95 KB for a list most
-// of them never read. Only the hooks below load it now; icon-only surfaces read
-// the slim projection in `providerIconCatalog.ts` instead. The provider pickers
-// and the credentials page mount these hooks, so they still get it on arrival.
-
-// Get dropdown options for service provider selection
+// Fill the dropdown options for service provider selection.
 export function getServiceProviderOptions(): ServiceProviderOption[] {
     const options: ServiceProviderOption[] = [];
     const serviceProviders = getServiceProvidersSync();
@@ -292,13 +291,7 @@ export function searchProviders(providers: UniqueProvider[], query: string): Uni
 function useProviderSelector<T>(select: () => T, enabled = true): T {
     const [, forceUpdate] = React.useReducer(x => x + 1, 0);
 
-    React.useEffect(() => {
-        const unsubscribe = subscribeToProviders(forceUpdate);
-        if (enabled) {
-            getServiceProviders().catch(err => console.error('Failed to load provider templates:', err));
-        }
-        return unsubscribe;
-    }, [enabled]);
+    React.useEffect(() => subscribeToProviders(forceUpdate, enabled), [enabled]);
 
     return select();
 }

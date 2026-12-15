@@ -695,18 +695,29 @@ func (us *UsageStore) rawTimeSeries(interval string, startTime, endTime time.Tim
 // rawSeriesBuckets groups usage_records into time buckets keyed by the Unix
 // seconds of the bucket start.
 func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.Time, filters map[string]string) ([]aggBucket, error) {
-	var timeFormat string
-	switch interval {
-	case "minute":
-		timeFormat = "%Y-%m-%d %H:%M:00"
-	case "hour":
-		timeFormat = "%Y-%m-%d %H:00:00"
-	case "day":
-		timeFormat = "%Y-%m-%d"
-	case "week":
-		timeFormat = "%Y-%W"
-	default:
-		timeFormat = "%Y-%m-%d %H:00:00" // default to hour
+	var keyExpr, groupExpr string
+	if interval == "5m" {
+		// Five-minute buckets: what the dashboard's "today"/"yesterday" chart
+		// draws. It used to fetch every minute and fold them client-side, five
+		// times the points for a chart that keeps one in five.
+		groupExpr = "CAST(strftime('%s', timestamp) AS INTEGER) / 300"
+		keyExpr = "CAST(strftime('%s', timestamp) AS INTEGER) / 300 * 300"
+	} else {
+		var timeFormat string
+		switch interval {
+		case "minute":
+			timeFormat = "%Y-%m-%d %H:%M:00"
+		case "hour":
+			timeFormat = "%Y-%m-%d %H:00:00"
+		case "day":
+			timeFormat = "%Y-%m-%d"
+		case "week":
+			timeFormat = "%Y-%W"
+		default:
+			timeFormat = "%Y-%m-%d %H:00:00" // default to hour
+		}
+		groupExpr = fmt.Sprintf("strftime('%s', timestamp)", timeFormat)
+		keyExpr = fmt.Sprintf("strftime('%%s', %s)", groupExpr)
 	}
 
 	if err := validateFilterColumns(filters); err != nil {
@@ -720,7 +731,7 @@ func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.
 	// The key is the Unix timestamp of the time bucket (the grouped time), not
 	// the original timestamp.
 	selectClause := fmt.Sprintf(`
-		strftime('%%s', strftime('%s', timestamp)) as key,
+		%s as key,
 		COUNT(*) as request_count,
 		COALESCE(SUM(total_tokens), 0) as total_tokens,
 		COALESCE(SUM(input_tokens), 0) as input_tokens,
@@ -731,12 +742,12 @@ func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.
 		COALESCE(SUM(system_tokens), 0) as system_tokens,
 		COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) as error_count,
 		COALESCE(SUM(latency_ms), 0) as latency_sum
-	`, timeFormat)
+	`, keyExpr)
 
 	var buckets []aggBucket
 	if err := db.
 		Select(selectClause).
-		Group(fmt.Sprintf("strftime('%s', timestamp)", timeFormat)).
+		Group(groupExpr).
 		Scan(&buckets).Error; err != nil {
 		return nil, err
 	}

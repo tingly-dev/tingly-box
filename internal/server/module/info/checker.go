@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,22 +36,34 @@ type cache struct {
 	releaseURL    string
 	checkTime     time.Time
 	ttl           time.Duration
+	// The last failed lookup is remembered too: a machine that cannot reach
+	// either registry (offline, firewalled) would otherwise retry the whole
+	// 2x10 s lookup on every page load, since the failure is the common case
+	// there and a success is never cached.
+	lastErr error
+	errTime time.Time
+	errTTL  time.Duration
 }
 
-// Checker handles version-related operations.
+// Checker handles version-related operations. One Checker is shared by every
+// request the server serves: the cache only pays off when it outlives the
+// request that filled it.
 type Checker struct {
+	mu         sync.Mutex
 	httpClient *http.Client
 	cache      *cache
 }
 
-// New creates a new Checker with default settings (10 s HTTP timeout, 2 h cache TTL).
+// New creates a new Checker with default settings (10 s HTTP timeout, 2 h cache TTL,
+// 5 min failure TTL).
 func New() *Checker {
 	return &Checker{
 		httpClient: &http.Client{
 			Timeout: 10 * time.Second,
 		},
 		cache: &cache{
-			ttl: 2 * time.Hour,
+			ttl:    2 * time.Hour,
+			errTTL: 5 * time.Minute,
 		},
 	}
 }
@@ -59,10 +72,19 @@ func New() *Checker {
 //  1. npm registry (primary)
 //  2. npmmirror (China mirror)
 //
-// Results are cached for 2 hours to avoid hammering the registry.
+// Results are cached for 2 hours to avoid hammering the registry; a failed
+// lookup is remembered for 5 minutes. The mutex (not just the cache) covers
+// the lookup, so concurrent callers wait for one registry round trip instead
+// of each starting their own.
 func (c *Checker) CheckLatestVersion() (version, releaseURL string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	if c.cache.latestVersion != "" && time.Since(c.cache.checkTime) < c.cache.ttl {
 		return c.cache.latestVersion, c.cache.releaseURL, nil
+	}
+	if c.cache.lastErr != nil && time.Since(c.cache.errTime) < c.cache.errTTL {
+		return "", "", c.cache.lastErr
 	}
 
 	version, releaseURL, err = c.checkFromNpm()
@@ -77,6 +99,8 @@ func (c *Checker) CheckLatestVersion() (version, releaseURL string, err error) {
 		return version, releaseURL, nil
 	}
 
+	c.cache.lastErr = err
+	c.cache.errTime = time.Now()
 	return "", "", err
 }
 
@@ -84,6 +108,7 @@ func (c *Checker) updateCache(version, releaseURL string) {
 	c.cache.latestVersion = version
 	c.cache.releaseURL = releaseURL
 	c.cache.checkTime = time.Now()
+	c.cache.lastErr = nil
 }
 
 func (c *Checker) checkFromNpm() (version, releaseURL string, err error) {

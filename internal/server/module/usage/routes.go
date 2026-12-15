@@ -120,9 +120,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Name:        "interval",
 			Type:        "string",
 			Required:    false,
-			Description: "Time bucket: minute, hour, day, week",
+			Description: "Time bucket: 5m (five minutes), minute, hour, day, week",
 			Default:     "hour",
-			Enum:        []interface{}{"minute", "hour", "day", "week"},
+			Enum:        []interface{}{"5m", "minute", "hour", "day", "week"},
 		}),
 		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{
 			Name:        "start_time",
