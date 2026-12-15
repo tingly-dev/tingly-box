@@ -84,6 +84,14 @@ were already visibility-gated.
   first render.
 - **Health check skips hidden tabs** and re-checks the moment the tab is
   visible again (`HealthContext`).
+- **Returning visitors revalidate the stable boot reads instead of
+  re-downloading them** (`internal/server/module/etag`, `services/openapi.ts`).
+  Teams, scenario descriptors, the MCP config and the provider catalog answer
+  with a content-hash ETag and `Cache-Control: private, no-cache`, and those
+  four frontend reads ask the HTTP cache to revalidate (`cache: 'no-cache'`),
+  so an unchanged read is a 304 with no body. The provider catalog alone is
+  ~97 KB on a cold read. A change — a new team, an edited MCP config — makes
+  the next conditional read a full 200 with a new ETag.
 
 ## Rules going forward
 
