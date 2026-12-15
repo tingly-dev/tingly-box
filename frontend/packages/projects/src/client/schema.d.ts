@@ -2209,6 +2209,18 @@ export interface components {
             /** @description Field verbose */
             verbose: boolean;
         };
+        ChannelPatch: {
+            /** @description Field browser */
+            browser?: boolean;
+            /** @description Field im */
+            im?: boolean;
+        };
+        ChannelSwitches: {
+            /** @description Field browser */
+            browser: boolean;
+            /** @description Field im */
+            im: boolean;
+        };
         ChooseRequest: {
             /** @description Field custom */
             custom?: string;
@@ -2254,6 +2266,9 @@ export interface components {
             commands: components["schemas"]["CustomCommandInfo"][];
             /** @description Field editable */
             editable: boolean;
+        };
+        ConfigPatch: {
+            notifications?: components["schemas"]["NotificationPatch"];
         };
         ConnectionDraft: {
             /** @description Field api_key */
@@ -2806,6 +2821,20 @@ export interface components {
             /** @description Field models */
             models: components["schemas"]["Model"][];
         };
+        NotificationPatch: {
+            coordinator?: components["schemas"]["ChannelPatch"];
+            failures?: components["schemas"]["ChannelPatch"];
+            needs_you?: components["schemas"]["ChannelPatch"];
+            permissions?: components["schemas"]["ChannelPatch"];
+            threads?: components["schemas"]["ChannelPatch"];
+        };
+        Notifications: {
+            coordinator: components["schemas"]["ChannelSwitches"];
+            failures: components["schemas"]["ChannelSwitches"];
+            needs_you: components["schemas"]["ChannelSwitches"];
+            permissions: components["schemas"]["ChannelSwitches"];
+            threads: components["schemas"]["ChannelSwitches"];
+        };
         OKResponse: {
             /** @description Field ok */
             ok: boolean;
@@ -2887,6 +2916,7 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            config?: components["schemas"]["ProjectConfig"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -2993,6 +3023,9 @@ export interface components {
              */
             updated_at: string;
         };
+        ProjectConfig: {
+            notifications: components["schemas"]["Notifications"];
+        };
         ProjectDefaultsResponse: {
             builtin: components["schemas"]["Project"];
             defaults: components["schemas"]["Project"];
@@ -3094,6 +3127,7 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            config?: components["schemas"]["ProjectConfig"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -4009,6 +4043,7 @@ export interface components {
             archived?: boolean;
             /** @description Field auto_start_requests */
             auto_start_requests?: boolean;
+            config?: components["schemas"]["ConfigPatch"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer?: string;
             /**

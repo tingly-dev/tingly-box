@@ -189,10 +189,20 @@ type Project struct {
 	// (1..100); the rest wait their turn. A project starts at
 	// DefaultMaxRunningThreads, and Open gives rows from before the field the
 	// same. A folder does not use it.
-	MaxRunningThreads int        `json:"max_running_threads"`
-	Paused            bool       `json:"paused"`
-	Starred           bool       `json:"starred"`
-	ArchivedAt        *time.Time `json:"archived_at,omitempty"`
+	MaxRunningThreads int `json:"max_running_threads"`
+	// ConfigJSON is the project's one wide config field (project_config.go):
+	// settings that belong to this project but do not need a column of their
+	// own, starting with the notification preferences. It is stored sparse and
+	// read through ParseProjectConfig, never as text.
+	ConfigJSON string `gorm:"column:config_json;type:text" json:"-"`
+	// Config is ConfigJSON as the API shows it: every setting present, with the
+	// defaults applied. It is filled when a project is read for a response and
+	// never stored; a project published without it (a memory change, a delete)
+	// leaves the reader's copy of the config alone.
+	Config     *ProjectConfig `gorm:"-" json:"config,omitempty"`
+	Paused     bool           `json:"paused"`
+	Starred    bool           `json:"starred"`
+	ArchivedAt *time.Time     `json:"archived_at,omitempty"`
 	// DeletedAt marks a deleted project: a soft delete that hides it from
 	// everything the app reads (GetProject, lists, routing, schedules) while
 	// its rows stay, so the cleanup view can say what is left on disk and
