@@ -123,6 +123,7 @@ export const project: Dict<typeof projectEn> = {
         empty: '现在没有等你的事。',
     },
     overview: {
+        by: { label: '显示', threads: '线程 · {{count}}', links: 'Issue 与 PR · {{count}}' },
         view: { label: '视图', list: '列表', board: '看板' },
         threads: '线程', threadsWaiting: '线程 · {{count}} 个等你处理', library: '文件库', pin: '置顶', unpin: '取消置顶', pinned: '已置顶', pinnedWorking: '已置顶 · 运行中',
         threadCount_one: '{{count}} 个线程', threadCount_other: '{{count}} 个线程',

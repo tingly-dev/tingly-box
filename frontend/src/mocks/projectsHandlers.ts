@@ -453,6 +453,8 @@ const coordinatorOf = (p: Proj) => {
         ...usageOf({ turns, input_tokens: input, updated_at }), agent: 'llm', seq: 0, project_id: p.id, parent_id: '', branch: '', repo_path: '', cwd: `/Users/me/.tingly-project/projects/${p.id}`,
         reported_model: 'claude-sonnet-4-5', session_id: '7d1f3a90-2c4e-4b7a-8e61-0a9b5c2d4f13',
         context_tokens: p.id === 'p-latency' ? 112_000 : 41_000,
+        // A PR the coordinator opened itself: no thread owns it, and Issues & PRs lists it as the coordinator's.
+        links: p.id === 'p-latency' ? [link({ number: 219, title: 'Bump the Go toolchain to 1.26 in CI', head: 'projects/go-1.26', base: 'main', ci: 'passing', merge_state: 'clean', created_at: ago(25) })] : [],
     }
 }
 

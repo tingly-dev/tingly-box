@@ -47,7 +47,7 @@ describe('OverviewPane view', () => {
         // The wait reason shows on the card, as in the list.
         expect(within(lane('waiting')).getByText('Which one?')).toBeInTheDocument();
         // Lanes follow the statuses: what runs first, then what needs the user, then what waits for review.
-        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.view.label', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
+        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.by.label', 'overview.view.label', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
     });
 
     it('never scrolls sideways: the pane clips x and the board is one width-bound grid', () => {
@@ -101,7 +101,7 @@ describe('OverviewPane view', () => {
         // It leaves its status for the pinned section, which sits above every group.
         const pinnedLane = () => screen.getByRole('group', { name: 'overview.pinned' });
         expect(within(pinnedLane()).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Approve the plan')]);
-        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.view.label', 'overview.pinned', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
+        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.by.label', 'overview.view.label', 'overview.pinned', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
         // A second pin, from another status, joins above it: newest pin first.
         fireEvent.click(within(lane('failed')).getByRole('button', { name: 'overview.pin' }));
         expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.p') ?? '[]')).toEqual(['f1', 'w2']);
@@ -147,7 +147,8 @@ describe('OverviewPane toolbar', () => {
         const onTasks = vi.fn();
         const withTasks = [...threads.slice(0, 4), th('k2', 'SDK retries', 'working', { running_tasks: 2 }), th('k3', 'Other', 'working', { running_tasks: 1 })];
         render(<OverviewPane projectId="p" threads={withTasks} onOpen={vi.fn()} onTasks={onTasks} libraryKey={0} />);
-        expect(screen.getByText('overview.threadCount:6')).toBeInTheDocument();
+        // The count is on the view switch that leads the toolbar.
+        expect(screen.getByRole('button', { name: 'overview.by.threads:6' })).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(screen.getByRole('button', { name: 'thread.tasksBadge:3' }));
         expect(onTasks).toHaveBeenCalledTimes(1);
         expect(onTasks.mock.calls[0][0].map((x: Thread) => x.id)).toEqual(['k2', 'k3']);
@@ -160,9 +161,9 @@ describe('OverviewPane toolbar', () => {
 });
 
 describe('OverviewPane tabs', () => {
-    it('has Threads, Library and Issues & PRs, and no Status tab: the coordinator\'s status is atop its conversation', () => {
+    it('has Threads and Library, and no Status tab: the coordinator\'s status is atop its conversation', () => {
         show();
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['overview.threads3', 'overview.library', 'links.title']);
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['overview.threads3', 'overview.library']);
         expect(screen.queryByRole('tab', { name: 'overview.status' })).not.toBeInTheDocument();
     });
 
@@ -171,15 +172,36 @@ describe('OverviewPane tabs', () => {
         expect(screen.getByRole('tab', { name: 'overview.library', selected: true })).toBeInTheDocument();
     });
 
-    it('keeps the issues and PRs on a tab of their own, not under the thread list, with the open count on the tab', () => {
+    it('shows the issues and PRs as the Threads tab\'s other view, switched in its toolbar and remembered', () => {
         const link = { repo: 'acme/pay', kind: 'pr', number: 7, title: 'Cache keys', state: 'open', url: 'https://github.com/acme/pay/pull/7', created_at: '2026-10-22T00:00:00Z', refreshed_at: '2026-10-22T00:00:00Z' };
+        const own = { ...link, number: 9, title: 'Bump Go', url: 'https://github.com/acme/pay/pull/9' };
         const onOpen = vi.fn();
-        render(<OverviewPane projectId="p" threads={[th('r1', 'Cache keys', 'ready', { links: [link] } as Partial<Thread>)]} onOpen={onOpen} libraryKey={0} />);
+        const props = { projectId: 'p', threads: [th('r1', 'Cache keys', 'ready', { links: [link], seq: 2 } as Partial<Thread>)], coordinator: th('main', 'Payments', 'idle', { links: [own], seq: 0 } as Partial<Thread>), onOpen, libraryKey: 0 };
+        const { unmount } = render(<OverviewPane {...props} />);
         expect(screen.queryByRole('region', { name: 'links.prs' })).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('tab', { name: 'links.tabOpen:1' }));
-        expect(screen.getByRole('region', { name: 'links.prs' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Cache keys' }));
+        // The open count counts the coordinator's own PR too.
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:2' }));
+        expect(localStorage.getItem('tingly-project.overview.by')).toBe('links');
+        const prs = screen.getByRole('region', { name: 'links.prs' });
+        expect(within(prs).getByText('links.coordinator')).toBeInTheDocument();
+        // Still the Threads tab, with the switch where the thread count was.
+        expect(screen.getByRole('tab', { name: /^overview\.threads/, selected: true })).toBeInTheDocument();
+        fireEvent.click(within(prs).getByRole('button', { name: '#2Cache keys' }));
         expect(onOpen).toHaveBeenCalledWith('r1');
+        unmount();
+        render(<OverviewPane {...props} />);
+        expect(screen.getByRole('button', { name: 'overview.by.links:2' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.threads:1' }));
+        expect(screen.getByRole('group', { name: 'overview.view.label' })).toBeInTheDocument();
+    });
+
+    it('reads an old Issues & PRs tab choice as the Threads tab on its issues and PRs', () => {
+        localStorage.setItem('tingly-project.overview.tab', 'links');
+        show();
+        expect(screen.getByRole('tab', { name: /^overview\.threads/, selected: true })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^overview\.by\.links/ })).toHaveAttribute('aria-pressed', 'true');
+        expect(localStorage.getItem('tingly-project.overview.tab')).toBe('threads');
+        expect(localStorage.getItem('tingly-project.overview.by')).toBe('links');
     });
 });
 
@@ -245,10 +267,14 @@ describe('OverviewPane Needs you tab', () => {
 
     it('opens a band window on its own tab without remembering it', () => {
         const { unmount } = render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} initialTab="links" />);
-        expect(tab('links.title')).toHaveAttribute('aria-selected', 'true');
+        // Issues & PRs opens the Threads tab on its issues and PRs.
+        expect(tab('overview.threads')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('button', { name: /^overview\.by\.links/ })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: /^overview\.by\.threads/ }));
         fireEvent.click(tab('overview.library'));
         unmount();
         render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
         expect(tab('needsYou')).toHaveAttribute('aria-selected', 'true');
+        expect(localStorage.getItem('tingly-project.overview.by')).toBeNull();
     });
 });

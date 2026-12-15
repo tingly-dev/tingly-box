@@ -123,6 +123,7 @@ export const project: PluralDict<typeof en> = {
         empty: 'Сейчас вас ничего не ждёт.',
     },
     overview: {
+        by: { label: 'Показать', threads: 'Потоки · {{count}}', links: 'Issues и PR · {{count}}' },
         view: { label: 'Вид', list: 'Список', board: 'Доска' },
         threads: 'Потоки', threadsWaiting: 'Потоки · ждут: {{count}}', library: 'Библиотека', pin: 'Закрепить сверху', unpin: 'Открепить', pinned: 'Закреплено', pinnedWorking: 'Закреплено · выполняется',
         threadCount_one: '{{count}} поток', threadCount_few: '{{count}} потока', threadCount_many: '{{count}} потоков', threadCount_other: '{{count}} потока',
