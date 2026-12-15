@@ -96,9 +96,17 @@ export function getServiceProvidersSync(): Record<string, ServiceProvider> {
     return cachedProviders || {};
 }
 
-// Initialize provider templates on module load
-// This ensures the provider list is available when components mount
-getServiceProviders().catch(err => console.error('Failed to initialize provider templates:', err));
+// Whether the full catalog has been requested and has not settled yet. Let the
+// logo-only projection stand down when this page is already reading this list.
+export function isProviderCatalogLoading(): boolean {
+    return loadPromise !== null;
+}
+
+// The full catalog used to load when this module was imported, which made every
+// page (they all reach it through the provider logo) pay ~95 KB for a list most
+// of them never read. Only the hooks below load it now; icon-only surfaces read
+// the slim projection in `providerIconCatalog.ts` instead. The provider pickers
+// and the credentials page mount these hooks, so they still get it on arrival.
 
 // Get dropdown options for service provider selection
 export function getServiceProviderOptions(): ServiceProviderOption[] {
@@ -278,13 +286,19 @@ export function searchProviders(providers: UniqueProvider[], query: string): Uni
 
 // Re-render the calling component when the provider templates load/refresh,
 // then return the selector's current value. Shared by all template hooks so
-// the subscription lifecycle exists once.
-function useProviderSelector<T>(select: () => T): T {
+// the subscription lifecycle exists once. `enabled` false keeps the (large)
+// full catalog from loading until the surface that needs it is actually shown,
+// e.g. a picker dialog that is mounted but closed.
+function useProviderSelector<T>(select: () => T, enabled = true): T {
     const [, forceUpdate] = React.useReducer(x => x + 1, 0);
 
     React.useEffect(() => {
-        return subscribeToProviders(forceUpdate);
-    }, []);
+        const unsubscribe = subscribeToProviders(forceUpdate);
+        if (enabled) {
+            getServiceProviders().catch(err => console.error('Failed to load provider templates:', err));
+        }
+        return unsubscribe;
+    }, [enabled]);
 
     return select();
 }
@@ -296,11 +310,11 @@ export function useProviderCatalogLoaded(): void {
 }
 
 // React hook for provider catalog entries (API-key picker list).
-export function useProviderCatalogs(): UniqueProvider[] {
-    return useProviderSelector(getAllUniqueProviders);
+export function useProviderCatalogs(enabled = true): UniqueProvider[] {
+    return useProviderSelector(getAllUniqueProviders, enabled);
 }
 
 // Reactive accessor for cloud-credential provider catalog entries (Cloud picker section).
-export function useCloudProviders(): UniqueProvider[] {
-    return useProviderSelector(getCloudProviders);
+export function useCloudProviders(enabled = true): UniqueProvider[] {
+    return useProviderSelector(getCloudProviders, enabled);
 }

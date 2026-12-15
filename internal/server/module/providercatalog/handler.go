@@ -2,12 +2,17 @@ package providercatalog
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 )
+
+// providerCatalogViewIcons is the ?view value for the slim projection: each
+// entry keeps only the fields a provider logo is drawn from.
+const providerCatalogViewIcons = "icons"
 
 // Handler handles provider catalog HTTP requests
 type Handler struct {
@@ -31,6 +36,20 @@ func (h *Handler) ListProviderCatalogs(c *gin.Context) {
 		return
 	}
 
+	switch view := c.Query("view"); view {
+	case "":
+		// Full entries: the default shape every existing caller gets.
+	case providerCatalogViewIcons:
+		h.listProviderCatalogIcons(c)
+		return
+	default:
+		c.JSON(http.StatusBadRequest, ProviderCatalogResponse{
+			Success: false,
+			Message: fmt.Sprintf("unknown view %q; supported views: %s", view, providerCatalogViewIcons),
+		})
+		return
+	}
+
 	templates := h.catalogManager.GetAllTemplates()
 	version := h.catalogManager.GetVersion()
 
@@ -38,6 +57,32 @@ func (h *Handler) ListProviderCatalogs(c *gin.Context) {
 		Success: true,
 		Data:    templates,
 		Version: version,
+	})
+}
+
+// listProviderCatalogIcons serves ?view=icons: the same envelope as the full
+// list, but each entry carries only the logo fields. Icon-only pages
+// (dashboard tables, quota history, agent/team pages) read the catalog solely
+// to map a provider's API host to a logo, and the full list is mostly the
+// models array they never touch.
+func (h *Handler) listProviderCatalogIcons(c *gin.Context) {
+	templates := h.catalogManager.GetAllTemplates()
+	icons := make(map[string]*ProviderCatalogIcon, len(templates))
+	for id, template := range templates {
+		icons[id] = &ProviderCatalogIcon{
+			ID:               template.ID,
+			Icon:             template.Icon,
+			AuthType:         template.AuthType,
+			CanonicalDomain:  template.CanonicalDomain,
+			BaseURLOpenAI:    template.BaseURLOpenAI,
+			BaseURLAnthropic: template.BaseURLAnthropic,
+		}
+	}
+
+	c.JSON(http.StatusOK, ProviderCatalogIconsResponse{
+		Success: true,
+		Data:    icons,
+		Version: h.catalogManager.GetVersion(),
 	})
 }
 
