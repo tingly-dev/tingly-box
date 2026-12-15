@@ -158,7 +158,7 @@ until phase 4.
    - [x] Deleted `internal/desk`, `module/desk`, the Desk pages, components,
      API client, mocks and strings; the profile/model pickers and the status
      line strings moved to `components/claudeCode` and `claudeSession.*`.
-   - [x] `desk.md` marked retired (its §3 engine behaviour still applies),
+   - [x] `desk.md` removed (its engine behaviour is in `agentboot-runtime.md`),
      `projects-panel.md` rewritten to the current panel.
 5. **After.**
    - [x] One waiting signal on the rail (#2063 step 2): the dot reads both the

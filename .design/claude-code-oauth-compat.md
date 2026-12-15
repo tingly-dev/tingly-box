@@ -2,7 +2,7 @@
 
 > Status: implemented compatibility profiles; remaining limits are in §B7.
 > Scope: Claude OAuth upstream requests, independent of `@cc` subprocess sessions.
-> Session lifecycle: [`claude-code-session.md`](./claude-code-session.md).
+> Session lifecycle: [`agentboot-runtime.md`](./agentboot-runtime.md).
 > The B-prefixed section numbers are retained for existing references.
 
 > 受众：维护 Claude OAuth 链路（`internal/client/claude_client.go` 及其周边）的后端贡献者，以及下一次

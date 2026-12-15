@@ -104,7 +104,8 @@ describe('NeedsYouView', () => {
         expect(onChooseDecision).toHaveBeenCalledWith('d1', 0);
         fireEvent.click(card.getByRole('button', { name: 'conversation.showInConversation' }));
         expect(onShowDecision).toHaveBeenCalledWith('d1');
-        fireEvent.click(card.getByRole('button', { name: '#12 Fix login' }));
+        // What the card is about leads it from outside the frame.
+        fireEvent.click(screen.getByRole('button', { name: '#12 Fix login' }));
         expect(onOpen).toHaveBeenCalledWith('t1');
     });
 

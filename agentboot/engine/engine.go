@@ -7,8 +7,7 @@
 // It owns no storage. A host passes a Store, which receives every
 // transcript entry and status change, and keeps its own session records and
 // settings. Projects' threads and working-folder sessions are its host. The
-// behaviour and the reasons for it are in tingly-box's .design/desk.md §3
-// (written for its first host).
+// behaviour and the reasons for it are in tingly-box's .design/agentboot-runtime.md.
 //
 // The public methods are grouped by primitive (tingly-box's
 // .design/agentboot-primitives.md): session.go (Open, Release, Restart, Evict,

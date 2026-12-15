@@ -24,7 +24,7 @@
    - Only a full read sets or clears `stack`. A tool's REST answer says nothing about stacks, which is not the same as "in none".
    - *Why:* no extra request, and the panel agrees with github.com.
 2. **Show the stack where PRs already are; no new component.**
-   - In Issues & PRs (across the project's threads), an open stack's PRs sit together, top first like GitHub's stack map, under a one-line text label: "Stack · 3 PRs → main".
+   - In the Threads tab's Issue & PR view (across the project's threads, one row per PR with its threads listed under it), an open stack's PRs sit together, top first like GitHub's stack map, under a one-line text label: "Stack · 3 PRs → main".
    - Each open PR of a stack gets "stack k/n" as one more muted word in its parts line. This applies on that tab, in a card's `+N` list (in stack order) and in the composer strip.
    - The details card gets:
      - a **Stack** field (`2 of 3 · #214 → #215 → #216 → main`, plus "not linked on GitHub yet" for a chain);
