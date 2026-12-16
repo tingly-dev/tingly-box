@@ -3,7 +3,7 @@ package transform
 import (
 	"testing"
 
-	anthropic "github.com/anthropics/anthropic-sdk-go"
+	anthropic "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/packages/param"
 	"github.com/openai/openai-go/v4/responses"
