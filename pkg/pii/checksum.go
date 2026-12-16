@@ -69,6 +69,23 @@ func looksLikeDateYYYYMMDD(s string) bool {
 	return year >= "1900" && year <= "2029" && month >= "01" && month <= "12" && day >= "01" && day <= "31"
 }
 
+// hasMinDistinctChars rejects obviously-degenerate matches like
+// "AKIAXXXXXXXXXXXXXXXX" or "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" —
+// placeholder text that happens to fit a secret's shape and character set
+// but, unlike a real key, repeats the same handful of characters throughout.
+// Real keys are generated from a wide alphabet and clear this easily; this
+// is cheaper and more honest than a full entropy estimate for that purpose.
+func hasMinDistinctChars(s string, min int) bool {
+	seen := make(map[rune]struct{}, min)
+	for _, r := range s {
+		seen[r] = struct{}{}
+		if len(seen) >= min {
+			return true
+		}
+	}
+	return false
+}
+
 func stripNonDigits(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))

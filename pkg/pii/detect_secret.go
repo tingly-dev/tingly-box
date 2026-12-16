@@ -50,7 +50,13 @@ func init() {
 	registerGroupRegex(TypeSecretMistralKey, `(?i)mistral[\w.\-= :'"]{0,25}([A-Za-z0-9]{32})`)
 	registerGroupRegex(TypeSecretCohereKey, `(?i)cohere[\w.\-= :'"]{0,25}([A-Za-z0-9]{40})`)
 
-	registerRegex(TypeSecretAWSAccessKey, `\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\b`, nil)
+	// A bare regex match alone accepts obvious placeholders like
+	// "AKIAXXXXXXXXXXXXXXXX" (seen as a documented false positive in
+	// gitleaks' own test suite); real access key IDs are far more
+	// character-diverse than that.
+	registerRegex(TypeSecretAWSAccessKey, `\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\b`, func(match string) bool {
+		return hasMinDistinctChars(match, 6)
+	})
 	// A bare 40-char base64-alphabet run is the AWS secret-key shape, but
 	// with no fixed prefix it collides heavily with hex hashes (git SHAs,
 	// etc). Requiring upper+lower+digit rules out pure-hex/pure-lowercase
@@ -70,10 +76,15 @@ func init() {
 		return hasUpper && hasLower && hasDigit
 	})
 
-	registerRegex(TypeSecretGitHubToken, `\bgh[pousr]_[A-Za-z0-9]{36}\b`, nil)
-	registerRegex(TypeSecretGitHubToken, `\bgithub_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}\b`, nil)
+	// Same placeholder problem as AWS above: gitleaks' own fixtures include
+	// "ghp_xxxx...x" and "xoxb-xxxx...x" as documented false positives.
+	githubTokenDiverse := func(match string) bool { return hasMinDistinctChars(match, 6) }
+	registerRegex(TypeSecretGitHubToken, `\bgh[pousr]_[A-Za-z0-9]{36}\b`, githubTokenDiverse)
+	registerRegex(TypeSecretGitHubToken, `\bgithub_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}\b`, githubTokenDiverse)
 
-	registerRegex(TypeSecretSlackToken, `\bxox[baprs]-[A-Za-z0-9-]{10,72}\b`, nil)
+	registerRegex(TypeSecretSlackToken, `\bxox[baprs]-[A-Za-z0-9-]{10,72}\b`, func(match string) bool {
+		return hasMinDistinctChars(match, 6)
+	})
 
 	registerRegex(TypeSecretGoogleAPIKey, `\bAIza[0-9A-Za-z_-]{35}\b`, nil)
 
