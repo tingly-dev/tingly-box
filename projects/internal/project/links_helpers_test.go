@@ -38,6 +38,17 @@ type fakeGitHub struct {
 	tokenFail error
 	// gitURL is where the tools' git pushes: a local bare repository.
 	gitURL string
+	// stacks are the stacks GitHub holds, by number (links_stack_merge_test.go).
+	stacks map[int]*GitHubStack
+	// asyncPending makes an async merge answer pending first; asyncFail is
+	// why GitHub refuses one outright, asyncFailed why one fails as it runs.
+	asyncPending bool
+	asyncFail    error
+	asyncFailed  string
+	// asyncQueued makes an async merge go to the merge queue.
+	asyncQueued bool
+	// asyncLater are the requests still pending, by uuid.
+	asyncLater map[string]int
 }
 
 // fakeToken is the token the fake signs git in with: GitHub's shape, so
@@ -239,6 +250,10 @@ func (g *fakeGitHub) Read(_ context.Context, r GitHubRepo, n int) (GitHubItem, e
 		err = g.failPR
 	}
 	it.Rate = g.rate
+	if it.IsPR {
+		// Like the GraphQL read: the default branch comes with every PR.
+		it.DefaultBranch = g.def
+	}
 	return it, err
 }
 

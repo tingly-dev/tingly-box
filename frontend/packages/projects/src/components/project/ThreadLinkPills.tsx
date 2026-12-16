@@ -5,6 +5,7 @@ import type { ThreadLink } from '../../client';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { colorOf, keyParts, LinkIcon, linkParts, stripLinks } from './linkView';
+import { groupStacks, placeOf, stackPlaces } from './stacks';
 
 const pill = {
     display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.75, borderRadius: radius.chip, flexShrink: 0,
@@ -42,16 +43,18 @@ function LinkPill({ link }: { link: ThreadLink }) {
 /** Every item, one line each, for the `+N` pill's card. */
 function LinkList({ links }: { links: ThreadLink[] }) {
     const { t } = useTranslation('projects');
+    // A stack's PRs together, top first, each with its place.
+    const places = stackPlaces(links);
     return (
         <Box sx={{ py: 0.25, maxWidth: 360 }}>
-            {links.map((l) => (
+            {groupStacks(links, (l) => l, places).map((l) => (
                 <Box key={linkKey(l)} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, py: 0.25, '& svg': { mt: 0 } }}>
                     <LinkIcon link={l} />
                     <Link href={href(l)} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" title={`${l.repo}#${l.number} ${l.title}`}
                         sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: fontSizes.sm }}>
                         #{l.number} {l.title}
                     </Link>
-                    {keyParts(l, t).map((p) => <Box key={p.text} component="span" sx={{ flexShrink: 0, fontSize: fontSizes.sm, color: (th) => colorOf(th, p.tone) }}>{p.text}</Box>)}
+                    {keyParts(l, t, l.state === 'open' ? placeOf(places, l) : undefined).map((p) => <Box key={p.text} component="span" sx={{ flexShrink: 0, fontSize: fontSizes.sm, color: (th) => colorOf(th, p.tone) }}>{p.text}</Box>)}
                 </Box>
             ))}
         </Box>

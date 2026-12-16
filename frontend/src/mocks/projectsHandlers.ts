@@ -118,15 +118,18 @@ type MockLink = ReturnType<typeof link>
 const threads = [
     threadWithUsage({ id: 't-pool', seq: 1, title: 'Tune the DB connection pool', status: 'waiting', task: 'Profile /charge and size the connection pool for peak load.\n\nMeasure pool waits at peak with the staging benchmark, size max_open from the result, and keep the idle timeout under the proxy timeout. Report the before and after p99.', wait_reason: 'Allow `go test ./... -run Bench` to run against staging?', turns: 9, input_tokens: 182_000, output_tokens: 9_400, commits_ahead: 1, files_changed: 2, updated_at: ago(4) }),
     threadWithUsage({ id: 't-cache', seq: 2, title: 'Cache idempotency keys in Redis', status: 'ready', task: 'Move idempotency-key lookups from Postgres to Redis with a 24h TTL.', last_report: 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test. Tests pass.', turns: 14, input_tokens: 240_000, output_tokens: 15_100, commits_ahead: 3, files_changed: 6, updated_at: ago(18),
-        links: [link({ number: 212, title: 'Read idempotency keys through an interface', head: 'projects/t-cache-iface', base: 'main', state: 'merged', refreshed_at: ago(10), created_at: ago(60) }), link({ number: 214, title: 'Cache idempotency keys in Redis', head: 'projects/t-cache', base: 'main', ci: 'failing', merge_state: 'blocked',
-            checks: { passing: 11, failing: 2, pending: 1, failed: [{ name: 'go test ./... (race)', url: 'https://github.com/acme/payments-api/actions/runs/1' }, { name: 'lint / golangci', url: 'https://github.com/acme/payments-api/actions/runs/2' }] } }), link({ number: 209, kind: 'issue', title: 'Idempotency lookups dominate /charge p99', url: 'https://github.com/acme/payments-api/issues/209', created_at: ago(70) })] }),
+        links: [link({ number: 212, title: 'Read idempotency keys through an interface', head: 'projects/t-cache-iface', base: 'main', state: 'merged', merged_into: 'main', default_branch: 'main', refreshed_at: ago(10), created_at: ago(60) }), link({ number: 214, title: 'Cache idempotency keys in Redis', head: 'projects/t-cache', base: 'main', ci: 'failing', merge_state: 'blocked',
+            checks: { passing: 11, failing: 2, pending: 1, failed: [{ name: 'go test ./... (race)', url: 'https://github.com/acme/payments-api/actions/runs/1' }, { name: 'lint / golangci', url: 'https://github.com/acme/payments-api/actions/runs/2' }] } }), link({ number: 215, title: 'Expire idempotency keys after 24h', head: 'projects/t-cache-ttl', base: 'projects/t-cache', ci: 'passing', merge_state: 'ready', created_at: ago(30) }),
+            link({ number: 216, title: 'Metrics for idempotency cache hits', head: 'projects/t-cache-metrics', base: 'projects/t-cache-ttl', ci: 'pending', merge_state: 'ready', created_at: ago(25) }), link({ number: 209, kind: 'issue', title: 'Idempotency lookups dominate /charge p99', url: 'https://github.com/acme/payments-api/issues/209', created_at: ago(70) })] }),
     threadWithUsage({ id: 't-sdk', seq: 3, title: 'Retry budget in the SDK', status: 'working', task: 'Cap client retries with a token bucket so retries cannot amplify an outage.', repo_path: '/Users/me/code/payments-sdk', turns: 5, input_tokens: 64_000, output_tokens: 3_100, files_changed: 1, uncommitted: true, updated_at: ago(1),
         links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', ci: 'pending', merge_state: 'conflicts', created_at: ago(6) })] }),
     // Over the project's limit: its turn waits for a free slot.
     threadWithUsage({ id: 't-queued', seq: 4, title: 'Audit logging for refunds', status: 'working', queued: true, queue: { position: 2, waiting: 3, running: 4, limit: 4 }, task: 'Add audit log entries for every refund path.', updated_at: ago(0) }),
     threadWithUsage({ id: 't-backoff', seq: 5, title: 'Pick a retry backoff', status: 'waiting', task: 'Choose how the SDK backs off between retries and wire it in.', repo_path: '/Users/me/code/payments-sdk', wait_reason: 'Which backoff should retries use?', turns: 3, input_tokens: 38_000, output_tokens: 1_900, updated_at: ago(2) }),
     threadWithUsage({ id: 't-trace', seq: 6, title: 'Add tracing spans to /charge', status: 'resolved', task: 'Add OpenTelemetry spans around each downstream call in /charge.', turns: 7, input_tokens: 90_000, output_tokens: 6_200, commits_ahead: 2, files_changed: 4, merged_at: ago(60 * 20), resolved_at: ago(60 * 20), updated_at: ago(60 * 20),
-        links: [link({ number: 201, title: 'Add tracing spans to /charge', head: 'projects/t-trace', base: 'main', state: 'merged', refreshed_at: ago(60 * 20), created_at: ago(60 * 22) })] }),
+        links: [link({ number: 201, title: 'Add tracing spans to /charge', head: 'projects/t-trace', base: 'main', state: 'merged', merged_into: 'main', default_branch: 'main', stack: { number: 205, position: 1, size: 2, base: 'main' }, refreshed_at: ago(60 * 20), created_at: ago(60 * 22) }),
+            // Merged as the top of a stack: GitHub left its base on the branch below, but it landed on main.
+            link({ number: 203, title: 'Sample spans by route', head: 'projects/t-trace-sample', base: 'projects/t-trace', state: 'merged', merged_into: 'main', default_branch: 'main', stack: { number: 205, position: 2, size: 2, base: 'main' }, refreshed_at: ago(60 * 20), created_at: ago(60 * 21) })] }),
     // A long conversation for the phone's ClampedText / code-cap screenshots.
     // Its PR conflicts with main since another PR merged: the card offers Resolve.
     threadWithUsage({ id: 't-long', seq: 7, title: 'Write the migration notes', status: 'ready', task: 'Turn the migration review into notes the team can follow at cutover.', turns: 4, input_tokens: 60_000, output_tokens: 4_200, files_changed: 1, updated_at: ago(30),
@@ -661,6 +664,35 @@ export const projectsHandlers = [
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
+    }),
+    // A stack merge's confirm: the chain of open PRs around this one, bottom first (the mock has no linked stacks open).
+    http.get('/api/v1/threads/:tid/prs/:number/stack', ({ params, request }) => {
+        const th = findThread(params.tid as string) as ({ links?: (MockLink & { head?: string; base?: string; ci?: string; merge_state?: string })[] } | undefined)
+        const n = Number(params.number)
+        const open = (th?.links ?? []).filter((l) => l.kind === 'pr' && l.state === 'open')
+        const me = open.find((l) => l.number === n)
+        if (!me) return HttpResponse.json({ error: 'this thread has no such PR' }, { status: 404 })
+        const chain = [me]
+        for (let cur = me, below; (below = open.find((l) => l.head === cur.base)); cur = below) chain.unshift(below)
+        for (let cur = me, above; (above = open.find((l) => l.base === cur.head)); cur = above) chain.push(above)
+        if (chain.length < 2) return HttpResponse.json({ error: 'this PR is not in a stack' }, { status: 409 })
+        const at = chain.indexOf(me)
+        return HttpResponse.json({ repo: new URL(request.url).searchParams.get('repo'), number: n, stack_number: 0, base: chain[0].base,
+            prs: chain.map((l, i) => ({ number: l.number, title: l.title, url: l.url, state: l.state, head: l.head, base: l.base, ci: l.ci, merge_state: l.merge_state, lands: i <= at })) })
+    }),
+    // The stack merge itself: everything up to the PR lands on the stack's base, as GitHub's async merge would.
+    http.post('/api/v1/threads/:tid/prs/:number/merge-stack', async ({ params }) => {
+        const th = findThread(params.tid as string) as ({ links?: (MockLink & { head?: string; base?: string; merged_into?: string; default_branch?: string })[] } | undefined)
+        const n = Number(params.number)
+        const open = (th?.links ?? []).filter((l) => l.kind === 'pr' && l.state === 'open')
+        const me = open.find((l) => l.number === n)
+        if (!me) return HttpResponse.json({ error: 'this thread has no such PR' }, { status: 404 })
+        const lands = [me]
+        for (let cur = me, below; (below = open.find((l) => l.head === cur.base)); cur = below) lands.unshift(below)
+        const base = lands[0].base ?? 'main'
+        await delay(1200)
+        for (const l of lands) Object.assign(l, { state: 'merged', merged_into: base, default_branch: 'main' })
+        return HttpResponse.json({ status: 'merged', merged: lands.map((l) => l.number) })
     }),
     // Resolve on a conflict mark: the thread takes the request and starts a turn; the mark stays until GitHub says otherwise.
     http.post('/api/v1/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {

@@ -46,6 +46,17 @@ type ThreadLink struct {
 	// Checks break an open PR's CI down; empty on records read before it
 	// existed, until the next reading.
 	Checks *LinkChecks `json:"checks,omitempty"`
+	// Stack is the PR's place in a GitHub stack (PRs linked to merge bottom-up
+	// as one), as GitHub last said; nil when it is in none. A chain of bases
+	// that nobody linked on GitHub is not a stack.
+	Stack *LinkStack `json:"stack,omitempty"`
+	// MergedInto is the branch a merged PR landed on: its stack's base when it
+	// is in one (GitHub leaves an upper PR's base on the branch below, which
+	// says "merged into" that branch although it went to the stack's base),
+	// else its own base. DefaultBranch is the repository's default branch as
+	// read with it, so the panel can say whether the merge reached it.
+	MergedInto    string `json:"merged_into,omitempty"`
+	DefaultBranch string `json:"default_branch,omitempty"`
 	// RefreshedAt is when GitHub last answered about it. AttemptedAt is the
 	// last try, answered or not. Failures counts the refreshes that failed
 	// since then; LastError says why the last one did.
@@ -69,6 +80,19 @@ type LinkChecks struct {
 	Pending int         `json:"pending"`
 	Failed  []LinkCheck `json:"failed,omitempty"`
 	More    int         `json:"more,omitempty"`
+}
+
+// LinkStack is where a PR sits in a GitHub stack.
+type LinkStack struct {
+	// Number is the stack's own number on GitHub (it shares the repository's
+	// issue numbers).
+	Number int `json:"number"`
+	// Position counts from 1 at the bottom (the PR on Base); Size is how many
+	// PRs the stack holds, merged ones included.
+	Position int `json:"position"`
+	Size     int `json:"size"`
+	// Base is the branch the whole stack merges into (the bottom PR's base).
+	Base string `json:"base"`
 }
 
 // LinkChecksListed is how many failing checks a record names.
@@ -135,7 +159,16 @@ func (s *Store) SaveThreadLinkReading(threadID string, k ThreadLink) error {
 			if links[i].Is(k.Repo, k.Kind, k.Number) {
 				o := &links[i]
 				o.Title, o.URL, o.State, o.Draft, o.CI, o.MergeState = k.Title, k.URL, k.State, k.Draft, k.CI, k.MergeState
-				o.Checks = k.Checks
+				o.Checks, o.Stack = k.Checks, k.Stack
+				if k.Head != "" {
+					o.Head, o.Base = k.Head, k.Base
+				}
+				if k.MergedInto != "" {
+					o.MergedInto = k.MergedInto
+				}
+				if k.DefaultBranch != "" {
+					o.DefaultBranch = k.DefaultBranch
+				}
 				o.RefreshedAt, o.AttemptedAt, o.Failures, o.LastError = k.RefreshedAt, k.AttemptedAt, k.Failures, k.LastError
 			}
 		}

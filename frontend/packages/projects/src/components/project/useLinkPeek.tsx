@@ -6,6 +6,8 @@ import { api, unwrap, type ThreadLink } from '../../client';
 import { describeOutcome, useLinkRefresh } from '../../hooks/useLinkRefresh';
 import { Info, Refresh, Spinner } from '../icons';
 import { LinkDetails } from './LinkDetails';
+import { StackMergeDialog } from './MergeDialog';
+import type { StackPlace } from './stacks';
 import { spin, visuallyHidden } from './linkView';
 
 /** How long the pointer rests on a row before its details float up, and how long it may leave (to cross to the popover) before they go. */
@@ -28,12 +30,14 @@ export const peekRowSx = {
  * `overlay` anywhere inside it. `above` opens upward, for a row at the bottom
  * of the screen.
  */
-export function useLinkPeek(link: ThreadLink, threadId: string | undefined, above = false): { row: { ref: (el: HTMLElement | null) => void; onPointerEnter: (e: PointerEvent<HTMLElement>) => void; onPointerLeave: () => void }; actions: ReactNode; overlay: ReactNode } {
+export function useLinkPeek(link: ThreadLink, threadId: string | undefined, above = false, place?: StackPlace): { row: { ref: (el: HTMLElement | null) => void; onPointerEnter: (e: PointerEvent<HTMLElement>) => void; onPointerLeave: () => void }; actions: ReactNode; overlay: ReactNode } {
     const { t } = useTranslation('projects');
     const phone = useMediaQuery(PHONE_QUERY);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const detailsRef = useRef<HTMLButtonElement>(null);
     const [mode, setMode] = useState<'hover' | 'pinned' | null>(null);
+    // The stack merge's confirm lives with the row, not the details: hover details close when the pointer leaves.
+    const [merging, setMerging] = useState(false);
     const timer = useRef<number | undefined>(undefined);
     useEffect(() => () => window.clearTimeout(timer.current), []);
     const call = useCallback(
@@ -56,7 +60,7 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
     const leave = () => later(() => setMode((m) => (m === 'hover' ? null : m)), HOVER_CLOSE_MS);
     const enter = (e: PointerEvent<HTMLElement>) => {
         // Touch has no hover: its way in is the details button.
-        if (e.pointerType !== 'mouse') return;
+        if (e.pointerType !== 'mouse' || merging) return;
         keep();
         later(() => setMode((m) => m ?? 'hover'), HOVER_OPEN_MS);
     };
@@ -67,7 +71,7 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
         return () => document.removeEventListener('keydown', onKey);
     }, [mode]);
 
-    const details = <LinkDetails link={link} busy={busy} outcome={said} onRefresh={threadId ? () => void run() : undefined} fill={phone} />;
+    const details = <LinkDetails link={link} busy={busy} outcome={said} onRefresh={threadId ? () => void run() : undefined} fill={phone} place={place} onMergeStack={threadId && place && link.state === 'open' ? () => { setMode(null); setMerging(true); } : undefined} />;
     const actionSx = { p: 0.25, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } as const;
     const actions = (
         <Box className="link-act" data-keep={busy || mode === 'pinned' ? '' : undefined} sx={{ display: 'flex', flexShrink: 0, alignItems: 'center' }}>
@@ -85,6 +89,7 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
     const overlay = (
         <>
             <Box role="status" sx={visuallyHidden}>{said}</Box>
+            {merging && threadId && <StackMergeDialog threadId={threadId} repo={link.repo} number={link.number} open onClose={() => setMerging(false)} onMerged={() => setMerging(false)} />}
             {mode === 'hover' && !phone && (
                 // A preview floats over the page without hiding it from a screen reader, taking focus or the pointer; pressing the button makes it a real popover.
                 <Popper open anchorEl={anchor} placement={above ? 'top-start' : 'bottom-start'} sx={{ zIndex: (theme) => theme.zIndex.modal }}>

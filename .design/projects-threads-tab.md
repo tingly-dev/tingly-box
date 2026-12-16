@@ -4,7 +4,7 @@
 > 审计：[`.research/projects-pane-merge-audit.md`](../.research/projects-pane-merge-audit.md)。
 > 前提（另有决定，本文不改）：
 > - [projects-main-layout.md](./projects-main-layout.md)：“等你处理” Tab 的内容、数字和默认打开，以及“等你处理”里不重列线程行。
-> - 堆叠面板（`projects/.design/stacked-prs.md`，另一项改动）定堆叠怎么显示、怎么合并。本文不依赖它；它合进来以后，堆叠的显示照它的规定放进这个视图。
+> - 堆叠面板（`projects/.design/stacked-prs.md`）定堆叠怎么显示、怎么合并。在这个视图里：一个打开的堆叠的 PR 行挨在一起、上层在前，上面一行字“堆叠 · N 个 PR → main”；每行状态里多“堆叠 k/n”，详情卡里有“合并堆叠到这一层…”。行下列线程的方式不变。
 > - 不加强调色；复用现有组件，新组件先问。
 
 ## 1. 背景

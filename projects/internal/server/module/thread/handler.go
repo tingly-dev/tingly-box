@@ -98,6 +98,14 @@ type ResolveConflictsRequest struct {
 	Repo string `json:"repo" binding:"required"`
 }
 
+// MergeStackRequest is the user's stack merge from the panel's confirm.
+type MergeStackRequest struct {
+	// Repo is owner/name, as the link says.
+	Repo string `json:"repo" binding:"required"`
+	// Method is squash (one commit per PR) or merge (a merge commit per PR).
+	Method string `json:"method" binding:"required" enum:"squash,merge"`
+}
+
 // RefreshLinksRequest picks one of the thread's issues or PRs to read from
 // GitHub again; with no field set, all of them are read.
 type RefreshLinksRequest struct {
@@ -467,6 +475,16 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("path", "string", "File path as listed by the diff"),
 		swagger.WithQuery("old_path", "string", "Where a renamed file came from"),
 		swagger.WithResponseModel(rt.FileDiff{}))
+	api.GET("/threads/:id/prs/:number/stack", h.stackPreview, tag,
+		swagger.WithDescription("What merging the stack of one of the thread's PRs up to it would merge: the stack as GitHub holds it, or the chain of open PRs the project's threads record when nobody linked it yet (stack_number 0; the merge links it first). 404 when the thread has no such PR; 409 when the PR is in no stack"),
+		swagger.WithQuery("repo", "string", "owner/name, as the link says"),
+		swagger.WithResponseModel(rt.StackPreview{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the PR is in no stack"}))
+	api.POST("/threads/:id/prs/:number/merge-stack", h.mergeStack, tag,
+		swagger.WithDescription("The user's stack merge from the panel: merge one of the thread's PRs and every open PR below it in its stack on GitHub, all or none, through GitHub's async merge (linking a chain into a stack first when it is not one yet). The result is read once after a short wait: merged, enqueued, pending or failed with GitHub's reason. The merged PRs are read again for every thread that records them. Rebasing and retargeting the PRs above are GitHub's. 404 when the thread has no such PR; 409 when it is in no stack"),
+		swagger.WithRequestModel(MergeStackRequest{}),
+		swagger.WithResponseModel(rt.StackMergeResult{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the PR is in no stack"}))
 	api.POST("/threads/:id/merge", h.merge, tag,
 		swagger.WithDescription("Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout."),
 		swagger.WithRequestModel(MergeRequest{}),
@@ -1275,6 +1293,63 @@ func (h *Handler) mergeDraft(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, d)
+}
+
+// stackFail answers a stack call's error.
+func stackFail(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		apierr.Message(c, http.StatusNotFound, "this thread has no such PR")
+	case errors.Is(err, rt.ErrNotStacked):
+		apierr.Message(c, http.StatusConflict, err.Error())
+	case errors.Is(err, rt.ErrBadStackMethod):
+		apierr.BadRequest(c, err.Error())
+	default:
+		fail(c, err)
+	}
+}
+
+func (h *Handler) stackPreview(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	n, ok := prNumber(c)
+	if !ok {
+		return
+	}
+	repo := c.Query("repo")
+	if repo == "" {
+		apierr.BadRequest(c, "repo is required")
+		return
+	}
+	p, err := h.svc.Links.StackPreview(c.Request.Context(), cur.ID, repo, n)
+	if err != nil {
+		stackFail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+
+func (h *Handler) mergeStack(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	n, ok := prNumber(c)
+	if !ok {
+		return
+	}
+	var req MergeStackRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	res, err := h.svc.Links.MergeStack(c.Request.Context(), cur.ID, req.Repo, n, req.Method)
+	if err != nil {
+		stackFail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) merge(c *gin.Context) {

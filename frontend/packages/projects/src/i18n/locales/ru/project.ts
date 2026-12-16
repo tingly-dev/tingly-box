@@ -178,6 +178,13 @@ export const project: PluralDict<typeof en> = {
         closed: { resolved: 'Этот поток решён', archived: 'Этот поток в архиве' },
         mergeIt: 'Влить…', mergedInto: 'Влит в {{base}}', merged: '{{branch}} влита в {{base}} на GitHub (squash)', mergedBadge: 'Влит',
         merge: {
+            stack: {
+                title: 'Слить стек до #{{number}}', squash: 'Squash', squashHint: 'Каждый PR — отдельный коммит в {{base}}, снизу вверх', merge: 'Merge commit', mergeHint: 'Один merge-коммит на PR в {{base}}, с его коммитами',
+                lands: 'Попадут в {{base}}, снизу вверх:', above: '{{list}} выше останется открытым; GitHub перенацелит его на {{base}} и сделает rebase.', link: 'Эти PR ещё не связаны в стек на GitHub: сначала они будут связаны, затем слиты.',
+                note: 'GitHub сливает их все вместе или ни одного, через очередь слияния, если она есть у {{base}}. Правила и ревью проверяются при выполнении. Отменить отсюда нельзя.',
+                do_one: 'Слить {{count}} PR', do_few: 'Слить {{count}} PR', do_many: 'Слить {{count}} PR', do_other: 'Слить {{count}} PR', unread: 'Не удалось прочитать стек: {{error}}',
+                merged_one: 'Слит {{count}} PR в {{base}}', merged_few: 'Слито {{count}} PR в {{base}}', merged_many: 'Слито {{count}} PR в {{base}}', merged_other: 'Слито {{count}} PR в {{base}}', enqueued: 'Добавлено в очередь слияния {{base}}', pending: 'GitHub ещё сливает; PR обновятся, когда закончит', failed: 'GitHub не слил: {{reason}}',
+            },
             title: 'Влить этот поток', squash: 'Squash', squashHint: 'Влить PR в {{base}} на GitHub через squash', mr: 'Merge request (PR)', mrHint: 'Открыть PR на GitHub, влить позже',
             commitTitle: 'Заголовок коммита', commitBody: 'Описание коммита', prTitle: 'Заголовок PR', prBody: 'Описание PR',
             from: { pr: 'За основу взяты заголовок и описание PR #{{number}} на GitHub, как их берёт gh pr merge. Их можно изменить.', commit: 'За основу взят единственный коммит ветки, как его берёт gh pr create --fill. Он станет заголовком и описанием PR, затем сообщением squash-коммита.', commits: 'За основу взяты коммиты ветки, как их берёт gh pr create --fill. Они станут заголовком и описанием PR, затем сообщением squash-коммита.' },

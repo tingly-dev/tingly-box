@@ -51,6 +51,8 @@ type Links struct {
 	// followDue is when each thread's pending followUp reading is due.
 	followMu  sync.Mutex
 	followDue map[string]time.Time
+	// stackMergeWait is how long a stack merge waits to read its result, once.
+	stackMergeWait time.Duration
 }
 
 // Refresh timing (see the design doc): an open item is read again after
@@ -102,7 +104,7 @@ func NewLinks(store *db.Store, gh GitHub, changed func(threadID string)) *Links 
 	if gh == nil {
 		gh = ghCLI{}
 	}
-	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}}
+	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}, stackMergeWait: asyncMergeWait}
 }
 
 // linkContext is where a thread's call lands: decided from the thread, never
@@ -202,6 +204,20 @@ func fillLink(k *db.ThreadLink, it GitHubItem, now time.Time) {
 	k.Checks = it.Checks
 	if it.URL != "" {
 		k.URL = it.URL
+	}
+	// Only a full read says what stack a PR is in (and the default branch):
+	// a tool's REST answer is silent on it, which is not "in none".
+	if it.DefaultBranch != "" {
+		k.Stack, k.DefaultBranch = it.Stack, it.DefaultBranch
+	}
+	if it.State == db.LinkStateMerged {
+		into := k.Base
+		if k.Stack != nil && k.Stack.Base != "" {
+			into = k.Stack.Base
+		}
+		if into != "" {
+			k.MergedInto = into
+		}
 	}
 	k.RefreshedAt, k.AttemptedAt, k.Failures, k.LastError = now, now, 0, ""
 }
@@ -1297,7 +1313,8 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 		return nil, nil
 	}
 	keepMergeState(&before, &it)
-	changed := k.State != it.State || k.Draft != it.Draft || k.CI != it.CI || k.MergeState != it.MergeState || k.Title != it.Title || (it.Head != "" && (k.Head != it.Head || k.Base != it.Base)) || k.LastError != ""
+	changed := k.State != it.State || k.Draft != it.Draft || k.CI != it.CI || k.MergeState != it.MergeState || k.Title != it.Title || (it.Head != "" && (k.Head != it.Head || k.Base != it.Base)) || k.LastError != "" ||
+		(it.DefaultBranch != "" && !sameStack(k.Stack, it.Stack))
 	fillLink(k, it, l.now())
 	if err := l.store.SaveThreadLinkReading(threadID, *k); err != nil {
 		return nil, err
@@ -1308,6 +1325,14 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 	ch := changeOf(threadID, before, k)
 	l.capConflicts(ch)
 	return ch, nil
+}
+
+// sameStack is whether two readings put a PR in the same place of the same stack.
+func sameStack(a, b *db.LinkStack) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // due is when an open record may be read again.

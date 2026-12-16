@@ -48,6 +48,11 @@ type GitHubItem struct {
 	MergeState string
 	// Checks break an open PR's CI down.
 	Checks *db.LinkChecks
+	// Stack is the PR's place in a GitHub stack; nil when it is in none.
+	Stack *db.LinkStack
+	// DefaultBranch is the repository's default branch, when the read
+	// carried it.
+	DefaultBranch string
 	// Rate is what GitHub said about the caller's request budget in the same
 	// answer; zero when the answer did not carry it.
 	Rate GitHubRate
@@ -91,6 +96,18 @@ type GitHub interface {
 	Read(ctx context.Context, r GitHubRepo, number int) (GitHubItem, error)
 	// PRFiles lists the files of a PR (at most prFilesMax) with their patches.
 	PRFiles(ctx context.Context, r GitHubRepo, number int) ([]GitHubFile, error)
+	// StackOf is the GitHub stack that holds PR number, nil when it is in none.
+	StackOf(ctx context.Context, r GitHubRepo, number int) (*GitHubStack, error)
+	// CreateStack links open PRs, bottom first, into a stack: each one's base
+	// must be the head of the one before.
+	CreateStack(ctx context.Context, r GitHubRepo, numbers []int) (*GitHubStack, error)
+	// MergeAsync asks GitHub to merge PR number in the background (or queue
+	// it); in a stack, every open PR below it goes with it, all or none. It
+	// is the only merge GitHub accepts for a stacked PR.
+	MergeAsync(ctx context.Context, r GitHubRepo, number int, req AsyncMergeRequest) (AsyncMerge, error)
+	// MergeAsyncResult is what became of an async merge request, by the uuid
+	// MergeAsync answered (GitHub keeps it 24 hours).
+	MergeAsyncResult(ctx context.Context, r GitHubRepo, number int, uuid string) (AsyncMerge, error)
 }
 
 // GitHubAuth gives the credential the tools' git pushes with (see
@@ -383,10 +400,12 @@ func (g ghCLI) Close(ctx context.Context, r GitHubRepo, number int) (GitHubItem,
 const readQuery = `query($owner:String!,$name:String!,$number:Int!){
   rateLimit{remaining resetAt}
   repository(owner:$owner,name:$name){
+    defaultBranchRef{name}
     issueOrPullRequest(number:$number){
       __typename
       ... on Issue{number url title body state author{login}}
       ... on PullRequest{number url title body state author{login} isDraft headRefName baseRefName mergeable mergeStateStatus
+        stack{number size baseRefName} stackEntry{position}
         commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){totalCount nodes{
           __typename
           ... on CheckRun{name status conclusion detailsUrl}
@@ -415,6 +434,9 @@ type gqlRead struct {
 			ResetAt   time.Time `json:"resetAt"`
 		} `json:"rateLimit"`
 		Repository struct {
+			DefaultBranchRef *struct {
+				Name string `json:"name"`
+			} `json:"defaultBranchRef"`
 			Item *struct {
 				Typename string `json:"__typename"`
 				Number   int    `json:"number"`
@@ -430,7 +452,15 @@ type gqlRead struct {
 				BaseRefName      string `json:"baseRefName"`
 				Mergeable        string `json:"mergeable"`
 				MergeStateStatus string `json:"mergeStateStatus"`
-				Commits          struct {
+				Stack            *struct {
+					Number      int    `json:"number"`
+					Size        int    `json:"size"`
+					BaseRefName string `json:"baseRefName"`
+				} `json:"stack"`
+				StackEntry *struct {
+					Position int `json:"position"`
+				} `json:"stackEntry"`
+				Commits struct {
 					Nodes []struct {
 						Commit struct {
 							Rollup *struct {
@@ -467,6 +497,15 @@ func (g ghCLI) Read(ctx context.Context, r GitHubRepo, number int) (GitHubItem, 
 		return it, nil
 	}
 	it.Draft, it.Head, it.Base = n.IsDraft, n.HeadRefName, n.BaseRefName
+	if d := out.Data.Repository.DefaultBranchRef; d != nil {
+		it.DefaultBranch = d.Name
+	}
+	if n.Stack != nil && n.Stack.Number > 0 {
+		it.Stack = &db.LinkStack{Number: n.Stack.Number, Size: n.Stack.Size, Base: n.Stack.BaseRefName}
+		if n.StackEntry != nil {
+			it.Stack.Position = n.StackEntry.Position
+		}
+	}
 	if it.State != "open" {
 		return it, nil
 	}

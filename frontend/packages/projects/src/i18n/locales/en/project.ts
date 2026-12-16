@@ -175,6 +175,13 @@ export const project = {
         closed: { resolved: 'This thread is resolved', archived: 'This thread is archived' },
         mergeIt: 'Merge…', mergedInto: 'Merged into {{base}}', merged: 'Squash-merged {{branch}} into {{base}} on GitHub', mergedBadge: 'Merged',
         merge: {
+            stack: {
+                title: 'Merge the stack up to #{{number}}', squash: 'Squash', squashHint: 'Each PR becomes its own commit on {{base}}, bottom first', merge: 'Merge commit', mergeHint: 'One merge commit per PR on {{base}}, keeping its commits',
+                lands: 'Lands on {{base}}, bottom first:', above: '{{list}} above stays open; GitHub points it at {{base}} and rebases it.', link: 'These PRs are not linked as a stack on GitHub yet: they are linked first, then merged.',
+                note: 'GitHub merges these together or not at all, through its merge queue when {{base}} has one. Rules and reviews are checked when it runs. This cannot be undone from here.',
+                do_one: 'Merge {{count}} PR', do_other: 'Merge {{count}} PRs', unread: 'Could not read the stack: {{error}}',
+                merged_one: 'Merged {{count}} PR into {{base}}', merged_other: 'Merged {{count}} PRs into {{base}}', enqueued: 'Added to the merge queue of {{base}}', pending: 'GitHub is still merging; the PRs update when it is done', failed: 'GitHub did not merge: {{reason}}',
+            },
             title: 'Merge this thread', squash: 'Squash', squashHint: 'Squash-merge the PR on GitHub into {{base}}', mr: 'Merge request (PR)', mrHint: 'Open a PR on GitHub and leave the merge for later',
             commitTitle: 'Commit title', commitBody: 'Commit description', prTitle: 'PR title', prBody: 'PR description',
             from: { pr: 'Starts from PR #{{number}}\'s title and description on GitHub, the way gh pr merge takes them. Edit them if you like.', commit: 'Starts from the branch\'s commit, the way gh pr create --fill takes it. It becomes the PR\'s title and description, then the squash commit\'s.', commits: 'Starts from the branch\'s commits, the way gh pr create --fill takes them. It becomes the PR\'s title and description, then the squash commit\'s.' },

@@ -16,6 +16,7 @@ import { colorOf, linkParts, LinkIcon, spin } from './linkView';
 import { stop, subRowSx, subRowsSx } from './ThreadLinks';
 import { NumberedTitle, threadRef, ThreadStateMark } from './threadStatus';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
+import { groupStacks, placeOf, stackPlaces, type StackPlace } from './stacks';
 
 /** Whether an item is still open; merged and closed ones are finished. */
 export const isOpenLink = ({ link }: ProjectLink) => link.state === 'open';
@@ -73,8 +74,8 @@ function OwnerRows({ owners, coordinatorId, onOpen }: { owners: ProjectLink[]; c
 /** Where an item stands, as its row's second line says it: "Open" is left
  * out (the mark already says so), and what is wrong (failing checks,
  * conflicts, blocked, behind) comes last. */
-export function rowParts(link: ProjectLink['link'], t: Parameters<typeof linkParts>[1]) {
-    const parts = linkParts(link, t).filter((p) => !(link.state === 'open' && !link.draft && p.text === t('links.open')));
+export function rowParts(link: ProjectLink['link'], t: Parameters<typeof linkParts>[1], place?: StackPlace) {
+    const parts = linkParts(link, t, place).filter((p) => !(link.state === 'open' && !link.draft && p.text === t('links.open')));
     const problems = new Set(['links.checksFailing', 'links.conflicts', 'links.blocked', 'links.behind'].map((k) => t(k)));
     const wrong = (p: { text: string }) => problems.has(p.text);
     return [...parts.filter((p) => !wrong(p)), ...parts.filter(wrong)];
@@ -85,10 +86,10 @@ export function rowParts(link: ProjectLink['link'], t: Parameters<typeof linkPar
  * it stands, at the right how old the reading is and the row's refresh and
  * details, and below the row the threads it belongs to, as a thread's row
  * lists its PRs. */
-function ItemRow({ item: { link, owners }, onOpen, coordinatorId }: { item: Item; onOpen: (threadId: string) => void; coordinatorId?: string }) {
+function ItemRow({ item: { link, owners }, onOpen, coordinatorId, place }: { item: Item; onOpen: (threadId: string) => void; coordinatorId?: string; /** Its place in a stack, when it is in one. */ place?: StackPlace }) {
     const { t, i18n } = useTranslation('projects');
-    // A row's refresh goes through a thread that records the item: the one that opened it.
-    const peek = useLinkPeek(link, owners[0].threadId);
+    // A row's refresh (and a stack merge) goes through a thread that records the item: the one that opened it.
+    const peek = useLinkPeek(link, owners[0].threadId, false, place);
     const read = timeAgo(link.refreshed_at, i18n.language);
     return (
         <Box {...peek.row} sx={peekRowSx}>
@@ -97,7 +98,7 @@ function ItemRow({ item: { link, owners }, onOpen, coordinatorId }: { item: Item
                 markAtTitle
                 title={<Link href={link.url.startsWith('https://') ? link.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit" title={`${link.repo}#${link.number}`}>#{link.number} {link.title}</Link>}
                 subtitle={<Box component="span" sx={{ display: 'flex', alignItems: 'center', columnGap: 0.75, minWidth: 0 }}>
-                    {rowParts(link, t).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
+                    {rowParts(link, t, place).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
                     {link.last_error && <Box component="span" title={link.last_error} sx={{ flexShrink: 0, color: (theme) => colorOf(theme, 'warning') }}>{t('links.stale', { age: read })}</Box>}
                 </Box>}
                 // Short, as the Library's: the pane is narrow and the title needs the room.
@@ -142,6 +143,8 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
     const rows = useMemo(() => projectLinks(threads, coordinator), [threads, coordinator]);
     const open = rows.filter(isOpenLink);
     const closed = rows.filter((r) => !isOpenLink(r));
+    // Stacks across the project's threads: a stack's PRs may come from more than one.
+    const places = useMemo(() => stackPlaces(rows.map((r) => r.link)), [rows]);
     const group = (key: string, label: string, rowsIn: ProjectLink[]) => {
         const list = itemsOf(rowsIn);
         if (list.length === 0) return null;
@@ -155,7 +158,18 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
                     <Box component="span" sx={{ fontSize: fontSizes.sm, color: 'text.disabled' }}>{list.length}</Box>
                 </DisclosureRow>
                 <Collapse in={unfolded} timeout={timeout} id={bodyId}>
-                    {list.map((item) => <ItemRow key={item.key} item={item} onOpen={onOpen} coordinatorId={coordinator?.id} />)}
+                    {groupStacks(list, (i) => i.link, places).map((item, i, all) => {
+                        const place = item.link.state === 'open' ? placeOf(places, item.link) : undefined;
+                        // An open stack's rows sit together, top first, under one line that says so.
+                        const prev = i > 0 ? placeOf(places, all[i - 1].link) : undefined;
+                        const first = !!place && prev?.key !== place.key;
+                        return (
+                            <Box key={item.key}>
+                                {first && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', px: 1.5, pt: 0.75 }}>{t('links.stack.group', { count: place.size, base: place.base })}</Typography>}
+                                <ItemRow item={item} onOpen={onOpen} coordinatorId={coordinator?.id} place={place} />
+                            </Box>
+                        );
+                    })}
                 </Collapse>
             </Box>
         );

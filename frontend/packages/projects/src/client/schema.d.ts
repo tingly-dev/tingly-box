@@ -1740,6 +1740,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threads/{id}/prs/{number}/merge-stack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The user's stack merge from the panel: merge one of the thread's PRs and every open PR below it in its stack on GitHub, all or none, through GitHub's async merge (linking a chain into a stack first when it is not one yet). The result is read once after a short wait: merged, enqueued, pending or failed with GitHub's reason. The merged PRs are read again for every thread that records them. Rebasing and retargeting the PRs above are GitHub's. 404 when the thread has no such PR; 409 when it is in no stack
+         * @description The user's stack merge from the panel: merge one of the thread's PRs and every open PR below it in its stack on GitHub, all or none, through GitHub's async merge (linking a chain into a stack first when it is not one yet). The result is read once after a short wait: merged, enqueued, pending or failed with GitHub's reason. The merged PRs are read again for every thread that records them. Rebasing and retargeting the PRs above are GitHub's. 404 when the thread has no such PR; 409 when it is in no stack
+         */
+        post: operations["apiV1ThreadsIdPrsNumberMerge-stackPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
         parameters: {
             query?: never;
@@ -1754,6 +1774,26 @@ export interface paths {
          * @description The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
          */
         post: operations["apiV1ThreadsIdPrsNumberResolve-conflictsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/prs/{number}/stack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What merging the stack of one of the thread's PRs up to it would merge: the stack as GitHub holds it, or the chain of open PRs the project's threads record when nobody linked it yet (stack_number 0; the merge links it first). 404 when the thread has no such PR; 409 when the PR is in no stack
+         * @description What merging the stack of one of the thread's PRs up to it would merge: the stack as GitHub holds it, or the chain of open PRs the project's threads record when nobody linked it yet (stack_number 0; the merge links it first). 404 when the thread has no such PR; 409 when the PR is in no stack
+         */
+        get: operations["apiV1ThreadsIdPrsNumberStackGet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2691,6 +2731,25 @@ export interface components {
              */
             pending: number;
         };
+        LinkStack: {
+            /** @description Field base */
+            base: string;
+            /**
+             * Format: int64
+             * @description Field number
+             */
+            number: number;
+            /**
+             * Format: int64
+             * @description Field position
+             */
+            position: number;
+            /**
+             * Format: int64
+             * @description Field size
+             */
+            size: number;
+        };
         LoadLocalSessionRequest: {
             /** @description Field session_id */
             session_id: string;
@@ -2750,6 +2809,15 @@ export interface components {
             method: "squash" | "merge_request";
             /** @description Field title */
             title?: string;
+        };
+        MergeStackRequest: {
+            /**
+             * @description Field method
+             * @enum {string}
+             */
+            method: "squash" | "merge";
+            /** @description Field repo */
+            repo: string;
         };
         Message: {
             /** @description Field content */
@@ -3544,6 +3612,65 @@ export interface components {
             /** @description Field sources */
             sources: components["schemas"]["SkillSource"][];
         };
+        StackEntry: {
+            /** @description Field base */
+            base: string;
+            /** @description Field ci */
+            ci?: string;
+            /** @description Field draft */
+            draft?: boolean;
+            /** @description Field head */
+            head: string;
+            /** @description Field lands */
+            lands: boolean;
+            /** @description Field merge_state */
+            merge_state?: string;
+            /**
+             * Format: int64
+             * @description Field number
+             */
+            number: number;
+            /**
+             * @description Field state
+             * @enum {string}
+             */
+            state: "open" | "merged" | "closed";
+            /** @description Field title */
+            title: string;
+            /** @description Field url */
+            url: string;
+        };
+        StackMergeResult: {
+            /** @description Field linked */
+            linked?: boolean;
+            /** @description Field merged */
+            merged: number[];
+            /** @description Field message */
+            message?: string;
+            /**
+             * @description Field status
+             * @enum {string}
+             */
+            status: "merged" | "enqueued" | "pending" | "failed";
+        };
+        StackPreview: {
+            /** @description Field base */
+            base: string;
+            /**
+             * Format: int64
+             * @description Field number
+             */
+            number: number;
+            /** @description Field prs */
+            prs: components["schemas"]["StackEntry"][];
+            /** @description Field repo */
+            repo: string;
+            /**
+             * Format: int64
+             * @description Field stack_number
+             */
+            stack_number: number;
+        };
         StartSuggestionsRequest: {
             /** @description Field indexes */
             indexes?: number[];
@@ -3920,6 +4047,8 @@ export interface components {
              * @description Field created_at
              */
             created_at: string;
+            /** @description Field default_branch */
+            default_branch?: string;
             /** @description Field draft */
             draft?: boolean;
             /**
@@ -3935,6 +4064,8 @@ export interface components {
             last_error?: string;
             /** @description Field merge_state */
             merge_state?: string;
+            /** @description Field merged_into */
+            merged_into?: string;
             /**
              * Format: int64
              * @description Field number
@@ -3949,6 +4080,7 @@ export interface components {
             repo: string;
             /** @description Field role */
             role: string;
+            stack?: components["schemas"]["LinkStack"];
             /** @description Field state */
             state: string;
             /** @description Field title */
@@ -6860,6 +6992,45 @@ export interface operations {
             };
         };
     };
+    "apiV1ThreadsIdPrsNumberMerge-stackPost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Numeric count */
+                number: number;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeStackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackMergeResult"];
+                };
+            };
+            /** @description the PR is in no stack */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
     "apiV1ThreadsIdPrsNumberResolve-conflictsPost": {
         parameters: {
             query?: never;
@@ -6889,6 +7060,43 @@ export interface operations {
                 };
             };
             /** @description no conflict to resolve now, or the thread cannot take a message */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdPrsNumberStackGet: {
+        parameters: {
+            query?: {
+                /** @description owner/name, as the link says */
+                repo?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Numeric count */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackPreview"];
+                };
+            };
+            /** @description the PR is in no stack */
             409: {
                 headers: {
                     [name: string]: unknown;

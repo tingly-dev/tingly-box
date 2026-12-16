@@ -176,4 +176,18 @@ describe('projectLinks', () => {
         const coordinator = thread([link({ number: 40 })], { id: 'main', seq: 0 });
         expect(projectLinks([coordinator, thread([link({ number: 2 })], { id: 'b' })], coordinator).map((r) => r.threadId)).toEqual(['main', 'b']);
     });
+
+    it('keeps an open stack\'s PRs together, top first, under one line, each with its place', () => {
+        const old = new Date(Date.now() - 3600_000).toISOString();
+        const threads = [
+            thread([link({ number: 1, title: 'Bottom', head: 'a', base: 'main', created_at: old })], { id: 'a', title: 'Thread A' }),
+            thread([link({ number: 9, title: 'Alone', head: 'x', base: 'main' })], { id: 'x', title: 'Thread X' }),
+            thread([link({ number: 2, title: 'Top', head: 'b', base: 'a' })], { id: 'b', title: 'Thread B' }),
+        ];
+        render(<ProjectLinks projectId="p1" threads={threads} onOpen={vi.fn()} />);
+        const prs = screen.getByRole('region', { name: 'links.prs' });
+        expect(within(prs).getAllByRole('link').map((a) => a.textContent)).toEqual(['#9 Alone', '#2 Top', '#1 Bottom']);
+        expect(within(prs).getAllByText('links.stack.group:2')).toHaveLength(1);
+        expect(within(prs).getAllByText('links.stack.place')).toHaveLength(2);
+    });
 });

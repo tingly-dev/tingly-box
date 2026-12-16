@@ -187,6 +187,7 @@ A thread may work on several branches, typically a stack: `a` off `main`, `b` of
 - **`update` retargets.** `base` was already editable on a PR the thread opened; this is the "lower PR merged, point the upper one back at `main`" step. It does not create or push anything, and GitHub's own checks apply (a base equal to the head, a base that does not exist, are 422s that come back as the error).
 - **Several PRs in one record.** The links list was always one entry per (repo, kind, number), so a stack needed no new storage: each PR is an entry, with `head`/`base` stored to tell them apart. `update`/`view` without a number still means "the thread's only PR" and, with several, name them as `#12 (b → a)` and ask for a number; a merged or closed one is skipped when exactly one is open.
 - **Tool stays one call, one effect.** No tool creates the stack, rebases it or retargets it on its own; the model does each step, each is a separate approval (or a standing `thread_github_access = allow`).
+- **The panel shows and merges GitHub's native stacks** (the record's `stack`, `merged_into`, `default_branch`; a stack merge through the async endpoint): [stacked-prs.md](./stacked-prs.md). The tools above do not use it yet.
 
 ## Which branches a thread may push, and what asks the user
 
