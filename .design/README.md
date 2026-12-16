@@ -103,7 +103,7 @@
 | [agentboot-primitives.md](./agentboot-primitives.md) | AgentBoot 原语（唯一的原语文档）：会话、消息、控制、事件、提问、状态、工具七个原语；命令和 skill 属于用户输入；新功能＝新的一种控制或事件；会话是常驻的服务；服务化约定；分阶段；决定、不采用与待定 | 原语已定；P1–P3b、R1–R7、R4b 已实现，R8 与 P4–P6 待定 |
 | [agentboot-runtime.md](./agentboot-runtime.md) | AgentBoot 运行时：按原语记实现决定（常驻进程与进程池、崩溃续接、插入、在线控制、侧问与压缩、事件转换、提问簿、状态快照与对 CLI 状态的观测、宿主工具、代码组织）及不采用 | 已实现（Claude Code 适配） |
 | [composer-input-history.md](./composer-input-history.md) | Composer 输入历史：`useInputHistory`（@tingly/ui）的按键与光标规则、菜单优先、IME、来源合并与本地存储 | 已实现 |
-| [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude Code OAuth compatibility — wire identity and version profiles | 已实现 profile；限制见 §B7 |
+| [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude Code OAuth compatibility — wire identity and version profiles | 已实现 profile；限制见 §B7；各版本逆向记录见 `.research/claude-code/`（最新 2.1.347） |
 | [bot-arch.md](./bot-arch.md) | Bot Architecture — resource, channel, consumers (+ naming) | 设计说明；局部实施状态见正文 |
 | [bot-im-alias-display.md](./bot-im-alias-display.md) | Bot / IM 统一展示格式 `平台 · alias · id`（群聊：`平台群 · alias · id`） 与命名模型（平台名即默认别名，不覆盖用户别名） | 已实现；拆出的后续项见正文 §7 |
 | [bot-capability-access-control.md](./bot-capability-access-control.md) | Bot Capability Access Control — Bot、Direct Chat、Group 与 Actor | 资源/授权核心已实现；验收项按正文核对 |
@@ -190,7 +190,9 @@
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |
 | [homepage-switcher.md](./homepage-switcher.md) | GitHub Pages 首页：产品与语言切换器（Tingly Box ⇄ Tingly Projects、EN ⇄ 中文，注册表可扩展、按浏览器记住、每页一个 URL）、Projects 页（智能协调·多线并行·无限可能）与其自上而下的节点协同图 | 已实现 |
 | [workspace-layout.md](./workspace-layout.md) | Workspace 布局 — 保留全部摆放、统一内容与交互的一致性契约（方案 C）；备选 A / B；首页部分已批准；与 [projects-placement.md](./projects-placement.md) 相关 | 提案，等待决定；未实施 |
+| [conversation-surface.md](./conversation-surface.md) | Workspace 对话区底色与气泡：对话区用纸面（白），用户气泡中性填充 `action.hover`、无边框，回复无气泡，卡片保留细边；备选（加边气泡、维持灰底）未采用 | 已定并实现 |
 | [projects-main-layout.md](./projects-main-layout.md) | 项目页布局：面板第一个 Tab“等你处理”（协调者决定和线程请求放在一起）；页头的低频操作收进 `⋯`，绑定的聊天改成只有图标的胶囊；其余整理提案被否决 | 已定并实现 |
+| [projects-threads-tab.md](./projects-threads-tab.md) | “线程” Tab 有两种视图：`线程 | Issue 与 PR`，Issue 与 PR 不再单独占一个 Tab；已结束的折叠成组；协调者自己的 PR 也列出来 | 已定并实现 |
 | [mobile-ui.md](./mobile-ui.md) | Mobile UI（TEP-2558）：底栏、网关切页、更多与配置页；`mobile-prototype/` 为原型 | 手机壳与配置页已实施，需手动开启；其余见 Rollout |
 | [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 历史走查；非当前入口表 |
 | [refactor-frontend-2026-09.md](./refactor-frontend-2026-09.md) | Frontend Refactor 2026-09 — Plan & Survey Reports (merged) | 已完成的历史审计与交付记录 |

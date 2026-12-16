@@ -7,8 +7,8 @@ import { needsUser } from './threadStatus';
 import { threadOps } from './threadOps';
 import { ThreadsView } from '../workspace/ThreadsView';
 import { Library } from './Library';
-import { collectLinks } from './LinksCard';
-import { isOpenLink, ProjectLinks } from './ProjectLinks';
+import { isOpenLink, ProjectLinks, projectLinks } from './ProjectLinks';
+import { BySwitch, useThreadsBy } from '../workspace/ViewSwitch';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { NeedsYouView, needsYouCount } from './NeedsYouView';
@@ -16,26 +16,32 @@ import { useThreadRequestsContext } from '../../hooks/threadRequests';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type OverviewTab = 'needs' | 'threads' | 'library' | 'links';
+export type OverviewTab = 'needs' | 'threads' | 'library';
+/** What a band window opens on: a tab, or the Threads tab's issues and PRs. */
+export type OverviewOpen = OverviewTab | 'links';
 
 /** What the Needs you tab shows and answers with, besides the threads the pane already has. */
 export type NeedsYouProps = Omit<ComponentProps<typeof NeedsYouView>, 'threads' | 'onOpen'>;
 
 const TAB_KEY = 'overview.tab';
-const TABS: OverviewTab[] = ['needs', 'threads', 'library', 'links'];
+const TABS: OverviewTab[] = ['needs', 'threads', 'library'];
 
-/** The tab the user last picked, per browser. */
+/** The tab the user last picked, per browser. Issues & PRs was a tab of its
+ * own: that choice reads as the Threads tab (`useThreadsBy` reads it as its
+ * view), until the user picks a tab again. */
 function storedTab(): OverviewTab | null {
-    const v = readLocal(TAB_KEY) as OverviewTab | null;
-    return v && TABS.includes(v) ? v : null;
+    const v = readLocal(TAB_KEY);
+    if (v === 'links') return 'threads';
+    return v && (TABS as string[]).includes(v) ? (v as OverviewTab) : null;
 }
 
-export function OverviewPane({ docked, projectId, threads, onOpen, onTasks, libraryKey, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; selectedId?: string; /** Opens on this tab (a band window), without remembering it. */ initialTab?: OverviewTab; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
+export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const requests = useThreadRequestsContext();
     const waiting = needs ? needsYouCount(needs.decisions, needs.proposals, threads, requests?.byThread) : threads.filter((th) => needsUser(th.status)).length;
-    const [picked, setPicked] = useState<OverviewTab | null>(() => initialTab ?? storedTab());
+    const [picked, setPicked] = useState<OverviewTab | null>(() => (initialTab === 'links' ? 'threads' : initialTab) ?? storedTab());
+    const [by, setBy] = useThreadsBy(initialTab === 'links' ? 'links' : undefined, !initialTab);
     // Before the user has ever picked one: Needs you while something waits
     // (the count can arrive after the first render), else Threads. Without
     // the Needs you props there is no such tab.
@@ -53,7 +59,8 @@ export function OverviewPane({ docked, projectId, threads, onOpen, onTasks, libr
     const countBadge = waiting > 0 && (
         <Box component="span" aria-hidden sx={{ px: 0.75, minWidth: 18, borderRadius: radius.pill, bgcolor: 'warning.main', color: 'warning.contrastText', fontSize: fontSizes.micro, fontWeight: 600, lineHeight: '18px', textAlign: 'center' }}>{waiting}</Box>
     );
-    const openLinks = useMemo(() => collectLinks(threads).filter(isOpenLink).length, [threads]);
+    const openLinks = useMemo(() => projectLinks(threads, coordinator).filter(isOpenLink).length, [threads, coordinator]);
+    const bySwitch = <BySwitch by={by} onChange={setBy} threads={threads.length} links={openLinks} />;
     const runBulk = async () => {
         if (!bulk) return;
         setActing(true);
@@ -88,25 +95,21 @@ export function OverviewPane({ docked, projectId, threads, onOpen, onTasks, libr
                     <Tab value="threads" aria-label={!needs && waiting > 0 ? t('overview.threadsWaiting', { count: waiting }) : undefined}
                         label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{t('overview.threads')}{!needs && countBadge}</Box>} />
                     <Tab value="library" label={t('overview.library')} />
-                    <Tab value="links" aria-label={openLinks > 0 ? t('links.tabOpen', { count: openLinks }) : undefined}
-                        label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                            {t('links.title')}
-                            {openLinks > 0 && <Box component="span" aria-hidden sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{openLinks}</Box>}
-                        </Box>} />
                 </Tabs>
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, ...(tab === 'library' && { overflowY: 'auto', overflowX: 'hidden' }) }}>
                 {tab === 'needs' && needs ? (
                     <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />
+                ) : tab === 'threads' && by === 'links' ? (
+                    <ProjectLinks projectId={projectId} threads={threads} coordinator={coordinator} onOpen={onOpen} lead={bySwitch} />
                 ) : tab === 'threads' ? (
-                    <ThreadsView scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks}
+                    <ThreadsView lead={bySwitch} scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks}
                         countLabel={(count) => t('overview.threadCount', { count })} empty={t('overview.noThreads')}
                         bulk={{
                             resolve: (ids) => setBulk({ action: 'resolve', ids }),
                             archive: (ids) => setBulk({ action: 'archive', ids }),
                         }} />
-                ) : tab === 'links' ? <ProjectLinks projectId={projectId} threads={threads} onOpen={onOpen} />
-                    : <Library key={projectId} projectId={projectId} refreshKey={libraryKey} />}
+                ) : <Library key={projectId} projectId={projectId} refreshKey={libraryKey} />}
             </Box>
             <ConfirmDialog
                 open={bulk !== null}

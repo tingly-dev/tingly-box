@@ -64,6 +64,12 @@ func newFixture(t *testing.T, script func(turn *enginetest.Turn) error) *testFix
 // newFixtureWith is newFixture over the given agents (a is what the fixture
 // reports launches of).
 func newFixtureWith(t *testing.T, a *enginetest.Agent, agents Agents) *testFixture {
+	return newFixtureWithHost(t, a, agents, staticEnv{})
+}
+
+// newFixtureWithHost is newFixtureWith over host, for tests that change what
+// threads launch with.
+func newFixtureWithHost(t *testing.T, a *enginetest.Agent, agents Agents, host ThreadEnv) *testFixture {
 	store, err := db.Open(":memory:")
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
@@ -72,7 +78,7 @@ func newFixtureWith(t *testing.T, a *enginetest.Agent, agents Agents) *testFixtu
 	p := &db.Project{Name: "Demo", Goal: "Ship it", Instructions: "Be careful.", Repos: []db.Repo{{Path: repo, BaseBranch: "main"}}}
 	mkProject(t, store, p)
 	require.NoError(t, layout.Ensure(p.ID))
-	th := NewThreads(store, layout, NewHub(), agents, staticEnv{})
+	th := NewThreads(store, layout, NewHub(), agents, host)
 	t.Cleanup(func() { shutdownAndSettle(th) })
 	f := &testFixture{store: store, threads: th, agent: a, project: p, repo: repo, reports: make(chan Report, 10)}
 	th.OnReport = func(rep Report) { f.reports <- rep }

@@ -40,7 +40,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { LoadingPill, useShowAfter } from '../common/LoadingPill';
-import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
+import { readingColumn, transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { MessageDetailControl } from '../MessageDetailControl';
@@ -263,6 +263,9 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // "no layout yet" (or jsdom): keep them all, then measure before paint.
     const composerBox = useElementWidth<HTMLDivElement>();
     const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
+    // The session column grows with the room on a wide screen (readingColumn); the composer's row, measured, is that room.
+    const room = useElementWidth<HTMLDivElement>();
+    const column = readingColumn(room.width);
     const controlBucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
     // Messages held for after the running turn.
     const held = useMemo(() => heldMessages(events), [events]);
@@ -292,9 +295,11 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         return true;
     };
     // Stop ends the turn only: held messages stay and run after it
-    // (.design/worker-loop.md Q3). Clear takes them back into the box.
-    const stopTurn = () => {
-        void act(ops.stop);
+    // (.design/worker-loop.md Q3). Clear takes them back into the box. The
+    // request returns when the agent has ended the turn, so the button's
+    // spinner lasts as long as the stopping does.
+    const stopTurn = async () => {
+        await act(ops.stop);
     };
     const clearHeld = async () => {
         if (addHeldText(await ops.clearQueue())) notify(t('queue.returned'), 'info');
@@ -675,7 +680,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
 
     return (
         <Box ref={panelRef} sx={{ display: 'flex', height: '100%', minHeight: 0 }}>
-        <Box ref={columnRef} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0, bgcolor: 'background.default' }}>
+        <Box ref={columnRef} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0, bgcolor: 'background.paper' }}>
             <Box sx={{ px: 1.5, pt: 1, pb: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
                 {/* One row to name the thread and act on it, one quiet row of facts.
                     Back has the left column to itself: the title and the facts
@@ -858,7 +863,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     setAwayFromBottom(!stick.current);
                 }
             }} sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}>
-                <Box sx={{ ...transcriptScaleSx(phone ? 1 : fontScale, 800), mx: 'auto', width: '100%' }}>
+                <Box sx={{ ...transcriptScaleSx(phone ? 1 : fontScale, column), mx: 'auto', width: '100%' }}>
                 {!focused && events !== null && more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                 {focused && focusSteps?.loaded && focusSteps.more && host && <LoadEarlier scrollRef={scrollRef} label={t('subagents.earlier')} onLoad={() => host.load(focused, true)} />}
                 <AttachmentGallery owner={owner} files={galleryFiles}>
@@ -873,7 +878,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 </Box>
             </Box>
 
-            <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
+            <Box ref={room.ref} sx={{ px: 2, pb: 2, position: 'relative' }}>
                 <LoadingPill show={showLoading} />
                 {awayFromBottom && !showLoading && (
                     <Button size="small" variant="contained" onClick={() => {
@@ -882,7 +887,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         setAwayFromBottom(false);
                     }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
-                <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
+                <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {handoff && (
                     <Alert severity="info" variant="outlined" icon={<Terminal fontSize="small" />} onClose={() => setHandoff(null)}
                         sx={{ mb: 1, '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}>

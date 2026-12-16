@@ -15,7 +15,7 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From 
   **New Workdir**, which opens the same New Workdir dialog as the sidebar and the Workdirs page (no path box in the
   menu); the folder it adds becomes the target. A folder: Enter starts a session in it and opens it. A project: the
   placeholder names its coordinator, the model / effort / permission pickers go (the coordinator runs on the project's
-  own settings), files are not taken (they belong to a folder session; the attach button says so), and Enter sends the
+  own settings), files are not taken (they belong to a folder session; the composer's `+` is disabled and its tooltip says so), and Enter sends the
   text to the project's main thread (`POST /threads/{main}/messages`, as the project page's box does) and opens the
   project. The target used last is remembered (`workspace.lastTarget`) while it still exists. Under the box one quiet
   line: "A bigger goal that needs several threads? **New project →**" (`/projects?new=1`).

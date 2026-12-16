@@ -280,7 +280,7 @@ describe('WorkspaceHomePage projects', () => {
         const box = screen.getByPlaceholderText(/session\.projectPlaceholder.*Project 1/);
         // The coordinator runs on the project's own settings, and files are not taken here.
         expect(screen.queryByRole('button', { name: /effort/i })).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'composer.attach' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'composer.add' })).toBeDisabled();
         fireEvent.change(box, { target: { value: 'Ship 2.4' } });
         fireEvent.keyDown(box, { key: 'Enter' });
         await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', { params: { path: { id: 'm1' } }, body: { content: 'Ship 2.4' } }));

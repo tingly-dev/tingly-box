@@ -157,7 +157,7 @@ func (e *Engine) openIdle(ctx context.Context, id, dir string, resume bool, laun
 	if launch != nil {
 		opts = launch(ctx)
 	}
-	want := launchState{sig: launchSignature(opts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(opts)}
+	want := newLaunchState(opts)
 	return e.openResident(ctx, id, dir, resume, opts, want)
 }
 
@@ -194,18 +194,13 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 // once it has exited. The session stays resumable. Returns false if there
 // was no turn to stop.
 func (e *Engine) Stop(id string) (<-chan struct{}, bool) {
-	e.mu.Lock()
-	r, ok := e.runs[id]
-	w := e.waiting[id]
-	e.mu.Unlock()
-	if !ok {
+	r, w := e.claimStop(id)
+	if r == nil {
 		return nil, false
 	}
-	r.stopped.Store(true)
 	r.cancel()
 	if w != nil {
 		// Claude's own turn waiting to take the run over is stopped too.
-		w.stopped.Store(true)
 		w.cancel()
 	}
 	if r.unsolicited || w != nil {
@@ -216,6 +211,23 @@ func (e *Engine) Stop(id string) (<-chan struct{}, bool) {
 		}
 	}
 	return r.done, true
+}
+
+// claimStop marks id's in-flight run — and the agent's own turn waiting to
+// take it over — as stopped, returning them; nil when there is no turn.
+func (e *Engine) claimStop(id string) (*run, *run) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	r := e.runs[id]
+	if r == nil {
+		return nil, nil
+	}
+	r.stopped.Store(true)
+	w := e.waiting[id]
+	if w != nil {
+		w.stopped.Store(true)
+	}
+	return r, w
 }
 
 // StopTask stops one of id's background tasks. Claude Code reports the

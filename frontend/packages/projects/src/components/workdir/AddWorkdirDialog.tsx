@@ -57,7 +57,7 @@ export function AddWorkdirDialog({ onClose, onAdded }: { onClose: () => void; on
                     <Button type="submit" variant="contained" disabled={!value.trim() || busy}>{t('workdir.add')}</Button>
                 </DialogActions>
             </form>
-            {browsing && <DirectoryPicker onClose={() => setBrowsing(false)} onSelect={picked} />}
+            {browsing && <DirectoryPicker initialPath={value.trim() || undefined} onClose={() => setBrowsing(false)} onSelect={picked} />}
         </Dialog>
     );
 }

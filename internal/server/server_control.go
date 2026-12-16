@@ -119,6 +119,15 @@ func RuntimeAuditSink() remotescenario.AuditFunc {
 	}
 }
 
+// projectsConfigChanged tells Projects the agent configuration changed, so
+// its resident Claude Code sessions follow it without waiting for their next
+// turn. Safe before Projects is built (schema generation, a failed open).
+func (s *Server) projectsConfigChanged() {
+	if s.projects != nil {
+		s.projects.ConfigChanged()
+	}
+}
+
 // newProjectsApp builds Projects with model access through this gateway.
 // Schema generation gets an in-memory app (nothing on disk, never started);
 // the running server keeps Projects' own database and project folders in

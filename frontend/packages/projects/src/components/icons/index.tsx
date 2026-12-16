@@ -36,6 +36,7 @@ import {
     IconHistoryToggle,
     IconCopyCheck,
 	IconLayoutKanban,
+    IconLayoutRows,
     IconLayoutSidebarLeftCollapse,
     IconLayoutSidebarLeftExpand,
     IconLayoutSidebarRight,
@@ -84,6 +85,8 @@ export const UploadFile = tablerMui(IconFileUpload);
 export const PostAdd = tablerMui(IconTextPlus);
 export const SidebarCollapse = tablerMui(IconLayoutSidebarLeftCollapse);
 export const SidebarExpand = tablerMui(IconLayoutSidebarLeftExpand);
+// Two projects one above the other (the split view's drop zones).
+export const SplitRows = tablerMui(IconLayoutRows);
 export const Pencil = tablerMui(IconPencil);
 export const Attach = tablerMui(IconPaperclip);
 export const Add = tablerMui(IconPlus);

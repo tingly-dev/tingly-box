@@ -12,6 +12,11 @@
 // when it settles, so a read issued after a write never joins a read that
 // began before the write landed. Each caller gets its own Response clone, so
 // bodies are read (and mutated, e.g. sorted in place) independently.
+//
+// A POST can be a read (the provider-quota batch query takes its ids in a
+// body). Those callers pass `{ readOnly: true }`: the request is neither
+// coalesced nor allowed to drop reads cached before it, since nothing it
+// touches is what those reads return.
 
 import { reportResponse } from './authState';
 
@@ -21,6 +26,11 @@ const inflight = new Map<string, Promise<Response>>();
 // older epoch may predate a write and is never served (see readCache.ts).
 let epoch = 0;
 export const mutationEpoch = (): number => epoch;
+
+export interface CoalescedOptions {
+    /** A non-GET request that only reads: it does not invalidate cached reads. */
+    readOnly?: boolean;
+}
 
 const keyOf = (url: string, headers: Headers): string =>
     `${url}\n${headers.get('Authorization') ?? ''}`;
@@ -58,13 +68,14 @@ const observe = (url: string, headers: Headers) => (res: Response): Response => 
     return res;
 };
 
-export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit, opts: CoalescedOptions = {}): Promise<Response> => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (method !== 'GET') {
-        noteMutation();
         // Not new Request(input, init): that would consume a stream body.
         const url = input instanceof Request ? input.url : String(input);
         const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        if (opts.readOnly) return fetch(input, init).then(observe(url, headers));
+        noteMutation();
         return fetch(input, init).then(observe(url, headers)).finally(noteMutation);
     }
 

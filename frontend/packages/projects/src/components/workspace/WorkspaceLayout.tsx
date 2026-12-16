@@ -3,6 +3,7 @@ import { Badge, Box, Drawer, IconButton, Tooltip, useMediaQuery, useTheme } from
 import { OverviewPane as PaneIcon } from '../icons';
 import { PANE_DEFAULT, PaneResizer, clampPane } from '../project/PaneResizer';
 import { readLocal, writeLocal } from '../../utils/storage';
+import { usePaneCompact } from './paneScope';
 
 /**
  * The side pane of a workspace page: open or closed (a drawer on narrow
@@ -23,7 +24,9 @@ export interface WorkspacePane {
 
 export function useWorkspacePane(storageKey = ''): WorkspacePane {
     const theme = useTheme();
-    const narrow = useMediaQuery(theme.breakpoints.down('lg'));
+    // A split column too narrow for the pane beside the page lays out as a narrow screen does.
+    const compact = usePaneCompact();
+    const narrow = useMediaQuery(theme.breakpoints.down('lg')) || compact;
     const [open, setOpen] = useState(() => readLocal(`${storageKey}overviewOpen`) !== '0');
     const [width, setWidth] = useState(() => clampPane(Number(readLocal(`${storageKey}paneWidth`)) || PANE_DEFAULT));
     // On narrow screens the pane is a drawer, closed until asked for.
@@ -118,7 +121,7 @@ export function WorkspaceLayout({ pane, mainHeader = false, title, actions, pane
             {notice}
             {top}
             <Box ref={row} sx={{ flex: 1, display: 'flex', minHeight: 0 }}>
-                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, bgcolor: 'background.default' }}>
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, bgcolor: 'background.paper' }}>
                     {mainHeader && header}
                     {main}
                 </Box>

@@ -158,6 +158,17 @@ func (a *App) Start(ctx context.Context) {
 	a.start.Do(func() { a.svc.Start(ctx) })
 }
 
+// ConfigChanged tells Projects that the host's agent configuration changed
+// (an applied Claude Code setting, a saved profile or gateway rule). Every
+// resident Claude Code process is brought to the new configuration without
+// waiting for its next turn: live controls are pushed, and a launch-time
+// change closes an idle process with no background work (its next turn
+// resumes the session). It returns at once; the refresh runs in the
+// background.
+func (a *App) ConfigChanged() {
+	a.svc.RefreshConfigsAsync()
+}
+
 // Close stops every thread's turn and Claude Code process, then closes the
 // database.
 func (a *App) Close() error {

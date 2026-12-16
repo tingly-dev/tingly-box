@@ -203,6 +203,8 @@ func act(ctx context.Context, p *projects, m *model, a Action, timeout time.Dura
 		return "", p.threadAction(ctx, a.Stop, "stop")
 	case a.Retry != "":
 		return "", p.threadAction(ctx, a.Retry, "retry")
+	case a.Set != nil:
+		return "", p.setThread(ctx, *a.Set)
 	}
 	return "", m.signal(ctx, a.Signal)
 }

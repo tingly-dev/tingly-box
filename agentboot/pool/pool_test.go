@@ -359,3 +359,10 @@ func TestPool_ReserveEvictsIdleSession(t *testing.T) {
 	_, ok := p.Acquire("a")
 	assert.False(t, ok)
 }
+
+// The idle window a host adopts by default is half an hour: long enough for
+// a pause in the same sitting, short enough not to keep a process per thread
+// for most of an hour.
+func TestDefaultIdleTimeoutIsHalfAnHour(t *testing.T) {
+	assert.Equal(t, 30*time.Minute, pool.DefaultIdleTimeout)
+}

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import ProjectPage from './ProjectPage';
@@ -17,6 +17,8 @@ transcript.mockImplementation(emptyTranscript);
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../client', async (actual) => ({ ...await actual<typeof import('../client')>(), api: { GET: m.get, PUT: m.put, POST: m.post, PATCH: m.patch } }));
 vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
+// The shared list, as the split page reads it to restore a remembered grid: a project and a folder.
+vi.mock('../hooks/useProjectList', () => ({ useProjectList: (enabled = true) => ({ all: enabled ? [{ id: 'p', type: 'project' }, { id: 'q', type: 'project' }, { id: 'f', type: 'folder', path: '/work' }] : null }) }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: transcript }));
 vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => { renders.conversation++; return <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div>; } }));
 // The Overview stands in as one button, plus the real Needs you view it is handed (the page's decision cards live there).
@@ -436,4 +438,48 @@ it('streams the open thread into its panel without rendering the page around it'
     const onOpen = vi.mocked(useProjectEvents).mock.calls.at(-1)![2]!;
     act(() => onOpen());
     expect(caughtUp.a).toHaveBeenCalled();
+});
+
+it('shows two projects one above the other, each with its own data and event stream', async () => {
+    const q = { ...p, id: 'q', name: 'Second', main_thread_id: 'main-q' };
+    m.get.mockImplementation(async (url: string, opts?: { params?: { path?: { id?: string } } }) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: opts?.params?.path?.id === 'q' ? q : p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?split=q']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await waitFor(() => expect(screen.getAllByTestId('defaults')).toHaveLength(2));
+    expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } } });
+    expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'q' } } });
+    const streams = new Set(vi.mocked(useProjectEvents).mock.calls.map((c) => c[0]));
+    expect(streams).toEqual(new Set(['p', 'q']));
+    // The bottom project's coordinator starts a turn: only its pane is busy.
+    const onQ = vi.mocked(useProjectEvents).mock.calls.filter((c) => c[0] === 'q').at(-1)![1];
+    act(() => onQ({ type: 'coordinator', project_id: 'q', data: { busy: true } }));
+    const [top, bottom] = screen.getAllByTestId('defaults');
+    expect(bottom).toHaveAttribute('data-busy', 'true');
+    expect(top).toHaveAttribute('data-busy', 'false');
+});
+
+function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; }
+
+it('closes a split pane that names a folder instead of leaving the page for it', async () => {
+    const folder = { ...p, id: 'f', type: 'folder', path: '/work', name: 'Folder' };
+    m.get.mockImplementation(async (url: string, opts?: { params?: { path?: { id?: string } } }) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: opts?.params?.path?.id === 'f' ? folder : p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?split=f']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<><ProjectPage /><Where /></>} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/projects\/p$/));
+    expect(screen.getAllByTestId('defaults')).toHaveLength(1);
+    // The remembered grid does not bring the folder back (it would only close again, round and round).
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(screen.getByTestId('where').textContent).toBe('/projects/p');
+});
+
+it('lets a split pane that cannot load close itself', async () => {
+    m.get.mockImplementation(async (url: string, opts?: { params?: { path?: { id?: string } } }) => (url === '/api/v1/projects/{id}' && opts?.params?.path?.id === 'gone'
+        ? { error: { error: 'project not found' }, response: new Response(null, { status: 404 }) }
+        : { data: url === '/api/v1/projects/{id}' ? { project: p, threads: [], coordinator_busy: false } : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?split=gone']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<><ProjectPage /><Where /></>} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    const alert = await screen.findByRole('alert');
+    fireEvent.click(within(alert).getByRole('button', { name: 'split.close' }));
+    expect(screen.getByTestId('where').textContent).toBe('/projects/p');
 });

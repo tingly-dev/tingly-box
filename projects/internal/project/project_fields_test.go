@@ -71,6 +71,11 @@ func filledProject(t *testing.T) *db.Project {
 				t.Fatalf("field %s: teach filledProject its type", name)
 			}
 		case reflect.Pointer:
+			if f.Type().Elem() == reflect.TypeOf(db.ProjectConfig{}) {
+				cfg := db.DefaultProjectConfig()
+				f.Set(reflect.ValueOf(&cfg))
+				continue
+			}
 			require.Equal(t, reflect.TypeOf(time.Time{}), f.Type().Elem(), "field %s: teach filledProject its type", name)
 			now := time.Now()
 			f.Set(reflect.ValueOf(&now))

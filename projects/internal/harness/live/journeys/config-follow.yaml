@@ -1,0 +1,59 @@
+name: config-follow
+description: >
+  A thread's permission mode changes while its turn is in flight: the live
+  control reaches the running Claude Code process at once, so the same write
+  that auto mode would allow is denied under plan mode. A mode change that
+  waited for the next turn would leave this turn's write succeeding, which the
+  model-side assertion catches.
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "demo\n"
+model:
+  id: config-follow
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            reply:
+              tool_calls:
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Live mode, task: "Write NOTE.md."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
+          - id: started
+            reply: {content: "Started Live mode."}
+          - id: report
+            expect: {last_text_contains: 'kind="check-in"'}
+            reply: {content: "Live mode's write was denied by the plan mode you set."}
+      thread:
+        bind: {system_contains: "Your task: Live mode", class: [main]}
+        capture:
+          cwd: {from: system, regex: "in your own worktree \\(([^)]+)\\)"}
+        steps:
+          - id: write
+            # Held until the driver has changed the mode: the CLI gets the
+            # tool call after, so its permission check sees plan mode.
+            after: ["signal:go"]
+            reply:
+              tool_calls:
+                - {id: write, name: Write, arguments: {file_path: "{{cwd}}/NOTE.md", content: "note\n"}, expect_result: {is_error: true}}
+          - id: done
+            reply: {content: "The plan mode you set made the write ask, so you denied it."}
+steps:
+  - say: Write NOTE.md.
+  - reached: thread.write
+  - set: {thread: Live mode, permission_mode: plan}
+  - signal: go
+  # Only plan mode asks for a write into the thread's own worktree: in auto
+  # mode, where the turn started, there would be no card to deny.
+  - deny: {thread: Live mode}
+  - served: coordinator.report
+  - settle: true
+expect:
+  threads: 1
+  thread:
+    Live mode: {status: idle, events: {approval: 1}}
+  conversation_contains: ["Live mode's write was denied"]

@@ -41,7 +41,11 @@ const getUserAuthToken = (): string | null => {
 // through getApiBaseUrl() rather than window.location.origin so it also
 // works in GUI/Wails mode, where the frontend's own origin does not
 // necessarily match the backend's port.
-export async function fetchUIAPI(url: string, options: RequestInit = {}): Promise<any> {
+//
+// `coalesce.readOnly` marks a POST that only reads (the quota batch query
+// sends its ids in a body): it must not invalidate reads that services/
+// readCache.ts is holding.
+export async function fetchUIAPI(url: string, options: RequestInit = {}, coalesce: { readOnly?: boolean } = {}): Promise<any> {
     const base = await getApiBaseUrl();
     const fullUrl = `${base}/api/v1${url}`;
 
@@ -54,7 +58,7 @@ export async function fetchUIAPI(url: string, options: RequestInit = {}): Promis
             ...(token && {Authorization: `Bearer ${token}`}),
             ...options.headers,
         },
-    });
+    }, coalesce);
 
     if (!response.ok) {
         // The status rides along so callers can tell "this provider has no

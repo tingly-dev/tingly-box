@@ -13,7 +13,7 @@ through another tool, or hit the message limit.
 
 One composer, the same everywhere it is wired:
 
-- A paperclip button, dropping files on the box, and pasting files or images
+- **Attach files** in the composer's `+` menu (`composer-plus.md`), dropping files on the box, and pasting files or images
   from the clipboard all attach. Each shows as a chip (a thumbnail for an
   image) above the text, with a spinner while it uploads and an x to remove it.
 - A paste longer than 40 lines or 4,000 characters is not put in the box. It

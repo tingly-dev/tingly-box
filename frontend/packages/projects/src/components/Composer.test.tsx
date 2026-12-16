@@ -217,7 +217,7 @@ describe('Composer attachments', () => {
     it('disables Attach with its hint and ignores dropped files until it is allowed', () => {
         const attach = vi.fn().mockResolvedValue([]);
         render(<Composer placeholder="Reply" onSend={vi.fn()} attach={attach} attachBlocked="Choose a folder first" />);
-        expect(screen.getByRole('button', { name: 'composer.attach' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'composer.add' })).toBeDisabled();
         fireEvent.change(screen.getByTestId('composer-file-input'), { target: { files: [new File(['x'], 'a.txt')] } });
         expect(attach).not.toHaveBeenCalled();
     });

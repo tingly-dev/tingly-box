@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
@@ -17,6 +17,7 @@ import { useModels } from '../../hooks/useModels';
 import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
+import { useChannelBindings } from '../im/useImBindings';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
 import { estimateTokens } from '../../utils/tokens';
 import { usageEntries } from '../usage/usageData';
@@ -30,6 +31,7 @@ import { radius } from '@tingly/ui/theme/radius';
 // same order, omitting tabs whose contents belong to a single project.
 const SETTINGS_TABS = [
     { id: 'basic', label: 'tabBasic', defaults: true },
+    { id: 'notifications', label: 'tabNotifications', defaults: false },
     { id: 'prompt', label: 'tabPrompt', defaults: true },
     { id: 'memory', label: 'tabMemory', defaults: false },
     { id: 'skills', label: 'tabSkills', defaults: true },
@@ -97,6 +99,8 @@ const sameGroups = (a: readonly string[], b: readonly string[]) => [...a].sort()
 // 基本 and 运行 line up instead of sizing to their value.
 const CONTROL_HEIGHT = 40;
 const NUMERIC_WIDTH = 200;
+// The two switch columns of the notification settings.
+const CHANNEL_WIDTH = 72;
 // The trailing unit/suffix slot inside a numeric control; memory puts the
 // MiB/GiB picker here, the other quotas reserve it so their number area matches.
 const UNIT_WIDTH = 72;
@@ -626,6 +630,98 @@ function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: st
             </Box>
             <Switch checked={checked} onChange={(_, on) => onChange(on)} slotProps={{ input: { role: 'switch', 'aria-label': label } }} />
         </Box>
+    );
+}
+
+// The notification kinds a project can switch, in the order the server lists
+// them (db.NotificationKinds). The labels are the workspace's own words for
+// what a notification says.
+const NOTIFICATION_KINDS = ['coordinator', 'threads', 'needs_you', 'permissions', 'failures'] as const;
+type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+type NotificationChannels = { browser: boolean; im: boolean };
+type NotificationPrefs = Record<NotificationKind, NotificationChannels>;
+
+/** The project's notification switches as the form edits them. A project that
+ * has no config yet (or an older server) has everything on: the behaviour
+ * every project had before the setting. */
+function notificationsOf(project: Project): NotificationPrefs {
+    const saved = project.config?.notifications;
+    return Object.fromEntries(NOTIFICATION_KINDS.map((kind) => [kind, {
+        browser: saved?.[kind]?.browser !== false,
+        im: saved?.[kind]?.im !== false,
+    }])) as NotificationPrefs;
+}
+
+// Who hears what, where: one row per kind, a switch per channel. The IM column
+// is shown only when a chat is bound to this project, because otherwise there
+// is nothing to send to. The switches sit in the project's config field
+// (.design/notification-settings.md).
+function NotificationsCard({ project, value, onChange }: {
+    project: Project; value: NotificationPrefs; onChange: (v: NotificationPrefs) => void;
+}) {
+    const { t } = useTranslation('projects');
+    const { im } = useProjectsHost();
+    const { bindings } = useChannelBindings(!!im);
+    const bound = !!im && !!bindings?.some((b) => b.project_id === project.id);
+    const set = (kind: NotificationKind, channel: keyof NotificationChannels, on: boolean) =>
+        onChange({ ...value, [kind]: { ...value[kind], [channel]: on } });
+    const toggle = (kind: NotificationKind, channel: keyof NotificationChannels) =>
+        t('projectSettings.notifications.toggle', {
+            kind: t(`projectSettings.notifications.kind.${kind}`),
+            channel: t(`projectSettings.notifications.channel.${channel}`),
+        });
+    return (
+        <Card title={t('projectSettings.notifications.title')} hint={t('projectSettings.notifications.help')}>
+            <Box role="group" aria-label={t('projectSettings.notifications.title')}
+                sx={{ display: 'grid', gridTemplateColumns: bound ? `minmax(0, 1fr) ${CHANNEL_WIDTH}px ${CHANNEL_WIDTH}px` : `minmax(0, 1fr) ${CHANNEL_WIDTH}px`, alignItems: 'center', columnGap: 1 }}>
+                <Box />
+                <Typography variant="caption" color="text.secondary" align="center">{t('projectSettings.notifications.channel.browser')}</Typography>
+                {bound && <Typography variant="caption" color="text.secondary" align="center">{t('projectSettings.notifications.channel.im')}</Typography>}
+                {NOTIFICATION_KINDS.map((kind) => (
+                    <Fragment key={kind}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                            <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>{t(`projectSettings.notifications.kind.${kind}`)}</Typography>
+                            <Hint text={t(`projectSettings.notifications.kindHelp.${kind}`)} />
+                        </Box>
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                            <Switch checked={value[kind].browser} onChange={(_, on) => set(kind, 'browser', on)}
+                                slotProps={{ input: { role: 'switch', 'aria-label': toggle(kind, 'browser') } }} />
+                        </Box>
+                        {bound && (
+                            <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                                <Switch checked={value[kind].im} onChange={(_, on) => set(kind, 'im', on)}
+                                    slotProps={{ input: { role: 'switch', 'aria-label': toggle(kind, 'im') } }} />
+                            </Box>
+                        )}
+                    </Fragment>
+                ))}
+            </Box>
+            <Typography variant="caption" color="text.secondary">
+                {bound ? t('projectSettings.notifications.foot') : t('projectSettings.notifications.footNoIM')}
+            </Typography>
+        </Card>
+    );
+}
+
+// The Notifications tab: the switches on their own page, saved on their own.
+// It is not a defaults tab: new projects start with everything on.
+function NotificationsTab({ project, patch, onDirtyChange }: {
+    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
+}) {
+    // Reset the switches only when the saved values change, not on every list
+    // refresh: a new project object with the same config must not wipe an edit
+    // in progress.
+    const saved = notificationsOf(project);
+    const savedKey = JSON.stringify(saved);
+    const [value, setValue] = useState<NotificationPrefs>(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => setValue(notificationsOf(project)), [savedKey]);
+    const dirty = JSON.stringify(value) !== savedKey;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ config: { notifications: value } })} onDiscard={() => setValue(notificationsOf(project))} />}>
+            <NotificationsCard project={project} value={value} onChange={setValue} />
+        </TabPage>
     );
 }
 
@@ -1548,6 +1644,7 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
             <TabDefaultsContext.Provider value={tabDefaultsValue}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 {tab === 'basic' && <Basic showAutomation={requestedTab === 'automation'} project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
+                {!defaults && tab === 'notifications' && <NotificationsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}

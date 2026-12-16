@@ -8,6 +8,7 @@ import {
     controlApi,
     getControlApiClient as getClient,
     getControlApiHeaders as getAuthHeaders,
+    revalidate,
 } from './openapi';
 
 export const systemApi = {
@@ -43,7 +44,16 @@ export const systemApi = {
 
     // Get provider catalog entries (service providers for dropdown)
     getProviderCatalogs: async (): Promise<any> =>
-        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {headers})),
+        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {headers, ...revalidate})),
+
+    // Get the catalog's slim logo projection (~1/6 of the full entries): what
+    // pages that only draw provider logos read. See services/providerIconCatalog.ts.
+    getProviderIconCatalog: async (): Promise<any> =>
+        controlApi((client, headers) => client.GET('/api/v2/provider-catalog', {
+            headers,
+            params: {query: {view: 'icons'}},
+            ...revalidate,
+        })),
 
     // Model ordering is authoritative from the backend (config.SortProviderModels); do not re-sort here.
     updateProviderModelsByUUID: async (uuid: string): Promise<any> =>
@@ -205,7 +215,7 @@ export const systemApi = {
 
     // Get MCP runtime config
     getMCPConfig: async (): Promise<any> => {
-        return controlApi((client, headers) => client.GET('/api/v1/mcp/config', {headers}));
+        return controlApi((client, headers) => client.GET('/api/v1/mcp/config', {headers, ...revalidate}));
     },
 
     // Set MCP runtime config
@@ -228,7 +238,9 @@ export const systemApi = {
     deleteMCPProfile: (id: string) => controlApi((client,headers) => client.DELETE('/api/v1/mcp/profiles/{profile_id}',{headers,params:{path:{profile_id:id}}})),
 
     // Web Tool rows (source + key per tool), shared by every rule; keys are write-only.
-    getWebToolSetup: () => controlApi((client, headers) => client.GET('/api/v1/webtool/setup', {headers})),
+    // Several plugin strips on one page each ask for this on mount.
+    getWebToolSetup: () => readCached('webtool:setup', () =>
+        controlApi((client, headers) => client.GET('/api/v1/webtool/setup', {headers}))),
     updateWebToolSetup: (body: components['schemas']['WebToolSetupRequest']) =>
         controlApi((client, headers) => client.PUT('/api/v1/webtool/setup', {headers, body})),
     testWebTool: (body: components['schemas']['WebToolTestRequest']) =>

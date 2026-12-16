@@ -52,3 +52,20 @@ export function useTranscriptScale() {
 export function transcriptScaleSx(scale: TranscriptScale, maxWidth: number) {
     return scale === 1 ? { maxWidth } : { zoom: scale, maxWidth: maxWidth / scale };
 }
+
+/** A session column's width on a screen of normal size, and the most it grows to on a wide one. */
+export const COLUMN_BASE = 800;
+export const COLUMN_MAX = 1120;
+/** The share of the room the column takes once it is wider than the base. */
+const COLUMN_SHARE = 0.75;
+
+/**
+ * The transcript's and the composer's width for `available` px of room:
+ * 800 as before while the room is under ~1070, then three quarters of it, up
+ * to 1120, so a wide screen gets wider lines (code, tables, diffs) without
+ * prose running across the whole of it.
+ */
+export function readingColumn(available: number): number {
+    if (!(available > 0)) return COLUMN_BASE;
+    return Math.round(Math.min(COLUMN_MAX, Math.max(COLUMN_BASE, available * COLUMN_SHARE)));
+}
