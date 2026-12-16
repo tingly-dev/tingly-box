@@ -9,7 +9,6 @@ import type {
 } from './types';
 
 const host = (id: string) => `/remote-hosts/${encodeURIComponent(id)}`;
-const proxy = (id: string) => `${host(id)}/proxy`;
 
 const json = (body: unknown) => ({ body: JSON.stringify(body) });
 
@@ -34,8 +33,14 @@ export const remoteHostsApi = {
         fetchUIAPI(`${host(id)}/projects`, { method: 'PUT', ...json({ projects }) }) as Promise<{ host: RemoteHostStatus }>,
 
     sshConfig: () => fetchUIAPI('/remote-hosts/ssh-config') as Promise<RemoteSSHConfigList>,
-    /** The host's own project list, through the proxy (for choosing which appear). */
-    projects: (id: string) => fetchUIAPI(`${proxy(id)}/api/v1/projects`) as Promise<{ projects: RemoteProject[] }>,
+    /** The host's whole project list, for choosing which appear: the Projects
+     *  list sent to the host (?host=, .design/remote-hosts.md D14), by the
+     *  host's own ids (the chosen list keeps those). */
+    projects: async (id: string) => {
+        const res = (await fetchUIAPI(`/projects?host=${encodeURIComponent(id)}`)) as { projects: RemoteProject[] };
+        const prefix = `${id}~`;
+        return { projects: (res.projects ?? []).map((p) => ({ ...p, id: p.id.startsWith(prefix) ? p.id.slice(prefix.length) : p.id })) };
+    },
 };
 
 /** The HTTP status of a failed fetchUIAPI call, when there is one. */

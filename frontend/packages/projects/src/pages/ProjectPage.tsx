@@ -37,7 +37,7 @@ import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
 import { useTranscript } from '../hooks/useTranscript';
 import { usePlacement } from '../hooks/usePlacement';
-import { useProjectsHost } from '../host/ProjectsHost';
+import { useHostName, useProjectsHost } from '../host/ProjectsHost';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { readLocal, writeLocal } from '../utils/storage';
 import { hostOf } from '../utils/hosts';
@@ -75,6 +75,8 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 function ProjectTitle({ project, docked, im, onHome }: { project: Project; docked: boolean; im: ProjectIm | null; onHome?: () => void }) {
     const { paths: routes, embedded } = useProjectsHost();
     const { t } = useTranslation('projects');
+    // A remote host's project names its machine where the way back is (D14).
+    const hostName = useHostName(hostOf(project.id));
     const { ref, width } = useElementWidth();
     const compact = docked && width < 400;
     const visible = Math.max(0, Math.min(5, Math.floor((width - 300) / 36)));
@@ -85,7 +87,7 @@ function ProjectTitle({ project, docked, im, onHome }: { project: Project; docke
                     {/* No Projects sidebar in a host: the way back to the list is here. */}
                     {embedded && (
                         <>
-                            <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{t('projects.title')}</Link>
+                            <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{hostName ?? t('projects.title')}</Link>
                             <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>/</Box>
                         </>
                     )}
