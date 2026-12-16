@@ -59,6 +59,13 @@ it('shows the server message when it wrote one', async () => {
     expect(await screen.findByText('cannot browse this directory')).toBeInTheDocument();
 });
 
+it('keeps the path it could not browse visible', async () => {
+    m.fetch.mockResolvedValueOnce(new Response('', { status: 400 }));
+    render(<DirectoryPicker initialPath="/nope" onClose={vi.fn()} onSelect={vi.fn()} />);
+    expect(await screen.findByText('directory.failed')).toBeInTheDocument();
+    expect(screen.getByText('/nope', { selector: 'p' })).toBeInTheDocument();
+});
+
 it('returns home after a directory becomes unavailable', async () => {
     m.fetch.mockResolvedValueOnce(listing({ directories: ['work'] }))
         .mockResolvedValueOnce(new Response('', { status: 400 }))

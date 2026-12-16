@@ -5,40 +5,10 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { apiFetch } from '../../client';
 import { folderName } from '../../utils/format';
+import { joinPath, parentPath, pathBelow, separatorOf } from '../../utils/paths';
 import { ArrowUpward, ChevronRight, Folder, Home, NewFolder } from '../icons';
 
-interface Listing { home: string; root: string; path: string; absolute: string; directories: string[] }
-
-// The separator the server used: a Windows answer has backslashes, while a
-// Unix directory name may contain one.
-const separatorOf = (path: string) => (path.includes('\\') && !path.includes('/') ? '\\' : '/');
-
-const joinPath = (base: string, name: string) => {
-    const trimmed = base.replace(/[\\/]+$/, '');
-    return trimmed ? trimmed + separatorOf(base) + name : separatorOf(base) + name;
-};
-
-// The path below root, or null when it is not root or under it.
-const under = (path: string, root: string): string | null => {
-    const base = root.replace(/[\\/]+$/, '');
-    if (!base) return null;
-    if (path === base) return '';
-    const sep = separatorOf(base);
-    const caseInsensitive = /^[a-zA-Z]:/.test(base);
-    const prefix = base + sep;
-    const matches = caseInsensitive ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix);
-    return matches ? path.slice(prefix.length) : null;
-};
-
-const parentOf = (path: string): string | null => {
-    const trimmed = path.replace(/[\\/]+$/, '');
-    if (!trimmed) return null;
-    const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
-    if (cut < 0) return null;
-    if (cut === 0) return separatorOf(path);
-    const parent = trimmed.slice(0, cut);
-    return /^[a-zA-Z]:$/.test(parent) ? parent + '\\' : parent;
-};
+interface Listing { home: string; root: string; absolute: string; directories: string[] }
 
 // The server's message when it wrote one (a refused name, an expired login),
 // otherwise the one for the status.
@@ -51,6 +21,10 @@ async function responseMessage(response: Response, t: (key: string) => string) {
     }
     return t(response.status === 401 ? 'directory.unauthorized' : response.status === 403 ? 'directory.blocked' : 'directory.failed');
 }
+
+// Rows take focus with the same ring as the Library tree: MUI's default is
+// invisible on a list item, and the picker is usable from the keyboard.
+const rowSx = { '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 } } as const;
 
 /**
  * Browses the directories the app may use (the server user's home and the
@@ -107,17 +81,17 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
         setRequest((r) => ({ path: next, hidden: r.hidden }));
     };
     const retry = () => navigate(request.path);
-    const parent = listing ? parentOf(listing.absolute) : null;
+    const parent = listing ? parentPath(listing.absolute) : null;
     // Up stops at the allowed root: its parent is somewhere the server will
     // not list, so the button is disabled rather than failing.
-    const goUp = listing && parent && under(parent, listing.root) !== null ? parent : null;
+    const goUp = listing && parent && pathBelow(parent, listing.root) !== null ? parent : null;
     const setHidden = (hidden: boolean) => setRequest((r) => ({ path: listing?.absolute ?? r.path, hidden }));
 
     // Breadcrumbs start at the allowed root, so every crumb is a place the
     // server will list.
     const crumbs: { label: string; path: string }[] = [];
     if (listing) {
-        const below = under(listing.absolute, listing.root);
+        const below = pathBelow(listing.absolute, listing.root);
         const parts = below === null ? [] : below.split(separatorOf(listing.root)).filter(Boolean);
         const rootLabel = listing.root === listing.home ? t('directory.home') : folderName(listing.root) || listing.root;
         crumbs.push({ label: rootLabel, path: listing.root });
@@ -160,7 +134,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
                 <Box sx={{ display: 'flex', flex: 1, minHeight: 0, borderTop: 1, borderBottom: 1, borderColor: 'divider' }}>
                     <Box component="nav" aria-label={t('directory.places')} sx={{ width: { xs: 56, sm: 150 }, flexShrink: 0, bgcolor: 'action.hover', borderRight: 1, borderColor: 'divider', p: 1 }}>
                         <Typography variant="overline" color="text.secondary" sx={{ px: 1, display: { xs: 'none', sm: 'block' }, lineHeight: 2 }}>{t('directory.places')}</Typography>
-                        <ListItemButton onClick={() => navigate('.')} selected={!!listing && listing.absolute === listing.home} aria-label={t('directory.home')} sx={{ borderRadius: radius.row, gap: 1, px: 1, minHeight: 36 }}>
+                        <ListItemButton onClick={() => navigate('.')} selected={!!listing && listing.absolute === listing.home} aria-label={t('directory.home')} sx={{ ...rowSx, borderRadius: radius.row, gap: 1, px: 1, minHeight: 36 }}>
                             <Home fontSize="small" /><Typography variant="body2" sx={{ display: { xs: 'none', sm: 'block' } }}>{t('directory.home')}</Typography>
                         </ListItemButton>
                     </Box>
@@ -168,7 +142,13 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
                             <Tooltip title={t('directory.parent')}><span><IconButton size="small" aria-label={t('directory.parent')} disabled={!goUp} onClick={() => goUp && navigate(goUp)}><ArrowUpward fontSize="small" /></IconButton></span></Tooltip>
                             <Breadcrumbs aria-label={t('directory.currentLocation')} maxItems={4} sx={{ flex: 1, minWidth: 0, '& ol': { flexWrap: 'nowrap' }, overflow: 'auto' }}>
-                                {crumbs.map((crumb) => (
+                                {crumbs.length === 0 ? (
+                                    // Loading or refused: show where the user went, so the row is never empty.
+                                    <Typography variant="body2" color="text.secondary" noWrap title={request.path === '.' ? undefined : request.path}
+                                        sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        {request.path === '.' ? t('directory.home') : request.path}
+                                    </Typography>
+                                ) : crumbs.map((crumb) => (
                                     <Button size="small" key={crumb.path} onClick={() => navigate(crumb.path)} title={crumb.path}
                                         sx={{ minWidth: 0, whiteSpace: 'nowrap', maxWidth: 180, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                         {crumb.label}
@@ -209,7 +189,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
                                 <Typography color="text.secondary" variant="body2" sx={{ p: 2 }}>{listing.directories.length === 0 ? t('directory.empty') : t('directory.noMatch')}</Typography>
                             ) : (
                                 <List dense disablePadding aria-label={t('directory.folders')}>
-                                    {directories.map((name) => <ListItemButton key={name} onClick={() => navigate(joinPath(listing!.absolute, name))} sx={{ borderRadius: radius.row, minHeight: 40 }}>
+                                    {directories.map((name) => <ListItemButton key={name} onClick={() => navigate(joinPath(listing!.absolute, name))} sx={{ ...rowSx, borderRadius: radius.row, minHeight: 40 }}>
                                         <ListItemIcon sx={{ minWidth: 36, color: 'primary.main' }}><Folder fontSize="small" /></ListItemIcon>
                                         <ListItemText primary={name} slotProps={{ primary: { noWrap: true, variant: 'body2' } }} />
                                         <ChevronRight fontSize="small" color="disabled" />

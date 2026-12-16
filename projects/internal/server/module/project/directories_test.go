@@ -2,12 +2,14 @@ package project
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -62,6 +64,27 @@ func TestBrowseDirectoriesAbsoluteAndTilde(t *testing.T) {
 		require.Equal(t, "work", got.Path, path)
 		require.Equal(t, filepath.Join(home, "work"), got.Absolute, path)
 	}
+	got, err := browseDirectories(home, nil, "~", false)
+	require.NoError(t, err)
+	require.Equal(t, home, got.Absolute)
+}
+
+// A project directory inside home wins over home itself: the picker stays in
+// the project, and asking for home's own listing still answers home.
+func TestBrowseDirectoriesPrefersANestedAllowedRoot(t *testing.T) {
+	home := t.TempDir()
+	project := filepath.Join(home, "work")
+	require.NoError(t, os.MkdirAll(filepath.Join(project, "sub"), 0700))
+	got, err := browseDirectories(home, []string{project}, project, false)
+	require.NoError(t, err)
+	require.Equal(t, project, got.Root)
+	require.Equal(t, "work", got.Path, "the path stays relative to home")
+	require.Equal(t, []string{"sub"}, got.Directories)
+
+	got, err = browseDirectories(home, []string{project}, home, false)
+	require.NoError(t, err)
+	require.Equal(t, home, got.Root)
+	require.Equal(t, []string{"work"}, got.Directories)
 }
 
 // The picker may also browse the directories the app already works in, but
@@ -106,13 +129,13 @@ func TestBrowseDirectoriesRefusesSymlinkedComponents(t *testing.T) {
 	}
 }
 
-func TestBrowseRootsIncludesProjectDirectories(t *testing.T) {
-	home := t.TempDir()
+func TestBrowseRootsAreTheProjectDirectories(t *testing.T) {
 	projects := []db.Project{
 		{Type: db.ProjectFolder, Path: "/folders/work"},
 		{Type: db.ProjectProject, Repos: []db.Repo{{Path: "/code/api"}, {Path: ""}}},
 	}
-	require.Equal(t, []string{home, "/folders/work", "/code/api"}, browseRoots(home, projects))
+	require.Equal(t, []string{"/folders/work", "/code/api"}, browseRoots(projects))
+	require.Empty(t, browseRoots(nil), "home is always browsable and is not repeated here")
 }
 
 // A name is one component; a path or a dot entry is refused, and so is a
@@ -132,15 +155,50 @@ func TestCreateFolder(t *testing.T) {
 
 	_, err = createFolder(home, nil, "work", "fresh")
 	require.True(t, errors.Is(err, fs.ErrExist), "a taken name is the conflict the handler reports as 409")
+	require.NoError(t, os.WriteFile(filepath.Join(home, "work", "file"), nil, 0o600))
+	_, err = createFolder(home, nil, "work", "file")
+	require.True(t, errors.Is(err, fs.ErrExist), "a file with that name is the same conflict")
 
 	for _, name := range []string{"", ".", "..", "a/b", `a\b`, "../escape"} {
 		_, err := createFolder(home, nil, "work", name)
-		require.Error(t, err, name)
+		require.ErrorIs(t, err, errInvalidFolderName, name)
 	}
 	for _, path := range []string{outside, "link", "../outside"} {
 		_, err := createFolder(home, nil, path, "x")
 		require.Error(t, err, path)
 	}
+}
+
+// Concurrent creates for one name: Mkdir is atomic, so one answers 201 and the
+// other is the 409 conflict instead of a silent overwrite.
+func TestCreateFolderRace(t *testing.T) {
+	home := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(home, "work"), 0700))
+	var wg sync.WaitGroup
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := createFolder(home, nil, "work", "race")
+			results <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+	created, taken := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			created++
+		case errors.Is(err, fs.ErrExist):
+			taken++
+		default:
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	require.Equal(t, 1, created)
+	require.Equal(t, 1, taken)
 }
 
 func TestCreateDirectoryHandler(t *testing.T) {
@@ -163,9 +221,43 @@ func TestCreateDirectoryHandler(t *testing.T) {
 	require.Contains(t, w.Body.String(), filepath.Join(home, "fresh"))
 	require.DirExists(t, filepath.Join(home, "fresh"))
 	require.Equal(t, http.StatusConflict, post("http://127.0.0.1:12580", `{"path":".","name":"fresh"}`).Code)
-	require.Equal(t, http.StatusBadRequest, post("http://127.0.0.1:12580", `{"path":".","name":"../x"}`).Code)
+	invalid := post("http://127.0.0.1:12580", `{"path":".","name":"../x"}`)
+	require.Equal(t, http.StatusBadRequest, invalid.Code)
+	require.Contains(t, invalid.Body.String(), "invalid folder name")
 	require.Equal(t, http.StatusForbidden, post("https://evil.example", `{"path":".","name":"x"}`).Code)
 	require.NoFileExists(t, filepath.Join(filepath.Dir(home), "x"), "a refused name created nothing")
+}
+
+// A path outside every allowed root is refused with one generic message: the
+// answer neither echoes the path nor says whether it exists.
+func TestDirectoryHandlersDoNotEchoRefusedPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	outside := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(outside, "secret"), 0700))
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/browse", (&Handler{}).browseDirectories)
+	router.POST("/create", (&Handler{}).createDirectory)
+	post := func(route, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:12580"+route, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "http://127.0.0.1:12580")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	for _, tc := range []struct{ route, body string }{
+		{"/browse", fmt.Sprintf(`{"path":%q}`, outside)},
+		{"/browse", fmt.Sprintf(`{"path":%q}`, filepath.Join(outside, "secret"))},
+		{"/create", fmt.Sprintf(`{"path":%q,"name":"x"}`, outside)},
+	} {
+		w := post(tc.route, tc.body)
+		require.Equal(t, http.StatusBadRequest, w.Code, tc)
+		require.NotContains(t, w.Body.String(), outside, "the refused path is not echoed")
+		require.NotContains(t, w.Body.String(), "secret", "existence outside the roots is not revealed")
+	}
 }
 
 func TestBrowseDirectoriesRejectsCrossOriginAndNonJSON(t *testing.T) {

@@ -17,10 +17,15 @@ const repo = (path: string, remote_url?: string) => ({ path, base_branch: 'main'
 const mockHome = '/Users/me'
 const mockDirs: Record<string, string[]> = {
     '/Users/me': ['code', 'documents', 'projects', '.config'],
-    '/Users/me/code': ['payments-api', 'payments-sdk', 'website'],
+    '/Users/me/code': ['payments-api', 'payments-sdk', 'website', 'a-very-long-directory-name-that-should-truncate-in-one-line'],
     '/Users/me/code/payments-api': ['cmd', 'internal', 'scripts'],
+    '/Users/me/code/payments-api/internal': ['handlers', 'store'],
+    '/Users/me/code/payments-api/internal/handlers': ['charge'],
+    '/Users/me/code/payments-api/internal/handlers/charge': [],
+    '/Users/me/code/payments-api/internal/store': [],
     '/Users/me/code/payments-sdk': ['src'],
     '/Users/me/code/website': ['content', 'public'],
+    '/Users/me/code/a-very-long-directory-name-that-should-truncate-in-one-line': [],
     '/Users/me/documents': ['notes'],
     '/Users/me/projects': [],
     '/Users/me/.config': ['tingly-box'],

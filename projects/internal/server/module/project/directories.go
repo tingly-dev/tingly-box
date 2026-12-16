@@ -52,12 +52,12 @@ type CreateDirectoryResponse struct {
 	Absolute string `json:"absolute"`
 }
 
-// browseRoots is every place the browser may start from: the server user's
-// home and the directories the app already uses (a folder project's path and
-// a project's Git directories). Browsing below one of them still goes through
-// os.Root, so a symlink cannot leave it.
-func browseRoots(home string, projects []db.Project) []string {
-	roots := []string{home}
+// browseRoots is every place browsing may start from besides home: the
+// directories the app already uses (a folder project's path and a project's
+// Git directories). Browsing below one of them still goes through os.Root, so
+// a symlink cannot leave it.
+func browseRoots(projects []db.Project) []string {
+	var roots []string
 	for _, p := range projects {
 		if p.Type == db.ProjectFolder && p.Path != "" {
 			roots = append(roots, p.Path)
@@ -111,7 +111,8 @@ func browseLocation(home string, allowed []string, path string) (root, rel strin
 }
 
 // openBrowsable opens rel inside the root, refusing every symlink on the way:
-// the walk uses Lstat, and the root itself keeps the open inside it.
+// the walk uses Lstat, and the root itself keeps the open inside it. The walk
+// also proves every component (the last one included) is a real directory.
 func openBrowsable(root *os.Root, rel string) (*os.File, error) {
 	current := "."
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
@@ -124,16 +125,41 @@ func openBrowsable(root *os.Root, rel string) (*os.File, error) {
 			return nil, os.ErrInvalid
 		}
 	}
-	dir, err := root.Open(rel)
+	return root.Open(rel)
+}
+
+// browsedDir is a directory opened inside an allowed root. Both handles close
+// together; rel is the directory's path inside the root.
+type browsedDir struct {
+	handle   *os.Root
+	dir      *os.File
+	rootPath string
+	rel      string
+	absolute string
+}
+
+func (b *browsedDir) Close() {
+	b.dir.Close()
+	b.handle.Close()
+}
+
+// openAllowed resolves path to an allowed root, opens the directory there
+// without following a symlink, and keeps the root handle for a create below it.
+func openAllowed(home string, allowed []string, path string) (*browsedDir, error) {
+	root, rel, err := browseLocation(home, allowed, path)
 	if err != nil {
 		return nil, err
 	}
-	info, err := dir.Stat()
-	if err != nil || !info.IsDir() {
-		dir.Close()
-		return nil, os.ErrInvalid
+	handle, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
 	}
-	return dir, nil
+	dir, err := openBrowsable(handle, rel)
+	if err != nil {
+		handle.Close()
+		return nil, err
+	}
+	return &browsedDir{handle: handle, dir: dir, rootPath: root, rel: rel, absolute: filepath.Join(root, rel)}, nil
 }
 
 // browseDirectories lists the directories under path. Browsing is deliberately
@@ -141,21 +167,12 @@ func openBrowsable(root *os.Root, rel string) (*os.File, error) {
 // root, and os.Root keeps symlinks and concurrent filesystem changes inside it.
 func browseDirectories(home string, allowed []string, path string, hidden bool) (BrowseDirectoriesResponse, error) {
 	result := BrowseDirectoriesResponse{Home: filepath.Clean(home), Directories: []string{}}
-	root, rel, err := browseLocation(home, allowed, path)
+	opened, err := openAllowed(home, allowed, path)
 	if err != nil {
 		return result, err
 	}
-	handle, err := os.OpenRoot(root)
-	if err != nil {
-		return result, err
-	}
-	defer handle.Close()
-	dir, err := openBrowsable(handle, rel)
-	if err != nil {
-		return result, err
-	}
-	defer dir.Close()
-	entries, err := dir.ReadDir(-1)
+	defer opened.Close()
+	entries, err := opened.dir.ReadDir(-1)
 	if err != nil {
 		return result, err
 	}
@@ -169,8 +186,8 @@ func browseDirectories(home string, allowed []string, path string, hidden bool) 
 		result.Directories = append(result.Directories, entry.Name())
 	}
 	sort.Strings(result.Directories)
-	result.Root = root
-	result.Absolute = filepath.Join(root, rel)
+	result.Root = opened.rootPath
+	result.Absolute = opened.absolute
 	if within, err := filepath.Rel(result.Home, result.Absolute); err == nil && within != ".." && !strings.HasPrefix(within, ".."+string(filepath.Separator)) {
 		result.Path = within
 	} else {
@@ -209,9 +226,13 @@ func directoryRequest(c *gin.Context) bool {
 	return true
 }
 
-// roots returns browseRoots for this handler's projects. A handler without a
-// service (unit tests of the browser) allows home only.
-func (h *Handler) roots(home string) []string {
+// errInvalidFolderName is the one create error a 400 can explain: the name is
+// not a single path component.
+var errInvalidFolderName = errors.New("invalid folder name")
+
+// roots returns the project directories this handler may browse besides home.
+// A handler without a service (unit tests of the browser) allows home only.
+func (h *Handler) roots() []string {
 	if h.svc == nil || h.svc.Store == nil {
 		return nil
 	}
@@ -219,7 +240,7 @@ func (h *Handler) roots(home string) []string {
 	if err != nil {
 		return nil
 	}
-	return browseRoots(home, projects)
+	return browseRoots(projects)
 }
 
 func (h *Handler) browseDirectories(c *gin.Context) {
@@ -235,7 +256,7 @@ func (h *Handler) browseDirectories(c *gin.Context) {
 		apierr.Message(c, http.StatusInternalServerError, "home directory unavailable")
 		return
 	}
-	result, err := browseDirectories(home, h.roots(home), req.Path, req.Hidden)
+	result, err := browseDirectories(home, h.roots(), req.Path, req.Hidden)
 	if err != nil {
 		apierr.BadRequest(c, "cannot browse this directory")
 		return
@@ -249,26 +270,19 @@ func (h *Handler) browseDirectories(c *gin.Context) {
 // allowed root, so a name can never be a path.
 func createFolder(home string, allowed []string, path, name string) (string, error) {
 	if !validFolderName(name) {
-		return "", os.ErrInvalid
+		return "", errInvalidFolderName
 	}
-	root, rel, err := browseLocation(home, allowed, path)
+	opened, err := openAllowed(home, allowed, path)
 	if err != nil {
 		return "", err
 	}
-	handle, err := os.OpenRoot(root)
-	if err != nil {
+	defer opened.Close()
+	// Mkdir is atomic: a second request for the same name gets fs.ErrExist,
+	// which the handler answers with 409.
+	if err := opened.handle.Mkdir(filepath.Join(opened.rel, name), 0o755); err != nil {
 		return "", err
 	}
-	defer handle.Close()
-	dir, err := openBrowsable(handle, rel)
-	if err != nil {
-		return "", err
-	}
-	dir.Close()
-	if err := handle.Mkdir(filepath.Join(rel, name), 0o755); err != nil {
-		return "", err
-	}
-	return filepath.Join(root, rel, name), nil
+	return filepath.Join(opened.absolute, name), nil
 }
 
 func (h *Handler) createDirectory(c *gin.Context) {
@@ -284,9 +298,12 @@ func (h *Handler) createDirectory(c *gin.Context) {
 		apierr.Message(c, http.StatusInternalServerError, "home directory unavailable")
 		return
 	}
-	created, err := createFolder(home, h.roots(home), req.Path, strings.TrimSpace(req.Name))
+	created, err := createFolder(home, h.roots(), req.Path, strings.TrimSpace(req.Name))
 	switch {
 	case err == nil:
+	case errors.Is(err, errInvalidFolderName):
+		apierr.BadRequest(c, "invalid folder name")
+		return
 	case errors.Is(err, fs.ErrExist):
 		apierr.Message(c, http.StatusConflict, "a folder with that name already exists")
 		return
