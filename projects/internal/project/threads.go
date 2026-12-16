@@ -1645,8 +1645,9 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	if !session {
 		report.Text = stripCites(report.Text)
 		report.quoted = tally.quoted
-		report.UserWords = m.userWordsSinceReport(threadID)
-		report.Files = m.filesSinceReport(threadID)
+		since := m.sinceReport(threadID)
+		report.UserWords = userWordsOf(since)
+		report.Files = sentFilesOf(since)
 		if prevHeld != nil {
 			// This turn's report replaces the held one: what that turn was
 			// given is part of it, or the coordinator never hears it.

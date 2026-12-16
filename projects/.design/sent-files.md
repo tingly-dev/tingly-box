@@ -62,7 +62,7 @@ on the path from the report. The chat got the file twice (seen in the field,
 2026-12).
 
 - **The report says what was sent.** A thread's report carries the files it
-  sent since its last report (`Threads.filesSinceReport`, payload `files`, at
+  sent since its last report (`Threads.sinceReport` + `sentFilesOf`, payload `files`, at
   most 20) as `<sent_file name path>caption</sent_file>` in the report's
   envelope; a held report's files join the follow-up's (`mergeSentFiles`). The
   system writes the element (`escapeEnvelope` knows `<sent_file`). The

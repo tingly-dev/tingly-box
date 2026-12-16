@@ -151,8 +151,7 @@ func TestCoordinatorResendIsSkippedOnlyUntilTheUserWrites(t *testing.T) {
 	require.NoError(t, err)
 
 	send := func(path string) (*db.ThreadEvent, bool) {
-		var already bool
-		e, err := svc.publishFile(ctx, p.MainThreadID, path, "", &already)
+		e, already, err := svc.publishFile(ctx, p.MainThreadID, path, "", true)
 		require.NoError(t, err)
 		return e, already
 	}

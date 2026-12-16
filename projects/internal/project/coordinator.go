@@ -538,8 +538,8 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 				break
 			}
 			rep := envelope(trustRelay, clip(m.Content, 2000), "source", "thread", "kind", "report", "thread", pl.Title, "id", short(pl.ThreadID), "outcome", pl.Kind, "status", pl.Status, "at", stamp(m.CreatedAt))
-			if rep != "" && (len(pl.Cites) > 0 || len(pl.UserWords) > 0 || len(pl.Files) > 0) {
-				rep = strings.TrimSuffix(rep, "\n</event>") + renderCites(pl.Cites) + renderUserWords(pl.UserWords) + renderSentFiles(pl.Files) + "\n</event>"
+			if extra := renderCites(pl.Cites) + renderUserWords(pl.UserWords) + renderSentFiles(pl.Files); rep != "" && extra != "" {
+				rep = strings.TrimSuffix(rep, "\n</event>") + extra + "\n</event>"
 			}
 			add("user", rep)
 		}

@@ -56,17 +56,17 @@ func attrValue(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// envelopeEscaper defuses every tag the system writes around relayed text.
+var envelopeEscaper = func() *strings.Replacer {
+	var pairs []string
+	for _, tag := range []string{"event", "cited", "user_said", "sent_file"} {
+		pairs = append(pairs, "<"+tag, "‹"+tag, "</"+tag, "‹/"+tag)
+	}
+	return strings.NewReplacer(pairs...)
+}()
+
 // escapeEnvelope stops text from forging envelope tags.
-func escapeEnvelope(s string) string {
-	s = strings.ReplaceAll(s, "<event", "‹event")
-	s = strings.ReplaceAll(s, "</event", "‹/event")
-	s = strings.ReplaceAll(s, "<cited", "‹cited")
-	s = strings.ReplaceAll(s, "</cited", "‹/cited")
-	s = strings.ReplaceAll(s, "<user_said", "‹user_said")
-	s = strings.ReplaceAll(s, "</user_said", "‹/user_said")
-	s = strings.ReplaceAll(s, "<sent_file", "‹sent_file")
-	return strings.ReplaceAll(s, "</sent_file", "‹/sent_file")
-}
+func escapeEnvelope(s string) string { return envelopeEscaper.Replace(s) }
 
 func stamp(t time.Time) string {
 	if t.IsZero() {

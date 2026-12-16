@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -23,28 +24,15 @@ type SentFile struct {
 const (
 	// sentFilesMax caps how many sent files one report lists (the latest).
 	sentFilesMax = 20
-	// sentFileEvents is how far back a thread's file and report events are
-	// read for them.
-	sentFileEvents = 60
 	// resendWindow is how many of the conversation's file and user events
 	// are read to tell whether a file the coordinator sends is one a thread
 	// already sent.
 	resendWindow = 200
 )
 
-// filesSinceReport are the files the thread sent since its last report, the
-// latest sentFilesMax, oldest first.
-func (m *Threads) filesSinceReport(threadID string) []SentFile {
-	events, err := m.store.RecentThreadEventsOfKinds(threadID, []string{db.EvFile, db.EvReport, db.EvError}, sentFileEvents)
-	if err != nil {
-		return nil
-	}
-	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].Kind == db.EvReport || events[i].Kind == db.EvError {
-			events = events[i+1:]
-			break
-		}
-	}
+// sentFilesOf are the files sent in events (oldest first), the latest
+// sentFilesMax.
+func sentFilesOf(events []db.ThreadEvent) []SentFile {
 	var out []SentFile
 	for _, e := range events {
 		if e.Kind != db.EvFile {
@@ -54,19 +42,21 @@ func (m *Threads) filesSinceReport(threadID string) []SentFile {
 			out = append(out, SentFile{Name: a.Name, Path: a.Path, Caption: strings.TrimSpace(e.Content)})
 		}
 	}
-	if len(out) > sentFilesMax {
-		out = out[len(out)-sentFilesMax:]
-	}
-	return out
+	return latest(out, sentFilesMax)
 }
 
-// mergeSentFiles joins a held report's files with the turn that replaces it.
+// mergeSentFiles joins a held report's files with the turn that replaces it,
+// each file once.
 func mergeSentFiles(held, now []SentFile) []SentFile {
-	out := append(append([]SentFile(nil), held...), now...)
-	if len(out) > sentFilesMax {
-		out = out[len(out)-sentFilesMax:]
+	seen := map[string]bool{}
+	var out []SentFile
+	for _, f := range append(slices.Clone(held), now...) {
+		if !seen[f.Path] {
+			seen[f.Path] = true
+			out = append(out, f)
+		}
 	}
-	return out
+	return latest(out, sentFilesMax)
 }
 
 // renderSentFiles writes the files a report's thread sent, for the
@@ -86,7 +76,7 @@ func renderSentFiles(fs []SentFile) string {
 // the project's chats, so the coordinator sending it again would only repeat
 // it. A message from the user after it (asking to see it again, say) ends the
 // window: a resend they asked for goes out. nil when there is none.
-func (s *Service) sentByThread(p *db.Project, path string, size int64) *db.ThreadEvent {
+func (s *Service) sentByThread(p *db.Project, f *os.File, size int64) *db.ThreadEvent {
 	events, err := s.Store.RecentThreadEventsOfKinds(p.MainThreadID, []string{db.EvFile, db.EvUser}, resendWindow)
 	if err != nil {
 		return nil
@@ -107,7 +97,7 @@ func (s *Service) sentByThread(p *db.Project, path string, size int64) *db.Threa
 				continue
 			}
 			stored, err := s.Layout.LibraryPath(p.ID, a.Path)
-			if err == nil && sameContent(path, stored) {
+			if err == nil && sameContent(f, stored) {
 				return &e
 			}
 		}
@@ -115,32 +105,26 @@ func (s *Service) sentByThread(p *db.Project, path string, size int64) *db.Threa
 	return nil
 }
 
-// sameContent reports whether two files hold the same bytes.
-func sameContent(a, b string) bool {
-	fa, err := os.Open(a)
+// sameContent reports whether f, read from its start, holds the same bytes as
+// the file at path; the caller has checked that their sizes match.
+func sameContent(f *os.File, path string) bool {
+	other, err := os.Open(path)
 	if err != nil {
 		return false
 	}
-	defer fa.Close()
-	fb, err := os.Open(b)
-	if err != nil {
+	defer other.Close()
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return false
 	}
-	defer fb.Close()
 	ba, bb := make([]byte, 64<<10), make([]byte, 64<<10)
 	for {
-		na, ea := io.ReadFull(fa, ba)
-		nb, eb := io.ReadFull(fb, bb)
+		na, ea := io.ReadFull(f, ba)
+		nb, _ := io.ReadFull(other, bb)
 		if na != nb || !bytes.Equal(ba[:na], bb[:nb]) {
 			return false
 		}
-		doneA := ea == io.EOF || ea == io.ErrUnexpectedEOF
-		doneB := eb == io.EOF || eb == io.ErrUnexpectedEOF
-		if doneA || doneB {
-			return doneA && doneB
-		}
-		if ea != nil || eb != nil {
-			return false
+		if ea != nil {
+			return ea == io.EOF || ea == io.ErrUnexpectedEOF
 		}
 	}
 }
