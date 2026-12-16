@@ -209,7 +209,7 @@ Remote 页面保留，只去掉 SmartGuide 模型和“常驻会话”这类作�
 |---|---|---|
 | `/cd <路径>` | Remote → `ToFolder` | 换文件夹，下一条开新会话 |
 | `/dir [N\|路径]` | Remote → `ToFolder` | 列出已注册的工作文件夹，带参数切换文件夹；聊天使用历史只影响排序 |
-| `/project [N]` | Remote → Projects | 列出未归档项目，选择后绑定该项目的协调者；编号来自上一次列表 |
+| `/project [N]` | Remote → Projects | 列出未归档项目，选择后绑定该项目的协调者；编号来自上一次列表；星标项目的名字后带 ` ⭐`（顺序不变，仍是列表自己的创建序） |
 | `/session [N]` | Projects | 不带参数列出会话（项目的对话是 `#0`），带参数切过去；替代 `/threads`、`/focus`、`/back`、`/resume` |
 | `/new [话]` | Projects | 下一条（或这句话）开新会话，正在跑的不受影响 |
 | `/stop [#N]` | Projects | 停 |

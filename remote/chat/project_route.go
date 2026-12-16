@@ -358,14 +358,20 @@ func (h *BotHandler) muteChat(hCtx HandlerContext) {
 	h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnbound))
 }
 
-// projectListText numbers the projects, marking the one the chat is on.
+// projectListText numbers the projects, marking the ones the user starred and
+// the one the chat is on. A star never moves a project: the numbers follow the
+// list's own (creation) order, so /project N keeps meaning what the last list
+// said.
 func projectListText(choices []agent.ProjectChoice, current string) string {
 	var out strings.Builder
 	out.WriteString(msgcat.Text(msgcat.KeyChatProjectListHeader))
 	for i, p := range choices {
 		marker := ""
+		if p.Starred {
+			marker = " ⭐"
+		}
 		if p.ID == current {
-			marker = " ✓"
+			marker += " ✓"
 		}
 		fmt.Fprintf(&out, msgcat.Text(msgcat.KeyChatProjectListEntry), i+1, p.Name, marker)
 	}
