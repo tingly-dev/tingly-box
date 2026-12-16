@@ -6,7 +6,7 @@ import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../client';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
-import { usePinnedThreads } from '../../hooks/usePinnedThreads';
+import { useThreadPins } from '../../hooks/useThreadPins';
 import { timeAgo } from '../../utils/format';
 import { CollapseAll, ExpandAll, MultiSelect } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
@@ -103,7 +103,7 @@ function Toolbar({ lead, threads, countLabel, onTasks, view, onView, canSelect, 
 export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty, bulk, lead }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [view, setView] = useThreadsView();
-    const [pinnedIds, togglePin] = usePinnedThreads(scope);
+    const [pinnedAt, togglePin] = useThreadPins(scope, threads);
     // The select mode and the picked threads. Archived ones are not pickable:
     // resolving or archiving them again says nothing.
     const [selecting, setSelecting] = useState(false);
@@ -134,8 +134,9 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
         onToggle: (key, open) => setFolds([key], !open),
     };
     // Pinned threads leave their groups for one section above them all, newest pin first, in the list and on the board alike.
-    const pinnedList = pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null);
-    const isPinned = (th: Thread) => pinnedIds.includes(th.id);
+    const isPinned = (th: Thread) => pinnedAt(th) != null;
+    const pinnedList = threads.filter(isPinned).sort((a, b) => (pinnedAt(b) ?? '').localeCompare(pinnedAt(a) ?? ''));
+    const pinnedIds = pinnedList.map((th) => th.id);
     // The groups on screen: the pinned section and every group that has a thread.
     const pinnedShown = pinnedList.length > 0;
     const shownKeys = [...(pinnedShown ? ['pinned'] : []), ...new Set(threads.filter((th) => !isPinned(th)).map(groupOf))].filter((k) => k === 'pinned' || lanes.some((g) => g.key === k));
