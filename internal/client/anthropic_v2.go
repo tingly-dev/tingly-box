@@ -37,6 +37,5 @@ func isOfficialAnthropicHost(apiBase string) bool {
 // rewrites the caller's request extras in place, so a failover retry of the
 // same request on a classic provider would lose temperature/top_p/top_k.
 func newAnthropicClientForProvider(provider *typ.Provider, model string, sessionID typ.SessionID) (*AnthropicClient, error) {
-	_ = isOfficialAnthropicHost // used by tests and the future rollout
 	return NewAnthropicClient(provider, model, sessionID)
 }

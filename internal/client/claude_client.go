@@ -157,9 +157,7 @@ func applyClaudeCodeHeaders(options []anthropicOption.RequestOption, provider *t
 	// Auth header. OAuth tokens are always Bearer; a plain API key follows the
 	// wire variant: x-api-key on the classic 2023-06-01 wire, Authorization
 	// Bearer on the v2 wire (matching NewAnthropicClientV2).
-	if isOAuthToken {
-		options = append(options, anthropicOption.WithHeader("Authorization", "Bearer "+provider.GetAccessToken()))
-	} else if wire == WireV2 {
+	if isOAuthToken || wire == WireV2 {
 		options = append(options, anthropicOption.WithHeader("Authorization", "Bearer "+provider.GetAccessToken()))
 	} else {
 		options = append(options, anthropicOption.WithHeader("x-api-key", provider.GetAccessToken()))
@@ -167,11 +165,9 @@ func applyClaudeCodeHeaders(options []anthropicOption.RequestOption, provider *t
 
 	// Claude Code specific headers. anthropic-version is pinned only on the
 	// classic wire; the v2 variant keeps the SDK default (2026-10-21).
-	versionOpts := []anthropicOption.RequestOption{}
 	if wire == WireV1 {
-		versionOpts = append(versionOpts, anthropicOption.WithHeader("anthropic-version", anthropicVersion))
+		options = append(options, anthropicOption.WithHeader("anthropic-version", anthropicVersion))
 	}
-	options = append(options, versionOpts...)
 	options = append(options,
 		anthropicOption.WithHeader("accept", acceptHeader),
 		anthropicOption.WithHeader("anthropic-beta", baseBetas),
