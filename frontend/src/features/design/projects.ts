@@ -2,8 +2,7 @@ import type { DesignClient } from '@tingly-dev/tingly-design/client';
 import { useSyncExternalStore } from 'react';
 
 export { PROJECT_KINDS as kinds, type ProjectKind as Kind } from '@tingly-dev/tingly-design/kinds';
-type Card = Awaited<ReturnType<DesignClient['projects']>>[number];
-export type Project = Pick<Card, 'name' | 'title' | 'kind'> & Partial<Pick<Card, 'updatedAt' | 'preview' | 'path'>>;
+export type Project = Awaited<ReturnType<DesignClient['projects']>>[number];
 let projects: Project[] = [];
 const subscribers = new Set<() => void>();
 function subscribe(update: () => void) {

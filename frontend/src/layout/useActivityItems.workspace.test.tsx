@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { kinds, setDesignProjects } from '@/features/design/projects';
+import { kinds, setDesignProjects, type Project } from '@/features/design/projects';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveActiveActivity } from './activeActivity';
@@ -84,7 +84,7 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
 
 it('uses a distinct sidebar icon for each project kind', () => {
     enableDesign = true;
-    setDesignProjects(kinds.map(kind => ({ name: kind, title: kind, kind })));
+    setDesignProjects(kinds.map(kind => ({ name: kind, title: kind, kind, updatedAt: null, count: 0, preview: { kind } }) as unknown as Project));
     try {
         const { result, unmount } = renderHook(() => useActivityItems());
         const rows = result.current.find(i => i.key === 'design')!.children!.filter(i => i.type !== 'divider');

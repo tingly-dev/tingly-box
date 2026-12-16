@@ -33,8 +33,8 @@ importers:
         specifier: ^3.49.0
         version: 3.49.0(react@19.3.0)
       '@tingly-dev/tingly-design':
-        specifier: 0.261214.2230
-        version: 0.261214.2230(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: 0.261215.2000
+        version: 0.261215.2000(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tingly/mannequin':
         specifier: workspace:*
         version: link:packages/mannequin
@@ -1194,8 +1194,8 @@ packages:
       '@types/react-dom':
         optional: true
 
-  '@tingly-dev/tingly-design@0.261214.2230':
-    resolution: {integrity: sha512-vvif9udaWpDr/OBj0JUV5HeaTWSBHLLipCkYVzq0Mqf1Fwb7RCBjVI+1By6DxQyE8RneCsxkDq/LbZjerSyOBA==}
+  '@tingly-dev/tingly-design@0.261215.2000':
+    resolution: {integrity: sha512-47AXcPv8nw7s757yTk4BN+PXOkNeA5wEWGi4vhDR4vRoiAA/d4lj6lq8ACQyuVb1GEnNYHMlppJ8WUqKJjq78g==}
     engines: {node: '>=20.11'}
     hasBin: true
     peerDependencies:
@@ -3236,7 +3236,7 @@ snapshots:
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
 
-  '@tingly-dev/tingly-design@0.261214.2230(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@tingly-dev/tingly-design@0.261215.2000(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     optionalDependencies:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)

@@ -6,7 +6,7 @@
 
 TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/projects/`，不读取 `DC_PROJECTS`，不跟随 TB 配置目录。相同系统用户的 TB 实例与独立版共享这些项目；不访问外链项目或独立版配置，不自动迁移旧测试目录。两端可交替编辑，Go v0.2.0 仍不提供跨进程写锁，避免并发写入。
 
-全部设计页按后端能力分别提供「Download ZIP」（不含日志和设计系统）、「Full ZIP」（v0.2.0 未开放，不显示）和「Import ZIP」（还需写入与新建权限）；导入跳过的内容以提示列出。编辑器开启 SDK 的浏览器导出，Agent 与 Git 保持关闭：TB 侧 Agent 需接入 Projects/Agent Boot 并带权限控制后再开放。
+全部设计、新建与回收站使用 SDK `react/portal` 的列表、回收站、新建菜单（紧凑 chips）和归档助手，TB 负责页面、路由、权限、确认框、文案和下载。按后端能力提供每个项目 ⋯ 菜单中的「Download ZIP」（不含日志和设计系统，文件名取标题，排在移入回收站之前）和「Import ZIP or PowerPoint」（还需写入与新建权限；PPTX 在浏览器转换后上传项目 ZIP，Claude Design 包在页内拒绝、不上传）；「Full ZIP」v0.2.0 未开放，不显示。导入跳过的内容以提示列出。编辑器开启 SDK 的浏览器导出，Agent 与 Git 保持关闭：TB 侧 Agent 需接入 Projects/Agent Boot 并带权限控制后再开放。
 
 ## 入口与创建
 

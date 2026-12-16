@@ -1,14 +1,18 @@
-import { downloadBlob, slugify } from '@/utils/download';
 import { useNotify } from '@/hooks/useNotify';
+import { downloadBlob } from '@/utils/download';
+import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { ProjectIcon } from '@/features/design/ProjectIcon';
 import { ProjectPreview } from './ProjectPreview';
-import { projectActions, backendSupports, type BackendCapabilities } from '@tingly-dev/tingly-design/contract';
+import { projectActions, type BackendCapabilities } from '@tingly-dev/tingly-design/contract';
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, Card, CardActionArea, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemText, CircularProgress, Stack, TextField, Typography } from '@mui/material';
+import { ProjectList, ProjectTrash, NewProjectMenu, canCreateProject, createArchiveHelper, ArchiveError, type PortalError, type PortalExtraAction, type PortalTokens } from '@tingly-dev/tingly-design/react/portal';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
-import { ProjectKindCards } from './ProjectKindCards';
 import { type Kind, type Project } from '@/features/design/projects';
+
+const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
 
 const CreateDialog = lazy(async () => {
     const [sdk] = await Promise.all([
@@ -18,8 +22,7 @@ const CreateDialog = lazy(async () => {
     return { default: sdk.DesignCreateProjectDialog };
 });
 
-type Deleted = Project & { id: string; deletedAt: string };
-type Destination = { name: string };
+type Deleted = Awaited<ReturnType<DesignClient['trash']>>[number];
 interface Props {
     view?: 'all' | 'new' | 'trash';
     switchView?: (trash: boolean) => void;
@@ -30,162 +33,132 @@ interface Props {
     refresh: () => Promise<void>;
 }
 
+// TB owns the page, its words for errors and notes, confirmation and navigation; the SDK's
+// portal blocks draw the list, trash and kind picker and run the calls.
 export function ProjectManager({ api, projects, capabilities, open, refresh, view = 'all', switchView }: Props) {
     const { t, i18n } = useTranslation();
+    const theme = useTheme();
+    const phone = useMediaQuery(theme.breakpoints.down('sm'));
+    const notify = useNotify();
     const [creation, setCreation] = useState<{ kind: Kind; name: string }>();
-    const [draft, setDraft] = useState('');
-    const [dialog, setDialog] = useState<{ action: 'rename' | 'move'; project: Project }>();
     const [trash, setTrash] = useState<Deleted[] | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [asking, setAsking] = useState<{ project: Project; answer: (yes: boolean) => void }>();
     const active = useRef(true);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
     const label = (key: string) => t(`designWorkspace.${key}`);
+    const locale = i18n.language;
     // TB requires explicit grants even for older servers without a capability map.
     const actions = useMemo(() => projectActions(api, { backendCapabilities: capabilities ?? {} }), [api, capabilities]);
+    const archive = useMemo(() => createArchiveHelper(api, { capabilities: capabilities ?? {}, newName: () => crypto.randomUUID() }), [api, capabilities]);
     const { trash: listTrash, restore } = actions;
-    const canCreate = !!capabilities && backendSupports(capabilities, 'write') && backendSupports(capabilities, 'createProject');
-    const notify = useNotify();
-    const canDownload = !!capabilities && backendSupports(capabilities, 'archive');
-    const canDownloadFull = !!capabilities && backendSupports(capabilities, 'archiveFull');
-    const canImport = canCreate && backendSupports(capabilities, 'importArchive');
-    const allowed = !!listTrash;
-    const inTrash = allowed && (view === 'trash' || trash !== null);
-    useEffect(() => {
-        if (view !== 'trash' || !listTrash) return;
-        let current = true;
-        void listTrash().then(list => { if (current) setTrash(list); }, () => { if (current) setError('actionError'); });
-        return () => { current = false; };
-    }, [view, listTrash]);
-    const close = () => { setDialog(undefined); setError(''); };
-    const run = async (operation: () => Promise<Destination | void>, mutation = true) => {
-        if (busy) return;
+    const canCreate = canCreateProject(capabilities ?? {});
+    const inTrash = !!listTrash && view === 'trash';
+    const tokens = useMemo<PortalTokens>(() => ({
+        bg: theme.palette.background.default, paper: theme.palette.background.paper, hover: theme.palette.action.hover,
+        text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, line: theme.palette.divider,
+        primary: theme.palette.primary.main, danger: theme.palette.error.main, focus: theme.palette.primary.main,
+        radius: `${theme.shape.borderRadius}px`, font: theme.typography.fontFamily, 'font-size': String(theme.typography.body2.fontSize),
+        z: String(theme.zIndex.modal),
+    }), [theme]);
+    const look = { locale, tokens, icon: projectIcon };
+
+    const loadTrash = useCallback(async () => {
+        if (!listTrash) return;
+        try {
+            const list = await listTrash();
+            if (active.current) setTrash(list);
+        } catch { if (active.current) setError('actionError'); }
+    }, [listTrash]);
+    useEffect(() => { if (inTrash) void loadTrash(); }, [inTrash, loadTrash]);
+    // A change the server accepted is never repeated: a failed reload only offers another reload.
+    const settle = async (name?: string) => {
+        if (!active.current) return;
+        setError('');
+        try { await refresh(); } catch { if (active.current) setError('refreshError'); }
+        if (inTrash) await loadTrash();
+        if (active.current && name) open(name);
+    };
+    const failed = (err: Pick<PortalError, 'status'>) => { if (active.current) setError(err.status === 409 ? 'conflict' : 'actionError'); };
+    // The helper's own refusals carry a key; a 400 from the server means the ZIP is not a project it can read.
+    const refused = (err: unknown) => {
+        if (!active.current) return;
+        const key = err instanceof ArchiveError ? err.key : undefined;
+        const status = (err as { status?: number }).status;
+        setError(key ?? (status === 400 ? 'importInvalid' : status === 409 ? 'conflict' : 'actionError'));
+    };
+    const download = async (project: Project) => {
+        if (busy || !archive.can.exportZip) return;
         setBusy(true);
         setError('');
         try {
-            const result = await operation();
-            if (!active.current || !mutation) return;
-            close();
-            if (inTrash) setTrash(null);
-            // Never retry a successful mutation just because the list failed to reload.
-            try { await refresh(); } catch { setError('refreshError'); }
-            if (active.current && result) open(result.name);
-        } catch (err) {
-            setError((err as { status?: number })?.status === 409 ? 'conflict' : 'actionError');
-        } finally { setBusy(false); }
+            // The helper names the file after the title, and only falls back to the folder (a UUID in TB) when there is none.
+            const { blob, filename } = await archive.exportZip(project.name, { title: project.title });
+            downloadBlob(blob, filename);
+        } catch (err) { failed(err as PortalError); } finally { if (active.current) setBusy(false); }
     };
-    const download = (project: Project, full: boolean) => run(async () => {
-        if (full ? !canDownloadFull : !canDownload) return;
-        const blob = await api.archive(project.name, full);
-        downloadBlob(blob, `${slugify(project.title) || project.name}.zip`);
-    }, false);
-    const importZip = (file: File) => run(async () => {
-        if (!canImport) return;
-        const result = await api.importArchive(file, crypto.randomUUID());
-        const warnings = result.notes.map(note => {
-            switch (note.key) {
-                case 'archiveJournalSkipped': return label('archiveJournalSkipped');
-                case 'archiveSystemsSkipped': return label('archiveSystemsSkipped');
-                case 'archiveFilesSkipped': return t('designWorkspace.archiveFilesSkipped', { count: note.params.count });
-                default: return label('archivePartial');
-            }
-        });
-        if (warnings.length && active.current) notify.warning([...new Set(warnings)].join(' '));
-        return { name: result.name };
-    });
-    const submitDialog = () => {
-        if (!dialog) return;
-        const { action, project } = dialog;
-        const { rename, remove } = actions.forProject(project);
-        if (action === 'rename' && rename && draft.trim()) {
-            void run(async () => { await rename(draft); });
-        } else if (action === 'move' && remove) {
-            void run(async () => { await remove(); });
-        }
+    const extraActions = (project: Project): PortalExtraAction[] => archive.can.exportZip
+        ? [{ id: 'zip', label: label('archive'), disabled: busy, onSelect: () => void download(project) }] : [];
+    const importFile = async (file: File) => {
+        if (busy || !archive.can.import) return;
+        setBusy(true);
+        setError('');
+        try {
+            const result = await archive.importFile(file);
+            const words = result.notes.map(note => note.key === 'archiveFilesSkipped'
+                ? t('designWorkspace.archiveFilesSkipped', { count: Number((note as { params?: { count?: number } }).params?.count ?? 0) })
+                : ['archiveJournalSkipped', 'archiveSystemsSkipped'].includes(note.key) ? label(note.key) : label('archivePartial'));
+            if (words.length && active.current) notify.warning([...new Set(words)].join(' '));
+            await settle(result.name);
+        } catch (err) { refused(err); } finally { if (active.current) setBusy(false); }
     };
-    const failure = error && <Alert severity="error" action={error === 'refreshError' ?
-        <Button onClick={() => void run(refresh, false)}>{label('retry')}</Button> : undefined}>{label(error)}</Alert>;
-    const row = (p: Project) => <ListItemText primary={p.title || p.name} secondary={`${label(p.kind)} · ${p.name}`} sx={{ overflowWrap: 'anywhere' }} />;
-    return <Stack spacing={2} sx={{ maxWidth: 1120, mx: 'auto', py: 4, px: 2 }}>
-        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+    const confirm = ({ project }: { project: Project }) => new Promise<boolean>(answer => setAsking({ project, answer }));
+    const answer = (yes: boolean) => { asking?.answer(yes); setAsking(undefined); };
+
+    return <Stack spacing={2} sx={{ maxWidth: 1120, mx: 'auto', py: { xs: 2, sm: 4 }, px: 2 }}>
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="h5">{label(inTrash ? 'trash' : view === 'new' ? 'new' : 'projects')}</Typography>
             <Stack direction="row" spacing={1}>
-            {!inTrash && canImport && <Button component="label" disabled={busy}>
-                {label('importArchive')}
-                <input hidden type="file" accept=".zip" disabled={busy} onChange={event => {
-                    const file = event.target.files?.[0];
-                    event.target.value = '';
-                    if (file) void importZip(file);
-                }} />
-            </Button>}
-            {listTrash && <Button disabled={busy} onClick={() => {
-                if (switchView) return switchView(!inTrash);
-                if (inTrash) { setTrash(null); setError(''); }
-                else void run(async () => setTrash(await listTrash()), false);
-            }}>{label(inTrash ? 'projects' : 'trash')}</Button>}
+                {!inTrash && archive.can.import && <Button component="label" disabled={busy}>
+                    {label('importArchive')}
+                    <input hidden type="file" accept={archive.accept} disabled={busy} onChange={event => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) void importFile(file);
+                    }} />
+                </Button>}
+                {listTrash && switchView && <Button disabled={busy} onClick={() => switchView(!inTrash)}>{label(inTrash ? 'projects' : 'trash')}</Button>}
             </Stack>
         </Stack>
-        {!dialog && failure}
-        {((view === 'trash' && !allowed) || (view === 'new' && !canCreate)) && <Alert severity="info">{label('unavailable')}</Alert>}
-        {inTrash ? <List>
-            {trash?.length === 0 && <Typography color="text.secondary">{label('emptyTrash')}</Typography>}
-            {trash?.map(p => <ListItem key={p.id} divider>
-                {row(p)}
-                {restore && <Button disabled={busy} onClick={() => void run(() => restore(p.id))}>{label('restore')}</Button>}
-            </ListItem>)}
-        </List> : <>
-            {canCreate && <>
-                <ProjectKindCards disabled={busy || !!creation} onChoose={kind => {
-                    setError('');
-                    setCreation({ kind, name: crypto.randomUUID() });
-                }} />
-                {creation && <Suspense fallback={<CircularProgress size={24} />}>
-                    <CreateDialog client={api} initialKind={creation.kind} projectName={creation.name}
-                        language={i18n.language.split('-')[0] === 'zh' ? 'zh' : 'en'}
-                        onCancel={() => setCreation(undefined)}
-                        onCreated={name => {
-                            if (!active.current) return;
-                            setCreation(undefined);
-                            // The SDK already wrote the project. A failed refresh must never replay the POST.
-                            void run(async () => ({ name }));
-                        }} />
-                </Suspense>}
-            </>}
-            {view !== 'new' && <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))' }}>
-                {projects.map(p => {
-                    const { rename, duplicate, remove } = actions.forProject(p);
-                    return <Card key={p.name} variant="outlined" sx={{ minWidth: 0 }}>
-                        <CardActionArea disabled={busy} onClick={() => open(p.name)}>
-                            <ProjectPreview project={p} api={api} />
-                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, py: 1 }}>
-                                <ProjectIcon kind={p.kind} />
-                                <Typography noWrap variant="subtitle2" title={p.name} sx={{ flex: 1 }}>{p.title || p.name}</Typography>
-                                <Typography variant="caption" color="text.secondary">{label(p.kind)}</Typography>
-                            </Stack>
-                        </CardActionArea>
-                        <Stack direction="row" sx={{ flexWrap: 'wrap', px: 0.5, pb: 0.5, '& button': { typography: 'caption' } }}>
-                            {rename && <Button disabled={busy} onClick={() => { close(); setDraft(p.title); setDialog({ action: 'rename', project: p }); }}>{label('rename')}</Button>}
-                            {duplicate && <Button disabled={busy} onClick={() => void run(duplicate)}>{label('duplicate')}</Button>}
-                            {canDownload && <Button disabled={busy} onClick={() => void download(p, false)}>{label('archive')}</Button>}
-                            {canDownloadFull && <Button disabled={busy} onClick={() => void download(p, true)}>{label('archiveFull')}</Button>}
-                            {remove && <Button disabled={busy} color="error" onClick={() => { close(); setDialog({ action: 'move', project: p }); }}>{label('move')}</Button>}
-                        </Stack>
-                    </Card>;
-                })}
-            </Box>}
+        {error && <Alert severity="error" action={error === 'refreshError' ? <Button onClick={() => void settle()}>{label('retry')}</Button> : undefined}>{label(error)}</Alert>}
+        {((view === 'trash' && !listTrash) || (view === 'new' && !canCreate)) && <Alert severity="info">{label('unavailable')}</Alert>}
+        {inTrash ? trash && <ProjectTrash {...look} items={trash} actions={{ restore }} busy={busy}
+            onChanged={change => void settle(change.name)} onError={failed} />
+        : <>
+            <NewProjectMenu {...look} variant="chips" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
+                setError('');
+                setCreation({ kind, name: crypto.randomUUID() });
+            }} />
+            {creation && <Suspense fallback={<CircularProgress size={24} />}>
+                <CreateDialog client={api} initialKind={creation.kind} projectName={creation.name}
+                    language={locale.split('-')[0] === 'zh' ? 'zh' : 'en'}
+                    onCancel={() => setCreation(undefined)}
+                    onCreated={name => {
+                        if (!active.current) return;
+                        setCreation(undefined);
+                        // The SDK already wrote the project. A failed refresh must never replay the POST.
+                        void settle(name);
+                    }} />
+            </Suspense>}
+            {view !== 'new' && <ProjectList {...look} projects={projects} view={phone ? 'list' : 'grid'} previews="visible"
+                renderPreview={project => <ProjectPreview project={project} api={api} />}
+                onOpen={project => open(project.name)} actions={actions} extraActions={extraActions} busy={busy}
+                newName={() => crypto.randomUUID()} confirm={confirm}
+                onChanged={change => void settle(change.type === 'duplicated' ? change.name : undefined)} onError={failed} />}
         </>}
-        <Dialog open={!!dialog} onClose={busy ? undefined : close} fullWidth maxWidth="xs">
-            {dialog && <>
-                <DialogTitle>{label(dialog.action)}</DialogTitle>
-                <DialogContent>
-                    {failure}
-                    {dialog.action === 'rename' ? <TextField autoFocus fullWidth margin="normal" disabled={busy} label={label('name')} value={draft} onChange={e => setDraft(e.target.value)} /> : row(dialog.project)}
-                </DialogContent>
-                <DialogActions>
-                    <Button disabled={busy} onClick={close}>{t('common.cancel')}</Button>
-                    <Button color={dialog.action === 'move' ? 'error' : 'primary'} disabled={busy || (dialog.action === 'rename' && !draft.trim())} onClick={submitDialog}>{label(dialog.action === 'move' ? 'move' : 'save')}</Button>
-                </DialogActions>
-            </>}
-        </Dialog>
+        <ConfirmDialog open={!!asking} title={label('move')} description={asking?.project.title}
+            confirmLabel={label('move')} cancelLabel={t('common.cancel')} confirmColor="error"
+            onClose={() => answer(false)} onConfirm={() => answer(true)} />
     </Stack>;
 }

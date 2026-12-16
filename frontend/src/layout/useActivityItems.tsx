@@ -1,4 +1,5 @@
 import { ProjectIcon } from '@/features/design/ProjectIcon';
+import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -63,7 +64,8 @@ const VMODEL_PATH = '/credentials/virtual-models';
 const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 
 export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[] {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const locale = i18n?.language;
     const { skillIde, enableGuardrails, enableProjects, enableDesign } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
@@ -290,7 +292,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                         { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...designProjects.slice(0, 8).map((p): NavItem => ({
                             path: `/design/${p.name}`, compact: true, label: p.title || p.name,
-                            hint: `${p.title || p.name} · ${t(`designWorkspace.${p.kind}`)}`, icon: <ProjectIcon kind={p.kind} />,
+                            hint: `${p.title || p.name} · ${getProjectKindInfo(p.kind, { locale }).label}`, icon: <ProjectIcon kind={p.kind} />,
                         })),
                         { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
                             match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },
@@ -378,5 +380,5 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff]);
+    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
 }
