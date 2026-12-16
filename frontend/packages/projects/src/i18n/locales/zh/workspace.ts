@@ -100,5 +100,6 @@ export const workspace: Dict<typeof workspaceEn> = {
     window: {
         dockMain: '移至主栏', dock: '停靠到侧栏', float: '浮起为窗口', minimize: '最小化', restore: '还原', close: '关闭',
     },
+    split: { dropAbove: '在上方打开 {{name}}', dropBelow: '在下方打开 {{name}}', replace: '用 {{name}} 替换 {{replaced}}', alreadyOpen: '{{name}} 已经打开', close: '关闭此栏', resize: '调整上下栏高度' },
     band: { collapse: '折起', expand: '展开' },
 };
