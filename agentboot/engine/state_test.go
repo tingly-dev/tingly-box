@@ -32,6 +32,17 @@ func TestState_UnknownSessionIsEmpty(t *testing.T) {
 	assert.Equal(t, State{Process: ProcessNone}, s)
 }
 
+// A turn's end callback still running shows as Settling, and ends with it.
+func TestState_SettlingWhileTheTurnEndCallbackRuns(t *testing.T) {
+	e := New(Config{Store: newMemStore()})
+	e.mu.Lock()
+	e.startSettling("s")
+	e.mu.Unlock()
+	assert.True(t, e.State("s").Settling)
+	e.finishSettling("s")
+	assert.False(t, e.State("s").Settling)
+}
+
 // A turn blocked on an approval on a live process: busy, waiting for the
 // user, able to take a message, alive. A restart clears all of it.
 func TestState_DuringApprovalAndAfterRestart(t *testing.T) {

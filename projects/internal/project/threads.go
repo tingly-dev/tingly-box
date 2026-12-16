@@ -91,6 +91,9 @@ type Report struct {
 	// UserWords are what the user told the thread directly since its last
 	// report, as the system copied it.
 	UserWords []UserWord
+	// Files are what the thread sent with send_file since its last report:
+	// the conversation and its chats already have them.
+	Files []SentFile
 	// quoted is the quotes the turn was given, one list per message (Cites
 	// is read from them); a follow-up turn that replaces a held report
 	// reads the held turn's with its own.
@@ -173,6 +176,10 @@ type Threads struct {
 	mu         sync.Mutex
 	startMu    sync.Mutex      // serializes a launch with the restart reservation
 	restarting map[string]bool // protected by mu
+	// configRefreshMu serialises configuration refreshes (a config change, a
+	// thread's own picker): each pass rewrites the settings files and drives
+	// resident processes, so two passes must not interleave.
+	configRefreshMu sync.Mutex
 	// closing is set by Shutdown: what waits behind a turn stays queued (and
 	// saved) for the next start instead of starting a turn now.
 	closing bool
@@ -1141,9 +1148,8 @@ var needsInputRe = regexp.MustCompile(`(?m)^\s*NEEDS_INPUT:\s*(.+)$`)
 // thread has already been marked failed and noted.
 func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread, p *db.Project, folder bool) (model string, opts agentboot.ExecutionOptions, err error) {
 	env, defModel, settings := m.launchEnv(ctx, t, folder)
-	profile := t.Profile
+	profile := threadProfile(t, folder)
 	if !folder {
-		profile = workerProfile(t)
 		if l, ok := m.env.(Launcher); ok && profile != "" {
 			env, settings, err = l.LaunchEnv(ctx, profile)
 			if err == nil {
@@ -1334,12 +1340,12 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	}
 	// A Stop that landed while the turn was launching found nothing to
 	// interrupt in the engine, and its cancel does not reach a turn the engine
-	// owns. It left cancelCurrent for us: stop the turn now that it exists.
+	// owns. It left cancelCurrent for us: interrupt the turn now that it exists.
 	m.mu.Lock()
 	stopped := a.cancelCurrent
 	m.mu.Unlock()
 	if stopped {
-		m.engine.Stop(m.sessionOf(threadID))
+		m.engine.BeginInterrupt(m.sessionOf(threadID))
 	}
 }
 
@@ -1401,7 +1407,7 @@ func (m *Threads) workerSettings(p *db.Project, t *db.Thread, host string) (stri
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return "", err
 	}
-	return path, os.WriteFile(path, out, 0600)
+	return path, writeFileIfChanged(path, out, 0600)
 }
 
 // sessionSettings lets a folder thread read the folder's uploads, which live
@@ -1434,7 +1440,7 @@ func (m *Threads) sessionSettings(p *db.Project, t *db.Thread, host string) (str
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return host, err
 	}
-	return path, os.WriteFile(path, out, 0o644)
+	return path, writeFileIfChanged(path, out, 0o644)
 }
 
 // sessionEntrypoint is what Claude Code records as the way a session was
@@ -1639,12 +1645,15 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	if !session {
 		report.Text = stripCites(report.Text)
 		report.quoted = tally.quoted
-		report.UserWords = m.userWordsSinceReport(threadID)
+		since := m.sinceReport(threadID)
+		report.UserWords = userWordsOf(since)
+		report.Files = sentFilesOf(since)
 		if prevHeld != nil {
 			// This turn's report replaces the held one: what that turn was
 			// given is part of it, or the coordinator never hears it.
 			report.quoted = append(slices.Clone(prevHeld.quoted), report.quoted...)
 			report.UserWords = mergeUserWords(prevHeld.UserWords, report.UserWords)
+			report.Files = mergeSentFiles(prevHeld.Files, report.Files)
 		}
 		report.Cites = m.turnCites(t, report.quoted)
 		if r := tally.reply; r != nil && report.Text != strings.TrimSpace(r.Content) && strings.TrimSpace(r.Content) == strings.TrimSpace(tally.text) {
@@ -1879,16 +1888,26 @@ func (m *Threads) lastAsked(t *db.Thread) (queued, bool) {
 // has exited (nil when no turn was running).
 func (m *Threads) stop(threadID string, by Source) <-chan struct{} {
 	m.stopQueued(threadID, by)
-	done, _ := m.engineOf(threadID).Stop(m.sessionOf(threadID))
+	done, _ := m.engineOf(threadID).BeginInterrupt(m.sessionOf(threadID))
 	return done
 }
 
 // stopTurn is Stop, returning a channel closed once the stopped turn has
-// exited (nil when no turn was running).
+// ended, or nil when no turn was in flight. The interrupt is sent before it
+// returns; the channel only says when the turn finished.
 func (m *Threads) stopTurn(threadID string, by Source) <-chan struct{} {
 	m.markStopped(threadID, by)
-	done, _ := m.engineOf(threadID).Stop(m.sessionOf(threadID))
+	done, _ := m.engineOf(threadID).BeginInterrupt(m.sessionOf(threadID))
 	return done
+}
+
+// StopAndWait stops the running turn and returns once the agent has ended it,
+// or ctx expires with it still ending. It is the Stop button's call: the
+// agent gets an interrupt control, and its process and background tasks
+// survive. Use Restart for the explicit "kill the process" action.
+func (m *Threads) StopAndWait(ctx context.Context, threadID string, by Source) (bool, error) {
+	m.markStopped(threadID, by)
+	return m.engineOf(threadID).InterruptTurn(ctx, m.sessionOf(threadID))
 }
 
 // markStopped stops the message in flight, or the one about to start: a turn
@@ -2426,8 +2445,9 @@ const (
 // AutoAnswerAfter is how long a question waits under AutoAnswerDelay.
 var AutoAnswerAfter = 5 * time.Minute
 
-// MaxAutoAnswerMinutes caps a custom delay ("delay:<minutes>"): the answer
-// must come before the idle reclaim (65 minutes) takes the process.
+// MaxAutoAnswerMinutes caps a custom delay ("delay:<minutes>"). A question
+// being waited on keeps the turn (and so the process) open, so the idle
+// reclaim cannot take it meanwhile; the cap is a product limit.
 const MaxAutoAnswerMinutes = 60
 
 // parseAutoAnswer splits a setting into its mode and the delay it waits:

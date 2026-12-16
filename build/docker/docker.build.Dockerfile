@@ -112,8 +112,9 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
 # Default command (server mode)
 CMD ["sh", "-c", "echo '======================================' && \
      echo '  Tingly Box is starting up...' && \
-     echo '  Web UI will be available at:' && \
-     echo '  http://localhost:'${TINGLY_PORT}'/dashboard?user_auth_token=tingly-box-user-token' && \
+     echo '  Web UI: http://localhost:'${TINGLY_PORT}'/login/<user token>' && \
+     echo '  The user token is in /app/.tingly-box/config.json (user_token);' && \
+     echo '  a new install also prints its login link below.' && \
      echo '======================================' && \
      rm -f /app/.tingly-box/tingly-server.pid && \
      exec tingly start --no-daemon --host ${TINGLY_HOST} --port ${TINGLY_PORT}"]

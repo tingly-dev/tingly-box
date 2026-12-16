@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 	"github.com/tingly-dev/tingly-box/vmodel"
 	anthropicvm "github.com/tingly-dev/tingly-box/vmodel/anthropic"
 )
@@ -62,7 +63,7 @@ func (m *duoWebToolModel) reply(req *protocol.AnthropicBetaMessagesRequest) *ant
 		return anthropicvm.NewMockModel(text)
 	}
 	if msgs := req.Messages; len(msgs) > 0 {
-		for _, block := range msgs[len(msgs)-1].Content {
+		for _, block := range msgparam.BetaContent(msgs[len(msgs)-1]) {
 			if block.OfToolResult != nil {
 				return anthropicvm.NewMockModel(text)
 			}

@@ -137,6 +137,23 @@ export const configApplyApi = {
             (error: any) => ({success: false, message: error?.message || 'Failed to preview DeepSeek Harness configuration'}),
         ),
 
+    applyAmpConfig: async (): Promise<any> =>
+        rawControlCall(
+            (client, headers) => client.POST('/api/v1/config/apply/amp', {headers}),
+            (err) => ({success: false, message: errorMessage(err)}),
+            (error: any) => ({success: false, message: error?.message || 'Failed to apply Amp configuration'}),
+        ),
+
+    getAmpConfigPreview: async (): Promise<any> =>
+        rawControlCall(
+            async (client, headers) => client.POST('/api/v1/config/preview/amp', {
+                headers,
+                body: {baseUrl: await getApiBaseUrl()},
+            }),
+            (err) => ({success: false, message: errorMessage(err)}),
+            (error: any) => ({success: false, message: error?.message || 'Failed to preview Amp configuration'}),
+        ),
+
     importCodexOpenAISessions: async (payload: {
         sourceProvider?: string;
         targetProvider?: string;

@@ -711,8 +711,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Browse non-hidden directories under the server user home",
-        "description": "Browse non-hidden directories under the server user home",
+        "summary": "Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.",
+        "description": "Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.",
         "operationId": "apiV1ProjectsDirectoriesPost",
         "requestBody": {
           "description": "Request body",
@@ -732,6 +732,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BrowseDirectoriesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/directories/create": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken",
+        "description": "Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken",
+        "operationId": "apiV1ProjectsDirectoriesCreatePost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDirectoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDirectoryResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a folder with that name already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -4866,6 +4909,10 @@
       "BrowseDirectoriesRequest": {
         "type": "object",
         "properties": {
+          "hidden": {
+            "type": "boolean",
+            "description": "Field hidden"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -4878,6 +4925,10 @@
       "BrowseDirectoriesResponse": {
         "type": "object",
         "properties": {
+          "absolute": {
+            "type": "string",
+            "description": "Field absolute"
+          },
           "directories": {
             "type": "array",
             "description": "Field directories",
@@ -4892,11 +4943,17 @@
           "path": {
             "type": "string",
             "description": "Field path"
+          },
+          "root": {
+            "type": "string",
+            "description": "Field root"
           }
         },
         "required": [
           "home",
+          "root",
           "path",
+          "absolute",
           "directories"
         ]
       },
@@ -5040,6 +5097,36 @@
           "updated_at"
         ]
       },
+      "ChannelPatch": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        }
+      },
+      "ChannelSwitches": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        },
+        "required": [
+          "browser",
+          "im"
+        ]
+      },
       "ChooseRequest": {
         "type": "object",
         "properties": {
@@ -5158,6 +5245,14 @@
           "commands",
           "editable"
         ]
+      },
+      "ConfigPatch": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationPatch"
+          }
+        }
       },
       "ConnectionDraft": {
         "type": "object",
@@ -5310,6 +5405,35 @@
             "description": "Field model"
           }
         }
+      },
+      "CreateDirectoryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          }
+        },
+        "required": [
+          "path",
+          "name"
+        ]
+      },
+      "CreateDirectoryResponse": {
+        "type": "object",
+        "properties": {
+          "absolute": {
+            "type": "string",
+            "description": "Field absolute"
+          }
+        },
+        "required": [
+          "absolute"
+        ]
       },
       "CreateProjectRequest": {
         "type": "object",
@@ -6415,6 +6539,53 @@
           "models"
         ]
       },
+      "NotificationPatch": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          }
+        },
+        "required": [
+          "coordinator",
+          "threads",
+          "needs_you",
+          "permissions",
+          "failures"
+        ]
+      },
       "OKResponse": {
         "type": "object",
         "properties": {
@@ -6614,6 +6785,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
           },
           "coordinator_auto_answer": {
             "type": "string",
@@ -6821,6 +6995,17 @@
           "starred",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ProjectConfig": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/Notifications"
+          }
+        },
+        "required": [
+          "notifications"
         ]
       },
       "ProjectDefaultsResponse": {
@@ -7059,6 +7244,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
           },
           "coordinator_auto_answer": {
             "type": "string",
@@ -8319,6 +8507,10 @@
             "format": "date-time",
             "description": "Field updated_at"
           },
+          "wait_kind": {
+            "type": "string",
+            "description": "Field wait_kind"
+          },
           "wait_reason": {
             "type": "string",
             "description": "Field wait_reason"
@@ -8824,6 +9016,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConfigPatch"
           },
           "coordinator_auto_answer": {
             "type": "string",

@@ -64,6 +64,8 @@ func (a *AgentApplyFlagCmdKong) Run(appManager *app.AppManager) error {
 		return err
 	}
 	req.AgentType = parsedType
+	req.Provider = a.Provider
+	req.Model = a.Model
 
 	// Resolve provider and model from routing rules if not explicitly specified
 	if req.Provider == "" || req.Model == "" {

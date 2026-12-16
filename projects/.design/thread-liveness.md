@@ -20,7 +20,7 @@
 | What | Measures | Does | Now |
 |---|---|---|---|
 | engine `turnTimeout` (2 h) | wall clock since turn start | cancels the turn (failure) | **inactivity**: `Config.TurnIdleTimeout`, default 2 h of silence, negative disables; paused while an approval/question awaits the user, whether the engine's own prompter or a host's (Projects' `threadPrompter`, counted by `countingPrompter`) holds it |
-| pool `IdleTimeout` (65 min) | since last Touch, only while session Idle | closes the process | unchanged; `keepAlive` touches sessions with live tasks every minute, process output touches too |
+| pool `IdleTimeout` (30 min) | since last Touch, only while session Idle | closes the process | unchanged; `keepAlive` touches sessions with live tasks every minute, process output touches too |
 | coordinator pool `Hold` | whether threads depend on it | keeps it | unchanged |
 | `HoldMax` (10 min) | since turn end | releases held report | **silence**: re-armed while the process shows life; release no longer marks the thread resting while tasks run |
 | `HoldGrace` (15 s) | since last task ended | releases held report | unchanged |

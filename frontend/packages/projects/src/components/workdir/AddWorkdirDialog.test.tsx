@@ -6,8 +6,8 @@ const m = vi.hoisted(() => ({ post: vi.fn(), unwrap: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../client', () => ({ api: { POST: m.post }, unwrap: m.unwrap }));
 vi.mock('../common/DirectoryPicker', () => ({
-    DirectoryPicker: ({ onClose, onSelect }: { onClose: () => void; onSelect: (p: string) => void }) => (
-        <div><button onClick={() => onSelect('/work/repo')}>pick</button><button onClick={onClose}>dismiss</button></div>
+    DirectoryPicker: ({ onClose, onSelect, initialPath }: { onClose: () => void; onSelect: (p: string) => void; initialPath?: string }) => (
+        <div><span data-testid="initial-path">{initialPath ?? ''}</span><button onClick={() => onSelect('/work/repo')}>pick</button><button onClick={onClose}>dismiss</button></div>
     ),
 }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -49,6 +49,13 @@ it('still adds a typed path with the Add button', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'workdir.add' }));
     await waitFor(() => expect(added).toHaveBeenCalled());
     expect(m.post).toHaveBeenCalledWith('/api/v1/projects', { body: { type: 'folder', path: '/typed' } });
+});
+
+it('opens the picker at the path already typed', () => {
+    render(<AddWorkdirDialog onClose={vi.fn()} onAdded={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/work/typed' } });
+    fireEvent.click(screen.getByText('directory.browse'));
+    expect(screen.getByTestId('initial-path')).toHaveTextContent('/work/typed');
 });
 
 // Same shape as New Project's directory field: a heading with its help line,

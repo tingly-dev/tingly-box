@@ -10,7 +10,6 @@ export {
     calculateLabelInterval,
     formatYAxis,
     formatTooltipValue,
-    aggregateTo5MinBuckets,
     parseTimestampMs,
     medianTimestampStep,
 } from './utils';

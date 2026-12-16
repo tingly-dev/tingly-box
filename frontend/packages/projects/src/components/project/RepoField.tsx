@@ -131,7 +131,7 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                 </Button>
             </PathInput>
             {/* Picking a folder is the decision to add it, as in AddWorkdirDialog. */}
-            {browsing && <DirectoryPicker onClose={() => setBrowsing(false)} onSelect={(selected) => { setError(null); setBrowsing(false); void add(selected); }} />}
+            {browsing && <DirectoryPicker initialPath={path.trim() || undefined} onClose={() => setBrowsing(false)} onSelect={(selected) => { setError(null); setBrowsing(false); void add(selected); }} />}
         </Box>
     );
 }

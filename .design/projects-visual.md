@@ -56,8 +56,10 @@ adds no colours of its own: only "needs you" is amber, a failed task is red.
 
 Decided (YZ, 2026-10-23): Projects and working folders are one tree, drawn
 with the same node: an icon that tells the type (stack for a project, folder for
-a folder), the name, a fold caret after the name, and a rollup dot at the right
-when folded (amber needs you, red failed, neutral running). Sessions sit under
+a folder), the name, a fold caret after the name. Since 2026-12-16 a folder row
+is drawn like a project row: the status dots (below) and the icon on the left,
+the name in the project row's type (14/500), the open folder in the selected
+fill; there is no rollup dot at the right any more. Sessions sit under
 the node lined up with its name, title 14/500, time and state mark at the end
 (idle shows no mark). Sort needs-you, running, latest; the latest five (plus
 anything running, waiting or open) show, the rest and archived ones sit behind
@@ -69,6 +71,21 @@ Rejected: folder as a heavy two-line row (A), unindented sessions (B, first
 choice, dropped once folders and projects had to look alike: without an icon
 the folder level was hard to read), and removing the section titles (the "+"
 entry points need them).
+
+## Sidebar status dots
+
+Decided (2026-12-16): a project or working-folder row in the sidebar shows up to two
+dots, in fixed columns: **running** (neutral, the row's text colour, a slow
+2.4 s breath, still under `prefers-reduced-motion`) and, nearer the name,
+**waits on you** (amber). Both show
+when both hold, so a project that waits on the user still tells that something
+runs there; one shows when one holds, none when idle. The slot is always two
+dots wide, so icons and names never shift, and projects and folders share
+one dot column (a failed turn counts as waiting, amber, as on project rows).
+Paused projects show no dots (the
+pause mark). The dots are `aria-hidden`; the row carries them in words as its
+description (`aria-describedby`) and as hover text on the dots
+(`StatusDots`, `sidebar.statusRunning` / `sidebar.statusAttention`).
 
 ## Rollout (one PR per step, each with screenshots)
 

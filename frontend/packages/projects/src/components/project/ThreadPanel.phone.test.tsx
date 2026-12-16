@@ -39,14 +39,17 @@ describe('the thread page on a phone', () => {
     it('opens details directly from the compact bar', () => {
         render(<ThreadPanel {...props} />);
         expect(screen.getByText('Work')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'thread.resolveQuick' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'rail.title' }));
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getByRole('region', { name: 'rail.status' })).toBeInTheDocument();
     });
 
-    it('keeps Resolve but not a duplicate Details item in More', () => {
+    it('puts Resolve before Details in the compact bar; More keeps Resolve but not Details', () => {
         render(<ThreadPanel {...props} />);
+        const resolve = screen.getByRole('button', { name: 'thread.resolveQuick' });
+        const details = screen.getByRole('button', { name: 'rail.title' });
+        expect(resolve).toBeEnabled();
+        expect(resolve.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'thread.actions' }));
         expect(screen.getByRole('menuitem', { name: 'thread.resolve' })).toBeEnabled();
         expect(screen.queryByRole('menuitem', { name: 'rail.title' })).toBeNull();

@@ -32,6 +32,7 @@ const UseTeamPage = lazy(() => import('@/pages/scenario/UseTeamPage'));
 const TeamKeysPage = lazy(() => import('@/pages/scenario/TeamKeysPage'));
 const AgentLanding = lazy(() => import('@/pages/scenario/AgentLanding'));
 const UseOpenCodePage = lazy(() => import('@/pages/scenario/UseOpenCodePage'));
+const UseAmpPage = lazy(() => import('@/pages/scenario/UseAmpPage'));
 const UsePiPage = lazy(() => import('@/pages/scenario/UsePiPage'));
 const UseWorkBuddyPage = lazy(() => import('@/pages/scenario/UseWorkBuddyPage'));
 const UseDshPage = lazy(() => import('@/pages/scenario/UseDshPage'));
@@ -140,6 +141,7 @@ export const appRoutes = (
             <Route path="/agent/team/keys" element={<TeamKeysPage />} />
             <Route path="/agent/team/:teamSlug" element={<UseTeamPage />} />
             <Route path="/agent/opencode" element={<UseOpenCodePage />} />
+            <Route path="/agent/amp" element={<UseAmpPage />} />
             <Route path="/agent/pi" element={<UsePiPage />} />
             <Route path="/agent/workbuddy" element={<UseWorkBuddyPage />} />
             <Route path="/agent/dsh" element={<UseDshPage />} />

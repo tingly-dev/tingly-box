@@ -29,6 +29,8 @@ type sessionToolsMCP struct {
 }
 
 type sendFileResult struct {
+	// MessageID is the file's message; when a thread had already sent it
+	// (Service.publishFile), the thread's copy.
 	MessageID string `json:"message_id"`
 }
 

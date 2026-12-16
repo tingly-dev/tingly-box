@@ -60,6 +60,16 @@ func ListAgentInfo() []AgentInfo {
 			},
 			Scenario: "dsh",
 		},
+		{
+			Type:        AgentTypeAmp,
+			Name:        "Amp",
+			Description: "Amp coding agent (amp CLI)",
+			ConfigFiles: []string{
+				"~/.config/amp/settings.json",
+				"~/.local/share/amp/secrets.json",
+			},
+			Scenario: "amp",
+		},
 	}
 }
 

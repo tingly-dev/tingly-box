@@ -56,6 +56,13 @@ type sentPrompt struct {
 type relayJob struct {
 	// threadIDs are the threads whose chats hear it.
 	threadIDs []string
+	// projectID is whose notification settings decide whether it is sent; it
+	// is set only when notify is (a job that is not a notification always is).
+	projectID string
+	// notify is the notification kind this job carries; empty for control
+	// messages (a prompt restated, a file, a verbose step), which are not
+	// notifications and are never suppressed.
+	notify db.NotificationKind
 	// tag is the prefix ("#2 Fix login"); empty names the project of the
 	// first thread instead.
 	tag  string
@@ -109,14 +116,17 @@ func (r *Relay) Message(e db.ThreadEvent) {
 		return
 	}
 	var tag, text string
+	kind := db.NotifyCoordinator
 	switch e.Kind {
 	case db.EvAssistant:
 		text = strings.TrimSpace(e.Content)
 	case db.EvError:
+		kind = db.NotifyFailures
 		if c := strings.TrimSpace(e.Content); c != "" {
 			text = msgcat.Text(msgcat.KeyRelayErrorPrefix, c)
 		}
 	case db.EvThreadUpdate:
+		kind = threadUpdateNotifyKind(e)
 		tag, text = foldThreadUpdate(e)
 	case db.EvDecision:
 		r.decision(e)
@@ -124,9 +134,11 @@ func (r *Relay) Message(e db.ThreadEvent) {
 	case db.EvSuggestions:
 		r.suggestions(e)
 		return
+	default:
+		return
 	}
 	if text != "" {
-		r.enqueue([]string{e.ThreadID}, tag, text)
+		r.enqueueNotify([]string{e.ThreadID}, r.projectOf(e.ThreadID), kind, tag, text)
 	}
 }
 
@@ -156,6 +168,8 @@ func (r *Relay) decision(e db.ThreadEvent) {
 	}
 	r.enqueueJob(relayJob{
 		threadIDs:        []string{e.ThreadID},
+		projectID:        t.ProjectID,
+		notify:           db.NotifyNeedsYou,
 		requestProjectID: t.ProjectID,
 		text:             d.chatText() + "\n" + d.replyHint(),
 		quote:            msgcat.Text(msgcat.KeyRelayQuote, oneLine(d.Question)),
@@ -224,7 +238,29 @@ func (r *Relay) ThreadReply(rep Report) {
 	if rep.Kind == ReportFailed {
 		text = msgcat.Text(msgcat.KeyRelayErrorPrefix, text)
 	}
-	r.enqueue([]string{rep.Thread.ID}, threadTag(rep.Thread.Seq, rep.Thread.Title), text)
+	r.enqueueNotify([]string{rep.Thread.ID}, rep.Thread.ProjectID, reportNotifyKind(rep.Kind), threadTag(rep.Thread.Seq, rep.Thread.Title), text)
+}
+
+// reportNotifyKind maps a thread report to the notification kind it carries.
+func reportNotifyKind(kind string) db.NotificationKind {
+	switch kind {
+	case ReportFailed:
+		return db.NotifyFailures
+	case ReportNeedsInput:
+		return db.NotifyNeedsYou
+	default:
+		return db.NotifyThreads
+	}
+}
+
+// threadUpdateNotifyKind maps a folded thread update (the coordinator's copy of
+// a thread report) to the notification kind its chats hear.
+func threadUpdateNotifyKind(e db.ThreadEvent) db.NotificationKind {
+	var p struct {
+		Kind string `json:"kind"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &p)
+	return reportNotifyKind(p.Kind)
 }
 
 // Step relays a step of a thread's turn to the chats bound to that thread
@@ -271,7 +307,12 @@ func (r *Relay) NeedsUser(t db.Thread, request db.ThreadEvent) {
 	for i, a := range lineage {
 		ids[i] = a.ID
 	}
-	job := relayJob{threadIDs: ids, tag: threadTag(t.Seq, t.Title), requestProjectID: t.ProjectID}
+	job := relayJob{threadIDs: ids, projectID: t.ProjectID, tag: threadTag(t.Seq, t.Title), requestProjectID: t.ProjectID}
+	// A permission request has its own switch; a question is "needs you".
+	job.notify = db.NotifyNeedsYou
+	if request.Kind == db.EvApproval {
+		job.notify = db.NotifyPermissions
+	}
 	var p requestPayload
 	_ = json.Unmarshal([]byte(request.Payload), &p)
 	if p.RequestID == "" {
@@ -450,7 +491,43 @@ func (r *Relay) enqueue(threadIDs []string, tag, text string) {
 	r.enqueueJob(relayJob{threadIDs: threadIDs, tag: tag, text: text})
 }
 
+// enqueueNotify queues a notification for the given project.
+func (r *Relay) enqueueNotify(threadIDs []string, projectID string, kind db.NotificationKind, tag, text string) {
+	r.enqueueJob(relayJob{threadIDs: threadIDs, projectID: projectID, notify: kind, tag: tag, text: text})
+}
+
+// notifyAllowed asks the project's config whether IM tells the user about kind.
+// A project that cannot be read sends nothing: it is deleted, and its chats
+// were unbound. A kind this version does not know is not sent either.
+func (r *Relay) notifyAllowed(projectID string, kind db.NotificationKind) bool {
+	if projectID == "" {
+		return false
+	}
+	p, err := r.store.GetProject(projectID)
+	if err != nil {
+		return false
+	}
+	return p.Notify(kind, db.ChannelIM)
+}
+
+// projectOf is the project a thread belongs to, or "" when it cannot be read.
+func (r *Relay) projectOf(threadID string) string {
+	t, err := r.store.GetThread(threadID)
+	if err != nil {
+		return ""
+	}
+	return t.ProjectID
+}
+
+// enqueueJob queues a job and gates it: a notification kind the project turned
+// off is dropped here, before it waits in the queue, so nothing is sent for it
+// even if it arrives again later (the queue is never replayed). Control
+// messages (an empty kind: a prompt restated, a file, a verbose step) are not
+// notifications and always go.
 func (r *Relay) enqueueJob(job relayJob) {
+	if job.notify != "" && !r.notifyAllowed(job.projectID, job.notify) {
+		return
+	}
 	r.mu.Lock()
 	r.queue = append(r.queue, job)
 	start := !r.running

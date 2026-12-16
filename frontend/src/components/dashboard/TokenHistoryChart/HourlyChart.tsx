@@ -7,7 +7,7 @@ import {Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, 
 import {useTheme} from '@mui/material/styles';
 import {getThemeChartStyles} from '../chartStyles';
 import {ChartWrapper, CustomTooltip, LegendItem, LowCacheSummaryChip, LowCacheMark} from './components';
-import {calculateLabelInterval, formatChartData, formatYAxis, aggregateTo5MinBuckets, medianTimestampStep} from './utils';
+import {calculateLabelInterval, formatChartData, formatYAxis, medianTimestampStep} from './utils';
 import {lowCacheTone} from './lowCache';
 import type {SeriesKey, SeriesVisibility, TimeSeriesData} from './types';
 import { chartCursorFill } from '@/theme/dataviz';
@@ -31,12 +31,12 @@ export function HourlyTokenHistoryChart({data}: HourlyTokenHistoryChartProps) {
     const {t} = useTranslation();
     const chartStyles = getThemeChartStyles(theme);
 
-    const aggregatedData = aggregateTo5MinBuckets(data);
-    // Use the data's own cadence to decide whether the tail bucket is still
-    // accumulating (the live "today" bucket), so a gap-filled or coarser series
-    // is not mistaken for a closed one.
-    const stepMs = medianTimestampStep(aggregatedData.map((d) => d.timestamp), FIVE_MIN_MS);
-    const chartData = formatChartData(aggregatedData, false, stepMs);
+    // The series arrives already bucketed at five minutes (the request asks
+    // for `interval=5m`); use its own cadence to decide whether the tail
+    // bucket is still accumulating, so a gap-filled or coarser series is not
+    // mistaken for a closed one.
+    const stepMs = medianTimestampStep(data.map((d) => d.timestamp), FIVE_MIN_MS);
+    const chartData = formatChartData(data, false, stepMs);
     const labelInterval = calculateLabelInterval(chartData.length);
 
     const [visibleSeries, setVisibleSeries] = useState<SeriesVisibility>({

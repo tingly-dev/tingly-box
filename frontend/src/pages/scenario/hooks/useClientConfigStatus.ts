@@ -12,17 +12,21 @@ const REFRESH_MS = 15_000;
 
 // Tools whose config file the gateway can read back and compare
 // (GET /api/v1/config/<tool>/status).
-export type ClientConfigTool = 'claude' | 'codex' | 'dsh' | 'workbuddy';
+export type ClientConfigTool = 'claude' | 'codex' | 'dsh' | 'workbuddy' | 'amp';
 
 const STATUS_PATHS = {
     claude: '/api/v1/config/claude/status',
     codex: '/api/v1/config/codex/status',
     dsh: '/api/v1/config/dsh/status',
     workbuddy: '/api/v1/config/workbuddy/status',
+    amp: '/api/v1/config/amp/status',
 } as const;
 
-/** `tool` null = this page has no readable config; nothing is fetched. */
-export function useClientConfigStatus(tool: ClientConfigTool | null, deps: unknown[]) {
+/** `tool` null = this page has no readable config; nothing is fetched. `enabled`
+ *  false holds the first read back until the inputs it compares against have
+ *  loaded — without it the page reads a status, then re-reads it a moment
+ *  later when its rules arrive. */
+export function useClientConfigStatus(tool: ClientConfigTool | null, deps: unknown[], enabled = true) {
     const [state, setState] = useState<{ tool: ClientConfigTool; status: ClientConfigStatus | null } | null>(null);
     // Reads overlap (an edit, a focus and the timer can all fire at once) and
     // can come back out of order; only the newest one may set the status, or an
@@ -30,7 +34,7 @@ export function useClientConfigStatus(tool: ClientConfigTool | null, deps: unkno
     const latest = useRef(0);
 
     const refresh = useCallback(async () => {
-        if (!tool) return;
+        if (!tool || !enabled) return;
         const seq = ++latest.current;
         const res = await controlApi((client, headers) => client.GET(STATUS_PATHS[tool], { headers }))
             .catch(() => undefined);
@@ -38,15 +42,15 @@ export function useClientConfigStatus(tool: ClientConfigTool | null, deps: unkno
         // An older server without the endpoint (or an error) shows nothing
         // rather than a guess.
         setState({ tool, status: res?.success ? res : null });
-    }, [tool]);
+    }, [tool, enabled]);
 
     useEffect(() => {
         void refresh();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, deps);
+    }, [enabled, ...deps]);
 
     useEffect(() => {
-        if (!tool) return;
+        if (!tool || !enabled) return;
         const onFocus = () => void refresh();
         window.addEventListener('focus', onFocus);
         const timer = window.setInterval(() => {

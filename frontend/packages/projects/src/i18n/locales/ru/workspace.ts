@@ -80,7 +80,7 @@ export const workspace: PluralDict<typeof en> = {
         running_one: '{{count}} работает', running_few: '{{count}} работают', running_many: '{{count}} работают', running_other: '{{count}} работают',
         recent: 'Недавние сеансы', noWorkdirs: 'Рабочих папок пока нет',
         sessionsWaiting_one: '{{count}} сеанс ждёт вас', sessionsWaiting_few: '{{count}} сеанса ждут вас', sessionsWaiting_many: '{{count}} сеансов ждут вас', sessionsWaiting_other: '{{count}} сеансов ждут вас',
-        noProjects: 'Проектов пока нет', pin: 'Закрепить наверху', unpin: 'Открепить', pausedTip: 'На паузе · возобновить можно в настройках',
+        noProjects: 'Проектов пока нет', pin: 'Закрепить наверху', unpin: 'Открепить', statusRunning: 'Выполняется', statusAttention: 'Ждёт вашего решения', pausedTip: 'На паузе · возобновить можно в настройках',
         waiting_one: '{{count}} поток ждёт вас', waiting_few: '{{count}} потока ждут вас', waiting_many: '{{count}} потоков ждут вас', waiting_other: '{{count}} потоков ждут вас',
     },
     theme: { system: 'Системная', light: 'Светлая', dark: 'Тёмная', claude: 'Claude', ds: 'DeepSeek' },
@@ -112,5 +112,6 @@ export const workspace: PluralDict<typeof en> = {
     window: {
         dockMain: 'Переместить в основную область', dock: 'Закрепить в боковой панели', float: 'Открыть в окне', minimize: 'Свернуть', restore: 'Восстановить', close: 'Закрыть',
     },
+    split: { dropLeft: 'Открыть {{name}} слева', dropRight: 'Открыть {{name}} справа', dropHere: 'Открыть {{name}} здесь', resizeColumns: 'Изменить ширину колонок', dropAbove: 'Открыть {{name}} сверху', dropBelow: 'Открыть {{name}} снизу', replace: 'Заменить {{replaced}} на {{name}}', alreadyOpen: '{{name}} уже открыт', close: 'Закрыть эту панель', resize: 'Изменить высоту панелей' },
     band: { collapse: 'Свернуть', expand: 'Развернуть' },
 };

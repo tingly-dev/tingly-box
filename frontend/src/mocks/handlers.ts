@@ -2620,7 +2620,23 @@ export const handlers = [
     // ============================================
     // v2 Provider Catalog API (for ConnectProviderDialog)
     // ============================================
-    http.get('/api/v2/provider-catalog', () => {
+    http.get('/api/v2/provider-catalog', ({ request }) => {
+        const data = getMockProviderCatalogs()
+        // ?view=icons is the slim logo projection the real backend serves; the
+        // mock answers in the same shape so icon-only pages read it too.
+        if (new URL(request.url).searchParams.get('view') === 'icons') {
+            return HttpResponse.json({
+                success: true,
+                data: Object.fromEntries(Object.entries(data).map(([key, p]: [string, any]) => [key, {
+                    id: p.id,
+                    icon: p.icon,
+                    auth_type: p.auth_type,
+                    canonical_domain: p.canonical_domain,
+                    base_url_openai: p.base_url_openai,
+                    base_url_anthropic: p.base_url_anthropic,
+                }])),
+            })
+        }
         return HttpResponse.json({
             success: true,
             data: getMockProviderCatalogs(),
@@ -3023,6 +3039,21 @@ export const handlers = [
         const { scenario } = params as { scenario: string }
         const body = await request.json() as any
         return HttpResponse.json({ success: true, data: { scenario, ...body } })
+    }),
+
+    // Every flag of a scenario in one read (the batch the pages use).
+    http.get('/api/v1/scenario/:scenario/flags', ({ params }) => {
+        const { scenario } = params as { scenario: string }
+        const stringFlags = ['thinking_effort', 'recording_v2', 'custom_user_agent', 'web_tool', 'mcp_profile']
+        return HttpResponse.json({
+            success: true,
+            data: {
+                scenario,
+                // Mock mode keeps the gated features on so their pages are screenshot-able.
+                flags: { unified: true, separate: false, skip_usage: false, guardrails: true, skill_ide: true, projects: true },
+                string_flags: Object.fromEntries(stringFlags.map((flag) => [flag, mockScenarioStringFlags.get(`${scenario}/${flag}`) ?? ''])),
+            },
+        })
     }),
 
     // Experimental feature flags (guardrails, skill_ide) —
@@ -3956,7 +3987,11 @@ export const handlers = [
         }
 
         let data
-        if (interval === 'minute') {
+        if (interval === '5m') {
+            // today / yesterday: the five-minute buckets the chart draws
+            const count = inferCount(5 * 60 * 1000) || 288
+            data = generatePoints(Math.min(count, 288), 5 * 60 * 1000, 5000, true)
+        } else if (interval === 'minute') {
             // today / yesterday: one point per 15 minutes → 96 points
             const count = inferCount(15 * 60 * 1000) || 96
             data = generatePoints(Math.min(count, 96), 15 * 60 * 1000, 12000, true)
@@ -4232,6 +4267,21 @@ export const handlers = [
     // Bot access + interaction APIs. The fixtures intentionally include an
     // authorized Direct Chat, an observed-but-denied Direct Chat, and a Group
     // so the Notify work surface can exercise every primary state.
+    // Batch capability read (GET /api/v1/bots/capabilities?bots=a,b) — the
+    // bots pages use this in place of one request per bot. Mirrors the
+    // single-bot fixture below, keyed by the requested UUIDs.
+    http.get('/api/v1/bots/capabilities', ({ request }) => {
+        const uuids = new URL(request.url).searchParams.get('bots')?.split(',').filter(Boolean) ?? []
+        return HttpResponse.json({bots: uuids.map((uuid) => ({
+            bot_uuid: uuid,
+            capabilities: [
+                {bot_uuid: uuid, capability: 'remote_control', enabled: true, config: {}},
+                {bot_uuid: uuid, capability: 'notify', enabled: true, config: {}},
+            ],
+            bot_running: true,
+        }))})
+    }),
+
     http.get('/api/v1/bots/:bot/capabilities', ({ params }) => {
         return HttpResponse.json({capabilities: [
             {bot_uuid: params.bot, capability: 'remote_control', enabled: true, config: {}},
@@ -4563,6 +4613,31 @@ export const handlers = [
     http.get('/api/v1/config/dsh/status', () => HttpResponse.json({
         success: true, state: 'applied', path: '~/.dsh/settings.yaml', differences: [],
     })),
+    // Amp: starts "not applied" so Apply Config is the obvious next step.
+    http.get('/api/v1/config/amp/status', () => HttpResponse.json({
+        success: true, state: 'not_applied', path: '~/.config/amp/settings.json', differences: [],
+    })),
+    http.get('/api/v1/config/amp', () => HttpResponse.json({
+        success: true, exists: false, url: '', hasKey: true,
+    })),
+    http.post('/api/v1/config/preview/amp', ({request}) => {
+        const baseUrl = new URL(request.url).origin;
+        return HttpResponse.json({
+            success: true,
+            settingsJson: JSON.stringify({'amp.url': baseUrl}, null, 2),
+            secretsJson: JSON.stringify({[`apiKey@${baseUrl}`]: '<your Amp API key from `amp login`>'}, null, 2),
+            url: baseUrl,
+            hasKey: true,
+        });
+    }),
+    http.post('/api/v1/config/apply/amp', ({request}) => {
+        const baseUrl = new URL(request.url).origin;
+        return HttpResponse.json({
+            success: true, url: baseUrl,
+            settingsResult: {success: true, created: true, message: 'Created ~/.config/amp/settings.json'},
+            secretsResult: {success: true, created: true, message: 'Created ~/.local/share/amp/secrets.json'},
+        });
+    }),
     // WorkBuddy: starts "not applied" so Apply Config is the obvious next step.
     http.get('/api/v1/config/workbuddy/status', () => HttpResponse.json({
         success: true, state: 'not_applied', path: '~/.workbuddy/models.json, ~/.workbuddy-ai/models.json', differences: [],

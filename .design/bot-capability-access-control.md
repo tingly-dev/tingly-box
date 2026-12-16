@@ -916,7 +916,11 @@ Transcript 继续作为无界追加产物保存；授权资源只保存可查询
 ```text
 GET  /api/v1/bots/{bot}/capabilities
 PUT  /api/v1/bots/{bot}/capabilities/{capability}
+GET  /api/v1/bots/capabilities?bots={uuid},{uuid},...   # batch read, list pages
 ```
+
+列表页一次读取所有 Bot 的 Capability（逗号分隔，最多 200 个），避免每 Bot 一个请求；
+`CapabilityListResponse` 的单 Bot 读取保留给只关心一个 Bot 的界面。
 
 ```json
 {

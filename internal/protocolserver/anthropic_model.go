@@ -116,6 +116,10 @@ func (ph *ProtocolHandler) anthropicListModelsWithScenario(c *gin.Context, scena
 		if scenario != nil && !ShouldIncludeRuleInModelList(*scenario, rule.GetScenario()) {
 			continue
 		}
+		// A wildcard rule routes every model id; "*" is not a model.
+		if rule.RequestModel == "*" {
+			continue
+		}
 
 		// Display name is the request model name only — the backing
 		// provider is intentionally not disclosed here, since /v1/models is

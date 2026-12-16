@@ -12,13 +12,42 @@ const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
 const repo = (path: string, remote_url?: string) => ({ path, base_branch: 'main', remote_url })
 
+// A small filesystem for the directory picker: the mock home and the folders
+// the mock projects already work in. The picker sends absolute paths back.
+const mockHome = '/Users/me'
+const mockDirs: Record<string, string[]> = {
+    '/Users/me': ['code', 'documents', 'projects', '.config'],
+    '/Users/me/code': ['payments-api', 'payments-sdk', 'website', 'a-very-long-directory-name-that-should-truncate-in-one-line'],
+    '/Users/me/code/payments-api': ['cmd', 'internal', 'scripts'],
+    '/Users/me/code/payments-api/internal': ['handlers', 'store'],
+    '/Users/me/code/payments-api/internal/handlers': ['charge'],
+    '/Users/me/code/payments-api/internal/handlers/charge': [],
+    '/Users/me/code/payments-api/internal/store': [],
+    '/Users/me/code/payments-sdk': ['src'],
+    '/Users/me/code/website': ['content', 'public'],
+    '/Users/me/code/a-very-long-directory-name-that-should-truncate-in-one-line': [],
+    '/Users/me/documents': ['notes'],
+    '/Users/me/projects': [],
+    '/Users/me/.config': ['tingly-box'],
+}
+
 type Proj = {
     id: string; type: 'project' | 'folder'; path?: string; main_thread_id?: string
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
     repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
     coordinator_effort: string; thread_effort: string; coordinator_auto_answer?: string
     thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string; deleted_at?: string
+    config?: { notifications: Notifications }
 }
+
+// A project's notification switches (db.Notifications): every kind on both
+// channels unless a project turns one off. The dialog reads them from
+// project.config.
+type Notifications = Record<'coordinator' | 'threads' | 'needs_you' | 'permissions' | 'failures', { browser: boolean; im: boolean }>
+const allNotifications = { coordinator: { browser: true, im: true }, threads: { browser: true, im: true }, needs_you: { browser: true, im: true }, permissions: { browser: true, im: true }, failures: { browser: true, im: true } }
+const notificationConfig = (off: Partial<Notifications> = {}) => ({
+    notifications: Object.fromEntries((['coordinator', 'threads', 'needs_you', 'permissions', 'failures'] as const).map((k) => [k, off[k] ?? allNotifications[k]])) as Notifications,
+})
 
 const projects: Proj[] = [
     {
@@ -26,18 +55,21 @@ const projects: Proj[] = [
         instructions: 'Keep changes behind the existing feature flags.', paused: false, starred: true,
         repos: [repo('/Users/me/code/payments-api', 'https://github.com/acme/payments-api'), repo('/Users/me/code/payments-sdk', 'https://gitlab.acme.dev/payments/sdk')],
         coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_auto_answer: 'delay:30', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
+        config: notificationConfig({ failures: { browser: true, im: false }, permissions: { browser: true, im: false } }),
         created_at: ago(60 * 26), updated_at: ago(4),
     },
     {
         id: 'p-docs', type: 'project', main_thread_id: 'main-p-docs', name: 'Docs refresh', goal: 'Every public endpoint documented with a runnable example.',
         instructions: '', paused: false, starred: false, repos: [repo('/Users/me/code/website')],
         coordinator_model: 'claude-sonnet-4-5', thread_model: 'claude-haiku-4-5', coordinator_effort: '', thread_effort: '', thread_permission_mode: 'default', github_auto: [], max_running_threads: 4,
+        config: notificationConfig(),
         created_at: ago(60 * 24 * 5), updated_at: ago(60 * 3),
     },
     {
         id: 'p-migrate', type: 'project', main_thread_id: 'main-p-migrate', name: 'Postgres 17 migration', goal: 'Move every service off Postgres 13 with zero downtime.',
         instructions: '', paused: true, starred: false, repos: [repo('/Users/me/code/infra')],
         coordinator_model: 'claude-sonnet-4-5', thread_model: 'claude-sonnet-4-5', coordinator_effort: '', thread_effort: 'max', thread_permission_mode: 'default', github_auto: [], max_running_threads: 2,
+        config: notificationConfig(),
         created_at: ago(60 * 24 * 12), updated_at: ago(60 * 24 * 2),
     },
 ]
@@ -54,7 +86,8 @@ projects.push({
 // Working folders: projects of type folder (no goal, memory or main thread).
 const folderProject = (id: string, path: string, min: number): Proj => ({
     id, type: 'folder', path, name: path.split('/').pop() ?? path, goal: '', instructions: '', paused: false, starred: false, repos: [],
-    coordinator_model: '', thread_model: '', coordinator_effort: '', thread_effort: '', thread_permission_mode: '', github_auto: [], max_running_threads: 0, created_at: ago(60 * 24 * 3), updated_at: ago(min),
+    coordinator_model: '', thread_model: '', coordinator_effort: '', thread_effort: '', thread_permission_mode: '', github_auto: [], max_running_threads: 0,
+    config: notificationConfig(), created_at: ago(60 * 24 * 3), updated_at: ago(min),
 })
 projects.push(
     folderProject('f-notes', '/Users/me/code/notes-app', 2),
@@ -641,6 +674,36 @@ export const projectsHandlers = [
     }),
     // Every project's events (the sidebar's stream): an empty one that ends at once.
     http.get('/api/v1/projects/events', () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
+    // The directory picker: browse the mock home and the projects' folders,
+    // hidden folders only when asked, and make one.
+    http.post('/api/v1/projects/directories', async ({ request }) => {
+        const body = await request.json() as { path?: string; hidden?: boolean }
+        let path = body.path?.trim() || '.'
+        if (path === '~' || path.startsWith('~/')) path = mockHome + path.slice(1)
+        if (path === '.' || path === './') path = mockHome
+        else if (!path.startsWith('/')) path = `${mockHome}/${path}`
+        path = path.replace(/\/\.$/, '').replace(/\/+$/, '') || '/'
+        const directories = mockDirs[path]
+        if (!directories) return HttpResponse.json({ error: 'cannot browse this directory' }, { status: 400 })
+        const root = [mockHome, ...projects.flatMap((p) => p.repos.map((r) => r.path).concat(p.path ? [p.path] : []))]
+            .filter((r) => path === r || path.startsWith(r + '/'))
+            .sort((a, b) => b.length - a.length)[0]
+        if (!root) return HttpResponse.json({ error: 'cannot browse this directory' }, { status: 400 })
+        const relative = path === mockHome ? '.' : path.startsWith(mockHome + '/') ? path.slice(mockHome.length + 1) : path
+        return HttpResponse.json({ home: mockHome, root, path: relative, absolute: path, directories: directories.filter((n) => body.hidden || !n.startsWith('.')).sort() })
+    }),
+    http.post('/api/v1/projects/directories/create', async ({ request }) => {
+        const body = await request.json() as { path?: string; name?: string }
+        const parent = (body.path ?? '').replace(/\/+$/, '') || '/'
+        const name = body.name?.trim() ?? ''
+        if (!mockDirs[parent]) return HttpResponse.json({ error: 'cannot create a folder there' }, { status: 400 })
+        if (!name || name === '.' || name === '..' || name.includes('/')) return HttpResponse.json({ error: 'invalid folder name' }, { status: 400 })
+        const absolute = `${parent}/${name}`
+        if (mockDirs[absolute]) return HttpResponse.json({ error: 'a folder with that name already exists' }, { status: 409 })
+        mockDirs[absolute] = []
+        mockDirs[parent] = [...mockDirs[parent], name].sort()
+        return HttpResponse.json({ absolute }, { status: 201 })
+    }),
     // A refresh reads GitHub again: the mock answers after a moment, as if it had.
     http.post('/api/v1/threads/:tid/links/refresh', async ({ params }) => {
         const th = findThread(params.tid as string)

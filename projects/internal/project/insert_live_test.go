@@ -14,7 +14,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/agentboot/pool"
 	"github.com/tingly-dev/tingly-box/agentboot/process"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -22,15 +21,18 @@ import (
 
 // fakeClaude is a stand-in Claude Code process: it records every user
 // message written to its stdin and lets the test decide when the turn ends.
+// Control requests (set_model, apply_flag_settings, ...) are answered with
+// success and recorded, so live configuration paths can be asserted.
 type fakeClaude struct {
-	factory *process.FakeFactory
-	got     chan string
-	mu      sync.Mutex
-	h       *process.FakeHandle
+	factory  *process.FakeFactory
+	got      chan string
+	controls chan map[string]any
+	mu       sync.Mutex
+	h        *process.FakeHandle
 }
 
 func newFakeClaude(t *testing.T) *fakeClaude {
-	f := &fakeClaude{factory: process.NewFakeFactory(), got: make(chan string, 16)}
+	f := &fakeClaude{factory: process.NewFakeFactory(), got: make(chan string, 16), controls: make(chan map[string]any, 16)}
 	f.factory.OnStart = func(_ context.Context, _ process.LaunchSpec, h *process.FakeHandle) {
 		f.mu.Lock()
 		f.h = h
@@ -43,6 +45,13 @@ func newFakeClaude(t *testing.T) *fakeClaude {
 					h.FinishOutput()
 					h.SignalExit(nil)
 					return
+				}
+				if v["type"] == "control_request" {
+					f.controls <- v
+					req, _ := v["request"].(map[string]any)
+					b, _ := json.Marshal(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": v["request_id"], "response": req}})
+					_, _ = h.WriteOutput(append(b, '\n'))
+					continue
 				}
 				msg, _ := v["message"].(map[string]any)
 				if text, ok := msg["content"].(string); ok {
@@ -82,12 +91,28 @@ func (f *fakeClaude) next(t *testing.T) string {
 	}
 }
 
+// nextControl waits for the next control request of subtype and returns its
+// request body, skipping the others (the session's initialize, say).
+func (f *fakeClaude) nextControl(t *testing.T, subtype string) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		select {
+		case c := <-f.controls:
+			req, _ := c["request"].(map[string]any)
+			if req["subtype"] == subtype {
+				return req
+			}
+		case <-time.After(time.Until(deadline)):
+			t.Fatalf("the process was never sent %s", subtype)
+			return nil
+		}
+	}
+}
+
 func liveThreads(t *testing.T, fc *fakeClaude) *testFixture {
 	t.Helper()
-	svc, err := agentboot.NewAgentService(agentboot.DefaultConfig())
-	require.NoError(t, err)
-	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithFactory(claude.Config{}, fc.factory))
-	return newFixtureWith(t, &enginetest.Agent{}, Agents{Service: svc, Pool: pool.New(pool.Config{})})
+	return liveThreadsWithHost(t, fc, staticEnv{})
 }
 
 func threadInsertable(f *testFixture, id string) bool {
