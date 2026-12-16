@@ -66,6 +66,26 @@ func init() {
 		cdRule("builtin:claude_desktop:claude-opus-4-6", "claude-opus-4-6", "Claude Desktop - Opus 4.6 model for complex tasks"),
 		cdRule("builtin:claude_desktop:claude-opus-4-7", "claude-opus-4-7", "Claude Desktop - Opus 4.7 model for advanced reasoning"),
 		cdRule("builtin:claude_desktop:claude-haiku-4-5", "claude-haiku-4-5", "Claude Desktop - Haiku 4.5 model for fast responses"),
+		ampRule(),
+	}
+}
+
+// ampRule builds the built-in Amp wildcard rule. Amp picks canonical
+// provider/model ids on its side, so the only request model tb can rely on is
+// "*"; exact-id rules can be added alongside it when a specific Amp model
+// should route to its own provider/model.
+func ampRule() typ.Rule {
+	return typ.Rule{
+		UUID:         RuleUUIDAmp,
+		Scenario:     typ.ScenarioAmp,
+		RequestModel: "*",
+		Description:  "Amp - wildcard route for Amp's provider/model ids",
+		Services:     []*loadbalance.Service{},
+		LBTactic: typ.Tactic{
+			Type:   loadbalance.TacticRandom,
+			Params: typ.DefaultRandomParams(),
+		},
+		Active: true,
 	}
 }
 

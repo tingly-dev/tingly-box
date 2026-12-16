@@ -91,8 +91,11 @@ Tingly Box rules.
 
 Amp sends canonical `provider/model` ids (e.g. `anthropic/claude-opus-5-5`,
 `openai/gpt-6-astra`). Rules under `amp` are matched by the request's `model`:
-exact `request_model` first, then a `*` rule. `agent apply amp` seeds the `*`
-rule; exact-id rules can be added alongside it, and they also populate
+exact `request_model` first, then a `*` rule. The wildcard is a built-in rule
+(`builtin:amp:*`: seeded by `DefaultRules` for new configs and at startup for
+existing ones, starting like the other scenario defaults without services);
+`agent apply amp` or the rules page attaches the provider/model. Exact-id
+rules can be added alongside it, and they also populate
 `/api/provider/{anthropic,openai}/v1/models` with the upstream model's token
 limits. Subagents run the thread's model; titles and compaction use it too
 (Amp docs), so one wildcard rule covers a whole thread.
