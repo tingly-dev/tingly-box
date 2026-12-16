@@ -7,7 +7,6 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Attachment, type Project, type components } from '../client';
 import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
-import { ArrowForward } from '../components/icons';
 import { useChannelBindings } from '../components/im/useImBindings';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { ThreadStateMark } from '../components/project/threadStatus';
@@ -122,10 +121,14 @@ export default function WorkspaceHomePage() {
     const starred = ps.filter((p) => p.starred);
     // Projects the start box can send to: active ones (a paused project does not run its coordinator).
     const targets = ps.filter((p) => !p.paused && p.main_thread_id).map((p) => ({ id: p.id, name: p.name, goal: p.goal }));
-    // The target used last, while it still exists; otherwise the box's own default (the first folder).
+    // The target used last, while it still exists; otherwise a project when there is one (the first starred, else the
+    // one with the newest open thread, else the list's first), else the box's own default (the first folder).
     const last = readLocal(TARGET_KEY);
     const lastProject = last ? targetProjectId(last) : null;
-    const initialTarget = last && (lastProject ? targets.some((p) => p.id === lastProject) : fs.some((f) => f.path === last)) ? last : undefined;
+    const newestId = (threads ?? []).map((th) => th.project_id).find((id) => targets.some((p) => p.id === id));
+    const defaultProjectId = targets.find((p) => starred.some((s) => s.id === p.id))?.id ?? newestId ?? targets[0]?.id;
+    const defaultProject = defaultProjectId ? projectTarget(defaultProjectId) : undefined;
+    const initialTarget = last && (lastProject ? targets.some((p) => p.id === lastProject) : fs.some((f) => f.path === last)) ? last : defaultProject;
     const steps: LearnStep[] = [
         { key: 'workspaceHome.step1', done: fs.some((f) => started(f.threads)), action: fs.length ? t('workspaceHome.writeTask') : t('workspaceHome.addFolder'), onAction: () => (fs.length ? focusStart() : setAdding(true)) },
         {
@@ -190,14 +193,9 @@ export default function WorkspaceHomePage() {
                         // Remount once the lists arrive, so the remembered target can be picked.
                         key={projects === null || folders === null ? 'loading' : 'ready'}
                         initialFolder={initialTarget} folders={fs.map((f) => f.path ?? '')} projects={targets} onSendToProject={sendToProject}
+                        defaultProject={defaultProject} onNewProject={() => navigate(`${paths.list}?new=1`)} onOpenProject={(id) => navigate(paths.project(id))}
                         permissionModes={modes} onCreate={create} onAddFolder={() => setAdding(true)} onAttach={attach} fill={fill} />
                 </Box>
-                <Typography sx={{ textAlign: 'center', mt: -2, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                    {t('workspaceHome.newProjectHint')}{' '}
-                    <ButtonBase onClick={() => navigate(`${paths.list}?new=1`)} sx={{ verticalAlign: 'baseline', gap: 0.25, fontSize: fontSizes.sm, color: 'primary.main' }}>
-                        {t('workspaceHome.newProject')}<ArrowForward sx={{ fontSize: 13 }} />
-                    </ButtonBase>
-                </Typography>
 
                 {starred.length > 0 && (
                     <Box component="section" aria-labelledby="starred-projects" sx={{ mt: 4 }}>

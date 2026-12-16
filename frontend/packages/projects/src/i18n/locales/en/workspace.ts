@@ -20,7 +20,7 @@ export const workspace = {
     workspaceHome: {
         starredProjects: 'Starred projects',
         coordinator: 'Coordinator', decisions_one: '{{count}} decision waits on you', decisions_other: '{{count}} decisions wait on you',
-        newProjectHint: 'A bigger goal that needs several threads?', newProject: 'New project',
+        newProject:'New project',
         tabs: 'Workspace home', tabRecent: 'Recent', tabLearn: 'Learn',
         waiting_one: '{{count}} waiting on you', waiting_other: '{{count}} waiting on you',
         recentEmpty: 'No open threads. Start one above and it shows up here.',

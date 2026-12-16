@@ -287,17 +287,26 @@ describe('WorkspaceHomePage', () => {
 });
 
 describe('WorkspaceHomePage projects', () => {
-    it('offers projects as targets, and sends the text to the project\'s coordinator', async () => {
+    it('opens on a project, switches to a workdir and back, and sends the text to the coordinator', async () => {
         m.projects = [project(1)];
         m.folders = [folder(1)];
         m.all = [project(1), folder(1)];
         m.post.mockResolvedValue({ data: {}, response: new Response() });
         show();
         await settle();
-        fireEvent.click(screen.getByRole('button', { name: /session\.folder/ }));
-        expect(screen.getByText('session.targetProjects')).toBeInTheDocument();
-        expect(screen.getByText('session.targetFolders')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('menuitem', { name: /Project 1/ }));
+        expect(screen.getByText('session.projectHeading')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /session\.modeProject/ })).toHaveAttribute('aria-pressed', 'true');
+        // The picker lists one kind: projects, no workdir group.
+        fireEvent.click(screen.getByRole('button', { name: /session\.project: Project 1/ }));
+        expect(screen.getByRole('menuitem', { name: /Project 1/ })).toBeInTheDocument();
+        expect(screen.queryByText('session.targetFolders')).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: /app1/ })).not.toBeInTheDocument();
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+        fireEvent.click(screen.getByRole('button', { name: /session\.modeWorkdir/ }));
+        expect(screen.getByText('session.heading')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /session\.folder: app1/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /effort/i })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /session\.modeProject/ }));
         expect(screen.getByRole('button', { name: /session\.project: Project 1/ })).toBeInTheDocument();
         const box = screen.getByPlaceholderText(/session\.projectPlaceholder.*Project 1/);
         // The coordinator runs on the project's own settings, and files are not taken here.
@@ -307,6 +316,83 @@ describe('WorkspaceHomePage projects', () => {
         fireEvent.keyDown(box, { key: 'Enter' });
         await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', { params: { path: { id: 'm1' } }, body: { content: 'Ship 2.4' } }));
         await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/projects/p1'));
+    });
+
+    it('defaults to the first starred project, else the one with the newest thread, else the first', async () => {
+        const picked = () => screen.getByRole('button', { name: /session\.project: / }).getAttribute('aria-label');
+        m.projects = [project(1), project(2), project(3)];
+        m.folders = [folder(1)];
+        m.all = [...m.projects, folder(1)];
+        show();
+        await settle();
+        expect(picked()).toMatch(/Project 1/);
+        cleanup();
+        m.threads = [thread('t1', { project_id: 'p2' })];
+        show();
+        await settle();
+        expect(picked()).toMatch(/Project 2/);
+        cleanup();
+        m.projects = [project(1), { ...project(2), starred: true }, { ...project(3), starred: true }];
+        m.all = [...m.projects, folder(1)];
+        show();
+        await settle();
+        expect(picked()).toMatch(/Project 2/);
+    });
+
+    it('skips a paused project for the default, and opens on a workdir with no active project', async () => {
+        m.projects = [{ ...project(1), paused: true }];
+        m.folders = [folder(1)];
+        m.all = [...m.projects, folder(1)];
+        show();
+        await settle();
+        expect(screen.getByRole('button', { name: /session\.folder: app1/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /session\.modeWorkdir/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('opens the New project dialog from the Project side when there is no active project', async () => {
+        m.folders = [folder(1)];
+        m.all = [folder(1)];
+        m.projects = [];
+        show();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /session\.modeProject/ }));
+        expect(screen.getByTestId('where').textContent).toBe('/projects?new=1');
+    });
+
+    it('ends the project list with New project, as the workdir list ends with New Workdir', async () => {
+        m.projects = [project(1)];
+        m.folders = [folder(1)];
+        m.all = [project(1), folder(1)];
+        show();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /session\.project: Project 1/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /session\.newProject/ }));
+        expect(screen.getByTestId('where').textContent).toBe('/projects?new=1');
+    });
+
+    it('opens the picked project from an arrow on the strip, and has none on the Workdir side', async () => {
+        m.projects = [project(1)];
+        m.folders = [folder(1)];
+        m.all = [project(1), folder(1)];
+        show();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: 'session.openProject' }));
+        expect(screen.getByTestId('where').textContent).toBe('/projects/p1');
+        cleanup();
+        window.localStorage.setItem('tingly-project.workspace.lastTarget', '/home/me/app1');
+        show();
+        await settle();
+        expect(screen.queryByRole('button', { name: 'session.openProject' })).not.toBeInTheDocument();
+    });
+
+    it('keeps a remembered workdir over the project default', async () => {
+        m.projects = [{ ...project(1), starred: true }];
+        m.folders = [folder(1)];
+        m.all = [...m.projects, folder(1)];
+        window.localStorage.setItem('tingly-project.workspace.lastTarget', '/home/me/app1');
+        show();
+        await settle();
+        expect(screen.getByRole('button', { name: /session\.folder: app1/ })).toBeInTheDocument();
     });
 
     it('opens on the target used last', async () => {

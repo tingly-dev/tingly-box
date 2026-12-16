@@ -9,16 +9,18 @@
 Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From top to bottom
 (why: [workspace-onboarding.md](./workspace-onboarding.md)):
 
-- **The start box** (`NewSessionView`, the same prompt as the Workdirs page): its heading is the page's, the target
-  picker sits above the text, the text is focused on open. The picker (`FolderPicker`, opening downward) has two groups
-  on the home: **Projects · to the coordinator** (active projects) and **Workdirs · a session right there**, then
-  **New Workdir**, which opens the same New Workdir dialog as the sidebar and the Workdirs page (no path box in the
-  menu); the folder it adds becomes the target. A folder: Enter starts a session in it and opens it. A project: the
-  placeholder names its coordinator, the model / effort / permission pickers go (the coordinator runs on the project's
-  own settings), files are not taken (they belong to a folder session; the composer's `+` is disabled and its tooltip says so), and Enter sends the
-  text to the project's main thread (`POST /threads/{main}/messages`, as the project page's box does) and opens the
-  project. The target used last is remembered (`workspace.lastTarget`) while it still exists. Under the box one quiet
-  line: "A bigger goal that needs several threads? **New project →**" (`/projects?new=1`).
+- **The start box** (`NewSessionView`, the same prompt as the Workdirs page; spec:
+  [workspace-home-target.md](./workspace-home-target.md)): a **Project | Workdir** switch under the heading names the
+  mode, with a one-line hint; the target picker below it (`FolderPicker`, opening downward, `kind` set) lists that kind
+  only — active projects, or workdirs plus **New Workdir** (the same dialog as the sidebar and the Workdirs page; the
+  folder it adds becomes the target). The text is focused on open. **Workdir** (heading "What should Claude work on?"):
+  Enter starts a session in the folder and opens it. **Project** (heading "What is the goal?"): the placeholder names
+  its coordinator, the model / effort / permission pickers go (the coordinator runs on the project's own settings),
+  files are not taken (the composer's `+` is disabled and its tooltip says so), and Enter sends the text to the
+  project's main thread (`POST /threads/{main}/messages`) and opens the project. The mode follows the target; switching
+  goes to that side's last target, else its default. Default target: the one used last (`workspace.lastTarget`) while
+  it still exists, else a project (first starred, else the one with the newest open thread, else the list's first),
+  else the first workdir. With no active project the Project side opens the New project dialog (`/projects?new=1`).
 - **Starred projects** between the start box and tabs, only when present. Filter the sidebar's `useProjectList`
   projects by `starred`, preserving its order (including paused stars last). Render one `ProjectCard` per project,
   in a single horizontally scrolling row on desktop and phones, so more stars never push Recent further down.
@@ -59,9 +61,9 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From 
   the page. While a hint is up but not dismissed, the rest of the browser visit stays quiet (`sessionStorage` flag),
   so a refresh does not nag. Only shown when the host has IM.
 
-The home has no page header, card sections, IM line or per-section guides: the sidebar, the IM Bots page and Learn cover them.
-
 The home sits on the paper surface (`background.paper`), like the conversation pages ([conversation-surface.md](./conversation-surface.md)), not the grey page background. Cards keep their `divider` border; neutral fills (`action.hover`) are for chips and the picker strip inside it.
+
+The home has no page header, card sections, IM line or per-section guides: the sidebar, the IM Bots page and Learn cover them.
 
 ## Decisions
 
