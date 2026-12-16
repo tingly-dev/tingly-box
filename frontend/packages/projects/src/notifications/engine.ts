@@ -18,6 +18,7 @@ import { getProjectList as listRows, subscribeProjectList } from '../hooks/proje
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/decision';
 import { readLocal, writeLocal } from '../utils/storage';
+import { paneLocation } from '../utils/splitView';
 import { notificationPermission, showBrowserNotification, type BrowserNotification } from './browser';
 
 export const NOTIFICATIONS_SETTING = 'notifications';
@@ -340,8 +341,9 @@ function destination({ projectId, threadId }: Target): string | undefined {
 
 function viewing(target: Target, to: string): boolean {
     const location = engine.ui?.location;
-    if (!location) return false;
-    const here = new URL(location, window.location.origin);
+    if (!location || !engine.ui) return false;
+    // With two projects shown, a target in the bottom pane is checked against that pane.
+    const here = new URL(paneLocation(location, to, engine.ui.paths.project), window.location.origin);
     const there = new URL(to, window.location.origin);
     if (here.pathname !== there.pathname) return false;
     const selected = here.searchParams.get('thread');

@@ -437,3 +437,22 @@ it('streams the open thread into its panel without rendering the page around it'
     act(() => onOpen());
     expect(caughtUp.a).toHaveBeenCalled();
 });
+
+it('shows two projects one above the other, each with its own data and event stream', async () => {
+    const q = { ...p, id: 'q', name: 'Second', main_thread_id: 'main-q' };
+    m.get.mockImplementation(async (url: string, opts?: { params?: { path?: { id?: string } } }) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: opts?.params?.path?.id === 'q' ? q : p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?split=q']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await waitFor(() => expect(screen.getAllByTestId('defaults')).toHaveLength(2));
+    expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } } });
+    expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'q' } } });
+    const streams = new Set(vi.mocked(useProjectEvents).mock.calls.map((c) => c[0]));
+    expect(streams).toEqual(new Set(['p', 'q']));
+    // The bottom project's coordinator starts a turn: only its pane is busy.
+    const onQ = vi.mocked(useProjectEvents).mock.calls.filter((c) => c[0] === 'q').at(-1)![1];
+    act(() => onQ({ type: 'coordinator', project_id: 'q', data: { busy: true } }));
+    const [top, bottom] = screen.getAllByTestId('defaults');
+    expect(bottom).toHaveAttribute('data-busy', 'true');
+    expect(top).toHaveAttribute('data-busy', 'false');
+});

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDocumentTitle } from '@tingly/ui';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
-import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
 import { ConversationPane, openProposals } from '../components/project/ConversationPane';
@@ -28,7 +28,9 @@ import { decisionMessages, mergeDecisions, upsertDecisionAbout, type DismissReas
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
+import { Close, ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
+import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
+import { usePaneRoute } from '../components/workspace/paneScope';
 import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
@@ -68,7 +70,7 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 // Measure the title slot, not the viewport: both the navigation and the
 // resizable Overview take space away from it. Reserve room for the name
 // and the +N / bind buttons before showing individual chats.
-function ProjectTitle({ project, docked, im }: { project: Project; docked: boolean; im: ProjectIm | null }) {
+function ProjectTitle({ project, docked, im, onHome }: { project: Project; docked: boolean; im: ProjectIm | null; onHome?: () => void }) {
     const { paths: routes, embedded } = useProjectsHost();
     const { t } = useTranslation('projects');
     const { ref, width } = useElementWidth();
@@ -85,8 +87,10 @@ function ProjectTitle({ project, docked, im }: { project: Project; docked: boole
                             <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>/</Box>
                         </>
                     )}
-                    {/* The name goes back to the project itself: the bare page, without the open thread. */}
-                    <Link component={RouterLink} to={routes.project(project.id)} color="inherit" underline="hover">{project.name}</Link>
+                    {/* The name goes back to the project itself: the bare page, without the open thread
+                        (in a split, without leaving it: the other pane stays). */}
+                    <Link component={RouterLink} to={routes.project(project.id)} color="inherit" underline="hover"
+                        onClick={onHome && ((e: MouseEvent) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onHome(); } })}>{project.name}</Link>
                 </Typography>
                 {!compact && project.goal && <Typography variant="body2" color="text.secondary" noWrap title={project.goal} sx={{ minWidth: 0, display: { xs: 'none', md: 'block' } }}>{project.goal}</Typography>}
             </Box>
@@ -95,14 +99,22 @@ function ProjectTitle({ project, docked, im }: { project: Project; docked: boole
     );
 }
 
+// The route's page: one project, or two one above the other (SplitWorkspace).
 export default function ProjectPage() {
-    const { id = '' } = useParams();
+    return <SplitWorkspace Pane={ProjectPane} />;
+}
+
+// One project's whole page. Its project and URL parameters come from its
+// pane (paneScope): the router's alone or on top, the `split.` keys below.
+function ProjectPane() {
+    const { id, params, setParams, scope } = usePaneRoute();
+    // A split pane keeps its floating windows' places apart from the other pane's.
+    const sp = scope?.storagePrefix ?? '';
     const { t } = useTranslation('projects');
     const navigate = useNavigate();
     const notify = useNotify();
     const { onProjectsChanged: refresh, paths: routes, embedded, session } = useProjectsHost();
     const phone = usePhoneShell();
-    const [params, setParams] = useSearchParams();
     const threadId = params.get('thread') ?? '';
 
     const [project, setProject] = useState<Project | null>(null);
@@ -430,7 +442,7 @@ export default function ProjectPage() {
     });
 
     const selected = threads.find((th) => th.id === threadId);
-    useDocumentTitle([project?.name]);
+    useDocumentTitle([project?.name], scope?.titlePriority ?? 1);
     const settings = useThreadSettings(selected, false, (saved) => setThreads((list) => list.map((th) => th.id === saved.id ? mergeThreadSettings(th, saved, false) : th)));
 
     const threadMap = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
@@ -692,7 +704,7 @@ export default function ProjectPage() {
                 paneLabel={t('project.overview')}
                 paneAttention={waiting}
                 title={project ? (
-                    <ProjectTitle project={project} docked={docked} im={im} />
+                    <ProjectTitle project={project} docked={docked} im={im} onHome={scope?.onClose && (() => setParams((p) => { p.delete('thread'); p.delete('focus'); p.delete('task'); return p; }))} />
                 ) : <Skeleton width={200} />}
                 actions={project && (
                     <>
@@ -703,6 +715,12 @@ export default function ProjectPage() {
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
                         <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        {/* Two projects show: this one can go, the other stays, alone. */}
+                        {scope?.onClose && (
+                            <Tooltip title={t('split.close')}>
+                                <IconButton size="small" onClick={scope.onClose} aria-label={t('split.close')}><Close fontSize="small" /></IconButton>
+                            </Tooltip>
+                        )}
                     </>
                 )}
                 notice={phone && threadId ? undefined : im && (
@@ -877,8 +895,8 @@ export default function ProjectPage() {
 
             <FloatingWindow
                 open={overviewAt === 'window' && windowOpen}
-                title={t('project.overview')}
-                storageKey="overview"
+                title={scope?.onClose && project ? `${project.name} · ${t('project.overview')}` : t('project.overview')}
+                storageKey={`${sp}overview`}
                 defaultSize={{ w: 460, h: 520 }}
                 attention={waiting > 0}
                 onClose={() => setWindow(false)}
@@ -889,7 +907,7 @@ export default function ProjectPage() {
             <FloatingWindow
                 open={overviewAt !== 'side' && bandWindow !== null}
                 title={bandWindow === 'links' ? t('links.title') : bandWindow === 'needs' ? t('needsYou.title') : t('overview.library')}
-                storageKey={bandWindow ?? 'library'}
+                storageKey={`${sp}${bandWindow ?? 'library'}`}
                 defaultSize={{ w: 460, h: 480 }}
                 onClose={() => setBandWindow(null)}
             >
@@ -899,7 +917,7 @@ export default function ProjectPage() {
                 open={threadAt === 'float' && !!threadEl}
                 title={selected?.title ?? ''}
                 // From the Overview it gets its own spot beside the pane, so the list stays clickable.
-                storageKey={floatedFromOverview ? 'thread-overview' : 'thread'}
+                storageKey={`${sp}${floatedFromOverview ? 'thread-overview' : 'thread'}`}
                 defaultSize={{ w: 520, h: 640 }}
                 clearRight={floatedFromOverview && pane.open ? pane.width : 0}
                 attention={!!selected && needsUser(selected.status)}
