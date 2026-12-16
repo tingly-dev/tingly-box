@@ -345,6 +345,7 @@ type AuthBootFlags struct {
 	SkillIDE   bool `json:"skill_ide"`
 	Guardrails bool `json:"guardrails"`
 	Projects   bool `json:"projects"`
+	Design     bool `json:"design"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
@@ -352,6 +353,7 @@ func bootFlags(cfg *config.Config) *AuthBootFlags {
 		SkillIDE:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
 		Guardrails: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
 		Projects:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
 	}
 }
 

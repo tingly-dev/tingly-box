@@ -15074,6 +15074,10 @@
       "AuthBootFlags": {
         "type": "object",
         "properties": {
+          "design": {
+            "type": "boolean",
+            "description": "Field design"
+          },
           "guardrails": {
             "type": "boolean",
             "description": "Field guardrails"
@@ -15090,7 +15094,8 @@
         "required": [
           "skill_ide",
           "guardrails",
-          "projects"
+          "projects",
+          "design"
         ]
       },
       "AuthValidateResponse": {

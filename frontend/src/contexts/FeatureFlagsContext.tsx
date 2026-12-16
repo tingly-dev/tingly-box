@@ -68,6 +68,7 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
             setSkillIde(bootFlags.skill_ide === true);
             setEnableGuardrails(bootFlags.guardrails === true);
             setEnableProjects(bootFlags.projects === true);
+            setEnableDesign(bootFlags.design === true);
             setLoading(false);
             return;
         }
