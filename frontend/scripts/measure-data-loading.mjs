@@ -24,6 +24,7 @@ const scenarios = {
     'cold:/dashboard/users': { path: '/dashboard/users' },
     'cold:/dashboard/quota-history': { path: '/dashboard/quota-history' },
     'cold:/agent/claude_code': { path: '/agent/claude_code' },
+    'cold:/bots/overview': { path: '/bots/overview' },
     'cold:/credentials': { path: '/credentials' },
     // The dashboard's three view tabs, clicked in order after the cold load.
     'tabs:/dashboard/today': {

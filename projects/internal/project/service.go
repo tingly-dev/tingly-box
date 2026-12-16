@@ -61,6 +61,10 @@ type Service struct {
 	skillLoaders    sync.Map // projectID -> *skills.Loader
 	sessionToolsMCP *sessionToolsMCP
 	stopOnce        sync.Once
+	// refreshMu guards the background config-refresh coalescing: one pass at a
+	// time, and a save that lands during one is folded into a single next pass.
+	refreshMu                    sync.Mutex
+	refreshRunning, refreshAgain bool
 }
 
 // NewService wires the runtime. Call Start once the server is up.

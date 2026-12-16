@@ -481,12 +481,12 @@ func (s *coordinatorSessions) begin(threadID string, a *activeThread) {
 	// The page learns that a message sent now joins this turn.
 	s.c.publishState(p.ID)
 	// A Stop that landed while the turn was launching found nothing to
-	// interrupt in the engine: stop the turn now that it exists.
+	// interrupt in the engine: interrupt the turn now that it exists.
 	m.mu.Lock()
 	stopped = a.cancelCurrent
 	m.mu.Unlock()
 	if stopped {
-		s.engine.Stop(main.SessionID)
+		s.engine.BeginInterrupt(main.SessionID)
 	}
 }
 

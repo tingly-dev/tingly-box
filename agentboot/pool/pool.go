@@ -33,12 +33,12 @@ var (
 )
 
 // DefaultIdleTimeout is the idle window a host can adopt when it has no
-// better number: a little over an hour. A resident Claude Code process that is
-// resumed within the hour still finds its prompt cache warm (the long cache
-// TTL is 1h; the short one is 5 minutes), so closing it sooner trades a
-// cheap idle process for a full-price first turn. Pool itself applies no
-// default: a zero IdleTimeout disables idle eviction.
-const DefaultIdleTimeout = 65 * time.Minute
+// better number: half an hour. Long enough that a person coming back to a
+// thread in the same sitting still finds a warm process (and the hour-long
+// prompt cache half warm), short enough that a desk full of finished threads
+// does not keep a Claude Code process per thread for most of an hour. Pool
+// itself applies no default: a zero IdleTimeout disables idle eviction.
+const DefaultIdleTimeout = 30 * time.Minute
 
 // Config controls a [Pool]'s capacity and idle-eviction policy.
 type Config struct {

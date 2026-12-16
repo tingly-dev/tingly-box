@@ -112,7 +112,9 @@ const ProviderFormDialog = ({
     const [slotOpenAI, setSlotOpenAI] = useState<ProtocolSlotData>({url: '', enabled: true});
     const [slotAnthropic, setSlotAnthropic] = useState<ProtocolSlotData>({url: '', enabled: false});
 
-    const allProviders = useProviderCatalogs();
+    // The dialog stays mounted while closed; only load the (large) provider
+    // catalog once it is actually shown.
+    const allProviders = useProviderCatalogs(open);
 
     // Stable onChange ref so effects/handlers don't depend on it.
     const onChangeRef = useRef(onChange);

@@ -14,7 +14,7 @@
 
 | 位置 | 值 | 自定义范围 | 回写 |
 |---|---|---|---|
-| Projects 输入框条「自动回答」（`AutoAnswerSelect`） | 等待时长 | 整数分钟 1–60（须早于常驻进程 65 分钟的空闲回收，否则回答时进程已被收掉） | `PUT /threads/:id/auto-answer`，`auto_answer = "delay:<分钟>"`；后端 `parseAutoAnswer` 校验并按它计时 |
+| Projects 输入框条「自动回答」（`AutoAnswerSelect`） | 等待时长 | 整数分钟 1–60（等待中的提问让进程保持在回合中，空闲回收不会收掉它；60 是产品上限） | `PUT /threads/:id/auto-answer`，`auto_answer = "delay:<分钟>"`；后端 `parseAutoAnswer` 校验并按它计时 |
 | Limits 编辑器「用量窗口」（`LimitsEditor`） | 窗口 | 整数分钟 1–43200（30 天） | `limits.window_seconds`（秒，原字段） |
 | 系统日志 / 请求日志「最近 N 条」（`LogLimitSelect`） | 加载行数 | 1–1000（接口上限） | 组件 state → `limit` 查询参数 |
 | 协调者决策卡（`ConversationPane` 的 `DecisionCard`） | 回答 | 自己的话，≤2000 字节 | `POST /threads/:id/events/:eid/choose` 带 `custom`；事件 `custom` 字段，原话作为用户消息送达协调者 |

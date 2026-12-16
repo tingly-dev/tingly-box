@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useVersion } from '@/contexts/VersionContext';
-import { api } from '@/services/api';
 
 export type LaunchCommandMode = 'npx' | 'global';
 
@@ -38,14 +37,12 @@ export const buildLaunchCommand = (ref: string, mode: LaunchCommandMode, appVers
  * from under them).
  */
 export const useLaunchCommand = () => {
-    const { launchSource } = useVersion();
+    // The version context already read the running version at startup; the
+    // command pins that value, so there is nothing to fetch here.
+    const { launchSource, currentVersion } = useVersion();
     const [chosen, setChosen] = useState<LaunchCommandMode | null>(null);
-    const [appVersion, setAppVersion] = useState('');
 
-    useEffect(() => {
-        api.getVersion().then(setAppVersion);
-    }, []);
-
+    const appVersion = currentVersion === 'Unknown' ? '' : currentVersion;
     const mode = chosen ?? commandModeForSource(launchSource) ?? 'npx';
     const build = (ref: string) => buildLaunchCommand(ref, mode, appVersion);
     return { mode, setMode: setChosen, build };

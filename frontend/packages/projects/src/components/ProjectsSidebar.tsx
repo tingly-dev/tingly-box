@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
 import { NAV_ROW_COMPACT_SX, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -10,6 +10,8 @@ import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, Folder, Pause, Settings, Stack, Star, StarBorder } from './icons';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
+import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
+import { SPLIT } from '../utils/splitView';
 
 /** One row of a sidebar section: a place the user can open. */
 export interface ProjectsSidebarRow {
@@ -37,6 +39,8 @@ export interface ProjectsSidebarRow {
      * starred row already shows the star as its icon.
      */
     pin?: { pinned: boolean; label: string; onToggle: () => void };
+    /** A project row can be dragged onto a project page to show both, one above the other. */
+    drag?: DraggedProject;
 }
 
 /** Paused reads quieter: the whole row dims, hovering wakes it back up. */
@@ -168,6 +172,8 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         to={row.to}
                         onClick={onNavigate}
                         title={row.title}
+                        onDragStart={row.drag && ((e: DragEvent) => startProjectDrag(e, row.drag!))}
+                        onDragEnd={row.drag && endProjectDrag}
                         aria-current={row.selected ? 'page' : undefined}
                         sx={{
                             ...NAV_ROW_COMPACT_SX,
@@ -268,6 +274,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const notify = useNotify();
     const [params] = useSearchParams();
     const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
+    const onProjectPage = !!projects?.some((p) => location.pathname === paths.project(p.id));
 
     // What waits on the user, or works, dots the icon; waiting wins the colour.
     const state = (p: { threads: { waiting: number; failed: number; working: number } }) => ({
@@ -303,8 +310,10 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             // star — uncolored, like every row icon.
             icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
             to: paths.project(p.id),
-            selected: location.pathname === paths.project(p.id),
+            // The bottom pane of a split is open too.
+            selected: location.pathname === paths.project(p.id) || (params.get(SPLIT) === p.id && onProjectPage),
             paused: p.paused,
+            drag: { id: p.id, name: p.name },
             pin: {
                 pinned: p.starred,
                 label: p.starred ? t('common.unstar') : t('common.star'),

@@ -50,12 +50,12 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 	// A side question may be opening this session's process without a turn.
 	// Let it finish (it is short) so the turn joins that process instead of
 	// starting a second one on the same session.
-	deadline := time.Now().Add(3 * time.Second)
-	for e.opening[id] && time.Now().Before(deadline) {
-		e.mu.Unlock()
-		time.Sleep(10 * time.Millisecond)
-		e.mu.Lock()
-	}
+	e.waitWhileLocked(func() bool { return e.opening[id] }, 3*time.Second)
+	// A configuration refresh may be closing this session's idle process. Let
+	// it finish (its close is bounded by the session's grace period) so the
+	// message starts on the fresh process instead of being refused as "not
+	// sent" with nothing left to wake its queue after the restart.
+	e.waitWhileLocked(func() bool { return e.restarting[id] }, agentboot.SessionCloseTimeout+5*time.Second)
 	if _, busy := e.runs[id]; busy || e.restarting[id] || ctx.Err() != nil {
 		e.mu.Unlock()
 		cancel()
@@ -81,6 +81,18 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 
 	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
 	return r, true
+}
+
+// waitWhileLocked holds e.mu and waits until cond is false or limit passes,
+// releasing the lock between polls. The caller must hold e.mu on entry and
+// gets it back on return.
+func (e *Engine) waitWhileLocked(cond func() bool, limit time.Duration) {
+	deadline := time.Now().Add(limit)
+	for cond() && time.Now().Before(deadline) {
+		e.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		e.mu.Lock()
+	}
 }
 
 func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, cancel context.CancelFunc, done chan struct{}) {
@@ -272,7 +284,7 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 		return errCanceledBeforeLaunch, true
 	}
 	sig := launchSignature(opts)
-	want := launchState{sig: sig, model: opts.Model, mode: opts.PermissionMode, live: liveSettings(opts)}
+	want := newLaunchState(opts)
 	persistentSession, found := e.pool.Acquire(sessionID)
 	res, conducted := e.residentFor(sessionID)
 	if found && (!conducted || res.c.Session() != persistentSession) {
@@ -404,7 +416,7 @@ func (e *Engine) recoverInterruptedTurn(ctx context.Context, sessionID, projectP
 	recOpts := opts
 	recOpts.Resume = true
 	recOpts.ResumeInterruptedTurn = true
-	recWant := launchState{sig: launchSignature(recOpts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(recOpts)}
+	recWant := newLaunchState(recOpts)
 	return e.openPersistentTurn(ctx, sessionID, projectPath, "", recOpts, recWant, prompter)
 }
 
@@ -422,6 +434,13 @@ func (e *Engine) recoverInterruptedTurn(ctx context.Context, sessionID, projectP
 func (e *Engine) finishTurn(ctx context.Context, sessionID string, werr error, settled *settleStore) (err error, stopped bool) {
 	if werr == nil {
 		return nil, false
+	}
+	if e.turnStopped(sessionID) {
+		// InterruptTurn asked the agent to stop, so the CLI ends the turn with
+		// its own error result; the error is expected, not a failure.
+		e.store.SetInterrupted(sessionID)
+		e.appendSystem(sessionID, "interrupted; send a message to resume")
+		return nil, true
 	}
 	if context.Cause(ctx) == errTurnIdle {
 		werr = errTurnIdle
@@ -490,6 +509,17 @@ type launchState struct {
 	refused string
 }
 
+// newLaunchState is the state a process launched with opts runs with, the
+// same value a turn compares before it starts one.
+func newLaunchState(opts agentboot.ExecutionOptions) launchState {
+	return launchState{
+		sig:   launchSignature(opts),
+		model: opts.Model,
+		mode:  opts.PermissionMode,
+		live:  liveSettings(opts),
+	}
+}
+
 // liveControlTimeout bounds applyLive; a process that does not answer in
 // this time is restarted instead.
 const liveControlTimeout = 5 * time.Second
@@ -507,14 +537,25 @@ type liveController interface {
 // launch. Permission rules never restart it: a change the process refuses
 // waits for its next start, and is tried again with the next turn.
 func (e *Engine) applyLive(sessionID string, res liveController, have, want launchState) bool {
+	restart, _ := e.applyLaunchLive(sessionID, res, have, want)
+	return !restart
+}
+
+// applyLaunchLive is applyLive for callers that also need to know whether the
+// permission-rule layer was refused: restart says a model or mode change
+// could not be applied live (only a new process can), rulesRefused says the
+// process declined the layer for permissions / autoMode (it stays, and its
+// next start reads them from the settings file instead).
+func (e *Engine) applyLaunchLive(sessionID string, res liveController, have, want launchState) (restart, rulesRefused bool) {
 	if have.model == want.model && have.mode == want.mode && have.live == want.live {
-		return true
+		return false, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), liveControlTimeout)
 	defer cancel()
 	if have.live != want.live {
 		if err := res.ApplySettings(ctx, liveDelta(have.live, want.live)); err != nil {
 			logrus.WithError(err).WithField("session_id", sessionID).Warn("engine: permission rules not applied to the running process; they take effect when it next starts")
+			rulesRefused = true
 		} else {
 			have.live = want.live
 			e.setLaunch(sessionID, have)
@@ -522,7 +563,8 @@ func (e *Engine) applyLive(sessionID string, res liveController, have, want laun
 	}
 	if have.model != want.model {
 		if err := res.SetModel(ctx, want.model); err != nil {
-			return false
+			logrus.WithError(err).WithField("session_id", sessionID).Warn("engine: model not changed live; the process has to restart")
+			return true, rulesRefused
 		}
 		have.model = want.model
 		e.setLaunch(sessionID, have)
@@ -531,24 +573,25 @@ func (e *Engine) applyLive(sessionID string, res liveController, have, want laun
 		// An empty mode means the launch default, which a live process
 		// cannot be told to go back to by name.
 		if want.mode == "" {
-			return false
+			return true, rulesRefused
 		}
 		if have.refused == refusal(want) {
-			return true
+			return false, rulesRefused
 		}
 		if err := res.SetPermissionMode(ctx, want.mode); err != nil {
 			// A mode this model cannot have is no reason to restart: the
 			// restart would come up in default mode, and end the process's
 			// background tasks.
 			if !modeUnavailable(err) || !e.fallBack(sessionID, res, have, want) {
-				return false
+				logrus.WithError(err).WithField("session_id", sessionID).Warn("engine: permission mode not changed live; the process has to restart")
+				return true, rulesRefused
 			}
-			return true
+			return false, rulesRefused
 		}
 		have.mode = want.mode
 		e.setLaunch(sessionID, have)
 	}
-	return true
+	return false, rulesRefused
 }
 
 // modeFallback is the mode a thread runs in when the one it asked for cannot
