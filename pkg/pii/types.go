@@ -9,7 +9,7 @@
 // (person names, street addresses): no local, dependency-free Go library
 // does that reliably across English and Chinese, and guessing would trade
 // false positives (redacting ordinary words) for a false sense of coverage.
-// See bench_test.go for the accuracy this package is held to.
+// See bench/bench_test.go for the accuracy this package is held to.
 package pii
 
 // EntityType names one kind of detectable data.

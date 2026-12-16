@@ -1,10 +1,12 @@
-package pii
+package bench
 
 import (
 	"encoding/json"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // A handful of cases (id prefix "ext-") are drawn from other MIT-licensed
@@ -28,12 +30,12 @@ import (
 //
 // benchSpan names an expected match by its literal value rather than a
 // hand-counted byte offset (UTF-8 offsets into Chinese text are easy to get
-// wrong by hand); loadBenchCases resolves it to a Match by searching text
+// wrong by hand); loadBenchCases resolves it to a pii.Match by searching text
 // left to right. Spans within one case must be listed in the order they
 // appear in text.
 type benchSpan struct {
-	Type  EntityType `json:"type"`
-	Value string     `json:"value"`
+	Type  pii.EntityType `json:"type"`
+	Value string         `json:"value"`
 }
 
 type benchCase struct {
@@ -45,7 +47,7 @@ type benchCase struct {
 type resolvedCase struct {
 	id    string
 	text  string
-	spans []Match
+	spans []pii.Match
 }
 
 func loadBenchCases(t *testing.T) []resolvedCase {
@@ -70,7 +72,7 @@ func loadBenchCases(t *testing.T) []resolvedCase {
 			}
 			start := searchFrom + idx
 			end := start + len(sp.Value)
-			rc.spans = append(rc.spans, Match{Type: sp.Type, Value: sp.Value, Start: start, End: end})
+			rc.spans = append(rc.spans, pii.Match{Type: sp.Type, Value: sp.Value, Start: start, End: end})
 			searchFrom = end
 		}
 		resolved = append(resolved, rc)
@@ -102,9 +104,9 @@ func (s score) f1() float64 {
 	return 2 * p * r / (p + r)
 }
 
-// minF1 is the per-type floor this package is held to on its own curated
-// corpus (testdata/cases.json). A drop below this means a change regressed
-// either recall (missed PII) or precision (flagged ordinary text) — fix the
+// minF1 is the per-type floor pkg/pii is held to on its own curated corpus
+// (testdata/cases.json). A drop below this means a change regressed either
+// recall (missed PII) or precision (flagged ordinary text) — fix the
 // detector, don't lower the number. Types with an inherently weak shape
 // (CN passport: one letter + 8 digits; AWS secret key: no fixed prefix) get
 // a lower floor because no regex closes that gap; the comment next to each
@@ -119,42 +121,42 @@ func (s score) f1() float64 {
 // secret-openai-no-marker-1, secret-huggingface-too-short-1); their
 // positive-match behavior was checked locally during development and isn't
 // covered by CI.
-var minF1 = map[EntityType]float64{
-	TypeEmail:                0.95,
-	TypePhoneCN:              0.9,
-	TypePhoneIntl:            0.85,
-	TypeCreditCard:           0.85,
-	TypeCNResidentID:         0.9,
-	TypeCNPassport:           0.5, // single letter + 8 digits collides with order/invoice numbers
-	TypeUSSSN:                0.9,
-	TypeIPAddress:            0.9,
-	TypeSecretAWSAccessKey:   0.95,
-	TypeSecretAWSSecretKey:   0.5, // no fixed prefix; see detect_secret.go
-	TypeSecretGitHubToken:    0.95,
-	TypeSecretSlackToken:     0.9,
-	TypeSecretGoogleAPIKey:   0.95,
-	TypeSecretStripeKey:      0.95,
-	TypeSecretAnthropicKey:   0.95,
-	TypeSecretDeepSeekKey:    0.9,
-	TypeSecretGLMKey:         0.9,
-	TypeSecretKimiKey:        0.9,
-	TypeSecretMiniMaxKey:     0.9,
-	TypeSecretOpenRouterKey:  0.95,
-	TypeSecretGroqKey:        0.95,
-	TypeSecretXAIKey:         0.95,
-	TypeSecretPerplexityKey:  0.95,
-	TypeSecretReplicateToken: 0.95,
-	TypeSecretFireworksKey:   0.9,
-	TypeSecretMistralKey:     0.9,
-	TypeSecretCohereKey:      0.9,
-	TypeSecretJWT:            0.9,
-	TypeSecretPrivateKey:     0.9,
+var minF1 = map[pii.EntityType]float64{
+	pii.TypeEmail:                0.95,
+	pii.TypePhoneCN:              0.9,
+	pii.TypePhoneIntl:            0.85,
+	pii.TypeCreditCard:           0.85,
+	pii.TypeCNResidentID:         0.9,
+	pii.TypeCNPassport:           0.5, // single letter + 8 digits collides with order/invoice numbers
+	pii.TypeUSSSN:                0.9,
+	pii.TypeIPAddress:            0.9,
+	pii.TypeSecretAWSAccessKey:   0.95,
+	pii.TypeSecretAWSSecretKey:   0.5, // no fixed prefix; see detect_secret.go
+	pii.TypeSecretGitHubToken:    0.95,
+	pii.TypeSecretSlackToken:     0.9,
+	pii.TypeSecretGoogleAPIKey:   0.95,
+	pii.TypeSecretStripeKey:      0.95,
+	pii.TypeSecretAnthropicKey:   0.95,
+	pii.TypeSecretDeepSeekKey:    0.9,
+	pii.TypeSecretGLMKey:         0.9,
+	pii.TypeSecretKimiKey:        0.9,
+	pii.TypeSecretMiniMaxKey:     0.9,
+	pii.TypeSecretOpenRouterKey:  0.95,
+	pii.TypeSecretGroqKey:        0.95,
+	pii.TypeSecretXAIKey:         0.95,
+	pii.TypeSecretPerplexityKey:  0.95,
+	pii.TypeSecretReplicateToken: 0.95,
+	pii.TypeSecretFireworksKey:   0.9,
+	pii.TypeSecretMistralKey:     0.9,
+	pii.TypeSecretCohereKey:      0.9,
+	pii.TypeSecretJWT:            0.9,
+	pii.TypeSecretPrivateKey:     0.9,
 }
 
 func TestBenchAccuracy(t *testing.T) {
 	cases := loadBenchCases(t)
-	scores := make(map[EntityType]*score)
-	get := func(typ EntityType) *score {
+	scores := make(map[pii.EntityType]*score)
+	get := func(typ pii.EntityType) *score {
 		s, ok := scores[typ]
 		if !ok {
 			s = &score{}
@@ -164,7 +166,7 @@ func TestBenchAccuracy(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		got := Detect(c.text)
+		got := pii.Detect(c.text)
 		gotUsed := make([]bool, len(got))
 		wantUsed := make([]bool, len(c.spans))
 
@@ -194,7 +196,7 @@ func TestBenchAccuracy(t *testing.T) {
 		}
 	}
 
-	var typesInOrder []EntityType
+	var typesInOrder []pii.EntityType
 	for typ := range minF1 {
 		typesInOrder = append(typesInOrder, typ)
 	}
@@ -215,7 +217,7 @@ func TestBenchAccuracy(t *testing.T) {
 	}
 }
 
-func sortTypes(types []EntityType) {
+func sortTypes(types []pii.EntityType) {
 	for i := 1; i < len(types); i++ {
 		for j := i; j > 0 && types[j-1] > types[j]; j-- {
 			types[j-1], types[j] = types[j], types[j-1]
