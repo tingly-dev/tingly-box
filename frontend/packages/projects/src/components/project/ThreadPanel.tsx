@@ -561,7 +561,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (liveTasks.length > 0 || (what === 'archive' && running)) setConfirm(what);
         else void runConfirmed(what);
     };
-    // Folder sessions keep the guarded shortcut; project threads resolve from More.
+    // The header button and the menu resolve the same way.
     const resolveNow = () => {
         setMenu(null);
         if (session) guarded('resolve');
@@ -705,7 +705,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             </Button>
                         </Tooltip>
                     )}
-                    {session && !thread.archived_at && thread.status !== 'resolved' && (
+                    {/* Resolving is one click, first in the icon group; it runs the menu's Resolve (asking first while background work runs). A resolved or archived thread hides it: the menu and the composer offer Reopen/Restore. */}
+                    {!thread.archived_at && thread.status !== 'resolved' && (
                         <Tooltip title={t('thread.resolveQuick')}>
                             <span style={{ display: 'inline-flex', flexShrink: 0 }}>
                                 <IconButton size="small" disabled={acting} onClick={resolveNow} aria-label={t('thread.resolveQuick')}><ResolveThread fontSize="small" /></IconButton>
@@ -716,7 +717,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         <Tooltip title={detailsLabel}>
                             <IconButton size="small" onClick={() => wide && !phone ? toggleRail() : setDetailsOpen((open) => !open)}
                                 aria-expanded={detailsVisible} aria-haspopup={phone ? 'dialog' : undefined} aria-label={detailsLabel}
-                                sx={{ flexShrink: 0, ...((session ? sheet : detailsVisible) && { bgcolor: 'action.selected' }) }}>
+                                sx={{ flexShrink: 0, ...(session && sheet && { bgcolor: 'action.selected' }) }}>
                                 {!session ? <Info fontSize="small" /> : wide && !railOn ? <RailShow fontSize="small" /> : <RailHide fontSize="small" />}
                             </IconButton>
                         </Tooltip>
@@ -729,6 +730,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         {/* The three groups read as what ends the thread, what
                             reads it, and what finally deals with it; the
                             irreversible action is last. */}
+                        {/* Finishing is the menu's first offer; Resolve also
+                            has its own header button, Reopen stays here only. */}
                         {!thread.archived_at && (thread.status !== 'resolved'
                             ? <MenuItem disabled={acting} onClick={resolveNow}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
                             : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}>{t(session ? 'session.reopen' : 'thread.reopen')}</MenuItem>)}

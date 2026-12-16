@@ -433,7 +433,7 @@ Cost (frontend only; no backend/API change; no new dependency):
 | Slice | What changes | Files | Cost |
 |---|---|---|---|
 | Gate + default | `usePhoneShell()` decides the session layout; `?ui=mobile` already exists; default detail = concise on a phone | `ThreadPanel.tsx`, `useMessageDetail.ts`, `Transcript.tsx` | XS |
-| Compact bar | hide the project/IM bands on the session page; project thread bar = back, title + status, Details, ⋮; More includes Resolve and names desktop-only depth | `ProjectPage.tsx`, `ThreadPanel.tsx` | S |
+| Compact bar | hide the project/IM bands on the session page; project thread bar = back, title + status, Resolve, Details, ⋮; More also lists Resolve and names desktop-only depth | `ProjectPage.tsx`, `ThreadPanel.tsx` | S |
 | Composer | one line (attach · settings · field · send/stop); pickers into the settings sheet; `ComposerStrip` + status line into the info/⋯ sheets; the detail toggle is dropped (concise-only); safe area; keyboard fold | `ThreadPanel.tsx`, `Composer.tsx`, new `SessionSettingsSheet` | M |
 | Checklist strip | header-only 44 px on a phone; expand ≤ 40 vh; history sheet | `Transcript.tsx` `ChecklistCard`, `ThreadPanel.tsx:573` | S |
 | Process folding (A) | one run line; `ActivityRun` concise; process sheet reusing `BottomSheet`/`GroupedList` | `Transcript.tsx`, new `ActivitySheet` | M |
