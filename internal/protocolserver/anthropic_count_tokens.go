@@ -117,6 +117,11 @@ func (ph *ProtocolHandler) anthropicCountTokens(c *gin.Context, provider *typ.Pr
 		base = c.Request.Context()
 	}
 	timeout := time.Duration(provider.Timeout) * time.Second
+	if provider.Timeout <= 0 {
+		// Providers stored without a timeout (e.g. ones added through the CLI)
+		// carry 0; a zero context deadline would fail every count_tokens call.
+		timeout = time.Duration(constant.DefaultRequestTimeout) * time.Second
+	}
 	ctx, cancel := context.WithTimeout(base, timeout)
 	defer cancel()
 
