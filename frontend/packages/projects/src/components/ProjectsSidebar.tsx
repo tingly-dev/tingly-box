@@ -11,7 +11,7 @@ import { Add, ChatBubble, Folder, Pause, Settings, Stack, Star, StarBorder } fro
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
-import { SPLIT } from '../utils/splitView';
+import { splitIds } from '../utils/splitView';
 
 /** One row of a sidebar section: a place the user can open. */
 export interface ProjectsSidebarRow {
@@ -310,8 +310,8 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             // star — uncolored, like every row icon.
             icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
             to: paths.project(p.id),
-            // The bottom pane of a split is open too.
-            selected: location.pathname === paths.project(p.id) || (params.get(SPLIT) === p.id && onProjectPage),
+            // The other panes of a split are open too.
+            selected: location.pathname === paths.project(p.id) || (onProjectPage && splitIds(params).includes(p.id)),
             paused: p.paused,
             drag: { id: p.id, name: p.name },
             pin: {

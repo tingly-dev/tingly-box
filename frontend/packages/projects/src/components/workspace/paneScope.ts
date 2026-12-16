@@ -15,12 +15,19 @@ export interface PaneScope {
     onClose?: () => void;
     /** Where closing this pane leads (set while two panes show). */
     closeTo?: string;
-    /** The tab names the top pane's project; the bottom pane's yields to it. */
+    /** The tab names the top-left pane's project; the others yield to it. */
     titlePriority: number;
+    /** Too narrow a column for the side pane beside the conversation: the page lays out as on a narrow screen. */
+    compact?: boolean;
 }
 
 const PaneScopeContext = createContext<PaneScope | null>(null);
 export const PaneScopeProvider = PaneScopeContext.Provider;
+
+/** Whether the page sits in a split column too narrow for its side pane. */
+export function usePaneCompact(): boolean {
+    return !!useContext(PaneScopeContext)?.compact;
+}
 
 type SetParams = (fn: (p: URLSearchParams) => URLSearchParams, opts?: NavigateOptions) => void;
 
