@@ -373,9 +373,14 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Forget the project defaults: new projects start from the built-in values again"),
 		swagger.WithResponseModel(ProjectDefaultsResponse{}))
 	api.POST("/projects/directories", h.browseDirectories, tag,
-		swagger.WithDescription("Browse non-hidden directories under the server user home"),
+		swagger.WithDescription("Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under."),
 		swagger.WithRequestModel(BrowseDirectoriesRequest{}),
 		swagger.WithResponseModel(BrowseDirectoriesResponse{}))
+	api.POST("/projects/directories/create", h.createDirectory, tag,
+		swagger.WithDescription("Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken"),
+		swagger.WithRequestModel(CreateDirectoryRequest{}),
+		swagger.WithResponseModel(CreateDirectoryResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a folder with that name already exists"}))
 	api.POST("/projects/directories/inspect", h.inspectDirectory, tag,
 		swagger.WithDescription("Inspect a local directory or Git repository"),
 		swagger.WithRequestModel(InspectRepoRequest{}),

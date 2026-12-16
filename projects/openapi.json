@@ -711,8 +711,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Browse non-hidden directories under the server user home",
-        "description": "Browse non-hidden directories under the server user home",
+        "summary": "Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.",
+        "description": "Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.",
         "operationId": "apiV1ProjectsDirectoriesPost",
         "requestBody": {
           "description": "Request body",
@@ -732,6 +732,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BrowseDirectoriesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/directories/create": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken",
+        "description": "Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken",
+        "operationId": "apiV1ProjectsDirectoriesCreatePost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDirectoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDirectoryResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a folder with that name already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -4866,6 +4909,10 @@
       "BrowseDirectoriesRequest": {
         "type": "object",
         "properties": {
+          "hidden": {
+            "type": "boolean",
+            "description": "Field hidden"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -4878,6 +4925,10 @@
       "BrowseDirectoriesResponse": {
         "type": "object",
         "properties": {
+          "absolute": {
+            "type": "string",
+            "description": "Field absolute"
+          },
           "directories": {
             "type": "array",
             "description": "Field directories",
@@ -4892,11 +4943,17 @@
           "path": {
             "type": "string",
             "description": "Field path"
+          },
+          "root": {
+            "type": "string",
+            "description": "Field root"
           }
         },
         "required": [
           "home",
+          "root",
           "path",
+          "absolute",
           "directories"
         ]
       },
@@ -5348,6 +5405,35 @@
             "description": "Field model"
           }
         }
+      },
+      "CreateDirectoryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          }
+        },
+        "required": [
+          "path",
+          "name"
+        ]
+      },
+      "CreateDirectoryResponse": {
+        "type": "object",
+        "properties": {
+          "absolute": {
+            "type": "string",
+            "description": "Field absolute"
+          }
+        },
+        "required": [
+          "absolute"
+        ]
       },
       "CreateProjectRequest": {
         "type": "object",
