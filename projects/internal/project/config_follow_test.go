@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,8 +45,8 @@ func liveThreadsWithHost(t *testing.T, fc *fakeClaude, host ThreadEnv) *testFixt
 	return newFixtureWithHost(t, &enginetest.Agent{}, Agents{Service: svc, Pool: pool.New(pool.Config{})}, host)
 }
 
-// startedThread runs one turn on a resident process and leaves the thread
-// idle. It returns the thread.
+// residentThreadAfterATurn runs one turn on a resident process and leaves the
+// thread idle, its turn fully settled. It returns the thread.
 func residentThreadAfterATurn(t *testing.T, f *testFixture, fc *fakeClaude) *db.Thread {
 	t.Helper()
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Follow config", Task: "Do it"})
@@ -53,6 +54,11 @@ func residentThreadAfterATurn(t *testing.T, f *testFixture, fc *fakeClaude) *db.
 	fc.next(t)
 	fc.endTurn(t, "done")
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
+	// The idle status is written from the engine's turn-end callback, while
+	// the engine still counts the session as settling (busy for a restart).
+	// Wait for the engine itself to be done with the turn.
+	require.Eventually(t, func() bool { return !f.threads.stateOf(th.ID).Settling }, 5*time.Second, 5*time.Millisecond,
+		"the turn's end settles")
 	require.NotEqual(t, engine.ProcessNone, f.threads.stateOf(th.ID).Process, "the turn leaves a resident process")
 	return th
 }

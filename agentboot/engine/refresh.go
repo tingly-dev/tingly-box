@@ -91,6 +91,17 @@ func (e *Engine) RefreshConfig(id string, opts agentboot.ExecutionOptions) (Conf
 	// The engine's own close: mark it as ours (no "process exited" note) and
 	// let the pool close and drop it with its own timeout and policy.
 	e.Evict(id)
+	// The pool has ended the process, but the resident is let go by its
+	// reader's exit hook. Wait for it (still marked restarting, so no turn
+	// slips in) so that "restarted" means the session has no process: State
+	// reads ProcessNone, not a lingering "closing", when this returns.
+	ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
+	defer cancel()
+	select {
+	case <-res.c.Done():
+	case <-ctx.Done():
+		return ConfigRestartPending, ctx.Err()
+	}
 	return ConfigRestarted, nil
 }
 
