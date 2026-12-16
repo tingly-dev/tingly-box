@@ -675,7 +675,7 @@ sidebar group and the remote projects in the Projects pages.
 
 **Transition (done in #3228).** The D13 frontend (the `useApi` scope,
 `/remote-hosts/:id/projects…`, per-backend caches) is gone: the pages use the
-gateway's ids. Nothing uses the proxy route any more.
+gateway's ids, and the proxy route is removed (#3204).
 
 ### Decided
 
