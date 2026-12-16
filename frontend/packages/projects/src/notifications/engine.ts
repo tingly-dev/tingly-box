@@ -18,12 +18,35 @@ import { getProjectList as listRows, subscribeProjectList } from '../hooks/proje
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/decision';
 import { readLocal, writeLocal } from '../utils/storage';
+import { paneLocation } from '../utils/splitView';
 import { notificationPermission, showBrowserNotification, type BrowserNotification } from './browser';
 
 export const NOTIFICATIONS_SETTING = 'notifications';
 
 /** What a thread's status change asks of the user. */
 export type ThreadAttention = 'waiting' | 'failed' | 'finished';
+
+/** The kinds a project can switch on its own settings page (the server's
+ * db.NotificationKind). A project config that predates the section reads as
+ * every kind on. */
+export type NotificationKind = 'coordinator' | 'threads' | 'needs_you' | 'permissions' | 'failures';
+
+/** Whether a project wants a kind on a channel. The project row comes from the
+ * live list, so switching a channel off applies to the next event without a
+ * reload; a project that is not in the list (removed) or carries no config (an
+ * older server) is told everything. */
+export function projectNotifies(projectId: string, kind: NotificationKind, channel: 'browser' | 'im'): boolean {
+    const project = listRows()?.find((p) => p.id === projectId);
+    return project?.config?.notifications?.[kind]?.[channel] !== false;
+}
+
+/** The notification kind a thread's status asks about: an approval is a
+ * permission request, any other wait a question or a card that needs the user. */
+export function attentionKind(attention: ThreadAttention, waitKind?: string): NotificationKind {
+    if (attention === 'failed') return 'failures';
+    if (attention === 'waiting') return waitKind === 'approval' ? 'permissions' : 'needs_you';
+    return 'threads';
+}
 
 export interface NotificationUi {
     /** The workspace's strings, in the host's language. */
@@ -240,13 +263,14 @@ function onThread(thread: Thread): void {
         return;
     }
     const notice = threadNotice(attention, thread, prevReport, t);
-    if (notice) deliver(target, tag, title, notice.body, notice.kind);
+    if (notice) deliver(target, tag, title, notice.body, notice.kind, attentionKind(attention, thread.wait_kind));
 }
 
 /** Notifies the coordinator's reply that ended its turn, once; silent when the
  * turn ended without one or the conversation cannot be read. */
 async function notifyReply(target: Target & { threadId: string }, title: string, status: string): Promise<void> {
     const { threadId } = target;
+    if (!projectNotifies(target.projectId, 'coordinator', 'browser')) return;
     const watched = pageIsWatched();
     const replies = engine.replies;
     let events: ThreadEvent[];
@@ -262,7 +286,7 @@ async function notifyReply(target: Target & { threadId: string }, title: string,
     // The user may have come back while the read was out.
     if (watched !== pageIsWatched() || !eligible(target)) return;
     const body = summarize(reply.content);
-    if (body) deliver(target, `tb-thread-${threadId}`, title, body, 'reply');
+    if (body) deliver(target, `tb-thread-${threadId}`, title, body, 'reply', 'coordinator');
 }
 
 function onThreadEvent(event: ThreadEvent, projectId: string): void {
@@ -286,7 +310,7 @@ function onThreadEvent(event: ThreadEvent, projectId: string): void {
     const about = decision.threadTitle ? { seq: decision.threadSeq, title: decision.threadTitle } : undefined;
     const title = noticeTitle(project?.name || t('nav.projects'), about);
     const body = decision.question || summarize(event.content) || t('notifications.decision');
-    const n = deliver(target, tag, title, body, 'decision');
+    const n = deliver(target, tag, title, body, 'decision', 'needs_you');
     if (n) engine.decisions.set(event.id, n);
 }
 
@@ -317,8 +341,9 @@ function destination({ projectId, threadId }: Target): string | undefined {
 
 function viewing(target: Target, to: string): boolean {
     const location = engine.ui?.location;
-    if (!location) return false;
-    const here = new URL(location, window.location.origin);
+    if (!location || !engine.ui) return false;
+    // With two projects shown, a target in the bottom pane is checked against that pane.
+    const here = new URL(paneLocation(location, to, engine.ui.paths.project), window.location.origin);
     const there = new URL(to, window.location.origin);
     if (here.pathname !== there.pathname) return false;
     const selected = here.searchParams.get('thread');
@@ -354,7 +379,10 @@ function prune(): void {
     }
 }
 
-function deliver(target: Target, tag: string, title: string, body: string, kind: ThreadNotice['kind'] | 'reply' | 'decision'): BrowserNotification | null {
+function deliver(target: Target, tag: string, title: string, body: string, kind: ThreadNotice['kind'] | 'reply' | 'decision', notice: NotificationKind): BrowserNotification | null {
+    // The project's own switch, checked at delivery: a kind it turned off is
+    // not shown, and one turned off a moment ago is already off here.
+    if (!projectNotifies(target.projectId, notice, 'browser')) return null;
     const open = () => {
         const to = destination(target);
         if (to && !viewing(target, to)) engine.ui?.navigate(to);

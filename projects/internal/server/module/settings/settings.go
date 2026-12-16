@@ -46,6 +46,9 @@ type Service struct {
 	modelsErr   error
 	modelsAt    time.Time
 	modelsForID string
+	// changed runs after a saved connection changes what threads launch
+	// with; set by the standalone app so resident sessions follow it.
+	changed func()
 }
 
 // NewService builds the settings service.
@@ -72,8 +75,20 @@ func (s *Service) Save(conn Connection) error {
 	}
 	s.mu.Lock()
 	s.modelsAt = time.Time{}
+	changed := s.changed
 	s.mu.Unlock()
+	if changed != nil {
+		changed()
+	}
 	return nil
+}
+
+// OnChange sets what runs after Save writes a connection, so a running
+// session can follow the new routing instead of waiting for its next turn.
+func (s *Service) OnChange(fn func()) {
+	s.mu.Lock()
+	s.changed = fn
+	s.mu.Unlock()
 }
 
 // Client builds an llm client for the saved connection.

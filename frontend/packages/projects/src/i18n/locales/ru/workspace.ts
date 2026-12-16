@@ -112,5 +112,6 @@ export const workspace: PluralDict<typeof en> = {
     window: {
         dockMain: 'Переместить в основную область', dock: 'Закрепить в боковой панели', float: 'Открыть в окне', minimize: 'Свернуть', restore: 'Восстановить', close: 'Закрыть',
     },
+    split: { dropAbove: 'Открыть {{name}} сверху', dropBelow: 'Открыть {{name}} снизу', replace: 'Заменить {{replaced}} на {{name}}', alreadyOpen: '{{name}} уже открыт', close: 'Закрыть эту панель', resize: 'Изменить высоту панелей' },
     band: { collapse: 'Свернуть', expand: 'Развернуть' },
 };

@@ -292,9 +292,11 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         return true;
     };
     // Stop ends the turn only: held messages stay and run after it
-    // (.design/worker-loop.md Q3). Clear takes them back into the box.
-    const stopTurn = () => {
-        void act(ops.stop);
+    // (.design/worker-loop.md Q3). Clear takes them back into the box. The
+    // request returns when the agent has ended the turn, so the button's
+    // spinner lasts as long as the stopping does.
+    const stopTurn = async () => {
+        await act(ops.stop);
     };
     const clearHeld = async () => {
         if (addHeldText(await ops.clearQueue())) notify(t('queue.returned'), 'info');

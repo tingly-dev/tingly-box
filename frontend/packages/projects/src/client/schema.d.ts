@@ -310,10 +310,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Browse non-hidden directories under the server user home
-         * @description Browse non-hidden directories under the server user home
+         * Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.
+         * @description Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.
          */
         post: operations["apiV1ProjectsDirectoriesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/directories/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken
+         * @description Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken
+         */
+        post: operations["apiV1ProjectsDirectoriesCreatePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2132,16 +2152,22 @@ export interface components {
             bindings: components["schemas"]["ChannelBinding"][];
         };
         BrowseDirectoriesRequest: {
+            /** @description Field hidden */
+            hidden?: boolean;
             /** @description Field path */
             path: string;
         };
         BrowseDirectoriesResponse: {
+            /** @description Field absolute */
+            absolute: string;
             /** @description Field directories */
             directories: string[];
             /** @description Field home */
             home: string;
             /** @description Field path */
             path: string;
+            /** @description Field root */
+            root: string;
         };
         BtwRequest: {
             /** @description Field question */
@@ -2209,6 +2235,18 @@ export interface components {
             /** @description Field verbose */
             verbose: boolean;
         };
+        ChannelPatch: {
+            /** @description Field browser */
+            browser?: boolean;
+            /** @description Field im */
+            im?: boolean;
+        };
+        ChannelSwitches: {
+            /** @description Field browser */
+            browser: boolean;
+            /** @description Field im */
+            im: boolean;
+        };
         ChooseRequest: {
             /** @description Field custom */
             custom?: string;
@@ -2254,6 +2292,9 @@ export interface components {
             commands: components["schemas"]["CustomCommandInfo"][];
             /** @description Field editable */
             editable: boolean;
+        };
+        ConfigPatch: {
+            notifications?: components["schemas"]["NotificationPatch"];
         };
         ConnectionDraft: {
             /** @description Field api_key */
@@ -2317,6 +2358,16 @@ export interface components {
         CreateConversationRequest: {
             /** @description Field model */
             model?: string;
+        };
+        CreateDirectoryRequest: {
+            /** @description Field name */
+            name: string;
+            /** @description Field path */
+            path: string;
+        };
+        CreateDirectoryResponse: {
+            /** @description Field absolute */
+            absolute: string;
         };
         CreateProjectRequest: {
             /** @description Field directories */
@@ -2806,6 +2857,20 @@ export interface components {
             /** @description Field models */
             models: components["schemas"]["Model"][];
         };
+        NotificationPatch: {
+            coordinator?: components["schemas"]["ChannelPatch"];
+            failures?: components["schemas"]["ChannelPatch"];
+            needs_you?: components["schemas"]["ChannelPatch"];
+            permissions?: components["schemas"]["ChannelPatch"];
+            threads?: components["schemas"]["ChannelPatch"];
+        };
+        Notifications: {
+            coordinator: components["schemas"]["ChannelSwitches"];
+            failures: components["schemas"]["ChannelSwitches"];
+            needs_you: components["schemas"]["ChannelSwitches"];
+            permissions: components["schemas"]["ChannelSwitches"];
+            threads: components["schemas"]["ChannelSwitches"];
+        };
         OKResponse: {
             /** @description Field ok */
             ok: boolean;
@@ -2887,6 +2952,7 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            config?: components["schemas"]["ProjectConfig"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -2993,6 +3059,9 @@ export interface components {
              */
             updated_at: string;
         };
+        ProjectConfig: {
+            notifications: components["schemas"]["Notifications"];
+        };
         ProjectDefaultsResponse: {
             builtin: components["schemas"]["Project"];
             defaults: components["schemas"]["Project"];
@@ -3094,6 +3163,7 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
+            config?: components["schemas"]["ProjectConfig"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -3752,6 +3822,8 @@ export interface components {
              * @description Field updated_at
              */
             updated_at: string;
+            /** @description Field wait_kind */
+            wait_kind?: string;
             /** @description Field wait_reason */
             wait_reason?: string;
             /**
@@ -4009,6 +4081,7 @@ export interface components {
             archived?: boolean;
             /** @description Field auto_start_requests */
             auto_start_requests?: boolean;
+            config?: components["schemas"]["ConfigPatch"];
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer?: string;
             /**
@@ -4673,6 +4746,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrowseDirectoriesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDirectoriesCreatePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDirectoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateDirectoryResponse"];
+                };
+            };
+            /** @description a folder with that name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

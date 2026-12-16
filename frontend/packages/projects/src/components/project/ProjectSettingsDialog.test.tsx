@@ -184,7 +184,7 @@ it('opens on Basic and keeps context, automation and resource settings together'
     open();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
+        'projectSettings.tabBasic', 'projectSettings.tabNotifications', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
     ]);
 });
 

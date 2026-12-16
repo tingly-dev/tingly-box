@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PluginFeatures from './PluginFeatures';
 
 const getScenarioStringFlag = vi.hoisted(() => vi.fn());
+const getScenarioFlags = vi.hoisted(() => vi.fn());
 const setScenarioStringFlag = vi.hoisted(() => vi.fn());
 const getScenarioConfig = vi.hoisted(() => vi.fn());
 const getProviders = vi.hoisted(() => vi.fn());
@@ -10,7 +11,7 @@ const getWebToolSetup = vi.hoisted(() => vi.fn());
 const updateWebToolSetup = vi.hoisted(() => vi.fn());
 
 vi.mock('../services/api', () => ({
-    api: { getScenarioStringFlag, setScenarioStringFlag, getScenarioConfig, getProviders, getWebToolSetup, updateWebToolSetup },
+    api: { getScenarioStringFlag, getScenarioFlags, setScenarioStringFlag, getScenarioConfig, getProviders, getWebToolSetup, updateWebToolSetup },
 }));
 // The MCP profile list comes from the shared store; the sidebar loads it app-wide.
 vi.mock('@/features/mcp/profileStore', () => ({
@@ -54,7 +55,10 @@ const webToolSetup = (search = 'deepseek', fetch = 'deepseek', deepseekKey = fal
 
 function prime(opts: { webTool?: string; mcp?: string; setup?: ReturnType<typeof webToolSetup> } = {}) {
     getWebToolSetup.mockResolvedValue({ success: true, setup: opts.setup ?? webToolSetup() });
-    const values: Record<string, string> = { web_tool: opts.webTool ?? '', mcp_profile: opts.mcp ?? '' };
+    const values: Record<string, string> = { web_tool: opts.webTool ?? '', mcp_profile: opts.mcp ?? '', thinking_effort: '', recording_v2: '', custom_user_agent: '' };
+    // The strip reads all four flags in one call.
+    getScenarioFlags.mockResolvedValue({ success: true, data: { scenario: 'claude_code', flags: {}, string_flags: values } });
+    // Opening the Web Tool dialog re-reads its switch on its own.
     getScenarioStringFlag.mockImplementation((_scenario: string, flag: string) =>
         Promise.resolve({ success: true, data: { value: values[flag] ?? '' } }));
     getScenarioConfig.mockResolvedValue({ success: true, data: { extensions: {} } });
@@ -63,6 +67,7 @@ function prime(opts: { webTool?: string; mcp?: string; setup?: ReturnType<typeof
 
 beforeEach(() => {
     getScenarioStringFlag.mockReset();
+    getScenarioFlags.mockReset();
     setScenarioStringFlag.mockReset();
     getScenarioConfig.mockReset();
     getProviders.mockReset();

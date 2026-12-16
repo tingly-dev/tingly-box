@@ -136,6 +136,10 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	view := saved
 	view.Repos = append([]db.Repo(nil), saved.Repos...)
 	view.ApplyDirectoryDefaults()
+	// The effective config rides along, so another tab's notification engine
+	// follows a save without reloading the list.
+	cfg := db.ParseProjectConfig(saved.ConfigJSON)
+	view.Config = &cfg
 	s.Hub.Publish(Event{Type: EventProject, ProjectID: p.ID, Data: &view})
 	// An auto-answer setting change (or a pause/archive) re-times the cards
 	// still waiting, as a thread's setting does.

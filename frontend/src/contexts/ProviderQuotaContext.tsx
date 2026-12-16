@@ -46,7 +46,7 @@ export function ProviderQuotaProvider({ providerUuids, children }: {
             const response = await fetchUIAPI('/provider-quota/batch', {
                 method: 'POST',
                 body: JSON.stringify({ provider_uuids: key.split(',') }),
-            });
+            }, { readOnly: true });
             setQuota(response?.data ?? {});
         } catch (error) {
             console.debug('[ProviderQuotaProvider] quota unavailable:', error);

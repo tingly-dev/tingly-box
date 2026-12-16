@@ -114,6 +114,36 @@ Launch options sit on top of the env, as CLI flags from `agentboot.ExecutionOpti
 A default-routed resident process relaunches on an env change (env is in the signature); a profile
 process relaunches on a settings-file content change (the non-permission content is hashed).
 
+### 5.1 Following a change without waiting for a turn
+
+The table above says what a *turn* does. A change made while a process sits idle (or while a long
+turn runs) must not wait for that process's next turn: the Apply page, a saved profile or rule, and
+a thread's own model / mode / profile picker are all "do it now" actions.
+
+- **One path.** The host recomputes the same launch options a turn would (`turnLaunch` /
+  `launchOptions`, so the same `SessionConfig` rendering and the same settings file) and hands them
+  to `Engine.RefreshConfig`. There is no second renderer and no config format of the engine's own.
+- **Live first.** `set_model`, `set_permission_mode` and `apply_flag_settings` are sent to every
+  resident process — idle or mid-turn. Permission rules take effect from the next tool call, the
+  mode immediately (the real-CLI live journey `config-follow` shows a write that auto mode allows
+  asking for a card once plan mode was set mid-turn), the model from the next turn.
+- **Restart only when it costs nothing.** A launch-time change (env, gateway, MCP, the rest of the
+  settings file, the system prompt, sandbox) reshapes the process, which a control cannot do. The
+  engine closes the process now only when it is idle, not restarting, not being opened and has no
+  background tasks; otherwise the change waits for the next turn, whose signature check does the
+  same restart with `--resume`. Nothing is killed while work is attached, and the conversation is
+  never lost either way.
+- **Who triggers it.** Tingly Box calls `App.ConfigChanged()` when the Claude Code Apply page writes
+  its settings, when the config watcher sees a saved `config.json` (rules, profiles, the listen
+  address, the token, a hand edit), and the standalone app does the same for its saved connection.
+  Projects itself calls it for a thread whose model, mode or profile changed. `ConfigChanged` is
+  asynchronous and coalesced, so an HTTP apply is not held up by it.
+- **Known gap.** A `tingly-box agent apply` run in *another process* only writes
+  `~/.claude/settings.json`; this server does not watch that file, so those sessions follow it at
+  their next turn, as before. The engine also only pushes the live keys; a change to
+  `AppendSystemPrompt`, allowed/disallowed tools, `FallbackModel` or `MaxTurns` is still the
+  "neither" row above.
+
 ## 6. #2841 behaviour carried by the resolver
 
 - `Default` starts from the main settings as Apply leaves them (the user's unknown keys included),
