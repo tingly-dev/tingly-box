@@ -195,3 +195,52 @@ export function paneLocation(location: string, to: string, projectPath: (id: str
     if (!slot || slot === 'tl') return location;
     return join(there.pathname, paneParams(here.searchParams, slotPrefix(slot)));
 }
+
+// The grid is remembered in the browser, so switching to another project and
+// back brings it back (.design/projects-split-view.md, "Memory").
+
+/** A grid as stored: each pane's project and its own parameters. */
+export function serializeGrid(grid: Grid): string {
+    const out: Partial<Record<Slot, { id: string; params: string }>> = {};
+    for (const s of SLOTS) {
+        const p = grid[s];
+        if (!p) continue;
+        const params = new URLSearchParams(p.params);
+        TRANSIENT.forEach((k) => params.delete(k));
+        out[s] = { id: p.id, params: params.toString() };
+    }
+    return JSON.stringify(out);
+}
+
+function deserializeGrid(saved: string | null): Grid | null {
+    if (!saved) return null;
+    try {
+        const raw = JSON.parse(saved) as Partial<Record<Slot, { id?: unknown; params?: unknown }>>;
+        const grid: Grid = {};
+        for (const s of SLOTS) {
+            const p = raw?.[s];
+            if (p && typeof p.id === 'string' && p.id) grid[s] = { id: p.id, params: new URLSearchParams(typeof p.params === 'string' ? p.params : '') };
+        }
+        return grid;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The remembered grid to show for a project opened on its own: when `id` is
+ * one of its panes, the grid with `own` (the opened link's thread, a
+ * drill-in) in that pane. Projects no longer known (deleted, archived) are
+ * left out; null when nothing of the grid is left to split.
+ */
+export function restoreGrid(saved: string | null, id: string, own: URLSearchParams, known?: ReadonlySet<string>): Grid | null {
+    const grid = deserializeGrid(saved);
+    if (!grid) return null;
+    for (const s of SLOTS) if (known && grid[s] && grid[s]!.id !== id && !known.has(grid[s]!.id)) delete grid[s];
+    const slot = SLOTS.find((s) => grid[s]?.id === id);
+    if (!slot) return null;
+    // The link's own parameters win: it named a thread to open in that pane.
+    if ([...own.keys()].length > 0) grid[slot] = { id, params: new URLSearchParams(own) };
+    const g = compact(grid);
+    return paneCount(g) > 1 ? g : null;
+}

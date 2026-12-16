@@ -17,6 +17,8 @@ transcript.mockImplementation(emptyTranscript);
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../client', async (actual) => ({ ...await actual<typeof import('../client')>(), api: { GET: m.get, PUT: m.put, POST: m.post, PATCH: m.patch } }));
 vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
+// The shared list, as the split page reads it to restore a remembered grid: a project and a folder.
+vi.mock('../hooks/useProjectList', () => ({ useProjectList: (enabled = true) => ({ all: enabled ? [{ id: 'p', type: 'project' }, { id: 'q', type: 'project' }, { id: 'f', type: 'folder', path: '/work' }] : null }) }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: transcript }));
 vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => { renders.conversation++; return <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div>; } }));
 // The Overview stands in as one button, plus the real Needs you view it is handed (the page's decision cards live there).
@@ -467,6 +469,9 @@ it('closes a split pane that names a folder instead of leaving the page for it',
     render(<MemoryRouter initialEntries={['/projects/p?split=f']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<><ProjectPage /><Where /></>} /></Routes></ProjectsHostProvider></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/projects\/p$/));
     expect(screen.getAllByTestId('defaults')).toHaveLength(1);
+    // The remembered grid does not bring the folder back (it would only close again, round and round).
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(screen.getByTestId('where').textContent).toBe('/projects/p');
 });
 
 it('lets a split pane that cannot load close itself', async () => {

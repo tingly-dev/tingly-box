@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeSlot, dropGrid, edgesFor, gridLocation, paneLocation, paneParams, parseGrid, routeIntoSplit, setSplitShown, splitIds, withPaneParams, type Grid } from './splitView';
+import { closeSlot, dropGrid, edgesFor, gridLocation, paneLocation, paneParams, parseGrid, restoreGrid, routeIntoSplit, serializeGrid, setSplitShown, splitIds, withPaneParams, type Grid } from './splitView';
 
 const path = (id: string) => `/project/${id}`;
 const grid = (url: string): Grid => {
@@ -91,5 +91,29 @@ describe('split grid URL', () => {
         const here = '/project/A?thread=t1&bl=B&bl.thread=t2';
         expect(paneLocation(here, '/project/B?thread=t2', path)).toBe('/project/B?thread=t2');
         expect(paneLocation(here, '/project/A?thread=t1', path)).toBe(here);
+    });
+});
+
+describe('split grid memory', () => {
+    const saved = serializeGrid(grid('/project/A?thread=t1&tr=B&bl=C&bl.thread=t2&settings=basic'));
+
+    it('brings the grid back for any of its projects, as it was', () => {
+        expect(at(restoreGrid(saved, 'C', new URLSearchParams()))).toBe('/project/A?thread=t1&tr=B&bl=C&bl.thread=t2');
+        expect(at(restoreGrid(saved, 'A', new URLSearchParams()))).toBe('/project/A?thread=t1&tr=B&bl=C&bl.thread=t2');
+    });
+
+    it('opens the link\'s thread in that project\'s pane', () => {
+        expect(at(restoreGrid(saved, 'B', new URLSearchParams('thread=t9')))).toBe('/project/A?thread=t1&tr=B&tr.thread=t9&bl=C&bl.thread=t2');
+    });
+
+    it('leaves a project outside the grid alone', () => {
+        expect(restoreGrid(saved, 'Z', new URLSearchParams())).toBeNull();
+        expect(restoreGrid(null, 'A', new URLSearchParams())).toBeNull();
+        expect(restoreGrid('not json', 'A', new URLSearchParams())).toBeNull();
+    });
+
+    it('drops projects no longer known, and splits nothing when one is left', () => {
+        expect(at(restoreGrid(saved, 'C', new URLSearchParams(), new Set(['A', 'C'])))).toBe('/project/A?thread=t1&bl=C&bl.thread=t2');
+        expect(restoreGrid(saved, 'C', new URLSearchParams(), new Set(['C']))).toBeNull();
     });
 });

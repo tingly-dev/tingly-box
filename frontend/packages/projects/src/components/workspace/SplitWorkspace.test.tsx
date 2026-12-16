@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { memo } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 import { SplitWorkspace, pickDrop } from './SplitWorkspace';
@@ -9,7 +9,7 @@ import { endProjectDrag, startProjectDrag } from './projectDrag';
 import { parseGrid } from '../../utils/splitView';
 
 const renders = vi.hoisted(() => ({ count: 0 }));
-vi.mock('../../hooks/useProjectList', () => ({ useProjectList: () => ({ all: ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'].map((name) => ({ id: name[0], name })) }) }));
+vi.mock('../../hooks/useProjectList', () => ({ useProjectList: () => ({ all: [['A', 'Alpha'], ['B', 'Beta'], ['C', 'Gamma'], ['D', 'Delta'], ['E', 'Epsilon']].map(([id, name]) => ({ id, name })) }) }));
 
 const host = { paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' } };
 const W = 1400;
@@ -41,7 +41,10 @@ const Pane = memo(function Pane() {
     );
 });
 
+// The sidebar's links, in short: navigate anywhere.
+let go: NavigateFunction = () => undefined;
 function Where() {
+    go = useNavigate();
     const l = useLocation();
     return <output data-testid="where">{l.pathname + l.search}</output>;
 }
@@ -184,4 +187,32 @@ it('offers no columns without room for two', () => {
     const rects = { tl: { x: 0, y: 0, w: 1, h: 1 } };
     expect(pickDrop(g, rects, 0.99, 0.5, false, 'B')?.edge).toBe('center');
     expect(pickDrop(g, rects, 0.99, 0.5, true, 'B')?.edge).toBe('right');
+});
+
+it('remembers the grid when another project opens, and brings it back for any of its projects', () => {
+    renderAt('/projects/A?tr=B&bl=C');
+    act(() => { void go('/projects/E'); });
+    expect(where()).toBe('/projects/E');
+    expect(screen.getByTestId('pane-E')).toBeInTheDocument();
+    expect(screen.queryByTestId('split-pane-tr')).not.toBeInTheDocument();
+    act(() => { void go('/projects/B'); });
+    expect(where()).toBe('/projects/A?tr=B&bl=C');
+    expect(screen.getByTestId('pane-B')).toBeInTheDocument();
+});
+
+it('opens a link\'s thread in its project\'s pane of the remembered grid', () => {
+    renderAt('/projects/A?tr=B&bl=C&bl.thread=t2');
+    act(() => { void go('/projects/E'); });
+    act(() => { void go('/projects/C?thread=t9'); });
+    expect(where()).toBe('/projects/A?tr=B&bl=C&bl.thread=t9');
+    expect(screen.getByTestId('pane-C')).toHaveTextContent('thread:t9');
+});
+
+it('forgets the grid once it is closed down to one pane', () => {
+    renderAt('/projects/A?tr=B');
+    fireEvent.click(within(screen.getByTestId('pane-A')).getByRole('button', { name: 'close' }));
+    expect(where()).toBe('/projects/B');
+    act(() => { void go('/projects/A'); });
+    expect(where()).toBe('/projects/A');
+    expect(screen.queryByTestId('split-pane-tr')).not.toBeInTheDocument();
 });
