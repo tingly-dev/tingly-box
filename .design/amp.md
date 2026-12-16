@@ -67,11 +67,19 @@ Account/thread/meta paths are reverse proxied to `https://ampcode.com`
 (`/api/internal`, `/api/user`, `/api/auth`, `/api/meta`, `/api/ads`,
 `/api/telemetry`, `/api/threads`, `/api/otel`, `/api/tab`,
 `/api/durable-thread-workers`) with the key the CLI sent. They do not inject
-the machine's canonical key, so an unauthenticated request cannot borrow it.
-Model routes require the key stored for this gateway (constant-time
-comparison against `apiKey@<amp.url>`, accepting both the listen address and
-the address the request reached); the upstream still validates management
-credentials. Streaming responses use an immediate-flush reverse proxy.
+the machine's canonical key, so an unauthenticated request cannot borrow it,
+and — except `/api/auth`, which `amp login` needs before a key exists — they
+require the same local key as the model routes, so a LAN-exposed gateway is
+not an open proxy. Model routes require the key stored for this gateway
+(constant-time comparison against `apiKey@<amp.url>`, accepting both the
+listen address and the address the request reached); the upstream still
+validates management credentials. Streaming responses use an immediate-flush
+reverse proxy and the passthrough group clears the server's I/O timeouts.
+
+Model lists skip the `*` rule: it routes every model id but is not itself a
+model. Amp traffic is recorded under the `amp` scenario (the tracking
+scenario is set explicitly, since the paths contain `/anthropic/` and
+`/openai/`).
 
 Not implemented (documented gaps): rewriting response `model` fields back to
 the Amp model id, the connector's thinking+tool_use suppression, and browser

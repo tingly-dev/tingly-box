@@ -51,8 +51,9 @@ func (ph *ProtocolHandler) ampUpstreamURL() string {
 // X-Api-Key header.
 func ampAuthKey(c *gin.Context) string {
 	if auth := c.GetHeader("Authorization"); auth != "" {
-		if after, ok := strings.CutPrefix(auth, "Bearer "); ok {
-			return strings.TrimSpace(after)
+		// HTTP auth schemes are case-insensitive.
+		if len(auth) >= len("Bearer ") && strings.EqualFold(auth[:len("Bearer ")], "Bearer ") {
+			return strings.TrimSpace(auth[len("Bearer "):])
 		}
 		return strings.TrimSpace(auth)
 	}

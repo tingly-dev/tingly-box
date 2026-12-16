@@ -106,15 +106,24 @@ func (ph *ProtocolHandler) RegisterRoutes(engine *gin.Engine, modelAuth gin.Hand
 	ampProvider.Use(ph.contextMiddleware)
 	ampProvider.Use(ph.tracingMiddleware)
 	ampProvider.Use(ph.limitsMiddleware)
-	ampProvider.POST("/v1/messages", anthropicErrorConventions, ph.ampLocalAuth, ph.ampProviderDispatch([]string{"anthropic"}, ph.HandleAnthropicMessages))
-	ampProvider.POST("/v1/messages/count_tokens", anthropicErrorConventions, ph.ampLocalAuth, ph.ampProviderDispatch([]string{"anthropic"}, ph.AnthropicCountTokens))
-	ampProvider.POST("/v1/chat/completions", ph.ampLocalAuth, ph.ampProviderDispatch([]string{"openai"}, ph.HandleOpenAIChatCompletions))
-	ampProvider.POST("/v1/responses", ph.ampLocalAuth, DeclareOperation(OperationResponses), ph.ampProviderDispatch([]string{"openai"}, ph.HandleResponsesCreate))
-	ampProvider.GET("/v1/models", ph.ampLocalAuth, ph.ampModelsDispatch)
-	ampProvider.POST("/v1beta/models/*rest", ph.ampLocalAuth, ph.ampProxyUpstream)
+	ampProvider.POST("/v1/messages", anthropicErrorConventions, ph.ampLocalAuth, ph.debugHeaderGuard, ph.ampProviderDispatch([]string{"anthropic"}, ph.HandleAnthropicMessages))
+	ampProvider.POST("/v1/messages/count_tokens", anthropicErrorConventions, ph.ampLocalAuth, ph.debugHeaderGuard, ph.ampProviderDispatch([]string{"anthropic"}, ph.AnthropicCountTokens))
+	ampProvider.POST("/v1/chat/completions", ph.ampLocalAuth, ph.debugHeaderGuard, ph.ampProviderDispatch([]string{"openai"}, ph.HandleOpenAIChatCompletions))
+	ampProvider.POST("/v1/responses", ph.ampLocalAuth, ph.debugHeaderGuard, DeclareOperation(OperationResponses), ph.ampProviderDispatch([]string{"openai"}, ph.HandleResponsesCreate))
+	ampProvider.GET("/v1/models", ph.ampLocalAuth, ph.debugHeaderGuard, ph.ampModelsDispatch)
+	ampProvider.POST("/v1beta/models/*rest", ph.ampLocalAuth, ph.debugHeaderGuard, ph.ampProxyUpstream)
 
 	for _, prefix := range ampPassthroughPrefixes {
 		amp := engine.Group(prefix)
+		// Threads and telemetry stream for as long as a turn runs.
+		amp.Use(middleware.ClearServerIOTimeouts())
+		// The passthrough is a reverse proxy to ampcode.com, so it must not be
+		// an open relay on a LAN-exposed gateway. Amp's login flow runs before
+		// a key exists for this gateway, so /api/auth stays open; everything
+		// else needs the same local credential the model routes use.
+		if prefix != "/api/auth" {
+			amp.Use(ph.ampLocalAuth)
+		}
 		amp.Any("", ph.ampProxyUpstream)
 		amp.Any("/*rest", ph.ampProxyUpstream)
 	}

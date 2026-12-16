@@ -150,9 +150,11 @@ func readAmpSecretsDoc() (map[string]interface{}, error) {
 	return doc, nil
 }
 
-// ReadAmpApiKey returns the Amp API key already on this machine: the entry for
-// https://ampcode.com, else any sgamp_-shaped value. An empty string means
-// Amp has not been logged in.
+// ReadAmpApiKey returns the Amp API key already on this machine: the entry
+// `amp login` stored for https://ampcode.com. An empty string means Amp has
+// not been logged in. Only that entry is read — other apiKey@<url> entries may
+// be the copy Apply wrote for a gateway, and scanning for any sgamp_ value
+// would make the result depend on map order and feed the copy back.
 func ReadAmpApiKey() (string, error) {
 	doc, err := readAmpSecretsDoc()
 	if err != nil {
@@ -161,11 +163,6 @@ func ReadAmpApiKey() (string, error) {
 	for _, key := range []string{ampSecretsKey(ampCanonicalURL + "/"), ampSecretsKey(ampCanonicalURL)} {
 		if v, ok := doc[key].(string); ok && v != "" {
 			return v, nil
-		}
-	}
-	for _, v := range doc {
-		if s, ok := v.(string); ok && strings.HasPrefix(s, "sgamp_") {
-			return s, nil
 		}
 	}
 	return "", nil

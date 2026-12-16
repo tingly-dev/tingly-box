@@ -62,10 +62,12 @@ func TestReadAmpApiKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "sgamp_canonical", key)
 
-	seedAmpSecrets(t, home, `{"apiKey@https://other/":"sgamp_fallback"}`)
+	// Entries under other URLs are not login state (they can be the gateway
+	// copy Apply wrote), so they are not used as the key source.
+	seedAmpSecrets(t, home, `{"apiKey@https://other/":"sgamp_other","apiKey@http://127.0.0.1:12580":"sgamp_gateway"}`)
 	key, err = ReadAmpApiKey()
 	require.NoError(t, err)
-	assert.Equal(t, "sgamp_fallback", key)
+	assert.Empty(t, key)
 }
 
 func TestApplyAmpSettingsAndSecrets_CopiesAmpKey(t *testing.T) {

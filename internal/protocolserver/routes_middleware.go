@@ -127,9 +127,12 @@ func (ph *ProtocolHandler) profileAliasMiddleware(c *gin.Context) {
 
 // ampScenarioMiddleware binds the Amp backend-protocol routes to the "amp"
 // scenario. They are matched on a group without a :scenario parameter, so the
-// value is injected as one before contextMiddleware reads it.
+// value is injected as one before contextMiddleware reads it. The tracking
+// scenario is set explicitly too: these paths contain "/anthropic/" or
+// "/openai/", which is what ExtractScenarioFromPath would otherwise report.
 func (ph *ProtocolHandler) ampScenarioMiddleware(c *gin.Context) {
 	c.Params = append(c.Params, gin.Param{Key: "scenario", Value: string(typ.ScenarioAmp)})
+	c.Set(ContextKeyScenario, string(typ.ScenarioAmp))
 	c.Next()
 }
 
