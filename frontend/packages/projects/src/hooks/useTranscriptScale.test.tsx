@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readLocal, writeLocal } from '../utils/storage';
-import { readTranscriptScale, stepTranscriptScale, transcriptScaleSx, useTranscriptScale } from './useTranscriptScale';
+import { readTranscriptScale, readingColumn, stepTranscriptScale, transcriptScaleSx, useTranscriptScale } from './useTranscriptScale';
 import { TranscriptFontControl } from '../components/TranscriptFontControl';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -77,5 +77,16 @@ describe('TranscriptFontControl', () => {
         expect(reset().textContent).toBe('50%');
         expect(smaller()).toHaveProperty('disabled', true);
         expect(readLocal('transcript.fontScale')).toBe('0.5');
+    });
+});
+
+describe('readingColumn', () => {
+    it('keeps 800 on normal screens and grows to three quarters of a wide room, up to 1120', () => {
+        expect(readingColumn(0)).toBe(800);
+        expect(readingColumn(600)).toBe(800);
+        expect(readingColumn(1000)).toBe(800);
+        expect(readingColumn(1200)).toBe(900);
+        expect(readingColumn(1400)).toBe(1050);
+        expect(readingColumn(2400)).toBe(1120);
     });
 });

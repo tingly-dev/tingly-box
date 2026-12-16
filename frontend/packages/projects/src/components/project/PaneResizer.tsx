@@ -142,16 +142,18 @@ export function BandResizer({ height, onHeight, onCommit }: { height: number; on
     );
 }
 
-/** Each pane of the split view keeps at least this much height. */
+/** Each row of the split view keeps at least this much height. */
 export const SPLIT_MIN = 200;
+/** Each column of the split view keeps at least this much width. */
+export const SPLIT_COL_MIN = 420;
 
-/** The split view's top pane height for `ratio` of `room`, within both panes' minimum. */
-export function clampSplit(height: number, room: number): number {
-    if (room <= 2 * SPLIT_MIN) return Math.round(room / 2);
-    return Math.round(Math.min(Math.max(height, SPLIT_MIN), room - SPLIT_MIN));
+/** A split view's first row (height) or column (width), within both sides' minimum of `room`. */
+export function clampSplit(size: number, room: number, min = SPLIT_MIN): number {
+    if (room <= 2 * min) return Math.round(room / 2);
+    return Math.round(Math.min(Math.max(size, min), room - min));
 }
 
-/** The split view's divider: the top pane's lower edge, facing the bottom pane. */
+/** The split view's row divider: the top row's lower edge, facing the bottom row. */
 export function SplitResizer({ height, room, onHeight, onCommit }: { height: number; room: number; onHeight: (h: number) => void; onCommit: (h: number) => void }) {
     const { t } = useTranslation('projects');
     return (
@@ -159,6 +161,18 @@ export function SplitResizer({ height, room, onHeight, onCommit }: { height: num
             edge="bottom" value={height} min={SPLIT_MIN} reset={Math.round(room / 2)} label={t('split.resize')}
             clamp={(h) => clampSplit(h, room)}
             onValue={onHeight} onCommit={onCommit}
+        />
+    );
+}
+
+/** A split view row's column divider: the right pane's left edge (its width is the value). */
+export function SplitColumnResizer({ width, room, onWidth, onCommit }: { width: number; room: number; onWidth: (w: number) => void; onCommit: (w: number) => void }) {
+    const { t } = useTranslation('projects');
+    return (
+        <EdgeResizer
+            edge="left" value={width} min={SPLIT_COL_MIN} reset={Math.round(room / 2)} label={t('split.resizeColumns')}
+            clamp={(w) => clampSplit(w, room, SPLIT_COL_MIN)}
+            onValue={onWidth} onCommit={onCommit}
         />
     );
 }
