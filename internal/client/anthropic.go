@@ -53,6 +53,10 @@ type AnthropicClient struct {
 	// temperature/top_p/top_k sampling extras the v2 wire rejects. WireV1
 	// (2023-06-01) keeps every classic behavior unchanged.
 	wire AnthropicWire
+	// pinnedBetas are the anthropic-beta flags this client sends on every
+	// request (the Claude Code fixed header). The send path gates the
+	// Claude-Code-only body extras on them; generic clients leave it empty.
+	pinnedBetas []string
 }
 
 // NewAnthropicClient creates a new Anthropic client wrapper over the standard
@@ -245,17 +249,20 @@ func context1MHeaderOpts(ctx context.Context) []anthropicOption.RequestOption {
 // MessagesNew creates a new message request
 func (c *AnthropicClient) MessagesNew(ctx context.Context, req *anthropic.MessageNewParams) (*anthropic.Message, error) {
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeMessageExtras(ctx, req)
 	return c.client.Messages.New(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
 // MessagesNewStreaming creates a new streaming message request
 func (c *AnthropicClient) MessagesNewStreaming(ctx context.Context, req *anthropic.MessageNewParams) *anthropicstream.Stream[anthropic.MessageStreamEventUnion] {
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeMessageExtras(ctx, req)
 	return c.client.Messages.NewStreaming(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
 // MessagesCountTokens counts tokens for a message request
 func (c *AnthropicClient) MessagesCountTokens(ctx context.Context, req *anthropic.MessageCountTokensParams) (*anthropic.MessageTokensCount, error) {
+	c.gateClaudeCodeMessageCountTokensExtras(ctx, req)
 	return c.client.Messages.CountTokens(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
@@ -268,6 +275,7 @@ func betaQuery() anthropicOption.RequestOption {
 
 func (c *AnthropicClient) BetaMessagesCountTokens(ctx context.Context, req *anthropic.BetaMessageCountTokensParams) (*anthropic.BetaMessageTokensCount, error) {
 	req.Betas = withContext1MBeta(ctx, req.Betas)
+	c.gateClaudeCodeCountTokensExtras(ctx, req)
 	betaOpts := []anthropicOption.RequestOption{betaQuery()}
 	if c.wire == WireV2 {
 		// V2 API has no ?beta=true routing; drop the classic query.
@@ -285,6 +293,7 @@ func (c *AnthropicClient) BetaMessagesNew(ctx context.Context, req *anthropic.Be
 		betaOpts = nil
 	}
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeBodyExtras(ctx, req)
 	return c.client.Beta.Messages.New(ctx, *req, betaOpts...)
 }
 
@@ -297,7 +306,50 @@ func (c *AnthropicClient) BetaMessagesNewStreaming(ctx context.Context, req *ant
 		betaOpts = nil
 	}
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeBodyExtras(ctx, req)
 	return c.client.Beta.Messages.NewStreaming(ctx, *req, betaOpts...)
+}
+
+// gateClaudeCodeBodyExtras strips the gateway-only and beta-gated body members
+// the v2 SDK keeps as extra fields on decode, replaying a gated member only
+// when this request actually carries its beta. The native Claude Code profile
+// does this itself with its composed header; every other path — the legacy
+// Claude client, generic Anthropic API-key providers, Bedrock/Vertex — lands
+// here, so no field outlives its beta on any upstream.
+func (c *AnthropicClient) gateClaudeCodeBodyExtras(ctx context.Context, req *anthropic.BetaMessageNewParams) {
+	applyClaudeCodeBodyExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.sentClaudeCodeBetas(req.Betas))
+}
+
+// gateClaudeCodeMessageExtras is the v1-Messages counterpart; its params carry
+// no Betas field, so the final header is the pinned flags plus context-1m.
+func (c *AnthropicClient) gateClaudeCodeMessageExtras(ctx context.Context, req *anthropic.MessageNewParams) {
+	betas := append([]string{}, c.pinnedBetas...)
+	if typ.GetRuleFlags(ctx).Context1M {
+		betas = append(betas, AnthropicContext1m)
+	}
+	applyClaudeCodeMessageExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, betas)
+}
+
+// gateClaudeCodeCountTokensExtras is the count_tokens counterpart.
+func (c *AnthropicClient) gateClaudeCodeCountTokensExtras(ctx context.Context, req *anthropic.BetaMessageCountTokensParams) {
+	applyClaudeCodeCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.sentClaudeCodeBetas(req.Betas))
+}
+
+// gateClaudeCodeMessageCountTokensExtras is the v1 count_tokens counterpart.
+func (c *AnthropicClient) gateClaudeCodeMessageCountTokensExtras(ctx context.Context, req *anthropic.MessageCountTokensParams) {
+	betas := append([]string{}, c.pinnedBetas...)
+	if typ.GetRuleFlags(ctx).Context1M {
+		betas = append(betas, AnthropicContext1m)
+	}
+	applyClaudeCodeMessageCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, betas)
+}
+
+// sentClaudeCodeBetas is the beta set a request will carry in its
+// anthropic-beta header: the client's pinned flags plus the per-request ones.
+func (c *AnthropicClient) sentClaudeCodeBetas(reqBetas []anthropic.AnthropicBeta) []string {
+	betas := make([]string, 0, len(c.pinnedBetas)+len(reqBetas))
+	betas = append(betas, c.pinnedBetas...)
+	return append(betas, reqBetas...)
 }
 
 // stripSamplingExtrasV2 drops temperature / top_p / top_k from the request's

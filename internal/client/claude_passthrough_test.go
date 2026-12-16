@@ -163,6 +163,7 @@ const apiKeyPassthroughBody = `{"model":"claude-opus-4-8","max_tokens":64,
 "diagnostics":{"previous_message_id":null},
 "resumption":{"type":"enabled"},
 "program_use_case_id":"puc_1",
+"thread":{"type":"create"},
 "safeguards":[{"type":"auto_mode"}],
 "tags":{"team":"a"}}`
 
@@ -230,7 +231,7 @@ func TestClaudeClient_LegacyPathStripsUngatedExtras(t *testing.T) {
 	for _, b := range []string{betaResumption, betaProgramUseCaseIDs, betaMessageThreads, betaPromptCachingEvict} {
 		assert.NotContains(t, betas, b)
 	}
-	for _, f := range []string{"tags", "safeguards", "resumption", "program_use_case_id", "cache_control.evict_on_complete"} {
+	for _, f := range []string{"tags", "safeguards", "resumption", "program_use_case_id", "thread", "cache_control.evict_on_complete"} {
 		assert.False(t, gjson.GetBytes(up, f).Exists(), f)
 	}
 	// prompt-caching-scope is in the static header, so scope stays.
@@ -254,7 +255,7 @@ func TestAnthropicClient_APIKeyPathStripsUngatedExtras(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Empty(t, header.Get("anthropic-beta"), "the generic client sends no betas")
-	for _, f := range []string{"tags", "safeguards", "resumption", "program_use_case_id", "cache_control.evict_on_complete", "cache_control.scope"} {
+	for _, f := range []string{"tags", "safeguards", "resumption", "program_use_case_id", "thread", "cache_control.evict_on_complete", "cache_control.scope"} {
 		assert.False(t, gjson.GetBytes(up, f).Exists(), f)
 	}
 	assert.Equal(t, "1h", gjson.GetBytes(up, "cache_control.ttl").String())
@@ -269,7 +270,7 @@ func TestAnthropicClient_APIKeyPathReplaysGatedFieldWithItsBeta(t *testing.T) {
 
 	var req protocol.AnthropicBetaMessagesRequest
 	require.NoError(t, json.Unmarshal([]byte(apiKeyPassthroughBody), &req))
-	req.Betas = []anthropic.AnthropicBeta{betaResumption, betaPromptCachingScope}
+	req.Betas = []anthropic.AnthropicBeta{betaResumption, betaMessageThreads, betaPromptCachingScope}
 	ctx := typ.WithClaudeCodeClientHints(context.Background(), typ.ClaudeCodeClientHints{
 		BodyExtras: typ.ExtractClaudeCodeBodyExtras([]byte(apiKeyPassthroughBody)),
 	})
@@ -279,6 +280,7 @@ func TestAnthropicClient_APIKeyPathReplaysGatedFieldWithItsBeta(t *testing.T) {
 
 	// A request that does carry the beta keeps the paired field.
 	assert.JSONEq(t, `{"type":"enabled"}`, gjson.GetBytes(up, "resumption").Raw)
+	assert.Equal(t, "create", gjson.GetBytes(up, "thread.type").String())
 	assert.Equal(t, "global", gjson.GetBytes(up, "cache_control.scope").String())
 	// Members whose beta is absent still go.
 	assert.False(t, gjson.GetBytes(up, "program_use_case_id").Exists())
