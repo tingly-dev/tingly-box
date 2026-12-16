@@ -1,8 +1,7 @@
-import { useApi } from '../../client/scope';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { unwrap, type ProjectLeftover, type ProjectLeftovers } from '../../client';
+import { api, unwrap, type ProjectLeftover, type ProjectLeftovers } from '../../client';
 import { formatBytes } from '../../utils/format';
 import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -41,7 +40,6 @@ function Row({ item }: { item: ProjectLeftover }) {
  * Tingly Box removes none of it.
  */
 export function ProjectLeftoversView({ projectId }: { projectId: string }) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const [report, setReport] = useState<ProjectLeftovers | null>(null);
     const [error, setError] = useState(false);

@@ -85,16 +85,98 @@ const hosts: MockHost[] = [
     },
 ]
 
-// The remote serves the same Projects API as this box (.design/remote-hosts.md
-// D13), so the mock proxy hands each request to the local Projects mock: the
-// remote's projects are a few of the showcase's, opened through the proxy.
-const PROXY = /^\/api\/v1\/remote-hosts\/[^/]+\/proxy(?=\/api\/v1\/)/
-const toLocal = async (request: Request) => {
-    const url = new URL(request.url)
-    url.pathname = url.pathname.replace(PROXY, '')
-    const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer()
-    return fetch(url, { method: request.method, headers: request.headers, body })
+// The gateway (.design/remote-hosts.md D14) in mock mode: a remote host's
+// entity is `<host>~<id>`, and the host is the local Projects mock — its
+// projects are a few of the showcase's. A request naming such an id (or
+// `?host=`) goes to the local mock with the prefix taken off and comes back
+// with every entity id prefixed; the project and thread lists and the event
+// stream are this box's plus each connected host's chosen projects.
+const HOST_ID = /(^|[/=,])([A-Za-z0-9_-]{1,64})~(?=[A-Za-z0-9_.-])/g
+const KEEP = new Set(['session_id', 'chat_id', 'source_chat_id', 'bot_uuid', 'task_id', 'request_id', 'input_id', 'tool_use_id', 'conversation_id'])
+const LOCAL = 'x-mock-local'
+
+const prefixIDs = (host: string, v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map((x) => prefixIDs(host, x))
+    if (!v || typeof v !== 'object') return v
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        const entity = !KEEP.has(k) && (k === 'id' || k.endsWith('_id')) || (k === 'source_ref' && (v as { source?: string }).source === 'thread')
+        if (entity && typeof x === 'string' && x && !x.includes('~')) out[k] = `${host}~${x}`
+        else if (entity && Array.isArray(x)) out[k] = x.map((y) => (typeof y === 'string' && y ? `${host}~${y}` : y))
+        else out[k] = prefixIDs(host, x)
+    }
+    return out
 }
+
+/** The host a request is for: a `<host>~` id in the path, or `?host=`. */
+const hostOf = (url: URL): string | undefined => {
+    const m = /(?:^|\/)([A-Za-z0-9_-]{1,64})~[A-Za-z0-9_.-]/.exec(url.pathname)
+    return m?.[1] ?? url.searchParams.get('host') ?? undefined
+}
+
+const toLocal = async (request: Request, host: string) => {
+    const url = new URL(request.url)
+    url.pathname = url.pathname.replace(HOST_ID, '$1')
+    url.searchParams.delete('host')
+    for (const [k, v] of [...url.searchParams]) url.searchParams.set(k, v.replace(HOST_ID, '$1'))
+    let body: BodyInit | undefined
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+        const text = await request.text()
+        body = text.replace(new RegExp(`"${host}~`, 'g'), '"')
+    }
+    const headers = new Headers(request.headers)
+    headers.set(LOCAL, '1')
+    const res = await fetch(url, { method: request.method, headers, body })
+    const type = res.headers.get('Content-Type') ?? ''
+    if (!type.includes('application/json')) return res
+    return HttpResponse.json(prefixIDs(host, await res.json()) as Record<string, unknown>, { status: res.status })
+}
+
+const connected = () => hosts.filter((h) => h.state === 'online' && h.projects.length > 0)
+
+/** A list answered by the local mock, plus each connected host's chosen entries. */
+const mergeList = async (request: Request, key: 'projects' | 'threads') => {
+    const headers = new Headers(request.headers)
+    headers.set(LOCAL, '1')
+    const local = (await (await fetch(request.url, { headers })).json()) as Record<string, Record<string, unknown>[]>
+    const items = [...(local[key] ?? [])]
+    for (const host of hosts) {
+        const chosen = new Set(host.projects.map((p) => p.id))
+        if (chosen.size === 0) continue
+        const origin = { host_id: host.id, host_name: host.name, state: host.state }
+        if (host.state !== 'online') {
+            if (key === 'projects') {
+                for (const p of host.projects) items.push({ id: `${host.id}~${p.id}`, name: p.name, type: p.type, path: p.path ?? '', starred: false, paused: false, repos: [], threads: { working: 0, waiting: 0, failed: 0, ready: 0, idle: 0, resolved: 0 }, origin })
+            }
+            continue
+        }
+        for (const it of local[key] ?? []) {
+            const pid = String(key === 'projects' ? it.id : it.project_id)
+            if (chosen.has(pid)) items.push({ ...(prefixIDs(host.id, it) as Record<string, unknown>), origin })
+        }
+    }
+    return HttpResponse.json({ ...local, [key]: items })
+}
+
+export const remoteGatewayHandlers = [
+    http.get('/api/v1/projects', ({ request }) => {
+        if (request.headers.get(LOCAL) || new URL(request.url).searchParams.get('archived') === 'true') return undefined
+        return mergeList(request, 'projects')
+    }),
+    http.get('/api/v1/projects/threads', ({ request }) => {
+        if (request.headers.get(LOCAL)) return undefined
+        return mergeList(request, 'threads')
+    }),
+    http.all(/\/api\/v1\/projects([/?].*)?$/, ({ request }) => {
+        if (request.headers.get(LOCAL)) return undefined
+        const host = hostOf(new URL(request.url))
+        if (!host) return undefined
+        if (!hosts.some((h) => h.id === host)) return HttpResponse.json({ error: 'remote host not found' }, { status: 404 })
+        if (!connected().some((h) => h.id === host)) return HttpResponse.json({ error: 'remote host is not connected' }, { status: 503 })
+        return toLocal(request, host)
+    }),
+]
+
 const projectCount = 3
 
 const onlineHost = () => ({ ...hosts[0], state: 'online' })
@@ -157,5 +239,4 @@ export const remoteHostsHandlers = [
         }),
     ),
 
-    http.all('/api/v1/remote-hosts/:id/proxy/*', ({ request }) => toLocal(request)),
 ]

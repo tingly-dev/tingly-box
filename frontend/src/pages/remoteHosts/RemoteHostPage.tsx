@@ -155,6 +155,13 @@ export default function RemoteHostPage() {
 
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{t('remoteHosts.chosenProjects')}</Typography>
+                    {/* New on this host: the ordinary dialogs, sent there (?host=, D14). */}
+                    <Button size="small" startIcon={<Add />} disabled={!isOnline(host.state)} onClick={() => navigate(`/projects?new=1&host=${encodeURIComponent(host.id)}`)}>
+                        {t('remoteHosts.newProject')}
+                    </Button>
+                    <Button size="small" startIcon={<Add />} disabled={!isOnline(host.state)} onClick={() => navigate(`/projects/folder?add=1&host=${encodeURIComponent(host.id)}`)}>
+                        {t('remoteHosts.newWorkdir')}
+                    </Button>
                     <Button size="small" startIcon={<Add />} onClick={() => setPicker(true)} disabled={busy}>
                         {chosen.length ? t('remoteHosts.manageProjects') : t('remoteHosts.addProjects')}
                     </Button>
@@ -175,7 +182,7 @@ export default function RemoteHostPage() {
                             {chosen.map((ref, index) => {
                                 const live = projects?.find((p) => p.id === ref.id);
                                 const missing = projects !== null && !live;
-                                const to = `/remote-hosts/${host.id}/projects/${ref.id}`;
+                                const to = ref.type === 'folder' && ref.path ? `/projects/folder?path=${encodeURIComponent(ref.path)}&host=${host.id}` : `/projects/${host.id}~${ref.id}`;
                                 return (
                                     <Box key={ref.id}>
                                         {index > 0 && <Divider component="li" />}

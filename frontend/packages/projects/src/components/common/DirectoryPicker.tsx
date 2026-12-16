@@ -3,7 +3,7 @@ import { Alert, Box, Breadcrumbs, Button, Checkbox, CircularProgress, Dialog, Di
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { useApi } from '../../client/scope';
+import { apiFetch } from '../../client';
 import { folderName } from '../../utils/format';
 import { joinPath, parentPath, pathBelow, separatorOf } from '../../utils/paths';
 import { ArrowUpward, ChevronRight, Folder, Home, NewFolder } from '../icons';
@@ -32,14 +32,16 @@ const rowSx = { '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineC
  * typing a path, a filter, hidden folders on request and "new folder"; picking
  * a folder is the only thing that touches the create dialog's field.
  */
-export function DirectoryPicker({ onClose, onSelect, initialPath }: {
+export function DirectoryPicker({ onClose, onSelect, initialPath, host }: {
     onClose: () => void;
     onSelect: (path: string) => void;
     /** Where to open: the dialog's typed path, so Browse continues there. */
     initialPath?: string;
+    /** A remote host whose folders to browse (Tingly Box's `?host=`); this machine's by default. */
+    host?: string;
 }) {
+    const onHost = host ? `?host=${encodeURIComponent(host)}` : '';
     const { t } = useTranslation('projects');
-    const { apiFetch } = useApi();
     // Paths sent to the server may be relative to its home, absolute, or ~.
     const [request, setRequest] = useState({ path: initialPath?.trim() || '.', hidden: false });
     const [listing, setListing] = useState<Listing | null>(null);
@@ -54,7 +56,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
     useEffect(() => {
         const controller = new AbortController();
         setError('');
-        void apiFetch('/api/v1/projects/directories', {
+        void apiFetch(`/api/v1/projects/directories${onHost}`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ path: request.path, hidden: request.hidden }), signal: controller.signal,
         })
@@ -69,7 +71,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
             })
             .catch((e: Error) => { if (!controller.signal.aborted) setError(e.message || t('directory.failed')); });
         return () => controller.abort();
-    }, [apiFetch, request, t]);
+    }, [request, t, onHost]);
 
     const navigate = (path: string) => {
         const next = path.trim();
@@ -112,7 +114,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
         setCreateBusy(true);
         setCreateError('');
         try {
-            const response = await apiFetch('/api/v1/projects/directories/create', {
+            const response = await apiFetch(`/api/v1/projects/directories/create${onHost}`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ path: listing.absolute, name }),
             });

@@ -8,8 +8,8 @@ import { notify } from '@/utils/notify';
 import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
 import { subscribeProjectsEvents } from '@/services/projectsEvents';
 import { imHost } from './imHost';
+import { remoteHostName } from '@/features/remoteHosts/useRemoteHosts';
 import { sessionSlots } from './session/sessionSlots';
-import { resolvePlace } from '@/pages/remoteHosts/remoteBackend';
 
 // The package's own strings live in the `projects` namespace, apart from
 // Tingly Box's (they share key names such as projects.*, common.*, nav.*).
@@ -26,7 +26,15 @@ export const projectsHost: ProjectsHost = {
     paths: {
         list: '/projects',
         project: (id) => `/projects/${id}`,
-        folder: (path) => (path ? `/projects/folder?path=${encodeURIComponent(path)}` : '/projects/folder'),
+        // A remote host's folder is the same page, for that host's folders
+        // (.design/remote-hosts.md D14).
+        folder: (path, host) => {
+            const q = new URLSearchParams();
+            if (path) q.set('path', path);
+            if (host) q.set('host', host);
+            const s = q.toString();
+            return s ? `/projects/folder?${s}` : '/projects/folder';
+        },
         // Chats are bound on the bot page, next to the bots that carry them.
         im: '/bots/overview',
     },
@@ -39,11 +47,9 @@ export const projectsHost: ProjectsHost = {
         notify.show(severity, message);
     },
     embedded: true,
-    // This box's projects keep their bare id; a ref may also name a remote
-    // host's, so a split mixes them (.design/remote-hosts.md D13).
-    places: { ref: (id) => id, resolve: (ref) => resolvePlace(ref) },
     // Folder sessions run through Claude Code profiles and show their route.
     session: sessionSlots,
     // Chat bots and their chats come from Remote; bindings are Projects' own.
     im: imHost,
+    hostName: remoteHostName,
 };

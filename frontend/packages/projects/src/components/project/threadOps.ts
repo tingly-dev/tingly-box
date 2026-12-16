@@ -2,7 +2,7 @@
 // way, by id under /threads (.design/projects-sessions.md): a project's worker
 // thread, a project's main thread and a folder thread differ only in what the
 // page offers, never in the route.
-import { unwrap, type Attachment, type CleanupReport, type ProjectsApi } from '../../client';
+import { api, unwrap, type Attachment, type CleanupReport } from '../../client';
 import type { SendMode } from '../Composer';
 
 export interface ThreadOps {
@@ -38,7 +38,7 @@ export interface ThreadOps {
     setAutoAnswer: (mode: string) => Promise<unknown>;
 }
 
-export function threadOps({ api }: ProjectsApi, id: string): ThreadOps {
+export function threadOps(id: string): ThreadOps {
     const path = { params: { path: { id } } };
     return {
         send: (content, attachments, mode) => unwrap(api.POST('/api/v1/projects/threads/{id}/messages', { ...path, body: { content, attachments: attachments?.map((a) => a.path), mode } })),

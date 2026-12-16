@@ -8,7 +8,6 @@ import type { Attachment, Thread, ThreadEvent } from '../../client';
 import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
-import { useApi } from '../../client/scope';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment } from './PublishedFiles';
 import { useNotify } from '../../hooks/useNotify';
@@ -482,7 +481,6 @@ const imMessageSource = (message: TranscriptEntry) => message.imSource ? <ImSour
 
 export function ConversationPane({ projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
-    const client = useApi();
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
     const composer = useRef<ThreadComposerHandle>(null);
@@ -733,7 +731,7 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
                     onStop={onStop}
                     modelSlot={toolbarRow}
                     placeholder={t(busy ? 'conversation.queuePlaceholder' : 'conversation.placeholder')}
-                    attach={(files) => uploadAttachments(client, { projectId }, files)}
+                    attach={(files) => uploadAttachments({ projectId }, files)}
                     sendModes
                     insertable={insertable}
                     onBtw={onBtw}

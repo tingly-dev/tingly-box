@@ -1,8 +1,7 @@
-import { useApi } from '../client/scope';
 import { useEffect, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, ListItemIcon, ListItemText, Menu, MenuItem, TextField } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { unwrap, type Conversation } from '../client';
+import { api, unwrap, type Conversation } from '../client';
 import { Delete, Edit, Star, StarBorder } from './icons';
 import { useNotify } from '../hooks/useNotify';
 import { useAppData } from '../contexts/AppDataContext';
@@ -20,7 +19,6 @@ interface Props {
 
 /** Star / rename / delete a chat. */
 export function ChatActionsMenu({ chat, anchorEl, onClose, onChanged, onDeleted }: Props) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const { refresh } = useAppData();

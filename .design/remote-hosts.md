@@ -1,10 +1,11 @@
 # Remote: a Workspace for tingly-box on another machine
 
-> Status: **implemented** in PR #3204 on `tp/design-remote-hosts-over-ssh-6508be`,
-> together with this document: config, SSH transport, the Remote section, and
-> — since D13 — the remote's projects in the **same Projects pages** as this
-> box's, writes included, through a Projects-API proxy. V1 (read-only) shipped
-> first and is superseded by D13. V3 is still a proposal (§9). This document is
+> Status: **implemented**: the Go side in PR #3204 (config, SSH transport,
+> the host API and the D14 gateway), the frontend in #3228 (the Remote
+> section, the host pages, and the remote's projects in the **same Projects
+> pages** as this box's by their `<host>~<id>`, writes included). V1
+> (read-only) shipped first and is superseded by D13, D13's client-side scope
+> by D14. V3 is still a proposal (§9). This document is
 > the ADR for the TEP; the issue carries the short version.
 > **Decided (user):** remote projects work like local ones (D13; this replaced
 > V1's read-only decision, D3); a separate **Remote** section (远程主机);
@@ -257,15 +258,15 @@ In `pkg/sshclient` v0.1.0, `parseKnownHosts` was a stub that ignored
   Projects and Workdirs, and the section header is where Add remote belongs.
   The host header reuses the shared group-header component so it reads
   identically to the local one.
-- Host pages: `/remote-hosts/{hostID}` (chosen projects + manage/remove);
-  under it the Projects pages themselves (D13):
-  `/remote-hosts/{hostID}/projects/{projectID}` (the project page, threads
-  open in it) and `/remote-hosts/{hostID}/folder?path=…` (a working folder and
-  its sessions).
+- Host page: `/remote-hosts/{hostID}` (chosen projects + manage/remove, new
+  project / new workdir on the host). A remote project or folder opens in the
+  ordinary Projects pages by its id (D14): `/projects/{host}~{projectID}`, and
+  `/projects/folder?path=…&host={hostID}` for a working folder.
 - Workspace home's **Recent** does not list remote threads yet (§9).
-- Remote items are **not** merged into `/projects` or the local project list:
-  their actions (pause, archive, delete, fork…) run on the remote, under its
-  host's pages.
+- The server's list is merged (D14), but the sidebar keeps the sections apart:
+  Projects and Workdirs show this box's entries, each host's group its own
+  (by `origin`). Their actions (pause, archive, delete, fork…) run on the
+  machine the id names.
 
 Why: local Projects owns worktrees, memory, library, coordinator and IM
 bindings on this disk. Mixing remote rows into that list would blur which
@@ -291,7 +292,7 @@ state).
 - `projects/` and `remote/` are unchanged. The remote tb needs no new code.
 - Frontend: the host list, host page and dialogs in Tingly Box's app
   (`frontend/src/pages/remoteHosts/`); a remote project or folder is the
-  `@tingly/projects` page itself, scoped to the host (D13). The Workspace
+  `@tingly/projects` page itself, reached by its `<host>~<id>` (D14). The Workspace
   sidebar gets a **Remote** section whose hosts are group headers
   (`ProjectsSidebar`'s `sections[].groups`).
 
@@ -611,17 +612,31 @@ longer costs anything; remote threads count in the waiting dot and notify
 like local ones. A project's own stream (`/projects/<host>~<id>/events`) is
 forwarded with ids prefixed.
 
-**`?host=` call sites** (the only places the frontend names a machine):
+**`?host=` call sites** (the only places the frontend names a machine; built
+in #3228). A typed call takes `onHost(host)` (`@tingly/projects` client: the
+request goes out with `?host=`); the host comes from the id of the page's
+project (`hostOf`), from `MachineProvider` for calls deep in a page (the model
+list), or from the URL of a create flow (`?new=1&host=`, `?add=1&host=`).
 | Call | Where | Host from |
 |---|---|---|
-| `GET /projects/models` | `useModels('projects')` | the open project's id |
-| `GET /projects/threads/permission-modes` | `loadPermissionModes` | the open project's id |
-| `GET /projects/runtime` | project settings, sandbox | the project's id |
-| `POST /projects/repos/inspect` | `RepoField` | the project's id |
-| `POST /projects` | new project, opening a folder | the dialog's machine choice; a folder page: its folder's id |
-| `POST /projects/directories{,/create,/inspect}` | `DirectoryPicker`, `AddWorkdirDialog` | the dialog's machine choice |
-Project defaults, deleted projects and IM bindings stay this box's (no
-`?host=`).
+| `GET /projects/models` | `useModels('projects')` | `MachineProvider` (project / folder page) |
+| `GET /projects/threads/permission-modes` | `loadPermissionModes(host)` | the page's project id or `?host=` |
+| `GET /projects/runtime` | project settings | the project's id |
+| `GET/PATCH/DELETE /projects/defaults` | new project, project settings, defaults dialog | `?host=` of the create flow; the project's id |
+| `POST /projects/directories/inspect` | `RepoField` | its dialog's host |
+| `POST /projects/directories{,/create}` | `DirectoryPicker` | its dialog's host |
+| `POST /projects` | new project, new workdir | `?new=1&host=` / `?add=1&host=` (the host page's two buttons) |
+Deleted projects and IM bindings stay this box's (no `?host=`).
+
+**Folder pages.** A folder page is keyed by path, and a path names a folder on
+one machine only: a host's folders are the same page with `?host=`
+(`paths.folder(path, host)`), over the folders of the merged list whose id
+names that host. A folder's own id (`/projects/<host>~<id>`) sends there too.
+
+**Sidebar.** Projects and Workdirs list this box's entries of the merged list
+(no `origin`); each host's group lists its chosen projects from the same list
+by their `<host>~<id>`, with the same dots and folder trees, and its rows open
+the ordinary pages. A split mixes local and remote panes by id.
 
 **What stays remote-specific.** Host management (add/edit/trust, the host
 page, the picker of chosen projects), the Remote sidebar group (by `origin`),
@@ -658,11 +673,9 @@ this gateway (route table, dispatch, rewrite, merges, version probe), behind
 the `remote_hosts` flag ← #3228, **the frontend**: host management, the Remote
 sidebar group and the remote projects in the Projects pages.
 
-**Transition.** #3228 starts from the D13 frontend (the `useApi` scope and
-`/remote-hosts/:id/projects…`, through the proxy route) and moves it onto the
-gateway: it deletes that route tree and the scope, adds the `?host=` call
-sites and groups the sidebar by `origin`. The proxy route goes once nothing
-uses it.
+**Transition (done in #3228).** The D13 frontend (the `useApi` scope,
+`/remote-hosts/:id/projects…`, per-backend caches) is gone: the pages use the
+gateway's ids. Nothing uses the proxy route any more.
 
 ### Decided
 

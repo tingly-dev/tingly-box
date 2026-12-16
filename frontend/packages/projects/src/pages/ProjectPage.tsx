@@ -1,10 +1,9 @@
-import { useApi } from '../client/scope';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDocumentTitle } from '@tingly/ui';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
+import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
 import { ConversationPane, openProposals } from '../components/project/ConversationPane';
 import { OverviewPane, type OverviewOpen } from '../components/project/OverviewPane';
 import { needsYouCount } from '../components/project/NeedsYouView';
@@ -41,6 +40,8 @@ import { usePlacement } from '../hooks/usePlacement';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { readLocal, writeLocal } from '../utils/storage';
+import { hostOf } from '../utils/hosts';
+import { MachineProvider } from '../host/machine';
 import { needsUser } from '../components/project/threadStatus';
 import { changesLiveTasks } from '../components/workdir/backgroundTasks';
 import { ControlTooltip } from '../components/ControlTooltip';
@@ -84,7 +85,7 @@ function ProjectTitle({ project, docked, im, onHome }: { project: Project; docke
                     {/* No Projects sidebar in a host: the way back to the list is here. */}
                     {embedded && (
                         <>
-                            <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{routes.listLabel ?? t('projects.title')}</Link>
+                            <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{t('projects.title')}</Link>
                             <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>/</Box>
                         </>
                     )}
@@ -105,11 +106,16 @@ export default function ProjectPage() {
     return <SplitWorkspace Pane={MemoProjectPane} />;
 }
 
-// One project's whole page. Its project and URL parameters come from its
-// pane (paneScope): the router's alone or on top, the `split.` keys below.
+// One project's whole page, on the machine its id names (a remote host's
+// project is `<host>~<id>`, .design/remote-hosts.md D14).
 function ProjectPane() {
-    const client = useApi();
-    const { api } = client;
+    const { id } = usePaneRoute();
+    return <MachineProvider host={hostOf(id)}><ProjectPaneBody /></MachineProvider>;
+}
+
+// Its project and URL parameters come from its pane (paneScope): the
+// router's alone or on top, the `split.` keys below.
+function ProjectPaneBody() {
     const { id, params, setParams, scope } = usePaneRoute();
     // A split pane keeps its floating windows' places apart from the other pane's.
     const sp = scope?.storagePrefix ?? '';
@@ -196,7 +202,7 @@ function ProjectPane() {
     const [modes, setModes] = useState<string[]>([]);
     const projectSaving = useRef(false);
     const [savingDefaults, setSavingDefaults] = useState(false);
-    useEffect(() => { loadPermissionModes(client).then(setModes).catch(() => undefined); }, [client]);
+    useEffect(() => { loadPermissionModes(hostOf(id)).then(setModes).catch(() => undefined); }, [id]);
 
     const mainThreadId = project?.main_thread_id ?? '';
     // The conversation (the main thread): its latest entries, then only what
@@ -586,7 +592,7 @@ function ProjectPane() {
     if (project && isFolder(project)) {
         // A folder named as the split's bottom pane: that pane closes rather than taking the page over.
         if (scope?.closeTo && scope.prefix) return <Navigate to={scope.closeTo} replace />;
-        const to = routes.folder(project.path);
+        const to = routes.folder(project.path, hostOf(project.id));
         return <Navigate to={threadId ? `${to}${to.includes('?') ? '&' : '?'}session=${encodeURIComponent(threadId)}` : to} replace />;
     }
 

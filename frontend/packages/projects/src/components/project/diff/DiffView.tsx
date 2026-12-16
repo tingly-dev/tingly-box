@@ -1,10 +1,9 @@
-import { useApi } from '../../../client/scope';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, InputAdornment, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { unwrap, type Diff, type DiffFile, type FileDiff } from '../../../client';
+import { api, unwrap, type Diff, type DiffFile, type FileDiff } from '../../../client';
 import { ArrowForward, KeyboardArrowDown, KeyboardArrowUp, Search } from '../../icons';
 import { DiffFileList, splitPath } from './DiffFileList';
 import { DiffListSwitch, useDiffListMode } from './DiffListSwitch';
@@ -28,7 +27,6 @@ const KEEP_PATCHES = 6;
  * change of any size opens at once; lock files, binaries and huge diffs wait
  * behind a button. */
 export function DiffView({ threadId, number, diff }: { threadId: string; number: number; diff: Diff }) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     // The marks belong to the PR: another PR of the thread starts with none.
     const viewedScope = `${threadId}#${number}`;

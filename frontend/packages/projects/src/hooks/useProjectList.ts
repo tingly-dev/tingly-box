@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isFolder, type ProjectSummary } from '../client';
 import { getProjectList, reloadProjectListSoon, subscribeProjectList } from './projectListStore';
-import { useApi } from '../client/scope';
 import { orderProjects } from '../utils/projectOrder';
 import type { ProjectEvent } from './useProjectEvents';
 
@@ -30,7 +29,6 @@ export const waitingCount = (list: ProjectSummary[] | null): number => (list ?? 
  * events and reconnects on to a page that needs them too.
  */
 export function useProjectList(enabled = true, onEvent?: (ev: ProjectEvent) => void, onOpen?: () => void): ProjectList {
-    const client = useApi();
     const forward = useRef(onEvent);
     const reopened = useRef(onOpen);
     useLayoutEffect(() => {
@@ -40,11 +38,11 @@ export function useProjectList(enabled = true, onEvent?: (ev: ProjectEvent) => v
 
     // Stable: a new function per render would leave and rejoin the store (and its stream) every time.
     const subscribe = useCallback(
-        (notify: () => void) => (enabled ? subscribeProjectList(client, notify, (ev) => forward.current?.(ev), () => reopened.current?.()) : () => undefined),
-        [client, enabled],
+        (notify: () => void) => (enabled ? subscribeProjectList(notify, (ev) => forward.current?.(ev), () => reopened.current?.()) : () => undefined),
+        [enabled],
     );
-    const all = useSyncExternalStore(subscribe, () => (enabled ? getProjectList(client) : null));
+    const all = useSyncExternalStore(subscribe, () => (enabled ? getProjectList() : null));
     const projects = useMemo(() => all && orderProjects(all.filter((p) => !isFolder(p))), [all]);
     const folders = useMemo(() => all && all.filter(isFolder).sort((a, b) => (a.name || a.path || '').localeCompare(b.name || b.path || '')), [all]);
-    return { all, projects, folders, waiting: waitingCount(all), reload: () => reloadProjectListSoon(client) };
+    return { all, projects, folders, waiting: waitingCount(all), reload: reloadProjectListSoon };
 }

@@ -12,7 +12,7 @@ const m = vi.hoisted(() => ({
 vi.mock('../../client/channelBindings', () => ({ listChannelBindings: m.list, bindChannel: vi.fn(), unbindChannel: vi.fn() }));
 vi.mock('../../hooks/projectListStore', async (actual) => ({
     ...(await actual<typeof import('../../hooks/projectListStore')>()),
-    subscribeProjectList: (_client: unknown, _onChange: () => void, onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => {
+    subscribeProjectList: (_onChange: () => void, onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => {
         m.emit = onEvent;
         m.reopen = onReopen;
         return m.leave;

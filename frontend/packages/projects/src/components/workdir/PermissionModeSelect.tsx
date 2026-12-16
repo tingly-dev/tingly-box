@@ -1,8 +1,7 @@
 import { MenuItem, Select, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { MenuChoiceContent } from '@tingly/ui';
-import { unwrap, type ProjectsApi } from '../../client';
-import { localApi } from '../../client/scope';
+import { api, onHost, unwrap } from '../../client';
 import { ExpandMore, Lock } from '../icons';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../composerPicker';
 
@@ -55,20 +54,22 @@ const permissionModes = new Map<string, Promise<string[]>>();
 /**
  * The selectable modes, from the server. The list is fixed for the server's
  * build, so it is read once per page load and shared by every page that
- * offers the picker; a failed read is asked again next time.
+ * offers the picker; a failed read is asked again next time. `host` reads a
+ * remote host's (its build may differ); this machine's by default.
  */
-export function loadPermissionModes(client: ProjectsApi = localApi): Promise<string[]> {
-    let modes = permissionModes.get(client.key);
+export function loadPermissionModes(host?: string): Promise<string[]> {
+    const key = host ?? '';
+    let modes = permissionModes.get(key);
     if (!modes) {
-        const read = unwrap(client.api.GET('/api/v1/projects/threads/permission-modes')).then((r) => r.modes);
+        const read = unwrap(api.GET('/api/v1/projects/threads/permission-modes', onHost(host))).then((r) => r.modes);
         modes = read;
-        permissionModes.set(client.key, read);
-        read.catch(() => { if (permissionModes.get(client.key) === read) permissionModes.delete(client.key); });
+        permissionModes.set(key, read);
+        read.catch(() => { if (permissionModes.get(key) === read) permissionModes.delete(key); });
     }
     return modes.then((list) => [...list]);
 }
 
-/** Forgets the read list (tests that serve different modes). */
+/** Forgets the read lists (tests that serve different modes). */
 export function resetPermissionModes(): void {
     permissionModes.clear();
 }

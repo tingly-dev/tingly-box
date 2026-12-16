@@ -1,4 +1,3 @@
-import { useApi } from '../../client/scope';
 import { useMemo, useState, type ComponentProps } from 'react';
 import { Box, Tab, Tabs } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -37,7 +36,6 @@ function storedTab(): OverviewTab | null {
 }
 
 export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
-    const client = useApi();
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const requests = useThreadRequestsContext();
@@ -70,7 +68,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
         let failed = 0;
         for (const id of bulk.ids) {
             try {
-                await (bulk.action === 'resolve' ? threadOps(client, id).finish() : threadOps(client, id).archiveSession());
+                await (bulk.action === 'resolve' ? threadOps(id).finish() : threadOps(id).archiveSession());
                 ok += 1;
             } catch {
                 failed += 1;

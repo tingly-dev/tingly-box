@@ -1,10 +1,9 @@
-import { useApi } from '../../client/scope';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Box, CircularProgress, Collapse, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { unwrap, type PublishedFile, type Subagent, type Thread } from '../../client';
+import { api, unwrap, type PublishedFile, type Subagent, type Thread } from '../../client';
 import { Cancel, CheckCircle, ChevronRight, PlayerStop, Robot, Terminal } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { useNotify } from '../../hooks/useNotify';
@@ -19,7 +18,6 @@ import { ThreadIssuesCard, ThreadPrsCard } from './LinksCard';
 const isRunning = (task: BackgroundTaskRow) => task.status === 'running' && !task.ended;
 
 function TaskLine({ threadId, task, onChanged, onReveal }: { threadId: string; task: BackgroundTaskRow; onChanged: () => void; onReveal: (callId: string) => void }) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const [stopping, setStopping] = useState(false);

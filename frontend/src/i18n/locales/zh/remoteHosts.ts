@@ -27,6 +27,8 @@ export default {
         chooseProjects: '选择项目',
         addProjects: '添加项目',
         manageProjects: '管理项目',
+        newProject: '新建项目',
+        newWorkdir: '新建工作目录',
         chosenProjects: '本工作区显示的项目',
         noChosen: '还没有选择项目',
         noChosenText: '选择这台主机上要显示在本工作区的项目。不会复制任何内容，只是决定显示哪些。',

@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { Attachment, ProjectsApi } from '../client';
-import { useApi } from '../client/scope';
+import { apiFetch, type Attachment } from '../client';
 import { Description } from './icons';
 import { radius } from '@tingly/ui/theme/radius';
 import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './project/LibraryPreview';
@@ -35,7 +34,7 @@ export interface AttachOwner {
 const base = (o: AttachOwner) => (o.threadId ? `/api/v1/projects/threads/${o.threadId}` : `/api/v1/projects/${o.projectId ?? o.draftFolderId ?? ''}`);
 
 /** Stores files for a message and returns what to send with it. */
-export async function uploadAttachments({ apiFetch }: Pick<ProjectsApi, 'apiFetch'>, owner: AttachOwner, files: File[]): Promise<Attachment[]> {
+export async function uploadAttachments(owner: AttachOwner, files: File[]): Promise<Attachment[]> {
     const form = new FormData();
     files.forEach((f) => form.append('files', f, f.name));
     const res = await apiFetch(`${base(owner)}/attachments`, { method: 'POST', body: form });
@@ -45,7 +44,7 @@ export async function uploadAttachments({ apiFetch }: Pick<ProjectsApi, 'apiFetc
 }
 
 /** Hands a file the preview does not know to the browser, as before: it opens or downloads as the browser decides. */
-export const openStored = async ({ apiFetch }: Pick<ProjectsApi, 'apiFetch'>, url: string) => {
+export const openStored = async (url: string) => {
     const res = await apiFetch(url).catch(() => null);
     if (!res?.ok) return;
     window.open(URL.createObjectURL(await res.blob()), '_blank', 'noopener');
@@ -53,7 +52,6 @@ export const openStored = async ({ apiFetch }: Pick<ProjectsApi, 'apiFetch'>, ur
 
 /** Loads a stored file through the host's fetch (so its auth applies); null once it is gone. */
 export function useStoredFile(srcOf: (path: string) => string, path: string, enabled: boolean): string | null | undefined {
-    const { apiFetch } = useApi();
     const [url, setUrl] = useState<string | null | undefined>(undefined);
     const source = srcOf(path);
     useEffect(() => {
@@ -65,13 +63,12 @@ export function useStoredFile(srcOf: (path: string) => string, path: string, ena
             .then((b) => { if (live) { made = URL.createObjectURL(b); setUrl(made); } })
             .catch(() => { if (live) setUrl(null); });
         return () => { live = false; if (made) URL.revokeObjectURL(made); };
-    }, [apiFetch, source, enabled]);
+    }, [source, enabled]);
     return url;
 }
 
 function AttachmentChip({ srcOf, item, caption, onOpen }: { srcOf: (path: string) => string; item: Attachment; caption?: string; onOpen: (item: Attachment) => void }) {
     const { t } = useTranslation('projects');
-    const client = useApi();
     // The same allowlist the library tree goes by, so everything previewable there previews here too.
     const kind = previewKind(item.name);
     const src = useStoredFile(srcOf, item.path, kind === 'image');
@@ -87,7 +84,7 @@ function AttachmentChip({ srcOf, item, caption, onOpen }: { srcOf: (path: string
     }
     return withCaption(
         <ButtonBase
-            onClick={() => (kind ? onOpen(item) : void openStored(client, srcOf(item.path)))}
+            onClick={() => (kind ? onOpen(item) : void openStored(srcOf(item.path)))}
             disabled={gone}
             sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1, py: 0.5, borderRadius: radius.row, border: 1, borderColor: 'divider', maxWidth: 240, textAlign: 'left' }}
         >
@@ -107,12 +104,11 @@ const useSrcOf = ({ threadId, projectId, draftFolderId }: AttachOwner) => useCal
 /** The previewed file, and the images its next and previous step to; closed when `file` is null. */
 function PreviewDialog({ srcOf, files, file, onOpen, onClose }: { srcOf: (path: string) => string; files: Attachment[]; file: PreviewFile | null; onOpen: (file: PreviewFile) => void; onClose: () => void }) {
     const notify = useNotify();
-    const client = useApi();
     // The images among the files, in order: the preview steps through them like through a library folder.
     const images = useMemo(() => files.filter((a) => previewKind(a.name) === 'image').map(({ path, name, size }) => ({ path, name, size })), [files]);
     const download = (path: string) => {
         const name = files.find((a) => a.path === path)?.name ?? path.split('/').pop() ?? path;
-        void saveFile(client, srcOf(path), name, (m) => notify(m, 'error'));
+        void saveFile(srcOf(path), name, (m) => notify(m, 'error'));
     };
     return <LibraryPreview srcOf={srcOf} file={file} siblings={images} onNavigate={onOpen} onClose={onClose} onDownload={download} />;
 }

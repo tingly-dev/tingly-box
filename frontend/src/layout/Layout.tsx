@@ -28,7 +28,6 @@ import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
 import { useUiShell } from '@/shell/uiShell';
-import { isRemoteProjectsPath } from '@/features/remoteHosts/paths';
 
 // Outside edit mode hidden rows go, and so does any divider they leave
 // leading, trailing or doubled.
@@ -84,10 +83,8 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const isHubPage = location.pathname === '/hub';
     // Projects' pages are work surfaces that lay out their own spacing
     // (full-height split views), so they get the content area edge to edge,
-    // clear of the mobile menu bar only. A remote host's project and folder
-    // pages are the same pages (.design/remote-hosts.md D13), so they get the
-    // same area; the host page itself is an ordinary page.
-    const isProjectsPage = location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/') || isRemoteProjectsPath(location.pathname);
+    // clear of the mobile menu bar only.
+    const isProjectsPage = location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/');
 
     // Determine active activity from current path, falling back to localStorage
     const activeActivity = useMemo(

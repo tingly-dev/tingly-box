@@ -2,9 +2,8 @@
 // and folder (main threads left out), the ones that wait on the user first.
 // Read once, then kept current by the all-projects stream's thread frames;
 // read again when the stream reconnects.
-import { useApi } from '../client/scope';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { unwrap, type ProjectSummary, type Thread } from '../client';
+import { api, unwrap, type ProjectSummary, type Thread } from '../client';
 import { useProjectList } from './useProjectList';
 import type { ProjectEvent } from './useProjectEvents';
 
@@ -35,7 +34,6 @@ export interface RecentThreads {
 }
 
 export function useRecentThreads(): RecentThreads {
-    const { api } = useApi();
     const [threads, setThreads] = useState<Thread[] | null>(null);
     const [epoch, setEpoch] = useState(0);
     const mains = useRef<Set<string>>(new Set());

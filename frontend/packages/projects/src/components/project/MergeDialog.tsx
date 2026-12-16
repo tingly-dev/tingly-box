@@ -1,9 +1,8 @@
-import { useApi } from '../../client/scope';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, Skeleton, TextField, Typography, Box } from '@mui/material';
 import { DialogHeader } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
-import { unwrap, type MergeDraft, type Thread } from '../../client';
+import { api, unwrap, type MergeDraft, type Thread } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { Merge, PullRequest } from '../icons';
@@ -36,7 +35,6 @@ export const squashTitle = (title: string, number: number) => `${title} (#${numb
  * `gh pr create --fill` takes them; every field can be edited.
  */
 export function MergeDialog({ thread, open, onClose, onMerged }: { thread: Thread; open: boolean; onClose: () => void; onMerged: () => void }) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const [method, setMethod] = useState<MergeMethod>('squash');

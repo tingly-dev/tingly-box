@@ -1,11 +1,10 @@
-import { useApi } from '../../client/scope';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert, Box, Button, ButtonBase, Dialog, DialogContent, DialogTitle, Divider, IconButton, Menu, MenuItem,
     Popover, Skeleton, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
+import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
 import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, splitQuote, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
@@ -159,8 +158,6 @@ const imMessageSource = (message: TranscriptEntry) => message.imSource && <ImSou
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
 export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto }: ThreadPanelProps) {
-    const client = useApi();
-    const { api } = client;
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -258,7 +255,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const session = folder;
     const owner = useMemo<AttachOwner>(() => (session ? { threadId } : { projectId }), [session, projectId, threadId]);
     const Attachments = useMemo(() => ({ items, align, captions }: { items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string> }) => <AttachmentChips owner={owner} items={items} align={align} captions={captions} />, [owner]);
-    const ops = useMemo(() => threadOps(client, threadId), [client, threadId]);
+    const ops = useMemo(() => threadOps(threadId), [threadId]);
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
     const composer = useRef<ThreadComposerHandle>(null);
@@ -941,7 +938,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     canSubmit={!settingsSaving}
                     disabled={disabled || (acting && confirm === 'restart')}
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
-                    attach={(files) => uploadAttachments(client, owner, files)}
+                    attach={(files) => uploadAttachments(owner, files)}
                     onBtw={async (question, signal) => {
                         const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
                         return { answer: r.answer, synthetic: r.synthetic };

@@ -16,12 +16,11 @@ import { MobileTabBar } from './MobileTabBar';
 import { hasSubPages, subPageGroups } from './mobileSubPages';
 import { activeTab, buildTabs } from './mobileTabs';
 import { SubPageSwitcher } from './SubPageSwitcher';
-import { isRemoteProjectsPath } from '@/features/remoteHosts/paths';
 import { usePhoneShellBody } from './usePhoneShellBody';
 
 // Workspace pages lay themselves out edge to edge; every other page is a
 // padded, scrolling column. (Same split as the desktop Layout.)
-const isWorkspacePath = (path: string) => path === '/workspace' || path === '/projects' || path.startsWith('/projects/') || isRemoteProjectsPath(path);
+const isWorkspacePath = (path: string) => path === '/workspace' || path === '/projects' || path.startsWith('/projects/');
 
 /** The phone's frame: the page above, three tabs below. Pages without a phone version render as they are, in one column. */
 export default function MobileShell({ children }: LayoutProps) {
@@ -46,7 +45,7 @@ export default function MobileShell({ children }: LayoutProps) {
     const editGroups = activity?.key === 'scenario' ? subPageGroups(activity, pathname, true) : undefined;
     // A phone session is a pushed screen: the composer owns the bottom edge,
     // so the tab bar (and the activity switcher) step aside until Back.
-    const inSession = (pathname.startsWith('/projects/') || isRemoteProjectsPath(pathname)) && (new URLSearchParams(search).has('thread') || new URLSearchParams(search).has('session'));
+    const inSession = pathname.startsWith('/projects/') && (new URLSearchParams(search).has('thread') || new URLSearchParams(search).has('session'));
 
     return (
         <PhoneShellContext.Provider value>

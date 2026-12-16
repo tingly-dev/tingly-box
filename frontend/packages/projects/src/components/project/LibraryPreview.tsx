@@ -3,8 +3,7 @@ import { Alert, Box, Button, CircularProgress, Dialog, DialogContent, IconButton
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import type { ProjectsApi } from '../../client';
-import { useApi } from '../../client/scope';
+import { apiFetch } from '../../client';
 import { ChevronLeft, ChevronRight, Close, Download } from '../icons';
 import { Markdown } from '../Markdown';
 import { formatBytes } from '../../utils/format';
@@ -55,7 +54,7 @@ const NO_SIBLINGS: PreviewFile[] = [];
 type Body = { state: 'loading' } | { state: 'error'; message: string } | { state: 'image'; url: string } | { state: 'text'; text: string; markdown: boolean } | { state: 'large' };
 
 /** Fetches a file through the host's authentication and saves it under `filename`; a refusal (the server's own message) reaches `onError`. */
-export async function saveFile({ apiFetch }: Pick<ProjectsApi, 'apiFetch'>, url: string, filename: string, onError?: (message: string) => void) {
+export async function saveFile(url: string, filename: string, onError?: (message: string) => void) {
     try {
         const res = await apiFetch(url);
         if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
@@ -97,7 +96,6 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
     onNavigate?: (file: PreviewFile) => void;
 }) {
     const { t } = useTranslation('projects');
-    const { apiFetch } = useApi();
     // The file stays in the dialog while it fades out.
     const [shown, setShown] = useState<PreviewFile | null>(file);
     if (file && file.path !== shown?.path) setShown(file);
@@ -154,7 +152,7 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
             live = false;
             if (url) URL.revokeObjectURL(url);
         };
-    }, [apiFetch, src, shown, kind, tooLarge]);
+    }, [src, shown, kind, tooLarge]);
 
     return (
         <Dialog open={!!file} onClose={onClose} maxWidth="lg" fullWidth aria-labelledby="library-preview-title" onKeyDown={onKeyDown}

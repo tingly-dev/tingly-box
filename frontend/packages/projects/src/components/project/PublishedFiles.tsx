@@ -1,11 +1,10 @@
-import { useApi } from '../../client/scope';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Button, Dialog, DialogContent, IconButton, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { DialogHeader } from '@tingly/ui';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { unwrap, type PublishedFile } from '../../client';
+import { api, unwrap, type PublishedFile } from '../../client';
 import { formatSize, openStored, useStoredFile } from '../attachments';
 import { ArrowForward, Description, Download, FileMissing, Search } from '../icons';
 import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
@@ -39,7 +38,6 @@ export function revealAttachment(root: ParentNode | null | undefined, path: stri
  * whenever `version` changes (a new file event arrived).
  */
 export function usePublishedFiles(scope: { threadId: string } | { projectId: string } | null, version?: unknown) {
-    const { api } = useApi();
     const [files, setFiles] = useState<PublishedFile[] | null>(null);
     const [failed, setFailed] = useState(false);
     const threadId = scope && 'threadId' in scope ? scope.threadId : undefined;
@@ -89,7 +87,6 @@ export interface PublishedFilesListProps {
  */
 export function PublishedFilesList({ files, showThread = false, searchable = false, compact = false, onJump }: PublishedFilesListProps) {
     const { t, i18n } = useTranslation('projects');
-    const client = useApi();
     const notify = useNotify();
     const [query, setQuery] = useState('');
     const [thread, setThread] = useState('');
@@ -123,9 +120,9 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
     const open = (f: PublishedFile) => {
         if (f.missing) return;
         if (previewKind(f.name)) setPreview(f);
-        else void openStored(client, fileSrc(f));
+        else void openStored(fileSrc(f));
     };
-    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(client, fileSrc(f), f.name, (msg) => notify(msg, 'error'));
+    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
 
     if (files.length === 0) {
         return (

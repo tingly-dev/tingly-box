@@ -16,7 +16,6 @@ import { remoteStateTone } from '@/features/remoteHosts/RemoteStateLabel';
 import type { RemoteHostStatus } from '@/features/remoteHosts/types';
 import RemoteHostDialog from '@/pages/remoteHosts/RemoteHostDialog';
 import RemoteProjectsDialog from '@/pages/remoteHosts/RemoteProjectsDialog';
-import { remoteBackend, rememberHostNames, remoteRef } from '@/pages/remoteHosts/remoteBackend';
 
 interface ProjectsNavProps {
     onNavigate?: () => void;
@@ -29,10 +28,11 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
     const { t } = useTranslation();
     const remoteEnabled = useRemoteHostsFlag();
     const { hosts, reload } = useRemoteHosts(remoteEnabled === true);
-    // A split pane opened by ref names its host as the nav last listed it.
-    if (hosts) rememberHostNames(hosts);
     const [editing, setEditing] = useState<RemoteHostStatus | 'add' | null>(null);
     const [picker, setPicker] = useState<RemoteHostStatus | null>(null);
+
+    // A host's folder page is the folder page with ?host= (D14).
+    const onFolder = (hostId: string, path?: string) => pathname === '/projects/folder' && params.get('host') === hostId && (path === undefined || params.get('path') === path);
 
     // The bot page is the IM page: bots, their chats and where each is bound.
     const imRow = { label: t('layout.imBots', { defaultValue: 'IM Bots' }), icon: <Robot />, selected: pathname.startsWith('/bots') };
@@ -66,18 +66,21 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                 ),
                 action: { label: t('remoteHosts.chooseProjects'), onClick: () => setPicker(host) },
                 rows: chosen.map((project) => {
-                    // A folder opens on its folder page, like a local workdir;
-                    // one chosen before paths were kept goes by id (the
-                    // project page sends it on).
-                    const folder = project.type === 'folder' && project.path ? `${hostPath}/folder?path=${encodeURIComponent(project.path)}` : '';
-                    const to = folder || `${hostPath}/projects/${project.id}`;
+                    // The server lists a host's projects as `<host>~<id>`
+                    // and opens them in the ordinary pages (D14). A folder
+                    // opens on the folder page for that host, like a local
+                    // workdir; one chosen before paths were kept goes by id
+                    // (the project page sends it on).
+                    const id = `${host.id}~${project.id}`;
+                    const folder = project.type === 'folder' && project.path ? projectsHost.paths.folder(project.path, host.id) : '';
+                    const to = folder || projectsHost.paths.project(id);
                     return {
-                        key: project.id,
+                        key: id,
                         label: project.name,
                         title: project.type === 'folder' ? t('remoteHosts.workdir') : t('remoteHosts.project'),
                         icon: project.type === 'folder' ? <Folder /> : <FolderOpen />,
                         to,
-                        selected: folder ? pathname === `${hostPath}/folder` && params.get('path') === project.path : pathname === to,
+                        selected: folder ? onFolder(host.id, project.path) : pathname === to,
                     };
                 }),
                 emptyAction: { label: t('remoteHosts.addProjects'), onClick: () => setPicker(host) },
@@ -85,14 +88,12 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                 // own list — status dots, and folders that unfold into their
                 // sessions. Offline: the plain rows above.
                 live: host.state === 'online' ? {
-                    api: remoteBackend(host.id),
-                    ref: (id: string) => remoteRef(host.id, id),
-                    chosen,
-                    projectTo: (id: string) => `${hostPath}/projects/${id}`,
-                    folderTo: (path: string) => `${hostPath}/folder?path=${encodeURIComponent(path)}`,
-                    selectedProject: pathname.startsWith(`${hostPath}/projects/`) ? pathname.slice(`${hostPath}/projects/`.length) : undefined,
-                    openFolder: pathname === `${hostPath}/folder` ? params.get('path') ?? '' : undefined,
-                    openSession: pathname === `${hostPath}/folder` ? params.get('session') : null,
+                    chosen: chosen.map((p) => ({ ...p, id: `${host.id}~${p.id}` })),
+                    projectTo: projectsHost.paths.project,
+                    folderTo: (path: string) => projectsHost.paths.folder(path, host.id),
+                    selectedProject: pathname.startsWith('/projects/') ? decodeURIComponent(pathname.slice('/projects/'.length)) : undefined,
+                    openFolder: onFolder(host.id) ? params.get('path') ?? '' : undefined,
+                    openSession: onFolder(host.id) ? params.get('session') : null,
                 } : undefined,
             };
         }),

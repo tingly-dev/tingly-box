@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, ButtonBase, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
 import { NAV_ROW_COMPACT_SX, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -6,8 +6,7 @@ import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router
 import { useTranslation } from 'react-i18next';
 import { useProjectList } from '../hooks/useProjectList';
 import { setProjectStarred } from '../hooks/projectListStore';
-import { ApiScopeProvider, useApi } from '../client/scope';
-import type { ProjectsApi } from '../client';
+import { isLocal } from '../utils/hosts';
 import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, ChevronRight, ExpandMore, Folder, Pause, Settings, Stack, Star, StarBorder } from './icons';
 import { readLocal, writeLocal } from '../utils/storage';
@@ -117,16 +116,17 @@ export interface SidebarChoice {
     path?: string;
 }
 
-/** What a live group lists and where its rows lead. */
+/**
+ * What a live group lists and where its rows lead. The rows are the server's
+ * merged project list (a remote host's projects are in it as `<host>~<id>`,
+ * .design/remote-hosts.md D14), so `chosen` names them by those ids.
+ */
 export interface SidebarLiveGroup {
-    api: ProjectsApi;
     chosen: SidebarChoice[];
     projectTo: (id: string) => string;
     folderTo: (path: string) => string;
     /** The project whose page is open. */
     selectedProject?: string;
-    /** A project's ref across backends (ProjectsHost.places): dragging a row splits it in beside any project page. */
-    ref?: (id: string) => string;
     /** The folder whose page is open, and its open session. */
     openFolder?: string;
     openSession?: string | null;
@@ -372,7 +372,7 @@ function GroupView({ group, onNavigate }: { group: ProjectsSidebarGroup; onNavig
             {!folded && (
                 <List disablePadding>
                     {group.live && group.live.chosen.length > 0
-                        ? <ApiScopeProvider value={group.live.api}><LiveRows live={group.live} onNavigate={onNavigate} /></ApiScopeProvider>
+                        ? <LiveRows live={group.live} onNavigate={onNavigate} />
                         : group.rows.map((row) => <SidebarRow key={row.key} row={row} onNavigate={onNavigate} />)}
                     {group.rows.length === 0 && group.emptyAction && (
                         <ButtonBase
@@ -440,8 +440,8 @@ function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: (
                             title: p?.name ?? c.name,
                             icon: folder ? <Folder /> : p?.paused ? <Pause /> : <Stack />,
                             to,
-                            selected: !folder && (live.selectedProject === c.id || (!!live.ref && inSplit.includes(live.ref(c.id)))),
-                            drag: !folder && live.ref ? { id: live.ref(c.id), name: p?.name ?? c.name } : undefined,
+                            selected: !folder && (live.selectedProject === c.id || inSplit.includes(c.id)),
+                            drag: !folder ? { id: c.id, name: p?.name ?? c.name } : undefined,
                             paused: p?.paused,
                             attention: !!p && p.threads.waiting + p.threads.failed > 0,
                             running: !!p && p.threads.working > 0,
@@ -492,11 +492,14 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     // One list serves both groups: Projects and Folders are its two types.
     const [revisions, setRevisions] = useState<Record<string, number>>({});
     const [reconnect, setReconnect] = useState(0);
-    const { projects, folders } = useProjectList(showProjects || showWorkdirs, (ev) => {
+    const list = useProjectList(showProjects || showWorkdirs, (ev) => {
         if (ev.type === 'thread') setRevisions((r) => ({ ...r, [ev.project_id]: (r[ev.project_id] ?? 0) + 1 }));
     }, () => setReconnect((n) => n + 1));
+    // Projects and Workdirs are this machine's; a remote host's are under its
+    // own group (sections), from the same merged list.
+    const projects = useMemo(() => list.projects?.filter(isLocal), [list.projects]);
+    const folders = useMemo(() => list.folders?.filter(isLocal), [list.folders]);
     const notify = useNotify();
-    const client = useApi();
     const [params] = useSearchParams();
     const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
     const onProjectPage = !!projects?.some((p) => location.pathname === paths.project(p.id));
@@ -542,7 +545,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             pin: {
                 pinned: p.starred,
                 label: p.starred ? t('common.unstar') : t('common.star'),
-                onToggle: () => void setProjectStarred(client, p.id, !p.starred).catch((e: Error) => notify(e.message, 'error')),
+                onToggle: () => void setProjectStarred(p.id, !p.starred).catch((e: Error) => notify(e.message, 'error')),
             },
             ...state(p),
         })),

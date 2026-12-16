@@ -1,9 +1,8 @@
-import { useApi } from '../../client/scope';
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Box, Drawer, IconButton, Paper, Popover, Popper, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { mobile, PHONE_QUERY, safeAreaBottom } from '@tingly/ui/theme/mobile';
-import { unwrap, type ThreadLink } from '../../client';
+import { api, unwrap, type ThreadLink } from '../../client';
 import { describeOutcome, useLinkRefresh } from '../../hooks/useLinkRefresh';
 import { Info, Refresh, Spinner } from '../icons';
 import { LinkDetails } from './LinkDetails';
@@ -30,7 +29,6 @@ export const peekRowSx = {
  * of the screen.
  */
 export function useLinkPeek(link: ThreadLink, threadId: string | undefined, above = false): { row: { ref: (el: HTMLElement | null) => void; onPointerEnter: (e: PointerEvent<HTMLElement>) => void; onPointerLeave: () => void }; actions: ReactNode; overlay: ReactNode } {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const phone = useMediaQuery(PHONE_QUERY);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);

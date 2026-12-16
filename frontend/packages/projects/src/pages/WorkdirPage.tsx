@@ -1,11 +1,10 @@
-import { useApi } from '../client/scope';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { GuideButton, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
+import { api, onHost, unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
@@ -26,8 +25,9 @@ import { MoreVert } from '../components/icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
-import { listStreams } from '../hooks/projectListStore';
 import { useProjectList } from '../hooks/useProjectList';
+import { hostOf } from '../utils/hosts';
+import { MachineProvider } from '../host/machine';
 import { useTranscript } from '../hooks/useTranscript';
 import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { useProjectReferences } from '../components/project/useProjectReferences';
@@ -66,8 +66,12 @@ const GROUPS: { key: string; collapsed?: boolean }[] = [
  * them all. A folder has no goal, memory, library or review: only threads.
  */
 export default function WorkdirPage() {
-    const client = useApi();
-    const { api } = client;
+    // A remote host's folders are the same page for that host (?host=, D14).
+    const [params] = useSearchParams();
+    return <MachineProvider host={params.get('host') || undefined}><WorkdirPageBody /></MachineProvider>;
+}
+
+function WorkdirPageBody() {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const { onProjectsChanged: refresh, embedded, session: slots, paths } = useProjectsHost();
@@ -75,6 +79,10 @@ export default function WorkdirPage() {
     const phone = usePhoneShell();
     const scope = params.get('path') ?? '';
     const sessionId = params.get('session') ?? '';
+    // A remote host's folders (Tingly Box, .design/remote-hosts.md D14): the
+    // same page, over the folders the server lists for that host. A path
+    // names a folder on one machine only.
+    const host = params.get('host') || undefined;
     const pane = useWorkspacePane('folder.');
     // The folders are the folder-typed projects of the one project list (the
     // sidebar's too); its all-projects stream carries thread / project frames
@@ -83,10 +91,11 @@ export default function WorkdirPage() {
     const onEvent = useRef<(ev: ProjectEvent) => void>(() => undefined);
     const onOpen = useRef<() => void>(() => undefined);
     const onThreadEvent = useRef<(ev: ProjectEvent) => void>(() => undefined);
-    const { folders, reload: reloadList } = useProjectList(true, (ev) => onEvent.current(ev), () => onOpen.current());
+    const { folders: everyFolder, reload: reloadList } = useProjectList(true, (ev) => onEvent.current(ev), () => onOpen.current());
+    const folders = useMemo(() => everyFolder?.filter((f) => hostOf(f.id) === host), [everyFolder, host]);
     const folder = scope ? folders?.find((f) => f.path === scope) : undefined;
     // A newcomer (no working folder yet) gets the guide open above the prompt; anyone else can unfold it.
-    const guide = useStepGuide(folders && folders.length === 0);
+    const guide = useStepGuide(folders ? folders.length === 0 : null);
     // Which folders' threads this page lists, including folders with only archived sessions.
     const listed = !folders ? null
         : scope ? (folder ? [folder.id] : [])
@@ -130,10 +139,10 @@ export default function WorkdirPage() {
     };
 
     useEffect(() => {
-        loadPermissionModes(client).then(setModes).catch(() => {
+        loadPermissionModes(host).then(setModes).catch(() => {
             // Not critical: the picker offers only the default.
         });
-    }, [client]);
+    }, [host]);
 
     // Only the latest request lands: switching folders or sessions quickly
     // must not leave an older answer on screen.
@@ -239,14 +248,7 @@ export default function WorkdirPage() {
     const threadBlocked = !!selected?.archived_at || (!!selectedFolder && (selectedFolder.paused || !!selectedFolder.archived_at));
     // The open thread's project stream (the all-projects one never carries thread_event). It reconnects on its own;
     // on a reconnect the thread is re-read for anything missed.
-    // A remote host's list is polled (listStreams): the folder's own stream then
-    // carries its sessions' changes too, so the page stays as live as a local one.
-    const listLive = listStreams(client);
-    useProjectEvents(sessionId ? (selected?.project_id ?? folder?.id ?? '') : !listLive ? folder?.id ?? '' : '', (ev) => {
-        if (!listLive && ev.type === 'thread') onEvent.current(ev);
-        onThreadEvent.current(ev);
-    }, () => {
-        if (!listLive) void loadSessions();
+    useProjectEvents(sessionId ? (selected?.project_id ?? folder?.id ?? '') : '', (ev) => onThreadEvent.current(ev), () => {
         if (sessionId) {
             void loadSession(sessionId);
             transcript.catchUp().catch(() => undefined);
@@ -261,7 +263,7 @@ export default function WorkdirPage() {
     // Bind an open session directly, or the folder when no session is selected.
     const im = useProjectIm(selected ? { threadId: selected.id, name: selected.title } : folder ? { projectId: folder.id, name: folderName(folder.path ?? ''), folder: true } : null);
 
-    const go = (next: Record<string, string>) => setParams(next);
+    const go = (next: Record<string, string>) => setParams(host ? { ...next, host } : next);
     const openSession = (id: string) => {
         go({ ...(scope && { path: scope }), session: id });
         pane.setDrawerOpen(false);
@@ -273,7 +275,7 @@ export default function WorkdirPage() {
         focus: selected,
         openThread: openSession,
         threadHref: (id) => {
-            const to = paths.folder(scope || undefined);
+            const to = paths.folder(scope || undefined, host);
             return `${to}${to.includes('?') ? '&' : '?'}session=${encodeURIComponent(id)}`;
         },
     });
@@ -288,7 +290,7 @@ export default function WorkdirPage() {
     const removable = !!folder;
 
     // The folder's project, opened first if it is new (the server returns the existing one otherwise).
-    const openFolder = (path: string): Promise<Project> => unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path } }));
+    const openFolder = (path: string): Promise<Project> => unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path }, ...onHost(host) }));
 
     // Uploads need a folder project to hang the files on (the server keeps a
     // draft area per folder), so attaching opens the folder first. Side effect,
@@ -299,7 +301,7 @@ export default function WorkdirPage() {
     const attach = async (path: string, files: File[]): Promise<Attachment[]> => {
         const f = await openFolder(path);
         reloadList();
-        return uploadAttachments(client, { draftFolderId: f.id }, files);
+        return uploadAttachments({ draftFolderId: f.id }, files);
     };
 
     const create = async (path: string, content: string, permission_mode: string, launch: SessionLaunch, attachments: Attachment[], effort: components['schemas']['EffortRequest']['effort']): Promise<boolean> => {
@@ -492,6 +494,7 @@ export default function WorkdirPage() {
             />
             {adding && (
                 <AddWorkdirDialog
+                    host={host}
                     onClose={() => setAdding(false)}
                     onAdded={(w) => {
                         refresh();

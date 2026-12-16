@@ -1,9 +1,8 @@
-import { useApi } from '../../client/scope';
 import { useEffect, useState } from 'react';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { unwrap, type Project } from '../../client';
+import { api, unwrap, type Project } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { Check, Close } from '../icons';
@@ -39,7 +38,6 @@ function CopyList() {
  * server answers.
  */
 export function ForkProjectDialog({ project, open, onClose, onForked }: Props) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const navigate = useNavigate();

@@ -1,8 +1,7 @@
-import { useApi } from '../../client/scope';
 import { useCallback, useId, useMemo, type ReactNode } from 'react';
 import { Box, Collapse, IconButton, Link, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { unwrap, type Thread } from '../../client';
+import { api, unwrap, type Thread } from '../../client';
 import { describeOutcome, useLinkRefresh } from '../../hooks/useLinkRefresh';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { timeAgo } from '../../utils/format';
@@ -132,7 +131,6 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
     /** Leads the toolbar: the view switch. */
     lead?: ReactNode;
 }) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const call = useCallback(() => unwrap(api.POST('/api/v1/projects/{id}/links/refresh', { params: { path: { id: projectId } } })), [projectId]);
     const { busy, outcome, run } = useLinkRefresh(call);

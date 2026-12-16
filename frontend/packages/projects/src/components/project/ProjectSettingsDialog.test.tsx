@@ -12,7 +12,7 @@ vi.mock('../../hooks/useModels', () => ({ useModels: () => ({ models: [] }) }));
 const stream = vi.hoisted(() => ({ emit: undefined as undefined | ((ev: { type: string; project_id: string; data: unknown }) => void), reopen: undefined as undefined | (() => void) }));
 vi.mock('../../hooks/projectListStore', async (actual) => ({
     ...await actual<typeof import('../../hooks/projectListStore')>(),
-    subscribeProjectList: (_client: unknown, _onChange: () => void, onEvent: typeof stream.emit, onReopen: () => void) => {
+    subscribeProjectList: (_onChange: () => void, onEvent: typeof stream.emit, onReopen: () => void) => {
         stream.emit = onEvent;
         stream.reopen = onReopen;
         return () => undefined;
@@ -518,7 +518,7 @@ describe('defaults mode', () => {
         const onChanged = openDefaults();
         fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.restore' }));
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.restoreConfirm' }));
-        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults'));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults', {}));
         await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
     });
 });

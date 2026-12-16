@@ -27,6 +27,8 @@ export default {
         chooseProjects: 'Choose projects',
         addProjects: 'Add projects',
         manageProjects: 'Manage projects',
+        newProject: 'New project',
+        newWorkdir: 'New workdir',
         chosenProjects: 'Projects in this Workspace',
         noChosen: 'No projects chosen yet',
         noChosenText: 'Choose which of this host’s projects appear in this Workspace. Nothing is copied; you only choose what to show.',

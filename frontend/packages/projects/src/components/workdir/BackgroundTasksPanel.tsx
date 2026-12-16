@@ -1,10 +1,9 @@
-import { useApi } from '../../client/scope';
 import { useEffect, useState } from 'react';
 import { Box, Button, CircularProgress, Collapse, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { unwrap, type components } from '../../client';
+import { api, unwrap, type components } from '../../client';
 import { Block, Cancel, CheckCircle, PlayerStop, Robot, Terminal } from '../icons';
 import { DisclosureChevron } from '../common/Disclosure';
 import { useNotify } from '../../hooks/useNotify';
@@ -116,7 +115,6 @@ function TaskRow({ sessionId, task, open, onToggle, onChanged, onReveal }: {
     onChanged: () => void;
     onReveal: (callId: string) => void;
 }) {
-    const { api } = useApi();
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const [stopping, setStopping] = useState(false);
@@ -191,7 +189,6 @@ const pre = { ...mono, m: 0, p: 1, borderRadius: radius.row, bgcolor: 'action.ho
 
 /** The command and its output: loaded on open, refreshed while it runs. */
 function CommandDetail({ sessionId, task, running }: { sessionId: string; task: BackgroundTaskRow; running: boolean }) {
-    const { api } = useApi();
     const { t } = useTranslation('projects');
     const [output, setOutput] = useState<TaskOutput | null>(null);
     const [missing, setMissing] = useState(false);

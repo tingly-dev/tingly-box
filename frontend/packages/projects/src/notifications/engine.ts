@@ -15,12 +15,12 @@
 import type { notify } from '@tingly/ui/utils/notify';
 import { api, isFolder, unwrap, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { getProjectList as listRows, subscribeProjectList } from '../hooks/projectListStore';
-import { localApi } from '../client/scope';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/decision';
 import { readLocal, writeLocal } from '../utils/storage';
 import { paneLocation } from '../utils/splitView';
 import { notificationPermission, showBrowserNotification, type BrowserNotification } from './browser';
+import { hostOf } from '../utils/hosts';
 
 export const NOTIFICATIONS_SETTING = 'notifications';
 
@@ -56,7 +56,7 @@ export interface NotificationUi {
     location?: string;
     toast?: Pick<typeof notify, 'show' | 'dismiss'>;
     /** Where the workspace pages live in the host's router. */
-    paths: { project: (id: string) => string; folder: (path?: string) => string };
+    paths: { project: (id: string) => string; folder: (path?: string, host?: string) => string };
 }
 
 interface Engine {
@@ -113,8 +113,7 @@ function startEngine(): void {
     engine.status = new Map();
     engine.reports = new Map();
     engine.replies = new Map();
-    // This box's projects only: a remote host's threads do not notify here.
-    engine.stop = subscribeProjectList(localApi, prune, onProjectEvent);
+    engine.stop = subscribeProjectList(prune, onProjectEvent);
     document.addEventListener('visibilitychange', prune);
     window.addEventListener('blur', clearActive);
 }
@@ -418,7 +417,7 @@ function deliver(target: Target, tag: string, title: string, body: string, kind:
 
 /** The place of a thread in the host's router; the home's recent rows open threads the same way. */
 export function threadLocation(paths: NotificationUi['paths'], project: ProjectSummary, thread: Pick<Thread, 'id'>): string {
-    if (isFolder(project)) return withParams(paths.folder(project.path), { session: thread.id });
+    if (isFolder(project)) return withParams(paths.folder(project.path, hostOf(project.id)), { session: thread.id });
     if (thread.id === project.main_thread_id) return paths.project(project.id);
     return withParams(paths.project(project.id), { thread: thread.id });
 }

@@ -84,30 +84,20 @@ export function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
 export const api = createClient<paths>({ baseUrl: '', fetch: (req) => observedFetch(req) });
 
 /**
- * One Projects backend: this box's own, or a remote tingly-box's reached
- * through the host's proxy (.design/remote-hosts.md D13). Every request a page
- * makes goes through the backend its subtree is scoped to (useApi), so the
- * same pages serve either one.
+ * Options for a typed call that names no entity (models, permission modes,
+ * defaults, a new project or folder) but is meant for a remote host: Tingly
+ * Box's gateway sends it there by `?host=` (.design/remote-hosts.md D14).
+ * Nothing for this machine. Calls that name an id need nothing: the id says
+ * where it lives.
  */
-export interface ProjectsApi {
-    /** Distinguishes backends in caches keyed by ids: `local`, or a remote host's key. */
-    key: string;
-    api: typeof api;
-    apiFetch: typeof apiFetch;
-}
-
-/**
- * A backend whose Projects API sits under `prefix` on this origin: a request
- * for `/api/v1/…` goes to `${prefix}/api/v1/…`. The host's fetch (its
- * authentication) still carries every request.
- */
-export function createProjectsApi(key: string, prefix: string): ProjectsApi {
-    const scoped = (input: RequestInfo | URL): RequestInfo | URL =>
-        typeof input === 'string' && input.startsWith('/') ? prefix + input : input;
+export function onHost(host: string | undefined): { fetch?: (req: Request) => Promise<Response> } {
+    if (!host) return {};
     return {
-        key,
-        api: createClient<paths>({ baseUrl: prefix, fetch: (req) => observedFetch(req) }),
-        apiFetch: (input, init) => observedFetch(scoped(input), init),
+        fetch: (req) => {
+            const url = new URL(req.url, globalThis.location?.href);
+            url.searchParams.set('host', host);
+            return observedFetch(new Request(url, req));
+        },
     };
 }
 

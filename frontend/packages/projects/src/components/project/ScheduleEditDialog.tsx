@@ -1,10 +1,9 @@
-import { useApi } from '../../client/scope';
 import { useEffect, useRef, useState } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Switch, TextField, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { unwrap, type paths, type Schedule } from '../../client';
+import { api, unwrap, type paths, type Schedule } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -54,7 +53,6 @@ interface Props {
  * the expression and zone are checked the way the scheduler will read them.
  */
 export function ScheduleEditDialog({ projectId, schedule, open, onClose, onSaved }: Props) {
-    const { api } = useApi();
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const [prompt, setPrompt] = useState('');
