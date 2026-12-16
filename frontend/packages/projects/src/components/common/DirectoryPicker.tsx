@@ -118,7 +118,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
     const crumbs: { label: string; path: string }[] = [];
     if (listing) {
         const below = under(listing.absolute, listing.root);
-        const parts = below ? below.split(separatorOf(listing.root)).filter(Boolean) : [];
+        const parts = below === null ? [] : below.split(separatorOf(listing.root)).filter(Boolean);
         const rootLabel = listing.root === listing.home ? t('directory.home') : folderName(listing.root) || listing.root;
         crumbs.push({ label: rootLabel, path: listing.root });
         let at = listing.root;
@@ -126,7 +126,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
             at = joinPath(at, part);
             crumbs.push({ label: part, path: at });
         }
-        if (!below) crumbs.push({ label: listing.absolute, path: listing.absolute });
+        if (below === null) crumbs.push({ label: listing.absolute, path: listing.absolute });
     }
 
     const directories = listing ? listing.directories.filter((name) => name.toLowerCase().includes(filter.trim().toLowerCase())) : [];

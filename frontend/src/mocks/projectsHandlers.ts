@@ -12,6 +12,20 @@ const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
 const repo = (path: string, remote_url?: string) => ({ path, base_branch: 'main', remote_url })
 
+// A small filesystem for the directory picker: the mock home and the folders
+// the mock projects already work in. The picker sends absolute paths back.
+const mockHome = '/Users/me'
+const mockDirs: Record<string, string[]> = {
+    '/Users/me': ['code', 'documents', 'projects', '.config'],
+    '/Users/me/code': ['payments-api', 'payments-sdk', 'website'],
+    '/Users/me/code/payments-api': ['cmd', 'internal', 'scripts'],
+    '/Users/me/code/payments-sdk': ['src'],
+    '/Users/me/code/website': ['content', 'public'],
+    '/Users/me/documents': ['notes'],
+    '/Users/me/projects': [],
+    '/Users/me/.config': ['tingly-box'],
+}
+
 type Proj = {
     id: string; type: 'project' | 'folder'; path?: string; main_thread_id?: string
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
@@ -655,6 +669,36 @@ export const projectsHandlers = [
     }),
     // Every project's events (the sidebar's stream): an empty one that ends at once.
     http.get('/api/v1/projects/events', () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
+    // The directory picker: browse the mock home and the projects' folders,
+    // hidden folders only when asked, and make one.
+    http.post('/api/v1/projects/directories', async ({ request }) => {
+        const body = await request.json() as { path?: string; hidden?: boolean }
+        let path = body.path?.trim() || '.'
+        if (path === '~' || path.startsWith('~/')) path = mockHome + path.slice(1)
+        if (path === '.' || path === './') path = mockHome
+        else if (!path.startsWith('/')) path = `${mockHome}/${path}`
+        path = path.replace(/\/\.$/, '').replace(/\/+$/, '') || '/'
+        const directories = mockDirs[path]
+        if (!directories) return HttpResponse.json({ error: 'cannot browse this directory' }, { status: 400 })
+        const root = [mockHome, ...projects.flatMap((p) => p.repos.map((r) => r.path).concat(p.path ? [p.path] : []))]
+            .filter((r) => path === r || path.startsWith(r + '/'))
+            .sort((a, b) => b.length - a.length)[0]
+        if (!root) return HttpResponse.json({ error: 'cannot browse this directory' }, { status: 400 })
+        const relative = path === mockHome ? '.' : path.startsWith(mockHome + '/') ? path.slice(mockHome.length + 1) : path
+        return HttpResponse.json({ home: mockHome, root, path: relative, absolute: path, directories: directories.filter((n) => body.hidden || !n.startsWith('.')).sort() })
+    }),
+    http.post('/api/v1/projects/directories/create', async ({ request }) => {
+        const body = await request.json() as { path?: string; name?: string }
+        const parent = (body.path ?? '').replace(/\/+$/, '') || '/'
+        const name = body.name?.trim() ?? ''
+        if (!mockDirs[parent]) return HttpResponse.json({ error: 'cannot create a folder there' }, { status: 400 })
+        if (!name || name === '.' || name === '..' || name.includes('/')) return HttpResponse.json({ error: 'invalid folder name' }, { status: 400 })
+        const absolute = `${parent}/${name}`
+        if (mockDirs[absolute]) return HttpResponse.json({ error: 'a folder with that name already exists' }, { status: 409 })
+        mockDirs[absolute] = []
+        mockDirs[parent] = [...mockDirs[parent], name].sort()
+        return HttpResponse.json({ absolute }, { status: 201 })
+    }),
     // A refresh reads GitHub again: the mock answers after a moment, as if it had.
     http.post('/api/v1/threads/:tid/links/refresh', async ({ params }) => {
         const th = findThread(params.tid as string)

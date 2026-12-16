@@ -310,10 +310,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Browse non-hidden directories under the server user home
-         * @description Browse non-hidden directories under the server user home
+         * Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.
+         * @description Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under.
          */
         post: operations["apiV1ProjectsDirectoriesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/directories/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken
+         * @description Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken
+         */
+        post: operations["apiV1ProjectsDirectoriesCreatePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2132,16 +2152,22 @@ export interface components {
             bindings: components["schemas"]["ChannelBinding"][];
         };
         BrowseDirectoriesRequest: {
+            /** @description Field hidden */
+            hidden?: boolean;
             /** @description Field path */
             path: string;
         };
         BrowseDirectoriesResponse: {
+            /** @description Field absolute */
+            absolute: string;
             /** @description Field directories */
             directories: string[];
             /** @description Field home */
             home: string;
             /** @description Field path */
             path: string;
+            /** @description Field root */
+            root: string;
         };
         BtwRequest: {
             /** @description Field question */
@@ -2332,6 +2358,16 @@ export interface components {
         CreateConversationRequest: {
             /** @description Field model */
             model?: string;
+        };
+        CreateDirectoryRequest: {
+            /** @description Field name */
+            name: string;
+            /** @description Field path */
+            path: string;
+        };
+        CreateDirectoryResponse: {
+            /** @description Field absolute */
+            absolute: string;
         };
         CreateProjectRequest: {
             /** @description Field directories */
@@ -4710,6 +4746,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrowseDirectoriesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDirectoriesCreatePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDirectoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateDirectoryResponse"];
+                };
+            };
+            /** @description a folder with that name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

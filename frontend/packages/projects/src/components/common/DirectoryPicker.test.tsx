@@ -35,6 +35,15 @@ it('opens at the path the dialog already has', async () => {
     expect(screen.getByText('app')).toBeInTheDocument();
 });
 
+it('starts its breadcrumbs at the allowed root, without repeating it', async () => {
+    m.fetch.mockResolvedValueOnce(listing());
+    render(<DirectoryPicker onClose={vi.fn()} onSelect={vi.fn()} />);
+    await showsSelected('/home/me');
+    const trail = screen.getByRole('navigation', { name: 'directory.currentLocation' });
+    expect(within(trail).getAllByRole('button')).toHaveLength(1);
+    expect(within(trail).getByRole('button', { name: 'directory.home' })).toBeInTheDocument();
+});
+
 it('explains a rejected request and allows retrying', async () => {
     m.fetch.mockResolvedValueOnce(new Response('', { status: 403 }))
         .mockResolvedValueOnce(listing());
