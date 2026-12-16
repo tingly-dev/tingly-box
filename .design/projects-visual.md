@@ -56,8 +56,8 @@ adds no colours of its own: only "needs you" is amber, a failed task is red.
 
 Decided (YZ, 2026-10-23): Projects and working folders are one tree, drawn
 with the same node: an icon that tells the type (stack for a project, folder for
-a folder), the name, a fold caret after the name, and the status dots at the right
-when folded (see below). Sessions sit under
+a folder), the name, a fold caret after the name, and a rollup dot at the right
+when folded (amber needs you, red failed, neutral running). Sessions sit under
 the node lined up with its name, title 14/500, time and state mark at the end
 (idle shows no mark). Sort needs-you, running, latest; the latest five (plus
 anything running, waiting or open) show, the rest and archived ones sit behind
@@ -72,13 +72,14 @@ entry points need them).
 
 ## Sidebar status dots
 
-Decided (2026-12-16): a sidebar row (project, folded folder) shows up to two
+Decided (2026-12-16): a project row in the sidebar shows up to two
 dots, in fixed columns: **running** (neutral, the row's text colour, a slow
 2.4 s breath, still under `prefers-reduced-motion`) and, nearer the name,
-**waits on you** (amber; red on a folded folder when a turn failed). Both show
+**waits on you** (amber). Both show
 when both hold, so a project that waits on the user still tells that something
 runs there; one shows when one holds, none when idle. The slot is always two
-dots wide, so icons and names never shift. Paused projects show no dots (the
+dots wide, so icons and names never shift. Working folders keep their
+single rollup dot. Paused projects show no dots (the
 pause mark). The dots are `aria-hidden`; the row carries them in words as its
 description (`aria-describedby`) and as hover text on the dots
 (`StatusDots`, `sidebar.statusRunning` / `sidebar.statusAttention`).

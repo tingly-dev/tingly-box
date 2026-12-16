@@ -1,6 +1,5 @@
 import { Box } from '@mui/material';
-import { keyframes, type Theme } from '@mui/material/styles';
-import { stateColor } from './project/threadStatus';
+import { keyframes } from '@mui/material/styles';
 
 /** A slow breath for the running dot: present, never blinking. */
 const breathe = keyframes`0%, 100% { opacity: 1; } 50% { opacity: 0.45; }`;
@@ -8,8 +7,8 @@ const breathe = keyframes`0%, 100% { opacity: 1; } 50% { opacity: 0.45; }`;
 export interface StatusDotsProps {
     /** Work runs here: the neutral dot, in the outer column. */
     running?: boolean;
-    /** Something waits on the user: the coloured dot, in the inner column. `failed` reads red. */
-    attention?: boolean | 'failed';
+    /** Something waits on the user: the amber dot, in the inner column. */
+    attention?: boolean;
     /** Dot diameter in px. */
     size?: number;
     /** Hover text: what the shown dots mean. */
@@ -19,8 +18,7 @@ export interface StatusDotsProps {
 
 /**
  * A row's status, as up to two dots in fixed columns: running (neutral, the
- * row's own text colour, breathing slowly) then waiting on you (amber, or red
- * when failed). Both show when both hold, so a row that waits on the user still
+ * row's own text colour, breathing slowly) then waiting on you (amber). Both show when both hold, so a row that waits on the user still
  * tells whether something runs there. The slot is always as wide as two dots, so
  * the icon and name after it never move as dots come and go
  * (`.design/projects-visual.md`, "Sidebar status dots"). Decorative: the row
@@ -55,11 +53,7 @@ export function StatusDots({ running, attention, size = 6, title, className }: S
             <Box
                 component="span"
                 className="status-dot-attention"
-                sx={(theme: Theme) => ({
-                    ...dot,
-                    bgcolor: attention === 'failed' ? stateColor('failed')(theme) : theme.palette.warning.main,
-                    opacity: attention ? 1 : 0,
-                })}
+                sx={{ ...dot, bgcolor: 'warning.main', opacity: attention ? 1 : 0 }}
             />
         </Box>
     );

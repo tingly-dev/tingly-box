@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Box, ButtonBase, IconButton, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink } from 'react-router-dom';
@@ -7,8 +7,7 @@ import { api, unwrap, type ProjectSummary, type Thread } from '../client';
 import { folderName, timeAgo } from '../utils/format';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ChevronRight, ExpandMore, Folder, Terminal } from './icons';
-import { needsUser, ThreadStateMark } from './project/threadStatus';
-import { StatusDots } from './StatusDots';
+import { needsUser, stateColor, ThreadStateMark } from './project/threadStatus';
 import { NAV_ROW_COMPACT_SX } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -101,20 +100,18 @@ function SessionRow({ thread, to, selected, onNavigate }: { thread: Thread; to: 
     );
 }
 
-/** What a folded folder says about its sessions: whether some run, and whether
- * some wait on you (red when one failed), as the sidebar's two status dots. */
-function Rollup({ folder, id }: { folder: ProjectSummary; /** The folder link's description points here. */ id: string }) {
-    const { t } = useTranslation('projects');
+/** What a folded folder says about its sessions: one dot, the most urgent first. */
+function Rollup({ folder }: { folder: ProjectSummary }) {
     const { working, waiting, failed } = folder.threads;
-    const attention = failed > 0 ? 'failed' : waiting > 0;
-    const running = working > 0;
-    if (!attention && !running) return null;
-    const title = [running && t('sidebar.statusRunning'), attention && t('sidebar.statusAttention')].filter(Boolean).join(' · ');
+    const status = failed > 0 ? 'failed' : waiting > 0 ? 'waiting' : working > 0 ? 'working' : null;
+    if (!status) return null;
     return (
-        <Box component="span" data-testid="rollup" data-status={failed > 0 ? 'failed' : waiting > 0 ? 'waiting' : 'working'} sx={{ position: 'relative', display: 'inline-flex', mr: '3px', color: 'text.secondary' }}>
-            <StatusDots running={running} attention={attention} size={8} title={title} />
-            <Box component="span" id={id} aria-hidden sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{title}</Box>
-        </Box>
+        <Box
+            aria-hidden
+            data-testid="rollup"
+            data-status={status}
+            sx={(theme) => ({ width: 8, height: 8, mr: '3px', borderRadius: '50%', flexShrink: 0, bgcolor: status === 'working' ? 'text.secondary' : stateColor(status)(theme) })}
+        />
     );
 }
 
@@ -151,9 +148,6 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
         setFolded(!folded);
     };
     const selected = isOpenFolder && !openSession;
-    const statusId = useId();
-    const c = folder.threads;
-    const hasStatus = folded && c.working + c.waiting + c.failed > 0;
     return (
         <Box>
             <Box sx={{ ...ROW_SX, color: selected ? 'text.primary' : 'text.secondary', ...(selected && { backgroundColor: 'action.selected' }) }}>
@@ -166,7 +160,6 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
                     onClick={onNavigate}
                     title={path}
                     aria-current={selected ? 'page' : false}
-                    aria-describedby={hasStatus ? statusId : undefined}
                     sx={{ ...LABEL_SX, minWidth: 0, color: 'inherit', textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { color: 'text.primary' } }}
                 >
                     {label}
@@ -175,7 +168,7 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
                     {folded ? <ChevronRight sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
                 </IconButton>
                 <Box sx={{ flex: 1 }} />
-                {folded && <Rollup folder={folder} id={statusId} />}
+                {folded && <Rollup folder={folder} />}
             </Box>
             {open && shown.map((th) => (
                 <SessionRow key={th.id} thread={th} to={sessionTo(th.id)} selected={th.id === openSession} onNavigate={onNavigate} />
@@ -196,7 +189,7 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
  * Working folders as a tree. A node is an icon (project or
  * folder), a name and a fold caret; its sessions sit beneath it, lined up with
  * the name, with the time and state mark at the end of the row. Folded, the
- * node shows its status dots: running, and waiting on you.
+ * node shows one dot for the most urgent state.
  */
 export function NavTree({ items, activeId, openSession, to, onNavigate, revisions, reconnect }: {
     items: ProjectSummary[];
