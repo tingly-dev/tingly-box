@@ -10,6 +10,14 @@ covers the local integration and the protocol it implements; the reference
 implementation is [ampcode-connector](https://github.com/nghyane/ampcode-connector)
 (third-party Amp proxy) and the protocol it documents.
 
+**This protocol is community reverse-engineered, not an Amp API.** Amp's docs
+list `amp.url` only as a restricted settings key; the `/api/provider/...`
+paths, the passthrough list and the model ids below come from third-party
+proxies (ampcode-connector, CLIProxyAPI) and can change with any Amp release
+(CLIProxyAPI #1688: renamed model ids silently bypassed its mappings). Keep
+the wildcard rule as the safety net and re-check against those projects when
+Amp traffic stops matching.
+
 ## How it works
 
 Amp has a client-side backend override, `amp.url`. With it:
@@ -89,15 +97,30 @@ Tingly Box rules.
 
 ## Model routing
 
-Amp sends canonical `provider/model` ids (e.g. `anthropic/claude-opus-5-5`,
-`openai/gpt-6-astra`). Rules under `amp` are matched by the request's `model`:
-exact `request_model` first, then a `*` rule. The wildcard is a built-in rule
+Amp sends **bare provider ids** in the request body (e.g. `claude-opus-4-6`,
+`gpt-5.3-codex`); the provider is already in the path. Some ids carry an
+alias suffix `-api-preview` that the provider API does not know
+(ampcode-connector strips it). `provider/model` (e.g.
+`anthropic/claude-opus-4-6`) is the syntax of Amp's server-side Custom URL
+model mapping, not what the CLI sends — but users copy it, so rules accept
+both spellings.
+
+Rules under `amp` are matched by the request's `model` in this order:
+
+1. exact `request_model`;
+2. normalized: both sides reduced by `config.NormalizeAmpModelID` (drop a
+   leading `provider/`, drop a trailing `-api-preview`), so
+   `claude-opus-4-6`, `anthropic/claude-opus-4-6` and
+   `claude-opus-4-6-api-preview` all hit the same rule;
+3. the `*` rule.
+
+The wildcard is a built-in rule
 (`builtin:amp:*`: seeded by `DefaultRules` for new configs and at startup for
 existing ones, starting like the other scenario defaults without services);
 `agent apply amp` or the rules page attaches the provider/model. Exact-id
 rules can be added alongside it, and they also populate
 `/api/provider/{anthropic,openai}/v1/models` with the upstream model's token
-limits. Subagents run the thread's model; titles and compaction use it too
+limits (listed as written, so prefer the bare id there). Subagents run the thread's model; titles and compaction use it too
 (Amp docs), so one wildcard rule covers a whole thread.
 
 ## Surfaces
@@ -114,6 +137,8 @@ limits. Subagents run the thread's model; titles and compaction use it too
 
 ## Tests
 
+- `internal/config/rule_amp_test.go`: bare, `provider/`-prefixed and
+  `-api-preview` ids on either side; exact beats normalized beats `*`.
 - `internal/config/apply_config_amp_test.go`: key discovery/copy, merge,
   idempotency, JSONC refusal, secret mode, status comparison.
 - `internal/server/module/configapply/handler_amp_test.go`: apply/status/
