@@ -443,6 +443,12 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	th.POST("/threads/:id/restore", h.restoreSession, tag,
 		swagger.WithDescription("Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path"),
 		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/pin", h.pinThread, tag,
+		swagger.WithDescription("Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent"),
+		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/unpin", h.unpinThread, tag,
+		swagger.WithDescription("Unpin the thread; idempotent"),
+		swagger.WithResponseModel(db.Thread{}))
 	th.GET("/threads/:id/cleanup", h.cleanup, tag,
 		swagger.WithDescription("What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept"),
 		swagger.WithResponseModel(CleanupResponse{}))
@@ -1220,6 +1226,29 @@ func (h *Handler) restoreSession(c *gin.Context) {
 	out, err := h.svc.Threads.Restore(t.ID)
 	if err != nil {
 		blocked(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) pinThread(c *gin.Context) { h.setPinned(c, true) }
+
+func (h *Handler) unpinThread(c *gin.Context) { h.setPinned(c, false) }
+
+// setPinned pins or unpins the thread, returning it as stored.
+func (h *Handler) setPinned(c *gin.Context, pinned bool) {
+	t, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	var at *time.Time
+	if pinned {
+		now := time.Now()
+		at = &now
+	}
+	out, err := h.svc.Threads.Pin(t.ID, at)
+	if err != nil {
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, out)

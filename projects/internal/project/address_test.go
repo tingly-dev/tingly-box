@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -159,6 +160,28 @@ func TestSessionListsAndSwitches(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNoSuchThread)
 	_, _, err = svc.ChannelCommand("telegram", "1", ChatSession, "no such title")
 	assert.ErrorIs(t, err, ErrNoSuchThread)
+}
+
+func TestSessionListStarsAPinnedSession(t *testing.T) {
+	f, svc, _ := channelFixture(t)
+	th := startWorker(t, f)
+	waitQuiet(t, f, svc, th.ID)
+	_, err := svc.BindChannel("telegram", "1", "", "", f.project.ID)
+	require.NoError(t, err)
+
+	now := time.Now()
+	_, err = svc.Threads.Pin(th.ID, &now)
+	require.NoError(t, err)
+	_, reply, err := svc.ChannelCommand("telegram", "1", ChatSession, "")
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(reply, "#0 the project conversation (this chat)\n#1 Worker ⭐: idle"), reply,
+		"a pinned session carries a star; a pin does not move it, so #0 still leads")
+
+	_, err = svc.Threads.Pin(th.ID, nil)
+	require.NoError(t, err)
+	_, reply, err = svc.ChannelCommand("telegram", "1", ChatSession, "")
+	require.NoError(t, err)
+	assert.Contains(t, reply, "#1 Worker: idle")
 }
 
 func TestPendingFolderCanSelectAnExistingSession(t *testing.T) {

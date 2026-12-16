@@ -517,6 +517,21 @@ func (s *Store) SetThreadTitle(id, title string) error {
 	return s.db.Model(&Thread{}).Where("id = ?", id).UpdateColumn("title", title).Error
 }
 
+// SetThreadPinned pins a thread (at non-nil) or unpins it (nil), writing the
+// read-only PinnedAt column alone: neither UpdatedAt nor any other column
+// moves, so a pin never reorders "recently updated" and a save holding an
+// older copy of the row cannot undo it.
+func (s *Store) SetThreadPinned(id string, at *time.Time) error {
+	res := s.db.Exec("UPDATE threads SET pinned_at = ? WHERE id = ?", at, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // ListThreads returns a project's threads, most recently updated first. The
 // main thread is the project's conversation and is not listed.
 func (s *Store) ListThreads(projectID string) ([]Thread, error) {
