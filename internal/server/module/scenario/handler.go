@@ -10,9 +10,11 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/bind"
+	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -42,7 +44,7 @@ func NewHandler(cfg *config.Config, rcControl RemoteControlController) *Handler 
 // GetScenarioDescriptors returns all registered scenario descriptors from the registry.
 func (h *Handler) GetScenarioDescriptors(c *gin.Context) {
 	descriptors := typ.RegisteredScenarioDescriptors()
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": descriptors})
+	etag.JSON(c, http.StatusOK, gin.H{"success": true, "data": descriptors})
 }
 
 func (h *Handler) GetScenarios(c *gin.Context) {
@@ -140,6 +142,47 @@ func (h *Handler) GetScenarioFlag(c *gin.Context) {
 			"scenario": scenario,
 			"flag":     flag,
 			"value":    value,
+		},
+	})
+}
+
+// GetScenarioFlags returns every registered flag of one scenario in a single
+// response. A page reads several at once (an agent's plugin strip reads four
+// string flags, the experimental-features page three bools); one request
+// replaces the fan-out, and the values come from the same getters the
+// per-flag endpoints use, so the two can never disagree.
+func (h *Handler) GetScenarioFlags(c *gin.Context) {
+	scenario := typ.RuleScenario(c.Param("scenario"))
+	if scenario == "" {
+		apierr.Failure(c, http.StatusBadRequest, "Scenario parameter is required")
+		return
+	}
+	if h.config == nil {
+		apierr.Failure(c, http.StatusInternalServerError, "Global config not available")
+		return
+	}
+
+	bools := make([]string, 0, 3+len(constant.KnownExtensionBoolFlags))
+	bools = append(bools, constant.FlagUnified, constant.FlagSeparate, constant.FlagSkipUsage)
+	for name := range constant.KnownExtensionBoolFlags {
+		bools = append(bools, name)
+	}
+	flags := make(map[string]bool, len(bools))
+	for _, name := range bools {
+		flags[name] = h.config.GetScenarioFlag(scenario, name)
+	}
+
+	stringFlags := make(map[string]string, len(constant.KnownStringFlags))
+	for _, name := range constant.KnownStringFlags {
+		stringFlags[name] = h.config.GetScenarioStringFlag(scenario, name)
+	}
+
+	c.JSON(http.StatusOK, ScenarioFlagsResponse{
+		Success: true,
+		Data: ScenarioFlagsData{
+			Scenario:    scenario,
+			Flags:       flags,
+			StringFlags: stringFlags,
 		},
 	})
 }

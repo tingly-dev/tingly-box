@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
@@ -164,6 +165,10 @@ type UpdateProjectRequest struct {
 	Starred           *bool `json:"starred,omitempty"`
 	Paused            *bool `json:"paused,omitempty"`
 	Archived          *bool `json:"archived,omitempty"`
+	// Config changes the project's wide config (db.ProjectConfig): the
+	// notification preferences today. Only the settings it names change; an
+	// unknown setting, kind or channel is a 400.
+	Config *db.ConfigPatch `json:"config,omitempty"`
 }
 
 // RecoverCoordinatorRequest resolves an interrupted input after reviewing its effects.
@@ -542,6 +547,10 @@ func (h *Handler) project(c *gin.Context) (*db.Project, bool) {
 func projectView(p db.Project) db.Project {
 	p.Repos = append([]db.Repo(nil), p.Repos...)
 	p.ApplyDirectoryDefaults()
+	// The stored config is sparse and may be empty; the API answers the
+	// effective values so no client needs to know the defaults.
+	cfg := db.ParseProjectConfig(p.ConfigJSON)
+	p.Config = &cfg
 	return p
 }
 
@@ -714,7 +723,7 @@ func (h *Handler) updateDefaults(c *gin.Context) {
 	}
 	if req.Name != nil || req.Goal != nil || req.Instructions != nil || req.Repos != nil || req.Directories != nil ||
 		req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.DisableWorktree != nil ||
-		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil {
+		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil || req.Config != nil {
 		apierr.BadRequest(c, "only settings that carry over to new projects can be defaults")
 		return
 	}
@@ -845,7 +854,11 @@ func (h *Handler) stopCoordinator(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Coordinator.StopTurn(p.ID); err != nil {
+	// Send the coordinator an interrupt and wait for the turn to end; a turn
+	// still ending when the grace period passes is reported as it is.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), agentboot.SessionCloseTimeout)
+	defer cancel()
+	if _, err := h.svc.Coordinator.StopTurnWait(ctx, p.ID); err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
@@ -1239,6 +1252,15 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 			return http.StatusBadRequest, fmt.Sprintf("max_running_threads must be a whole number from 1 to %d", rt.MaxRunningThreadsLimit)
 		}
 		p.MaxRunningThreads = *req.MaxRunningThreads
+	}
+	if req.Config != nil {
+		// One entry point for the wide config: it refuses keys this version
+		// does not know (see db.ConfigPatch) and keeps the ones it does not.
+		out, err := db.ApplyConfig(p.ConfigJSON, *req.Config)
+		if err != nil {
+			return http.StatusBadRequest, err.Error()
+		}
+		p.ConfigJSON = out
 	}
 	return 0, ""
 }

@@ -189,10 +189,20 @@ type Project struct {
 	// (1..100); the rest wait their turn. A project starts at
 	// DefaultMaxRunningThreads, and Open gives rows from before the field the
 	// same. A folder does not use it.
-	MaxRunningThreads int        `json:"max_running_threads"`
-	Paused            bool       `json:"paused"`
-	Starred           bool       `json:"starred"`
-	ArchivedAt        *time.Time `json:"archived_at,omitempty"`
+	MaxRunningThreads int `json:"max_running_threads"`
+	// ConfigJSON is the project's one wide config field (project_config.go):
+	// settings that belong to this project but do not need a column of their
+	// own, starting with the notification preferences. It is stored sparse and
+	// read through ParseProjectConfig, never as text.
+	ConfigJSON string `gorm:"column:config_json;type:text" json:"-"`
+	// Config is ConfigJSON as the API shows it: every setting present, with the
+	// defaults applied. It is filled when a project is read for a response and
+	// never stored; a project published without it (a memory change, a delete)
+	// leaves the reader's copy of the config alone.
+	Config     *ProjectConfig `gorm:"-" json:"config,omitempty"`
+	Paused     bool           `json:"paused"`
+	Starred    bool           `json:"starred"`
+	ArchivedAt *time.Time     `json:"archived_at,omitempty"`
 	// DeletedAt marks a deleted project: a soft delete that hides it from
 	// everything the app reads (GetProject, lists, routing, schedules) while
 	// its rows stay, so the cleanup view can say what is left on disk and
@@ -255,6 +265,12 @@ const (
 	ThreadResolved = "resolved"
 )
 
+// What a waiting thread waits for (Thread.WaitKind).
+const (
+	WaitApproval = "approval" // a permission request
+	WaitAsk      = "ask"      // a question
+)
+
 // RestingStatus is where an open thread rests when nothing runs and nothing
 // waits on the user: ready while its branch has commits that were not merged
 // from the Overview, idle otherwise. It is the one rule for it; see
@@ -308,6 +324,11 @@ type Thread struct {
 	Grants []ThreadGrant `gorm:"serializer:json;type:text" json:"grants,omitempty"`
 	// WaitReason says why a waiting thread needs the user.
 	WaitReason string `gorm:"type:text" json:"wait_reason,omitempty"`
+	// WaitKind is what a waiting thread waits for (WaitApproval, WaitAsk), read
+	// from its pending requests; empty when it waits for something else, or is
+	// not waiting. Never stored: it is filled in by Threads.Annotate, so the
+	// browser can tell an approval from a question without a second request.
+	WaitKind string `gorm:"-" json:"wait_kind,omitempty"`
 	// Queued is true while a working thread's turn waits for a free slot under
 	// its project's running limit; it has not started yet.
 	Queued bool `json:"queued,omitempty"`

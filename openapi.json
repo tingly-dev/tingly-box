@@ -195,6 +195,49 @@
         }
       }
     },
+    "/api/v1/bots/capabilities": {
+      "get": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "List the capabilities of several bots in one request; the query is comma-separated bot UUIDs.",
+        "description": "List the capabilities of several bots in one request; the query is comma-separated bot UUIDs.",
+        "operationId": "apiV1BotsCapabilitiesGet",
+        "parameters": [
+          {
+            "name": "bots",
+            "in": "query",
+            "description": "Comma-separated bot UUIDs (at most 200)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityBatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bots query parameter is required or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bots/{bot}/capabilities": {
       "get": {
         "tags": [
@@ -8713,6 +8756,39 @@
         }
       }
     },
+    "/api/v1/scenario/{scenario}/flags": {
+      "get": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Get every registered flag (bool and string) of a scenario in one call",
+        "description": "Get every registered flag (bool and string) of a scenario in one call",
+        "operationId": "apiV1ScenarioScenarioFlagsGet",
+        "parameters": [
+          {
+            "name": "scenario",
+            "in": "path",
+            "description": "Path parameter 'scenario'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFlagsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/scenario/{scenario}/int-flag/{flag}": {
       "get": {
         "tags": [
@@ -12877,12 +12953,13 @@
           {
             "name": "interval",
             "in": "query",
-            "description": "Time bucket: minute, hour, day, week",
+            "description": "Time bucket: 5m (five minutes), minute, hour, day, week",
             "required": false,
             "schema": {
               "type": "string",
               "default": "hour",
               "enum": [
+                "5m",
                 "minute",
                 "hour",
                 "day",
@@ -13190,9 +13267,23 @@
         "tags": [
           "providers"
         ],
-        "summary": "Get all provider catalog entries",
-        "description": "Get all provider catalog entries",
+        "summary": "Get provider catalog entries; view=icons returns only the logo fields (id, icon, auth_type and hosts), which is all icon-only pages need.",
+        "description": "Get provider catalog entries; view=icons returns only the logo fields (id, icon, auth_type and hosts), which is all icon-only pages need.",
         "operationId": "apiV2Provider-catalogGet",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Projection to return. Omit for full entries; \"icons\" returns only the fields needed to draw a provider logo (id, icon, auth_type, canonical_domain, base_url_openai, base_url_anthropic).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "icons"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -13442,6 +13533,20 @@
         "summary": "Get all provider catalog entries",
         "description": "Get all provider catalog entries\n\nDEPRECATED: Use /provider-catalog instead; this alias is kept for backward compatibility.",
         "operationId": "apiV2Provider-templatesGet",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Projection to return. Omit for full entries; \"icons\" returns only the fields needed to draw a provider logo.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "icons"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -15019,6 +15124,31 @@
           "updated_at"
         ]
       },
+      "BotCapabilitySummary": {
+        "type": "object",
+        "properties": {
+          "bot_running": {
+            "type": "boolean",
+            "description": "Field bot_running"
+          },
+          "bot_uuid": {
+            "type": "string",
+            "description": "Field bot_uuid"
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "Field capabilities",
+            "items": {
+              "$ref": "#/components/schemas/BotCapability"
+            }
+          }
+        },
+        "required": [
+          "bot_uuid",
+          "capabilities",
+          "bot_running"
+        ]
+      },
       "BotInteractOption": {
         "type": "object",
         "properties": {
@@ -15273,6 +15403,21 @@
           "answer"
         ]
       },
+      "CapabilityBatchResponse": {
+        "type": "object",
+        "properties": {
+          "bots": {
+            "type": "array",
+            "description": "Field bots",
+            "items": {
+              "$ref": "#/components/schemas/BotCapabilitySummary"
+            }
+          }
+        },
+        "required": [
+          "bots"
+        ]
+      },
       "CapabilityListResponse": {
         "type": "object",
         "properties": {
@@ -15495,6 +15640,36 @@
           "project_id",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ChannelPatch": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        }
+      },
+      "ChannelSwitches": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "boolean",
+            "description": "Field browser"
+          },
+          "im": {
+            "type": "boolean",
+            "description": "Field im"
+          }
+        },
+        "required": [
+          "browser",
+          "im"
         ]
       },
       "ChooseRequest": {
@@ -16254,6 +16429,14 @@
           "success",
           "data"
         ]
+      },
+      "ConfigPatch": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationPatch"
+          }
+        }
       },
       "CoordinatorPromptRequest": {
         "type": "object",
@@ -20898,6 +21081,53 @@
           "output_tokens"
         ]
       },
+      "NotificationPatch": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelPatch"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "properties": {
+          "coordinator": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "failures": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "needs_you": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          },
+          "threads": {
+            "$ref": "#/components/schemas/ChannelSwitches"
+          }
+        },
+        "required": [
+          "coordinator",
+          "threads",
+          "needs_you",
+          "permissions",
+          "failures"
+        ]
+      },
       "OAuthAuthorizeRequest": {
         "type": "object",
         "properties": {
@@ -22310,6 +22540,9 @@
             "type": "boolean",
             "description": "Field auto_start_requests"
           },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -22516,6 +22749,17 @@
           "starred",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ProjectConfig": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "$ref": "#/components/schemas/Notifications"
+          }
+        },
+        "required": [
+          "notifications"
         ]
       },
       "ProjectDefaultsResponse": {
@@ -22754,6 +22998,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ProjectConfig"
           },
           "coordinator_auto_answer": {
             "type": "string",
@@ -24772,6 +25019,52 @@
           "separate"
         ]
       },
+      "ScenarioFlagsData": {
+        "type": "object",
+        "properties": {
+          "flags": {
+            "type": "object",
+            "description": "Field flags",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "scenario": {
+            "type": "string",
+            "description": "Field scenario",
+            "example": "claude_code"
+          },
+          "string_flags": {
+            "type": "object",
+            "description": "Field string_flags",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "scenario",
+          "flags",
+          "string_flags"
+        ]
+      },
+      "ScenarioFlagsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ScenarioFlagsData"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success",
+            "example": true
+          }
+        },
+        "required": [
+          "success",
+          "data"
+        ]
+      },
       "ScenarioIntFlagUpdateRequest": {
         "type": "object",
         "properties": {
@@ -26328,6 +26621,10 @@
             "format": "date-time",
             "description": "Field updated_at"
           },
+          "wait_kind": {
+            "type": "string",
+            "description": "Field wait_kind"
+          },
           "wait_reason": {
             "type": "string",
             "description": "Field wait_reason"
@@ -27396,6 +27693,9 @@
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConfigPatch"
           },
           "coordinator_auto_answer": {
             "type": "string",

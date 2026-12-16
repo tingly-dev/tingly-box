@@ -33,9 +33,11 @@ export interface UsageIdentity {
 
 export type TimeRange = 'today' | 'yesterday' | '3d' | '7d' | '30d' | '90d';
 
+// `5m` is the resolution both one-day charts draw (they bucket to five
+// minutes); asking for minute data only made them fold it down themselves.
 export const TIME_RANGE_CONFIG: Record<TimeRange, { labelKey: string; days: number; interval: string }> = {
-    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: 'minute' },
-    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: 'minute' },
+    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: '5m' },
+    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: '5m' },
     '3d': { labelKey: 'dashboard.overview.range.3d', days: 3, interval: 'day' },
     '7d': { labelKey: 'dashboard.overview.range.7d', days: 7, interval: 'day' },
     '30d': { labelKey: 'dashboard.overview.range.30d', days: 30, interval: 'day' },

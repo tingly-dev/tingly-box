@@ -34,6 +34,7 @@ Two choices, kept apart, in the header’s **More → Layout** menu and remember
   or top bar keeps the page-wide header. See [project layout](./projects-main-layout.md#22-页头).
 - The header's Overview button opens and closes whichever surface the Overview is on.
 - Narrow screens keep the single drawer; the choices are hidden there.
+- Two projects can show one above the other, each with these choices: see [split view](./projects-split-view.md).
 
 ## Why not
 

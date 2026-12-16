@@ -325,6 +325,77 @@ describe('decision notifications', () => {
     });
 });
 
+describe('the project’s own switches', () => {
+    const KINDS = ['coordinator', 'threads', 'needs_you', 'permissions', 'failures'] as const;
+    type Kind = (typeof KINDS)[number];
+    // The project row the engine reads: every kind on, except what off names.
+    const configured = (off: Partial<Record<Kind, { browser?: boolean; im?: boolean }>> = {}) => {
+        const notifications = Object.fromEntries(KINDS.map((kind) => [kind, { browser: true, im: true, ...off[kind] }]));
+        rows = [{ ...project('p1', 'm1'), config: { notifications } } as unknown as ProjectSummary];
+    };
+    const arrive = (id: string, status: string, extra: Partial<Thread> = {}) =>
+        emit({ type: 'thread', project_id: 'p1', data: thread({ id, status, ...extra }) });
+
+    it('a kind off on the browser is not delivered; the same kind on IM only leaves the browser alone', () => {
+        visible('hidden');
+        configured({ failures: { browser: false } });
+        arrive('t1', 'working'); arrive('t1', 'failed', { wait_reason: 'Failed: no' });
+        expect(FakeNotification.instances).toHaveLength(0);
+
+        configured({ failures: { im: false } });
+        arrive('t2', 'working'); arrive('t2', 'failed', { wait_reason: 'Failed: no' });
+        expect(FakeNotification.instances).toHaveLength(1);
+    });
+
+    it('a permission request is the permissions kind and a question needs_you', () => {
+        visible('hidden');
+        configured({ permissions: { browser: false } });
+        arrive('t1', 'working'); arrive('t1', 'waiting', { wait_kind: 'approval', wait_reason: 'Approve: rm -rf' });
+        expect(FakeNotification.instances).toHaveLength(0);
+
+        configured({ needs_you: { browser: false } });
+        arrive('t2', 'working'); arrive('t2', 'waiting', { wait_kind: 'ask', wait_reason: 'Which port?' });
+        expect(FakeNotification.instances).toHaveLength(0);
+        arrive('t3', 'working'); arrive('t3', 'waiting', { wait_kind: 'approval', wait_reason: 'Approve: rm -rf' });
+        // permissions is still on.
+        expect(FakeNotification.instances).toHaveLength(1);
+    });
+
+    it('a decision card is needs_you', () => {
+        visible('hidden');
+        configured({ needs_you: { browser: false } });
+        emit({ type: 'thread_event', project_id: 'p1', data: event({ id: 'd1', payload: '{"question":"Which DB?"}' }) });
+        expect(FakeNotification.instances).toHaveLength(0);
+        configured({ permissions: { browser: false } });
+        emit({ type: 'thread_event', project_id: 'p1', data: event({ id: 'd2', payload: '{"question":"Which DB?"}' }) });
+        expect(FakeNotification.instances).toHaveLength(1);
+    });
+
+    it('turning the coordinator off skips the reply read entirely', async () => {
+        visible('hidden');
+        configured({ coordinator: { browser: false } });
+        mainEvents = [{ id: 'a1', kind: 'assistant', content: 'Done.' }];
+        arrive('m1', 'working'); arrive('m1', 'idle');
+        await flush();
+        expect(FakeNotification.instances).toHaveLength(0);
+        expect(getEvents).not.toHaveBeenCalled();
+
+        configured();
+        arrive('m1', 'working'); arrive('m1', 'idle');
+        await flush();
+        expect(FakeNotification.instances).toHaveLength(1);
+    });
+
+    it('a change to the project’s switches applies to the next event, without a reload', () => {
+        visible('hidden');
+        arrive('t1', 'working'); arrive('t1', 'failed', { wait_reason: 'Failed: no' });
+        expect(FakeNotification.instances).toHaveLength(1);
+        configured({ failures: { browser: false } });
+        arrive('t2', 'working'); arrive('t2', 'failed', { wait_reason: 'Failed: no' });
+        expect(FakeNotification.instances).toHaveLength(1);
+    });
+});
+
 describe('the switch', () => {
     it('off, nothing notifies even hidden', () => {
         visible('hidden');

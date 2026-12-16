@@ -187,6 +187,9 @@ func (m *Threads) SetPermissionMode(id, mode string) (*db.Thread, error) {
 	out, err := m.update(id, func(t *db.Thread) { t.PermissionMode = mode })
 	if err == nil {
 		m.addEvent(out, &db.ThreadEvent{Kind: db.EvSystem, Content: "permission mode: " + orDefault(mode)})
+		// The mode is a live control: apply it to a running turn now, not only
+		// to the next one.
+		m.refreshLaunchNow(id)
 	}
 	return out, err
 }

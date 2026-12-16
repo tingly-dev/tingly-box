@@ -20,6 +20,14 @@ const (
 	FlagMCPProfile      = "mcp_profile"
 )
 
+// KnownStringFlags is every ScenarioFlags string field reachable through
+// Get/SetScenarioStringFlag. The batch read (GET /scenario/:scenario/flags)
+// walks it, so a new string flag belongs here next to its switch case and is
+// then answered by both the per-flag and the batch endpoints.
+var KnownStringFlags = []string{
+	FlagThinkingEffort, FlagRecordingV2, FlagCustomUserAgent, FlagWebTool, FlagMCPProfile,
+}
+
 // ScenarioFlags int field keys. Same contract as above but for
 // GetScenarioIntFlag / SetScenarioIntFlag. None are registered right now:
 // session_affinity was downgraded to a rule-only flag (see
