@@ -3,7 +3,7 @@
 // can land; dropping opens it above or below, each pane a whole project page
 // with its own conversation, Overview and open thread. The URL holds the
 // split (utils/splitView.ts); narrow screens show the top pane alone.
-import { useEffect, useLayoutEffect, useState, type ComponentType, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type DragEvent } from 'react';
 import { Box, Typography, alpha, useMediaQuery, useTheme } from '@mui/material';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -114,7 +114,8 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
     const { paths } = useProjectsHost();
     const theme = useTheme();
     // The same breakpoint that turns the side pane into a drawer: below it one pane is all there is room for.
-    const narrow = useMediaQuery(theme.breakpoints.down('lg'));
+    // Read at once (noSsr): a first render as "wide" would mount the bottom pane, and open its stream, for nothing.
+    const narrow = useMediaQuery(theme.breakpoints.down('lg'), { noSsr: true });
     const split = params.get(SPLIT) ?? '';
     const shown = !narrow && !!split && split !== id;
     useEffect(() => {
@@ -126,9 +127,16 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
     const [ref, room] = useHeight();
     const state = { id, params };
 
-    const close = (zone: SplitZone) => navigate(closeLocation(paths.project, state, zone));
-    const top: PaneScope = { id, prefix: '', storagePrefix: '', titlePriority: 1, onClose: shown ? () => close('top') : undefined };
-    const bottom: PaneScope = { id: split, prefix: SPLIT_PREFIX, storagePrefix: SPLIT_PREFIX, titlePriority: 0, onClose: () => close('bottom') };
+    // Stable while the URL stands: a drag or a divider move re-renders this frame, not the panes.
+    const query = params.toString();
+    const { top, bottom } = useMemo(() => {
+        const at = { id, params: new URLSearchParams(query) };
+        const topTo = closeLocation(paths.project, at, 'top');
+        const bottomTo = closeLocation(paths.project, at, 'bottom');
+        const topScope: PaneScope = { id, prefix: '', storagePrefix: '', titlePriority: 1, ...(shown && { closeTo: topTo, onClose: () => navigate(topTo) }) };
+        const bottomScope: PaneScope = { id: split, prefix: SPLIT_PREFIX, storagePrefix: SPLIT_PREFIX, titlePriority: 0, closeTo: bottomTo, onClose: () => navigate(bottomTo) };
+        return { top: topScope, bottom: bottomScope };
+    }, [id, query, split, shown, paths, navigate]);
     const drop = (zone: SplitZone) => {
         const to = dragged && dropLocation(paths.project, state, dragged.id, zone);
         if (to) navigate(to);

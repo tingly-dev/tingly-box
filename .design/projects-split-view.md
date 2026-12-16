@@ -58,7 +58,11 @@ composer, open thread, decisions and dialogs. What was page-global:
   opens the thread in that pane and keeps the other; a thread already open in either
   pane counts as being viewed (no toast). On a narrow screen nothing routes into the
   hidden pane.
-- Layout choices (More → Layout) stay per browser and apply to both panes.
+- Layout choices (More → Layout) stay per browser. A change applies to the pane it is made in
+  at once; the other pane picks it up when it next loads (not live, so popping out a thread
+  in one pane does not float the other pane's thread).
+- A pane that cannot load (a deleted project) still offers Close; a `split` that names a
+  folder closes that pane instead of leaving for the folder page.
 
 ## Why not
 

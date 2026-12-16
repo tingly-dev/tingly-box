@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { memo } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
@@ -6,13 +7,15 @@ import { SplitWorkspace } from './SplitWorkspace';
 import { usePaneRoute } from './paneScope';
 import { endProjectDrag, startProjectDrag } from './projectDrag';
 
+const renders = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../hooks/useProjectList', () => ({ useProjectList: () => ({ all: [{ id: 'A', name: 'Alpha' }, { id: 'B', name: 'Beta' }, { id: 'C', name: 'Gamma' }] }) }));
 
 const host = { paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' } };
 
 // A pane that shows what it reads and changes only its own thread.
-function Pane() {
+const Pane = memo(function Pane() {
     const { id, params, setParams, scope } = usePaneRoute();
+    renders.count++;
     return (
         <div data-testid={`pane-${id}`}>
             <span>thread:{params.get('thread') ?? ''}</span>
@@ -20,7 +23,7 @@ function Pane() {
             {scope?.onClose && <button onClick={scope.onClose}>close</button>}
         </div>
     );
-}
+});
 
 function Where() {
     const l = useLocation();
@@ -130,4 +133,13 @@ it('shows the top pane alone on a narrow screen, with no drop zones', async () =
     } finally {
         window.matchMedia = original;
     }
+});
+
+it('does not render the panes again while a project is dragged over them', async () => {
+    renderAt('/projects/A?split=B');
+    const before = renders.count;
+    await drag('C', 'Gamma');
+    fireEvent.dragOver(screen.getAllByTestId('split-drop-zone')[1], { dataTransfer: { dropEffect: '' } });
+    act(() => endProjectDrag());
+    expect(renders.count).toBe(before);
 });

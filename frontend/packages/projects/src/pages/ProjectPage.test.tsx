@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
 import ProjectPage from './ProjectPage';
@@ -455,4 +455,26 @@ it('shows two projects one above the other, each with its own data and event str
     const [top, bottom] = screen.getAllByTestId('defaults');
     expect(bottom).toHaveAttribute('data-busy', 'true');
     expect(top).toHaveAttribute('data-busy', 'false');
+});
+
+function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; }
+
+it('closes a split pane that names a folder instead of leaving the page for it', async () => {
+    const folder = { ...p, id: 'f', type: 'folder', path: '/work', name: 'Folder' };
+    m.get.mockImplementation(async (url: string, opts?: { params?: { path?: { id?: string } } }) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: opts?.params?.path?.id === 'f' ? folder : p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?split=f']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<><ProjectPage /><Where /></>} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/projects\/p$/));
+    expect(screen.getAllByTestId('defaults')).toHaveLength(1);
+});
+
+it('lets a split pane that cannot load close itself', async () => {
+    m.get.mockImplementation(async (url: string, opts?: { params?: { path?: { id?: string } } }) => (url === '/api/v1/projects/{id}' && opts?.params?.path?.id === 'gone'
+        ? { error: { error: 'project not found' }, response: new Response(null, { status: 404 }) }
+        : { data: url === '/api/v1/projects/{id}' ? { project: p, threads: [], coordinator_busy: false } : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?split=gone']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<><ProjectPage /><Where /></>} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    const alert = await screen.findByRole('alert');
+    fireEvent.click(within(alert).getByRole('button', { name: 'split.close' }));
+    expect(screen.getByTestId('where').textContent).toBe('/projects/p');
 });

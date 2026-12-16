@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDocumentTitle } from '@tingly/ui';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
@@ -101,7 +101,7 @@ function ProjectTitle({ project, docked, im, onHome }: { project: Project; docke
 
 // The route's page: one project, or two one above the other (SplitWorkspace).
 export default function ProjectPage() {
-    return <SplitWorkspace Pane={ProjectPane} />;
+    return <SplitWorkspace Pane={MemoProjectPane} />;
 }
 
 // One project's whole page. Its project and URL parameters come from its
@@ -581,6 +581,8 @@ function ProjectPane() {
 
     // A folder is a project too, but its page is the folder page.
     if (project && isFolder(project)) {
+        // A folder named as the split's bottom pane: that pane closes rather than taking the page over.
+        if (scope?.closeTo && scope.prefix) return <Navigate to={scope.closeTo} replace />;
         const to = routes.folder(project.path);
         return <Navigate to={threadId ? `${to}${to.includes('?') ? '&' : '?'}session=${encodeURIComponent(threadId)}` : to} replace />;
     }
@@ -588,7 +590,11 @@ function ProjectPane() {
     if (error) {
         return (
             <Box sx={{ maxWidth: 720, mx: 'auto', pt: embedded ? 3 : 8, px: 2 }}>
-                <Alert severity="error" action={<Button color="inherit" component={RouterLink} to={routes.list}>{t('projects.all')}</Button>}>{error}</Alert>
+                <Alert severity="error" action={<>
+                    <Button color="inherit" component={RouterLink} to={routes.list}>{t('projects.all')}</Button>
+                    {/* A pane of a split that cannot load still closes. */}
+                    {scope?.onClose && <Button color="inherit" onClick={scope.onClose}>{t('split.close')}</Button>}
+                </>}>{error}</Alert>
             </Box>
         );
     }
@@ -972,7 +978,8 @@ function ProjectPane() {
                     onClose={() => setSettingsTab(null)}
                     onChanged={(p) => {
                         setProject(p);
-                        if (!p.archived_at && project.archived_at) navigate(routes.project(p.id));
+                        // The bottom pane of a split already shows it; leaving would drop the split.
+                        if (!p.archived_at && project.archived_at && !scope?.prefix) navigate(routes.project(p.id));
                     }}
                     memoryKey={memoryKey}
                 />
@@ -980,3 +987,6 @@ function ProjectPane() {
         </ReferenceProvider></ThreadRequestsProvider>
     );
 }
+
+// The split frame re-renders on a drag or a divider move; a pane only on its own scope.
+const MemoProjectPane = memo(ProjectPane);

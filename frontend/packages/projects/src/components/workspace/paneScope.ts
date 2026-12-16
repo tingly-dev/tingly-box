@@ -13,6 +13,8 @@ export interface PaneScope {
     storagePrefix: string;
     /** Set while two panes show: close this one. */
     onClose?: () => void;
+    /** Where closing this pane leads (set while two panes show). */
+    closeTo?: string;
     /** The tab names the top pane's project; the bottom pane's yields to it. */
     titlePriority: number;
 }
