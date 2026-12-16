@@ -3,18 +3,52 @@ package pii
 import "unicode"
 
 func init() {
-	// Anthropic, DeepSeek, and OpenAI all prefix keys with "sk-"; the more
-	// specific patterns are registered first so they claim the range before
-	// the generic OpenAI pattern, which would also match them, gets a turn.
-	registerRegex(TypeSecretAnthropicKey, `\bsk-ant-[A-Za-z0-9_-]{20,}\b`, nil)
-	// DeepSeek keys are lowercase-hex only with no sub-prefix, unlike
-	// OpenAI's mixed-case/dash body — that's what disambiguates them.
+	// Several providers prefix keys with "sk-"; the more specific patterns
+	// are registered first so they claim the range before a broader one
+	// (notably OpenAI's) gets a turn at the same text.
+	//
+	// Anthropic and OpenAI patterns below follow the sourced, tested set at
+	// github.com/odomojuli/regextokens (each traced to the issuing
+	// provider's own docs) rather than a guessed shape.
+	registerRegex(TypeSecretOpenRouterKey, `\bsk-or-v1-[A-Za-z0-9_-]{32,128}\b`, nil)
+	registerRegex(TypeSecretAnthropicKey, `\bsk-ant-(?:api03|admin01)-[0-9A-Za-z_-]{93}AA\b`, nil)
+	// DeepSeek and Kimi/Moonshot both issue bare "sk-" keys with no other
+	// distinguishing marker (unlike Anthropic's "-ant-" or OpenAI's
+	// embedded T3BlbkFJ below), and Moonshot's exact body shape isn't
+	// documented anywhere public — so Kimi is keyword-gated to stay safe,
+	// while DeepSeek's lowercase-hex-only body is distinctive enough to
+	// stand alone.
 	registerRegex(TypeSecretDeepSeekKey, `\bsk-[a-f0-9]{32,48}\b`, nil)
-	registerRegex(TypeSecretOpenAIKey, `\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}\b`, nil)
+	registerGroupRegex(TypeSecretKimiKey, `(?i)(?:kimi|moonshot)[\w.\-= :'"]{0,25}(sk-[A-Za-z0-9]{24,64})`)
+	// Modern OpenAI keys embed the literal T3BlbkFJ (base64 for "OpenAI")
+	// mid-token; anchoring on it instead of a bare "sk-" + alnum run is
+	// what keeps this from also claiming every other "sk-" prefixed key
+	// above, with no explicit ordering required.
+	registerRegex(TypeSecretOpenAIKey, `\bsk-(?:proj-|svcacct-|admin-)?[0-9A-Za-z_-]{20,74}T3BlbkFJ[0-9A-Za-z_-]{20,74}\b`, nil)
 
 	// Zhipu/GLM (bigmodel.cn) API keys are "{32-char hex id}.{secret}",
 	// used directly as a bearer token or to sign a short-lived JWT.
 	registerRegex(TypeSecretGLMKey, `\b[0-9a-f]{32}\.[A-Za-z0-9]{6,24}\b`, nil)
+	// MiniMax's key format isn't documented publicly either; keyword-gated
+	// like Kimi above. Fixed length (not a range, unlike the prefixed
+	// patterns above): the filler clause's \w overlaps this body's charset,
+	// so a *ranged* body lets the greedy filler eat into it instead of
+	// stopping at the real boundary — Mistral and Cohere above sidestep the
+	// same trap the same way.
+	registerGroupRegex(TypeSecretMiniMaxKey, `(?i)minimax[\w.\-= :'"]{0,25}([A-Za-z0-9_-]{40})`)
+
+	registerRegex(TypeSecretGroqKey, `\bgsk_[A-Za-z0-9]{32,64}\b`, nil)
+	registerRegex(TypeSecretXAIKey, `\bxai-[A-Za-z0-9]{60,120}\b`, nil)
+	registerRegex(TypeSecretPerplexityKey, `\bpplx-[A-Za-z0-9]{32,64}\b`, nil)
+	registerRegex(TypeSecretReplicateToken, `\br8_[A-Za-z0-9]{35,40}\b`, nil)
+	registerRegex(TypeSecretHuggingFace, `\bhf_[0-9A-Za-z]{34}\b`, nil)
+	// Fireworks' fw_ prefix collides with its own fw_version... identifiers,
+	// and Mistral/Cohere document no prefix or length at all for their
+	// opaque keys — all three are keyword-gated for the same reason Kimi
+	// and MiniMax are above.
+	registerGroupRegex(TypeSecretFireworksKey, `(?i)fireworks[\w.\-= :'"]{0,25}(fw_[A-Za-z0-9]{16,48})`)
+	registerGroupRegex(TypeSecretMistralKey, `(?i)mistral[\w.\-= :'"]{0,25}([A-Za-z0-9]{32})`)
+	registerGroupRegex(TypeSecretCohereKey, `(?i)cohere[\w.\-= :'"]{0,25}([A-Za-z0-9]{40})`)
 
 	registerRegex(TypeSecretAWSAccessKey, `\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\b`, nil)
 	// A bare 40-char base64-alphabet run is the AWS secret-key shape, but
