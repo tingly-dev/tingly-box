@@ -17,7 +17,7 @@ import { HeldMessages, heldMessages } from './HeldMessages';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, Info, MoreVert, RailHide, RailShow, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { ComposerStrip } from './ComposerStrip';
@@ -718,7 +718,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             <IconButton size="small" onClick={() => wide && !phone ? toggleRail() : setDetailsOpen((open) => !open)}
                                 aria-expanded={detailsVisible} aria-haspopup={phone ? 'dialog' : undefined} aria-label={detailsLabel}
                                 sx={{ flexShrink: 0, ...(session && sheet && { bgcolor: 'action.selected' }) }}>
-                                {!session ? <Info fontSize="small" /> : wide && !railOn ? <RailShow fontSize="small" /> : <RailHide fontSize="small" />}
+                                <Info fontSize="small" />
                             </IconButton>
                         </Tooltip>
                     )}
