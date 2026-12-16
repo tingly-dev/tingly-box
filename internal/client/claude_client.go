@@ -33,11 +33,10 @@ var _ AnthropicClientInterface = (*ClaudeClient)(nil)
 type ClaudeClient struct {
 	*AnthropicClient
 	native bool // claude_code_version selects the native profile (claude_version.go)
-	// wire selects the API wire version (see AnthropicWire): WireV2, built by
-	// NewClaudeClientV2: SDK-default version header, Bearer auth for every
-	// credential shape, sampling extras stripped. Selection is held back —
+	// The wire variant lives on the embedded AnthropicClient (c.wire). WireV2,
+	// built by NewClaudeClientV2: SDK-default version header, Bearer auth for
+	// every credential shape, sampling extras stripped. Selection is held back —
 	// see TODO(v2-rollout) in pool.go.
-	wire AnthropicWire
 }
 
 // NewClaudeClient creates a new Claude client wrapper.
@@ -133,9 +132,10 @@ func newClaudeClientWithWire(ctx context.Context, provider *typ.Provider, model 
 		client:     anthropicClient,
 		provider:   provider,
 		httpClient: httpClient,
+		wire:       wire,
 	}
 
-	return &ClaudeClient{AnthropicClient: base, native: native, wire: wire}, nil
+	return &ClaudeClient{AnthropicClient: base, native: native}, nil
 }
 
 // applyClaudeCodeHeaders applies Claude Code specific headers via SDK options.
