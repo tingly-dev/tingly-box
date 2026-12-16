@@ -30,6 +30,16 @@ type fakeSink struct {
 	sent []sentText
 	ch   chan sentText
 	err  error
+	// files are the files it was asked to deliver, kept apart from ch so
+	// tests that read the text messages are not disturbed by them.
+	files []sentText
+}
+
+// sentFiles are the files delivered so far, as chat and file name.
+func (f *fakeSink) sentFiles() []sentText {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]sentText(nil), f.files...)
 }
 
 func newFakeSink() *fakeSink { return &fakeSink{ch: make(chan sentText, 32)} }
@@ -46,7 +56,12 @@ func (f *fakeSink) Text(_ context.Context, to agent.ChatRef, text string) error 
 	return f.err
 }
 
-func (f *fakeSink) File(context.Context, agent.ChatRef, agent.OutFile) error { return nil }
+func (f *fakeSink) File(_ context.Context, to agent.ChatRef, file agent.OutFile) error {
+	f.mu.Lock()
+	f.files = append(f.files, sentText{to.Platform, to.ChatID, file.Name})
+	f.mu.Unlock()
+	return nil
+}
 
 func (f *fakeSink) Prompt(context.Context, agent.ChatRef, agent.Prompt) (string, error) {
 	return "", agent.ErrNoButtons
