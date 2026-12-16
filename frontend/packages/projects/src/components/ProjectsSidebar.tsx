@@ -10,7 +10,7 @@ import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, Folder, Pause, Settings, Stack, Star, StarBorder } from './icons';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
-import { StatusDots } from './StatusDots';
+import { ICON_SLOT_SX, ROW_PAD_LEFT, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
 import { splitIds } from '../utils/splitView';
 
@@ -48,11 +48,6 @@ export interface ProjectsSidebarRow {
 const PAUSED_ROW_SX = {
     opacity: 0.45,
     '&:hover': { opacity: 1 },
-} as const;
-
-/** Not drawn and not part of the link's name: the row's description (aria-describedby) points at it. */
-const VISUALLY_HIDDEN = {
-    position: 'absolute', width: 1, height: 1, p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
 } as const;
 
 /** A titled group of rows. Hosts pass their own (e.g. Tingly Box's working folders). */
@@ -154,7 +149,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                     const attention = !paused && row.attention;
                     const running = !paused && row.running;
                     // The dots in words: hover text, and the row's description for screen readers.
-                    const status = [running && t('sidebar.statusRunning'), attention && t('sidebar.statusAttention')].filter(Boolean).join(' · ');
+                    const status = statusWords(t, running, attention);
                     const statusId = `${baseId}-status-${row.key}`;
                     const icon = paused ? (
                         // The tip describes the pause mark; the row keeps its own name.
@@ -189,7 +184,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         sx={{
                             ...NAV_ROW_COMPACT_SX,
                             mx: 0,
-                            pl: '10px',
+                            pl: ROW_PAD_LEFT,
                             color: 'text.secondary',
                             '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
                             ...(row.selected && navRowSelectedSx),
@@ -198,7 +193,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                             ...(paused && PAUSED_ROW_SX),
                         }}
                     >
-                        <ListItemIcon sx={{ minWidth: 36, color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 0.5, '& svg': { fontSize: 16 } }}>
+                        <ListItemIcon sx={{ ...ICON_SLOT_SX, color: 'inherit' }}>
                             {/* The status marks have their own slot left of the icon, two
                                 dots wide whatever shows, so the icon and name never move.
                                 The row's left padding gives it room: the icon sits where

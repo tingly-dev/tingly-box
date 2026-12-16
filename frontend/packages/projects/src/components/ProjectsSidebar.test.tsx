@@ -264,6 +264,26 @@ describe('ProjectsSidebar', () => {
         const projects = screen.getByRole('region', { name: 'nav.projects' });
         expect(within(projects).queryByRole('button', { name: /sidebar\.(fold|unfold)/ })).not.toBeInTheDocument();
     });
+    it('draws a working folder like a project row: its dots and icon on the left, the same slot', async () => {
+        const folders = [folder('f-both', '/home/me/both', 1, 2), folder('f-run', '/home/me/run', 0, 1), folder('f-idle', '/home/me/idle', 0, 0)];
+        show(host([summary('a', 'Alpha', 1), ...folders]), '/p', { showWorkdirs: true });
+        const region = await screen.findByRole('region', { name: 'workdir.title' });
+        const link = async (name: string) => within(region).findByRole('link', { name });
+        const both = await link('both');
+        expect(both.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'both');
+        expect((await link('run')).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'running');
+        expect((await link('idle')).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');
+        expect(both).toHaveAccessibleDescription('sidebar.statusRunning · sidebar.statusAttention');
+        expect(await link('idle')).not.toHaveAttribute('aria-describedby');
+        // The dots come before the folder icon, in a slot as wide as a project row's,
+        // and no dot is left at the row's end.
+        const slot = both.querySelector('.row-status-dot')!.parentElement!;
+        expect(slot.querySelector('svg')).not.toBeNull();
+        const projectSlot = screen.getByRole('region', { name: 'nav.projects' }).querySelector('a[href="/p/a"] .MuiListItemIcon-root')!;
+        expect(getComputedStyle(slot).minWidth).toBe(getComputedStyle(projectSlot).minWidth);
+        expect(region.querySelector('[data-testid="rollup"]')).toBeNull();
+    });
+
     it('limits older sessions while keeping urgent and selected sessions visible', async () => {
         const h = host([folder('f-app', '/home/me/app', 1)]);
         const threads = Array.from({ length: 7 }, (_, i) => ({ id: `t-${i}`, title: `Session ${i}`, status: i === 6 ? 'waiting' : 'idle', updated_at: `2026-10-${String(20 - i).padStart(2, '0')}T00:00:00Z` }));
