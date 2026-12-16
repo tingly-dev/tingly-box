@@ -70,16 +70,17 @@ func init() {
 	}
 }
 
-// ampRule builds the built-in Amp wildcard rule. Amp picks canonical
-// provider/model ids on its side, so the only request model tb can rely on is
-// "*"; exact-id rules can be added alongside it when a specific Amp model
-// should route to its own provider/model.
+// ampRule builds the built-in Amp wildcard rule. Amp picks its model ids on
+// its side (bare provider ids such as "claude-opus-4-6"), so the only request
+// model tb can rely on is "*"; exact-id rules (bare or "provider/"-prefixed,
+// see NormalizeAmpModelID) can be added alongside it when a specific Amp
+// model should route to its own provider/model.
 func ampRule() typ.Rule {
 	return typ.Rule{
 		UUID:         RuleUUIDAmp,
 		Scenario:     typ.ScenarioAmp,
 		RequestModel: "*",
-		Description:  "Amp - wildcard route for Amp's provider/model ids",
+		Description:  "Amp - wildcard route for every Amp model id",
 		Services:     []*loadbalance.Service{},
 		LBTactic: typ.Tactic{
 			Type:   loadbalance.TacticRandom,

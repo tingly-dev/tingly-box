@@ -31,9 +31,11 @@ var CodexRequestModels = []string{
 	"tingly-codex",
 }
 
-// AmpRequestModels seeds the default Amp rule. Amp sends its canonical
-// `provider/model` ids, so the wildcard is the only request model guaranteed
-// to match; exact-id rules can be added alongside it.
+// AmpRequestModels seeds the default Amp rule. Amp chooses its model ids
+// (bare provider ids such as "claude-opus-4-6", sometimes with an
+// "-api-preview" suffix) and changes them between releases, so the wildcard
+// is the only request model guaranteed to match; exact-id rules can be added
+// alongside it, bare or "provider/"-prefixed (config.NormalizeAmpModelID).
 var AmpRequestModels = []string{
 	"*",
 }

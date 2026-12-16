@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -326,6 +327,22 @@ func IsWildcardRuleName(name string) bool {
 	return name == WildcardRuleName
 }
 
+// ampAPIPreviewSuffix is an alias suffix Amp may append to a model id; the
+// provider API does not know it (as observed by ampcode-connector).
+const ampAPIPreviewSuffix = "-api-preview"
+
+// NormalizeAmpModelID reduces an Amp model id to the bare provider id used
+// for rule matching: a leading "provider/" (Amp's Custom URL mapping syntax,
+// e.g. "anthropic/claude-opus-4-6") and a trailing "-api-preview" are dropped.
+// Matching is case-sensitive like every other rule match.
+func NormalizeAmpModelID(id string) string {
+	id = strings.TrimSpace(id)
+	if i := strings.IndexByte(id, '/'); i >= 0 {
+		id = id[i+1:]
+	}
+	return strings.TrimSuffix(id, ampAPIPreviewSuffix)
+}
+
 // legacyCCRequestAlias maps the request models Claude Code settings files used
 // to name — separate mode's "default" tier and the "tingly/cc*" names — to the
 // slot rule that answers to them now ("cc", "sonnet", ...; TEP-2197).
@@ -375,6 +392,21 @@ func (c *Config) MatchRuleByModelAndScenario(requestModel string, scenario typ.R
 		if alias, ok := legacyCCRequestAlias[TrimContext1M(requestModel)]; ok {
 			for _, rule := range c.Rules {
 				if rule.RequestModel == alias && rule.GetScenario() == scenario {
+					return &rule
+				}
+			}
+		}
+	}
+
+	// Amp sends bare provider ids ("claude-opus-4-6"), sometimes with an
+	// "-api-preview" alias suffix, while users may write rules in Amp's
+	// Custom URL syntax ("anthropic/claude-opus-4-6"). Compare both sides in
+	// one form so either spelling of a rule wins over the wildcard.
+	if scenario.Is(typ.ScenarioAmp) {
+		if want := NormalizeAmpModelID(requestModel); want != "" {
+			for _, rule := range c.Rules {
+				if rule.GetScenario() == scenario && !IsWildcardRuleName(rule.RequestModel) &&
+					NormalizeAmpModelID(rule.RequestModel) == want {
 					return &rule
 				}
 			}
