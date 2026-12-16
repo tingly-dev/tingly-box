@@ -21,6 +21,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/db"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -68,6 +69,12 @@ type Config struct {
 	// remembered so a later start or restart without the flag keeps using it.
 	// Empty means "<config dir>-project".
 	ProjectsDir string `json:"projects_dir,omitempty"`
+
+	// RemoteHosts are the tingly-box instances the Workspace browses over SSH
+	// (.design/remote-hosts.md). Only non-secret fields live here; the remote
+	// token, key passphrase, password and trusted host-key fingerprint are in
+	// remote_hosts.secrets.json (0600).
+	RemoteHosts []remotehost.HostConfig `json:"remote_hosts,omitempty" yaml:"remote_hosts,omitempty"`
 
 	// Server settings
 	DefaultMaxTokens int  `json:"default_max_tokens"` // Default max_tokens for anthropic API requests

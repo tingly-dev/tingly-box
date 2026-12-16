@@ -33,6 +33,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/obs"
 	"github.com/tingly-dev/tingly-box/internal/probe"
 	"github.com/tingly-dev/tingly-box/internal/protocolserver/servertool"
+	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/hooks"
 	guardrailsmodule "github.com/tingly-dev/tingly-box/internal/server/module/guardrails"
 	imbotmodule "github.com/tingly-dev/tingly-box/internal/server/module/imbot"
@@ -85,6 +86,11 @@ type Server struct {
 	// using the interface keeps the seam narrow and replaces the previous
 	// untyped interface{} that required inline type assertions everywhere.
 	imbotSettingsHandler imbotmodule.LifecycleController
+
+	// remoteHosts owns the SSH connections to other tingly-box instances
+	// (.design/remote-hosts.md). Nil when the feature's config dir is unknown
+	// or its secrets file is unusable.
+	remoteHosts *remotehost.Manager
 
 	// remote middle-layer state. The channel registry holds running
 	// imbot Channel adapters; the interaction registry stores pending

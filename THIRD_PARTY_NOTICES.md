@@ -114,7 +114,7 @@ NOTICE.
 | github.com/pelletier/go-toml/v2 | v2.4.3 | MIT | [LICENSE](https://github.com/pelletier/go-toml/blob/v2.4.3/LICENSE) | - |
 | github.com/pkg/browser | v0.0.0-20240102092130-5ac0b6a4141c | BSD-2-Clause | [LICENSE](https://github.com/pkg/browser/blob/5ac0b6a4141c/LICENSE) | - |
 | github.com/quic-go/qpack | v0.6.0 | MIT | [LICENSE.md](https://github.com/quic-go/qpack/blob/v0.6.0/LICENSE.md) | - |
-| github.com/quic-go/quic-go | v0.59.0 | MIT | [LICENSE](https://github.com/quic-go/quic-go/blob/v0.59.0/LICENSE) | - |
+| github.com/quic-go/quic-go | v0.62.0 | MIT | [LICENSE](https://github.com/quic-go/quic-go/blob/v0.62.0/LICENSE) | - |
 | github.com/rivo/uniseg | v0.4.7 | MIT | [LICENSE.txt](https://github.com/rivo/uniseg/blob/v0.4.7/LICENSE.txt) | - |
 | github.com/robfig/cron/v3 | v3.0.1 | MIT | [LICENSE](https://github.com/robfig/cron/blob/v3.0.1/LICENSE) | - |
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.2 | Apache-2.0 | [LICENSE](https://github.com/santhosh-tekuri/jsonschema/blob/v6.0.2/LICENSE) | - |
@@ -138,6 +138,7 @@ NOTICE.
 | github.com/tidwall/pretty | v1.3.0 | MIT | [LICENSE](https://github.com/tidwall/pretty/blob/v1.3.0/LICENSE) | - |
 | github.com/tidwall/sjson | v1.2.5 | MIT | [LICENSE](https://github.com/tidwall/sjson/blob/v1.2.5/LICENSE) | - |
 | github.com/tiktoken-go/tokenizer | v0.8.0 | MIT | [LICENSE](https://github.com/tiktoken-go/tokenizer/blob/v0.8.0/LICENSE) | - |
+| github.com/tingly-dev/tingly-ssh/pkg | v0.1.1-0.20261216061619-02e9b5a593ab | MPL-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-ssh/blob/02e9b5a593ab/LICENSE) | - |
 | github.com/tingly-dev/weixin/v2 | v2.4.13 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.13/LICENSE) | - |
 | github.com/ugorji/go/codec | v1.3.1 | MIT | [LICENSE](https://github.com/ugorji/go/blob/codec/v1.3.1/codec/LICENSE) | - |
 | github.com/xo/terminfo | v0.0.0-20220910002029-abceb7e1c41e | MIT | [LICENSE](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) | - |
