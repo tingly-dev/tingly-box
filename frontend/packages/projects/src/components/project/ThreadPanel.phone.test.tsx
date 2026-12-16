@@ -44,6 +44,14 @@ describe('the thread page on a phone', () => {
         expect(screen.getByRole('region', { name: 'rail.status' })).toBeInTheDocument();
     });
 
+    it('gives a folder session the same Details button as a thread, not a More-menu entry', () => {
+        render(<ThreadPanel {...props} folder backLabel="New session" />);
+        expect(screen.getByRole('button', { name: 'rail.title' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'thread.backTo' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
+        expect(screen.queryByRole('menuitem', { name: 'rail.title' })).toBeNull();
+    });
+
     it('puts Resolve before Details in the compact bar; More keeps Resolve but not Details', () => {
         render(<ThreadPanel {...props} />);
         const resolve = screen.getByRole('button', { name: 'thread.resolveQuick' });
