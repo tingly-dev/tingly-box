@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
 import { NAV_ROW_COMPACT_SX, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -10,6 +10,7 @@ import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, Folder, Pause, Settings, Stack, Star, StarBorder } from './icons';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
+import { StatusDots } from './StatusDots';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
 import { splitIds } from '../utils/splitView';
 
@@ -25,9 +26,9 @@ export interface ProjectsSidebarRow {
     /** Router path the row opens. */
     to: string;
     selected?: boolean;
-    /** Something here waits on the user: a dot on the icon. */
+    /** Something here waits on the user: an amber dot before the icon. */
     attention?: boolean;
-    /** Work runs here and nothing waits: a quieter dot. */
+    /** Work runs here: a neutral dot beside it, shown with the amber one when both hold. */
     running?: boolean;
     /** Paused: the row dims until hovered and shows a pause mark instead of the dots. */
     paused?: boolean;
@@ -47,6 +48,11 @@ export interface ProjectsSidebarRow {
 const PAUSED_ROW_SX = {
     opacity: 0.45,
     '&:hover': { opacity: 1 },
+} as const;
+
+/** Not drawn and not part of the link's name: the row's description (aria-describedby) points at it. */
+const VISUALLY_HIDDEN = {
+    position: 'absolute', width: 1, height: 1, p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
 } as const;
 
 /** A titled group of rows. Hosts pass their own (e.g. Tingly Box's working folders). */
@@ -107,6 +113,7 @@ const HEADER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary
 
 function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection; onNavigate?: () => void }) {
     const { t } = useTranslation('projects');
+    const baseId = useId();
     const title = (
         <Typography noWrap sx={{ flex: 1, fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary' }}>
             {section.title}
@@ -146,6 +153,9 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                     const paused = !!row.paused;
                     const attention = !paused && row.attention;
                     const running = !paused && row.running;
+                    // The dots in words: hover text, and the row's description for screen readers.
+                    const status = [running && t('sidebar.statusRunning'), attention && t('sidebar.statusAttention')].filter(Boolean).join(' · ');
+                    const statusId = `${baseId}-status-${row.key}`;
                     const icon = paused ? (
                         // The tip describes the pause mark; the row keeps its own name.
                         <Tooltip title={t('sidebar.pausedTip')} describeChild>
@@ -175,9 +185,11 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         onDragStart={row.drag && ((e: DragEvent) => startProjectDrag(e, row.drag!))}
                         onDragEnd={row.drag && endProjectDrag}
                         aria-current={row.selected ? 'page' : undefined}
+                        aria-describedby={status ? statusId : undefined}
                         sx={{
                             ...NAV_ROW_COMPACT_SX,
                             mx: 0,
+                            pl: '10px',
                             color: 'text.secondary',
                             '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
                             ...(row.selected && navRowSelectedSx),
@@ -186,22 +198,16 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                             ...(paused && PAUSED_ROW_SX),
                         }}
                     >
-                        <ListItemIcon sx={{ minWidth: 30, color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 0.75, '& svg': { fontSize: 16 } }}>
-                            {/* The status mark has its own slot left of the icon: it
-                                never sits on the icon or shifts with the selected look. */}
-                            <Box
-                                component="span"
+                        <ListItemIcon sx={{ minWidth: 36, color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 0.5, '& svg': { fontSize: 16 } }}>
+                            {/* The status marks have their own slot left of the icon, two
+                                dots wide whatever shows, so the icon and name never move.
+                                The row's left padding gives it room: the icon sits where
+                                it did with one dot. */}
+                            <StatusDots
                                 className="row-status-dot"
-                                aria-hidden
-                                data-state={attention ? 'attention' : running ? 'running' : 'idle'}
-                                sx={{
-                                    width: 6,
-                                    height: 6,
-                                    borderRadius: '50%',
-                                    flexShrink: 0,
-                                    bgcolor: attention ? 'warning.main' : 'text.secondary',
-                                    opacity: attention || running ? 1 : 0,
-                                }}
+                                running={running}
+                                attention={attention}
+                                title={status || undefined}
                             />
                             {icon}
                         </ListItemIcon>
@@ -213,6 +219,8 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         />
                         {row.end != null && <Box className="row-end" sx={{ ml: 1, flexShrink: 0, display: 'flex', alignItems: 'center' }}>{row.end}</Box>}
                     </ListItemButton>
+                    {/* Outside the link, so it is not part of its name or text. */}
+                    {status && <Box component="span" id={statusId} aria-hidden sx={VISUALLY_HIDDEN}>{status}</Box>}
                     {row.pin && (
                         // A full-height slot centres the button on the row line
                         // whatever the row's height; only its opacity changes.
@@ -276,7 +284,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
     const onProjectPage = !!projects?.some((p) => location.pathname === paths.project(p.id));
 
-    // What waits on the user, or works, dots the icon; waiting wins the colour.
+    // What waits on the user, and what works, each dots the row: both can show.
     const state = (p: { threads: { waiting: number; failed: number; working: number } }) => ({
         attention: p.threads.waiting + p.threads.failed > 0,
         running: p.threads.working > 0,
