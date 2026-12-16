@@ -61,7 +61,7 @@ export function useRecentThreads(): RecentThreads {
         let alive = true;
         // Rows only: no task or last report (most of each thread's bytes). A
         // thread frame from the stream carries them; the rows do not read them.
-        void unwrap(api.GET('/api/v1/threads', { params: { query: { status: RECENT_STATUSES.join(','), brief: true } } })).then(
+        void unwrap(api.GET('/api/v1/projects/threads', { params: { query: { status: RECENT_STATUSES.join(','), brief: true } } })).then(
             (r) => { if (alive) setThreads(r.threads.filter((th) => !th.archived_at)); },
             // Unreachable: keep what was shown (an empty list on the first read).
             () => { if (alive) setThreads((list) => list ?? []); },

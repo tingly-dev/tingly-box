@@ -141,7 +141,7 @@ export interface ComposerProps {
     /** Typing "/" at the start offers the slash commands the host runs. */
     slashCommands?: boolean;
     /**
-     * Skills to offer beside the built-ins, from GET /threads/{id}/commands.
+     * Skills to offer beside the built-ins, from GET /projects/threads/{id}/commands.
      * They come from the project's .agents/skills (Agent Skills), with Claude
      * Code's files and config.json as read-compatible fallbacks. Selecting one
      * inserts "/name "; the host expands it to its instructions.

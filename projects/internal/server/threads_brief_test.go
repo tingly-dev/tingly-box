@@ -18,8 +18,8 @@ func TestNeedingThreadsBriefLeavesOutTaskAndReport(t *testing.T) {
 	require.NoError(t, store.CreateThread(th))
 
 	var full, brief struct{ Threads []db.Thread }
-	require.Equal(t, 200, c.do("GET", "/threads?status=waiting", nil, &full))
-	require.Equal(t, 200, c.do("GET", "/threads?status=waiting&brief=true", nil, &brief))
+	require.Equal(t, 200, c.do("GET", "/projects/threads?status=waiting", nil, &full))
+	require.Equal(t, 200, c.do("GET", "/projects/threads?status=waiting&brief=true", nil, &brief))
 	require.Len(t, full.Threads, 1)
 	require.Len(t, brief.Threads, 1)
 	assert.Equal(t, "a long task", full.Threads[0].Task)

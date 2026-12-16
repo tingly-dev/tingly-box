@@ -35,7 +35,7 @@ describe('PublishedFilesList', () => {
     it('shows an image as a thumbnail loaded through its thread', async () => {
         render(<PublishedFilesList files={[file({ name: 'p99.png', path: 'uploads/p99.png', type: 'image/png' })]} />);
         await waitFor(() => expect(screen.getByRole('img', { name: 'p99.png' })).toHaveAttribute('src', 'blob:thumb'));
-        expect(m.fetch).toHaveBeenCalledWith('/api/v1/threads/t-pool/attachments/file?path=uploads%2Fp99.png');
+        expect(m.fetch).toHaveBeenCalledWith('/api/v1/projects/threads/t-pool/attachments/file?path=uploads%2Fp99.png');
     });
 
     it('marks a missing file and offers no download for it', () => {
@@ -114,6 +114,6 @@ describe('revealAttachment', () => {
     });
 
     it('builds the download address through the sending thread', () => {
-        expect(fileSrc(file({ thread_id: 't-x', path: 'uploads/a b.png' }))).toBe('/api/v1/threads/t-x/attachments/file?path=uploads%2Fa%20b.png');
+        expect(fileSrc(file({ thread_id: 't-x', path: 'uploads/a b.png' }))).toBe('/api/v1/projects/threads/t-x/attachments/file?path=uploads%2Fa%20b.png');
     });
 });

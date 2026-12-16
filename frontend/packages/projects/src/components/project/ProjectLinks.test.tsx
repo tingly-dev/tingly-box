@@ -134,7 +134,7 @@ describe('ProjectLinks', () => {
         let row = screen.getByRole('link', { name: '#2 Newer' }) as HTMLElement;
         while (!within(row).queryByRole('button', { name: 'links.refresh' })) row = row.parentElement!;
         fireEvent.click(within(row).getByRole('button', { name: 'links.refresh' }));
-        expect(post).toHaveBeenCalledWith('/api/v1/threads/{id}/links/refresh', { params: { path: { id: 'b' } }, body: { repo: 'acme/w', kind: 'pr', number: 2 } });
+        expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/links/refresh', { params: { path: { id: 'b' } }, body: { repo: 'acme/w', kind: 'pr', number: 2 } });
     });
 
     it('folds a group from its heading and remembers it', () => {

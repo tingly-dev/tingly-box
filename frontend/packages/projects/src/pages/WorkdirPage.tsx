@@ -152,7 +152,7 @@ export default function WorkdirPage() {
     const loadSession = useCallback(async (sid: string) => {
         const n = ++sessionReq.current;
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}', { params: { path: { id: sid } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: sid } } }));
             if (n !== sessionReq.current) return;
             setLiveTasks(d.background_tasks ?? []);
             setTurnRunning(d.running);
@@ -174,7 +174,7 @@ export default function WorkdirPage() {
     const loadTasks = useCallback(async (sid: string) => {
         const n = sessionReq.current;
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}', { params: { path: { id: sid } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: sid } } }));
             if (n !== sessionReq.current) return;
             setLiveTasks(d.background_tasks ?? []);
             setSessions((list) => upsert(list ?? [], d.thread));

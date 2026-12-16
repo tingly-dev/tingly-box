@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { isMockNewcomer } from './mockConfig'
 
-// Mock-mode data for Projects (/api/v1/projects and /api/v1/threads,
+// Mock-mode data for Projects (/api/v1/projects and /api/v1/projects/threads,
 // @tingly/projects): a few projects in different states, one of them with a
 // conversation (its main thread's events), threads in every status (one
 // waiting on the user, so the rail shows its dot), a small Library, and
@@ -705,14 +705,14 @@ export const projectsHandlers = [
         return HttpResponse.json({ absolute }, { status: 201 })
     }),
     // A refresh reads GitHub again: the mock answers after a moment, as if it had.
-    http.post('/api/v1/threads/:tid/links/refresh', async ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/links/refresh', async ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
     }),
     // Resolve on a conflict mark: the thread takes the request and starts a turn; the mark stays until GitHub says otherwise.
-    http.post('/api/v1/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
         const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string })[] } | undefined)
         const l = th?.links?.find((x) => x.number === Number(params.number))
         if (!th || !l) return HttpResponse.json({ error: 'this thread has no such PR' }, { status: 404 })
@@ -736,7 +736,7 @@ export const projectsHandlers = [
         { scope: 'repo', kind: 'skills', path: '/Users/me/code/payments-api/.claude/skills', enabled: true, count: 2 },
         { scope: 'user', kind: 'skills', path: '/Users/me/.claude/skills', enabled: true, count: 3 },
     ] })),
-    http.get('/api/v1/threads/:tid/commands', () => HttpResponse.json({ commands: [
+    http.get('/api/v1/projects/threads/:tid/commands', () => HttpResponse.json({ commands: [
         { name: 'review', description: 'Review the working tree against the plan', arguments: true, prompt: 'Review the working tree: $ARGUMENTS', source: 'skill', scope: 'project' },
         { name: 'changelog', description: 'Draft a changelog entry from the commits', arguments: false, prompt: 'Draft a changelog entry.', source: 'claude-skill', scope: 'repo' },
         { name: 'migrate-database-schema-with-rollback-plan', description: 'Plan a schema migration with a rollback for every step', arguments: true, prompt: 'Plan the migration: $ARGUMENTS', source: 'claude-skill', scope: 'repo' },
@@ -749,15 +749,15 @@ export const projectsHandlers = [
         { name: 'dataviz', description: 'Use this skill whenever you are about to create any chart, graph, plot, dashboard or data visualization, in any output medium.', arguments: false, source: 'claude-skill', scope: 'user' },
         { name: 'security-review', description: 'Complete a security review of the pending changes on the current branch.', arguments: false, source: 'claude-skill', scope: 'user' },
     ] })),
-    http.get('/api/v1/threads/permission-modes', () => HttpResponse.json({ modes: ['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'] })),
-    http.get('/api/v1/threads/:tid', ({ params }) => {
+    http.get('/api/v1/projects/threads/permission-modes', () => HttpResponse.json({ modes: ['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'] })),
+    http.get('/api/v1/projects/threads/:tid', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const background_tasks = th.id === 's-dark' && !stoppedTasks.has('bash-1') ? [{ task_id: 'bash-1', task_type: 'local_bash', description: 'Start the dev server' }] : []
         // A thread waiting on an approval is mid-turn.
         return HttpResponse.json({ thread: th, running: th.status === 'working' || th.status === 'waiting', background_tasks })
     }),
-    http.get('/api/v1/threads/:tid/events', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/events', ({ params }) => {
         const id = params.tid as string
         const main = projects.find((p) => p.main_thread_id === id)
         if (main) return HttpResponse.json({ events: main.id === 'p-latency' ? messages : main.id === 'p-docs' ? docsMessages : [] })
@@ -767,7 +767,7 @@ export const projectsHandlers = [
     }),
     // A held message joined to the running turn: the demo's chip becomes an
     // injected user event on the next read (the page reloads after the call).
-    http.post('/api/v1/threads/:tid/queue/:qid/insert', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/queue/:qid/insert', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         forcedWorkerInserts.add(th.id)
@@ -775,7 +775,7 @@ export const projectsHandlers = [
     }),
     // Stop: the demo's t-sdk used it to stop for a just-inserted message, so
     // the note goes and the message is read in a new turn.
-    http.post('/api/v1/threads/:tid/stop', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/stop', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         stoppedPendingTurns.add(th.id)
@@ -783,14 +783,14 @@ export const projectsHandlers = [
     }),
     // The turn was stopped for the held chip: the chip goes and the message is
     // answered in a new turn, so it reads as a plain user turn.
-    http.post('/api/v1/threads/:tid/queue/:qid/interrupt', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/queue/:qid/interrupt', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         interruptedWorker.add(th.id)
         return HttpResponse.json(th)
     }),
     // What a thread waits on right now: its transcript's pending approvals and questions that were not answered since.
-    http.get('/api/v1/threads/:tid/requests', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/requests', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         return HttpResponse.json({ requests: pendingRequestsOf(th) })
@@ -804,7 +804,7 @@ export const projectsHandlers = [
             .sort((a, b) => String((a as { created_at?: string }).created_at ?? '').localeCompare(String((b as { created_at?: string }).created_at ?? '')))
         return HttpResponse.json({ requests })
     }),
-    http.post('/api/v1/threads/:tid/respond', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/respond', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const { request_id } = (await request.json()) as { request_id: string }
@@ -812,14 +812,14 @@ export const projectsHandlers = [
         answeredRequests.add(request_id)
         return HttpResponse.json(th)
     }),
-    http.post('/api/v1/threads/:tid/messages', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/messages', ({ params }) => {
         const th = findThread(params.tid as string)
         if (th) return HttpResponse.json(th)
         const main = projects.find((p) => p.main_thread_id === params.tid)
         return main ? HttpResponse.json({ ...thread({ id: main.main_thread_id!, title: main.name, status: 'working', task: '' }), agent: 'llm' }) : HttpResponse.json({ error: 'thread not found' }, { status: 404 })
     }),
     // A side question: one answer, never written to the thread.
-    http.post('/api/v1/threads/:tid/btw', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/btw', async ({ params, request }) => {
         const th = findThread(params.tid as string) ?? projects.find((p) => p.main_thread_id === params.tid)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const body = (await request.json()) as { question?: string }
@@ -828,9 +828,9 @@ export const projectsHandlers = [
         await new Promise((resolve) => setTimeout(resolve, 500))
         return HttpResponse.json({ answer: `Asked beside the conversation, with its context: “${question}” — this answer is not part of the thread.` })
     }),
-    http.post('/api/v1/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
+    http.post('/api/v1/projects/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
     // Decision cards, newest first; pending ones are neither answered nor closed.
-    http.get('/api/v1/threads/:tid/decisions', ({ params, request }) => {
+    http.get('/api/v1/projects/threads/:tid/decisions', ({ params, request }) => {
         const pending = new URL(request.url).searchParams.get('pending') === 'true'
         // A worker thread reads the coordinator's cards about it, as the server does.
         const about = projects.some((p) => p.main_thread_id === params.tid) ? '' : params.tid as string
@@ -842,7 +842,7 @@ export const projectsHandlers = [
         return HttpResponse.json({ decisions: [...cards].sort((a, b) => b.created_at.localeCompare(a.created_at)) })
     }),
     // An answer: the card records the pick and the coordinator gets it as the user's message.
-    http.post('/api/v1/threads/:tid/events/:eid/choose', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/events/:eid/choose', async ({ params, request }) => {
         const body = (await request.json()) as { index: number; custom?: string }
         const card = messages.find((m) => m.id === params.eid && m.kind === 'decision')
         if (!card?.payload) return HttpResponse.json({ error: 'not found' }, { status: 404 })
@@ -854,7 +854,7 @@ export const projectsHandlers = [
         messages.push(msg(`ans-${card.id}`, 'user', body.custom || d.options[body.index]?.label || '', 0, { answer }, { source: 'web' }))
         return HttpResponse.json(card)
     }),
-    http.post('/api/v1/threads/:tid/decisions/dismiss', async ({ request }) => {
+    http.post('/api/v1/projects/threads/:tid/decisions/dismiss', async ({ request }) => {
         const body = (await request.json()) as { ids: string[]; reason?: string }
         const closed = []
         for (const e of messages) {
@@ -867,7 +867,7 @@ export const projectsHandlers = [
         return HttpResponse.json({ decisions: closed })
     }),
     // A proposal card's actions: dismiss records the declined proposals, as the server does.
-    http.post('/api/v1/threads/:tid/events/:eid/action', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/events/:eid/action', async ({ params, request }) => {
         const e = messages.find((x) => x.id === params.eid) as (typeof messages)[number] | undefined
         if (!e) return HttpResponse.json({ error: 'event not found' }, { status: 404 })
         const body = (await request.json()) as { action: string; indexes?: number[] }
@@ -879,7 +879,7 @@ export const projectsHandlers = [
         }
         return HttpResponse.json(e)
     }),
-    http.put('/api/v1/threads/:tid/profile', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/profile', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const body = (await request.json()) as { profile: string; inherit?: boolean }
@@ -890,7 +890,7 @@ export const projectsHandlers = [
         else th.profile = body.profile
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/model', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/model', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const model = ((await request.json()) as { model: string }).model
@@ -898,7 +898,7 @@ export const projectsHandlers = [
         else th.model = model
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/effort', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/effort', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const effort = ((await request.json()) as { effort: string }).effort
@@ -906,13 +906,13 @@ export const projectsHandlers = [
         th.effort_override = effort
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/title', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/title', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         th.title = ((await request.json()) as { title: string }).title
         return HttpResponse.json(th)
     }),
-    http.get('/api/v1/threads/:tid/prs/:number/diff', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/prs/:number/diff', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         return HttpResponse.json({
@@ -923,7 +923,7 @@ export const projectsHandlers = [
             ],
         })
     }),
-    http.get('/api/v1/threads/:tid/merge/draft', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/merge/draft', ({ params }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const pr = (th.links as MockLink[] | undefined)?.find((l) => l.kind === 'pr' && l.state === 'open')
@@ -931,38 +931,38 @@ export const projectsHandlers = [
             ? { number: pr.number, source: 'pr', title: pr.title, body: 'Moves idempotency-key lookups from Postgres to Redis behind `IDEMPOTENCY_REDIS`, with a 24h TTL.' }
             : { number: 0, source: 'commit', title: 'Retry budget with a token bucket', body: 'Caps client retries so they cannot amplify an outage.' })
     }),
-    http.get('/api/v1/threads/:tid/prs/:number/diff/file', ({ request }) => {
+    http.get('/api/v1/projects/threads/:tid/prs/:number/diff/file', ({ request }) => {
         const path = new URL(request.url).searchParams.get('path') ?? ''
         return HttpResponse.json({
             path,
             patch: `diff --git a/${path} b/${path}\n@@ -10,7 +10,7 @@ type Store interface {\n-\tLookup(ctx context.Context, key string) (*Result, error)\n+\tLookup(ctx context.Context, key string) (*Result, error) // 24h TTL\n \tSave(ctx context.Context, key string, r *Result) error\n }`,
         })
     }),
-    http.post('/api/v1/threads/:tid/merge', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/merge', async ({ params, request }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const { method } = (await request.json()) as { method: string }
         if (method !== 'squash' && method !== 'merge_request') return HttpResponse.json({ error: 'method must be "squash" or "merge_request"' }, { status: 400 })
         return HttpResponse.json(th)
     }),
-    http.post('/api/v1/threads/:tid/handoff', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/handoff', ({ params }) => {
         const s = sessions.find((x) => x.id === params.tid)
         if (!s) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         return HttpResponse.json({ command: `cd '${s.cwd}' && '/usr/local/bin/tingly-box' profile default --resume '${s.session_id}'` })
     }),
-    http.get('/api/v1/threads/:tid/tasks/:task_id/output', () =>
+    http.get('/api/v1/projects/threads/:tid/tasks/:task_id/output', () =>
         HttpResponse.json({ content: '> notes-app@1.0.0 dev\n> vite\n\n  VITE v5.4.0  ready in 312 ms\n\n  ➜  Local:   http://localhost:5173/\n', truncated: false, size: 96 })),
-    http.post('/api/v1/threads/:tid/tasks/:task_id/stop', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/tasks/:task_id/stop', ({ params }) => {
         stoppedTasks.add(params.task_id as string)
         return HttpResponse.json({ ok: true })
     }),
-    http.put('/api/v1/threads/:tid/auto-answer', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/auto-answer', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         th.auto_answer = ((await request.json()) as { auto_answer: string }).auto_answer
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/permission-mode', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/permission-mode', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         th.permission_mode = ((await request.json()) as { permission_mode: string }).permission_mode
@@ -1031,6 +1031,12 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/deleted', () => HttpResponse.json({
         projects: projects.filter((p) => p.deleted_at).sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? '')),
     })),
+    // Every project's threads, filtered by status; before /projects/:id, which would take it (Workspace home's "Needs you").
+    http.get('/api/v1/projects/threads', ({ request }) => {
+        const want = new URL(request.url).searchParams.get('status')?.split(',').filter(Boolean)
+        const all = [...threads, ...sessions] as { status: string }[]
+        return HttpResponse.json({ threads: want ? all.filter((x) => want.includes(x.status)) : all })
+    }),
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
@@ -1040,7 +1046,7 @@ export const projectsHandlers = [
     // empty queue, so the chip goes.
     // Clear takes the waiting messages back into the box: the docs
     // coordinator's queued message comes back as text and leaves the queue.
-    http.delete('/api/v1/threads/:id/queue', ({ params }) => {
+    http.delete('/api/v1/projects/threads/:id/queue', ({ params }) => {
         if (params.id !== 'main-p-docs') return HttpResponse.json({ returned: [] })
         const returned = docsQueue.flatMap((id) => docsMessages.filter((m) => m.id === id).map((m) => m.content))
         docsQueue = []
@@ -1095,12 +1101,6 @@ export const projectsHandlers = [
         return HttpResponse.json(p)
     }),
     // A project's threads (not its main thread); a folder's, plain threads.
-    // Every project's threads, filtered by status (Workspace home's "Needs you").
-    http.get('/api/v1/threads', ({ request }) => {
-        const want = new URL(request.url).searchParams.get('status')?.split(',').filter(Boolean)
-        const all = [...threads, ...sessions] as { status: string }[]
-        return HttpResponse.json({ threads: want ? all.filter((x) => want.includes(x.status)) : all })
-    }),
     http.get('/api/v1/projects/:id/threads', ({ params }) => {
         const id = params.id as string
         if (!find(id)) return notFound()
@@ -1127,7 +1127,7 @@ export const projectsHandlers = [
             ? HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/library`, path, entries })
             : HttpResponse.json({ error: 'folder not found' }, { status: 404 })
     }),
-    http.get('/api/v1/threads/:tid/files', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/files', ({ params }) => {
         const id = params.tid as string
         const main = projects.find((p) => p.main_thread_id === id)
         if (!main && !findThread(id)) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
@@ -1137,7 +1137,7 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         return p ? HttpResponse.json({ files: sentFiles(p.id) }) : notFound()
     }),
-    http.get('/api/v1/threads/:tid/attachments/file', ({ request }) => {
+    http.get('/api/v1/projects/threads/:tid/attachments/file', ({ request }) => {
         const path = new URL(request.url).searchParams.get('path') ?? ''
         if (missingFiles.has(path)) return HttpResponse.json({ error: 'file not found' }, { status: 404 })
         if (path.endsWith('.png')) return new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })

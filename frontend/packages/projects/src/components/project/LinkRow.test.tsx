@@ -55,7 +55,7 @@ describe('LinkRow actions', () => {
         render(<LinkRow link={link({ kind: 'issue', number: 3 })} threadId="t1" />);
         fireEvent.click(screen.getByRole('button', { name: 'links.refresh' }));
 
-        expect(post).toHaveBeenCalledWith('/api/v1/threads/{id}/links/refresh', { params: { path: { id: 't1' } }, body: { repo: 'acme/w', kind: 'issue', number: 3 } });
+        expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/links/refresh', { params: { path: { id: 't1' } }, body: { repo: 'acme/w', kind: 'issue', number: 3 } });
         const busy = screen.getByRole('button', { name: 'links.refreshing' });
         expect(busy).toHaveAttribute('aria-busy', 'true');
         expect(busy).toBeDisabled();

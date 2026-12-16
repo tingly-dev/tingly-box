@@ -58,7 +58,7 @@ let permissionModes: Promise<string[]> | null = null;
  */
 export function loadPermissionModes(): Promise<string[]> {
     if (!permissionModes) {
-        const read = unwrap(api.GET('/api/v1/threads/permission-modes')).then((r) => r.modes);
+        const read = unwrap(api.GET('/api/v1/projects/threads/permission-modes')).then((r) => r.modes);
         permissionModes = read;
         read.catch(() => { if (permissionModes === read) permissionModes = null; });
     }

@@ -29,7 +29,7 @@ function TaskLine({ threadId, task, onChanged, onReveal }: { threadId: string; t
     const stop = async () => {
         setStopping(true);
         try {
-            await unwrap(api.POST('/api/v1/threads/{id}/tasks/{task_id}/stop', { params: { path: { id: threadId, task_id: task.taskId } } }));
+            await unwrap(api.POST('/api/v1/projects/threads/{id}/tasks/{task_id}/stop', { params: { path: { id: threadId, task_id: task.taskId } } }));
             onChanged();
         } catch (e) {
             notify((e as Error).message, 'error');

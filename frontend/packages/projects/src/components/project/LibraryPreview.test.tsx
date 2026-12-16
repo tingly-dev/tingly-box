@@ -208,10 +208,10 @@ it('reads a file from where srcOf points, so chat attachments share this preview
     m.fetch.mockImplementation((url: string) => String(url).includes('/threads/t1/attachments/file')
         ? Promise.resolve(new Response('# From the thread'))
         : Promise.resolve(new Response('{}')));
-    render(<LibraryPreview srcOf={(p) => `/api/v1/threads/t1/attachments/file?path=${encodeURIComponent(p)}`} file={{ path: 'doc.md', name: 'doc.md', size: 16 }} onClose={() => {}} onDownload={() => {}} />);
+    render(<LibraryPreview srcOf={(p) => `/api/v1/projects/threads/t1/attachments/file?path=${encodeURIComponent(p)}`} file={{ path: 'doc.md', name: 'doc.md', size: 16 }} onClose={() => {}} onDownload={() => {}} />);
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByRole('heading', { name: 'From the thread' })).toBeInTheDocument();
-    expect(m.fetch.mock.calls.map((c) => String(c[0]))).toEqual(['/api/v1/threads/t1/attachments/file?path=doc.md']);
+    expect(m.fetch.mock.calls.map((c) => String(c[0]))).toEqual(['/api/v1/projects/threads/t1/attachments/file?path=doc.md']);
 });
 
 it('keeps other types download-only', async () => {

@@ -220,7 +220,7 @@ function ProjectPane() {
     const [serverDecisions, setServerDecisions] = useState<ThreadEvent[]>([]);
     const refreshDecisions = useCallback(async (tid: string) => {
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid }, query: { pending: true } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}/decisions', { params: { path: { id: tid }, query: { pending: true } } }));
             setServerDecisions(d.decisions ?? []);
         } catch {
             // The transcript's own cards still show; this list only adds the ones outside the window.
@@ -233,7 +233,7 @@ function ProjectPane() {
     const refreshThreadCards = useCallback(async (tid: string) => {
         if (!tid) return;
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}/decisions', { params: { path: { id: tid } } }));
             if (openThreadId.current === tid) setThreadCards({ threadId: tid, list: d.decisions ?? [] });
         } catch {
             // The cards still show in the coordinator's conversation.
@@ -262,7 +262,7 @@ function ProjectPane() {
 
     const loadThread = useCallback(async (tid: string) => {
         try {
-            const d = await unwrap(api.GET('/api/v1/threads/{id}', { params: { path: { id: tid } } }));
+            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: tid } } }));
             setThreads((list) => upsert(list, d.thread));
             // Only the open thread's tasks: a slow answer for a thread the user left must not land on the next one.
             if (openThreadId.current === tid) setLiveTasks(d.background_tasks ?? []);
@@ -410,7 +410,7 @@ function ProjectPane() {
     // Clear takes back the user's queued messages (Stop leaves them waiting);
     // the pane puts their text back in the box.
     const clearQueued = async (): Promise<string[]> => {
-        const d = await unwrap(api.DELETE('/api/v1/threads/{id}/queue', { params: { path: { id: mainThreadId } } }));
+        const d = await unwrap(api.DELETE('/api/v1/projects/threads/{id}/queue', { params: { path: { id: mainThreadId } } }));
         const returned = d.returned ?? [];
         if (returned.length > 0) notify(t('queue.returned'), 'info');
         return returned;
@@ -527,7 +527,7 @@ function ProjectPane() {
     // bar's copy of it both call this.
     const chooseDecision = async (mid: string, index: number, custom?: string) => {
         try {
-            const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
+            const m = await unwrap(api.POST('/api/v1/projects/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
             conversation.apply(m);
             if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
             // The pick is the user's next message; the reply streams in after it.
@@ -541,7 +541,7 @@ function ProjectPane() {
     const dismissDecisions = async (ids: string[], reason: DismissReason) => {
         if (!mainThreadId || ids.length === 0) return;
         try {
-            const d = await unwrap(api.POST('/api/v1/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
+            const d = await unwrap(api.POST('/api/v1/projects/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
             for (const m of d.decisions ?? []) {
                 conversation.apply(m);
                 if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
@@ -679,7 +679,7 @@ function ProjectPane() {
     // A proposal card's Start / Dismiss, from the conversation or the Needs you tab.
     const cardAction = async (mid: string, action: string, indexes: number[]) => {
         try {
-            const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));
+            const m = await unwrap(api.POST('/api/v1/projects/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));
             conversation.apply(m);
         } catch (e) {
             notify((e as Error).message, 'error');
@@ -870,7 +870,7 @@ function ProjectPane() {
                                     }
                                     writeLocal('worktreeNoticeSeen', '1');
                                 }
-                                await unwrap(api.POST('/api/v1/threads/{id}/messages', { params: { path: { id: mainThreadId } }, body: { content: text, attachments: attachments.map((a) => a.path), mode } }));
+                                await unwrap(api.POST('/api/v1/projects/threads/{id}/messages', { params: { path: { id: mainThreadId } }, body: { content: text, attachments: attachments.map((a) => a.path), mode } }));
                                 // Going on skipped the interrupted message, if one waited.
                                 setRecovery('');
                                 // /clear rotates the session synchronously, without a coordinator turn.
@@ -884,7 +884,7 @@ function ProjectPane() {
                             }
                         }}
                         onBtw={async (question, signal) => {
-                            const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
+                            const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
                             return { answer: r.answer, synthetic: r.synthetic };
                         }}
                         onChooseDecision={chooseDecision}

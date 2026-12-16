@@ -2,7 +2,7 @@
 // listed: a card shows an approval or a question and answers it without
 // opening the thread. The server is the authority on what is pending
 // (GET /projects/{id}/requests reads every thread's at once, GET
-// /threads/{id}/requests one thread's); the project's event stream only says
+// /projects/threads/{id}/requests one thread's); the project's event stream only says
 // when to look again, and carries the new request or its answer so the card
 // follows at once.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -109,7 +109,7 @@ export function useThreadRequestsStore(projectId: string, threads: Thread[]): Th
         const mine = begin(seq.current, [threadId]);
         let lists: Map<string, PendingRequest[]> | undefined;
         try {
-            const res = await unwrap(api.GET('/api/v1/threads/{id}/requests', { params: { path: { id: threadId } } }));
+            const res = await unwrap(api.GET('/api/v1/projects/threads/{id}/requests', { params: { path: { id: threadId } } }));
             lists = byThreadOf(res.requests);
         } catch {
             // Unreadable (the thread is gone, the server is down): the card keeps what it has and the thread page still answers.

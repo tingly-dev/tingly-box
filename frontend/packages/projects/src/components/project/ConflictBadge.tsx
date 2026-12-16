@@ -42,13 +42,13 @@ export function ConflictBadge({ thread, link, numbered = false }: { thread: Thre
         stop(e);
         setAnchor(e.currentTarget);
         // Fresh, not polled: the server skips an item read under 30 s ago.
-        void api.POST('/api/v1/threads/{id}/links/refresh', { params: { path: { id: thread.id } }, body: { repo: link.repo, kind: 'pr', number: link.number } }).catch(() => undefined);
+        void api.POST('/api/v1/projects/threads/{id}/links/refresh', { params: { path: { id: thread.id } }, body: { repo: link.repo, kind: 'pr', number: link.number } }).catch(() => undefined);
     };
     const resolve = async (e: { stopPropagation(): void }) => {
         stop(e);
         setSending(true);
         try {
-            await unwrap(api.POST('/api/v1/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: thread.id, number: link.number } }, body: { repo: link.repo } }));
+            await unwrap(api.POST('/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: thread.id, number: link.number } }, body: { repo: link.repo } }));
             notify(t('links.conflict.sent', { number: link.number }), 'success');
             setAnchor(null);
         } catch (err) {

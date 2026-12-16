@@ -105,7 +105,7 @@ func (p *projects) events(ctx context.Context, threadID string) ([]event, error)
 	var out struct {
 		Events []event `json:"events"`
 	}
-	_, err := p.do(ctx, http.MethodGet, "/api/v1/threads/"+threadID+"/events", nil, &out)
+	_, err := p.do(ctx, http.MethodGet, "/api/v1/projects/threads/"+threadID+"/events", nil, &out)
 	return out.Events, err
 }
 
@@ -165,7 +165,7 @@ func (p *projects) waitStatus(ctx context.Context, title, status string) error {
 		var d struct {
 			Thread thread `json:"thread"`
 		}
-		if _, err := p.do(ctx, http.MethodGet, "/api/v1/threads/"+t.ID, nil, &d); err != nil {
+		if _, err := p.do(ctx, http.MethodGet, "/api/v1/projects/threads/"+t.ID, nil, &d); err != nil {
 			return false, "", err
 		}
 		return d.Thread.Status == status, "status " + d.Thread.Status, nil
@@ -184,7 +184,7 @@ func (p *projects) respond(ctx context.Context, title, kind string, body map[str
 		var out struct {
 			Requests []event `json:"requests"`
 		}
-		if _, err := p.do(ctx, http.MethodGet, "/api/v1/threads/"+t.ID+"/requests", nil, &out); err != nil {
+		if _, err := p.do(ctx, http.MethodGet, "/api/v1/projects/threads/"+t.ID+"/requests", nil, &out); err != nil {
 			return false, "", err
 		}
 		var kinds []string
@@ -207,7 +207,7 @@ func (p *projects) respond(ctx context.Context, title, kind string, body map[str
 		return "", fmt.Errorf("%s card without request_id: %s", kind, card.Payload)
 	}
 	body["request_id"] = payload.RequestID
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/respond", body, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+t.ID+"/respond", body, nil)
 	return card.Content, err
 }
 
@@ -251,7 +251,7 @@ func (p *projects) startSuggestions(ctx context.Context, indexes []int) (string,
 	if err != nil {
 		return "", err
 	}
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/start", map[string]any{"indexes": indexes}, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/start", map[string]any{"indexes": indexes}, nil)
 	return "", err
 }
 
@@ -272,7 +272,7 @@ func (p *projects) choose(ctx context.Context, c ChooseAction) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/choose", map[string]any{"index": c.Option, "custom": c.Custom}, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/choose", map[string]any{"index": c.Option, "custom": c.Custom}, nil)
 	return question, err
 }
 
@@ -394,7 +394,7 @@ func (p *projects) threadAction(ctx context.Context, title, action string) error
 	if err != nil {
 		return err
 	}
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/"+action, nil, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/projects/threads/"+t.ID+"/"+action, nil, nil)
 	return err
 }
 
@@ -406,12 +406,12 @@ func (p *projects) setThread(ctx context.Context, set SetAction) error {
 		return err
 	}
 	if set.Model != "" {
-		if _, err := p.do(ctx, http.MethodPut, "/api/v1/threads/"+t.ID+"/model", map[string]string{"model": set.Model}, nil); err != nil {
+		if _, err := p.do(ctx, http.MethodPut, "/api/v1/projects/threads/"+t.ID+"/model", map[string]string{"model": set.Model}, nil); err != nil {
 			return err
 		}
 	}
 	if set.PermissionMode != "" {
-		if _, err := p.do(ctx, http.MethodPut, "/api/v1/threads/"+t.ID+"/permission-mode", map[string]string{"permission_mode": set.PermissionMode}, nil); err != nil {
+		if _, err := p.do(ctx, http.MethodPut, "/api/v1/projects/threads/"+t.ID+"/permission-mode", map[string]string{"permission_mode": set.PermissionMode}, nil); err != nil {
 			return err
 		}
 	}
