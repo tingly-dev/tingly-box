@@ -102,6 +102,19 @@ func TestClaudeClient_PassThroughWithoutBetaDropsField(t *testing.T) {
 	assert.Equal(t, "1h", gjson.GetBytes(up, "cache_control.ttl").String(), "typed members are untouched")
 }
 
+func TestClaudeClient_GatewayOnlyFieldsDroppedWithoutBodyExtras(t *testing.T) {
+	// tags/safeguards alone leave BodyExtras empty; the v2 SDK keeps them as
+	// extra fields, so they must be stripped even when there is nothing to replay.
+	const body = `{"model":"claude-opus-4-8","max_tokens":64,
+"metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"a\",\"session_id\":\"11111111-2222-3333-4444-555555555555\"}"},
+"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
+"tags":{"team":"a"},"safeguards":[{"type":"auto_mode"}]}`
+	up, _ := sendPassthrough(t, body, nil)
+	for _, f := range []string{"tags", "safeguards"} {
+		assert.False(t, gjson.GetBytes(up, f).Exists(), f)
+	}
+}
+
 func TestExtractClaudeCodeBodyExtras(t *testing.T) {
 	got := typ.ExtractClaudeCodeBodyExtras([]byte(passthroughBody))
 	var names []string

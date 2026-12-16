@@ -645,8 +645,10 @@ worktree 里 `libs/*` 子模块为空时，用 out-of-tree `GOWORK`（`replace` 
 
 ### B9.6 透传审计（TEP #2684 G2）
 
-SDK 的 `BetaMessageNewParams` 是固定字段表，**解码时不保留未知顶层成员**，嵌套的 `cache_control` 也一样；而 `anthropic-beta` 走白名单回放。两边各管各的，就会出现"beta 发了、字段丢了"或反过来的半转发。
+SDK 的 `BetaMessageNewParams` 是固定字段表；而 `anthropic-beta` 走白名单回放。两边各管各的，就会出现"beta 发了、字段丢了"或反过来的半转发。
 Anthropic 自己的 gateway protocol 要求网关把未知 body 字段和 beta 原样透传。探针测试（`TestClaudeClient_PassThrough*`）测出的现状与处理：
+
+> v2 的 fork 补丁（apijson 解码保留未声明顶层 key 为 extras，见 `.research/20261109-anthropic-sdk-v2-migration.md`）改变了前提：v1 解码时丢掉这些成员，v2 会把它们原样留在 `ExtraFields()` 里。因此 `applyClaudeCodeBodyExtras` 现在**先剥掉**受 beta 门控的成员和 gateway 专属成员，再按配对 beta 补回；否则字段会不带 beta 直接发往上游，`tags` / `safeguards` 也会泄漏。下表的"之前"是 v1 时期的状态。
 
 | 成员 | 配对 beta | 之前 | 现在 |
 |---|---|---|---|
@@ -660,7 +662,7 @@ Anthropic 自己的 gateway protocol 要求网关把未知 body 字段和 beta �
 新增可回放 beta：`resumption`、`program-use-case-ids`、`advisor-tool`、`cache-keepalive`、`fallback-credit`、`server-side-fallback`（两个）、`mcp-servers`、`files-api`（后两个对应我们登录申请的 `user:mcp_servers` / `user:file_upload` scope）。
 有意**不回放**：`claude-code-side-query`、`auto-mode-classifier`、`web-search-results-only`、`environments`、`ccr-byoc`、`user-profiles`、`request-tags`、所有 `x-cc-internal-*`（语义不明或只属于 CCR / gateway 登录）。未在线上观察到的 beta，位置按 bundle 的 push 顺序估计。
 
-实现：`typ.ExtractClaudeCodeBodyExtras` 在 `/v1/messages` 解码处从原始 body 取出白名单成员（`resumption`、`program_use_case_id`、`thread`、`cache_control`），经 `ClaudeCodeClientHints.BodyExtras` 带到 Claude OAuth 原生链路；`applyClaudeCodeBodyExtras`（`claude_betas.go`）按 `claudeCodeBodyExtraBetas` / `claudeCacheControlExtraBetas` 配对表补回。非 Claude OAuth 的上游不受影响（只在 `c.native` 的 `GuardBeta` 里应用）。
+实现：`typ.ExtractClaudeCodeBodyExtras` 在 `/v1/messages` 解码处从原始 body 取出白名单成员（`resumption`、`program_use_case_id`、`thread`、`cache_control`），经 `ClaudeCodeClientHints.BodyExtras` 带到 Claude OAuth 原生链路；`applyClaudeCodeBodyExtras`（`claude_betas.go`）先从 `ExtraFields()` 剥掉受门控成员与 `tags` / `safeguards`，再按 `claudeCodeBodyExtraBetas` / `claudeCacheControlExtraBetas` 配对表补回。非 Claude OAuth 的上游不受影响（只在 `c.native` 的 `GuardBeta` 里应用）。
 **未覆盖**：嵌套在 `system[]` / `messages[].content[]` / `tools[]` 里的 `cache_control.scope`（直连专属，代理模式不会出现）；`data_flow` 等没有已知 beta 配对的成员；v1（非 beta）路径（Claude Code 一律走 `?beta=true`）。
 
 ### B9.7 网关错误约定（TEP #2684 G4）

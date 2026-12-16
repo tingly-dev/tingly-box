@@ -196,8 +196,13 @@ go_workspace() {
   # never read another's half-written go.work.
   # The repo's go.work with absolute use paths (the root module as the bare
   # path: "<root>/." is "not one of the workspace modules"), plus the replaces.
+  # The repo's replaces into ./libs/* are dropped: they name paths relative to
+  # the repo, which the generated file's directory does not resolve, and the
+  # pinned copies above replace the same modules (keeping both is a "conflicting
+  # replacements" error).
   awk -v root="$ROOT" '
     function abs(p) { sub(/^\.\/?/, "", p); return p == "" ? root : root "/" p }
+    /^replace[ \t][^=>]*=>[ \t]*\.\/libs\// { next }
     /^use \(/ { inuse = 1; print; next }
     inuse && /^\)/ { inuse = 0; print; next }
     inuse && NF { print "\t" abs($1); next }
