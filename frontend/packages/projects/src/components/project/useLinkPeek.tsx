@@ -37,7 +37,7 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
     const timer = useRef<number | undefined>(undefined);
     useEffect(() => () => window.clearTimeout(timer.current), []);
     const call = useCallback(
-        () => unwrap(api.POST('/api/v1/threads/{id}/links/refresh', { params: { path: { id: threadId ?? '' } }, body: { repo: link.repo, kind: link.kind as 'issue' | 'pr', number: link.number } })),
+        () => unwrap(api.POST('/api/v1/projects/threads/{id}/links/refresh', { params: { path: { id: threadId ?? '' } }, body: { repo: link.repo, kind: link.kind as 'issue' | 'pr', number: link.number } })),
         [threadId, link.repo, link.kind, link.number],
     );
     const { busy, outcome, run } = useLinkRefresh(call);

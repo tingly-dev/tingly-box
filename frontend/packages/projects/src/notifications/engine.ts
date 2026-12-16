@@ -275,7 +275,7 @@ async function notifyReply(target: Target & { threadId: string }, title: string,
     const replies = engine.replies;
     let events: ThreadEvent[];
     try {
-        events = (await unwrap(api.GET('/api/v1/threads/{id}/events', { params: { path: { id: threadId }, query: { limit: 20, clip: true } } }))).events ?? [];
+        events = (await unwrap(api.GET('/api/v1/projects/threads/{id}/events', { params: { path: { id: threadId }, query: { limit: 20, clip: true } } }))).events ?? [];
     } catch {
         return;
     }

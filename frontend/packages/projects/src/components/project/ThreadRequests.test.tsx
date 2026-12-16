@@ -129,7 +129,7 @@ describe('a waiting thread card', () => {
         fireEvent.click(await strip());
         const dialog = await screen.findByRole('dialog');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Allow' }));
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/threads/{id}/respond', {
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/respond', {
             params: { path: { id: 't1' } }, body: { request_id: 'ra', allow: true, scope: 'once', answer: undefined, answers: undefined },
         }));
         expect(await within(dialog).findByRole('status')).toHaveTextContent('Response sent');
@@ -140,7 +140,7 @@ describe('a waiting thread card', () => {
         post.mockResolvedValue(ok(thread({ status: 'working' })) as never);
         fireEvent.click(await strip());
         fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Deny' }));
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/threads/{id}/respond', expect.objectContaining({ body: expect.objectContaining({ request_id: 'rd', allow: false }) })));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/respond', expect.objectContaining({ body: expect.objectContaining({ request_id: 'rd', allow: false }) })));
     });
 
     it('answers a question with its option', async () => {
@@ -150,7 +150,7 @@ describe('a waiting thread card', () => {
         expect(screen.getByTestId('subtitle')).toHaveTextContent('Which database?');
         fireEvent.click(await strip());
         fireEvent.click(within(await screen.findByRole('dialog')).getByRole('radio', { name: /postgres/ }));
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/threads/{id}/respond', expect.objectContaining({
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/respond', expect.objectContaining({
             body: expect.objectContaining({ request_id: 'qa', allow: true, answers: { 'Which database?': 'postgres' } }),
         })));
     });
@@ -176,7 +176,7 @@ describe('a waiting thread card', () => {
         expect(within(dialog).queryByRole('button', { name: 'Allow' })).toBeNull();
         expect(notify).not.toHaveBeenCalled();
         // Only that thread is read again, not the whole project.
-        await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/threads/{id}/requests', { params: { path: { id: 't1' } } }));
+        await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/requests', { params: { path: { id: 't1' } } }));
     });
 
     it('reports a refused answer and keeps the request to try again', async () => {
@@ -300,7 +300,7 @@ describe('a waiting thread card', () => {
             act(() => store.observe(approval('r1', 'npm test')));
             await act(async () => { expect(await store.respond('t1', 'r1', true, '')).toBe('settled'); });
             await waitFor(() => expect(calls).toHaveLength(2));
-            expect(calls[1].path).toBe('/api/v1/threads/{id}/requests');
+            expect(calls[1].path).toBe('/api/v1/projects/threads/{id}/requests');
             await act(async () => calls[1].resolve([]));
             await act(async () => calls[0].resolve([approval('r1', 'npm test'), approval('r2', 'make deploy', 'pending', 't2')]));
             expect(store.byThread.t1).toBeUndefined();

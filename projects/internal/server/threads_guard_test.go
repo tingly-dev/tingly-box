@@ -24,7 +24,7 @@ func TestWorkerActionsAreRefusedOnAMainThread(t *testing.T) {
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Demo"}, &p))
 	require.NotEmpty(t, p.MainThreadID)
-	main := "/threads/" + p.MainThreadID
+	main := "/projects/threads/" + p.MainThreadID
 
 	for _, call := range []struct {
 		method, path string
@@ -65,10 +65,10 @@ func TestRequestsOfAThreadWithNothingPendingIsEmpty(t *testing.T) {
 	var out struct {
 		Requests []db.ThreadEvent `json:"requests"`
 	}
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/requests", nil, &out))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/requests", nil, &out))
 	assert.NotNil(t, out.Requests)
 	assert.Empty(t, out.Requests)
-	assert.Equal(t, 404, c.do("GET", "/threads/nope/requests", nil, &map[string]any{}))
+	assert.Equal(t, 404, c.do("GET", "/projects/threads/nope/requests", nil, &map[string]any{}))
 }
 
 func TestRequestsOfAProjectWithNothingPendingIsEmpty(t *testing.T) {
@@ -154,7 +154,7 @@ func TestAllProjectsStreamOmitsThreadEvents(t *testing.T) {
 		var d struct {
 			Thread db.Thread `json:"thread"`
 		}
-		c.do("GET", "/threads/"+th.ID, nil, &d)
+		c.do("GET", "/projects/threads/"+th.ID, nil, &d)
 		return d.Thread.Status == db.ThreadIdle
 	}, 5*time.Second, 20*time.Millisecond)
 drain:

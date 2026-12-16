@@ -48,7 +48,7 @@ func TestThreadsCarryTheirIssueAndPRLinksOverTheAPI(t *testing.T) {
 	var one struct {
 		Thread db.Thread `json:"thread"`
 	}
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID, nil, &one))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID, nil, &one))
 	require.Len(t, one.Thread.Links, 1)
 	assert.Equal(t, 12, one.Thread.Links[0].Number)
 	assert.Equal(t, "passing", one.Thread.Links[0].CI)
@@ -75,7 +75,7 @@ func TestRefreshLinksOverTheAPI(t *testing.T) {
 	require.NoError(t, err)
 
 	var out rt.RefreshLinksResponse
-	require.Equal(t, 200, c.do("POST", "/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "kind": "pr", "number": 12}, &out))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "kind": "pr", "number": 12}, &out))
 	require.Len(t, out.Results, 1)
 	assert.Equal(t, rt.RefreshFailed, out.Results[0].Status)
 	assert.Contains(t, out.Results[0].Error, "GitHub is not available", "the cause is said, not hidden")
@@ -86,14 +86,14 @@ func TestRefreshLinksOverTheAPI(t *testing.T) {
 	assert.Zero(t, got.Failures, "a person's refresh does not feed the back-off")
 
 	// Within the cooldown nothing is asked of GitHub.
-	require.Equal(t, 200, c.do("POST", "/threads/"+th.ID+"/links/refresh", nil, &out), "an empty body means all of the thread's links")
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", nil, &out), "an empty body means all of the thread's links")
 	require.Len(t, out.Results, 1)
 	assert.Equal(t, rt.RefreshRecent, out.Results[0].Status)
 
-	assert.Equal(t, 404, c.do("POST", "/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "number": 99}, nil))
-	assert.Equal(t, 404, c.do("POST", "/threads/nope/links/refresh", nil, nil))
-	assert.Equal(t, 400, c.do("POST", "/threads/"+th.ID+"/links/refresh", map[string]any{"number": 12}, nil), "repo and number go together")
-	assert.Equal(t, 400, c.do("POST", "/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "kind": 3, "number": 12}, nil))
+	assert.Equal(t, 404, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "number": 99}, nil))
+	assert.Equal(t, 404, c.do("POST", "/projects/threads/nope/links/refresh", nil, nil))
+	assert.Equal(t, 400, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", map[string]any{"number": 12}, nil), "repo and number go together")
+	assert.Equal(t, 400, c.do("POST", "/projects/threads/"+th.ID+"/links/refresh", map[string]any{"repo": "acme/widgets", "kind": 3, "number": 12}, nil))
 
 	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/links/refresh", nil, &out))
 	assert.Equal(t, 404, c.do("POST", "/projects/nope/links/refresh", nil, nil))

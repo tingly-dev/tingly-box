@@ -61,7 +61,7 @@ function useBackgroundTasks(thread: Thread): { task_id: string; description: str
             return;
         }
         let alive = true;
-        unwrap(api.GET('/api/v1/threads/{id}', { params: { path: { id: thread.id } } }))
+        unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: thread.id } } }))
             .then((d) => alive && setTasks(d.background_tasks ?? []))
             .catch(() => {
                 // Without the tasks the session row is still right.

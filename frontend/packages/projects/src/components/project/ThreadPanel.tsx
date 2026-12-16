@@ -343,7 +343,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (!threadId || !more) return;
         let active = true;
         // Only those calls and their results, not the whole transcript.
-        unwrap(api.GET('/api/v1/threads/{id}/events', {params: {path: {id: threadId}, query: {tools: PROGRESS_TOOLS.join(',')}}})).then((r) => {
+        unwrap(api.GET('/api/v1/projects/threads/{id}/events', {params: {path: {id: threadId}, query: {tools: PROGRESS_TOOLS.join(',')}}})).then((r) => {
             if (!active) return;
             setProgressHistory({threadId, events: r.events});
         }).catch(() => { /* The loaded transcript still supplies current progress. */ });
@@ -940,7 +940,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
                     attach={(files) => uploadAttachments(owner, files)}
                     onBtw={async (question, signal) => {
-                        const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
+                        const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
                         return { answer: r.answer, synthetic: r.synthetic };
                     }}
                     commands={customCommands.commands}

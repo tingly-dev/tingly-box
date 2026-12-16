@@ -444,7 +444,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(rt.Event{}))
 	api.GET("/projects/:id/events", h.events, tag,
 		swagger.WithDescription("Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator"),
-		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
+		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
 		swagger.WithResponseModel(rt.Event{}))
 
 	api.GET("/projects/:id/skill-sources", h.skillSources, tag,

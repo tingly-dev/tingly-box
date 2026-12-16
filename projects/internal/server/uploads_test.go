@@ -64,15 +64,15 @@ func TestFolderThreadsShareUploadsOverHTTP(t *testing.T) {
 
 	// Both threads open it.
 	for _, id := range []string{s1.ID, s2.ID} {
-		code, body := c.fetch("/threads/" + id + "/attachments/file?path=" + url.QueryEscape(atts[0].Path))
+		code, body := c.fetch("/projects/threads/" + id + "/attachments/file?path=" + url.QueryEscape(atts[0].Path))
 		assert.Equal(t, 200, code)
 		assert.Equal(t, "boom", body)
 	}
 
 	// Uploaded through the second thread, the first one sees it too.
-	code, more := c.upload("/threads/"+s2.ID+"/attachments", "b.txt", "bee")
+	code, more := c.upload("/projects/threads/"+s2.ID+"/attachments", "b.txt", "bee")
 	require.Equal(t, 201, code)
-	code, body := c.fetch("/threads/" + s1.ID + "/attachments/file?path=" + url.QueryEscape(more[0].Path))
+	code, body := c.fetch("/projects/threads/" + s1.ID + "/attachments/file?path=" + url.QueryEscape(more[0].Path))
 	assert.Equal(t, 200, code)
 	assert.Equal(t, "bee", body)
 
@@ -80,10 +80,10 @@ func TestFolderThreadsShareUploadsOverHTTP(t *testing.T) {
 	// and not to another one.
 	legacy, err := project.Layout{Root: root}.SaveAttachment(project.SessionOwner(s1.ID), "old.txt", bytes.NewReader([]byte("old")), 0)
 	require.NoError(t, err)
-	code, body = c.fetch("/threads/" + s1.ID + "/attachments/file?path=" + url.QueryEscape(legacy.Path))
+	code, body = c.fetch("/projects/threads/" + s1.ID + "/attachments/file?path=" + url.QueryEscape(legacy.Path))
 	assert.Equal(t, 200, code)
 	assert.Equal(t, "old", body)
-	code, _ = c.fetch("/threads/" + s2.ID + "/attachments/file?path=" + url.QueryEscape(legacy.Path))
+	code, _ = c.fetch("/projects/threads/" + s2.ID + "/attachments/file?path=" + url.QueryEscape(legacy.Path))
 	assert.NotEqual(t, 200, code)
 	_, err = os.Stat(filepath.Join(root, f.ID, "library", "uploads"))
 	assert.NoError(t, err, "uploads live in the folder project's library")
@@ -115,9 +115,9 @@ func TestWorkdirUploadPathsReachAgentOverHTTP(t *testing.T) {
 		}
 	}
 	check(atts[0], "first", "first bytes")
-	code, atts = c.upload("/threads/"+thread.ID+"/attachments", "next.txt", "next bytes")
+	code, atts = c.upload("/projects/threads/"+thread.ID+"/attachments", "next.txt", "next bytes")
 	require.Equal(t, 201, code)
-	require.Equal(t, 200, c.do("POST", "/threads/"+thread.ID+"/messages", map[string]any{"content": "next", "attachments": []string{atts[0].Path}, "mode": "next_turn"}, nil))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+thread.ID+"/messages", map[string]any{"content": "next", "attachments": []string{atts[0].Path}, "mode": "next_turn"}, nil))
 	check(atts[0], "next", "next bytes")
 }
 
@@ -133,7 +133,7 @@ func TestAttachmentDownloadRefusesLinks(t *testing.T) {
 	var s db.Thread
 	require.Equal(t, 201, c.do("POST", "/projects/"+f.ID+"/threads", map[string]any{"content": "look", "attachments": []string{atts[0].Path}}, &s))
 	get := func() (int, string) {
-		return c.fetch("/threads/" + s.ID + "/attachments/file?path=" + url.QueryEscape(atts[0].Path))
+		return c.fetch("/projects/threads/" + s.ID + "/attachments/file?path=" + url.QueryEscape(atts[0].Path))
 	}
 	code, body := get()
 	require.Equal(t, 200, code)
@@ -164,7 +164,7 @@ func TestUploadDownloadsKeepTheOriginalName(t *testing.T) {
 
 	for _, path := range []string{
 		"/projects/" + f.ID + "/library/file?path=" + url.QueryEscape(atts[0].Path),
-		"/threads/" + s.ID + "/attachments/file?path=" + url.QueryEscape(atts[0].Path),
+		"/projects/threads/" + s.ID + "/attachments/file?path=" + url.QueryEscape(atts[0].Path),
 	} {
 		resp, err := http.Get(c.base + path)
 		require.NoError(t, err)

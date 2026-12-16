@@ -53,7 +53,7 @@ export function MergeDialog({ thread, open, onClose, onMerged }: { thread: Threa
         setError(null);
         setDraft(null);
         let live = true;
-        unwrap(api.GET('/api/v1/threads/{id}/merge/draft', { params: { path: { id: thread.id } } }))
+        unwrap(api.GET('/api/v1/projects/threads/{id}/merge/draft', { params: { path: { id: thread.id } } }))
             .then((d) => { if (live) setDraft(d); })
             // A draft that cannot be read must not block the merge: the thread's own title starts it.
             .catch(() => { if (live) setDraft({ number: 0, source: 'commits', title: thread.title, body: '' }); });
@@ -77,7 +77,7 @@ export function MergeDialog({ thread, open, onClose, onMerged }: { thread: Threa
         try {
             const message = body.trim() ? `${title.trim()}\n\n${body.trim()}` : title.trim();
             const req = wordsCommit ? { method, message } : method === 'squash' || !existing ? { method, title, body } : { method };
-            await unwrap(api.POST('/api/v1/threads/{id}/merge', { params: { path: { id: thread.id } }, body: req }));
+            await unwrap(api.POST('/api/v1/projects/threads/{id}/merge', { params: { path: { id: thread.id } }, body: req }));
             writeLocal(methodKey(thread.project_id), method);
             notify(method === 'squash'
                 ? t('thread.merged', { branch: thread.branch, base: thread.base_branch })

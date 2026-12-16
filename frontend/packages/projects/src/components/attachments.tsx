@@ -31,7 +31,7 @@ export interface AttachOwner {
     draftFolderId?: string;
 }
 
-const base = (o: AttachOwner) => (o.threadId ? `/api/v1/threads/${o.threadId}` : `/api/v1/projects/${o.projectId ?? o.draftFolderId ?? ''}`);
+const base = (o: AttachOwner) => (o.threadId ? `/api/v1/projects/threads/${o.threadId}` : `/api/v1/projects/${o.projectId ?? o.draftFolderId ?? ''}`);
 
 /** Stores files for a message and returns what to send with it. */
 export async function uploadAttachments(owner: AttachOwner, files: File[]): Promise<Attachment[]> {
@@ -97,7 +97,7 @@ function AttachmentChip({ srcOf, item, caption, onOpen }: { srcOf: (path: string
 
 /** Where an owner's stored files are read from. */
 const useSrcOf = ({ threadId, projectId, draftFolderId }: AttachOwner) => useCallback((path: string) => (threadId
-    ? `/api/v1/threads/${threadId}/attachments/file?path=${encodeURIComponent(path)}`
+    ? `/api/v1/projects/threads/${threadId}/attachments/file?path=${encodeURIComponent(path)}`
     : `/api/v1/projects/${projectId ?? draftFolderId ?? ''}/library/file?path=${encodeURIComponent(path)}`),
     [threadId, projectId, draftFolderId]);
 

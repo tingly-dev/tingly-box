@@ -35,7 +35,7 @@ describe('MergeDialog', () => {
         const radios = screen.getAllByRole('radio');
         expect(radios.map((r) => r.textContent)).toEqual([expect.stringContaining('thread.merge.squash'), expect.stringContaining('thread.merge.mr')]);
         expect(screen.getByRole('radio', { name: /thread\.merge\.squash/ })).toHaveAttribute('aria-checked', 'true');
-        expect(m.get).toHaveBeenCalledWith('/api/v1/threads/{id}/merge/draft', { params: { path: { id: 't1' } } });
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/merge/draft', { params: { path: { id: 't1' } } });
         // No PR yet: the fields word the PR that is opened, and its words become the commit's.
         expect(screen.getByLabelText('thread.merge.prTitle')).toHaveValue('Use Redis for lookups');
         expect(screen.getByLabelText('thread.merge.prBody')).toHaveValue('Moved lookups to Redis.');
@@ -48,7 +48,7 @@ describe('MergeDialog', () => {
         fireEvent.change(screen.getByLabelText('thread.merge.prTitle'), { target: { value: 'Use Redis for idempotency keys' } });
         fireEvent.click(submitName('thread.merge.doSquash'));
         await waitFor(() => expect(onMerged).toHaveBeenCalled());
-        expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'squash', title: 'Use Redis for idempotency keys', body: 'Moved lookups to Redis.' } });
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'squash', title: 'Use Redis for idempotency keys', body: 'Moved lookups to Redis.' } });
     });
 
     it('squashes an open PR with its own title, number and description, as gh pr merge does', async () => {
@@ -59,7 +59,7 @@ describe('MergeDialog', () => {
         expect(screen.getByLabelText('thread.merge.commitBody')).toHaveValue('Edited on GitHub.');
         fireEvent.click(submitName('thread.merge.doSquash'));
         await waitFor(() => expect(onMerged).toHaveBeenCalled());
-        expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'squash', message: 'Cache idempotency keys (#214)\n\nEdited on GitHub.' } });
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'squash', message: 'Cache idempotency keys (#214)\n\nEdited on GitHub.' } });
     });
 
     it('opens a merge request with the draft\'s title and description, and remembers the choice per project', async () => {
@@ -69,7 +69,7 @@ describe('MergeDialog', () => {
         expect(screen.getByLabelText('thread.merge.prTitle')).toHaveValue('Use Redis for lookups');
         fireEvent.click(submitName('thread.merge.doOpen'));
         await waitFor(() => expect(first.onMerged).toHaveBeenCalled());
-        expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'merge_request', title: 'Use Redis for lookups', body: 'Moved lookups to Redis.' } });
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'merge_request', title: 'Use Redis for lookups', body: 'Moved lookups to Redis.' } });
         cleanup();
 
         await open();
@@ -100,7 +100,7 @@ describe('MergeDialog', () => {
         expect(screen.queryByLabelText('thread.merge.prTitle')).not.toBeInTheDocument();
         fireEvent.click(submitName('thread.merge.doPush'));
         await waitFor(() => expect(onMerged).toHaveBeenCalled());
-        expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'merge_request' } });
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/merge', { params: { path: { id: 't1' } }, body: { method: 'merge_request' } });
     });
 
     it('ignores a PR of another branch or one that is no longer open', async () => {

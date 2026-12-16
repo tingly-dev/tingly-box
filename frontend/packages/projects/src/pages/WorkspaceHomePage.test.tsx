@@ -157,7 +157,7 @@ describe('WorkspaceHomePage', () => {
     it('reads recent threads across every project in the statuses that are still open', async () => {
         show();
         await settle();
-        expect(m.get).toHaveBeenCalledWith('/api/v1/threads', { params: { query: { status: 'waiting,failed,working,ready', brief: true } } });
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/threads', { params: { query: { status: 'waiting,failed,working,ready', brief: true } } });
     });
 
     it('lands a user with no threads on Learn', async () => {
@@ -314,7 +314,7 @@ describe('WorkspaceHomePage projects', () => {
         expect(screen.getByRole('button', { name: 'composer.add' })).toBeDisabled();
         fireEvent.change(box, { target: { value: 'Ship 2.4' } });
         fireEvent.keyDown(box, { key: 'Enter' });
-        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', { params: { path: { id: 'm1' } }, body: { content: 'Ship 2.4' } }));
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/messages', { params: { path: { id: 'm1' } }, body: { content: 'Ship 2.4' } }));
         await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/projects/p1'));
     });
 

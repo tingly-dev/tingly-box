@@ -101,7 +101,7 @@ export default function WorkspaceHomePage() {
         const p = (projects ?? []).find((x) => x.id === projectId);
         if (!p?.main_thread_id) return false;
         try {
-            await unwrap(api.POST('/api/v1/threads/{id}/messages', { params: { path: { id: p.main_thread_id } }, body: { content } }));
+            await unwrap(api.POST('/api/v1/projects/threads/{id}/messages', { params: { path: { id: p.main_thread_id } }, body: { content } }));
             writeLocal(TARGET_KEY, projectTarget(projectId));
             navigate(paths.project(projectId));
             return true;

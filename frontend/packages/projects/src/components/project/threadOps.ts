@@ -41,25 +41,25 @@ export interface ThreadOps {
 export function threadOps(id: string): ThreadOps {
     const path = { params: { path: { id } } };
     return {
-        send: (content, attachments, mode) => unwrap(api.POST('/api/v1/threads/{id}/messages', { ...path, body: { content, attachments: attachments?.map((a) => a.path), mode } })),
-        unqueue: (qid) => unwrap(api.DELETE('/api/v1/threads/{id}/queue/{qid}', { params: { path: { id, qid } } })),
-        clearQueue: async () => (await unwrap(api.DELETE('/api/v1/threads/{id}/queue', path))).returned ?? [],
-        insertQueued: (qid) => unwrap(api.POST('/api/v1/threads/{id}/queue/{qid}/insert', { params: { path: { id, qid } } })),
-        interruptQueued: (qid) => unwrap(api.POST('/api/v1/threads/{id}/queue/{qid}/interrupt', { params: { path: { id, qid } } })),
-        respond: (request_id, allow, remember, answer, answers) => unwrap(api.POST('/api/v1/threads/{id}/respond', {
+        send: (content, attachments, mode) => unwrap(api.POST('/api/v1/projects/threads/{id}/messages', { ...path, body: { content, attachments: attachments?.map((a) => a.path), mode } })),
+        unqueue: (qid) => unwrap(api.DELETE('/api/v1/projects/threads/{id}/queue/{qid}', { params: { path: { id, qid } } })),
+        clearQueue: async () => (await unwrap(api.DELETE('/api/v1/projects/threads/{id}/queue', path))).returned ?? [],
+        insertQueued: (qid) => unwrap(api.POST('/api/v1/projects/threads/{id}/queue/{qid}/insert', { params: { path: { id, qid } } })),
+        interruptQueued: (qid) => unwrap(api.POST('/api/v1/projects/threads/{id}/queue/{qid}/interrupt', { params: { path: { id, qid } } })),
+        respond: (request_id, allow, remember, answer, answers) => unwrap(api.POST('/api/v1/projects/threads/{id}/respond', {
             ...path, body: { request_id, allow, scope: remember ? 'thread' : 'once', answer: answer || undefined, answers: answers && Object.keys(answers).length ? answers : undefined },
         })),
-        stop: () => unwrap(api.POST('/api/v1/threads/{id}/stop', path)),
-        retry: () => unwrap(api.POST('/api/v1/threads/{id}/retry', path)),
-        finish: () => unwrap(api.POST('/api/v1/threads/{id}/resolve', path)),
-        restart: () => unwrap(api.POST('/api/v1/threads/{id}/restart', path)),
-        reopen: () => unwrap(api.POST('/api/v1/threads/{id}/reopen', path)),
-        archiveSession: () => unwrap(api.POST('/api/v1/threads/{id}/archive', path)),
-        restoreSession: () => unwrap(api.POST('/api/v1/threads/{id}/restore', path)),
-        cleanup: async () => (await unwrap(api.GET('/api/v1/threads/{id}/cleanup', path))).report,
-        deleteThread: (force, confirm_branch) => unwrap(api.DELETE('/api/v1/threads/{id}', { ...path, body: { force, confirm_branch } })),
-        handoff: async () => (await unwrap(api.POST('/api/v1/threads/{id}/handoff', path))).command,
-        setTitle: (title) => unwrap(api.PUT('/api/v1/threads/{id}/title', { ...path, body: { title } })),
-        setAutoAnswer: (auto_answer) => unwrap(api.PUT('/api/v1/threads/{id}/auto-answer', { ...path, body: { auto_answer } })),
+        stop: () => unwrap(api.POST('/api/v1/projects/threads/{id}/stop', path)),
+        retry: () => unwrap(api.POST('/api/v1/projects/threads/{id}/retry', path)),
+        finish: () => unwrap(api.POST('/api/v1/projects/threads/{id}/resolve', path)),
+        restart: () => unwrap(api.POST('/api/v1/projects/threads/{id}/restart', path)),
+        reopen: () => unwrap(api.POST('/api/v1/projects/threads/{id}/reopen', path)),
+        archiveSession: () => unwrap(api.POST('/api/v1/projects/threads/{id}/archive', path)),
+        restoreSession: () => unwrap(api.POST('/api/v1/projects/threads/{id}/restore', path)),
+        cleanup: async () => (await unwrap(api.GET('/api/v1/projects/threads/{id}/cleanup', path))).report,
+        deleteThread: (force, confirm_branch) => unwrap(api.DELETE('/api/v1/projects/threads/{id}', { ...path, body: { force, confirm_branch } })),
+        handoff: async () => (await unwrap(api.POST('/api/v1/projects/threads/{id}/handoff', path))).command,
+        setTitle: (title) => unwrap(api.PUT('/api/v1/projects/threads/{id}/title', { ...path, body: { title } })),
+        setAutoAnswer: (auto_answer) => unwrap(api.PUT('/api/v1/projects/threads/{id}/auto-answer', { ...path, body: { auto_answer } })),
     };
 }

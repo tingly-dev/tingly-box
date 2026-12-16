@@ -221,7 +221,8 @@ MVP 已实现（§2 中标 ✅ 的部分）。验证：
 
 ### 9.3 路由、鉴权、存储
 
-- **路由**：全部在 `/api/v1/projects` 下，嵌入和独立两种模式路径一致。线程是 `/projects/:id/threads/:tid/*`，只能经由所属项目访问；另有 `/projects/models`、`/projects/runtime`、`/projects/repos/inspect`。设置、Chats、health 只在独立版注册（`server.build`）。
+- **路由**：全部在 `/api/v1/projects` 下，嵌入和独立两种模式路径一致。项目的线程列表和新建是 `/projects/:id/threads`；按线程 id 寻址的一切是 `/projects/threads/:tid/*`（跨项目的线程列表是 `GET /projects/threads`）；另有 `/projects/models`、`/projects/runtime`、`/projects/repos/inspect`。设置、Chats、health 只在独立版注册（`server.build`）。
+- **一个前缀（2026-12-16）**：线程接口曾在 `/api/v1/threads/…`，现在搬到 `/api/v1/projects/threads/…`，Projects 的每个接口都在同一个受控前缀下。这样宿主只要看一个前缀就能统一鉴权、开关、转发（例如把带主机标识的请求转给远程 tingly-box），不会漏掉一组路径。旧路径保留一个版本：`thread` 模块的 `threadRoutes` 在新路径注册进 spec，同时把旧路径挂在同一组的 gin 路由上（不进 spec），之后删除。
 - **鉴权**：嵌入时挂在宿主的 V1 组下，受宿主的 Bearer token 保护。独立版无鉴权、只听本机。
 - **存储**：嵌入时 `DataDir` 是 `<tingly-box 数据目录>/projects`，数据库和项目目录（memory、library、worktree）都在这里，不和宿主主库合表：各自迁移、互不阻塞，删掉这个功能就是删一个目录。
 - **启停**：宿主的开关关闭时不调用 `Start`，不恢复线程，也不拉起 `claude` 进程。

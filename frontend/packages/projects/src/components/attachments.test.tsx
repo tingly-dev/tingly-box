@@ -49,7 +49,7 @@ describe('conversation attachments', () => {
         expect(within(dialog).getByText('bold').tagName).toBe('STRONG');
         expect(dialog.querySelector('script')).toBeNull();
         // The thread attachment endpoint served it, and nothing was opened in a tab.
-        expect(calls()).toEqual(['/api/v1/threads/t1/attachments/file?path=notes.md']);
+        expect(calls()).toEqual(['/api/v1/projects/threads/t1/attachments/file?path=notes.md']);
         expect(open).not.toHaveBeenCalled();
     });
 
