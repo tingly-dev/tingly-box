@@ -29,7 +29,7 @@ func TestACommentIsTheFirstToSeeAMerge(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "merged" })
 
-	_, err := f.links.Comment(context.Background(), f.thread(t), l.Number, "done")
+	_, err := f.links.Comment(context.Background(), f.thread(t), "", l.Number, "done")
 	require.NoError(t, err)
 
 	notes := githubNotes(t, f, f.worker.ID)
@@ -54,7 +54,7 @@ func TestASweepFirstLeavesTheCommentNothingToSay(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "merged" })
 	f.sweepAfter(linkInterval)
-	_, err := f.links.Comment(context.Background(), f.thread(t), l.Number, "done")
+	_, err := f.links.Comment(context.Background(), f.thread(t), "", l.Number, "done")
 	require.NoError(t, err)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
 	assert.Equal(t, 1, f.pending(t))
@@ -66,7 +66,7 @@ func TestAnUpdateIsTheFirstToSeeAClose(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "closed" })
 	title := "Fix it"
-	_, err := f.links.Update(context.Background(), f.thread(t), l.Number, &title, nil, nil)
+	_, err := f.links.Update(context.Background(), f.thread(t), "", l.Number, &title, nil, nil)
 	require.NoError(t, err)
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 1)
@@ -80,7 +80,7 @@ func TestOpeningAPRAgainTellsOfTheMergedOne(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "merged" })
 
-	_, err := f.links.CreatePR(context.Background(), f.thread(t), "Follow-up", "", "", "", false, false)
+	_, err := f.links.CreatePR(context.Background(), f.thread(t), "", "Follow-up", "", "", "", false, false)
 	require.NoError(t, err)
 
 	notes := githubNotes(t, f, f.worker.ID)
@@ -99,7 +99,7 @@ func TestAGuessedCloseTellsNoOne(t *testing.T) {
 	delete(f.gh.items, l.Number)
 	f.gh.mu.Unlock()
 
-	_, err := f.links.CreatePR(context.Background(), f.thread(t), "Follow-up", "", "", "", false, false)
+	_, err := f.links.CreatePR(context.Background(), f.thread(t), "", "Follow-up", "", "", "", false, false)
 	require.NoError(t, err)
 	k, err := f.store.FindThreadLink(f.worker.ID, "acme/widgets", l.Number)
 	require.NoError(t, err)

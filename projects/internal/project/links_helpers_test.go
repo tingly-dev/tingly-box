@@ -38,6 +38,8 @@ type fakeGitHub struct {
 	tokenFail error
 	// gitURL is where the tools' git pushes: a local bare repository.
 	gitURL string
+	// gitURLs are where other repositories than the fixture's push, by owner/name.
+	gitURLs map[string]string
 }
 
 // fakeToken is the token the fake signs git in with: GitHub's shape, so
@@ -53,7 +55,10 @@ func (g *fakeGitHub) Credential(context.Context, GitHubRepo) (GitHubCredential, 
 
 // GitURL keeps every test's git off the network: a fixture without a bare
 // repository pushes to one that is not there.
-func (g *fakeGitHub) GitURL(GitHubRepo) string {
+func (g *fakeGitHub) GitURL(r GitHubRepo) string {
+	if u, ok := g.gitURLs[r.Slug()]; ok {
+		return u
+	}
 	if g.gitURL == "" {
 		return "/nonexistent/fake-github.git"
 	}

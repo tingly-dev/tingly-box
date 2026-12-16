@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"testing"
 
@@ -125,7 +126,9 @@ func TestToolsOfEachScope(t *testing.T) {
 				assert.NotContains(t, props, "project_id", "%s: the project comes from the capability URL", tool.Name)
 				if c.name != "coordinator" {
 					assert.NotContains(t, props, "thread_id", "%s: a worker's tools act on itself only", tool.Name)
-					assert.NotContains(t, props, "repo", "%s: a thread's repository is its own, never named", tool.Name)
+					if !slices.Contains(githubToolNames, tool.Name) { // the GitHub tools may name another of the project's repositories
+						assert.NotContains(t, props, "repo", "%s: a thread's repository is its own, never named", tool.Name)
+					}
 					if tool.Name != "create_pr" && tool.Name != "merge" { // a stack's other branches: local ones of this checkout only
 						assert.NotContains(t, props, "head", "%s: a thread's branch is its own, never named", tool.Name)
 					}
@@ -173,3 +176,6 @@ func TestSettingsChangeRefusesOnlyOnce(t *testing.T) {
 	assert.False(t, call().IsError, "the retry uses the current settings")
 	assert.False(t, call().IsError)
 }
+
+// githubToolNames are the tools that take repo (links_repo.go).
+var githubToolNames = []string{toolCreateIssue, toolCreatePR, toolUpdate, toolComment, toolMerge, toolClose, toolView}

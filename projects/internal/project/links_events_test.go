@@ -346,7 +346,7 @@ func TestTheCloseToolTellsTheCoordinatorOnce(t *testing.T) {
 	f := eventsFixture(t)
 	f.allowAll()
 	pr := f.stackedPR(t, "Old", "tp/work", "main")
-	_, err := f.links.Close(context.Background(), f.thread(t), pr.Number)
+	_, err := f.links.Close(context.Background(), f.thread(t), "", pr.Number)
 	require.NoError(t, err)
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 1)
@@ -354,7 +354,7 @@ func TestTheCloseToolTellsTheCoordinatorOnce(t *testing.T) {
 	assert.Len(t, githubInputs(t, f), 1)
 
 	// Closing it again finds it closed: nothing new to tell.
-	_, err = f.links.Close(context.Background(), f.thread(t), pr.Number)
+	_, err = f.links.Close(context.Background(), f.thread(t), "", pr.Number)
 	require.NoError(t, err)
 	assert.Len(t, githubNotes(t, f, f.worker.ID), 1)
 }
