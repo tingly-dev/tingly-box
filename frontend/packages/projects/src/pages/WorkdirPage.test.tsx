@@ -78,10 +78,10 @@ describe('WorkdirPage removing a folder', () => {
         expect(screen.queryByText(/workdir\.removeRunning/)).not.toBeInTheDocument();
     });
 
-    it('keeps Attach disabled in the new-session prompt until a folder is chosen', async () => {
+    it('keeps the + (attach) disabled in the new-session prompt until a folder is chosen', async () => {
         m.folders = [];
         show('/');
-        expect(await screen.findByRole('button', { name: 'composer.attach' })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: 'composer.add' })).toBeDisabled();
     });
 });
 

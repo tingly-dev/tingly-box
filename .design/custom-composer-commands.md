@@ -223,9 +223,9 @@ Two entry points, one list:
    are the list's content; below a divider sits a fixed **action area** with
    **Attach files** (when the host takes files). Picking a command inserts
    `/name ` into the box (so arguments can be added) and closes the menu;
-   hovering a custom command shows its full prompt in a tooltip. A composer
-   without slash commands keeps `+` as a direct attach button (one click);
-   standalone Chats and new-session surfaces are unchanged.
+   hovering a custom command shows its full prompt in a tooltip. Every
+   composer has this same `+` and menu (`ComposerPlusMenu`); one without slash
+   commands shows only the action area (see `composer-plus.md`).
 
 ```
        ┌───────────────────────────────────────────────────────┐
