@@ -19,7 +19,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/db"
-	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/pkg/auth"
@@ -150,11 +149,6 @@ type Config struct {
 	providerStore      *db.ProviderStore
 	imbotSettingsStore *db.ImBotSettingsStore
 	templateManager    *catalog.ProviderCatalogManager
-
-	// credentialStore backs the guardrails protected-credential database,
-	// which is a separate file from tingly.db. Built lazily by
-	// CredentialStore.
-	credentialStore *guardrailsutils.ProtectedCredentialStore
 
 	// Provider lifecycle hooks
 	providerUpdateHooks []ProviderUpdateHook
@@ -632,24 +626,19 @@ func (c *Config) StoreManager() *db.StoreManager {
 }
 
 // CloseStores releases every database handle the config owns: the shared
-// store-manager connection (which every store, including the one the
-// ModelListManager wraps, now runs on) and the guardrails credential store,
-// a separate file holding three descriptors with WAL on. The long-lived
-// server closes the store manager from Stop; short-lived embedders (tests,
-// harness environments) call this so each instance does not leak SQLite
+// store-manager connection, which every store, including the one the
+// ModelListManager wraps, now runs on. The long-lived server closes the
+// store manager from Stop; short-lived embedders (tests, harness
+// environments) call this so each instance does not leak SQLite
 // descriptors for the process lifetime. Safe to call more than once.
 func (c *Config) CloseStores() error {
 	c.mu.Lock()
 	storeManager := c.storeManager
-	credentialStore := c.credentialStore
 	c.mu.Unlock()
 
 	var errs []error
 	if storeManager != nil {
 		errs = append(errs, storeManager.Close())
-	}
-	if credentialStore != nil {
-		errs = append(errs, credentialStore.Close())
 	}
 	return errors.Join(errs...)
 }

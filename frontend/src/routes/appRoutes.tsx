@@ -54,7 +54,6 @@ const ExperimentalPage = lazy(() => import('@/pages/system/ExperimentalPage'));
 const DevelopPage = lazy(() => import('@/pages/system/DevelopPage'));
 const GuardrailsPage = lazy(() => import('@/pages/guardrails/GuardrailsPage'));
 const GuardrailsRulesPage = lazy(() => import('@/pages/guardrails/RulesPage'));
-const GuardrailsCredentialsPage = lazy(() => import('@/pages/guardrails/CredentialsPage'));
 const GuardrailsGroupsPage = lazy(() => import('@/pages/guardrails/GroupsPage'));
 const GuardrailsHistoryPage = lazy(() => import('@/pages/guardrails/HistoryPage'));
 const DashboardPage = lazy(dashboardPage);
@@ -222,7 +221,6 @@ export const appRoutes = (
             <Route path="/guardrails" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/groups" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsGroupsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/rules" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsRulesPage /></ExperimentalFeatureGate>} />
-            <Route path="/guardrails/credentials" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsCredentialsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/history" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsHistoryPage /></ExperimentalFeatureGate>} />
             {/* MCP Settings */}
             <Route path="/mcp/tools" element={<MCPToolsPage />} />

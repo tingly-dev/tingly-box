@@ -72,11 +72,6 @@ type InputRuntime struct {
 // processing run. Policy evaluators should rely on the semantic fields on Input
 // and not depend on these mutable runtime details.
 type InputState struct {
-	// CredentialMask is kept only for evaluate.ContentPolicy's
-	// CredentialRefs-triggered rules: masking itself has moved to
-	// SensitiveMask below, so nothing populates this anymore and those
-	// rules now always pass through.
-	CredentialMask *CredentialMaskState `json:"-" yaml:"-"`
 	// SensitiveMask tracks auto-detected PII and secret substitutions
 	// (pkg/pii's Detect, covering both) for one request flow.
 	SensitiveMask *pii.Mapping           `json:"-" yaml:"-"`
@@ -151,29 +146,11 @@ func (i Input) SetContextValue(key string, value any) {
 	i.Runtime.Context.Set(key, value)
 }
 
-// CredentialMaskState returns the request-scoped credential masking state
-// attached to this input. State on the input takes precedence; the runtime gin
-// context remains as a compatibility fallback for request wiring.
-func (i Input) CredentialMaskState() *CredentialMaskState {
-	if i.State.CredentialMask != nil {
-		return i.State.CredentialMask
-	}
-	if i.Runtime.Context != nil {
-		if value, ok := i.Runtime.Context.Get(constant.CtxKeyCredentialMaskState); ok {
-			if state, ok := value.(*CredentialMaskState); ok {
-				return state
-			}
-		}
-	}
-	return i.State.CredentialMask
-}
-
 // SensitiveMaskState returns the request-scoped PII/secret pseudonymization
-// mapping attached to this input: the auto-detected analogue of
-// CredentialMaskState above, and what the request/response pipeline
-// actually masks and restores against now. State on the input takes
+// mapping attached to this input: what the request/response pipeline
+// actually masks and restores against. State on the input takes
 // precedence; the runtime gin context remains as a fallback for request
-// wiring, mirroring CredentialMaskState.
+// wiring.
 func (i Input) SensitiveMaskState() *pii.Mapping {
 	if i.State.SensitiveMask != nil {
 		return i.State.SensitiveMask

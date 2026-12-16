@@ -15,10 +15,10 @@ import (
 // This file holds the gateway-facing half of guardrails runtime evaluation:
 // building the evaluation envelope and applying request/response mutation
 // during a live model request. The other half — the mutex-guarded runtime
-// pointer itself and its admin-facing accessors (swap, activation refresh,
-// credential cache refresh) — stays in root server/guardrails_runtime.go as
-// the single source of truth, since webui's admin handlers and root's own
-// lifecycle code (NewServer, config watcher, options) need it too.
+// pointer itself and its admin-facing accessors (swap, activation refresh)
+// — stays in root server/guardrails_runtime.go as the single source of
+// truth, since webui's admin handlers and root's own lifecycle code
+// (NewServer, config watcher, options) need it too.
 //
 // Callers here receive the current *guardrails.Guardrails snapshot as an
 // explicit parameter (typically via (*server.Server).CurrentGuardrailsRuntime())
@@ -53,25 +53,6 @@ func GuardrailsEnabledForScenario(cfg *config.Config, runtime *guardrails.Guardr
 	}
 	return cfg.GetScenarioFlag(typ.RuleScenario(scenario), constant.ExtensionGuardrails) ||
 		cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails)
-}
-
-// EnsureGuardrailsCredentialMaskState is unused by the request/response hot
-// path now (masking moved to EnsureGuardrailsSensitiveMaskState below); it stays
-// only because evaluate.ContentPolicy's CredentialRefs-triggered rules still
-// read Input.CredentialMaskState(), which now always sees nil and passes
-// those rules through.
-func EnsureGuardrailsCredentialMaskState(c *gin.Context) *guardrailscore.CredentialMaskState {
-	if c == nil {
-		return nil
-	}
-	if existing, ok := c.Get(constant.CtxKeyCredentialMaskState); ok {
-		if state, ok := existing.(*guardrailscore.CredentialMaskState); ok && state != nil {
-			return state
-		}
-	}
-	state := guardrailscore.NewCredentialMaskState()
-	c.Set(constant.CtxKeyCredentialMaskState, state)
-	return state
 }
 
 // EnsureGuardrailsSensitiveMaskState returns the request-scoped PII mask mapping
@@ -127,7 +108,7 @@ func BuildGuardrailsBaseInput(c *gin.Context, actualModel string, provider *typ.
 
 // ApplyGuardrailsToAnthropicV1Request is the merged request-side entry for
 // Anthropic v1 requests. It runs request tool_result filtering first and then
-// request credential masking on the latest raw request state.
+// request PII/secret masking on the latest raw request state.
 func ApplyGuardrailsToAnthropicV1Request(c *gin.Context, runtime *guardrails.Guardrails, req *anthropic.MessageNewParams, actualModel string, provider *typ.Provider) {
 	if req == nil {
 		return
@@ -150,7 +131,7 @@ func ApplyGuardrailsToAnthropicV1Request(c *gin.Context, runtime *guardrails.Gua
 
 // ApplyGuardrailsToAnthropicV1BetaRequest is the merged request-side entry for
 // Anthropic beta requests. It runs request tool_result filtering first and then
-// request credential masking on the latest raw request state.
+// request PII/secret masking on the latest raw request state.
 func ApplyGuardrailsToAnthropicV1BetaRequest(c *gin.Context, runtime *guardrails.Guardrails, req *anthropic.BetaMessageNewParams, actualModel string, provider *typ.Provider) {
 	if req == nil {
 		return

@@ -34,7 +34,6 @@ type GuardrailsHistoryEntry = {
     phase: string;
     scenario: string;
     alias_hits?: string[];
-    credential_names?: string[];
 };
 
 const GuardrailsPage = () => {
