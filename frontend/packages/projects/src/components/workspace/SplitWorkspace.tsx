@@ -9,10 +9,11 @@ import { Box, Typography, alpha, useMediaQuery, useTheme } from '@mui/material';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
+import { isFolder } from '../../client';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { useProjectList } from '../../hooks/useProjectList';
-import { readLocal, writeLocal } from '../../utils/storage';
-import { SLOTS, closeSlot, dropGrid, edgesFor, gridLocation, hasLegacySplit, paneCount, parseGrid, setSplitShown, slotPrefix, type Edge, type Grid, type Slot } from '../../utils/splitView';
+import { readLocal, removeLocal, writeLocal } from '../../utils/storage';
+import { SLOTS, closeSlot, dropGrid, edgesFor, gridLocation, hasLegacySplit, paneCount, parseGrid, restoreGrid, serializeGrid, setSplitShown, slotPrefix, type Edge, type Grid, type Slot } from '../../utils/splitView';
 import { SPLIT_COL_MIN, SplitColumnResizer, SplitResizer, clampSplit } from '../project/PaneResizer';
 import { SplitRows } from '../icons';
 import { PaneScopeProvider, type PaneScope } from './paneScope';
@@ -24,6 +25,8 @@ export const PANE_COMPACT_BELOW = 1000;
 const EDGE_BAND = 0.28;
 
 const ROW_KEY = 'splitRatio';
+/** The last grid of two or more panes, so switching to another project and back brings it back. */
+const MEMORY_KEY = 'splitGrid';
 const COL_KEY = { top: 'splitColumns.top', bottom: 'splitColumns.bottom' } as const;
 
 function saved(key: string): number {
@@ -175,6 +178,20 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
         if (hasLegacySplit(new URLSearchParams(query))) navigate(gridLocation(paths.project, grid), { replace: true });
     }, [query, grid, paths, navigate]);
     const shown = !narrow && paneCount(grid) > 1;
+    // Remember the grid while it shows; a project of it opened on its own brings it back.
+    useEffect(() => {
+        if (shown) writeLocal(MEMORY_KEY, serializeGrid(grid));
+    }, [shown, grid]);
+    // The project list is needed only to restore: a lone project open and a grid remembered.
+    const { all } = useProjectList(!narrow && paneCount(grid) === 1 && !!readLocal(MEMORY_KEY));
+    const restored = useMemo(() => {
+        // Wait for the project list, so a deleted or archived project, or a folder (its pane would only close again), is left out.
+        if (narrow || paneCount(grid) > 1 || hasLegacySplit(new URLSearchParams(query)) || !all) return null;
+        return restoreGrid(readLocal(MEMORY_KEY), id, grid.tl?.params ?? new URLSearchParams(), new Set(all.filter((p) => !isFolder(p)).map((p) => p.id)));
+    }, [narrow, grid, query, all, id]);
+    useEffect(() => {
+        if (restored) navigate(gridLocation(paths.project, restored), { replace: true });
+    }, [restored, paths, navigate]);
     useEffect(() => {
         setSplitShown(shown);
         return () => setSplitShown(false);
@@ -212,7 +229,14 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
             out[s] = {
                 id: pane.id, prefix: slotPrefix(s), storagePrefix: slotPrefix(s), titlePriority: s === 'tl' ? 1 : 0,
                 compact: compactKey[i] === '1',
-                ...(shown && { closeTo, onClose: () => navigate(closeTo) }),
+                ...(shown && {
+                    closeTo,
+                    onClose: () => {
+                        // Down to one pane: the grid is done with, and is not brought back.
+                        if (paneCount(closeSlot(grid, s)) < 2) removeLocal(MEMORY_KEY);
+                        navigate(closeTo);
+                    },
+                }),
             };
         });
         return out;
@@ -239,6 +263,9 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
         </Box>
     );
     const row = { minHeight: 0, display: 'flex', position: 'relative' } as const;
+
+    // On its way back to the remembered grid: no pane for one render, rather than one that loads and goes.
+    if (restored) return null;
 
     return (
         <Box ref={ref} sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>

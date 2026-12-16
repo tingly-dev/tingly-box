@@ -54,6 +54,21 @@ only its own keys (`usePaneRoute`), so opening a thread in one never touches ano
 One-shot keys (`settings`) do not move with a pane. The two-pane form (`split=<id>`,
 `split.*`) reads as the bottom-left pane and is rewritten in place.
 
+## Memory
+
+The URL holds the grid, but clicking another project in the sidebar leaves it, and the user
+lost the grid by switching away. The browser now remembers the last grid of two or more panes
+(`splitGrid`: each pane's project and its own parameters, the open thread included):
+
+- Opening a project of that grid on its own (the sidebar, a project card, a notification, a
+  link) brings the whole grid back, with the link's own parameters (a thread to open) in that
+  project's pane. The return replaces the history entry, so Back goes where it went before.
+- Opening a project outside the grid shows it alone; the grid stays remembered.
+- Closing panes down to one forgets the grid; a drop that makes a new grid replaces it.
+- Deleted and archived projects, and folders (a folder's pane only closes again), are left out
+  when the grid comes back; with one pane left, nothing is restored.
+- Narrow screens neither restore nor forget it.
+
 ## Isolation
 
 Each pane is its own page instance: its own project read, event stream, transcript, composer,
@@ -84,8 +99,8 @@ running across the whole screen. A split pane narrower than 800 px gets what roo
 - **Free layouts (any number of panes, any arrangement)**: below ~420 px a pane's conversation
   is no longer usable, and 2 × 2 already fills a large screen. Fixed slots keep the URL and the
   drop rules simple enough to predict.
-- **Persisting the grid outside the URL**: it would surprise a link opened from a notification
-  or a teammate; the URL already survives a refresh.
+- **Restoring the grid on every project page**: a project outside the remembered grid opens
+  alone, so a plain link still means one project; only the grid's own projects bring it back.
 - **Dragging from the home page's cards**: the home page has no project to split; the sidebar
   is on every page.
 - **A full-width session column**: prose across 1600 px is hard to read; the cap keeps a
