@@ -10594,39 +10594,6 @@
         }
       }
     },
-    "/api/v1/remote-hosts/{id}/proxy/*path": {
-      "get": {
-        "tags": [
-          "remote-hosts"
-        ],
-        "summary": "One host's Projects API, as its own Projects pages call it: `path` is the remote's `/api/v1/projects…` or `/api/v1/threads…` path, with GET, POST, PUT, PATCH and DELETE. Anything else of the remote is refused.",
-        "description": "One host's Projects API, as its own Projects pages call it: `path` is the remote's `/api/v1/projects…` or `/api/v1/threads…` path, with GET, POST, PUT, PATCH and DELETE. Anything else of the remote is refused.",
-        "operationId": "apiV1Remote-hostsIdProxy*pathGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/remote-hosts/{id}/test": {
       "post": {
         "tags": [

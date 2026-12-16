@@ -7,9 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -83,29 +80,6 @@ type RemoteHostsOKResponse struct {
 	Success bool `json:"success"`
 }
 
-// proxiedPath is what the proxy forwards: the remote's Projects API, the
-// routes the Projects pages call, and nothing else of that tingly-box (its
-// providers, rules, tokens, config). Ids are opaque path segments.
-var proxiedPath = regexp.MustCompile(`^/api/v1/projects(/[A-Za-z0-9._~-]+)*$`)
-
-// notProxied are Projects routes that belong to this box, not the remote's:
-// IM bindings name this box's bots (.design/remote-hosts.md D13).
-var notProxied = regexp.MustCompile(`^/api/v1/projects/channel-bindings(/|$)`)
-
-// AllowedPath reports whether the proxy may forward this path, the remote's
-// own `/api/v1/…` path. It is the whole barrier: everything else is refused.
-func AllowedPath(p string) bool {
-	if p != path.Clean(p) || !proxiedPath.MatchString(p) || notProxied.MatchString(p) {
-		return false
-	}
-	for _, seg := range strings.Split(p, "/") {
-		if seg == "." || seg == ".." {
-			return false
-		}
-	}
-	return true
-}
-
 var _ module.Module = (*Handler)(nil)
 
 // RegisterRoutes mounts the API behind user auth and the feature flag.
@@ -169,12 +143,6 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithRequestModel(ProjectsRequest{}),
 		swagger.WithDescription("Choose which of a host's remote projects appear in this Workspace (a local subscription list; the remote is not written)"),
 		swagger.WithResponseModel(RemoteHostStatusResponse{}))
-	group.GET("/remote-hosts/:id/proxy/*path", h.proxy,
-		swagger.WithTags("remote-hosts"),
-		swagger.WithDescription("One host's Projects API, as its own Projects pages call it: `path` is the remote's `/api/v1/projects…` or `/api/v1/threads…` path, with GET, POST, PUT, PATCH and DELETE. Anything else of the remote is refused."))
-	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		group.Router.Handle(method, "/remote-hosts/:id/proxy/*path", h.proxy)
-	}
 }
 
 func (h *Handler) gate(c *gin.Context) {
@@ -401,21 +369,6 @@ func writeEvent(c *gin.Context, st remotehost.RemoteHostStatus) {
 	}
 	fmt.Fprintf(c.Writer, "data: %s\n\n", data)
 	c.Writer.Flush()
-}
-
-func (h *Handler) proxy(c *gin.Context) {
-	path := c.Param("path")
-	if !AllowedPath(path) {
-		apierr.Message(c, http.StatusNotFound, "not proxied")
-		return
-	}
-	path = h.remotePath(c.Request.Context(), c.Param("id"), path)
-	if err := h.mgr.Proxy(c.Writer, c.Request, c.Param("id"), path); err != nil {
-		if c.Writer.Written() {
-			return
-		}
-		h.fail(c, err)
-	}
 }
 
 func (h *Handler) fail(c *gin.Context, err error) {

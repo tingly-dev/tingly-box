@@ -415,9 +415,9 @@ more can be added and any can be removed at any time.
   while the host is offline. Nothing else is copied: no threads, transcripts,
   counts or files.
 - **Who is authoritative**: the remote's Projects API. The picker lists live
-  candidates from the proxy (`GET /remote-hosts/{id}/proxy/projects`); a chosen
+  candidates through the gateway (`GET /projects?host={id}`); a chosen
   project that has vanished remotely is shown as "not on the host now", and its
-  page fails through the proxy like any other unknown id. The sidebar count is
+  page fails through the gateway like any other unknown id. The sidebar count is
   the local list's length; the host page's thread counts come from the live
   candidates.
 - **Why not a DB table or a cached mirror**: the list is small, per-user and
@@ -571,8 +571,8 @@ cannot reach a remote host unclassified.
    path: `400`. Unknown host: `404`. Host not connected: `503` with its state.
 2. `?host=<id>` sends a request that names no entity (below) to that host;
    with a path id of another host: `400`. The parameter is not forwarded.
-3. The forwarded path must pass the proxy allowlist (`/api/v1/projects…`,
-   not `channel-bindings`).
+3. Only Projects' own routes reach the gateway, and only those the route
+   table opens to remote hosts are forwarded (not `channel-bindings`).
 4. Request: query values and JSON body strings that are exactly
    `<host>~<id>` become `<id>`; free text containing `~` (a path, a message)
    is left alone; uploads (multipart) stream through untouched.
@@ -645,7 +645,7 @@ gateway may forward lives under `/api/v1/projects`:
   hard cut). But hosts run different versions: the server keeps
   `/api/v1/threads…` for one release, outside the spec and the route table
   (so the gateway refuses it for remote ids), so an older tb can still reach a
-  newer remote. Going the other way, the gateway and the proxy probe a host
+  newer remote. Going the other way, the gateway probes a host
   before its first thread request (`GET /api/v1/projects/threads/permission-modes`,
   remembered for a minute: a host can be upgraded behind a live tunnel); a
   `404` marks it older, and its thread paths are sent as `/api/v1/threads…`
@@ -768,15 +768,14 @@ field is write-only.
 | PUT | `/api/v1/remote-hosts/{id}/projects` | set the chosen projects (local list; the remote is not written) |
 | GET | `/api/v1/remote-hosts/events` | local SSE: status changes |
 | GET | `/api/v1/remote-hosts/ssh-config` | local `~/.ssh/config` aliases, resolved for the picker |
-| GET POST PUT PATCH DELETE | `/api/v1/remote-hosts/{id}/proxy/api/v1/projects…` | the remote's Projects API (D13), except `projects/channel-bindings` |
-| GET POST PUT PATCH DELETE | `/api/v1/remote-hosts/{id}/proxy/api/v1/projects/threads…` | the remote's thread API (D13) |
-
-The proxy copies status, `Content-Type`, `Content-Disposition`,
-`Content-Length`, cache headers and body. SSE responses are streamed with
-explicit flushes and never buffered or compressed. The local module refuses
-requests while the flag is off, while the host is not `online` (`503` with the
-host state), for any path outside the two families (`404`) and for a body over
-256 MiB (`413`).
+A remote host's Projects API is not under `/remote-hosts`: it is the one
+Projects API, through the gateway (D14). The D13 route
+`/remote-hosts/{id}/proxy/*` is removed now that no page calls it. The gateway
+copies status, `Content-Type`, `Content-Disposition`, `Content-Length`, cache
+headers and body; SSE responses are streamed with explicit flushes and never
+buffered or compressed. It refuses requests while the host is not `online`
+(`503` with the host state), on a route not open to remote hosts (`403`) and
+for a body over 256 MiB (`413`).
 
 ## 7. Security
 
@@ -795,7 +794,7 @@ host state), for any path outside the two families (`404`) and for a body over
   the host until the user acts. This comes from the D11 integration branch, not
   from v0.1.0, whose `KnownHosts` was a stub.
 - **What is exposed locally**: the routes under `/api/v1/remote-hosts`, and
-  through the proxy and the gateway only the remote's `/api/v1/projects…`
+  through the gateway only the remote's Projects routes the route table opens
   (not its IM bindings). No generic proxy, no MCP token, no
   gateway, rules or config of the remote.
 - **If the tunnel dies**: fail closed. In-flight reads and SSE streams end; the
@@ -910,7 +909,7 @@ The earlier project and thread shots above show V1's read-only view.
 | Bind a loopback TCP port or Unix socket | A local listener is an extra attack surface and needs port management; per-request `ssh.Dial` needs neither. |
 | Remote reverse tunnel (`ssh -R`) | Requires the remote to reach back, often blocked by NAT/firewall, and inverts the trust direction. |
 | Browser talks to the remote directly | Puts the remote control token in the browser and requires network reachability; skips the local trust boundary. |
-| Generic `/proxy/*path` passthrough | Turns the local box into an open remote-API relay; the proxy allows only the remote's Projects API (D13), which is auditable. |
+| Generic `/proxy/*path` passthrough | Turns the local box into an open remote-API relay; the gateway forwards only the Projects routes its route table opens (D14), which is auditable. |
 | Rewrite ids with a host prefix (before D14) | Was rejected as fragile; D14 adopts it with a schema-driven contract test so a missed field fails CI, and the prefix never reaches a database. |
 | Merge remote projects into the local DB | Implies local coordinator/write semantics that do not exist remotely; blurs which machine runs a thread. |
 | Silent TOFU host keys | A MITM becomes a token leak; explicit first trust costs one click. |
