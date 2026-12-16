@@ -75,8 +75,64 @@ describe('ProjectsSidebar', () => {
         expect(dot.compareDocumentPosition(slot.querySelector('svg')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(getComputedStyle(dot).flexShrink).toBe('0');
         const waitingDot = within(projects).getByRole('link', { name: /Beta/ }).querySelector('.row-status-dot')!;
-        expect(getComputedStyle(dot).width).toBe('6px');
-        expect(getComputedStyle(waitingDot).width).toBe('6px');
+        // Two 6px dots and their gap, shown or not.
+        expect(getComputedStyle(dot).width).toBe('14px');
+        expect(getComputedStyle(waitingDot).width).toBe('14px');
+    });
+
+    it('shows the running dot beside the waiting one, each in its own column, and says so', async () => {
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'host', title: 'Host',
+            rows: [
+                { key: 'run', label: 'Run', to: '/host/run', running: true },
+                { key: 'wait', label: 'Wait', to: '/host/wait', attention: true },
+                { key: 'both', label: 'Both', to: '/host/both', running: true, attention: true },
+                { key: 'none', label: 'None', to: '/host/none' },
+            ],
+        }];
+        show(host([]), '/p', { showProjects: false, sections });
+        const region = await screen.findByRole('region', { name: 'Host' });
+        const row = (name: string) => within(region).getByRole('link', { name });
+        const shown = (name: string) => {
+            const slot = row(name).querySelector('.row-status-dot')!;
+            return {
+                state: slot.getAttribute('data-state'),
+                running: getComputedStyle(slot.querySelector('.status-dot-running')!).opacity,
+                attention: getComputedStyle(slot.querySelector('.status-dot-attention')!).opacity,
+                width: getComputedStyle(slot).width,
+            };
+        };
+        expect(shown('Run')).toEqual({ state: 'running', running: '1', attention: '0', width: '14px' });
+        expect(shown('Wait')).toEqual({ state: 'attention', running: '0', attention: '1', width: '14px' });
+        expect(shown('Both')).toEqual({ state: 'both', running: '1', attention: '1', width: '14px' });
+        expect(shown('None')).toEqual({ state: 'idle', running: '0', attention: '0', width: '14px' });
+        // Running is the outer column, waiting the inner one next to the icon.
+        const both = row('Both').querySelector('.row-status-dot')!;
+        expect(both.firstElementChild).toHaveClass('status-dot-running');
+        expect(both.lastElementChild).toHaveClass('status-dot-attention');
+        // The dots in words: the link keeps its name and gets a description.
+        expect(row('Both')).toHaveAccessibleDescription('sidebar.statusRunning · sidebar.statusAttention');
+        expect(row('Run')).toHaveAccessibleDescription('sidebar.statusRunning');
+        expect(row('Wait')).toHaveAccessibleDescription('sidebar.statusAttention');
+        expect(row('None')).not.toHaveAttribute('aria-describedby');
+        expect(both).toHaveAttribute('title', 'sidebar.statusRunning · sidebar.statusAttention');
+        // The icon slot is the same in every row, so icon and name never move.
+        const icons = ['Run', 'Wait', 'Both', 'None'].map((n) => getComputedStyle(row(n).querySelector('.MuiListItemIcon-root')!).minWidth);
+        expect(new Set(icons).size).toBe(1);
+    });
+
+    it('dots a project that runs and one that both runs and waits', async () => {
+        const p = (id: string, name: string, threads: Partial<{ waiting: number; working: number; failed: number }>) => ({
+            id, name, starred: false, paused: false, type: 'project', threads: { waiting: 0, ready: 0, working: 0, failed: 0, ...threads },
+        });
+        show(host([p('a', 'Alpha', { working: 1 }), p('b', 'Beta', { working: 2, waiting: 1 }), p('c', 'Gamma', { failed: 1 }), p('d', 'Delta', {})]), '/p');
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(within(projects).getAllByRole('link')).toHaveLength(5));
+        const state = (name: string) => within(projects).getByRole('link', { name }).querySelector('.row-status-dot')!.getAttribute('data-state');
+        expect(state('Alpha')).toBe('running');
+        expect(state('Beta')).toBe('both');
+        expect(state('Gamma')).toBe('attention');
+        expect(state('Delta')).toBe('idle');
     });
 
     it('centres the status mark with the icon in short rows and rows with a subtitle', async () => {
@@ -93,7 +149,7 @@ describe('ProjectsSidebar', () => {
         for (const name of [/Alpha/, /Beta/]) {
             const dot = within(region).getByRole('link', { name }).querySelector('.row-status-dot')!;
             expect(getComputedStyle(dot.parentElement!).alignItems).toBe('center');
-            expect(getComputedStyle(dot).width).toBe('6px');
+            expect(getComputedStyle(dot).width).toBe('14px');
             // The pin sits in the same full-height, row-box-relative slot on a
             // sub-titled row as on a short one.
             const pin = pinOf(within(region).getByRole('link', { name }));
@@ -208,6 +264,26 @@ describe('ProjectsSidebar', () => {
         const projects = screen.getByRole('region', { name: 'nav.projects' });
         expect(within(projects).queryByRole('button', { name: /sidebar\.(fold|unfold)/ })).not.toBeInTheDocument();
     });
+    it('draws a working folder like a project row: its dots and icon on the left, the same slot', async () => {
+        const folders = [folder('f-both', '/home/me/both', 1, 2), folder('f-run', '/home/me/run', 0, 1), folder('f-idle', '/home/me/idle', 0, 0)];
+        show(host([summary('a', 'Alpha', 1), ...folders]), '/p', { showWorkdirs: true });
+        const region = await screen.findByRole('region', { name: 'workdir.title' });
+        const link = async (name: string) => within(region).findByRole('link', { name });
+        const both = await link('both');
+        expect(both.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'both');
+        expect((await link('run')).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'running');
+        expect((await link('idle')).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');
+        expect(both).toHaveAccessibleDescription('sidebar.statusRunning · sidebar.statusAttention');
+        expect(await link('idle')).not.toHaveAttribute('aria-describedby');
+        // The dots come before the folder icon, in a slot as wide as a project row's,
+        // and no dot is left at the row's end.
+        const slot = both.querySelector('.row-status-dot')!.parentElement!;
+        expect(slot.querySelector('svg')).not.toBeNull();
+        const projectSlot = screen.getByRole('region', { name: 'nav.projects' }).querySelector('a[href="/p/a"] .MuiListItemIcon-root')!;
+        expect(getComputedStyle(slot).minWidth).toBe(getComputedStyle(projectSlot).minWidth);
+        expect(region.querySelector('[data-testid="rollup"]')).toBeNull();
+    });
+
     it('limits older sessions while keeping urgent and selected sessions visible', async () => {
         const h = host([folder('f-app', '/home/me/app', 1)]);
         const threads = Array.from({ length: 7 }, (_, i) => ({ id: `t-${i}`, title: `Session ${i}`, status: i === 6 ? 'waiting' : 'idle', updated_at: `2026-10-${String(20 - i).padStart(2, '0')}T00:00:00Z` }));
