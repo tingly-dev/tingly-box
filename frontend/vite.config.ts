@@ -3,7 +3,30 @@ import { defineConfig, loadEnv } from 'vite';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { execSync } from 'node:child_process';
 import path from 'path';
+import { createRequire } from 'node:module';
+import { readFileSync, readdirSync } from 'node:fs';
+import type { Plugin } from 'vite';
+
 import { readGitDevVersion } from './src/utils/devVersion.ts';
+
+function designSandbox(): Plugin {
+    const dir = path.dirname(createRequire(import.meta.url).resolve('@tingly-dev/tingly-design/sandbox/embed.html'));
+    const assets = readdirSync(dir).filter(file => /\.(js|html)$/.test(file));
+    return {
+        name: 'design-sandbox',
+        generateBundle() {
+            for (const file of assets) this.emitFile({ type: 'asset', fileName: `assets/design/sandbox/${file}`, source: readFileSync(path.join(dir, file)) });
+        },
+        configureServer(server) {
+            server.middlewares.use('/assets/design/sandbox', (req, res, next) => {
+                const file = req.url?.split('?')[0].slice(1);
+                if (!file || !assets.includes(file)) return next();
+                res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'text/html');
+                res.end(readFileSync(path.join(dir, file)));
+            });
+        },
+    };
+}
 
 // Vite configuration for the web UI (embedded in the binary) and the Wails
 // desktop build (Taskfile.wails.yml), which uses it too.
@@ -30,6 +53,7 @@ export default defineConfig(({ mode, command }) => {
     return {
         plugins: [
             react(),
+            designSandbox(),
             // Bundle analyzer - only in analyze mode for development
             // Run with: pnpm build -- --mode analyze
             mode === 'analyze' && visualizer({

@@ -14,6 +14,7 @@ import {
 import {
     Bolt as IconBolt,
     Folder as IconFolder,
+    Palette,
     Shield as IconShield,
     Science as IconFlask,
 } from '@/components/icons';
@@ -71,7 +72,7 @@ interface PowerUpsMenuProps {
 export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, onNavigate, onMouseEnter, onMouseLeave }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { skillIde, enableGuardrails, enableProjects, loading, refresh } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects, enableDesign, loading, refresh } = useFeatureFlags();
     const [updating, setUpdating] = useState<ExperimentalFeature>();
     const [failed, setFailed] = useState(false);
     const { isHidden, toggleHidden } = useHiddenScenarios();
@@ -111,6 +112,11 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
                 : undefined,
         },
         {
+            key: 'design', feature: 'design' as const, icon: <Palette sx={iconSx} />,
+            name: 'Tingly-Design', description: t('designWorkspace.description'),
+            path: '/design', enabled: enableDesign,
+        },
+        {
             key: 'guardrails',
             feature: 'guardrails',
             icon: <IconShield sx={iconSx} />,
@@ -143,7 +149,7 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
         try {
             const result = await api.setScenarioFlag('_global', p.feature, !p.enabled);
             if (!result.success) throw new Error('Feature update was rejected');
-            if (p.feature === 'projects' && p.enabled) {
+            if ((p.feature === 'projects' || p.feature === 'design') && p.enabled) {
                 onClose();
                 onNavigate?.();
                 announceFeatureDisabled(p.name);

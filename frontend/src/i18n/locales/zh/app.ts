@@ -123,6 +123,32 @@ export default {
       "useDesktopHint": "切回完整界面"
     }
   },
+  "designWorkspace": {
+    "importArchive": "导入 ZIP 或 PowerPoint",
+    "archive": "下载 ZIP",
+    "pptxRefused": "无法转换这个 PowerPoint 文件，请检查文件后重试。",
+    "claudeDesignUnsupported": "此服务器不支持 Claude Design 包，请改用项目 ZIP 或 PowerPoint 文件。",
+    "importInvalid": "这个文件不是此服务器可导入的项目 ZIP。",
+    "archiveJournalSkipped": "已跳过变更日志。",
+    "archiveSystemsSkipped": "已跳过独立设计系统。",
+    "archiveFilesSkipped": "已跳过 {{count}} 个文件。",
+    "archivePartial": "部分内容未导入。",
+    "enable": "启用",
+    "enableOpen": "启用并打开",
+    "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
+    "title": "Design",
+    "projects": "全部设计",
+    "error": "无法打开 Tingly-Design，请检查连接后重试。",
+    "retry": "重试",
+    "move": "移入回收站",
+    "trash": "回收站",
+    "conflict": "项目名称已被占用，请刷新列表后重试。",
+    "actionError": "操作失败，请核对项目状态后重试。",
+    "refreshError": "操作已完成，但项目列表未刷新。",
+    "new": "新建设计",
+    "recent": "Design",
+    "unavailable": "当前服务不支持此操作。"
+  },
   "layout": {
     "workspace": "工作区",
     "workspaceRail": "工作区",

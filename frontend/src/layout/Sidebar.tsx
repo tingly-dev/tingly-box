@@ -1,3 +1,4 @@
+import { EnableDesign } from '@/features/design/EnableDesign';
 import { Info as IconInfoCircle, Pin as IconPin, PinFilled as IconPinFilled, Visibility as IconVisibility, VisibilityOff as IconVisibilityOff } from '@/components/icons';
 import {
     Box,
@@ -168,6 +169,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                         return <Divider key={`divider-${index}`} sx={{ mx: 2, my: 1 }} />;
                     }
 
+                    if (item.path === '#enable-design') return <EnableDesign key={item.path} />;
                     if (item.sectionActionFor) {
                         return (
                             <Box component="li" key={item.path} sx={{ display: 'flex', alignItems: 'center', pl: 3, pr: 1.5, minHeight: 32 }}>

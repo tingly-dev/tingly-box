@@ -1,3 +1,4 @@
+import { EnableDesign } from '@/features/design/EnableDesign';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { useState } from 'react';
@@ -7,7 +8,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
 
-export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'projects';
+export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'projects' | 'design';
 
 export const buildExperimentalFeatureRedirect = (
     feature: ExperimentalFeature,
@@ -18,7 +19,7 @@ export const buildExperimentalFeatureRedirect = (
 };
 
 export const parseExperimentalFeature = (value: string | null): ExperimentalFeature | undefined => {
-    if (value === 'skill_ide' || value === 'guardrails' || value === 'projects') {
+    if (value === 'skill_ide' || value === 'guardrails' || value === 'projects' || value === 'design') {
         return value;
     }
     return undefined;
@@ -54,8 +55,10 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
         skill_ide: flags.skillIde,
         guardrails: flags.enableGuardrails,
         projects: flags.enableProjects,
+        design: flags.enableDesign,
     }[feature];
 
+    if (!enabled && feature === 'design') return <EnableDesign page />;
     if (!enabled && feature === 'projects') {
         const enable = async () => {
             setBusy(true); setError(false);

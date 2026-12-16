@@ -57,7 +57,21 @@ describe('boot flags', () => {
         validate.mockResolvedValue(answer(200, { success: true, valid: true }));
         boot();
         await screen.findByText('in skill_ide=false guardrails=true projects=false');
-        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+        // skill_ide, guardrails, projects and design.
+        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
+    });
+
+    it('takes Design from the validate answer too, so its pages are not shut after login', async () => {
+        validate.mockResolvedValue(answer(200, {
+            success: true, valid: true, flags: { skill_ide: false, guardrails: false, projects: false, design: true },
+        }));
+        const Design = () => {
+            const flags = useFeatureFlags();
+            return <div>{flags.loading ? 'loading' : `design=${flags.enableDesign}`}</div>;
+        };
+        render(<AuthProvider><FeatureFlagsProvider><Design /></FeatureFlagsProvider></AuthProvider>);
+        await screen.findByText('design=true');
+        expect(getScenarioFlag).not.toHaveBeenCalled();
     });
 
     it('still drops a token validate rejects, and reads the flags as before', async () => {
@@ -65,7 +79,7 @@ describe('boot flags', () => {
         boot();
         await screen.findByText(/^out /);
         expect(localStorage.getItem('user_auth_token')).toBeNull();
-        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
     });
 
     it('keeps the token and reads the flags when validate cannot be reached', async () => {
@@ -74,7 +88,7 @@ describe('boot flags', () => {
         boot();
         await screen.findByText('in skill_ide=false guardrails=true projects=false');
         expect(localStorage.getItem('user_auth_token')).toBe('tb-user-x');
-        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
         error.mockRestore();
     });
 
@@ -83,7 +97,7 @@ describe('boot flags', () => {
         boot();
         await screen.findByText('out skill_ide=false guardrails=true projects=false');
         expect(validate).not.toHaveBeenCalled();
-        expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
     });
 
     it('leaves a /login/<token> link to the login page, flags read as before', async () => {
@@ -92,7 +106,7 @@ describe('boot flags', () => {
             boot();
             await screen.findByText(/guardrails=true/);
             expect(validate).not.toHaveBeenCalled();
-            expect(getScenarioFlag).toHaveBeenCalledTimes(3);
+            expect(getScenarioFlag).toHaveBeenCalledTimes(4);
         } finally {
             window.history.pushState({}, '', '/');
         }

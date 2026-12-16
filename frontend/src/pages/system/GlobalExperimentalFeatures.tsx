@@ -1,6 +1,6 @@
 import {useFeatureFlags} from '@/contexts/FeatureFlagsContext';
 import type {ExperimentalFeature} from '@/components/ExperimentalFeatureGate';
-import { Folder as IconFolder, Psychology as IconBrain, Shield as IconShield } from '@/components/icons';
+import { Palette, Folder as IconFolder, Psychology as IconBrain, Shield as IconShield } from '@/components/icons';
 import {Alert, Box, Chip, Typography,} from '@mui/material';
 import {alpha} from '@mui/material/styles';
 import React, {useState} from 'react';
@@ -26,7 +26,7 @@ interface GlobalExperimentalFeaturesProps {
 const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({ requestedFeature, returnTo }) => {
     const {t} = useTranslation();
     const navigate = useNavigate();
-    const {skillIde, enableGuardrails, enableProjects, loading, refresh} = useFeatureFlags();
+    const {skillIde, enableGuardrails, enableProjects, enableDesign, loading, refresh} = useFeatureFlags();
     // The context already owns these three flags (it takes them from the startup
     // token check), so the page does not read them again. A toggle records its
     // accepted value here until the context's re-read lands, so the chip flips
@@ -39,6 +39,7 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
         if (pending[featureKey] !== undefined) return pending[featureKey]!;
         if (featureKey === 'skill_ide') return skillIde;
         if (featureKey === 'guardrails') return enableGuardrails;
+        if (featureKey === 'design') return enableDesign;
         return enableProjects;
     };
 
@@ -138,6 +139,7 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
             skill_ide: t('system.experimentalFeatures.skills'),
             guardrails: t('system.experimentalFeatures.guardrails'),
             projects: t('system.experimentalFeatures.projects'),
+            design: 'Tingly-Design',
         }[requestedFeature]
         : undefined;
 
@@ -195,6 +197,11 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                 </Alert>
             )}
 
+            {featureRow(
+                'design', <Palette sx={{ fontSize: 16, color: 'text.secondary' }} />,
+                'Tingly-Design', t('designWorkspace.description'), isEnabled('design'),
+                () => toggle('design'),
+            )}
             {/* Projects Section */}
             {featureRow(
                 'projects',

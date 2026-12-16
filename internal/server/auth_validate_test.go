@@ -25,6 +25,7 @@ func TestValidateAuthTokenCarriesBootFlags(t *testing.T) {
 	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects, true))
 	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails, false))
 	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE, true))
+	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign, true))
 	s := &Server{config: cfg}
 
 	validate := func(header string) (int, map[string]any) {
@@ -43,7 +44,7 @@ func TestValidateAuthTokenCarriesBootFlags(t *testing.T) {
 	code, body := validate("Bearer tb-user-test")
 	assert.Equal(t, http.StatusOK, code)
 	assert.Equal(t, true, body["valid"])
-	assert.Equal(t, map[string]any{"skill_ide": true, "guardrails": false, "projects": true}, body["flags"])
+	assert.Equal(t, map[string]any{"skill_ide": true, "guardrails": false, "projects": true, "design": true}, body["flags"])
 
 	// The flags follow the config: a toggle shows on the next validate.
 	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects, false))

@@ -42,10 +42,10 @@ describe('MobileShell', () => {
         expect(screen.getByRole('link', { name: /Workspace/ })).toHaveClass('Mui-selected');
     });
 
-    it('drops the Workspace tab while Projects is off', () => {
+    it('keeps the Workspace tab while Projects is off', () => {
         flags.enableProjects = false;
         at('/agent/claude_code');
-        expect(screen.queryByRole('link', { name: /Workspace/ })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Workspace/ })).toHaveAttribute('href', '/workspace');
         expect(screen.getByRole('link', { name: /Agent/ })).toHaveClass('Mui-selected');
     });
 

@@ -104,6 +104,7 @@ func (s *Server) UseUIEndpoints(ctx context.Context) {
 	manager := swagger.NewRouteManager(s.engine)
 	rt := s.UseWebAPIEndpoints(manager)
 	module.Mount(rt, s.apiModules(ctx, false)...)
+	s.mountDesign(ctx)
 
 	// Static files and templates - try embedded assets first, fallback to filesystem
 	UseWebStaticEndpoints(s.engine)
