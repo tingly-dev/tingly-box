@@ -9,8 +9,8 @@ behind a popover.
 - Sits beside the conversation inside `ThreadPanel` when the panel is at least
   `RAIL_MIN_PANEL` (880px) wide. The header toggles the rail (`thread.rail`,
   per browser). In a narrower desktop panel, Details temporarily replaces
-  the conversation. Project threads use the same info circle in both modes,
-  highlighted while open. On phones it opens a dialog instead; working-folder
+  the conversation. Project threads use the same info circle in both modes;
+  it stays a plain icon (no open-state tint), `aria-expanded` carries the state. On phones it opens a dialog instead; working-folder
   sessions still open that dialog from More.
 - Cards: Status (state, context fill, turns, last turn, last active; see
   "Status fields"), Environment (folder, base → branch, profile · model,
