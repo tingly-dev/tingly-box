@@ -249,6 +249,16 @@ func verifyEnterpriseContextJWT(cfg *config.Config, rawToken string) (*enterpris
 	}, nil
 }
 
+// TokenEqual compares a presented credential with the configured one in
+// constant time, so response timing does not reveal how much of a guess was
+// right. An empty configured token never matches.
+func TokenEqual(presented, configured string) bool {
+	if configured == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(presented), []byte(configured)) == 1
+}
+
 // MCPAuthMiddleware authenticates the MCP profile endpoints. It accepts the
 // MCP token, which is good for nothing else, so an agent can be given it
 // without the control API; any other credential goes to userAuth, which
@@ -294,8 +304,7 @@ func (am *AuthMiddleware) UserAuthMiddleware() gin.HandlerFunc {
 				token = token[7:]
 			}
 
-			// Direct token comparison
-			if token == configToken || strings.TrimPrefix(token, "Bearer ") == configToken {
+			if TokenEqual(token, configToken) {
 				// Token matches the one in global config, allow access
 				// For UI user authentication, set user_id to default admin
 				// This matches the migrated user_id in usage_records
@@ -390,8 +399,7 @@ func (am *AuthMiddleware) ModelAuthMiddleware() gin.HandlerFunc {
 
 		configToken := cfg.GetModelToken()
 
-		// Direct token comparison
-		if token == configToken || xApiKey == configToken {
+		if TokenEqual(token, configToken) || TokenEqual(xApiKey, configToken) {
 			// Set UserID to default admin for usage tracking consistency
 			// This matches the migrated user_id values in usage_records
 			c.Set(constant.CtxKeyAuthKind, constant.AuthKindGlobalModelToken)

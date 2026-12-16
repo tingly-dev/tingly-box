@@ -18,6 +18,8 @@
 // coalesced nor allowed to drop reads cached before it, since nothing it
 // touches is what those reads return.
 
+import { reportResponse } from './authState';
+
 const inflight = new Map<string, Promise<Response>>();
 
 // Bumped whenever a mutation starts or settles. A cached read taken under an
@@ -60,12 +62,21 @@ export const noteMutation = (): void => {
     epoch += 1;
 };
 
+// Lets authState notice a stale user token (see reportResponse).
+const observe = (url: string, headers: Headers) => (res: Response): Response => {
+    reportResponse(url, headers.get('Authorization'), res.status);
+    return res;
+};
+
 export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit, opts: CoalescedOptions = {}): Promise<Response> => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (method !== 'GET') {
-        if (opts.readOnly) return fetch(input, init);
+        // Not new Request(input, init): that would consume a stream body.
+        const url = input instanceof Request ? input.url : String(input);
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        if (opts.readOnly) return fetch(input, init).then(observe(url, headers));
         noteMutation();
-        return fetch(input, init).finally(noteMutation);
+        return fetch(input, init).then(observe(url, headers)).finally(noteMutation);
     }
 
     const request = new Request(input, init);
@@ -80,7 +91,7 @@ export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit, opt
             headers: request.headers,
             credentials: request.credentials,
             cache: request.cache,
-        });
+        }).then(observe(request.url, request.headers));
         shared = started;
         inflight.set(key, started);
         const forget = () => {

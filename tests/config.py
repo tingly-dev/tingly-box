@@ -215,7 +215,8 @@ class ConfigLoader:
                     print(f"Warning: Failed to parse provider {p.get('name')}: {e}")
 
         rules = []
-        if "rules" in data:
+        # The server keeps rules in its database and writes "rules": null.
+        if data.get("rules"):
             for r in data["rules"]:
                 try:
                     rules.append(Rule(
@@ -240,11 +241,9 @@ class ConfigLoader:
 
         auth_token = ""
         if "model_token" in data:
-            token = data["model_token"]
-            if token and not token.startswith("tingly-box-"):
-                auth_token = f"tingly-box-{token}"
-            else:
-                auth_token = token
+            # Sent as stored: the server compares the exact string, and
+            # current tokens look like tb-model-<hex>, not tingly-box-<jwt>.
+            auth_token = data["model_token"] or ""
 
         return TestConfig(
             providers=providers,
@@ -279,7 +278,8 @@ class ConfigLoader:
                     print(f"Warning: Failed to parse provider {p.get('name')}: {e}")
 
         rules = []
-        if "rules" in data:
+        # The server keeps rules in its database and writes "rules": null.
+        if data.get("rules"):
             for r in data["rules"]:
                 try:
                     rules.append(Rule(
