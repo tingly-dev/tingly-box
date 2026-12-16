@@ -33,6 +33,8 @@ const (
 	TypeSecretStripeKey    EntityType = "SECRET_STRIPE_KEY"
 	TypeSecretOpenAIKey    EntityType = "SECRET_OPENAI_KEY"
 	TypeSecretAnthropicKey EntityType = "SECRET_ANTHROPIC_KEY"
+	TypeSecretDeepSeekKey  EntityType = "SECRET_DEEPSEEK_KEY"
+	TypeSecretGLMKey       EntityType = "SECRET_GLM_KEY"
 	TypeSecretJWT          EntityType = "SECRET_JWT"
 	TypeSecretPrivateKey   EntityType = "SECRET_PRIVATE_KEY"
 )

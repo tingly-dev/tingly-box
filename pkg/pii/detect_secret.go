@@ -3,11 +3,18 @@ package pii
 import "unicode"
 
 func init() {
-	// Anthropic and OpenAI both prefix keys with "sk-"; Anthropic's is
-	// registered first so its more specific "sk-ant-" prefix claims the
-	// range before the generic OpenAI pattern would also match it.
+	// Anthropic, DeepSeek, and OpenAI all prefix keys with "sk-"; the more
+	// specific patterns are registered first so they claim the range before
+	// the generic OpenAI pattern, which would also match them, gets a turn.
 	registerRegex(TypeSecretAnthropicKey, `\bsk-ant-[A-Za-z0-9_-]{20,}\b`, nil)
+	// DeepSeek keys are lowercase-hex only with no sub-prefix, unlike
+	// OpenAI's mixed-case/dash body — that's what disambiguates them.
+	registerRegex(TypeSecretDeepSeekKey, `\bsk-[a-f0-9]{32,48}\b`, nil)
 	registerRegex(TypeSecretOpenAIKey, `\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}\b`, nil)
+
+	// Zhipu/GLM (bigmodel.cn) API keys are "{32-char hex id}.{secret}",
+	// used directly as a bearer token or to sign a short-lived JWT.
+	registerRegex(TypeSecretGLMKey, `\b[0-9a-f]{32}\.[A-Za-z0-9]{6,24}\b`, nil)
 
 	registerRegex(TypeSecretAWSAccessKey, `\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\b`, nil)
 	// A bare 40-char base64-alphabet run is the AWS secret-key shape, but

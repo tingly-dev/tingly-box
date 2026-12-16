@@ -107,6 +107,8 @@ var minF1 = map[EntityType]float64{
 	TypeSecretStripeKey:    0.95,
 	TypeSecretOpenAIKey:    0.9,
 	TypeSecretAnthropicKey: 0.95,
+	TypeSecretDeepSeekKey:  0.9,
+	TypeSecretGLMKey:       0.9,
 	TypeSecretJWT:          0.9,
 	TypeSecretPrivateKey:   0.9,
 }
