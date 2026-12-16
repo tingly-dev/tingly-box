@@ -61,6 +61,8 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From 
 
 The home has no page header, card sections, IM line or per-section guides: the sidebar, the IM Bots page and Learn cover them.
 
+The home sits on the paper surface (`background.paper`), like the conversation pages ([conversation-surface.md](./conversation-surface.md)), not the grey page background. Cards keep their `divider` border; neutral fills (`action.hover`) are for chips and the picker strip inside it.
+
 ## Decisions
 
 - **Always lands here.** No "remember last used" page and no setting (ux-principles: smart defaults over toggles). The
