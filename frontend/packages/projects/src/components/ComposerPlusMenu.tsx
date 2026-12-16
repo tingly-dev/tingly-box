@@ -49,7 +49,7 @@ export const ComposerPlusButton = memo(function ComposerPlusButton({ disabled, b
     blockedReason?: string;
     open: boolean;
     onOpen: (anchor: HTMLElement) => void;
-    /** The hidden file input the menu's "Attach files" clicks. */
+    /** The hidden file input the menu's "Attach files" clicks (rendered by the caller, kept stable for memo). */
     fileInput?: React.ReactNode;
 }) {
     const { t } = useTranslation('projects');

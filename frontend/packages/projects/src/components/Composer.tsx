@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
@@ -601,13 +601,16 @@ export function Composer({
     // tooltip says why (e.g. no folder picked yet).
     const hasPlus = !!attach || !!slashCommands;
     const plusUsable = !!slashCommands || (!!attach && !attachBlocked);
+    // A stable element, so the memoized + button does not re-render on every keystroke.
+    const takesFiles = !!attach;
+    const fileInputNode = useMemo(() => (takesFiles ? <FileInput onFiles={onAttachFiles} fileInput={fileInput} /> : undefined), [takesFiles, onAttachFiles]);
     const plusButton = hasPlus && (
         <ComposerPlusButton
             disabled={!!disabled || !plusUsable}
             blockedReason={!plusUsable ? attachBlocked : undefined}
             open={!!plusMenu}
             onOpen={onPlusOpen}
-            fileInput={attach && <FileInput onFiles={onAttachFiles} fileInput={fileInput} />}
+            fileInput={fileInputNode}
         />
     );
     const plusMenuNode = hasPlus && (
