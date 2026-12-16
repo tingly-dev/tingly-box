@@ -17,6 +17,10 @@ interface Props {
     disabled?: boolean;
     /** Projects that can take the text instead: their coordinator gets it. A project's value is `project:<id>` (`projectTarget`). */
     projects?: TargetProject[];
+    /** Lists one kind only (the start box's mode switch names the other); unset lists both. */
+    kind?: 'project' | 'folder';
+    /** Shows "New project" at the end of the projects, as `onAddFolder` does for folders. */
+    onNewProject?: () => void;
 }
 
 /** A project the start box can send to. */
@@ -39,7 +43,7 @@ export const targetProjectId = (value: string): string | null => (value.startsWi
  */
 const NO_PROJECTS: TargetProject[] = [];
 
-export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, projects = NO_PROJECTS }: Props) {
+export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, projects = NO_PROJECTS, kind, onNewProject }: Props) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const close = () => setAnchor(null);
@@ -50,6 +54,9 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, 
     const projectId = targetProjectId(value);
     const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
     const label = project ? project.name : value && !projectId ? folderName(value) : t('session.chooseFolder');
+    const showProjects = kind !== 'folder';
+    const showFolders = kind !== 'project';
+    const grouped = !kind && projects.length > 0;
     const groupSx = { px: 2, pt: 0.75, pb: 0.25, fontSize: fontSizes.micro, fontWeight: 600, color: 'text.secondary' } as const;
 
     return (
@@ -63,7 +70,7 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, 
                 sx={{ ...composerPickerSx, display: 'inline-flex', alignItems: 'center', gap: 0.5, py: { xs: 0.75, md: 0.5 }, color: value ? 'text.primary' : 'text.secondary', fontWeight: 500 }}
             >
                 {project ? <Stack /> : <FolderOpen />}
-                <Typography noWrap sx={{ ...composerPickerLabelSx, fontWeight: 'inherit', maxWidth: 220 }}>{label}</Typography>
+                <Typography noWrap sx={{ ...composerPickerLabelSx, fontSize: fontSizes.base, fontWeight: 'inherit', maxWidth: 220 }}>{label}</Typography>
                 <ExpandMore sx={{ fontSize: '16px !important' }} />
             </ButtonBase>
             <Menu
@@ -74,8 +81,8 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, 
                 transformOrigin={{ vertical: 'top', horizontal: 'left' }}
                 slotProps={{ paper: { sx: { minWidth: 300, maxWidth: 440 } } }}
             >
-                {projects.length > 0 && <Typography sx={groupSx}>{t('session.targetProjects')}</Typography>}
-                {projects.map((p) => (
+                {grouped && <Typography sx={groupSx}>{t('session.targetProjects')}</Typography>}
+                {showProjects && projects.map((p) => (
                     <MenuChoiceItem key={p.id} selected={projectTarget(p.id) === value} onClick={() => pick(projectTarget(p.id))}
                         icon={<Stack fontSize="small" />}
                         label={p.name}
@@ -83,17 +90,26 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, 
                         labelSx={{ fontSize: fontSizes.md }}
                         descriptionSx={{ fontSize: fontSizes.micro }} />
                 ))}
-                {projects.length > 0 && <Divider />}
-                {projects.length > 0 && <Typography sx={groupSx}>{t('session.targetFolders')}</Typography>}
-                {folders.map((path) => (
+                {showProjects && onNewProject && (
+                    <>
+                        {projects.length > 0 && <Divider />}
+                        <MenuChoiceItem onClick={() => { close(); onNewProject(); }}
+                            icon={<Add fontSize="small" />}
+                            label={t('session.newProject')}
+                            labelSx={{ fontSize: fontSizes.md }} />
+                    </>
+                )}
+                {grouped && <Divider />}
+                {grouped && <Typography sx={groupSx}>{t('session.targetFolders')}</Typography>}
+                {showFolders && folders.map((path) => (
                     <MenuChoiceItem key={path} selected={path === value} onClick={() => pick(path)}
                         label={folderName(path)}
                         description={path}
                         labelSx={{ fontSize: fontSizes.md }}
                         descriptionSx={{ fontFamily: fontMono, fontSize: fontSizes.micro }} />
                 ))}
-                {folders.length > 0 && <Divider />}
-                {onAddFolder && (
+                {showFolders && folders.length > 0 && <Divider />}
+                {showFolders && onAddFolder && (
                     <MenuChoiceItem onClick={() => { close(); onAddFolder(); }}
                         icon={<Add fontSize="small" />}
                         label={t('workdir.add')}

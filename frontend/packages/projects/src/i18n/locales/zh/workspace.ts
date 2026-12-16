@@ -23,7 +23,7 @@ export const workspace: Dict<typeof workspaceEn> = {
     workspaceHome: {
         starredProjects: '收藏的项目',
         coordinator: '协调者', decisions_one: '{{count}} 个决定等你', decisions_other: '{{count}} 个决定等你',
-        newProjectHint: '目标更大、要拆成多个线程？', newProject: '新建项目',
+        newProject:'新建项目',
         tabs: '工作区首页', tabRecent: '最近', tabLearn: '教学',
         waiting_one: '{{count}} 件等你', waiting_other: '{{count}} 件等你',
         recentEmpty: '没有进行中的线程。在上面写一个任务，它就会出现在这里。',

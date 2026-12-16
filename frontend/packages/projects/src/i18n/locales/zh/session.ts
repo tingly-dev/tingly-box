@@ -23,7 +23,7 @@ export const session: Dict<typeof sessionEn> = {
         count_one: '{{count}} 个会话', count_other: '{{count}} 个会话',
         project: '项目', targetProjects: '项目 · 交给协调者', targetFolders: '工作目录 · 直接开会话', projectPlaceholder: '交给「{{name}}」的协调者：描述要做的事…', attachNotForProject: '文件只能随工作目录会话发送；要附文件请打开项目', attachNeedsFolder: '先选择工作目录，再添加附件', folderLockedByAttachments: '移除附件后即可更改工作目录。',
         sessions: '会话', new: '新建会话', none: '还没有会话', folder: '工作目录', chooseFolder: '选择工作目录',
-        heading: '需要 Claude 处理什么任务？', promptPlaceholder: '描述一个任务…',
+        heading: '需要 Claude 处理什么任务？', projectHeading: '这次的目标是什么？', modeLabel: '从哪里开始', modeProject: '项目', modeWorkdir: '工作目录', modeProjectHint: '协调者负责组织规划，线程负责执行，多个 Agent 协同推进长期目标。', modeWorkdirHint: '一个 Claude 会话直接在文件夹里干活，由你亲自带着它。', modeProjectTip: '适合长期持续、不断迭代的工作：协调者负责组织规划，线程并行执行，多个 Agent 协同配合，一步步推进目标。', modeWorkdirTip: '适合快速、聚焦的任务：在你选的文件夹里开一个会话，你直接和它协作。', newProject: '新建项目', openProject: '打开项目', promptPlaceholder: '描述一个任务…',
         placeholder: '给这个会话发消息…', queuePlaceholder: '给这个会话发消息——它会在下一步读到…',
         resolve: '标记会话为已解决', reopen: '重新打开会话', archive: '归档会话', restore: '恢复会话',
         closed: { resolved: '这个会话已解决', archived: '这个会话已归档' },
