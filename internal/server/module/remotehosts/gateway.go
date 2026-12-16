@@ -163,6 +163,9 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 			h.fail(c, err)
 			return
 		}
+		if r.Method == http.MethodPost && c.FullPath() == "/api/v1/projects" && resp.StatusCode/100 == 2 {
+			h.chooseCreated(host, raw)
+		}
 		raw = remotehost.PrefixIDs(host, raw)
 		for _, name := range []string{"Content-Type", "Cache-Control"} {
 			if v := resp.Header.Get(name); v != "" {
@@ -173,6 +176,34 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 		_, _ = c.Writer.Write(raw)
 	default:
 		_ = remotehost.CopyResponse(c.Writer, resp)
+	}
+}
+
+// chooseCreated adds a project created on host through the gateway (a new
+// project, a newly opened folder) to the host's chosen projects (D12), so it
+// is in the merged list the page goes to next. Already chosen: nothing.
+func (h *Handler) chooseCreated(host string, raw []byte) {
+	var p struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Type string `json:"type"`
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(raw, &p) != nil || p.ID == "" {
+		return
+	}
+	st, err := h.mgr.Status(host)
+	if err != nil {
+		return
+	}
+	for _, ref := range st.Projects {
+		if ref.ID == p.ID {
+			return
+		}
+	}
+	refs := append(append([]remotehost.ProjectRef(nil), st.Projects...), remotehost.ProjectRef{ID: p.ID, Name: p.Name, Type: p.Type, Path: p.Path})
+	if _, err := h.mgr.SetProjects(host, refs); err == nil {
+		_ = h.persist()
 	}
 }
 

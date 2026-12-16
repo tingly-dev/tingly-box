@@ -597,6 +597,9 @@ projects (D12) and their threads, ids prefixed, each with
 `origin: {host_id, host_name, state}`. A chosen project the host does not
 list now (host offline, project gone) stays as a row with zero counts, its
 `origin.state` saying why. ETag/304 do not apply to the merged list.
+A project created on a host through the gateway (`POST /projects?host=`: a
+new project, a newly opened folder) is added to that host's chosen projects,
+so it is in the list the page goes to next.
 
 **Event stream.** `GET /api/v1/projects/events` is this box's stream with
 each host's all-projects stream mixed in, server-side: one goroutine per host

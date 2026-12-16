@@ -62,6 +62,8 @@ func (f *fakeRemote) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == threads+"/permission-modes":
 		j(`{"modes":["default"]}`)
+	case r.URL.Path == "/api/v1/projects" && r.Method == http.MethodPost:
+		j(`{"id":"p7","name":"new-one","type":"project","main_thread_id":"m7"}`)
 	case r.URL.Path == "/api/v1/projects":
 		j(`{"projects":[{"id":"p1","name":"api","type":"project","main_thread_id":"m1","threads":{"waiting":1}},{"id":"p2","name":"other","type":"project"}]}`)
 	case r.URL.Path == threads:
@@ -123,6 +125,7 @@ func gatewayEnv(t *testing.T) (*httptest.Server, *fakeRemote, *remotehost.Manage
 	h := NewHandler(nil, mgr, func() bool { return true })
 	r := gin.New()
 	g := r.Group("/api/v1", h.Gateway)
+	g.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"projects": []gin.H{{"id": "L1"}}}) })
 	g.GET("/projects/threads", func(c *gin.Context) { c.JSON(200, gin.H{"threads": []gin.H{{"id": "LT", "project_id": "L1"}}}) })
 	g.GET("/projects/:id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
@@ -317,5 +320,27 @@ func TestGatewayReachesALegacyHostsThreads(t *testing.T) {
 	}
 	if strings.Join(ids, ",") != "LT,dev~t1" {
 		t.Fatalf("recent threads from an old host: %v", ids)
+	}
+}
+
+func TestGatewayChoosesAProjectItCreates(t *testing.T) {
+	local, fake, mgr := gatewayEnv(t)
+	resp, err := http.Post(local.URL+"/api/v1/projects?host=dev", "application/json", strings.NewReader(`{"name":"new-one"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&created)
+	resp.Body.Close()
+	if got := fake.last(); !strings.HasPrefix(got, "POST /api/v1/projects ") {
+		t.Fatalf("remote saw %q", got)
+	}
+	if created["id"] != "dev~p7" {
+		t.Fatalf("created: %v", created)
+	}
+	// It is chosen, so the merged list the page goes to next has it.
+	st, _ := mgr.Status("dev")
+	if len(st.Projects) != 2 || st.Projects[1].ID != "p7" || st.Projects[1].Name != "new-one" {
+		t.Fatalf("chosen: %+v", st.Projects)
 	}
 }
