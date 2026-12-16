@@ -6871,13 +6871,13 @@
           }
         }
       },
-      "delete": {
+      "post": {
         "tags": [
           "projects"
         ],
-        "summary": "Delete a library file",
-        "description": "Delete a library file",
-        "operationId": "apiV1ProjectsIdLibraryFileDelete",
+        "summary": "Create a new empty library file; a path that exists already is 409",
+        "description": "Create a new empty library file; a path that exists already is 409",
+        "operationId": "apiV1ProjectsIdLibraryFilePost",
         "parameters": [
           {
             "name": "id",
@@ -6898,6 +6898,201 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Save a library text file, creating it and its folders when missing. The threads' scratch (.tmp) and tool cache (.cache) are read-only here. With if_unmodified set to the version the editor opened, a file changed since is refused with 409",
+        "description": "Save a library text file, creating it and its folders when missing. The threads' scratch (.tmp) and tool cache (.cache) are read-only here. With if_unmodified set to the version the editor opened, a file changed since is refused with 409",
+        "operationId": "apiV1ProjectsIdLibraryFilePut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteLibraryTextRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteLibraryTextResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Delete a library file or folder, moved to the library's trash (.trash/\u003ctime\u003e/\u003cpath\u003e) unless permanent is set. A non-empty folder needs recursive. A symlink is removed itself, never followed",
+        "description": "Delete a library file or folder, moved to the library's trash (.trash/\u003ctime\u003e/\u003cpath\u003e) unless permanent is set. A non-empty folder needs recursive. A symlink is removed itself, never followed",
+        "operationId": "apiV1ProjectsIdLibraryFileDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recursive",
+            "in": "query",
+            "description": "Delete a folder with everything in it",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "permanent",
+            "in": "query",
+            "description": "Remove it instead of moving it to the trash",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteLibraryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/library/folder": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create a new library folder (with its parents); a path that exists already is 409",
+        "description": "Create a new library folder (with its parents); a path that exists already is 409",
+        "operationId": "apiV1ProjectsIdLibraryFolderPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative folder path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/library/move": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Rename or move a library file or folder. The destination must not exist and its parent folder must; a folder cannot be moved into itself. Writing into the threads' scratch (.tmp) and tool cache (.cache) is refused",
+        "description": "Rename or move a library file or folder. The destination must not exist and its parent folder must; a folder cannot be moved into itself. Writing into the threads' scratch (.tmp) and tool cache (.cache) is refused",
+        "operationId": "apiV1ProjectsIdLibraryMovePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveLibraryEntryRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -6974,6 +7169,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LibrarySearchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/library/text": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read a library file as text for the editor: UTF-8, up to 2 MiB (larger files come truncated), with binary files flagged rather than decoded",
+        "description": "Read a library file as text for the editor: UTF-8, up to 2 MiB (larger files come truncated), with binary files flagged rather than decoded",
+        "operationId": "apiV1ProjectsIdLibraryTextGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTextResponse"
                 }
               }
             }
@@ -17070,6 +17307,22 @@
           "decisions"
         ]
       },
+      "DeleteLibraryResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Field ok"
+          },
+          "trashed": {
+            "type": "string",
+            "description": "Field trashed"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
       "DeleteOldRecordsRequest": {
         "type": "object",
         "properties": {
@@ -19336,6 +19589,44 @@
           "truncated"
         ]
       },
+      "LibraryTextResponse": {
+        "type": "object",
+        "properties": {
+          "binary": {
+            "type": "boolean",
+            "description": "Field binary"
+          },
+          "content": {
+            "type": "string",
+            "description": "Field content"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Field truncated"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "Field updated_at"
+          }
+        },
+        "required": [
+          "path",
+          "content",
+          "size",
+          "updated_at",
+          "truncated",
+          "binary"
+        ]
+      },
       "LibraryTreeResponse": {
         "type": "object",
         "properties": {
@@ -21079,6 +21370,23 @@
           "threads",
           "input_tokens",
           "output_tokens"
+        ]
+      },
+      "MoveLibraryEntryRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Field from"
+          },
+          "to": {
+            "type": "string",
+            "description": "Field to"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ]
       },
       "NotificationPatch": {
@@ -28917,6 +29225,50 @@
           "path",
           "success",
           "message"
+        ]
+      },
+      "WriteLibraryTextRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Field content"
+          },
+          "if_unmodified": {
+            "type": "string",
+            "description": "Field if_unmodified"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "WriteLibraryTextResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Field ok"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "Field updated_at"
+          }
+        },
+        "required": [
+          "ok",
+          "path",
+          "size",
+          "updated_at"
         ]
       },
       "WriteMemoryRequest": {

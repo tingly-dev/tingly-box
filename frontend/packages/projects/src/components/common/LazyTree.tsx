@@ -55,9 +55,9 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     onRowKey?: (node: N, e: KeyboardEvent<HTMLElement>) => boolean;
     /** Reports the focused row, so a toolbar can act on the folder it is in. */
     onFocusChange?: (node: N) => void;
-    /** Drag a row onto a folder (or the empty area, the root) to move it there. */
+    /** Drag a row onto another row's folder (or the empty area, the root) to move it there. */
     onDropEntry?: (from: string, toDir: string) => void;
-    /** Whether a row can be dragged; a drop target is always a folder. */
+    /** Whether a row can be dragged; dropping into a folder is always offered. */
     draggable?: (node: N) => boolean;
 }) {
     const { t } = useTranslation('projects');

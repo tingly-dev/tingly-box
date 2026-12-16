@@ -255,10 +255,8 @@ func TestTrashNamesDoNotCollide(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(lib, "a.txt"), []byte("2"), 0o644))
 	second, err := l.RemoveLibraryEntry("p", "a.txt", false, false)
 	require.NoError(t, err)
-	// Same second: the second copy gets a suffix rather than overwriting the first.
-	if first == second {
-		assert.FileExists(t, filepath.Join(lib, TrashDir, filepath.Base(first)))
-	}
+	// Same millisecond or not, the second copy gets its own name rather than
+	// overwriting the first.
 	assert.NotEqual(t, first, second)
 	assert.FileExists(t, filepath.Join(lib, filepath.FromSlash(first)))
 	assert.FileExists(t, filepath.Join(lib, filepath.FromSlash(second)))
