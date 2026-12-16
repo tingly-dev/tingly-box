@@ -15,6 +15,15 @@ import (
 // persistent conversation event. The source must be inside the thread's work
 // directory or project library, including after resolving symbolic links.
 func (s *Service) PublishFile(ctx context.Context, threadID, source, caption string) (*db.ThreadEvent, error) {
+	return s.publishFile(ctx, threadID, source, caption, new(bool))
+}
+
+// publishFile is PublishFile that sets *already when nothing was sent: the
+// coordinator asked to send a file one of its threads already sent into the
+// conversation since the user last wrote (sentByThread). The conversation and
+// the project's chats have it already, so it is not stored or delivered again,
+// and the thread's copy is returned instead.
+func (s *Service) publishFile(ctx context.Context, threadID, source, caption string, already *bool) (*db.ThreadEvent, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -65,6 +74,12 @@ func (s *Service) PublishFile(ctx context.Context, threadID, source, caption str
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("file must be a regular file")
+	}
+	if p.Type == db.ProjectProject && t.ID == p.MainThreadID {
+		if dup := s.sentByThread(p, path, info.Size()); dup != nil {
+			*already = true
+			return dup, nil
+		}
 	}
 	a, err := s.Layout.SaveAttachment(t.ProjectID, filepath.Base(path), f, 200<<20)
 	if err != nil {

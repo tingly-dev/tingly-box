@@ -42,13 +42,18 @@ func (f *sessionToolsMCP) tools(t *db.Thread, p *db.Project) []Tool {
 			if in.Path == "" {
 				return nil, errors.New("path is required")
 			}
-			e, err := f.service.PublishFile(ctx, call.ThreadID, in.Path, in.Caption)
+			var already bool
+			e, err := f.service.publishFile(ctx, call.ThreadID, in.Path, in.Caption, &already)
 			if err != nil {
 				return nil, err
 			}
 			res := sendFileResult{MessageID: e.ID}
 			b, _ := json.Marshal(res)
-			out := textResult(string(b), false)
+			text := string(b)
+			if already {
+				text += "\nNot sent again: a thread already sent this file to this conversation and its chats since the user last wrote. Refer to it instead; send it again only if the user asks."
+			}
+			out := textResult(text, false)
 			out.StructuredContent = res
 			return out, nil
 		}})

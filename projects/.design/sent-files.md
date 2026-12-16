@@ -50,3 +50,28 @@ conversation with `source = thread`.
   coordinator's opens the conversation.
 - **Refreshing:** the thread's list is read again when a new file event
   arrives. The project dialog reads again each time it opens.
+
+## Sent once
+
+A project thread's `send_file` reaches the user once: the relay posts it to the
+chats bound to the thread and its ancestors (the project's chats included),
+and the conversation gets a copy (`source = thread`). The coordinator used to
+send the same file again: the report it read said only "I sent shot.png", the
+rules asked it to pass on a finished thread's files, and it called `send_file`
+on the path from the report. The chat got the file twice (seen in the field,
+2026-12).
+
+- **The report says what was sent.** A thread's report carries the files it
+  sent since its last report (`Threads.filesSinceReport`, payload `files`, at
+  most 20) as `<sent_file name path>caption</sent_file>` in the report's
+  envelope; a held report's files join the follow-up's (`mergeSentFiles`). The
+  system writes the element (`escapeEnvelope` knows `<sent_file`). The
+  coordinator's rules say such a file is already in the conversation and the
+  chats: name it, do not send it again unless the user asks.
+- **`send_file` skips a repeat.** When the coordinator sends a file whose bytes
+  equal a file a thread put in the conversation since the user's last message
+  there (`Service.sentByThread`; system notes do not count as the user), it is
+  not stored or delivered again: the tool returns the thread's copy's
+  `message_id` and says it was not sent again. Once the user writes again (for
+  example "send it again"), the same file goes out. A thread's own sends, and
+  a different file with the same name, are never skipped.

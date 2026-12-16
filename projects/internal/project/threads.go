@@ -91,6 +91,9 @@ type Report struct {
 	// UserWords are what the user told the thread directly since its last
 	// report, as the system copied it.
 	UserWords []UserWord
+	// Files are what the thread sent with send_file since its last report:
+	// the conversation and its chats already have them.
+	Files []SentFile
 	// quoted is the quotes the turn was given, one list per message (Cites
 	// is read from them); a follow-up turn that replaces a held report
 	// reads the held turn's with its own.
@@ -1643,11 +1646,13 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		report.Text = stripCites(report.Text)
 		report.quoted = tally.quoted
 		report.UserWords = m.userWordsSinceReport(threadID)
+		report.Files = m.filesSinceReport(threadID)
 		if prevHeld != nil {
 			// This turn's report replaces the held one: what that turn was
 			// given is part of it, or the coordinator never hears it.
 			report.quoted = append(slices.Clone(prevHeld.quoted), report.quoted...)
 			report.UserWords = mergeUserWords(prevHeld.UserWords, report.UserWords)
+			report.Files = mergeSentFiles(prevHeld.Files, report.Files)
 		}
 		report.Cites = m.turnCites(t, report.quoted)
 		if r := tally.reply; r != nil && report.Text != strings.TrimSpace(r.Content) && strings.TrimSpace(r.Content) == strings.TrimSpace(tally.text) {
