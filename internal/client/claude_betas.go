@@ -225,6 +225,15 @@ func applyClaudeCodeBodyExtras(req *anthropic.BetaMessageNewParams, extras map[s
 		req.SetExtraFields(rest)
 	}
 
+	// thread is a typed union in v2 ({type:create} / {type:continue}), so the
+	// extras strip above does not see it. Clear it unless its beta is sent; the
+	// typed field itself is the replay when it is.
+	threadTyped := req.Thread.OfCreate != nil || req.Thread.OfContinue != nil
+	if _, ok := sent[betaMessageThreads]; !ok {
+		req.Thread = anthropic.BetaMessageThreadParamUnion{}
+		threadTyped = false
+	}
+
 	// Replay the gated members the inbound body carried, beta permitting. The
 	// raw body value wins; the SDK-preserved value covers callers that build
 	// the typed params without BodyExtras.
@@ -232,6 +241,9 @@ func applyClaudeCodeBodyExtras(req *anthropic.BetaMessageNewParams, extras map[s
 	for name, beta := range claudeCodeBodyExtraBetas {
 		if _, ok := sent[beta]; !ok {
 			continue
+		}
+		if name == "thread" && threadTyped {
+			continue // already on the typed field; an extra would duplicate it
 		}
 		if raw, ok := extras[name]; ok {
 			fields[name] = raw

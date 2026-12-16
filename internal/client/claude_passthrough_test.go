@@ -115,6 +115,23 @@ func TestClaudeClient_GatewayOnlyFieldsDroppedWithoutBodyExtras(t *testing.T) {
 	}
 }
 
+func TestClaudeClient_TypedThreadFollowsBeta(t *testing.T) {
+	// v2 models thread as a union, so {type:create} lands on the typed field
+	// rather than in extras; it must still follow message-threads.
+	const body = `{"model":"claude-opus-4-8","max_tokens":64,
+"metadata":{"user_id":"{\"device_id\":\"d\",\"account_uuid\":\"a\",\"session_id\":\"11111111-2222-3333-4444-555555555555\"}"},
+"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
+"thread":{"type":"create"}}`
+
+	up, betas := sendPassthrough(t, body, nil)
+	assert.NotContains(t, betas, betaMessageThreads)
+	assert.False(t, gjson.GetBytes(up, "thread").Exists(), "thread needs its beta")
+
+	up, betas = sendPassthrough(t, body, []string{betaMessageThreads})
+	assert.Contains(t, betas, betaMessageThreads)
+	assert.Equal(t, "create", gjson.GetBytes(up, "thread.type").String())
+}
+
 func TestExtractClaudeCodeBodyExtras(t *testing.T) {
 	got := typ.ExtractClaudeCodeBodyExtras([]byte(passthroughBody))
 	var names []string

@@ -662,7 +662,7 @@ Anthropic 自己的 gateway protocol 要求网关把未知 body 字段和 beta �
 新增可回放 beta：`resumption`、`program-use-case-ids`、`advisor-tool`、`cache-keepalive`、`fallback-credit`、`server-side-fallback`（两个）、`mcp-servers`、`files-api`（后两个对应我们登录申请的 `user:mcp_servers` / `user:file_upload` scope）。
 有意**不回放**：`claude-code-side-query`、`auto-mode-classifier`、`web-search-results-only`、`environments`、`ccr-byoc`、`user-profiles`、`request-tags`、所有 `x-cc-internal-*`（语义不明或只属于 CCR / gateway 登录）。未在线上观察到的 beta，位置按 bundle 的 push 顺序估计。
 
-实现：`typ.ExtractClaudeCodeBodyExtras` 在 `/v1/messages` 解码处从原始 body 取出白名单成员（`resumption`、`program_use_case_id`、`thread`、`cache_control`），经 `ClaudeCodeClientHints.BodyExtras` 带到 Claude OAuth 原生链路；`applyClaudeCodeBodyExtras`（`claude_betas.go`）先从 `ExtraFields()` 剥掉受门控成员与 `tags` / `safeguards`，再按 `claudeCodeBodyExtraBetas` / `claudeCacheControlExtraBetas` 配对表补回。非 Claude OAuth 的上游不受影响（只在 `c.native` 的 `GuardBeta` 里应用）。
+实现：`typ.ExtractClaudeCodeBodyExtras` 在 `/v1/messages` 解码处从原始 body 取出白名单成员（`resumption`、`program_use_case_id`、`thread`、`cache_control`），经 `ClaudeCodeClientHints.BodyExtras` 带到 Claude OAuth 原生链路；`applyClaudeCodeBodyExtras`（`claude_betas.go`）先从 `ExtraFields()` 剥掉受门控成员与 `tags` / `safeguards`，并清掉 v2 的 typed `thread`（`{type:create}` / `{type:continue}` 不走 extras），再按 `claudeCodeBodyExtraBetas` / `claudeCacheControlExtraBetas` 配对表补回。非 Claude OAuth 的上游不受影响（只在 `c.native` 的 `GuardBeta` 里应用）。
 **未覆盖**：嵌套在 `system[]` / `messages[].content[]` / `tools[]` 里的 `cache_control.scope`（直连专属，代理模式不会出现）；`data_flow` 等没有已知 beta 配对的成员；v1（非 beta）路径（Claude Code 一律走 `?beta=true`）。
 
 ### B9.7 网关错误约定（TEP #2684 G4）
