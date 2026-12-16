@@ -207,6 +207,49 @@ type LibraryTreeResponse struct {
 	Entries []rt.LibraryEntry `json:"entries"`
 }
 
+// LibraryTextResponse is one library file as the editor reads it.
+type LibraryTextResponse struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	Size    int64  `json:"size"`
+	// UpdatedAt is the version a save starts from (sent back as if_unmodified).
+	UpdatedAt string `json:"updated_at"`
+	// Truncated: the file is larger than the editor's cap and Content is its beginning only.
+	Truncated bool `json:"truncated"`
+	// Binary: not UTF-8 text (or it holds a NUL), so it is download-only.
+	Binary bool `json:"binary"`
+}
+
+// WriteLibraryTextRequest saves a library text file.
+type WriteLibraryTextRequest struct {
+	Content string `json:"content"`
+	// IfUnmodified is the modification time the editor started from (RFC 3339).
+	// When set and the file changed since, the save is refused with 409.
+	IfUnmodified string `json:"if_unmodified,omitempty"`
+}
+
+// WriteLibraryTextResponse reports a save; UpdatedAt is the version the next
+// save of the same editor starts from.
+type WriteLibraryTextResponse struct {
+	OK        bool   `json:"ok"`
+	Path      string `json:"path"`
+	Size      int64  `json:"size"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// MoveLibraryEntryRequest renames or moves a file or folder.
+type MoveLibraryEntryRequest struct {
+	From string `json:"from" binding:"required"`
+	To   string `json:"to" binding:"required"`
+}
+
+// DeleteLibraryResponse reports a delete and, when the entry was kept for
+// undo, its library-relative path in the trash folder.
+type DeleteLibraryResponse struct {
+	OK      bool   `json:"ok"`
+	Trashed string `json:"trashed,omitempty"`
+}
+
 // LibrarySearchResponse is one page of library search hits.
 type LibrarySearchResponse struct {
 	Query   string            `json:"query"`
@@ -483,10 +526,33 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/library/file", h.downloadLibrary, tag,
 		swagger.WithDescription("Download a library file"),
 		swagger.WithQuery("path", "string", "Library-relative path"))
-	api.DELETE("/projects/:id/library/file", h.deleteLibrary, tag,
-		swagger.WithDescription("Delete a library file"),
+	api.GET("/projects/:id/library/text", h.readLibraryText, tag,
+		swagger.WithDescription("Read a library file as text for the editor: UTF-8, up to 2 MiB (larger files come truncated), with binary files flagged rather than decoded"),
+		swagger.WithQuery("path", "string", "Library-relative path"),
+		swagger.WithResponseModel(LibraryTextResponse{}))
+	api.PUT("/projects/:id/library/file", h.writeLibraryText, tag,
+		swagger.WithDescription("Save a library text file, creating it and its folders when missing. The threads' scratch (.tmp) and tool cache (.cache) are read-only here. With if_unmodified set to the version the editor opened, a file changed since is refused with 409"),
+		swagger.WithQuery("path", "string", "Library-relative path"),
+		swagger.WithRequestModel(WriteLibraryTextRequest{}),
+		swagger.WithResponseModel(WriteLibraryTextResponse{}))
+	api.POST("/projects/:id/library/file", h.createLibraryFile, tag,
+		swagger.WithDescription("Create a new empty library file; a path that exists already is 409"),
 		swagger.WithQuery("path", "string", "Library-relative path"),
 		swagger.WithResponseModel(OKResponse{}))
+	api.POST("/projects/:id/library/folder", h.createLibraryFolder, tag,
+		swagger.WithDescription("Create a new library folder (with its parents); a path that exists already is 409"),
+		swagger.WithQuery("path", "string", "Library-relative folder path"),
+		swagger.WithResponseModel(OKResponse{}))
+	api.POST("/projects/:id/library/move", h.moveLibraryEntry, tag,
+		swagger.WithDescription("Rename or move a library file or folder. The destination must not exist and its parent folder must; a folder cannot be moved into itself. Writing into the threads' scratch (.tmp) and tool cache (.cache) is refused"),
+		swagger.WithRequestModel(MoveLibraryEntryRequest{}),
+		swagger.WithResponseModel(OKResponse{}))
+	api.DELETE("/projects/:id/library/file", h.deleteLibrary, tag,
+		swagger.WithDescription("Delete a library file or folder, moved to the library's trash (.trash/<time>/<path>) unless permanent is set. A non-empty folder needs recursive. A symlink is removed itself, never followed"),
+		swagger.WithQuery("path", "string", "Library-relative path"),
+		swagger.WithQuery("recursive", "boolean", "Delete a folder with everything in it"),
+		swagger.WithQuery("permanent", "boolean", "Remove it instead of moving it to the trash"),
+		swagger.WithResponseModel(DeleteLibraryResponse{}))
 
 	api.GET("/projects/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
@@ -1809,11 +1875,121 @@ func (h *Handler) deleteLibrary(c *gin.Context) {
 	if _, ok := h.project(c); !ok {
 		return
 	}
-	if err := h.svc.Layout.RemoveLibraryFile(c.Param("id"), c.Query("path")); err != nil {
+	trashed, err := h.svc.Layout.RemoveLibraryEntry(c.Param("id"), c.Query("path"), queryBool(c, "recursive"), queryBool(c, "permanent"))
+	if err != nil {
+		libraryActionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, DeleteLibraryResponse{OK: true, Trashed: trashed})
+}
+
+// readLibraryText reads a library file for the editor: UTF-8 text up to the
+// editor cap; a binary or oversized file is reported, not decoded.
+func (h *Handler) readLibraryText(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
+	txt, err := h.svc.Layout.ReadLibraryText(c.Param("id"), c.Query("path"))
+	if err != nil {
 		libraryErr(c, err)
 		return
 	}
+	c.JSON(http.StatusOK, LibraryTextResponse{Path: txt.Path, Content: txt.Content, Size: txt.Size, UpdatedAt: txt.UpdatedAt.Format(time.RFC3339Nano), Truncated: txt.Truncated, Binary: txt.Binary})
+}
+
+// writeLibraryText saves an edited file in place (or as a new one).
+func (h *Handler) writeLibraryText(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
+	var req WriteLibraryTextRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	var ifUnmodified *time.Time
+	if req.IfUnmodified != "" {
+		t, err := time.Parse(time.RFC3339Nano, req.IfUnmodified)
+		if err != nil {
+			apierr.BadRequest(c, "if_unmodified is not an RFC 3339 time")
+			return
+		}
+		ifUnmodified = &t
+	}
+	path := c.Query("path")
+	n, mod, err := h.svc.Layout.WriteLibraryText(c.Param("id"), path, []byte(req.Content), ifUnmodified)
+	if err != nil {
+		libraryActionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, WriteLibraryTextResponse{OK: true, Path: strings.Trim(path, "/"), Size: n, UpdatedAt: mod.Format(time.RFC3339Nano)})
+}
+
+// createLibraryFile makes a new empty file (the name must be free).
+func (h *Handler) createLibraryFile(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
+	if err := h.svc.Layout.CreateLibraryFile(c.Param("id"), c.Query("path")); err != nil {
+		libraryActionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, OKResponse{OK: true})
+}
+
+// createLibraryFolder makes a new folder (the name must be free).
+func (h *Handler) createLibraryFolder(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
+	if err := h.svc.Layout.CreateLibraryDir(c.Param("id"), c.Query("path")); err != nil {
+		libraryActionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, OKResponse{OK: true})
+}
+
+// moveLibraryEntry renames or moves a file or folder.
+func (h *Handler) moveLibraryEntry(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
+	var req MoveLibraryEntryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.svc.Layout.MoveLibraryEntry(c.Param("id"), req.From, req.To); err != nil {
+		libraryActionErr(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+// libraryActionErr answers a failed create, edit, move or delete: 400 for a
+// path or shape the library refuses, 404 for a missing entry, 409 for a name
+// already taken, a file changed since the editor read it, or a folder that
+// needs recursive.
+func libraryActionErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, rt.ErrInvalidLibraryPath), errors.Is(err, rt.ErrNotDirectory):
+		apierr.BadRequest(c, err.Error())
+	case errors.Is(err, fs.ErrNotExist):
+		apierr.Message(c, http.StatusNotFound, "file or folder not found")
+	case errors.Is(err, fs.ErrExist), errors.Is(err, rt.ErrLibraryConflict), errors.Is(err, rt.ErrLibraryNotEmpty):
+		apierr.Message(c, http.StatusConflict, err.Error())
+	default:
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+	}
+}
+
+// queryBool reads a true/false query parameter.
+func queryBool(c *gin.Context, key string) bool {
+	switch strings.ToLower(strings.TrimSpace(c.Query(key))) {
+	case "true", "1", "on", "yes":
+		return true
+	}
+	return false
 }
 
 func (h *Handler) usage(c *gin.Context) {

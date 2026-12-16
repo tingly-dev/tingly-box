@@ -80,6 +80,13 @@ const ScratchDir = ".tmp"
 // into it are refused.
 const CacheDir = ".cache"
 
+// TrashDir is the library's dot directory deleted entries are moved into,
+// under a timestamped folder (see RemoveLibraryEntry). It lives inside the
+// library so the move is always on one filesystem and works on every platform;
+// it is listed (origin "trash") like everything else, so a delete can be undone
+// by moving the entry back.
+const TrashDir = ".trash"
+
 // ThreadDir is a project thread's working directory: its worktree, or a
 // scratch directory when the project has no repository.
 func (l Layout) ThreadDir(projectID, threadID string) string {
@@ -352,8 +359,9 @@ type LibraryEntry struct {
 	Size      int64     `json:"size"`
 	UpdatedAt time.Time `json:"updated_at"`
 	// Origin is "upload" or "output" (under outputs/, written by a thread),
-	// "scratch" (under ScratchDir/, a thread's TMPDIR) or "cache" (under
-	// CacheDir/, the threads' shared tool cache).
+	// "scratch" (under ScratchDir/, a thread's TMPDIR), "cache" (under
+	// CacheDir/, the threads' shared tool cache) or "trash" (under TrashDir/,
+	// a deleted entry kept for undo).
 	Origin string `json:"origin"`
 	// Target is where a link points, as written; it is only shown.
 	Target string `json:"target,omitempty"`
