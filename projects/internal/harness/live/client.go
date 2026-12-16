@@ -398,6 +398,26 @@ func (p *projects) threadAction(ctx context.Context, title, action string) error
 	return err
 }
 
+// setThread changes what a thread launches with, as the page's model and
+// permission-mode pickers do, by its title.
+func (p *projects) setThread(ctx context.Context, set SetAction) error {
+	t, err := p.thread(ctx, set.Thread)
+	if err != nil {
+		return err
+	}
+	if set.Model != "" {
+		if _, err := p.do(ctx, http.MethodPut, "/api/v1/threads/"+t.ID+"/model", map[string]string{"model": set.Model}, nil); err != nil {
+			return err
+		}
+	}
+	if set.PermissionMode != "" {
+		if _, err := p.do(ctx, http.MethodPut, "/api/v1/threads/"+t.ID+"/permission-mode", map[string]string{"permission_mode": set.PermissionMode}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // filesShown checks that a Files list (a thread's or the project's) names
 // each of want.
 func (p *projects) filesShown(ctx context.Context, path, where string, want []string) []string {

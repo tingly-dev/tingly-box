@@ -5,6 +5,7 @@
 package thread
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/history"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
@@ -1055,7 +1057,12 @@ func (h *Handler) stop(c *gin.Context) {
 	if !ok {
 		return
 	}
-	h.svc.Threads.Stop(cur.ID, rt.Source{})
+	// Send the agent an interrupt and wait for the turn to end. A turn still
+	// ending when the grace period passes is reported as it is: the events
+	// settle it. The process is never closed here — Restart is that action.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), agentboot.SessionCloseTimeout)
+	defer cancel()
+	_, _ = h.svc.Threads.StopAndWait(ctx, cur.ID, rt.Source{})
 	h.reply(c, cur.ID)
 }
 

@@ -141,8 +141,13 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		mods = append(mods, notifymodule.NewBotAPIHandler(s.channelRegistry, s.interactionRegistry, chatManager, s.config.StoreManager().BotAccess()))
 	}
 
+	applyHandler := configapply.NewHandler(s.config)
+	// An applied Claude Code setting changes the env and settings Projects
+	// threads launch with; tell Projects so its resident processes follow it
+	// instead of waiting for their next turn.
+	applyHandler.OnAgentConfigChanged(s.projectsConfigChanged)
 	mods = append(mods,
-		configapply.NewHandler(s.config),
+		applyHandler,
 		// UI-only preferences shared by the browser and desktop UIs
 		uiprefs.NewHandler(s.config),
 		codeximport.NewHandler(nil, s.config),

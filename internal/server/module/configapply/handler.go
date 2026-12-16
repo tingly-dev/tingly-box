@@ -19,12 +19,27 @@ import (
 // Handler handles config apply HTTP requests
 type Handler struct {
 	config *config.Config
+	// changed runs after an apply rewrites what agents launch with, so a
+	// running session can follow it. Optional.
+	changed func()
 }
 
 // NewHandler creates a new configapply handler. The configs it writes point
 // at the server's listen address (config.LocalBaseURL).
 func NewHandler(cfg *config.Config) *Handler {
 	return &Handler{config: cfg}
+}
+
+// OnAgentConfigChanged sets what runs after an apply or restore writes the
+// agent configuration (the main Claude Code settings). A host embedding agent
+// sessions passes a callback that refreshes their live configuration.
+func (h *Handler) OnAgentConfigChanged(fn func()) { h.changed = fn }
+
+// agentConfigChanged reports a successful write of the agent configuration.
+func (h *Handler) agentConfigChanged() {
+	if h.changed != nil {
+		h.changed()
+	}
 }
 
 // GetClaudeConfig reads the values previously applied to the user's main
@@ -296,6 +311,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		createdFiles = append(createdFiles, result.StatusLinePath)
 	}
 
+	h.agentConfigChanged()
 	c.JSON(http.StatusOK, ApplyConfigResponse{
 		Success:          result.Settings.Success && result.Onboarding.Success,
 		SettingsResult:   result.Settings,
@@ -386,6 +402,11 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 		// "success" field and Failures already convey the error state.
 		c.JSON(http.StatusOK, resp)
 		return
+	}
+	if agentType == agent.AgentTypeClaudeCode {
+		// Restoring the main settings also changes what agent sessions launch
+		// with; let a running one follow it.
+		h.agentConfigChanged()
 	}
 	c.JSON(http.StatusOK, resp)
 }

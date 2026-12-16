@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
@@ -848,7 +849,11 @@ func (h *Handler) stopCoordinator(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Coordinator.StopTurn(p.ID); err != nil {
+	// Send the coordinator an interrupt and wait for the turn to end; a turn
+	// still ending when the grace period passes is reported as it is.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), agentboot.SessionCloseTimeout)
+	defer cancel()
+	if _, err := h.svc.Coordinator.StopTurnWait(ctx, p.ID); err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}

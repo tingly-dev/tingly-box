@@ -92,6 +92,9 @@ func (m *Threads) SetProfile(ctx context.Context, id, profile string) (*db.Threa
 	out, err := m.update(id, func(t *db.Thread) { t.Profile, t.Model = profile, model })
 	if err == nil {
 		m.addEvent(out, &db.ThreadEvent{Kind: db.EvSystem, Content: "profile: " + orDefault(profile)})
+		// A profile is a launch-time setting: apply it now (the engine closes
+		// an idle process, or leaves the next turn to restart it).
+		m.refreshLaunchNow(id)
 	}
 	return out, err
 }
@@ -120,7 +123,7 @@ func (m *Threads) SetWorkerProfile(ctx context.Context, id, profile string, inhe
 	if err != nil {
 		return nil, err
 	}
-	return m.update(id, func(t *db.Thread) {
+	out, err := m.update(id, func(t *db.Thread) {
 		if inherit {
 			profile = p.ThreadProfile
 			t.ModelOverride = p.ThreadModel
@@ -129,6 +132,10 @@ func (m *Threads) SetWorkerProfile(ctx context.Context, id, profile string, inhe
 		}
 		t.ProfileOverride = &profile
 	})
+	if err == nil {
+		m.refreshLaunchNow(id)
+	}
+	return out, err
 }
 
 // workerProfile is the profile a worker runs under: its own, pinned when it
@@ -138,6 +145,15 @@ func workerProfile(t *db.Thread) string {
 		return *t.ProfileOverride
 	}
 	return ""
+}
+
+// threadProfile is the profile a thread launches under: a folder's own, or a
+// worker's pinned one. "" is the host's default routing.
+func threadProfile(t *db.Thread, folder bool) string {
+	if folder {
+		return t.Profile
+	}
+	return workerProfile(t)
 }
 
 // SetModel sets the model the thread's next turn asks for. Empty is the
@@ -153,10 +169,7 @@ func (m *Threads) SetModel(ctx context.Context, id, model string) (*db.Thread, e
 	}
 	folder := m.isFolder(t.ProjectID)
 	if l, ok := m.env.(Launcher); ok && model != "" {
-		profile := t.Profile
-		if !folder {
-			profile = workerProfile(t)
-		}
+		profile := threadProfile(t, folder)
 		if err := l.CheckLaunch(ctx, profile, model); err != nil {
 			return nil, err
 		}
@@ -170,6 +183,9 @@ func (m *Threads) SetModel(ctx context.Context, id, model string) (*db.Thread, e
 	})
 	if err == nil {
 		m.addEvent(out, &db.ThreadEvent{Kind: db.EvSystem, Content: "model: " + orDefault(model)})
+		// The model is a live control (it takes effect from the next turn):
+		// push it now so that turn asks for it.
+		m.refreshLaunchNow(id)
 	}
 	return out, err
 }
