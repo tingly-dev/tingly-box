@@ -1,6 +1,6 @@
 import {useFeatureFlags} from '@/contexts/FeatureFlagsContext';
 import type {ExperimentalFeature} from '@/components/ExperimentalFeatureGate';
-import { Folder as IconFolder, Psychology as IconBrain, Shield as IconShield } from '@/components/icons';
+import { Computer as IconComputer, Folder as IconFolder, Psychology as IconBrain, Shield as IconShield } from '@/components/icons';
 import {Alert, Box, Chip, Typography,} from '@mui/material';
 import {alpha} from '@mui/material/styles';
 import React, {useState} from 'react';
@@ -8,7 +8,12 @@ import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router-dom';
 import {api} from '../../services/api';
 import {armWorkspaceImHint} from '@tingly/projects/workspace-im-hint';
+import {REMOTE_HOSTS_FLAG_EVENT, useRemoteHostsFlag} from '@/features/remoteHosts/useRemoteHosts';
 import { radius } from '@tingly/ui/theme/radius';
+
+/** The rows this page toggles: the gated features plus Remote, which is not
+ *  one of them (its page is gated by Workspace). */
+type FlagKey = ExperimentalFeature | 'remote_hosts';
 
 const SKILL_FEATURES = [
     {
@@ -27,22 +32,26 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
     const {t} = useTranslation();
     const navigate = useNavigate();
     const {skillIde, enableGuardrails, enableProjects, loading, refresh} = useFeatureFlags();
-    // The context already owns these three flags (it takes them from the startup
-    // token check), so the page does not read them again. A toggle records its
-    // accepted value here until the context's re-read lands, so the chip flips
-    // on click instead of a round trip later.
-    const [pending, setPending] = useState<Partial<Record<ExperimentalFeature, boolean>>>({});
-    const [updatingFeature, setUpdatingFeature] = useState<ExperimentalFeature>();
+    // Remote is not one of the boot flags: its hook reads it and follows the
+    // event the toggle fires below.
+    const remoteHostsEnabled = useRemoteHostsFlag();
+    // The context already owns its flags (it takes them from the startup token
+    // check), so the page does not read them again. A toggle records its
+    // accepted value here until the re-read lands, so the chip flips on click
+    // instead of a round trip later.
+    const [pending, setPending] = useState<Partial<Record<FlagKey, boolean>>>({});
+    const [updatingFeature, setUpdatingFeature] = useState<FlagKey>();
     const [actionError, setActionError] = useState(false);
 
-    const isEnabled = (featureKey: ExperimentalFeature): boolean => {
+    const isEnabled = (featureKey: FlagKey): boolean => {
         if (pending[featureKey] !== undefined) return pending[featureKey]!;
         if (featureKey === 'skill_ide') return skillIde;
         if (featureKey === 'guardrails') return enableGuardrails;
+        if (featureKey === 'remote_hosts') return remoteHostsEnabled === true;
         return enableProjects;
     };
 
-    const finishUpdate = async (featureKey: ExperimentalFeature, newValue: boolean) => {
+    const finishUpdate = async (featureKey: FlagKey, newValue: boolean) => {
         setActionError(false);
         setUpdatingFeature(featureKey);
         setPending(prev => ({...prev, [featureKey]: newValue}));
@@ -52,6 +61,8 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
 
             // First enablement of Workspace: its home's IM hint pops once, there.
             if (featureKey === 'projects' && newValue) armWorkspaceImHint();
+            // The Workspace sidebar reads the Remote flag on its own.
+            if (featureKey === 'remote_hosts') window.dispatchEvent(new Event(REMOTE_HOSTS_FLAG_EVENT));
             await refresh();
             if (newValue && requestedFeature === featureKey && returnTo) {
                 navigate(returnTo, {replace: true});
@@ -71,7 +82,7 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
         }
     };
 
-    const toggle = (featureKey: ExperimentalFeature) => finishUpdate(featureKey, !isEnabled(featureKey));
+    const toggle = (featureKey: FlagKey) => finishUpdate(featureKey, !isEnabled(featureKey));
 
     if (loading) {
         return null;
@@ -92,7 +103,7 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
     // On/Off chip on the right. The description used to live only in a hover
     // tooltip (and the chip repeated the feature name).
     const featureRow = (
-        featureKey: ExperimentalFeature,
+        featureKey: string,
         icon: React.ReactNode,
         name: string,
         description: string,
@@ -211,6 +222,15 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                         {t('system.experimentalFeatures.projectsEnabledInfo')}
                     </Typography>
                 </Alert>
+            )}
+
+            {featureRow(
+                'remote_hosts',
+                <IconComputer sx={{ fontSize: 16, color: 'text.secondary' }} />,
+                t('system.experimentalFeatures.remoteHosts'),
+                t('system.experimentalFeatures.enableRemoteHosts'),
+                isEnabled('remote_hosts'),
+                () => toggle('remote_hosts'),
             )}
 
         </Box>

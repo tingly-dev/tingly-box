@@ -375,4 +375,56 @@ describe('ProjectsSidebar', () => {
         const workdirs = screen.getByRole('region', { name: 'workdir.title' });
         expect(within(workdirs).queryByRole('button', { name: 'projectDefaults.open' })).toBeNull();
     });
+
+    it('expands a section group to its rows, remembers the fold and links its header', async () => {
+        const add = vi.fn();
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section',
+            rows: [],
+            groups: [{
+                key: 'dev-box', title: 'Remote · dev-box', hint: 'alice@dev-box.lan:22', to: '/remote-hosts/dev-box',
+                foldKey: 'dev-box',
+                end: <span>2 remoteHosts.projectsCount</span>,
+                action: { label: 'remoteHosts.chooseProjects', onClick: add },
+                rows: [
+                    { key: 'p1', label: 'payments-api', to: '/remote-hosts/dev-box/projects/p1' },
+                    { key: 'p2', label: 'docs', to: '/remote-hosts/dev-box/projects/p2' },
+                ],
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/remote-hosts/dev-box', { showProjects: false, sections });
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        // The header is the same line as the Projects header, with its count
+        // and its own "+" beside it.
+        const header = within(region).getByRole('link', { name: 'Remote · dev-box' });
+        expect(header).toHaveAttribute('href', '/remote-hosts/dev-box');
+        expect(within(region).getByText('2 remoteHosts.projectsCount')).toBeInTheDocument();
+        fireEvent.click(within(region).getByRole('button', { name: 'remoteHosts.chooseProjects' }));
+        expect(add).toHaveBeenCalledTimes(1);
+        // Open by default (the host is the open page); folding remembers it.
+        expect(within(region).getByRole('link', { name: 'payments-api' })).toHaveAttribute('href', '/remote-hosts/dev-box/projects/p1');
+        fireEvent.click(within(region).getByRole('button', { name: /sidebar\.fold/ }));
+        expect(localStorage.getItem('tingly-project.nav.group.dev-box')).toBe('folded');
+        expect(within(region).queryByText('payments-api')).not.toBeInTheDocument();
+        fireEvent.click(within(region).getByRole('button', { name: /sidebar\.unfold/ }));
+        expect(await within(region).findByText('payments-api')).toBeInTheDocument();
+    });
+
+    it('offers a row to add projects when a group has none', async () => {
+        const choose = vi.fn();
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section', rows: [],
+            groups: [{
+                key: 'gpu', title: 'Remote · gpu-rig', foldKey: 'gpu',
+                emptyAction: { label: 'remoteHosts.addProjects', onClick: choose },
+                rows: [],
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/p', { showProjects: false, sections });
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        const addRow = within(region).getByRole('button', { name: 'remoteHosts.addProjects' });
+        fireEvent.click(addRow);
+        expect(choose).toHaveBeenCalledTimes(1);
+        expect(within(region).queryByRole('link', { name: /projects\// })).not.toBeInTheDocument();
+    });
 });

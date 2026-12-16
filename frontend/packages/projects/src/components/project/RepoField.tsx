@@ -1,7 +1,8 @@
+import { useApi } from '../../client/scope';
 import { useState } from 'react';
 import { Box, Button, Chip, IconButton, MenuItem, Select, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type components, type Project } from '../../client';
+import { unwrap, type components, type Project } from '../../client';
 import { Branch, Close, OpenInNew, Warning } from '../icons';
 import { DirectoryPicker } from '../common/DirectoryPicker';
 import { PathInput } from '../common/PathInput';
@@ -48,6 +49,7 @@ const mono = { fontFamily: fontMono } as const;
  * path keeps the Add button.
  */
 export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onPrimaryChange }: { value: RepoEntry[]; onChange: (v: RepoEntry[]) => void; primary?: string; onPrimaryChange?: (p: string) => void }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const [path, setPath] = useState('');
     const [error, setError] = useState<string | null>(null);

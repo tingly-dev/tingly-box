@@ -1,10 +1,11 @@
+import { useApi } from '../client/scope';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { GuideButton, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { api, unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
+import { unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
@@ -25,6 +26,7 @@ import { MoreVert } from '../components/icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
+import { listStreams } from '../hooks/projectListStore';
 import { useProjectList } from '../hooks/useProjectList';
 import { useTranscript } from '../hooks/useTranscript';
 import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
@@ -64,6 +66,8 @@ const GROUPS: { key: string; collapsed?: boolean }[] = [
  * them all. A folder has no goal, memory, library or review: only threads.
  */
 export default function WorkdirPage() {
+    const client = useApi();
+    const { api } = client;
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const { onProjectsChanged: refresh, embedded, session: slots, paths } = useProjectsHost();
@@ -126,10 +130,10 @@ export default function WorkdirPage() {
     };
 
     useEffect(() => {
-        loadPermissionModes().then(setModes).catch(() => {
+        loadPermissionModes(client).then(setModes).catch(() => {
             // Not critical: the picker offers only the default.
         });
-    }, []);
+    }, [client]);
 
     // Only the latest request lands: switching folders or sessions quickly
     // must not leave an older answer on screen.
@@ -235,7 +239,14 @@ export default function WorkdirPage() {
     const threadBlocked = !!selected?.archived_at || (!!selectedFolder && (selectedFolder.paused || !!selectedFolder.archived_at));
     // The open thread's project stream (the all-projects one never carries thread_event). It reconnects on its own;
     // on a reconnect the thread is re-read for anything missed.
-    useProjectEvents(sessionId ? (selected?.project_id ?? folder?.id ?? '') : '', (ev) => onThreadEvent.current(ev), () => {
+    // A remote host's list is polled (listStreams): the folder's own stream then
+    // carries its sessions' changes too, so the page stays as live as a local one.
+    const listLive = listStreams(client);
+    useProjectEvents(sessionId ? (selected?.project_id ?? folder?.id ?? '') : !listLive ? folder?.id ?? '' : '', (ev) => {
+        if (!listLive && ev.type === 'thread') onEvent.current(ev);
+        onThreadEvent.current(ev);
+    }, () => {
+        if (!listLive) void loadSessions();
         if (sessionId) {
             void loadSession(sessionId);
             transcript.catchUp().catch(() => undefined);
@@ -288,7 +299,7 @@ export default function WorkdirPage() {
     const attach = async (path: string, files: File[]): Promise<Attachment[]> => {
         const f = await openFolder(path);
         reloadList();
-        return uploadAttachments({ draftFolderId: f.id }, files);
+        return uploadAttachments(client, { draftFolderId: f.id }, files);
     };
 
     const create = async (path: string, content: string, permission_mode: string, launch: SessionLaunch, attachments: Attachment[], effort: components['schemas']['EffortRequest']['effort']): Promise<boolean> => {

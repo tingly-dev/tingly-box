@@ -1,10 +1,11 @@
+import { useApi } from '../client/scope';
 import { useEffect, useMemo, useState } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, IconButton, InputAdornment, MenuItem, Paper, Select,
     Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type ConnectionDraft, type Model, type TestResponse } from '../client';
+import { unwrap, type ConnectionDraft, type Model, type TestResponse } from '../client';
 import { Cable, Check, Refresh, Visibility, VisibilityOff, Warning } from '../components/icons';
 import { useNotify } from '../hooks/useNotify';
 import { invalidateModels } from '../hooks/useModels';
@@ -46,6 +47,7 @@ function Card({ title, subtitle, children }: { title: string; subtitle?: string;
 }
 
 export default function SettingsPage() {
+    const { api } = useApi();
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const { settings, refreshSettings } = useAppData();

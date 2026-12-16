@@ -1,3 +1,4 @@
+import { useApi } from '../../client/scope';
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
@@ -6,7 +7,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
-import { api, unwrap, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
+import { unwrap, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
 import { Add, Close, Delete, Description, Info, Pencil, PlayArrow, Refresh } from '../icons';
@@ -389,6 +390,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     project: Project; patch: (p: Patch) => Promise<void>; runtime: ProjectRuntime | null; runtimeError: boolean;
     maxLimit: number; onDirtyChange: (dirty: boolean) => void; onFork: () => void; onDelete: () => void;
 }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const { session } = useProjectsHost();
     const notify = useNotify();
@@ -802,6 +804,7 @@ type SkillSource = { scope: string; kind: string; path: string; enabled: boolean
 function SkillsTab({ project, patch, onDirtyChange }: {
     project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
 }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const saved = { repo: !project.skills_repo_off, home: !project.skills_home_off };
     const [repoOn, setRepoOn] = useState(saved.repo);
@@ -978,6 +981,7 @@ function Runtime({ project, patch, runtime, runtimeError, onDirtyChange }: {
 }
 
 function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Project; patch: (p: Patch) => Promise<void>; refreshKey: number; onDirtyChange: (dirty: boolean) => void }) {
+    const { api } = useApi();
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const [instructions, setInstructions] = useState(project.instructions);
@@ -1089,6 +1093,8 @@ const SCHEDULES_SAFETY_MS = 5 * 60_000;
 // again when the stream says a schedule of the project changed or ran, so a
 // fire that happened while it was open shows up.
 function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyChange: (dirty: boolean) => void }) {
+    const client = useApi();
+    const { api } = client;
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const [items, setItems] = useState<Schedule[]>([]);
@@ -1131,7 +1137,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
         // The page's shared all-projects stream (the sidebar's); a reconnect
         // may have dropped an event, so it reads again then too. The slow
         // poll only catches what the stream may have dropped.
-        const leave = subscribeProjectList(() => undefined, (ev) => {
+        const leave = subscribeProjectList(client, () => undefined, (ev) => {
             if (ev.type === 'schedules' && ev.project_id === project.id) refresh();
         }, refresh);
         const timer = window.setInterval(refresh, SCHEDULES_SAFETY_MS);
@@ -1373,6 +1379,7 @@ function OutputStyleSection({ data, form, onChange }: { data: OutputStyle; form:
 // saving the built-in text (or nothing) goes back to following the built-in
 // one, so later updates to it still reach the project.
 function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     // In the project defaults it is the prompt new projects start with.
     const inDefaults = useContext(DefaultsMode);
@@ -1458,6 +1465,7 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
 }
 
 function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const [usage, setUsage] = useState<Usage | null>(null);
     useEffect(() => onDirtyChange(false), [onDirtyChange]);
@@ -1532,6 +1540,7 @@ interface Props {
 }
 
 export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
+    const { api } = useApi();
     const tab = requestedTab === 'automation' ? 'basic' : requestedTab;
     const { t } = useTranslation('projects');
     const notify = useNotify();

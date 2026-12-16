@@ -1,8 +1,9 @@
+import { useApi } from '../../client/scope';
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Skeleton, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { api, unwrap, type Diff, type Thread, type ThreadLink } from '../../client';
+import { unwrap, type Diff, type Thread, type ThreadLink } from '../../client';
 import { DiffIcon, Merge } from '../icons';
 import { MergeDialog } from './MergeDialog';
 import { DiffView } from './diff/DiffView';
@@ -18,6 +19,7 @@ export const canShowFiles = (link: ThreadLink) => link.kind === 'pr' && link.sta
  * of the thread's own branch: review, then merge.
  */
 export function PrDiffDialog({ thread, link, open, onClose }: { thread: Thread; link: ThreadLink; open: boolean; onClose: () => void }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const [diff, setDiff] = useState<Diff | null>(null);
     const [error, setError] = useState<string | null>(null);

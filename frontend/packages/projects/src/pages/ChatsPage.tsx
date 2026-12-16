@@ -1,8 +1,9 @@
+import { useApi } from '../client/scope';
 import { useEffect, useState } from 'react';
 import { Box, Button, IconButton, InputAdornment, Skeleton, TextField, Typography } from '@mui/material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type Conversation } from '../client';
+import { unwrap, type Conversation } from '../client';
 import { ChatActionsMenu } from '../components/ChatActionsMenu';
 import { Add, ChatBubble, MoreHoriz, Search, Star } from '../components/icons';
 import { useNotify } from '../hooks/useNotify';
@@ -45,6 +46,7 @@ function Row({ chat, onChanged }: { chat: Conversation; onChanged: () => void })
 }
 
 export default function ChatsPage() {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const navigate = useNavigate();
     const notify = useNotify();

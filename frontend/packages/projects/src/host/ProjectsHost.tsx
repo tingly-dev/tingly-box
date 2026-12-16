@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
-import { setApiFetch, type Thread, type ThreadEvent } from '../client';
+import { setApiFetch, type ProjectsApi, type Thread, type ThreadEvent } from '../client';
+import { ApiScopeProvider, localApi } from '../client/scope';
 import { HostNotifyProvider, type Notify } from '../hooks/useNotify';
 import { setAllEventsSource } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
@@ -16,9 +17,29 @@ export interface ProjectsHost {
      * Defaults to the browser's fetch.
      */
     fetch?: typeof fetch;
+    /**
+     * Where a project of any backend lives, for a split that mixes them
+     * (.design/remote-hosts.md D13): `ref` names one of this host's projects
+     * so any page can tell which backend it is on; `resolve` turns a ref back
+     * into the host that shows it and its own id. Without it a ref is the id,
+     * on this host.
+     */
+    places?: ProjectPlaces;
+    /**
+     * The Projects backend the pages talk to; this box's own by default. A
+     * remote tingly-box reached through the host's proxy is another
+     * (createProjectsApi; .design/remote-hosts.md D13). Its requests still go
+     * through `fetch`.
+     */
+    api?: ProjectsApi;
     /** Where the Projects pages live in the host's router. */
     paths: {
         list: string;
+        /**
+         * What the way back to `list` is called in a project's title ("Projects"
+         * by default): a remote host's pages name the host there.
+         */
+        listLabel?: string;
         project: (id: string) => string;
         /** A working folder, optionally scoped to a path and an open session (the page reads `path`, `session`, `new` and `add` from its query). */
         folder: (path?: string) => string;
@@ -54,6 +75,12 @@ export interface ProjectsHost {
      * (the standalone app) Projects shows no IM binding UI at all.
      */
     im?: ImHost;
+}
+
+/** How a host names its projects across backends (ProjectsHost.places). */
+export interface ProjectPlaces {
+    ref: (id: string) => string;
+    resolve: (ref: string) => { host: ProjectsHost; id: string } | null;
 }
 
 /** An IM bot the host has connected. */
@@ -150,8 +177,11 @@ export function ProjectsHostProvider({ host, children }: { host: ProjectsHost; c
     // The API client is module-level, so it learns the host's fetch here,
     // before any page below renders and requests anything.
     setApiFetch(host.fetch);
-    setAllEventsSource(host.allEvents);
-    const content = <Ctx.Provider value={host}>{children}</Ctx.Provider>;
+    // The shared stream is this box's: a remote backend opens its own.
+    if (!host.api) setAllEventsSource(host.allEvents);
+    // Always scoped: a host nested in another's pages (a split pane of this
+    // box inside a remote host's page) talks to its own backend.
+    const content = <ApiScopeProvider value={host.api ?? localApi}><Ctx.Provider value={host}>{children}</Ctx.Provider></ApiScopeProvider>;
     return host.notify ? <HostNotifyProvider notify={host.notify}>{content}</HostNotifyProvider> : content;
 }
 

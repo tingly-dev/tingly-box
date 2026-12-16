@@ -5,8 +5,9 @@
 // /projects/threads/{id}/requests one thread's); the project's event stream only says
 // when to look again, and carries the new request or its answer so the card
 // follows at once.
+import { useApi } from '../client/scope';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ApiError, api, unwrap, type Thread, type ThreadEvent } from '../client';
+import { ApiError, unwrap, type Thread, type ThreadEvent } from '../client';
 import { threadOps } from '../components/project/threadOps';
 import { threadTranscript } from '../components/project/threadTranscript';
 import type { TranscriptEntry } from '../transcript';
@@ -73,6 +74,8 @@ export function useThreadRequests(threadId: string): PendingRequest[] {
 
 /** Keeps the requests of `threads` (of project `projectId`) that wait on the user. */
 export function useThreadRequestsStore(projectId: string, threads: Thread[]): ThreadRequests {
+    const client = useApi();
+    const { api } = client;
     const [byThread, setByThread] = useState<Record<string, PendingRequest[]>>({});
     const [hydratedIds, setHydratedIds] = useState<Set<string>>(() => new Set());
     const [reviewId, setReviewId] = useState<string | null>(null);
@@ -181,7 +184,7 @@ export function useThreadRequestsStore(projectId: string, threads: Thread[]): Th
 
     const respond = useCallback<RespondRequest>(async (threadId, requestId, allow, answer, remember, answers) => {
         try {
-            await threadOps(threadId).respond(requestId, allow, !!remember, answer, answers);
+            await threadOps(client, threadId).respond(requestId, allow, !!remember, answer, answers);
             return 'sent';
         } catch (e) {
             // 409: nothing waits on this request any more (answered in another tab, expired, the turn ended).

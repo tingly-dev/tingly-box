@@ -1,9 +1,10 @@
+import { useApi } from '../client/scope';
 import { useEffect, useId, useState } from 'react';
 import { Box, ButtonBase, IconButton, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type ProjectSummary, type Thread } from '../client';
+import { unwrap, type ProjectSummary, type Thread } from '../client';
 import { folderName, timeAgo } from '../utils/format';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ChevronRight, ExpandMore, Folder, Terminal } from './icons';
@@ -33,6 +34,7 @@ export const sortSessions = (threads: Thread[]) =>
 
 /** A folder's sessions, read again when its counts change. Only while the folder is open. */
 function useFolderSessions(folder: ProjectSummary, open: boolean, revision: number): Thread[] {
+    const { api } = useApi();
     const [threads, setThreads] = useState<Thread[]>([]);
     const c = folder.threads;
     const signature = `${c.working}/${c.waiting}/${c.failed}/${c.idle}/${c.ready}`;
@@ -47,12 +49,13 @@ function useFolderSessions(folder: ProjectSummary, open: boolean, revision: numb
         return () => {
             alive = false;
         };
-    }, [folder.id, open, signature, revision]);
+    }, [api, folder.id, open, signature, revision]);
     return threads;
 }
 
 /** The background tasks a running session has, only while it runs. */
 function useBackgroundTasks(thread: Thread): { task_id: string; description: string }[] {
+    const { api } = useApi();
     const [tasks, setTasks] = useState<{ task_id: string; description: string }[]>([]);
     const running = thread.status === 'working';
     useEffect(() => {
@@ -116,7 +119,9 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
     const label = folderName(folder.path ?? '');
     const path = folder.path ?? '';
     const isOpenFolder = active;
-    const key = `nav.folder.${folder.id}`;
+    // A remote host's folder remembers its fold apart from this box's.
+    const scope = useApi().key;
+    const key = scope === 'local' ? `nav.folder.${folder.id}` : `nav.folder.${scope}.${folder.id}`;
     // Remembered per browser; a folder the user is in starts open.
     const [folded, setFolded] = useState(() => {
         const saved = readLocal(key);

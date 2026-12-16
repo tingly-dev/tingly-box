@@ -1,10 +1,11 @@
+import { useApi } from '../../client/scope';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, CircularProgress, IconButton, InputAdornment, LinearProgress, MenuItem, Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
+import { unwrap, type LibraryEntry, type LibraryTree } from '../../client';
 import { Delete, Description, Download, FileUnknown, Folder, Link, Search, UploadFile } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
@@ -73,6 +74,7 @@ function useExpanded(projectId: string): [string[], (paths: string[]) => void] {
  * contents are fetched when it is opened; files can be previewed (images, Markdown and text), downloaded or deleted, and a folder downloaded as a zip.
  */
 export function Library({ projectId, refreshKey }: { projectId: string; refreshKey: number }) {
+    const { api, apiFetch } = useApi();
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const input = useRef<HTMLInputElement>(null);
@@ -216,7 +218,7 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
     // Through the shared save (apiFetch rather than a plain link) so the host's
     // authentication applies to downloads too, and a refusal (a folder over
     // the zip limits, say) is shown as the server's own message.
-    const save = (url: string, filename: string) => saveFile(url, filename, (m) => notify(m, 'error'));
+    const save = (url: string, filename: string) => saveFile({ apiFetch }, url, filename, (m) => notify(m, 'error'));
     // A row already shows the readable name; path-only callers derive it.
     const download = (path: string, name?: string) => save(`/api/v1/projects/${projectId}/library/file?path=${encodeURIComponent(path)}`, name ?? displayName(path));
     const downloadZip = (n: Node) => save(`/api/v1/projects/${projectId}/library/archive?path=${encodeURIComponent(n.path)}`, `${n.name}.zip`);

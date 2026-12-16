@@ -1,8 +1,9 @@
+import { useApi } from '../client/scope';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Breadcrumbs, Button, IconButton, Skeleton, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError, unwrap, type ConversationDetail, type Message, type StreamEvent } from '../client';
+import { ApiError, unwrap, type ConversationDetail, type Message, type StreamEvent } from '../client';
 import { regenerate, sendMessage } from '../client/stream';
 import { ChatActionsMenu } from '../components/ChatActionsMenu';
 import { Composer } from '../components/Composer';
@@ -65,6 +66,7 @@ function AssistantActions({ msg, isLast, onRegenerate, disabled }: { msg: Messag
 }
 
 export default function ChatPage() {
+    const { api } = useApi();
     const { id = '' } = useParams();
     const { t } = useTranslation('projects');
     const navigate = useNavigate();

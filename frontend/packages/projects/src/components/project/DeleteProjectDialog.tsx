@@ -1,7 +1,8 @@
+import { useApi } from '../../client/scope';
 import { useEffect, useState } from 'react';
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type Project } from '../../client';
+import { unwrap, type Project } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
 import { Check, Close } from '../icons';
 
@@ -19,6 +20,7 @@ interface Props {
  * the dialog says so before the button, so "delete" is not read as "erase".
  */
 export function DeleteProjectDialog({ project, open, onClose, onDeleted }: Props) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const [name, setName] = useState('');

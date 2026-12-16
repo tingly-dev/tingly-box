@@ -15,6 +15,7 @@
 import type { notify } from '@tingly/ui/utils/notify';
 import { api, isFolder, unwrap, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { getProjectList as listRows, subscribeProjectList } from '../hooks/projectListStore';
+import { localApi } from '../client/scope';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/decision';
 import { readLocal, writeLocal } from '../utils/storage';
@@ -112,7 +113,8 @@ function startEngine(): void {
     engine.status = new Map();
     engine.reports = new Map();
     engine.replies = new Map();
-    engine.stop = subscribeProjectList(prune, onProjectEvent);
+    // This box's projects only: a remote host's threads do not notify here.
+    engine.stop = subscribeProjectList(localApi, prune, onProjectEvent);
     document.addEventListener('visibilitychange', prune);
     window.addEventListener('blur', clearActive);
 }

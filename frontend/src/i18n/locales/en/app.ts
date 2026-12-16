@@ -362,6 +362,8 @@ export default {
       "projects": "Projects",
       "enableProjects": "Use Claude Code from the web and your IM chats: run it in a folder you choose, or hand a project its work and a coordinator runs each task as a thread in its own git worktree.",
       "projectsEnabledInfo": "Anyone who can sign in to this tingly-box, or who may use Remote Control through one of its bots, can now run Claude Code on this machine, in the folders and repositories they choose, and approve the tool calls it makes.",
+      "remoteHosts": "Remote",
+      "enableRemoteHosts": "Browse projects and threads on another machine whose tingly-box you reach over SSH. Read-only; replies and approvals happen on that machine.",
       "title": "Experimental Features",
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
       "skills": "Skills",

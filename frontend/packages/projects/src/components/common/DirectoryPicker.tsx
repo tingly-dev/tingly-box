@@ -3,7 +3,7 @@ import { Alert, Box, Breadcrumbs, Button, Checkbox, CircularProgress, Dialog, Di
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { apiFetch } from '../../client';
+import { useApi } from '../../client/scope';
 import { folderName } from '../../utils/format';
 import { joinPath, parentPath, pathBelow, separatorOf } from '../../utils/paths';
 import { ArrowUpward, ChevronRight, Folder, Home, NewFolder } from '../icons';
@@ -39,6 +39,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
     initialPath?: string;
 }) {
     const { t } = useTranslation('projects');
+    const { apiFetch } = useApi();
     // Paths sent to the server may be relative to its home, absolute, or ~.
     const [request, setRequest] = useState({ path: initialPath?.trim() || '.', hidden: false });
     const [listing, setListing] = useState<Listing | null>(null);
@@ -68,7 +69,7 @@ export function DirectoryPicker({ onClose, onSelect, initialPath }: {
             })
             .catch((e: Error) => { if (!controller.signal.aborted) setError(e.message || t('directory.failed')); });
         return () => controller.abort();
-    }, [request, t]);
+    }, [apiFetch, request, t]);
 
     const navigate = (path: string) => {
         const next = path.trim();

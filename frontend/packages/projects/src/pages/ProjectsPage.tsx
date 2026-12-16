@@ -1,8 +1,9 @@
+import { useApi } from '../client/scope';
 import { useEffect, useState } from 'react';
 import { Box, Button, InputAdornment, Skeleton, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, unwrap, type Project, type ProjectSummary } from '../client';
+import { isFolder, unwrap, type Project, type ProjectSummary } from '../client';
 import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
@@ -20,6 +21,7 @@ import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useSt
 const SEARCH_FROM = 6;
 
 export default function ProjectsPage() {
+    const { api } = useApi();
     const { t, i18n } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
     const navigate = useNavigate();

@@ -233,10 +233,11 @@ function deserializeGrid(saved: string | null): Grid | null {
  * drill-in) in that pane. Projects no longer known (deleted, archived) are
  * left out; null when nothing of the grid is left to split.
  */
-export function restoreGrid(saved: string | null, id: string, own: URLSearchParams, known?: ReadonlySet<string>): Grid | null {
+export function restoreGrid(saved: string | null, id: string, own: URLSearchParams, known?: ReadonlySet<string> | ((id: string) => boolean)): Grid | null {
     const grid = deserializeGrid(saved);
     if (!grid) return null;
-    for (const s of SLOTS) if (known && grid[s] && grid[s]!.id !== id && !known.has(grid[s]!.id)) delete grid[s];
+    const isKnown = typeof known === 'function' ? known : known && ((x: string) => known.has(x));
+    for (const s of SLOTS) if (isKnown && grid[s] && grid[s]!.id !== id && !isKnown(grid[s]!.id)) delete grid[s];
     const slot = SLOTS.find((s) => grid[s]?.id === id);
     if (!slot) return null;
     // The link's own parameters win: it named a thread to open in that pane.

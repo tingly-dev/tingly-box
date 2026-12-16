@@ -1,12 +1,14 @@
+import { useApi } from '../../client/scope';
 import { useRef, useState } from 'react';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type Project } from '../../client';
+import { unwrap, type Project } from '../../client';
 import { DirectoryPicker } from '../common/DirectoryPicker';
 import { PathInput } from '../common/PathInput';
 
 /** Opens an existing folder as a folder project, which puts it in the sidebar; the server checks that it is one. */
 export function AddWorkdirDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (w: Project) => void }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const [value, setValue] = useState('');
     const [error, setError] = useState('');

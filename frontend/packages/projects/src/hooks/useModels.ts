@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, unwrap, type Model } from '../client';
+import { unwrap, type Model, type ProjectsApi } from '../client';
+import { useApi } from '../client/scope';
 
 /**
  * Where a model list comes from: `connection` is the standalone app's saved
@@ -10,10 +11,11 @@ export type ModelSource = 'connection' | 'projects';
 
 type Listing = { models: Model[]; error?: string };
 
-const cache = new Map<ModelSource, Listing>();
-const inflight = new Map<ModelSource, Promise<Listing>>();
+// Keyed by backend and source: a remote host offers its own models.
+const cache = new Map<string, Listing>();
+const inflight = new Map<string, Promise<Listing>>();
 
-function load(source: ModelSource): Promise<Listing> {
+function load({ api }: ProjectsApi, source: ModelSource): Promise<Listing> {
     const req = source === 'projects' ? api.GET('/api/v1/projects/models') : api.GET('/api/v1/models');
     return unwrap(req)
         .then((r) => ({ models: r.models, error: r.error }))
@@ -22,27 +24,29 @@ function load(source: ModelSource): Promise<Listing> {
 
 /** Models offered by source, fetched once per page load. */
 export function useModels(source: ModelSource = 'connection') {
-    const [state, setState] = useState(() => cache.get(source) ?? null);
+    const client = useApi();
+    const key = `${client.key}:${source}`;
+    const [state, setState] = useState(() => cache.get(key) ?? null);
     useEffect(() => {
-        const hit = cache.get(source);
+        const hit = cache.get(key);
         if (hit) {
             setState(hit);
             return;
         }
-        let p = inflight.get(source);
+        let p = inflight.get(key);
         if (!p) {
-            p = load(source);
-            inflight.set(source, p);
+            p = load(client, source);
+            inflight.set(key, p);
         }
         let alive = true;
         p.then((r) => {
-            cache.set(source, r);
+            cache.set(key, r);
             if (alive) setState(r);
         });
         return () => {
             alive = false;
         };
-    }, [source]);
+    }, [client, source, key]);
     return { models: state?.models ?? [], error: state?.error, loading: !state };
 }
 

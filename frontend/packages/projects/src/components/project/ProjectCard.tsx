@@ -7,6 +7,7 @@ import type { ProjectSummary } from '../../client';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { timeAgo } from '../../utils/format';
 import { setProjectStarred } from '../../hooks/projectListStore';
+import { useApi } from '../../client/scope';
 import { useNotify } from '../../hooks/useNotify';
 import { Branch, Pause, Settings, Star, StarBorder } from '../icons';
 import { ThreadStateMark } from './threadStatus';
@@ -19,6 +20,7 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
     const navigate = useNavigate();
     const { paths: routes } = useProjectsHost();
     const notify = useNotify();
+    const client = useApi();
     const c = p.threads;
     // A project created without directories used to arrive as null.
     const repos = p.repos ?? [];
@@ -71,7 +73,7 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                         size="small"
                         aria-label={p.starred ? t('common.unstar') : t('common.star')}
                         aria-pressed={p.starred}
-                        onClick={() => void setProjectStarred(p.id, !p.starred).catch((e: Error) => notify(e.message, 'error'))}
+                        onClick={() => void setProjectStarred(client, p.id, !p.starred).catch((e: Error) => notify(e.message, 'error'))}
                         sx={{ ...CORNER_BUTTON_SX, opacity: p.starred ? 1 : 0, transition: 'opacity 120ms', '&:focus-visible': { opacity: 1 }, ...(p.starred && { color: 'primary.main' }) }}
                     >
                         {p.starred ? <Star /> : <StarBorder />}

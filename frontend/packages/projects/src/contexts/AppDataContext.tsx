@@ -1,5 +1,6 @@
+import { useApi } from '../client/scope';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, unwrap, type Conversation, type Settings } from '../client';
+import { unwrap, type Conversation, type Settings } from '../client';
 
 /**
  * Data the shell (sidebar) shows on every page: recent and starred chats and
@@ -18,6 +19,7 @@ interface AppData {
 const Ctx = createContext<AppData | null>(null);
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
+    const { api } = useApi();
     const [recents, setRecents] = useState<Conversation[]>([]);
     const [starredChats, setStarredChats] = useState<Conversation[]>([]);
     const [settings, setSettings] = useState<Settings | null>(null);

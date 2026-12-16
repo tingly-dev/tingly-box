@@ -1,7 +1,8 @@
 import { MenuItem, Select, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { MenuChoiceContent } from '@tingly/ui';
-import { api, unwrap } from '../../client';
+import { unwrap, type ProjectsApi } from '../../client';
+import { localApi } from '../../client/scope';
 import { ExpandMore, Lock } from '../icons';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../composerPicker';
 
@@ -49,23 +50,25 @@ export function PermissionModeSelect({ value, modes, onChange, disabled, allowIn
     );
 }
 
-let permissionModes: Promise<string[]> | null = null;
+const permissionModes = new Map<string, Promise<string[]>>();
 
 /**
  * The selectable modes, from the server. The list is fixed for the server's
  * build, so it is read once per page load and shared by every page that
  * offers the picker; a failed read is asked again next time.
  */
-export function loadPermissionModes(): Promise<string[]> {
-    if (!permissionModes) {
-        const read = unwrap(api.GET('/api/v1/projects/threads/permission-modes')).then((r) => r.modes);
-        permissionModes = read;
-        read.catch(() => { if (permissionModes === read) permissionModes = null; });
+export function loadPermissionModes(client: ProjectsApi = localApi): Promise<string[]> {
+    let modes = permissionModes.get(client.key);
+    if (!modes) {
+        const read = unwrap(client.api.GET('/api/v1/projects/threads/permission-modes')).then((r) => r.modes);
+        modes = read;
+        permissionModes.set(client.key, read);
+        read.catch(() => { if (permissionModes.get(client.key) === read) permissionModes.delete(client.key); });
     }
-    return permissionModes.then((modes) => [...modes]);
+    return modes.then((list) => [...list]);
 }
 
 /** Forgets the read list (tests that serve different modes). */
 export function resetPermissionModes(): void {
-    permissionModes = null;
+    permissionModes.clear();
 }

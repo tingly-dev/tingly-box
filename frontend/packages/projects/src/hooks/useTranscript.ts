@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api, unwrap, type Subagent, type ThreadEvent } from '../client';
+import { unwrap, type ProjectsApi, type Subagent, type ThreadEvent } from '../client';
+import { useApi } from '../client/scope';
 import type { SubagentSteps } from '../transcript';
 
 /**
@@ -43,16 +44,23 @@ export interface TranscriptSubagents extends SubagentSteps {
 }
 
 /** The transcripts seen on this page, by thread, most recent last. */
-const cache = new Map<string, Transcript>();
+const caches = new Map<string, Map<string, Transcript>>();
 
-function remember(threadId: string, t: Transcript) {
+/** A backend's transcripts (a remote host keeps its own; .design/remote-hosts.md D13). */
+function cacheFor(key: string): Map<string, Transcript> {
+    let cache = caches.get(key);
+    if (!cache) caches.set(key, (cache = new Map()));
+    return cache;
+}
+
+function remember(cache: Map<string, Transcript>, threadId: string, t: Transcript) {
     cache.delete(threadId);
     cache.set(threadId, t);
     if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
 }
 
 /** For tests. */
-export const forgetTranscripts = () => cache.clear();
+export const forgetTranscripts = () => caches.clear();
 
 const time = (s: string) => new Date(s).getTime();
 
@@ -106,7 +114,7 @@ const prepend = (list: ThreadEvent[], older: ThreadEvent[]) => {
 
 // Every read but a call's own is clipped: a tool call shows one line until it
 // is opened, and opening it reads it whole (whole).
-const fetchEvents = (id: string, query: { parent?: string; call?: string; limit?: number; before?: string; from?: string; since?: string }) =>
+const eventsReader = (api: ProjectsApi['api']) => (id: string, query: { parent?: string; call?: string; limit?: number; before?: string; from?: string; since?: string }) =>
     unwrap(api.GET('/api/v1/projects/threads/{id}/events', { params: { path: { id }, query: query.call ? query : { ...query, clip: true } } }));
 
 /**
@@ -116,6 +124,10 @@ const fetchEvents = (id: string, query: { parent?: string; call?: string; limit?
  * Live entries from the event stream go in with `apply`.
  */
 export function useTranscript(threadId: string) {
+    const client = useApi();
+    const cache = cacheFor(client.key);
+    const api = client.api;
+    const fetchEvents = useMemo(() => eventsReader(client.api), [client]);
     const [state, setState] = useState<{ threadId: string; t: Transcript | null }>(() => ({ threadId, t: cache.get(threadId) ?? null }));
     // Switching threads shows the cached transcript (or none) at once.
     if (state.threadId !== threadId) setState({ threadId, t: cache.get(threadId) ?? null });
@@ -145,7 +157,7 @@ export function useTranscript(threadId: string) {
         setState((s) => {
             if (s.threadId !== id) return s;
             const t = fn(s.t);
-            if (t) remember(id, t);
+            if (t) remember(cache, id, t);
             return { threadId: id, t };
         });
     }, []);

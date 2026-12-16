@@ -6,7 +6,7 @@ import type { ProjectSummary, Thread, ThreadEvent } from '../client';
 const subscribers = new Set<(ev: unknown) => void>();
 let rows: ProjectSummary[] = [];
 vi.mock('../hooks/projectListStore', () => ({
-    subscribeProjectList: (_onChange: unknown, onEvent: (ev: unknown) => void) => {
+    subscribeProjectList: (_client: unknown, _onChange: unknown, onEvent: (ev: unknown) => void) => {
         subscribers.add(onEvent);
         return () => {
             subscribers.delete(onEvent);

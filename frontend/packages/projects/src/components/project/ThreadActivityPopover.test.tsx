@@ -59,7 +59,7 @@ describe('ThreadActivityPopover', () => {
     });
 
     it('groups what it lists per thread when several threads are shown', async () => {
-        activity.mockImplementation(async (id: string) => ({ tasks: [{ task_id: `task-${id}`, task_type: 'local_bash', description: `job ${id}` }], subagents: [] }));
+        activity.mockImplementation(async (_client: unknown, id: string) => ({ tasks: [{ task_id: `task-${id}`, task_type: 'local_bash', description: `job ${id}` }], subagents: [] }));
         const onOpenThread = vi.fn();
         render(<ThreadActivityPopover {...props} targets={[thread(), { ...thread(), id: 't2', title: 'Write docs' }]} onOpenThread={onOpenThread} />);
         await waitFor(() => expect(screen.getByText('job t2')).toBeInTheDocument());

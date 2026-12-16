@@ -1,3 +1,4 @@
+import { useApi } from '../../client/scope';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { Box, CircularProgress, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +42,7 @@ export const agentIcon = (agent: Subagent) => {
  * drills down to the one thing it counted.
  */
 export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpenThread, onClose }: Props) {
+    const client = useApi();
     const { t, i18n } = useTranslation('projects');
     const [loaded, setLoaded] = useState<Record<string, ThreadActivity>>({});
     const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function ThreadActivityPopover({ targets, onOpenAgent, onOpenTask, onOpen
         let live = true;
         setError(null);
         setLoaded({});
-        Promise.all(targets.map((th) => loadThreadActivity(th.id).then((a) => [th.id, a] as const)))
+        Promise.all(targets.map((th) => loadThreadActivity(client, th.id).then((a) => [th.id, a] as const)))
             .then((pairs) => { if (live) setLoaded(Object.fromEntries(pairs)); })
             .catch((e: Error) => { if (live) setError(e.message); });
         return () => { live = false; };

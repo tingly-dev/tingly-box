@@ -9,6 +9,7 @@ import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
 import { subscribeProjectsEvents } from '@/services/projectsEvents';
 import { imHost } from './imHost';
 import { sessionSlots } from './session/sessionSlots';
+import { resolvePlace } from '@/pages/remoteHosts/remoteBackend';
 
 // The package's own strings live in the `projects` namespace, apart from
 // Tingly Box's (they share key names such as projects.*, common.*, nav.*).
@@ -38,6 +39,9 @@ export const projectsHost: ProjectsHost = {
         notify.show(severity, message);
     },
     embedded: true,
+    // This box's projects keep their bare id; a ref may also name a remote
+    // host's, so a split mixes them (.design/remote-hosts.md D13).
+    places: { ref: (id) => id, resolve: (ref) => resolvePlace(ref) },
     // Folder sessions run through Claude Code profiles and show their route.
     session: sessionSlots,
     // Chat bots and their chats come from Remote; bindings are Projects' own.

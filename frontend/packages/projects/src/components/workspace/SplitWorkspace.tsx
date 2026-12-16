@@ -4,13 +4,14 @@
 // pointer, above or below, or in its place. Each pane is a whole project page
 // with its own conversation, Overview and open thread. The URL holds the grid
 // (utils/splitView.ts); narrow screens show the top-left pane alone.
-import { useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type DragEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type DragEvent, type ReactNode } from 'react';
 import { Box, Typography, alpha, useMediaQuery, useTheme } from '@mui/material';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
 import { isFolder } from '../../client';
-import { useProjectsHost } from '../../host/ProjectsHost';
+import { ProjectsHostProvider, useProjectsHost, type ProjectsHost } from '../../host/ProjectsHost';
+import { useApi } from '../../client/scope';
 import { useProjectList } from '../../hooks/useProjectList';
 import { readLocal, removeLocal, writeLocal } from '../../utils/storage';
 import { SLOTS, closeSlot, dropGrid, edgesFor, gridLocation, hasLegacySplit, paneCount, parseGrid, restoreGrid, serializeGrid, setSplitShown, slotPrefix, type Edge, type Grid, type Slot } from '../../utils/splitView';
@@ -157,16 +158,33 @@ function DropOverlay({ dragged, grid, rects, columns, onDrop }: {
     );
 }
 
+/** A pane of another backend's project: its host's pages, backend and routes around it. */
+function OtherBackend({ place, backend, children }: { place: { host: ProjectsHost }; backend: string; children: ReactNode }) {
+    if ((place.host.api?.key ?? 'local') === backend) return <>{children}</>;
+    return <ProjectsHostProvider host={place.host}>{children}</ProjectsHostProvider>;
+}
+
 /**
  * The project page's frame: one pane, or up to four in two rows with
  * dividers between them, and the drop preview while a project is dragged.
  * `Pane` is the page itself; it reads its project from the pane scope.
  */
 export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
-    const { id = '' } = useParams();
+    const { id: ownId = '' } = useParams();
     const [params] = useSearchParams();
     const navigate = useNavigate();
-    const { paths } = useProjectsHost();
+    const { places, paths: ownPaths } = useProjectsHost();
+    const backend = useApi();
+    // Panes name their projects by ref, so a split can mix backends (this
+    // box and remote hosts; .design/remote-hosts.md D13). Without places a
+    // ref is the id, on this host.
+    const id = places ? places.ref(ownId) : ownId;
+    const placeOf = useCallback(
+        (ref: string): { host: ProjectsHost; id: string } => places?.resolve(ref) ?? { host: { paths: ownPaths, api: backend }, id: ref },
+        [places, ownPaths, backend],
+    );
+    const projectPath = useCallback((ref: string) => { const p = placeOf(ref); return p.host.paths.project(p.id); }, [placeOf]);
+    const paths = useMemo(() => ({ project: projectPath }), [projectPath]);
     const theme = useTheme();
     // The same breakpoint that turns the side pane into a drawer: below it one pane is all there is room for.
     // Read at once (noSsr): a first render as "wide" would mount the other panes, and open their streams, for nothing.
@@ -187,8 +205,12 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
     const restored = useMemo(() => {
         // Wait for the project list, so a deleted or archived project, or a folder (its pane would only close again), is left out.
         if (narrow || paneCount(grid) > 1 || hasLegacySplit(new URLSearchParams(query)) || !all) return null;
-        return restoreGrid(readLocal(MEMORY_KEY), id, grid.tl?.params ?? new URLSearchParams(), new Set(all.filter((p) => !isFolder(p)).map((p) => p.id)));
-    }, [narrow, grid, query, all, id]);
+        // This backend's projects are checked against its list; another
+        // backend's cannot be from here, and its pane says so if it is gone.
+        const own = new Set(all.filter((p) => !isFolder(p)).map((p) => (places ? places.ref(p.id) : p.id)));
+        const known = (ref: string) => own.has(ref) || (placeOf(ref).host.api?.key ?? 'local') !== backend.key;
+        return restoreGrid(readLocal(MEMORY_KEY), id, grid.tl?.params ?? new URLSearchParams(), known);
+    }, [narrow, grid, query, all, id, places, placeOf, backend]);
     useEffect(() => {
         if (restored) navigate(gridLocation(paths.project, restored), { replace: true });
     }, [restored, paths, navigate]);
@@ -227,7 +249,7 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
             if (!pane) return;
             const closeTo = gridLocation(paths.project, closeSlot(grid, s));
             out[s] = {
-                id: pane.id, prefix: slotPrefix(s), storagePrefix: slotPrefix(s), titlePriority: s === 'tl' ? 1 : 0,
+                id: placeOf(pane.id).id, prefix: slotPrefix(s), storagePrefix: slotPrefix(s), titlePriority: s === 'tl' ? 1 : 0,
                 compact: compactKey[i] === '1',
                 ...(shown && {
                     closeTo,
@@ -240,7 +262,7 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
             };
         });
         return out;
-    }, [grid, shown, compactKey, paths, navigate]);
+    }, [grid, shown, compactKey, paths, navigate, placeOf]);
 
     const drop = (slot: Slot, edge: Edge) => {
         const next = dragged && dropGrid(grid, dragged.id, slot, edge, columns);
@@ -258,7 +280,7 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
             )}
             <PaneScopeProvider value={scopes[s]!}>
                 {/* The top-left pane keeps its place in the tree: a drop to its right or below never reloads it. */}
-                {s === 'tl' ? <Pane /> : <Pane key={`${s}:${grid[s]!.id}`} />}
+                {s === 'tl' ? <Pane /> : <OtherBackend place={placeOf(grid[s]!.id)} backend={backend.key}><Pane key={`${s}:${grid[s]!.id}`} /></OtherBackend>}
             </PaneScopeProvider>
         </Box>
     );

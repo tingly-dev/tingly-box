@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from 'react';
-import { apiFetch, type ThreadCounts } from '../client';
+import type { ProjectsApi, ThreadCounts } from '../client';
+import { localApi, useApi } from '../client/scope';
 
 export interface ProjectEvent {
     /**
@@ -56,14 +57,14 @@ export function useProjectEvents(projectId: string, onEvent: (ev: ProjectEvent) 
  * Opens a live event stream outside React, reconnecting when it drops, and
  * returns the function that closes it. onOpen runs on every reconnect.
  */
-export function openEventStream(url: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void): () => void {
+export function openEventStream(url: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void, client: Pick<ProjectsApi, 'apiFetch'> = localApi): () => void {
     const abort = new AbortController();
     const { signal } = abort;
     void (async () => {
         let first = true;
         while (!signal.aborted) {
             try {
-                const res = await apiFetch(url, {
+                const res = await client.apiFetch(url, {
                     headers: { Accept: 'text/event-stream' },
                     signal,
                 });
@@ -89,9 +90,10 @@ export function openEventStream(url: string, onEvent: (ev: ProjectEvent) => void
 function useEventStream(url: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void) {
     const handleEvent = useEffectEvent(onEvent);
     const handleOpen = useEffectEvent(() => onOpen?.());
+    const client = useApi();
 
     useEffect(() => {
         if (!url) return;
-        return openEventStream(url, (ev) => handleEvent(ev), () => handleOpen());
-    }, [url]);
+        return openEventStream(url, (ev) => handleEvent(ev), () => handleOpen(), client);
+    }, [client, url]);
 }

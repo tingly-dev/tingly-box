@@ -1,3 +1,4 @@
+import { useApi } from '../client/scope';
 import { useEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Skeleton, Tab, Tabs, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
@@ -5,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { CoachMark, useDocumentTitle } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { api, unwrap, type Attachment, type Project, type components } from '../client';
+import { unwrap, type Attachment, type Project, type components } from '../client';
 import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
 import { useChannelBindings } from '../components/im/useImBindings';
 import { ProjectCard } from '../components/project/ProjectCard';
@@ -50,6 +51,8 @@ const started = (c: { working: number; waiting: number; failed: number; ready: n
  * recent and so lands on Learn (.design/workspace-onboarding.md).
  */
 export default function WorkspaceHomePage() {
+    const client = useApi();
+    const { api } = client;
     const { t } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
     const navigate = useNavigate();
@@ -61,7 +64,7 @@ export default function WorkspaceHomePage() {
     const { threads, places, coordinators } = useRecentThreads();
 
     const [modes, setModes] = useState<string[]>([]);
-    useEffect(() => { void loadPermissionModes().then(setModes); }, []);
+    useEffect(() => { void loadPermissionModes(client).then(setModes); }, [client]);
     const [adding, setAdding] = useState(false);
     const [fill, setFill] = useState<{ seq: number; text?: string; folder?: string }>();
     const focusStart = (text?: string, folder?: string) => setFill((f) => ({ seq: (f?.seq ?? 0) + 1, text, folder }));
@@ -113,7 +116,7 @@ export default function WorkspaceHomePage() {
     const attach = async (path: string, files: File[]) => {
         const f = await openFolder(path);
         reload();
-        return uploadAttachments({ draftFolderId: f.id }, files);
+        return uploadAttachments(client, { draftFolderId: f.id }, files);
     };
 
     const fs = folders ?? [];

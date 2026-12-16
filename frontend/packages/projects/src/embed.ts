@@ -3,8 +3,9 @@
 // which fetch carries its authentication. Their strings are in the i18next
 // namespace `projects`: the host adds the bundles from
 // `@tingly/projects/locales/{en,zh,ru}` under that namespace before rendering.
-export { ProjectsHostProvider, type ImBot, type ImChat, type ImChatInfo, type ImHost, type ProjectsHost, type SessionLaunch, type SessionSlots } from './host/ProjectsHost';
-export type { Thread, ThreadEvent } from './client';
+export { ProjectsHostProvider, type ImBot, type ImChat, type ImChatInfo, type ImHost, type ProjectPlaces, type ProjectsHost, type SessionLaunch, type SessionSlots } from './host/ProjectsHost';
+export type { ProjectsApi, Thread, ThreadEvent } from './client';
+export { createProjectsApi } from './client';
 export { default as ProjectsPage } from './pages/ProjectsPage';
 export { default as ProjectPage } from './pages/ProjectPage';
 export { default as WorkdirPage } from './pages/WorkdirPage';
@@ -22,6 +23,9 @@ export {
     type ProjectsSidebarProps,
     type ProjectsSidebarRow,
     type ProjectsSidebarSection,
+    type ProjectsSidebarGroup,
+    type SidebarChoice,
+    type SidebarLiveGroup,
 } from './components/ProjectsSidebar';
 export { WorkspaceLayout, useWorkspacePane, type WorkspacePane } from './components/workspace/WorkspaceLayout';
 export { Composer, type ComposerProps } from './components/Composer';

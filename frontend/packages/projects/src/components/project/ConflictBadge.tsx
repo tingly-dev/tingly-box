@@ -1,9 +1,10 @@
+import { useApi } from '../../client/scope';
 import { useState } from 'react';
 import { Box, Button, Link, Popover } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { api, unwrap, type Thread, type ThreadLink } from '../../client';
+import { unwrap, type Thread, type ThreadLink } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
 import { PullRequest, Warning } from '../icons';
 import { colorOf } from './linkView';
@@ -32,6 +33,7 @@ const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
  * pill with it.
  */
 export function ConflictBadge({ thread, link, numbered = false }: { thread: Thread; link: ThreadLink; numbered?: boolean }) {
+    const { api } = useApi();
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Only the application bridge, after host setup, starts watching.
 const subscribers = new Set<(ev: unknown) => void>();
 vi.mock('../hooks/projectListStore', () => ({
-    subscribeProjectList: (_onChange: unknown, onEvent: (ev: unknown) => void) => {
+    subscribeProjectList: (_client: unknown, _onChange: unknown, onEvent: (ev: unknown) => void) => {
         subscribers.add(onEvent);
         return () => {
             subscribers.delete(onEvent);

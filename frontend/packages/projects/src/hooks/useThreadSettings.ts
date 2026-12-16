@@ -1,10 +1,12 @@
+import { useApi } from '../client/scope';
 import { useRef, useState } from 'react';
-import { api, unwrap, type Thread, type components } from '../client';
+import { unwrap, type Thread, type components } from '../client';
 import type { SessionLaunch } from '../host/ProjectsHost';
 import { useNotify } from './useNotify';
 
 /** Keep this above placement branches: moving a panel must not lose a pending save. */
 export function useThreadSettings(thread: Thread | undefined, folder: boolean, onChanged: (thread: Thread) => void) {
+    const { api } = useApi();
     const notify = useNotify();
     const pending = useRef(new Set<string>());
     const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());

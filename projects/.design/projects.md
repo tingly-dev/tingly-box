@@ -231,6 +231,7 @@ MVP 已实现（§2 中标 ✅ 的部分）。验证：
 ### 9.4 前端
 
 - **入口**：`src/embed.ts` 导出 `ProjectsHostProvider`、`ProjectsPage`、`ProjectPage`。宿主通过 `ProjectsHost` 注入带鉴权的 `fetch`（事件流和 Library 下载也走它）、路由位置（`paths.list`、`paths.project(id)`）和 `onProjectsChanged`。事件流用 fetch 读取，不用 `EventSource`，因为后者带不了鉴权头。页面不带自己的 `ThemeProvider`，用宿主的。
+- **后端作用域**：页面不假定只有一个后端。`ProjectsHost.api`（`createProjectsApi(key, prefix)`）可把整棵页面树指向另一个 Projects 后端，例如 Tingly Box 经 SSH 代理的远程主机；组件一律经 `useApi()` 取 `api`/`apiFetch`，普通模块把后端作为参数传入，按 id 缓存的内容（项目列表与事件流、transcript、模型、skills、权限模式）按后端 `key` 分开。不传时就是本机（`localApi`）。见根仓库 `.design/remote-hosts.md` D13。
 - **外观**：独立版和 Tingly Box 共用 `@tingly/ui`（主题、图标、页面原语：`PageHeader`、`EmptyState`、`ConfirmDialog` 等），即同一 pnpm workspace 里的 `frontend/packages/ui`。
 - **挂载方式**：宿主把本仓库前端加进自己的 pnpm workspace，用 `lazy()` 挂页面。不用 iframe，也不在子路径下另挂一个 SPA，否则会出现两套侧栏、两套主题和两套登录状态。
 - **共享依赖**：react、react-dom、@mui/material、react-router-dom、i18next、react-i18next 作为 peerDependencies，只打包一份；i18n 用独立命名空间 `projects`。

@@ -1,6 +1,6 @@
 // What one thread is running now, for the status area's click-through: its
 // live background tasks and its subagents, each with the id that opens it.
-import { api, unwrap, type BackgroundTask, type Subagent } from '../../client';
+import { unwrap, type BackgroundTask, type ProjectsApi, type Subagent } from '../../client';
 
 /** A thread's running background tasks and its subagents (oldest first). */
 export interface ThreadActivity {
@@ -14,7 +14,7 @@ export interface ThreadActivity {
  * (an old session's transcript gone): they then come back empty while the
  * tasks still load; only a failed thread read fails the whole activity.
  */
-export async function loadThreadActivity(threadId: string): Promise<ThreadActivity> {
+export async function loadThreadActivity({ api }: ProjectsApi, threadId: string): Promise<ThreadActivity> {
     const [detail, subagents] = await Promise.all([
         unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: threadId } } })),
         unwrap(api.GET('/api/v1/projects/threads/{id}/subagents', { params: { path: { id: threadId } } })).catch(() => ({ subagents: [] as Subagent[] })),

@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { mockClaudeCodeModels } from './claudeCodeModels'
 import { projectsHandlers } from './projectsHandlers'
+import { remoteHostsHandlers } from './remoteHostsHandlers'
 import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
 import { createSkillHandlers } from './skillHandlers'
@@ -4973,4 +4974,5 @@ export const handlers = [
         })
     }),
     ...projectsHandlers,
+    ...remoteHostsHandlers,
 ]

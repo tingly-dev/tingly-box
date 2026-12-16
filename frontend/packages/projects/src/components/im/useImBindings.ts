@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isFolder, type ProjectSummary, type Thread } from '../../client';
 import { RELOAD_DEBOUNCE_MS, subscribeProjectList } from '../../hooks/projectListStore';
+import { localApi } from '../../client/scope';
 import { useProjectList } from '../../hooks/useProjectList';
 import type { ProjectEvent } from '../../hooks/useProjectEvents';
 import { bindChannel, listChannelBindings, unbindChannel, type ChannelBinding } from '../../client/channelBindings';
@@ -101,7 +102,8 @@ export function useChannelBindings(enabled: boolean) {
         };
         load();
         // Joins the page's one list and its stream (the sidebar's); opens nothing of its own.
-        const leave = subscribeProjectList(() => undefined, onEvent, load);
+        // IM bindings are this box's own (its bots), so they follow its list.
+        const leave = subscribeProjectList(localApi, () => undefined, onEvent, load);
         const timer = window.setInterval(load, SAFETY_MS);
         window.addEventListener(IM_BINDINGS_CHANGED, load);
         document.addEventListener('visibilitychange', load);

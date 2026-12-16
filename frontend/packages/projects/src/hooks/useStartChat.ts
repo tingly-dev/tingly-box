@@ -1,6 +1,7 @@
+import { useApi } from '../client/scope';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, unwrap } from '../client';
+import { unwrap } from '../client';
 import { useNotify } from './useNotify';
 import { readLocal, writeLocal } from '../utils/storage';
 import { useAppData } from '../contexts/AppDataContext';
@@ -16,6 +17,7 @@ export interface PendingFirstMessage {
  * message so the user lands directly in the streaming reply.
  */
 export function useStartChat() {
+    const { api } = useApi();
     const navigate = useNavigate();
     const notify = useNotify();
     return useCallback(

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROJECTS_CHANGED } from '../host/ProjectsHost';
 import { getProjectList, POLL_MS, RELOAD_DEBOUNCE_MS, reloadProjectListSoon, setAllEventsSource, subscribeProjectList } from './projectListStore';
+import { localApi } from '../client/scope';
 import { useProjectList } from './useProjectList';
 import type { ProjectEvent } from './useProjectEvents';
 
@@ -28,7 +29,7 @@ afterEach(() => {
 
 describe('shared project list', () => {
     it('opens one stream and one request for any number of subscribers, and closes with the last', () => {
-        const leave = [subscribeProjectList(() => undefined), subscribeProjectList(() => undefined), subscribeProjectList(() => undefined)];
+        const leave = [subscribeProjectList(localApi, () => undefined), subscribeProjectList(localApi, () => undefined), subscribeProjectList(localApi, () => undefined)];
         expect(m.open).toHaveBeenCalledTimes(1);
         expect(m.open).toHaveBeenCalledWith('/api/v1/projects/events');
         expect(m.get).toHaveBeenCalledTimes(1);
@@ -59,7 +60,7 @@ describe('shared project list', () => {
     });
 
     it('turns a burst of events and page reports into one fetch per debounce window', async () => {
-        const leave = subscribeProjectList(() => undefined);
+        const leave = subscribeProjectList(localApi, () => undefined);
         await vi.advanceTimersByTimeAsync(0);
         m.get.mockClear();
         for (let i = 0; i < 4; i++) {
@@ -77,8 +78,8 @@ describe('shared project list', () => {
     it('hands every event to the subscribers that asked for them', () => {
         const a = vi.fn();
         const b = vi.fn();
-        const leaveA = subscribeProjectList(() => undefined, a);
-        const leaveB = subscribeProjectList(() => undefined, b);
+        const leaveA = subscribeProjectList(localApi, () => undefined, a);
+        const leaveB = subscribeProjectList(localApi, () => undefined, b);
         const ev = { type: 'thread_event', project_id: 'f1', data: {} } as ProjectEvent;
         m.emit?.(ev);
         expect(a).toHaveBeenCalledWith(ev);
@@ -91,7 +92,7 @@ describe('shared project list', () => {
     const listed = async (...rows: ReturnType<typeof row>[]) => {
         m.get.mockResolvedValue({ data: { projects: rows }, response: new Response() });
         const onChange = vi.fn();
-        const leave = subscribeProjectList(onChange);
+        const leave = subscribeProjectList(localApi, onChange);
         await vi.advanceTimersByTimeAsync(0);
         m.get.mockClear();
         onChange.mockClear();
@@ -120,7 +121,7 @@ describe('shared project list', () => {
     });
 
     it('reads the list again when a decision card is asked or answered, and only then', async () => {
-        const leave = subscribeProjectList(() => undefined);
+        const leave = subscribeProjectList(localApi, () => undefined);
         await vi.advanceTimersByTimeAsync(0);
         m.get.mockClear();
         m.emit?.({ type: 'thread_event', project_id: 'p1', data: { kind: 'assistant' } });
@@ -166,7 +167,7 @@ describe('the host\'s shared stream', () => {
         });
         try {
             const seen = vi.fn();
-            const leave = subscribeProjectList(() => undefined, seen);
+            const leave = subscribeProjectList(localApi, () => undefined, seen);
             expect(m.open).not.toHaveBeenCalled();
             expect(m.get).toHaveBeenCalledTimes(1);
             const ev: ProjectEvent = { type: 'channel_bindings', project_id: '', data: null };
