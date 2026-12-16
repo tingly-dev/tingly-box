@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // Verdict is the overall decision from a policy or engine.
@@ -71,9 +72,16 @@ type InputRuntime struct {
 // processing run. Policy evaluators should rely on the semantic fields on Input
 // and not depend on these mutable runtime details.
 type InputState struct {
-	CredentialMask *CredentialMaskState   `json:"-" yaml:"-"`
-	Evaluation     *Result                `json:"-" yaml:"-"`
-	Values         map[string]interface{} `json:"-" yaml:"-"`
+	// CredentialMask is kept only for evaluate.ContentPolicy's
+	// CredentialRefs-triggered rules: masking itself has moved to
+	// SensitiveMask below, so nothing populates this anymore and those
+	// rules now always pass through.
+	CredentialMask *CredentialMaskState `json:"-" yaml:"-"`
+	// SensitiveMask tracks auto-detected PII and secret substitutions
+	// (pkg/pii's Detect, covering both) for one request flow.
+	SensitiveMask *pii.Mapping           `json:"-" yaml:"-"`
+	Evaluation    *Result                `json:"-" yaml:"-"`
+	Values        map[string]interface{} `json:"-" yaml:"-"`
 }
 
 // Input is the unified guardrails processing context.
@@ -158,6 +166,26 @@ func (i Input) CredentialMaskState() *CredentialMaskState {
 		}
 	}
 	return i.State.CredentialMask
+}
+
+// SensitiveMaskState returns the request-scoped PII/secret pseudonymization
+// mapping attached to this input: the auto-detected analogue of
+// CredentialMaskState above, and what the request/response pipeline
+// actually masks and restores against now. State on the input takes
+// precedence; the runtime gin context remains as a fallback for request
+// wiring, mirroring CredentialMaskState.
+func (i Input) SensitiveMaskState() *pii.Mapping {
+	if i.State.SensitiveMask != nil {
+		return i.State.SensitiveMask
+	}
+	if i.Runtime.Context != nil {
+		if value, ok := i.Runtime.Context.Get(constant.CtxKeySensitiveMaskState); ok {
+			if mapping, ok := value.(*pii.Mapping); ok {
+				return mapping
+			}
+		}
+	}
+	return i.State.SensitiveMask
 }
 
 // PolicyType identifies a policy evaluator implementation.

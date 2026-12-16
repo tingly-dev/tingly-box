@@ -9,10 +9,11 @@ import (
 	guardrailsadapter "github.com/tingly-dev/tingly-box/internal/guardrails/adapter"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsmutate "github.com/tingly-dev/tingly-box/internal/guardrails/mutate"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // ProcessAnthropicV1Request runs the merged request pipeline for Anthropic v1
-// requests: tool_result filtering first, then credential masking.
+// requests: tool_result filtering first, then PII/secret masking.
 func ProcessAnthropicV1Request(
 	ctx context.Context,
 	runtime *guardrails.Guardrails,
@@ -30,8 +31,8 @@ func ProcessAnthropicV1Request(
 		"v1",
 		guardrailsadapter.RefreshInputFromAnthropicV1Request,
 		EvaluateAnthropicV1ToolResultRequest,
-		func(credentials []guardrailscore.ProtectedCredential, state *guardrailscore.CredentialMaskState) (bool, bool) {
-			return guardrailsmutate.MaskAnthropicV1RequestCredentials(req, credentials, state)
+		func(mapping *pii.Mapping) (bool, bool) {
+			return guardrailsmutate.MaskAnthropicV1RequestSensitive(req, mapping)
 		},
 	)
 }

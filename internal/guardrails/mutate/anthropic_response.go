@@ -9,6 +9,7 @@ import (
 
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // MutateAnthropicV1BetaResponse applies Guardrails evaluation output to a fully
@@ -68,6 +69,62 @@ func restoreAnthropicBetaResponseBlocks(blocks []anthropic.BetaContentBlockUnion
 			continue
 		}
 		restored, ok := guardrailscore.RestoreStructuredValue(parsed, state)
+		if !ok {
+			continue
+		}
+		payload, err := json.Marshal(restored)
+		if err != nil {
+			continue
+		}
+		block.Input = payload
+		changed = true
+	}
+	return changed
+}
+
+// RestoreAnthropicV1BetaResponseSensitive is RestoreAnthropicV1BetaResponseCredentials'
+// auto-detected analogue: it restores every alias pii.Anonymize produced
+// back to its real value, using the same mapping the request side built.
+func RestoreAnthropicV1BetaResponseSensitive(mapping *pii.Mapping, resp *anthropic.BetaMessage) bool {
+	if resp == nil {
+		return false
+	}
+	if !restoreAnthropicBetaResponseBlocksSensitive(resp.Content, mapping) {
+		return false
+	}
+	blocks := make([]restoredBlock, len(resp.Content))
+	for i, block := range resp.Content {
+		blocks[i] = restoredBlock{Type: block.Type, Text: block.Text, Input: block.Input}
+	}
+	syncAnthropicMessageRaw(resp, resp.RawJSON(), restoredBlocksPatch(string(resp.Model), blocks))
+	return true
+}
+
+func restoreAnthropicBetaResponseBlocksSensitive(blocks []anthropic.BetaContentBlockUnion, mapping *pii.Mapping) bool {
+	if mapping == nil || len(mapping.AliasToReal) == 0 {
+		return false
+	}
+	changed := false
+	for i := range blocks {
+		block := &blocks[i]
+		if pii.MayContainAlias(block.Text) {
+			if text, ok := pii.Restore(block.Text, mapping); ok {
+				block.Text = text
+				changed = true
+			}
+		}
+		if len(block.Input) == 0 || !pii.MayContainAlias(string(block.Input)) {
+			continue
+		}
+		var parsed interface{}
+		if err := json.Unmarshal(block.Input, &parsed); err != nil {
+			if restored, ok := pii.Restore(string(block.Input), mapping); ok {
+				block.Input = json.RawMessage(restored)
+				changed = true
+			}
+			continue
+		}
+		restored, ok := pii.RestoreValue(parsed, mapping)
 		if !ok {
 			continue
 		}

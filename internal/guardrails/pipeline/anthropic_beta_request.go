@@ -9,6 +9,7 @@ import (
 	guardrailsadapter "github.com/tingly-dev/tingly-box/internal/guardrails/adapter"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsmutate "github.com/tingly-dev/tingly-box/internal/guardrails/mutate"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // ProcessAnthropicBetaRequest runs the merged request pipeline for Anthropic
@@ -30,8 +31,8 @@ func ProcessAnthropicBetaRequest(
 		"v1beta",
 		guardrailsadapter.RefreshInputFromAnthropicBetaRequest,
 		EvaluateAnthropicBetaToolResultRequest,
-		func(credentials []guardrailscore.ProtectedCredential, state *guardrailscore.CredentialMaskState) (bool, bool) {
-			return guardrailsmutate.MaskAnthropicBetaRequestCredentials(req, credentials, state)
+		func(mapping *pii.Mapping) (bool, bool) {
+			return guardrailsmutate.MaskAnthropicBetaRequestSensitive(req, mapping)
 		},
 	)
 }

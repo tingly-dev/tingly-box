@@ -11,6 +11,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // newBlockToolUseGuardrails returns an active runtime that blocks every
@@ -63,16 +64,15 @@ func TestGuardrailsBlocksToolUse(t *testing.T) {
 	}
 }
 
-// TestGuardrailsRestoresCredentialAliasAnthropic pins that a protected
-// credential masked on the way upstream comes back to the client as the real
-// value in a non-stream response, not as the alias token.
-func TestGuardrailsRestoresCredentialAliasAnthropic(t *testing.T) {
+// TestGuardrailsRestoresSensitiveAliasAnthropic pins that an auto-detected
+// sensitive value masked on the way upstream comes back to the client as the
+// real value in a non-stream response, not as the alias token.
+func TestGuardrailsRestoresSensitiveAliasAnthropic(t *testing.T) {
 	t.Parallel()
 
-	const (
-		secret = "sk-protocoltest-secret"
-		alias  = "TINGLY_CRED_TOKEN_PROTOCOLTEST"
-	)
+	// An email address: masking is auto-detection-driven, not keyed off a
+	// registered credential, so any pii-shaped string exercises the path.
+	const email = "alice@protocoltest.test"
 	for _, source := range []protocol.APIType{protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta} {
 		source := source
 		t.Run(string(source), func(t *testing.T) {
@@ -82,18 +82,18 @@ func TestGuardrailsRestoresCredentialAliasAnthropic(t *testing.T) {
 				Policy: guardrailsPolicyFunc(func(context.Context, guardrailscore.Input) (guardrailscore.Result, error) {
 					return guardrailscore.Result{Verdict: guardrailscore.VerdictAllow}, nil
 				}),
-				HasActivePolicies: false, // Secrets work even without active policies.
+				HasActivePolicies: false, // Sensitive masking works even without active policies.
 			}
 			env := NewTestEnv(t, NewTestEnvOptionWithGuardrails(runtime))
-			installProtectedCredential(env, secret, alias)
 
 			scenario := Scenario{
-				Name: "credential_restore",
+				Name: "sensitive_restore",
 				MockResponses: map[ResponseFormat]MockResponseBuilder{
 					FormatAnthropic: {
-						NonStream: func() (int, []byte) {
+						NonStreamFor: func(request []byte) (int, []byte) {
+							alias := extractSensitiveAlias(request)
 							return http.StatusOK, mustMarshal(map[string]any{
-								"id": "msg-credential", "type": "message", "role": "assistant",
+								"id": "msg-sensitive", "type": "message", "role": "assistant",
 								"content": []map[string]any{{"type": "text", "text": "key is " + alias}},
 								"model":   "provider-model", "stop_reason": "end_turn", "stop_sequence": nil,
 								"usage": map[string]any{"input_tokens": 1, "output_tokens": 1},
@@ -105,25 +105,26 @@ func TestGuardrailsRestoresCredentialAliasAnthropic(t *testing.T) {
 			env.SetupRoute(source, source, scenario)
 			model := env.findRouteModel(source, source, scenario.Name)
 			path, body := buildRequest(source, model, false)
-			// The alias is only registered once the request actually carries
-			// the secret and request-side guardrails mask it.
-			body = bytes.Replace(body, []byte("What is the capital of France?"), []byte("use "+secret), 1)
+			// The alias is only produced once the request actually carries
+			// the sensitive value and request-side guardrails mask it.
+			body = bytes.Replace(body, []byte("What is the capital of France?"), []byte("use "+email), 1)
 
 			status, raw := sendRaw(t, env, path, body)
 			if status != http.StatusOK {
 				t.Fatalf("status = %d: %s", status, raw)
 			}
-			if upstream := string(env.virtual.LastRequest(EndpointAnthropic).Body); strings.Contains(upstream, secret) {
-				t.Fatalf("secret reached upstream unmasked:\n%s", upstream)
+			upstream := string(env.virtual.LastRequest(EndpointAnthropic).Body)
+			if strings.Contains(upstream, email) {
+				t.Fatalf("sensitive value reached upstream unmasked:\n%s", upstream)
 			}
-			if upstream := string(env.virtual.LastRequest(EndpointAnthropic).Body); !strings.Contains(upstream, alias) {
-				t.Fatalf("credential alias missing upstream: %s", upstream)
+			if !strings.Contains(upstream, pii.AliasTokenPrefix) {
+				t.Fatalf("sensitive alias missing upstream: %s", upstream)
 			}
-			if strings.Contains(raw, alias) {
-				t.Fatalf("credential alias leaked to client:\n%s", raw)
+			if strings.Contains(raw, pii.AliasTokenPrefix) {
+				t.Fatalf("sensitive alias leaked to client:\n%s", raw)
 			}
-			if !strings.Contains(raw, secret) {
-				t.Fatalf("credential was not restored:\n%s", raw)
+			if !strings.Contains(raw, email) {
+				t.Fatalf("sensitive value was not restored:\n%s", raw)
 			}
 		})
 	}

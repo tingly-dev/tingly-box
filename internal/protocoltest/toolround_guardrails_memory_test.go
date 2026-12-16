@@ -15,27 +15,19 @@ import (
 	guardrailspipeline "github.com/tingly-dev/tingly-box/internal/guardrails/pipeline"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/toolround"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // Guardrails x MCP through the Tool Round Stage, in memory, with the real
 // Guardrails pipelines behind the gate. Each test names the gap it covers.
 
-const (
-	toolRoundSecret = "sk-toolround-secret"
-	toolRoundAlias  = "TINGLY_CRED_TOKEN_TOOLROUND"
-)
+// toolRoundSensitiveValue is an auto-detected value (an email address):
+// masking is auto-detection-driven now, not keyed off a registered
+// credential, so any pii-shaped string exercises the same path.
+const toolRoundSensitiveValue = "agent@toolround.test"
 
 func toolRoundGate(runtime *guardrails.Guardrails) toolround.Gate {
 	return guardrailspipeline.NewToolRoundGate(runtime, guardrailscore.Input{Scenario: "anthropic", Model: "m"})
-}
-
-// withCredential installs one protected credential for the anthropic scenario.
-func withCredential(runtime *guardrails.Guardrails, secret string) *guardrails.Guardrails {
-	runtime.SetCredentialCache(guardrails.BuildCredentialCache([]guardrailscore.ProtectedCredential{{
-		ID: "toolround-credential", Name: "toolround credential",
-		Type: guardrailscore.ProtectedCredentialTypeToken, Secret: secret, AliasToken: toolRoundAlias, Enabled: true,
-	}}, []string{"anthropic"}))
-	return runtime
 }
 
 func allowAllGuardrails() *guardrails.Guardrails {
@@ -109,13 +101,15 @@ func TestToolRoundGuardrailsEvaluatesEveryCallWithCurrentHistoryInMemory(t *test
 // G3: a server tool's result is masked before the model sees it.
 func TestToolRoundGuardrailsMasksServerToolResultInMemory(t *testing.T) {
 	forToolRoundTargets(t, []protocol.APIType{protocol.TypeAnthropicBeta, protocol.TypeOpenAIChat}, func(t *testing.T, target protocol.APIType, streaming bool) {
-		gate := toolRoundGate(withCredential(allowAllGuardrails(), ownedToolResultText))
-		h := newGatedToolRoundHarness(t, NewEchoServertoolProvider(), gate, target, OwnedToolScenario())
+		echo := NewEchoServertoolProvider()
+		echo.Result = "contact " + toolRoundSensitiveValue + " for details"
+		gate := toolRoundGate(allowAllGuardrails())
+		h := newGatedToolRoundHarness(t, echo, gate, target, OwnedToolScenario())
 		out, err := h.send(context.Background(), t, offeredRequest(t, firstTurn), streaming)
 		require.NoError(t, err)
 		require.Len(t, h.echo.Calls(), 1, "requests=%v\nout=%s", h.terminal.requests, out)
-		require.Contains(t, h.lastRequest(), toolRoundAlias)
-		require.NotContains(t, h.lastRequest(), ownedToolResultText, "the protected value never reaches the model")
+		require.Contains(t, h.lastRequest(), pii.AliasTokenPrefix)
+		require.NotContains(t, h.lastRequest(), toolRoundSensitiveValue, "the protected value never reaches the model")
 	})
 }
 
@@ -152,37 +146,43 @@ func TestToolRoundGuardrailsRestoresAliasForServerToolInMemory(t *testing.T) {
 	both := []protocol.APIType{protocol.TypeAnthropicBeta}
 	forToolRoundTargets(t, both, func(t *testing.T, target protocol.APIType, streaming bool) {
 		echo := NewEchoServertoolProvider()
-		gate := toolRoundGate(withCredential(allowAllGuardrails(), toolRoundSecret))
-		h := newGatedToolRoundHarness(t, echo, gate, target, aliasEchoScenario(toolRoundAlias))
-		prompt := fmt.Sprintf(`[{"role":"user","content":"use key %s"}]`, toolRoundSecret)
+		gate := toolRoundGate(allowAllGuardrails())
+		h := newGatedToolRoundHarness(t, echo, gate, target, aliasEchoScenario())
+		prompt := fmt.Sprintf(`[{"role":"user","content":"use key %s"}]`, toolRoundSensitiveValue)
 		_, err := h.send(context.Background(), t, offeredRequest(t, prompt), streaming)
 		require.NoError(t, err)
-		require.NotContains(t, h.terminal.requests[0], toolRoundSecret, "the client's secret is masked upstream")
+		require.NotContains(t, h.terminal.requests[0], toolRoundSensitiveValue, "the client's secret is masked upstream")
 		require.Len(t, echo.Calls(), 1)
-		require.Equal(t, toolRoundSecret, echo.Calls()[0]["q"], "the tool runs on the real value")
+		require.Equal(t, toolRoundSensitiveValue, echo.Calls()[0]["q"], "the tool runs on the real value")
 	})
 }
 
 // aliasEchoScenario is OwnedToolScenario on Anthropic with the model passing
-// alias as the echo tool's argument.
-func aliasEchoScenario(alias string) Scenario {
+// back, as the echo tool's argument, whatever alias it saw in the request --
+// the real value is auto-detected and its alias is random, so it is read
+// back out of the request guardrails already masked rather than hard-coded.
+func aliasEchoScenario() Scenario {
 	base := OwnedToolScenario()
-	first := matrixAnthropicOwnedTool()
-	first["content"] = []map[string]any{{"type": "tool_use", "id": "toolu-owned-tool", "name": OwnedToolWireName, "input": map[string]any{"q": alias}}}
-	var firstStream []string
-	for _, line := range matrixAnthropicOwnedToolStream() {
-		firstStream = append(firstStream, strings.ReplaceAll(line, `{\"q\":\"x\"}`, `{\"q\":\"`+alias+`\"}`))
+	buildFirst := func(request []byte) map[string]any {
+		first := matrixAnthropicOwnedTool()
+		first["content"] = []map[string]any{{"type": "tool_use", "id": "toolu-owned-tool", "name": OwnedToolWireName, "input": map[string]any{"q": extractSensitiveAlias(request)}}}
+		return first
 	}
 	base.MockResponses = map[ResponseFormat]MockResponseBuilder{
 		FormatAnthropic: {
 			NonStreamFor: func(request []byte) (int, []byte) {
 				if callsOwnedTool(request) {
-					return http.StatusOK, mustMarshal(first)
+					return http.StatusOK, mustMarshal(buildFirst(request))
 				}
 				return http.StatusOK, mustMarshal(matrixAnthropicOwnedToolFinal())
 			},
 			StreamFor: func(request []byte) []string {
 				if callsOwnedTool(request) {
+					alias := extractSensitiveAlias(request)
+					var firstStream []string
+					for _, line := range matrixAnthropicOwnedToolStream() {
+						firstStream = append(firstStream, strings.ReplaceAll(line, `{\"q\":\"x\"}`, `{\"q\":\"`+alias+`\"}`))
+					}
 					return firstStream
 				}
 				return matrixAnthropicOwnedToolFinalStream()

@@ -7,15 +7,16 @@ import (
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 func recordGuardrailsMaskHistory(
 	runtime *guardrails.Guardrails,
 	input guardrailscore.Input,
-	state *guardrailscore.CredentialMaskState,
+	mapping *pii.Mapping,
 	phase string,
 ) {
-	if runtime == nil || state == nil {
+	if runtime == nil || mapping == nil {
 		return
 	}
 	history := runtime.HistoryStore()
@@ -23,37 +24,28 @@ func recordGuardrailsMaskHistory(
 		return
 	}
 
-	refSet := make(map[string]struct{})
 	aliasSet := make(map[string]struct{})
-	for _, ref := range state.UsedRefs {
-		if ref != "" {
-			refSet[ref] = struct{}{}
-		}
-	}
-	for alias := range state.AliasToReal {
+	for alias := range mapping.AliasToReal {
 		if alias != "" {
 			aliasSet[alias] = struct{}{}
 		}
 	}
 
-	credentialRefs := sortedKeys(refSet)
 	aliasHits := sortedKeys(aliasSet)
-	if len(credentialRefs) == 0 && len(aliasHits) == 0 {
+	if len(aliasHits) == 0 {
 		return
 	}
 
 	entry := guardrailsutils.Entry{
-		Time:            time.Now(),
-		Scenario:        input.Scenario,
-		Model:           input.Model,
-		Provider:        input.ProviderName(),
-		Direction:       string(input.Direction),
-		Phase:           phase,
-		Verdict:         string(guardrailscore.VerdictMask),
-		Preview:         input.Content.LatestPreview(160),
-		CredentialRefs:  credentialRefs,
-		CredentialNames: runtime.CredentialNames(credentialRefs),
-		AliasHits:       aliasHits,
+		Time:      time.Now(),
+		Scenario:  input.Scenario,
+		Model:     input.Model,
+		Provider:  input.ProviderName(),
+		Direction: string(input.Direction),
+		Phase:     phase,
+		Verdict:   string(guardrailscore.VerdictMask),
+		Preview:   input.Content.LatestPreview(160),
+		AliasHits: aliasHits,
 	}
 	if input.Content.Command != nil {
 		entry.CommandName = input.Content.Command.Name

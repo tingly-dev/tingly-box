@@ -126,7 +126,7 @@ func (ph *ProtocolHandler) toolRoundConfig(c *gin.Context, provider *typ.Provide
 	}
 	if ph.guardrailsEnabledForScenario(GetTrackingContextScenario(c)) {
 		base := BuildGuardrailsBaseInput(c, actualModel, provider, guardrailscore.DirectionResponse, nil)
-		base.State.CredentialMask = EnsureGuardrailsCredentialMaskState(c)
+		base.State.SensitiveMask = EnsureGuardrailsSensitiveMaskState(c)
 		gate := guardrailspipeline.NewToolRoundGate(ph.currentGuardrailsRuntime(), base)
 		if requestScreened {
 			config.Gate = requestScreenedGate{gate}

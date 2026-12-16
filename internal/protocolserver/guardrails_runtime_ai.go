@@ -9,6 +9,7 @@ import (
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailspipeline "github.com/tingly-dev/tingly-box/internal/guardrails/pipeline"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // This file holds the gateway-facing half of guardrails runtime evaluation:
@@ -54,6 +55,11 @@ func GuardrailsEnabledForScenario(cfg *config.Config, runtime *guardrails.Guardr
 		cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails)
 }
 
+// EnsureGuardrailsCredentialMaskState is unused by the request/response hot
+// path now (masking moved to EnsureGuardrailsSensitiveMaskState below); it stays
+// only because evaluate.ContentPolicy's CredentialRefs-triggered rules still
+// read Input.CredentialMaskState(), which now always sees nil and passes
+// those rules through.
 func EnsureGuardrailsCredentialMaskState(c *gin.Context) *guardrailscore.CredentialMaskState {
 	if c == nil {
 		return nil
@@ -66,6 +72,24 @@ func EnsureGuardrailsCredentialMaskState(c *gin.Context) *guardrailscore.Credent
 	state := guardrailscore.NewCredentialMaskState()
 	c.Set(constant.CtxKeyCredentialMaskState, state)
 	return state
+}
+
+// EnsureGuardrailsSensitiveMaskState returns the request-scoped PII mask mapping
+// for the gin context, creating it on first use. One mapping per client
+// request keeps alias tokens consistent from the first request mask through
+// every tool round to the final response restore.
+func EnsureGuardrailsSensitiveMaskState(c *gin.Context) *pii.Mapping {
+	if c == nil {
+		return nil
+	}
+	if existing, ok := c.Get(constant.CtxKeySensitiveMaskState); ok {
+		if mapping, ok := existing.(*pii.Mapping); ok && mapping != nil {
+			return mapping
+		}
+	}
+	mapping := pii.NewMapping()
+	c.Set(constant.CtxKeySensitiveMaskState, mapping)
+	return mapping
 }
 
 // ----------------------------------------------------------------------
@@ -110,7 +134,7 @@ func ApplyGuardrailsToAnthropicV1Request(c *gin.Context, runtime *guardrails.Gua
 	}
 
 	input := BuildGuardrailsBaseInput(c, actualModel, provider, guardrailscore.DirectionRequest, nil)
-	input.State.CredentialMask = EnsureGuardrailsCredentialMaskState(c)
+	input.State.SensitiveMask = EnsureGuardrailsSensitiveMaskState(c)
 	input.Payload.Protocol = "anthropic_v1"
 	input.Payload.Request = req
 
@@ -133,7 +157,7 @@ func ApplyGuardrailsToAnthropicV1BetaRequest(c *gin.Context, runtime *guardrails
 	}
 
 	input := BuildGuardrailsBaseInput(c, actualModel, provider, guardrailscore.DirectionRequest, nil)
-	input.State.CredentialMask = EnsureGuardrailsCredentialMaskState(c)
+	input.State.SensitiveMask = EnsureGuardrailsSensitiveMaskState(c)
 	input.Payload.Protocol = "anthropic_beta"
 	input.Payload.Request = req
 
