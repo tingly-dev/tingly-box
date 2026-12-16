@@ -67,6 +67,10 @@ func (ph *ProtocolHandler) openAIListModelsWithScenario(c *gin.Context, scenario
 		if scenario != nil && !ShouldIncludeRuleInModelList(*scenario, rule.GetScenario()) {
 			continue
 		}
+		// A wildcard rule routes every model id; "*" is not a model.
+		if rule.RequestModel == "*" {
+			continue
+		}
 
 		// Get timestamp from provider's LastUpdated field
 		var created int64

@@ -556,6 +556,15 @@ func ensureCurrentBuiltinRules(c *Config) bool {
 		logrus.Info("Added Claude Desktop haiku-4-5 built-in rule")
 	}
 
+	// Amp's wildcard rule. Seeded for existing configs too so the amp scenario
+	// always has the "*" rule to point at a provider, like the other scenario
+	// defaults it starts with no services until the user (or `agent apply
+	// amp`) attaches one.
+	if _, ok := c.seedBuiltinRuleIfMissing(RuleUUIDAmp, nil); ok {
+		needsSave = true
+		logrus.Info("Added Amp wildcard built-in rule")
+	}
+
 	if needsSave {
 		logrus.Info("Migration current-builtin-rules completed: ensured current built-in rules")
 	}

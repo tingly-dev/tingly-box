@@ -196,3 +196,61 @@ func ReadDshAppliedState() (DshAppliedState, error) {
 	}
 	return state, nil
 }
+
+// ---- Amp ----
+
+// AmpAppliedState is what the status check needs from Amp's local config.
+type AmpAppliedState struct {
+	Configured bool   // settings.json has amp.url
+	URL        string // amp.url
+	HasKey     bool   // secrets.json has apiKey@<URL>
+	Key        string // the stored Amp API key
+}
+
+func maskAmpSecret(s string) string {
+	if s == "" {
+		return ""
+	}
+	if len(s) <= 12 {
+		return "••••"
+	}
+	return s[:8] + "…" + s[len(s)-4:]
+}
+
+// CompareAmpConfig compares amp.url and its credential with what an apply
+// would write now. A different amp.url means the client does not route
+// through this gateway; the same URL with a missing or different key is
+// outdated. expectedKey is the machine's current Amp API key; when it cannot
+// be read (no canonical entry), a present local key is accepted.
+func CompareAmpConfig(applied AmpAppliedState, expectedURL, expectedKey string) (string, []ClientConfigDiff) {
+	if !applied.Configured || applied.URL != expectedURL {
+		return ClientConfigNotApplied, nil
+	}
+	if !applied.HasKey || (expectedKey != "" && applied.Key != expectedKey) {
+		return ClientConfigOutdated, []ClientConfigDiff{{
+			Key:      ampSecretsKey(expectedURL),
+			Applied:  maskAmpSecret(applied.Key),
+			Expected: maskAmpSecret(expectedKey),
+		}}
+	}
+	return ClientConfigApplied, nil
+}
+
+// ReadAmpAppliedState reads amp.url and its credential from Amp's local files.
+func ReadAmpAppliedState() (AmpAppliedState, error) {
+	settings, err := ReadAmpSettings()
+	if err != nil {
+		return AmpAppliedState{}, err
+	}
+	state := AmpAppliedState{Configured: settings.Exists && settings.URL != "", URL: settings.URL}
+	if state.URL == "" {
+		return state, nil
+	}
+	key, err := AmpClientKey(state.URL)
+	if err != nil {
+		return AmpAppliedState{}, err
+	}
+	state.HasKey = key != ""
+	state.Key = key
+	return state, nil
+}

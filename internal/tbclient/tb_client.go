@@ -181,6 +181,8 @@ func GetScenarioEndpointPath(scenario typ.RuleScenario) string {
 		return "/tingly/claude_code"
 	case typ.ScenarioOpenCode:
 		return "/tingly/opencode"
+	case typ.ScenarioAmp:
+		return "/tingly/amp"
 	case typ.ScenarioPi:
 		return "/tingly/pi"
 	case typ.ScenarioWorkBuddy:

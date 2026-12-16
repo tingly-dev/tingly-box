@@ -12,6 +12,7 @@ import {
     Science as IconFlask,
 } from '@/components/icons';
 import {
+    Amp,
     Anthropic,
     Claude,
     ClaudeDesktop,
@@ -67,6 +68,14 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         descKey: 'scenarioOverview.descriptions.opencode',
         path: '/agent/opencode',
         icon: (size) => <OpenCode size={size} />,
+        hideable: true,
+    },
+    {
+        id: 'amp',
+        labelKey: 'layout.nav.useAmp',
+        descKey: 'scenarioOverview.descriptions.amp',
+        path: '/agent/amp',
+        icon: (size) => <Amp size={size} />,
         hideable: true,
     },
     {
