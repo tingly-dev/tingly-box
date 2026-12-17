@@ -15,7 +15,8 @@ import (
 // from the opt-in request-id header).
 func (t *Tap) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		e := &exchange{seq: t.reqSeq.Add(1), t: time.Now().UTC(), method: r.Method, target: r.RequestURI}
+		e := &exchange{seq: t.reqSeq.Add(1), t: time.Now().UTC(), method: r.Method, target: r.RequestURI,
+			contentLength: r.ContentLength, chunked: isChunked(r.TransferEncoding)}
 		tc, _ := r.Context().Value(connKey{}).(*tapConn)
 		if tc != nil {
 			tc.begin(e)
@@ -31,6 +32,16 @@ func (t *Tap) Handler(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(rw, r)
 	})
+}
+
+// isChunked reports whether the request body is chunked on the wire.
+func isChunked(te []string) bool {
+	for _, v := range te {
+		if v == "chunked" {
+			return true
+		}
+	}
+	return false
 }
 
 // checkCredentials warns once when a request carries a credential that does
