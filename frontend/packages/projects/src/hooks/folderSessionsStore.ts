@@ -101,4 +101,3 @@ export function resetFolderSessions() {
     leaveStream?.();
     leaveStream = undefined;
 }
-

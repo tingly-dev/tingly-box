@@ -166,9 +166,9 @@ type Threads struct {
 	// BackgroundSlotIdle is how long background tasks with no activity keep
 	// their thread's concurrency slot; zero means DefaultBackgroundSlotIdle.
 	BackgroundSlotIdle time.Duration
-	// backgroundCount replaces the engine's count of a thread's running
+	// backgroundList replaces the engine's list of a thread's running
 	// background tasks; tests only.
-	backgroundCount func(threadID string) int
+	backgroundList func(threadID string) []engine.TaskBrief
 	// coordinatorInsertable says whether a main thread's coordinator would
 	// take a message into its running turn; the service sets it.
 	coordinatorInsertable func(main *db.Thread) bool

@@ -379,3 +379,37 @@ func TestCoordinatorReadsOnlyTheProjectsFiles(t *testing.T) {
 	assert.False(t, res.Approved)
 	assert.Contains(t, res.Reason, "start a thread")
 }
+
+// A turn that dies leaves its input interrupted; the coordinator frame that
+// says the turn is over names it, so an open page shows retry or skip without
+// reading the project again.
+func TestCoordinatorFrameNamesTheInterruptedInput(t *testing.T) {
+	f, svc := newServiceFixture(t, testHost{}, nil, func(*coordtest.Turn) error {
+		return errors.New("process exited: exit status 1")
+	})
+	ch, cancel := svc.Coordinator.hub.Subscribe(f.project.ID)
+	defer cancel()
+	_, err := svc.Coordinator.Post(f.project.ID, "do the task", nil, Source{})
+	require.NoError(t, err)
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case b := <-ch:
+			var ev struct {
+				Type string         `json:"type"`
+				Data map[string]any `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(b, &ev))
+			if ev.Type != EventCoordinator || ev.Data["busy"] == true || ev.Data["recovery"] == "" {
+				continue
+			}
+			input, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
+			require.NoError(t, err)
+			assert.Equal(t, input, ev.Data["recovery"])
+			return
+		case <-deadline:
+			t.Fatal("no coordinator frame named the interrupted input")
+		}
+	}
+}

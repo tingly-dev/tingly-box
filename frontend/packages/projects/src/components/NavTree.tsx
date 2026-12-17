@@ -3,7 +3,7 @@ import { Box, ButtonBase, IconButton, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type ProjectSummary, type Thread } from '../client';
+import { type ProjectSummary, type Thread } from '../client';
 import { getFolderSessions, subscribeFolderSessions } from '../hooks/folderSessionsStore';
 import { folderName, timeAgo } from '../utils/format';
 import { readLocal, writeLocal } from '../utils/storage';
@@ -39,31 +39,10 @@ function useFolderSessions(folder: ProjectSummary, open: boolean): Thread[] | nu
     return useSyncExternalStore(subscribe, () => (id ? getFolderSessions(id) : null));
 }
 
-/** The background tasks a running session has, only while it runs. */
-function useBackgroundTasks(thread: Thread): { task_id: string; description: string }[] {
-    const [tasks, setTasks] = useState<{ task_id: string; description: string }[]>([]);
-    const running = thread.status === 'working';
-    useEffect(() => {
-        if (!running) {
-            setTasks([]);
-            return;
-        }
-        let alive = true;
-        unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: thread.id } } }))
-            .then((d) => alive && setTasks(d.background_tasks ?? []))
-            .catch(() => {
-                // Without the tasks the session row is still right.
-            });
-        return () => {
-            alive = false;
-        };
-    }, [thread.id, running, thread.updated_at]);
-    return tasks;
-}
-
 function SessionRow({ thread, to, selected, onNavigate }: { thread: Thread; to: string; selected: boolean; onNavigate?: () => void }) {
     const { i18n } = useTranslation('projects');
-    const tasks = useBackgroundTasks(thread);
+    // Only while it runs; the thread's frame carries them.
+    const tasks = thread.status === 'working' ? thread.background_tasks ?? [] : [];
     return (
         <>
             <Box

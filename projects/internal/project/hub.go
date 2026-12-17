@@ -19,7 +19,7 @@ const (
 	EventThread       = "thread"        // a thread changed
 	EventThreadEvent  = "thread_event"  // a thread transcript entry was added or changed (the project conversation is its main thread's)
 	EventProject      = "project"       // project settings or state changed
-	EventCoordinator  = "coordinator"   // the coordinator started or finished working, or a message would now join its turn ({"busy": bool, "insertable": bool})
+	EventCoordinator  = "coordinator"   // the coordinator started or finished working, or a message would now join its turn ({"busy": bool, "insertable": bool, "queued": [event id], "recovery": input id or ""})
 	// EventChannelBindings: an IM binding was added, moved, changed or
 	// removed, anywhere; no project_id and no data, the page reads the list.
 	EventChannelBindings = "channel_bindings"

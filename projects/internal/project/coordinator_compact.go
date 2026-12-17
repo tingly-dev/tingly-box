@@ -143,7 +143,9 @@ func (s *coordinatorSessions) refreshContext(main *db.Thread, res agentboot.Comp
 	if window > 0 {
 		main.ContextWindow = int(window)
 	}
-	_ = s.c.store.SaveThreadUsage(main)
+	if s.c.store.SaveThreadUsage(main) == nil {
+		s.c.publishMain(main.ID)
+	}
 }
 
 // closeCard settles the compaction card of session id still open when its

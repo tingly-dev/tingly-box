@@ -899,5 +899,19 @@ func (s *coordinatorSessions) recordUsage(main *db.Thread, run *coordinatorSessi
 	tally := run.tally
 	s.mu.Unlock()
 	tally.record(main, time.Now().UTC())
-	_ = s.c.store.SaveThreadUsage(main)
+	if s.c.store.SaveThreadUsage(main) == nil {
+		s.c.publishMain(main.ID)
+	}
+}
+
+// publishMain sends the main thread as stored: the coordinator's status
+// (turns, tokens, context fill) changed, and open pages take it from the frame
+// rather than reading the project again when the turn ends.
+func (c *Coordinator) publishMain(mainID string) {
+	if c.threads == nil {
+		return
+	}
+	if t, err := c.store.GetThread(mainID); err == nil {
+		c.threads.publish(t)
+	}
 }
