@@ -74,9 +74,10 @@ skip() {
   exit 3
 }
 
-# quick: true in quick mode, the local default: go test -short, vitest only on
-# the test files that import a changed file, incremental tsc. CI always runs
-# full, and so does `run --full` (CI_MODE=full).
+# quick: true in quick mode, the local default: go test -short on the affected
+# packages only (go_packages), vitest only on the test files that import a
+# changed file, incremental tsc. CI always runs full, and so does `run --full`
+# (CI_MODE=full).
 quick() { ! is_ci && [ "${CI_MODE:-quick}" != full ]; }
 
 # note TEXT: log TEXT and keep it for run's summary (e.g. what quick mode left out).
@@ -98,6 +99,104 @@ go_short() {
   quick || return 0
   note "go test -short"
   echo -short
+}
+
+# go_packages DIR: the packages of the Go module in DIR (relative to ROOT) that
+# a Go check vets and tests, one per line. Full mode: ./... . Quick mode: only
+# the packages the change since changed_since reaches through imports. A
+# changed file counts for its package (a file that is not Go, e.g. an embedded
+# asset, for the nearest directory above it with Go files); a package whose
+# change is only _test.go files or testdata counts for itself, not for the
+# packages importing it. Nothing at all when the change reaches no package of
+# the module. Falls back to ./... when there is no merge-base, a go.mod,
+# go.sum, go.work, .gitmodules or libs/* changed, or go list fails.
+go_packages() {
+  local mod="$1" base files
+  if ! quick; then echo ./...; return 0; fi
+  base="$(changed_since)"
+  if [ -z "$base" ]; then
+    note "every package (no merge-base with ${CI_BASE:-origin/main})"
+    echo ./...
+    return 0
+  fi
+  files="$( { git -C "$ROOT" diff --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard; } | sort -u)"
+  if grep -Eq '(^|/)go\.(mod|sum|work|work\.sum)$|^\.gitmodules$|^libs/' <<<"$files"; then
+    note "every package (Go module files or libs/* changed)"
+    echo ./...
+    return 0
+  fi
+  # One "src|test IMPORTPATH" line per changed file that lands in a Go package.
+  local f d kind gomod modpath rel changed=""
+  while IFS= read -r f; do
+    case "$f" in '' | *.md | .design/* | */.design/* | .research/* | */.research/* | libs/*) continue ;; esac
+    case "$f" in
+      */testdata/*) kind=test d="${f%%/testdata/*}" ;;
+      *_test.go) kind=test d="$(dirname "$f")" ;;
+      *) kind=src d="$(dirname "$f")" ;;
+    esac
+    while [ "$d" != . ] && ! compgen -G "$ROOT/$d/*.go" >/dev/null; do d="$(dirname "$d")"; done
+    [ "$d" != . ] || continue
+    gomod="$d"
+    while [ "$gomod" != . ] && [ ! -f "$ROOT/$gomod/go.mod" ]; do gomod="$(dirname "$gomod")"; done
+    [ -f "$ROOT/$gomod/go.mod" ] || continue
+    modpath="$(awk '$1 == "module" {print $2; exit}' "$ROOT/$gomod/go.mod")"
+    rel="${d#"$gomod"}"
+    [ "$gomod" != . ] || rel="/$d"
+    changed+="$kind $modpath$rel"$'\n'
+  done <<<"$files"
+
+  local listing
+  if ! listing="$(cd "$ROOT/$mod" && go list -e -test -f '{{.ImportPath}}|{{.ForTest}}|{{join .Deps " "}}' ./... 2>/dev/null)" || [ -z "$listing" ]; then
+    note "every package (go list failed)"
+    echo ./...
+    return 0
+  fi
+  # For each package of the module (its test variants folded in): affected when
+  # it changed, or when it or its tests import a package with a non-test change.
+  local out
+  out="$(awk -v changed="$changed" '
+    BEGIN {
+      FS = "|"
+      n = split(changed, lines, "\n")
+      for (i = 1; i <= n; i++) {
+        if (lines[i] == "") continue
+        split(lines[i], kv, " ")
+        self[kv[2]] = 1
+        if (kv[1] == "src") src[kv[2]] = 1
+      }
+    }
+    {
+      ip = $1; ft = $2
+      if (ft == "" && ip ~ /\.test$/) next        # the generated test main
+      key = (ft != "") ? ft : ip
+      sub(/ \[.*/, "", key)
+      all[key] = 1
+      if (key in self) hit[key] = 1
+      m = split($3, deps, " ")
+      for (i = 1; i <= m; i++) {
+        d = deps[i]; sub(/ \[.*/, "", d)
+        if (d in src) { hit[key] = 1; break }
+      }
+    }
+    END {
+      for (k in all) total++
+      for (k in hit) count++
+      printf "%d %d\n", count, total              # first line: the counts
+      for (k in hit) print k
+    }' <<<"$listing")"
+  local counts hits total
+  counts="$(head -n 1 <<<"$out")"
+  hits="${counts% *}" total="${counts#* }"
+  out="$(tail -n +2 <<<"$out")"
+  if [ "$hits" = 0 ]; then
+    note "no package affected by the change"
+  elif [ "$hits" = "$total" ]; then
+    note "every package (all $total affected)"
+    echo ./...
+  else
+    note "$hits of $total packages (affected by the change)"
+    sort <<<"$out"
+  fi
 }
 
 # vitest_scope: the vitest flags of quick mode, one per line: --changed

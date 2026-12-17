@@ -146,6 +146,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | —（CI 里没有，需要 `claude` CLI） | 真实档 Projects 旅程（真实服务器 + 真实 `claude` + vmodel 脚本）全部跑一遍，加按区域覆盖表 | `harness-projects-live`（没有 `claude` 时 skip） | 仅本地；改了 live harness / vmodel/script 或 Claude Code 升级时跑 | CI 装 `claude` 后可进每日 |
 | `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race` | `go-root` | 现在 | — |
 | `daily` test-agentskills | vet、`test -race` | `go-agentskills` | 现在 | — |
+| `daily` test-ai / test-afk | vet、`test -race`（`ai/`、`afk/` 是独立模块，根模块的 `./...` 不进去；2026-12-17 之前没有任何地方测它们） | `go-ai`、`go-afk` | 现在 | — |
 | `daily` test-agentboot | vet、`test -race`（Projects 之下的 Claude Code 运行时：engine、claude 适配、进程池、进程） | `go-agentboot` | 现在 | — |
 | `daily` test-imbot | `TestTingly` 集成测试 | `imbot-harness` | 现在 | — |
 | `daily` catalog-check | `harness catalog check` | `catalog-check` | 现在 | — |
@@ -206,7 +207,7 @@ note 列写明：
 
 - Go 测试检查加 `-short`：跳过检查 `testing.Short()` 的测试，主要是 Duo 内存回归（go-root 里约 170s，
   `memory.yml` 每天也跑）。`go-root` 的 `internal/protocoltest` 是整个 Go 运行的瓶颈（约 400s），
-  按包定向测试救不了它（改 `internal/` 里被广泛依赖的包时它总在受影响范围内），`-short` 能。
+  按包定向测试救不了它（改 `internal/` 里被广泛依赖的包时它总在受影响范围内），`-short` 能（按包选择见第三步）。
 - vitest 加 `--changed <merge-base>`：只跑 import 了改动文件的测试文件（含未提交、未跟踪文件）。vitest 自己
   在 package.json、vite/vitest 配置或 setup 文件改动时退回全跑；`pnpm-lock.yaml` 改了检查脚本也退回全跑；
   找不到 merge-base 时同样全跑。漏掉的是不经 import 关联的测试（例如只靠 mock 路径字符串关联的），由 `--full`
@@ -231,6 +232,27 @@ note 列写明：
 |---|---|---|---|
 | 一个 Go 文件（`internal/loadbalance`） | 7:23（go-root 423s） | 6:57（瓶颈仍是 go-root） | 2:52（go-root `-short` 171s） |
 | 一行 `frontend/src/utils/datetime.ts` | 4:24（frontend-test 172s、typecheck 65s） | 2:46 | 1:07（tsc 首次全量 60s），之后 0:18（vitest 6 个相关文件 17s、tsc 9s） |
+
+### 按包选择 Go 测试（第三步，2026-12-17）
+
+之前 Go 检查的粒度停在模块：改 `internal/` 下任意一个文件，`go-root` 就 vet 和 test 整个根模块（129 个测试包），
+改 `sandbox/` 就把 root、projects、remote、agentboot 四个模块整个跑一遍；只改 `_test.go` 也会触发
+compile-cli / compile-gui / openapi-diff。实测根模块的包依赖图：改一个包，受影响的测试包中位数 11/129，
+p75 20/129。所以快速模式下：
+
+- **`go_packages MODULE`**（`lib.sh`）：改动文件映射到包（非 Go 文件归到上方最近的有 Go 文件的目录，
+  embed 的资源、testdata 因此也算），模块里**代码或测试** import 了改动包的包都算受影响，只 vet / test 这些；
+  一个都没有时检查直接通过，note 写 “no package affected by the change”。依赖图来自每个模块一次
+  `go list -test ./...`（热缓存约 1s）。
+- **只改测试**（`_test.go`、`testdata/`）只算本包，不扩散到依赖方；compile-cli、compile-gui、openapi-diff
+  的 paths 排除这两类文件。
+- **退回整模块**：没有 merge-base、改了 go.mod / go.sum / go.work / .gitmodules / `libs/*`、`go list` 失败时。
+- **不变的**：检查的选择仍按 `# paths:`（跨模块的选择由 `go_packages` 在检查内部收窄）；`--full` 和 CI 仍是 `./...`。
+
+实测（探针改动，同一台机器）：只改 `internal/loadbalance/breaker_test.go` 时 go-root 从整模块变为 1/160 个包，10s；
+改 `internal/loadbalance/breaker.go` 是 81/160；改 `sandbox/exec.go`：root 74/160、remote 7/16、projects 12/18、
+agentboot 7/12，afk / ai 不跑；只改 `.design/*.md` 时 Go 检查都不跑。局限：`internal/protocoltest` 是集成测试，
+160 个包里有 132 个改了都会波及它，改核心包时墙钟仍卡在它（`-short` 约 170s）；收益集中在叶子包、只改测试和跨模块的改动。
 
 ## 待办 / 未决
 

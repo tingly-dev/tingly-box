@@ -46,11 +46,12 @@ generator for its freshness check; do not sort `THIRD_PARTY_NOTICES.md` manually
 
 Locally `run` is quick unless `--full` is given; CI is always full (the
 workflows call the checks with `CI` set, and `quick` in `lib.sh` is false
-there). Quick mode changes three things and notes each in the summary:
+there). Quick mode changes four things and notes each in the summary:
 
 | Check | Quick | Left for `--full` and CI |
 |---|---|---|
 | `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `go-agentboot`, `go-ai`, `go-afk` | `go vet` / `go test` only the packages the change reaches (`go_packages`, below); none, and the check passes at once, when it reaches none | the module's other packages |
 | `frontend-test`, `frontend-projects` | `vitest --changed <merge-base>`: only the test files that import a changed file | test files that import nothing changed. Vitest runs them all when a `package.json`, a vite/vitest config or a setup file changed, and the check does when `pnpm-lock.yaml` did |
 | `frontend-typecheck`, `frontend-projects` | `tsc --incremental`, the build info in `CI_CACHE_DIR/tsbuildinfo/<worktree>/` | nothing (incremental tsc reports the same errors); the first run in a worktree is a full check |
 
@@ -89,6 +90,17 @@ Selected by (first changed file → glob):
 - **Docs don't run Go checks**: the Go checks' `# paths:` exclude `*.md`,
   `*/.design/*` and `*/.research/*` (AGENTS.md and CLAUDE.md included), except
   `internal/web/dist/*`, which the binary embeds.
+- **Go checks test only the affected packages** (quick mode, `go_packages` in
+  `lib.sh`): a changed file counts for its package (a file that is not Go, such
+  as an embedded catalog JSON, for the nearest directory above it with Go
+  files), and every package of the module whose code or tests import a changed
+  package is in. A change of only `_test.go` files or `testdata/` counts for that
+  package alone. One `go list -test ./...` per module (about 1 s warm). It falls
+  back to `./...` with no merge-base, when a `go.mod`/`go.sum`/`go.work`,
+  `.gitmodules` or `libs/*` changed, or when `go list` fails. The note column
+  says which (`12 of 160 packages`, `no package affected by the change`).
+- **Test-only changes don't build**: `compile-cli`, `compile-gui` and
+  `openapi-diff` exclude `*_test.go` and `*/testdata/*` from their paths.
 - **`# covered-by: CHECK`**: `changed` and `all` leave the check out when CHECK
   runs too (`imbot-harness`: `go-root`'s `go test ./...` already runs its tests).
   Checks named on the command line always run.

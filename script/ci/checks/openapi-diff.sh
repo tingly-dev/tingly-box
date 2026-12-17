@@ -3,7 +3,7 @@
 # committed one: a changed API needs `task codegen`. The command reads no config
 # and writes only its output (TestSwagger_IsSideEffectFree in internal/command);
 # the isolated HOME stays as a second guard. Local only for now; no workflow runs it.
-# paths: internal/* pkg/* swagger/* projects/* cli/tingly-box/* openapi.json !*.md !*/.design/* !*/.research/* internal/web/dist/*
+# paths: internal/* pkg/* swagger/* projects/* cli/tingly-box/* openapi.json !*.md !*/.design/* !*/.research/* !*_test.go !*/testdata/* internal/web/dist/*
 . "$(dirname "$0")/../lib.sh" "$@"
 go_workspace
 isolate_home
