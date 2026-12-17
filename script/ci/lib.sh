@@ -173,7 +173,7 @@ go_workspace() {
   is_ci && return 0
 
   log "libs/* submodules are empty: using pinned copies under $CI_CACHE_DIR/libs"
-  local replaces="" type sha path name libdir url mod
+  local pins="" type sha path name libdir url mod
   while read -r _ type sha path; do
     [ "$type" = commit ] || continue
     name="${path#libs/}"
@@ -184,9 +184,12 @@ go_workspace() {
       x git -C "$libdir" fetch -q --depth 1 "$url" "$sha"
       x git -C "$libdir" checkout -q FETCH_HEAD
     fi
-    [ -n "$DRY_RUN" ] && [ ! -f "$libdir/go.mod" ] && continue
+    if [ ! -f "$libdir/go.mod" ]; then
+      [ -n "$DRY_RUN" ] && { log "dry run: $path is not fetched yet, no go.work written"; return 0; }
+      die "pinned $path ($sha) has no go.mod in $libdir"
+    fi
     mod="$(awk '$1 == "module" {print $2; exit}' "$libdir/go.mod")"
-    replaces+="replace $mod => $libdir"$'\n'
+    pins+="$mod"$'\t'"$path"$'\t'"$libdir"$'\n'
   done < <(git -C "$ROOT" ls-tree HEAD libs/)
 
   local work
@@ -194,20 +197,79 @@ go_workspace() {
   mkdir -p "$(dirname "$work")"
   # Written aside and moved into place: checks run in parallel, and one must
   # never read another's half-written go.work.
-  # The repo's go.work with absolute use paths (the root module as the bare
-  # path: "<root>/." is "not one of the workspace modules"), plus the replaces.
-  awk -v root="$ROOT" '
-    function abs(p) { sub(/^\.\/?/, "", p); return p == "" ? root : root "/" p }
-    /^use \(/ { inuse = 1; print; next }
-    inuse && /^\)/ { inuse = 0; print; next }
-    inuse && NF { print "\t" abs($1); next }
-    /^use / { print "use " abs($2); next }
-    { print }
-  ' "$ROOT/go.work" > "$work.$$"
-  printf '\n%s' "$replaces" >> "$work.$$"
+  go_work_rewrite "$ROOT" "$pins" < "$ROOT/go.work" > "$work.$$" || { rm -f "$work.$$"; die "cannot generate $work"; }
   mv -f "$work.$$" "$work"
   export GOWORK="$work"
   log "GOWORK=$GOWORK"
+}
+
+# go_work_rewrite ROOT PINS < go.work > new go.work: the repo's go.work made
+# usable from outside ROOT, with the SDKs replaced by their pinned copies.
+# PINS has one "module<TAB>libs/name<TAB>dir" line per pinned copy.
+#  - use paths and relative replace targets become absolute (the root module
+#    as the bare path: "<root>/." is "not one of the workspace modules");
+#  - a replace of a pinned module is rewritten in place to its copy, so each
+#    module keeps exactly one replace (two are "conflicting replacements");
+#  - pinned modules the go.work does not replace yet are appended;
+#  - a replace into ./libs/ with no pinned copy fails, naming the module.
+# go_workspace uses it; checks/go-workspace.sh tests it.
+go_work_rewrite() {
+  PINS="$2" awk -v root="$1" '
+    function abs(p) {
+      if (p ~ /^\//) return p
+      sub(/^\.(\/|$)/, "", p)
+      return p == "" ? root : root "/" p
+    }
+    function relpath(p) { return p == "." || p == ".." || p ~ /^\.\.?\// }
+    # One replace directive, without the "replace" keyword; ind is its indent.
+    function rep(line, ind,    f, n, i, arrow, m, t, lib) {
+      n = split(line, f, /[ \t]+/)
+      for (i = 1; i <= n; i++) if (f[i] == "=>") arrow = i
+      if (!arrow) { print ind line; return }
+      m = f[1]; t = f[arrow + 1]
+      if (m in pin) {
+        if (done[m]++) return
+        print ind m " => " pin[m]
+        return
+      }
+      lib = t; sub(/^\.\//, "", lib)
+      if (lib ~ /^libs\//) {
+        printf "go.work replaces %s with %s, but no pinned copy of %s exists (not a submodule committed in HEAD?)\n", m, t, lib > "/dev/stderr"
+        bad = 1; return
+      }
+      if (relpath(t)) f[arrow + 1] = abs(t)
+      out = f[1]; for (i = 2; i <= n; i++) out = out " " f[i]
+      print ind out
+    }
+    BEGIN {
+      np = split(ENVIRON["PINS"], lines, "\n")
+      for (i = 1; i <= np; i++) {
+        if (lines[i] == "") continue
+        split(lines[i], p, "\t")
+        if (p[1] == "" || p[3] == "") { print "bad pin line: " lines[i] > "/dev/stderr"; bad = 1; continue }
+        pin[p[1]] = p[3]; order[++k] = p[1]
+      }
+    }
+    { sub(/\r$/, "") }
+    /^use[ \t]*\(/ { inuse = 1; print "use ("; next }
+    /^replace[ \t]*\(/ { inrep = 1; print "replace ("; next }
+    (inuse || inrep) && /^[ \t]*\)/ { inuse = inrep = 0; print ")"; next }
+    inuse && NF && $1 !~ /^\/\// { print "\t" abs($1); next }
+    inrep && NF && $1 !~ /^\/\// { l = $0; sub(/^[ \t]+/, "", l); sub(/[ \t]*\/\/.*$/, "", l); rep(l, "\t"); next }
+    /^use[ \t]/ { print "use " abs($2); next }
+    /^replace[ \t]/ { l = $0; sub(/^replace[ \t]+/, "", l); sub(/[ \t]*\/\/.*$/, "", l); rep(l, "replace "); next }
+    { print }
+    END {
+      first = 1
+      for (i = 1; i <= k; i++) {
+        m = order[i]
+        if (done[m]) continue
+        if (first) { print ""; first = 0 }
+        print "replace " m " => " pin[m]
+      }
+      exit bad
+    }
+  '
 }
 
 # frontend_ready: locally, install frontend/ and generate the API client when
