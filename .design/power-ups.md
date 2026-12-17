@@ -1,6 +1,7 @@
 # Power-ups: one registry for the gear menu and System → Experimental
 
-Status: implemented (this branch). Scope: the `_global` on/off feature flags
+Status: implemented (#3245; [gear](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3245/after-gear-en.png), [page](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3245/after-experimental-en.png)).
+Scope: the `_global` on/off feature flags
 the web UI shows as switches.
 
 ## Problem
