@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -507,8 +505,8 @@ func TestRefreshLiveSendsChangedRulesOnce(t *testing.T) {
 	if err := e.refreshLive(context.Background(), "s1", f, path); err != nil || len(f.applied) != 1 {
 		t.Fatalf("changed rules: sent %v (%v)", f.applied, err)
 	}
-	if !strings.Contains(fmt.Sprint(f.applied[0]), "Bash(task codegen)") {
-		t.Fatalf("sent %v", f.applied[0])
+	if got, want := sentSettings(t, f.applied[0]), `{"permissions":{"allow":["Bash(ls)","Bash(task codegen)"]}}`; got != want {
+		t.Fatalf("sent %s, want %s", got, want)
 	}
 	if err := e.refreshLive(context.Background(), "s1", f, path); err != nil || len(f.applied) != 1 {
 		t.Fatalf("the same rules were sent twice: %v", f.applied)
@@ -522,6 +520,20 @@ func TestRefreshLiveSendsChangedRulesOnce(t *testing.T) {
 	if err := e.refreshLive(context.Background(), "s1", f, path); err != nil || len(f.applied) != 3 {
 		t.Fatalf("a failed send is tried again: %v", f.applied)
 	}
+	if got, want := sentSettings(t, f.applied[2]), `{"permissions":{"allow":["Bash(ls)"]}}`; got != want {
+		t.Fatalf("the retry sent %s, want %s", got, want)
+	}
+}
+
+// sentSettings is the JSON ApplySettings was given, which is what goes on the
+// wire. fmt would print the map's json.RawMessage values as bytes on Go 1.26.
+func sentSettings(t *testing.T, settings map[string]any) string {
+	t.Helper()
+	b, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // What a process runs with is kept on its resident and goes with it: a
