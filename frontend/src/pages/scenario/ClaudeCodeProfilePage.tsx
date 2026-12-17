@@ -38,7 +38,7 @@ import {
     Typography,
 } from '@mui/material';
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import TemplatePage from './components/TemplatePage.tsx';
 import { ScenarioPageModalProvider } from '@/features/scenario/ScenarioPageContext';
@@ -71,7 +71,12 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     // Profile state
     const { getProfiles, refresh: refreshProfiles } = useProfileContext();
     const currentProfile = getProfiles(BASE_SCENARIO).find(p => p.id === profileId);
-    const [setupOpen, setSetupOpen] = useState(false);
+    // A profile just created lands here with ?guide=1: open the guide once.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [setupOpen, setSetupOpen] = useState(searchParams.get('guide') === '1');
+    useEffect(() => {
+        if (searchParams.get('guide') === '1') setSearchParams({}, { replace: true });
+    }, [searchParams, setSearchParams]);
     const [logOpen, setLogOpen] = useState(false);
     const [renameProfileOpen, setRenameProfileOpen] = useState(false);
     const [deleteProfileOpen, setDeleteProfileOpen] = useState(false);
@@ -369,6 +374,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                     onArtifactChange={handleArtifactChange}
                 />
 
+                <Box id="profile-model-rules" sx={{ height: 0 }} />
                 <TemplatePage
                     scenario={scenario}
                     rules={slots.rules}
@@ -388,6 +394,8 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                     providerConnected={providerConnected}
                     launched={launched}
                     onConnectProvider={() => navigate('/help')}
+                    modelConfigured={slots.loading ? null : slots.rules.some((r: any) => (r.services || []).length > 0)}
+                    onChooseModel={() => { setSetupOpen(false); document.getElementById('profile-model-rules')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
                 />
 
                 {/* Rename profile dialog */}

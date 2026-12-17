@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
-import { Box, Chip, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Chip, Tooltip, Typography } from '@mui/material';
+import DuplicateDialog from '@/pages/scenario/components/DuplicateDialog';
+import { MAIN_CONFIG_ID, useDuplicateProfile } from '@/pages/scenario/hooks/useDuplicateProfile';
+import { suggestProfileCopyName } from '@/pages/scenario/utils/copyName';
 import { useTranslation } from 'react-i18next';
 import ConfigRow from '@/components/ConfigRow';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
@@ -25,8 +28,41 @@ const ClaudeCodeUseProfile: React.FC<Props> = ({ onChanged }) => {
     const profiles = getProfiles('claude_code');
     const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
     const [busy, setBusy] = useState(false);
+    const [dupOpen, setDupOpen] = useState(false);
+    const duplicateProfile = useDuplicateProfile();
 
-    if (profiles.length === 0) return null;
+    // No profile yet: the row says what one is and offers the first one.
+    if (profiles.length === 0) return (
+        <Box sx={{ px: 2, pt: 1 }}>
+            <ConfigRow
+                activeTab="profiles"
+                onTabChange={() => undefined}
+                tabs={[{
+                    key: 'profiles',
+                    label: t('claudeCode.useProfile.emptyLabel'),
+                    content: (
+                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                            <Typography variant="body2" color="text.secondary">
+                                {t('claudeCode.useProfile.emptyHint')}
+                            </Typography>
+                            <Button size="small" onClick={() => setDupOpen(true)} sx={{ py: 0 }}>
+                                {t('claudeCode.profile.duplicateMain')}
+                            </Button>
+                        </Box>
+                    ),
+                }]}
+            />
+            <DuplicateDialog
+                open={dupOpen}
+                onClose={() => setDupOpen(false)}
+                title={t('claudeCode.profile.duplicateMainTitle')}
+                description={t('claudeCode.profile.duplicateMainDescription')}
+                label={t('claudeCode.profile.profileName')}
+                initialName={suggestProfileCopyName(MAIN_CONFIG_ID, [])}
+                onSubmit={(name) => duplicateProfile(MAIN_CONFIG_ID, name)}
+            />
+        </Box>
+    );
 
     const confirm = async () => {
         if (!target) return;
