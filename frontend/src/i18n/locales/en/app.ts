@@ -127,6 +127,32 @@ export default {
       "useDesktopHint": "Switch back to the full interface"
     }
   },
+  "designWorkspace": {
+    "importArchive": "Import ZIP or PowerPoint",
+    "archive": "Download ZIP",
+    "pptxRefused": "This PowerPoint file could not be converted. Check the file and try again.",
+    "claudeDesignUnsupported": "Claude Design packages are not supported here. Export a project ZIP or a PowerPoint deck instead.",
+    "importInvalid": "This file is not a project ZIP this server can import.",
+    "archiveJournalSkipped": "The change log was skipped.",
+    "archiveSystemsSkipped": "Standalone design systems were skipped.",
+    "archiveFilesSkipped": "Skipped files: {{count}}.",
+    "archivePartial": "Some items were skipped.",
+    "enable": "Enable",
+    "enableOpen": "Enable and open",
+    "description": "Create and edit design projects. Drawings remain available when disabled.",
+    "title": "Design",
+    "projects": "All designs",
+    "error": "Could not open Tingly-Design. Check the connection and try again.",
+    "retry": "Retry",
+    "move": "Move to trash",
+    "trash": "Trash",
+    "conflict": "Project name already exists. Refresh and try again.",
+    "actionError": "Could not complete the action. Check the project and try again.",
+    "refreshError": "Action completed, but the list could not be refreshed.",
+    "new": "New design",
+    "recent": "Design",
+    "unavailable": "This action is not available on this server."
+  },
   "layout": {
     "workspace": "Workspace",
     "workspaceRail": "Workspace",
