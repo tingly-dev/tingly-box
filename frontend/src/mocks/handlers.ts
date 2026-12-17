@@ -3320,12 +3320,12 @@ export const handlers = [
         return HttpResponse.json({
             success: true,
             data: isNewcomer ? [] : [
-                { time: new Date(now - 2 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'claude_code', alias_hits: ['credit_card'], credential_names: [] },
-                { time: new Date(now - 8 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'response', scenario: 'openai', alias_hits: [], credential_names: [] },
-                { time: new Date(now - 15 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'openai', alias_hits: ['prompt_injection'], credential_names: ['OpenAI'] },
-                { time: new Date(now - 32 * 60 * 1000).toISOString(), verdict: 'mask', phase: 'request', scenario: 'claude_code', alias_hits: ['ssn'], credential_names: [] },
-                { time: new Date(now - 45 * 60 * 1000).toISOString(), verdict: 'review', phase: 'response', scenario: 'anthropic', alias_hits: ['ssn'], credential_names: [] },
-                { time: new Date(now - 60 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'request', scenario: 'custom', alias_hits: [], credential_names: [] },
+                { time: new Date(now - 2 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'claude_code', alias_hits: ['credit_card'] },
+                { time: new Date(now - 8 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'response', scenario: 'openai', alias_hits: [] },
+                { time: new Date(now - 15 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'openai', alias_hits: ['prompt_injection'] },
+                { time: new Date(now - 32 * 60 * 1000).toISOString(), verdict: 'mask', phase: 'request', scenario: 'claude_code', alias_hits: ['ssn'] },
+                { time: new Date(now - 45 * 60 * 1000).toISOString(), verdict: 'review', phase: 'response', scenario: 'anthropic', alias_hits: ['ssn'] },
+                { time: new Date(now - 60 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'request', scenario: 'custom', alias_hits: [] },
             ],
         })
     }),
@@ -3337,10 +3337,6 @@ export const handlers = [
     // Mock mode does not contact the remote policy registry.
     http.get('/api/v1/guardrails/registry', () => {
         return HttpResponse.json({ success: true, url: '', policies: [] })
-    }),
-
-    http.get('/api/v1/guardrails/credentials', () => {
-        return HttpResponse.json({ success: true, data: [] })
     }),
 
     // ============================================

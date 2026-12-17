@@ -319,7 +319,6 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 
 	// Auto-load guardrails if enabled and not injected explicitly.
 	server.initGuardrailsRuntime()
-	server.guardrailsState.RefreshCredentialCacheOrWarn("server init")
 
 	// Initialize multi-mode memory log middleware for HTTP request logging
 	// Logs are written to both multi-mode logger (persistence) and memory (quick access)

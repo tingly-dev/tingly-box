@@ -235,7 +235,6 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 { path: '/guardrails', label: t('layout.guardrails'), icon: <IconShield sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/groups', label: t('layout.policyGroups'), icon: <IconLicense sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/rules', label: t('layout.policies'), icon: <IconLicense sx={{ fontSize: 20 }} /> },
-                { path: '/guardrails/credentials', label: t('layout.protectedCredentials', { defaultValue: 'Secrets' }), icon: <IconKey sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/history', label: t('layout.guardrailsHistory'), icon: <IconQuota sx={{ fontSize: 20 }} /> },
             );
         }

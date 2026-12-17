@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -65,18 +67,17 @@ func newBlockResponseContainingGuardrails(pattern string) *guardrails.Guardrails
 	}
 }
 
-// installProtectedCredential registers one protected token credential on the
-// env's live guardrails runtime for the Anthropic scenario. Server boot
-// refreshes the runtime's cache from the (empty) test database, so it must be
-// installed after the env exists.
-func installProtectedCredential(env *TestEnv, secret, alias string) {
-	env.srv.CurrentGuardrailsRuntime().SetCredentialCache(guardrails.BuildCredentialCache(
-		[]guardrailscore.ProtectedCredential{{
-			ID: "protocoltest-credential", Name: "protocoltest credential",
-			Type: guardrailscore.ProtectedCredentialTypeToken, Secret: secret, AliasToken: alias, Enabled: true,
-		}},
-		[]string{"anthropic"},
-	))
+// sensitiveAliasPattern matches one alias token spii.Anonymize produces, e.g.
+// "TINGLY_PII_EMAIL_AB12CD34EF56".
+var sensitiveAliasPattern = regexp.MustCompile(regexp.QuoteMeta(spii.AliasTokenPrefix) + `[A-Z0-9_]+`)
+
+// extractSensitiveAlias returns the first pii alias token found in request,
+// or "" if none. Scenarios that must echo back a value the model only ever
+// saw masked (the real value is auto-detected, so its alias is random and
+// unknown ahead of time) read it back out of the request guardrails already
+// masked, instead of hard-coding it.
+func extractSensitiveAlias(request []byte) string {
+	return sensitiveAliasPattern.FindString(string(request))
 }
 
 // blockedToolUseFailures lists how an Anthropic client response violates

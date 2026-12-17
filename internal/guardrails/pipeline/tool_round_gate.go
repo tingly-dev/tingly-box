@@ -7,6 +7,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/sirupsen/logrus"
 
+	"github.com/tingly-dev/spii"
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailsadapter "github.com/tingly-dev/tingly-box/internal/guardrails/adapter"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
@@ -17,27 +18,27 @@ import (
 
 // ToolRoundGate is the Guardrails side of the Tool Round Stage. It reuses the
 // request, tool_use and response pipelines of the existing paths, evaluated per
-// round against the conversation as it stands, and one credential mask state
-// for the whole request so aliases stay consistent across rounds.
+// round against the conversation as it stands, and one PII mask mapping for
+// the whole request so aliases stay consistent across rounds.
 //
 // Like the existing paths it fails open: an evaluation error allows the call.
 type ToolRoundGate struct {
 	runtime *guardrails.Guardrails
 	base    guardrailscore.Input
-	mask    *guardrailscore.CredentialMaskState
+	mask    *spii.Mapping
 }
 
 var _ toolround.Gate = (*ToolRoundGate)(nil)
 
 // NewToolRoundGate returns the gate for one request. base carries the
-// request identity (scenario, model, metadata); its credential mask state is
+// request identity (scenario, model, metadata); its PII mask mapping is
 // used, or created, for the whole request.
 func NewToolRoundGate(runtime *guardrails.Guardrails, base guardrailscore.Input) *ToolRoundGate {
-	mask := base.CredentialMaskState()
+	mask := base.SensitiveMaskState()
 	if mask == nil {
-		mask = guardrailscore.NewCredentialMaskState()
+		mask = spii.NewMapping()
 	}
-	base.State.CredentialMask = mask
+	base.State.SensitiveMask = mask
 	base.Payload.Protocol = "anthropic_beta"
 	return &ToolRoundGate{runtime: runtime, base: base, mask: mask}
 }
@@ -45,7 +46,7 @@ func NewToolRoundGate(runtime *guardrails.Guardrails, base guardrailscore.Input)
 func (g *ToolRoundGate) input(direction guardrailscore.Direction) guardrailscore.Input {
 	input := g.base
 	input.Direction = direction
-	input.State.CredentialMask = g.mask
+	input.State.SensitiveMask = g.mask
 	return input
 }
 
@@ -91,13 +92,11 @@ func (g *ToolRoundGate) ToolUse(ctx context.Context, request *anthropic.BetaMess
 func (g *ToolRoundGate) ToolResult(ctx context.Context, request *anthropic.BetaMessageNewParams, _ toolround.ToolCall, result *anthropic.BetaToolResultBlockParam) {
 	resultMessage := anthropic.NewBetaUserMessage(anthropic.BetaContentBlockParamUnion{OfToolResult: result})
 
-	if credentials := g.runtime.CredentialMaskCredentials(g.base.Scenario); len(credentials) > 0 {
-		only := &anthropic.BetaMessageNewParams{Messages: []anthropic.BetaMessageParam{resultMessage}}
-		if changed, _ := guardrailsmutate.MaskAnthropicBetaRequestCredentials(only, credentials, g.mask); changed {
-			input := g.input(guardrailscore.DirectionRequest)
-			input.Payload.Request = only
-			recordGuardrailsMaskHistory(g.runtime, guardrailsadapter.RefreshInputFromAnthropicBetaRequest(input), g.mask, "request_mask")
-		}
+	only := &anthropic.BetaMessageNewParams{Messages: []anthropic.BetaMessageParam{resultMessage}}
+	if changed, _ := guardrailsmutate.MaskAnthropicBetaRequestSensitive(only, g.mask); changed {
+		input := g.input(guardrailscore.DirectionRequest)
+		input.Payload.Request = only
+		recordGuardrailsMaskHistory(g.runtime, guardrailsadapter.RefreshInputFromAnthropicBetaRequest(input), g.mask, "request_mask")
 	}
 
 	conversation := *request
@@ -124,14 +123,14 @@ func (g *ToolRoundGate) ToolResult(ctx context.Context, request *anthropic.BetaM
 
 // Restore replaces alias tokens in a tool input with the real values.
 func (g *ToolRoundGate) Restore(input json.RawMessage) json.RawMessage {
-	if len(g.mask.AliasToReal) == 0 || !guardrailscore.MayContainAliasToken(string(input)) {
+	if len(g.mask.AliasToReal) == 0 || !spii.MayContainAlias(string(input)) {
 		return input
 	}
 	var value interface{}
 	if err := json.Unmarshal(input, &value); err != nil {
 		return input
 	}
-	restored, changed := guardrailscore.RestoreStructuredValue(value, g.mask)
+	restored, changed := spii.RestoreValue(value, g.mask)
 	if !changed {
 		return input
 	}
@@ -154,6 +153,6 @@ func (g *ToolRoundGate) Response(ctx context.Context, request *anthropic.BetaMes
 		return
 	}
 	if !mutation.Changed {
-		guardrailsmutate.RestoreAnthropicV1BetaResponseCredentials(g.mask, message)
+		guardrailsmutate.RestoreAnthropicV1BetaResponseSensitive(g.mask, message)
 	}
 }

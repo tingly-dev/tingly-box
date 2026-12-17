@@ -45,8 +45,6 @@ type GuardrailsHistoryEntry = {
     block_message?: string;
     preview?: string;
     command_name?: string;
-    credential_refs?: string[];
-    credential_names?: string[];
     alias_hits?: string[];
     reasons?: Array<{ policy_id?: string; policy_name?: string; reason?: string }>;
 };
@@ -296,7 +294,7 @@ const GuardrailsHistoryPage = () => {
                                     ) : (
                                         filteredEntries.map((entry, index) => {
                                             const summary = entry.block_message || entry.preview || entry.command_name || '-';
-                                            const inputLabel = entry.command_name || compactList(entry.credential_names);
+                                            const inputLabel = entry.command_name || compactList(entry.alias_hits);
                                             return (
                                                 <Fragment key={`${entry.time}-${index}`}>
                                                     <TableRow hover sx={{ cursor: 'pointer' }} onClick={() => toggleRow(index)}>
@@ -385,28 +383,6 @@ const GuardrailsHistoryPage = () => {
                                                                                 <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                                                                                     {entry.preview}
                                                                                 </Typography>
-                                                                            </Box>
-                                                                        )}
-
-                                                                        {entry.credential_names && entry.credential_names.length > 0 && (
-                                                                            <Box>
-                                                                                <Typography variant="caption" sx={{
-                                                                                    color: "text.secondary"
-                                                                                }}>
-                                                                                    Credential Names
-                                                                                </Typography>
-                                                                                <Stack
-                                                                                    direction="row"
-                                                                                    spacing={0.75}
-                                                                                    useFlexGap
-                                                                                    sx={{
-                                                                                        flexWrap: "wrap",
-                                                                                        mt: 0.75
-                                                                                    }}>
-                                                                                    {entry.credential_names.map((name) => (
-                                                                                        <Chip key={name} size="small" label={name} variant="outlined" />
-                                                                                    ))}
-                                                                                </Stack>
                                                                             </Box>
                                                                         )}
 

@@ -33,6 +33,9 @@ const (
 type EchoServertoolProvider struct {
 	// Fail makes every execution return an error instead of a result.
 	Fail bool
+	// Result overrides the text returned on success; empty keeps
+	// ownedToolResultText.
+	Result string
 
 	mu    sync.Mutex
 	calls []map[string]any
@@ -62,6 +65,9 @@ func (p *EchoServertoolProvider) Descriptor() coretool.VirtualTool {
 			p.mu.Unlock()
 			if p.Fail {
 				return coretool.ToolResult{}, errors.New(ownedToolErrorText)
+			}
+			if p.Result != "" {
+				return coretool.TextToolResult(p.Result), nil
 			}
 			return coretool.TextToolResult(ownedToolResultText), nil
 		},
@@ -672,34 +678,56 @@ func BlockStartInputOwnedToolScenario() Scenario {
 	}
 }
 
-// CredentialAliasClientToolScenario: round 1 calls the owned echo tool (when
+// SensitiveAliasClientToolScenario: round 1 calls the owned echo tool (when
 // offered); the next round calls the client tool get_weather with the
-// credential's alias as its input — the model only ever saw the masked
-// request, so the alias is all it can echo back.
-func CredentialAliasClientToolScenario(alias string) Scenario {
-	args := string(mustMarshal(map[string]any{"location": alias}))
-	nonStream := func(v any) func([]byte) (int, []byte) {
-		return func([]byte) (int, []byte) { return http.StatusOK, mustMarshal(v) }
+// auto-detected sensitive value's alias as its input — the model only ever
+// saw the masked request, so the alias is all it can echo back. The real
+// value's alias is random (auto-detection, not a registered credential), so
+// each builder reads it out of the request guardrails already masked.
+func SensitiveAliasClientToolScenario() Scenario {
+	nonStream := func(build func(alias string) any) func([]byte) (int, []byte) {
+		return func(request []byte) (int, []byte) {
+			return http.StatusOK, mustMarshal(build(extractSensitiveAlias(request)))
+		}
 	}
-	stream := func(lines []string) func([]byte) []string {
-		return func([]byte) []string { return lines }
+	stream := func(build func(alias string) []string) func([]byte) []string {
+		return func(request []byte) []string {
+			return build(extractSensitiveAlias(request))
+		}
 	}
 	return Scenario{
-		Name:        "mcp_credential_alias_client_tool",
-		Description: "Client tool call whose input carries a protected credential's alias",
+		Name:        "mcp_sensitive_alias_client_tool",
+		Description: "Client tool call whose input carries an auto-detected sensitive value's alias",
 		Tags:        []string{"mcp", "servertool", "guardrails"},
 		MockResponses: map[ResponseFormat]MockResponseBuilder{
 			FormatAnthropic: ownedToolRoundOr(FormatAnthropic, MockResponseBuilder{
-				NonStreamFor: nonStream(anthropicToolUseMessage("msg-client-tool", "toolu-client-tool", clientToolName, map[string]any{"location": alias})),
-				StreamFor:    stream(anthropicToolUseStream("msg-client-tool", "toolu-client-tool", clientToolName, args)),
+				NonStreamFor: nonStream(func(alias string) any {
+					return anthropicToolUseMessage("msg-client-tool", "toolu-client-tool", clientToolName, map[string]any{"location": alias})
+				}),
+				StreamFor: stream(func(alias string) []string {
+					args := string(mustMarshal(map[string]any{"location": alias}))
+					return anthropicToolUseStream("msg-client-tool", "toolu-client-tool", clientToolName, args)
+				}),
 			}),
 			FormatOpenAIChat: ownedToolRoundOr(FormatOpenAIChat, MockResponseBuilder{
-				NonStreamFor: nonStream(chatToolCallCompletion("chatcmpl-client-tool", "call-client-tool", clientToolName, args)),
-				StreamFor:    stream(chatToolCallStream("chatcmpl-client-tool", "call-client-tool", clientToolName, args)),
+				NonStreamFor: nonStream(func(alias string) any {
+					args := string(mustMarshal(map[string]any{"location": alias}))
+					return chatToolCallCompletion("chatcmpl-client-tool", "call-client-tool", clientToolName, args)
+				}),
+				StreamFor: stream(func(alias string) []string {
+					args := string(mustMarshal(map[string]any{"location": alias}))
+					return chatToolCallStream("chatcmpl-client-tool", "call-client-tool", clientToolName, args)
+				}),
 			}),
 			FormatOpenAIResponses: ownedToolRoundOr(FormatOpenAIResponses, MockResponseBuilder{
-				NonStreamFor: nonStream(responsesFunctionCallResponse("resp-client-tool", "call-client-tool", clientToolName, args)),
-				StreamFor:    stream(responsesFunctionCallStream("resp-client-tool", "call-client-tool", clientToolName, args)),
+				NonStreamFor: nonStream(func(alias string) any {
+					args := string(mustMarshal(map[string]any{"location": alias}))
+					return responsesFunctionCallResponse("resp-client-tool", "call-client-tool", clientToolName, args)
+				}),
+				StreamFor: stream(func(alias string) []string {
+					args := string(mustMarshal(map[string]any{"location": alias}))
+					return responsesFunctionCallStream("resp-client-tool", "call-client-tool", clientToolName, args)
+				}),
 			}),
 		},
 	}

@@ -1,5 +1,5 @@
-// Guardrails control-plane API: config/builtins/registry, credentials,
-// history, policies, groups, and fragment import/export.
+// Guardrails control-plane API: config/builtins/registry, history, policies,
+// groups, and fragment import/export.
 import {controlApi} from './openapi';
 
 export const guardrailsApi = {
@@ -20,34 +20,6 @@ export const guardrailsApi = {
         return controlApi((client, headers) => client.POST('/api/v1/guardrails/registry/install', {
             headers,
             body: {id},
-        }));
-    },
-    getGuardrailsCredentials: async (): Promise<any> => {
-        return controlApi((client, headers) => client.GET('/api/v1/guardrails/credentials', {headers}));
-    },
-    getGuardrailsCredential: async (credentialId: string): Promise<any> => {
-        return controlApi((client, headers) => client.GET('/api/v1/guardrails/credential/{id}', {
-            headers,
-            params: {path: {id: credentialId}},
-        }));
-    },
-    createGuardrailsCredential: async (payload: any): Promise<any> => {
-        return controlApi((client, headers) => client.POST('/api/v1/guardrails/credential', {
-            headers,
-            body: payload,
-        }));
-    },
-    updateGuardrailsCredential: async (credentialId: string, payload: any): Promise<any> => {
-        return controlApi((client, headers) => client.PUT('/api/v1/guardrails/credential/{id}', {
-            headers,
-            params: {path: {id: credentialId}},
-            body: payload,
-        }));
-    },
-    deleteGuardrailsCredential: async (credentialId: string): Promise<any> => {
-        return controlApi((client, headers) => client.DELETE('/api/v1/guardrails/credential/{id}', {
-            headers,
-            params: {path: {id: credentialId}},
         }));
     },
     getGuardrailsHistory: async (): Promise<any> => {

@@ -3,30 +3,33 @@ package mutate
 import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
-	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
 
-func MaskAnthropicV1RequestCredentials(
+// MaskAnthropicV1RequestSensitive is MaskAnthropicV1RequestCredentials' auto-
+// detected analogue: instead of substituting a fixed list of pre-registered
+// credentials, it runs spii.Detect over the request and aliases whatever it
+// finds, recording the mapping in mapping for later restoration.
+func MaskAnthropicV1RequestSensitive(
 	req *anthropic.MessageNewParams,
-	credentials []guardrailscore.ProtectedCredential,
-	state *guardrailscore.CredentialMaskState,
+	mapping *spii.Mapping,
 ) (bool, bool) {
-	if req == nil || len(credentials) == 0 {
+	if req == nil || mapping == nil {
 		return false, false
 	}
 
 	changed := false
 	latestTurnChanged := false
 	for i := range req.System {
-		if next, ok := guardrailscore.AliasText(req.System[i].Text, credentials, state); ok {
+		if next, ok := spii.Anonymize(req.System[i].Text, mapping); ok {
 			req.System[i].Text = next
 			changed = true
 		}
 	}
 	for i := range req.Messages {
 		blocks := msgparam.Content(req.Messages[i])
-		messageChanged, tailChanged := maskAnthropicV1Blocks(blocks, credentials, state)
+		messageChanged, tailChanged := maskAnthropicV1BlocksSensitive(blocks, mapping)
 		req.Messages[i] = msgparam.WithContent(req.Messages[i], blocks)
 		if messageChanged {
 			changed = true
@@ -38,10 +41,9 @@ func MaskAnthropicV1RequestCredentials(
 	return changed, latestTurnChanged
 }
 
-func maskAnthropicV1Blocks(
+func maskAnthropicV1BlocksSensitive(
 	blocks []anthropic.ContentBlockParamUnion,
-	credentials []guardrailscore.ProtectedCredential,
-	state *guardrailscore.CredentialMaskState,
+	mapping *spii.Mapping,
 ) (bool, bool) {
 	changed := false
 	tailChanged := false
@@ -49,7 +51,7 @@ func maskAnthropicV1Blocks(
 		block := &blocks[i]
 		blockChanged := false
 		if block.OfText != nil {
-			if next, ok := guardrailscore.AliasText(block.OfText.Text, credentials, state); ok {
+			if next, ok := spii.Anonymize(block.OfText.Text, mapping); ok {
 				block.OfText.Text = next
 				changed = true
 				blockChanged = true
@@ -59,7 +61,7 @@ func maskAnthropicV1Blocks(
 			for j := range block.OfToolResult.Content {
 				content := &block.OfToolResult.Content[j]
 				if content.OfText != nil {
-					if next, ok := guardrailscore.AliasText(content.OfText.Text, credentials, state); ok {
+					if next, ok := spii.Anonymize(content.OfText.Text, mapping); ok {
 						content.OfText.Text = next
 						changed = true
 						blockChanged = true
@@ -68,7 +70,7 @@ func maskAnthropicV1Blocks(
 			}
 		}
 		if block.OfToolUse != nil {
-			if next, ok := guardrailscore.AliasStructuredValue(block.OfToolUse.Input, credentials, state); ok {
+			if next, ok := spii.AnonymizeValue(block.OfToolUse.Input, mapping); ok {
 				if args, ok := next.(map[string]interface{}); ok {
 					block.OfToolUse.Input = args
 					changed = true
@@ -83,26 +85,27 @@ func maskAnthropicV1Blocks(
 	return changed, tailChanged
 }
 
-func MaskAnthropicBetaRequestCredentials(
+// MaskAnthropicBetaRequestSensitive is the beta-protocol counterpart of
+// MaskAnthropicV1RequestSensitive.
+func MaskAnthropicBetaRequestSensitive(
 	req *anthropic.BetaMessageNewParams,
-	credentials []guardrailscore.ProtectedCredential,
-	state *guardrailscore.CredentialMaskState,
+	mapping *spii.Mapping,
 ) (bool, bool) {
-	if req == nil || len(credentials) == 0 {
+	if req == nil || mapping == nil {
 		return false, false
 	}
 
 	changed := false
 	latestTurnChanged := false
 	for i := range req.System {
-		if next, ok := guardrailscore.AliasText(req.System[i].Text, credentials, state); ok {
+		if next, ok := spii.Anonymize(req.System[i].Text, mapping); ok {
 			req.System[i].Text = next
 			changed = true
 		}
 	}
 	for i := range req.Messages {
 		blocks := msgparam.BetaContent(req.Messages[i])
-		blockChanged := maskAnthropicBetaBlocks(blocks, credentials, state)
+		blockChanged := maskAnthropicBetaBlocksSensitive(blocks, mapping)
 		req.Messages[i] = msgparam.WithBetaContent(req.Messages[i], blocks)
 		if blockChanged {
 			changed = true
@@ -114,16 +117,15 @@ func MaskAnthropicBetaRequestCredentials(
 	return changed, latestTurnChanged
 }
 
-func maskAnthropicBetaBlocks(
+func maskAnthropicBetaBlocksSensitive(
 	blocks []anthropic.BetaContentBlockParamUnion,
-	credentials []guardrailscore.ProtectedCredential,
-	state *guardrailscore.CredentialMaskState,
+	mapping *spii.Mapping,
 ) bool {
 	changed := false
 	for i := range blocks {
 		block := &blocks[i]
 		if block.OfText != nil {
-			if next, ok := guardrailscore.AliasText(block.OfText.Text, credentials, state); ok {
+			if next, ok := spii.Anonymize(block.OfText.Text, mapping); ok {
 				block.OfText.Text = next
 				changed = true
 			}
@@ -132,7 +134,7 @@ func maskAnthropicBetaBlocks(
 			for j := range block.OfToolResult.Content {
 				content := &block.OfToolResult.Content[j]
 				if content.OfText != nil {
-					if next, ok := guardrailscore.AliasText(content.OfText.Text, credentials, state); ok {
+					if next, ok := spii.Anonymize(content.OfText.Text, mapping); ok {
 						content.OfText.Text = next
 						changed = true
 					}
@@ -140,7 +142,7 @@ func maskAnthropicBetaBlocks(
 			}
 		}
 		if block.OfToolUse != nil {
-			if next, ok := guardrailscore.AliasStructuredValue(block.OfToolUse.Input, credentials, state); ok {
+			if next, ok := spii.AnonymizeValue(block.OfToolUse.Input, mapping); ok {
 				if args, ok := next.(map[string]interface{}); ok {
 					block.OfToolUse.Input = args
 					changed = true
