@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Button, CircularProgress, IconButton, InputAdornment, LinearProgress, MenuItem, Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, InputAdornment, LinearProgress, Menu, MenuItem, Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
-import { Delete, Description, Download, FileUnknown, Folder, Link, Search, UploadFile } from '../icons';
+import { apiFetch, type LibraryEntry, type LibraryTree } from '../../client';
+import { Description, Download, FileAdded, FileUnknown, Folder, Link, MoreVert, NewFolder, Search, UploadFile } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { formatBytes, timeAgo } from '../../utils/format';
 import { precheckUploads, uploadLimitLabel } from '../../utils/uploadLimit';
 import { LazyTree } from '../common/LazyTree';
 import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
+import { LibraryEditor } from './LibraryEditor';
+import { LibraryDeleteDialog, LibraryNameDialog } from './LibraryEntryDialogs';
 import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
 
 const mono = { fontFamily: fontMono } as const;
@@ -41,6 +43,20 @@ type SearchScope = 'tree' | 'here';
 const searchName = (n: Node): Node => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n;
 
 const toPreview = (n: Node): PreviewFile => ({ path: n.path, name: n.name, size: n.size });
+
+const parentDir = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const joinPath = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+const baseName = (p: string) => p.split('/').pop() ?? p;
+
+/** The API answers a refusal as `{"error": "..."}`; show that, not the status text. */
+const request = async (url: string, init?: RequestInit): Promise<Response> => {
+    const res = await apiFetch(url, init);
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+    return res;
+};
+
+/** What the name dialog is doing. */
+type NameDialog = { mode: 'new-file' | 'new-folder' | 'rename'; parent: string; node?: Node };
 
 /** A browser remembers the last order picked; time, newest first, is the default. */
 const readSort = (): LibrarySort => {
@@ -96,6 +112,16 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
     // The images of the previewed file's folder, in the order the tree lists them.
     const [images, setImages] = useState<PreviewFile[]>([]);
     const listed = useRef(new Map<string, Node[]>());
+    // File management: the row the tree has focused (where New goes), the open
+    // dialogs, and the row's action menu.
+    const [focusedNode, setFocusedNode] = useState<Node | null>(null);
+    const [nameDialog, setNameDialog] = useState<NameDialog | null>(null);
+    const [dialogError, setDialogError] = useState('');
+    const [dialogBusy, setDialogBusy] = useState(false);
+    const [deleteNode, setDeleteNode] = useState<Node | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [editFile, setEditFile] = useState<Node | null>(null);
+    const [menu, setMenu] = useState<{ node: Node; el: HTMLElement } | null>(null);
 
     const load = useCallback(async (path: string): Promise<Node[]> => {
         const res = await apiFetch(`/api/v1/projects/${projectId}/library/tree?path=${encodeURIComponent(path)}`);
@@ -221,6 +247,101 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
     const download = (path: string, name?: string) => save(`/api/v1/projects/${projectId}/library/file?path=${encodeURIComponent(path)}`, name ?? displayName(path));
     const downloadZip = (n: Node) => save(`/api/v1/projects/${projectId}/library/archive?path=${encodeURIComponent(n.path)}`, `${n.name}.zip`);
 
+    const refresh = () => setTick((x) => x + 1);
+    // New entries go into the focused folder (or the folder of the focused file).
+    const folderOf = (n: Node | null) => (!n ? '' : n.kind === 'dir' ? n.path : parentDir(n.path));
+    const openNew = (mode: 'new-file' | 'new-folder', node: Node | null = focusedNode) => {
+        setNameDialog({ mode, parent: folderOf(node) });
+        setDialogError('');
+    };
+    const openRename = (n: Node) => { setNameDialog({ mode: 'rename', node: n, parent: parentDir(n.path) }); setDialogError(''); };
+    // A brand new entry (or a rename) shows in the tree: open its folder.
+    const revealInTree = (dir: string) => setExpanded([...new Set([...expanded, dir])].filter(Boolean));
+
+    const submitName = async (name: string) => {
+        if (!nameDialog) return;
+        setDialogBusy(true);
+        setDialogError('');
+        try {
+            if (nameDialog.mode === 'rename' && nameDialog.node) {
+                const from = nameDialog.node.path;
+                const to = joinPath(parentDir(from), name);
+                if (to !== from) {
+                    await request(`/api/v1/projects/${projectId}/library/move`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ from, to }),
+                    });
+                }
+                revealInTree(parentDir(to));
+            } else {
+                const path = joinPath(nameDialog.parent, name);
+                const kind = nameDialog.mode === 'new-file' ? 'file' : 'folder';
+                await request(`/api/v1/projects/${projectId}/library/${kind}?path=${encodeURIComponent(path)}`, { method: 'POST' });
+                revealInTree(nameDialog.parent);
+            }
+            setNameDialog(null);
+            refresh();
+        } catch (e) {
+            // Keep the dialog open: the name is taken, or the folder changed.
+            setDialogError((e as Error).message);
+        } finally {
+            setDialogBusy(false);
+        }
+    };
+
+    const removeEntry = async (permanent: boolean) => {
+        if (!deleteNode) return;
+        setDeleting(true);
+        try {
+            await request(`/api/v1/projects/${projectId}/library/file?path=${encodeURIComponent(deleteNode.path)}&recursive=true${permanent ? '&permanent=true' : ''}`, { method: 'DELETE' });
+            notify(permanent ? t('library.deleted') : t('library.trashed'), 'success');
+            setDeleteNode(null);
+            refresh();
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    // A row dragged onto a folder (or the empty area, the root) moves there.
+    const moveEntry = async (from: string, toDir: string) => {
+        if (toDir === from || toDir.startsWith(`${from}/`) || parentDir(from) === toDir) return;
+        const to = joinPath(toDir, baseName(from));
+        try {
+            await request(`/api/v1/projects/${projectId}/library/move`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ from, to }),
+            });
+            revealInTree(toDir);
+            refresh();
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+
+    const openPreview = (n: Node) => {
+        const kind = previewKind(n.name);
+        if (n.kind !== 'file' || !kind) return;
+        const folder = parentDir(n.path);
+        setImages(kind === 'image' ? (listed.current.get(folder) ?? []).filter((e) => e.kind === 'file' && previewKind(e.name) === 'image').map(toPreview) : []);
+        setPreview(toPreview(n));
+    };
+
+    const openMenu = (node: Node, e: React.MouseEvent<HTMLElement>) => {
+        e.stopPropagation();
+        setMenu({ node, el: e.currentTarget });
+    };
+    const closeMenu = () => setMenu(null);
+    // Run a menu item against the row it was opened for, then close the menu.
+    const menuAction = (fn: (n: Node) => void) => {
+        const n = menu?.node;
+        closeMenu();
+        if (n) fn(n);
+    };
+
     return (
         <Box sx={{ p: 1.5 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
@@ -263,6 +384,12 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
                     <MenuItem value="name-asc">{t('library.sortNameAsc')}</MenuItem>
                     <MenuItem value="name-desc">{t('library.sortNameDesc')}</MenuItem>
                 </Select>
+                <Tooltip title={t('library.newFile')}>
+                    <IconButton size="small" aria-label={t('library.newFile')} onClick={() => openNew('new-file')}><FileAdded fontSize="small" /></IconButton>
+                </Tooltip>
+                <Tooltip title={t('library.newFolder')}>
+                    <IconButton size="small" aria-label={t('library.newFolder')} onClick={() => openNew('new-folder')}><NewFolder fontSize="small" /></IconButton>
+                </Tooltip>
                 <Tooltip title={t('library.addHint', { limit: uploadLimitLabel() })}>
                     <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()}>{t('library.add')}</Button>
                 </Tooltip>
@@ -341,53 +468,91 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
                 filter={filter}
                 renderIcon={leafIcon}
                 muted={(n) => isHiddenPath(n.path)}
-                onActivate={(n) => {
-                    if (n.kind !== 'file') return;
-                    const kind = previewKind(n.name);
-                    if (!kind) return;
-                    const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
-                    setImages(kind === 'image' ? (listed.current.get(folder) ?? []).filter((e) => e.kind === 'file' && previewKind(e.name) === 'image').map(toPreview) : []);
-                    setPreview(toPreview(n));
+                onActivate={openPreview}
+                onFocusChange={(n) => setFocusedNode(n)}
+                onDropEntry={(from, toDir) => void moveEntry(from, toDir)}
+                onRowKey={(n, e) => {
+                    // F2 renames, Delete asks to delete, Cmd/Ctrl+N makes a file
+                    // beside the focused one. Ctrl/Cmd+S belongs to the editor,
+                    // which has the focus while it is open.
+                    if (e.key === 'F2') { openRename(n); return true; }
+                    if (e.key === 'Delete') { setDeleteNode(n); return true; }
+                    if ((e.metaKey || e.ctrlKey) && (e.key === 'n' || e.key === 'N')) { openNew('new-file', n); return true; }
+                    return false;
                 }}
                 empty={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.empty')}</Typography>}
                 noResults={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.noResults')}</Typography>}
                 renderMeta={(n) => {
-                    // Scratch (a thread's TMPDIR under .tmp/) and the shared tool cache
-                    // (.cache/) are labelled, but only down to the thread folder: everything
-                    // below it is the same anyway, and repeating the label on every level is noise.
+                    // Scratch (a thread's TMPDIR under .tmp/), the shared tool cache
+                    // (.cache/) and the trash (.trash/) are labelled, but only on the
+                    // folder itself: everything below it is the same anyway, and
+                    // repeating the label on every level is noise.
                     const depth = n.path.split('/').length;
-                    const scratch = n.origin === 'scratch' && depth <= 2 ? t('library.scratch')
-                        : n.origin === 'cache' && depth === 1 ? t('library.cache') : null;
+                    const label = n.origin === 'scratch' && depth <= 2 ? t('library.scratch')
+                        : n.origin === 'cache' && depth === 1 ? t('library.cache')
+                            : n.origin === 'trash' && depth === 1 ? t('library.trash') : null;
                     // A link shows where it points; it is never followed.
                     if (n.kind === 'link') return <Box component="span" title={n.target} sx={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom', fontFamily: fontMono }}>→ {n.target}</Box>;
                     if (n.kind === 'other') return t('library.special');
                     if (n.kind === 'file') {
                         const meta = `${formatBytes(n.size)} · ${timeAgo(n.updated_at, i18n.language, true)}`;
-                        return scratch ? `${scratch} · ${meta}` : meta;
+                        return label ? `${label} · ${meta}` : meta;
                     }
-                    return scratch;
+                    return label;
                 }}
-                renderActions={(n, { tabIndex }) => n.kind === 'link' || n.kind === 'other' ? null : n.kind === 'dir' ? (
-                    <Tooltip title={t('library.downloadZip')}>
-                        <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.downloadZip')} onClick={() => void downloadZip(n)}><Download fontSize="small" /></IconButton>
-                    </Tooltip>
-                ) : (
+                renderActions={(n, { tabIndex }) => (
                     <>
-                        <Tooltip title={t('library.download')}>
-                            <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.download')} onClick={() => void download(n.path, n.name)}><Download fontSize="small" /></IconButton>
-                        </Tooltip>
-                        <Tooltip title={t('common.delete')}>
-                            <IconButton size="small" tabIndex={tabIndex} aria-label={t('common.delete')} onClick={() => {
-                                unwrap(api.DELETE('/api/v1/projects/{id}/library/file', { params: { path: { id: projectId }, query: { path: n.path } } }))
-                                    .then(() => setTick((x) => x + 1))
-                                    .catch((e: Error) => notify(e.message, 'error'));
-                            }}><Delete fontSize="small" /></IconButton>
+                        {n.kind === 'file' && (
+                            <Tooltip title={t('library.download')}>
+                                <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.download')} onClick={() => void download(n.path, n.name)}><Download fontSize="small" /></IconButton>
+                            </Tooltip>
+                        )}
+                        {n.kind === 'dir' && (
+                            <Tooltip title={t('library.downloadZip')}>
+                                <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.downloadZip')} onClick={() => void downloadZip(n)}><Download fontSize="small" /></IconButton>
+                            </Tooltip>
+                        )}
+                        <Tooltip title={t('library.more')}>
+                            <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.more')} onClick={(e) => openMenu(n, e)}><MoreVert fontSize="small" /></IconButton>
                         </Tooltip>
                     </>
                 )}
             />
             )}
             <LibraryPreview projectId={projectId} file={preview} siblings={images} onNavigate={setPreview} onClose={() => setPreview(null)} onDownload={(p) => void download(p)} />
+            <Menu
+                anchorEl={menu?.el ?? null}
+                open={!!menu}
+                onClose={closeMenu}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            >
+                {menu?.node.kind === 'file' && previewKind(menu.node.name) && <MenuItem onClick={() => menuAction(openPreview)}>{t('library.open')}</MenuItem>}
+                {menu?.node.kind === 'file' && <MenuItem onClick={() => menuAction((n) => setEditFile(n))}>{t('library.edit')}</MenuItem>}
+                {menu?.node.kind === 'file' && <MenuItem onClick={() => menuAction((n) => void download(n.path, n.name))}>{t('library.download')}</MenuItem>}
+                {menu?.node.kind === 'dir' && <MenuItem onClick={() => menuAction(downloadZip)}>{t('library.downloadZip')}</MenuItem>}
+                {menu && <MenuItem onClick={() => menuAction(openRename)}>{t('common.rename')}</MenuItem>}
+                {menu && <MenuItem onClick={() => menuAction((n) => setDeleteNode(n))} sx={{ color: 'error.main' }}>{t('common.delete')}</MenuItem>}
+            </Menu>
+            <LibraryEditor projectId={projectId} file={editFile} onClose={() => setEditFile(null)} onSaved={refresh} onDownload={(p, n) => void download(p, n)} />
+            <LibraryNameDialog
+                open={!!nameDialog}
+                title={nameDialog?.mode === 'rename' ? t('library.renameTitle') : nameDialog?.mode === 'new-folder' ? t('library.newFolderTitle') : t('library.newFileTitle')}
+                initial={nameDialog?.mode === 'rename' && nameDialog.node ? displayName(nameDialog.node.path) : ''}
+                folder={nameDialog?.parent ?? ''}
+                submitLabel={nameDialog?.mode === 'rename' ? t('common.rename') : t('library.create')}
+                busy={dialogBusy}
+                error={dialogError}
+                onSubmit={(v) => void submitName(v)}
+                onClose={() => { setNameDialog(null); setDialogError(''); }}
+            />
+            <LibraryDeleteDialog
+                node={deleteNode}
+                busy={deleting}
+                onTrash={() => void removeEntry(false)}
+                onDeletePermanently={() => void removeEntry(true)}
+                onClose={() => setDeleteNode(null)}
+            />
         </Box>
     );
 }

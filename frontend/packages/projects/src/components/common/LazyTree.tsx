@@ -24,7 +24,7 @@ const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'),
  * move, Right/Left to open and close, Enter or Space to toggle or activate.
  * `load('')` lists the root.
  */
-export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, renderIcon, muted, empty, sortItems, filter, noResults, revealPath, onRevealed }: {
+export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, renderIcon, muted, empty, sortItems, filter, noResults, revealPath, onRevealed, onRowKey, onFocusChange, onDropEntry, draggable }: {
     ariaLabel: string;
     load: (dir: string) => Promise<N[]>;
     expanded: string[];
@@ -51,15 +51,26 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     revealPath?: string | null;
     /** Called after revealPath has been focused, so the caller can clear it. */
     onRevealed?: (path: string) => void;
+    /** Keys the tree does not use itself (F2, Delete, Ctrl+N, …) on the focused row; true when acted on. */
+    onRowKey?: (node: N, e: KeyboardEvent<HTMLElement>) => boolean;
+    /** Reports the focused row, so a toolbar can act on the folder it is in. */
+    onFocusChange?: (node: N) => void;
+    /** Drag a row onto another row's folder (or the empty area, the root) to move it there. */
+    onDropEntry?: (from: string, toDir: string) => void;
+    /** Whether a row can be dragged; dropping into a folder is always offered. */
+    draggable?: (node: N) => boolean;
 }) {
     const { t } = useTranslation('projects');
     const [dirs, setDirs] = useState<Record<string, Dir<N>>>({});
     const [focused, setFocused] = useState('');
+    // The row being dragged and the folder it is over, for the move highlight.
+    const [dragged, setDragged] = useState<string | null>(null);
+    const [over, setOver] = useState<string | null>(null);
     const rows = useRef(new Map<string, HTMLElement>());
     // The latest props, for the async completion below.
-    const latest = useRef({ load, expanded, onExpandedChange, failed: t('tree.failed') });
+    const latest = useRef({ load, expanded, onExpandedChange, failed: t('tree.failed'), onFocusChange });
     const failed = t('tree.failed');
-    useEffect(() => { latest.current = { load, expanded, onExpandedChange, failed }; });
+    useEffect(() => { latest.current = { load, expanded, onExpandedChange, failed, onFocusChange }; });
     const requested = useRef(new Set<string>());
     const seq = useRef(new Map<string, number>());
     const alive = useRef(true);
@@ -171,8 +182,11 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     const nodes = flat.filter((r): r is Row => 'node' in r);
     const current = nodes.some((r) => r.node.path === focused) ? focused : nodes[0]?.node.path ?? '';
 
-    // Focus and scroll to a node a search asked for, once its folders have
-    // loaded. The caller expands its ancestors; this waits for the row to exist.
+    const setFocus = (path: string) => {
+        setFocused(path);
+        const node = nodes.find((r) => r.node.path === path)?.node;
+        if (node) latest.current.onFocusChange?.(node);
+    };
     const revealed = useRef<string | null>(null);
     useEffect(() => { if (!revealPath) revealed.current = null; }, [revealPath]);
     useEffect(() => {
@@ -180,13 +194,13 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
         const el = rows.current.get(revealPath);
         if (!el) return;
         revealed.current = revealPath;
-        setFocused(revealPath);
+        setFocus(revealPath);
         el.focus();
         el.scrollIntoView?.({ block: 'center' });
         onRevealed?.(revealPath);
     }, [revealPath, flat, onRevealed]);
 
-    const focusRow = (path: string) => { setFocused(path); rows.current.get(path)?.focus(); };
+    const focusRow = (path: string) => { setFocus(path); rows.current.get(path)?.focus(); };
     const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
         // Keys pressed on a row's own buttons belong to the buttons.
         const target = e.target as HTMLElement;
@@ -213,7 +227,8 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
             case 'Enter': case ' ':
                 if (node.kind === 'dir') toggle(path); else onActivate?.(node);
                 break;
-            default: handled = false;
+            default:
+                handled = onRowKey?.(node, e) ?? false;
         }
         if (handled) e.preventDefault();
     };
@@ -226,7 +241,16 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
 
     const pad = (depth: number) => 0.5 + (depth - 1) * 2;
     return (
-        <Box role="tree" aria-label={ariaLabel} onKeyDown={onKeyDown}>
+        <Box role="tree" aria-label={ariaLabel} onKeyDown={onKeyDown}
+            onDragOver={(e) => { if (!dragged) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+            onDrop={(e) => {
+                const from = dragged;
+                if (!from) return;
+                e.preventDefault();
+                setDragged(null);
+                setOver(null);
+                onDropEntry?.(from, '');
+            }}>
             {flat.map((r) => {
                 if (!('node' in r)) {
                     // Progress or trouble inside an open folder, indented under it.
@@ -242,15 +266,40 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                 const isDir = node.kind === 'dir';
                 const open = isDir && expanded.includes(node.path);
                 const isCurrent = node.path === current;
+                // A row accepts a dragged entry: into a folder, or for a leaf into
+                // the folder holding it. Not from a folder into itself or below it,
+                // and not into the folder it is already in.
+                const targetDir = isDir ? node.path : parentOf(node.path);
+                const canDrop = !!dragged && targetDir !== dragged && !targetDir.startsWith(`${dragged}/`) && parentOf(dragged) !== targetDir;
                 return (
                     <Box key={node.path} role="treeitem" aria-label={node.name} aria-level={depth} aria-setsize={set} aria-posinset={pos}
                         aria-expanded={isDir ? open : undefined} data-path={node.path} tabIndex={isCurrent ? 0 : -1}
                         ref={(el: HTMLElement | null) => { if (el) rows.current.set(node.path, el); else rows.current.delete(node.path); }}
-                        onFocus={(e) => { if (e.target === e.currentTarget) setFocused(node.path); }}
-                        onClick={() => { setFocused(node.path); if (isDir) toggle(node.path); else onActivate?.(node); }}
+                        draggable={!!onDropEntry && (draggable?.(node) ?? true)}
+                        onDragStart={(e) => {
+                            setDragged(node.path);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', node.path);
+                        }}
+                        onDragEnd={() => { setDragged(null); setOver(null); }}
+                        onDragOver={canDrop ? (e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; setOver(node.path); } : undefined}
+                        onDragLeave={canDrop ? () => setOver((p) => (p === node.path ? null : p)) : undefined}
+                        onDrop={canDrop ? (e) => {
+                            const from = dragged;
+                            if (!from || !canDrop) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDragged(null);
+                            setOver(null);
+                            onDropEntry?.(from, targetDir);
+                        } : undefined}
+                        onFocus={(e) => { if (e.target === e.currentTarget) setFocus(node.path); }}
+                        onClick={() => { setFocus(node.path); if (isDir) toggle(node.path); else onActivate?.(node); }}
                         sx={{
                             display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 34, pr: 1, pl: pad(depth), borderRadius: radius.card, cursor: isDir || onActivate ? 'pointer' : 'default', outline: 'none',
-                            '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
+                            bgcolor: over === node.path ? 'action.selected' : undefined,
+                            '&:hover': { bgcolor: 'action.hover' },
+                            '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
                             // Invisible actions must not catch clicks; touch has no hover, so they stay shown there.
                             '& .act': { opacity: 0, pointerEvents: 'none' },
                             '&:focus .act, &:focus-within .act': { opacity: 1, pointerEvents: 'auto' },

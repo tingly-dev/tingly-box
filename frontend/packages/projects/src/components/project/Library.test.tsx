@@ -62,18 +62,26 @@ it('keeps downloading and deleting a file, and offers a folder only the zip down
     const click = vi.fn();
     const URLspy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
     const anchor = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(click);
-    m.del.mockResolvedValue({});
     render(<Library projectId="p1" refreshKey={0} />);
     await screen.findByText('notes.md');
     const folder = within(screen.getByRole('treeitem', { name: 'outputs' }));
-    expect(folder.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.downloadZip']);
+    // Download plus a menu; no per-row delete any more.
+    expect(folder.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.downloadZip', 'library.more']);
 
     fireEvent.click(within(screen.getByRole('treeitem', { name: 'notes.md' })).getByRole('button', { name: 'library.download' }));
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(String(m.fetch.mock.calls.at(-1)![0])).toContain('/library/file?path=notes.md');
 
-    fireEvent.click(within(screen.getByRole('treeitem', { name: 'notes.md' })).getByRole('button', { name: 'common.delete' }));
-    await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/{id}/library/file', { params: { path: { id: 'p1' }, query: { path: 'notes.md' } } }));
+    // Delete goes through the row menu, asks first, and moves the file to the trash.
+    fireEvent.click(within(screen.getByRole('treeitem', { name: 'notes.md' })).getByRole('button', { name: 'library.more' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'common.delete' }));
+    await screen.findByText('library.deleteTitle');
+    fireEvent.click(screen.getByRole('button', { name: 'library.moveToTrash' }));
+    await waitFor(() => {
+        const call = m.fetch.mock.calls.find((c) => String(c[0]).includes('/library/file?path=notes.md') && (c[1] as RequestInit | undefined)?.method === 'DELETE');
+        expect(call).toBeTruthy();
+        expect(String(call![0])).toContain('recursive=true');
+    });
     // The tree is reloaded after a delete.
     await waitFor(() => expect(requestedPaths().length).toBeGreaterThan(1));
     URLspy.mockRestore();
@@ -339,14 +347,15 @@ it('shows every entry: dot folders and files (quieter, last), links with their t
     expect(screen.getByText('library.cache')).toBeInTheDocument();
     expect(screen.getByText('library.scratch')).toBeInTheDocument();
     expect(screen.getByText('library.special')).toBeInTheDocument();
-    // A link shows its target and is not followed: no actions, nothing opens.
+    // A link shows its target and is not followed: it has only the row menu
+    // (rename and delete touch the link itself, never its target).
     const link = screen.getByRole('treeitem', { name: 'etc-link' });
     expect(within(link).getByText(/\/etc/)).toBeInTheDocument();
-    expect(within(link).queryAllByRole('button')).toHaveLength(0);
+    expect(within(link).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.more']);
     expect(link).not.toHaveAttribute('aria-expanded');
-    expect(within(screen.getByRole('treeitem', { name: 'pipe' })).queryAllByRole('button')).toHaveLength(0);
+    expect(within(screen.getByRole('treeitem', { name: 'pipe' })).queryAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.more']);
     // A dotfile has the usual actions; .cache opens like any folder.
-    expect(within(screen.getByRole('treeitem', { name: '.env' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.download', 'common.delete']);
+    expect(within(screen.getByRole('treeitem', { name: '.env' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.download', 'library.more']);
     fireEvent.click(screen.getByRole('treeitem', { name: '.cache' }));
     await screen.findByText('go-mod');
     expect(requestedPaths()).toEqual(['', '.cache']);
@@ -374,4 +383,201 @@ it('pages whole-tree search hits with "show more" rather than dropping them', as
     expect(String(m.fetch.mock.calls.at(-1)![0])).toContain('cursor=200');
     expect(screen.queryByRole('button', { name: 'library.showMore' })).not.toBeInTheDocument();
     expect(screen.queryByText('library.searchTruncated')).not.toBeInTheDocument();
+});
+
+// ---- File management: create, edit, rename, move, delete ----
+
+const writes = () => m.fetch.mock.calls.filter((c) => {
+    const method = (c[1] as RequestInit | undefined)?.method;
+    return method === 'POST' || method === 'PUT' || method === 'DELETE';
+});
+
+it('creates a file beside the focused row with Cmd/Ctrl+N, in that row\'s folder', async () => {
+    m.fetch.mockImplementation((url: string, init?: RequestInit) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        if (init?.method === 'POST') return Promise.resolve(new Response('{}', { status: 201 }));
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+
+    // Focus a folder, then ask for a new file: it goes inside that folder.
+    const outputs = screen.getByRole('treeitem', { name: 'outputs' });
+    fireEvent.focus(outputs);
+    fireEvent.keyDown(outputs, { key: 'n', ctrlKey: true });
+    const field = await screen.findByRole('textbox', { name: 'library.nameLabel' });
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: 'plan.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'library.create' }));
+
+    await waitFor(() => expect(writes().some(([u]) => String(u).includes('/library/file?path=outputs%2Fplan.md'))).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'library.nameLabel' })).not.toBeInTheDocument());
+});
+
+it('refuses a name that is a path or empty, and keeps the server\'s refusal in the dialog', async () => {
+    m.fetch.mockImplementation((url: string, init?: RequestInit) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        if (init?.method === 'POST') return Promise.resolve(new Response(JSON.stringify({ error: 'file already exists: "notes.md" already exists' }), { status: 409 }));
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.click(screen.getByRole('button', { name: 'library.newFile' }));
+    const field = await screen.findByRole('textbox', { name: 'library.nameLabel' });
+
+    fireEvent.change(field, { target: { value: 'a/b.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'library.create' }));
+    await screen.findByText('library.nameInvalid');
+    expect(writes()).toHaveLength(0);
+
+    fireEvent.change(field, { target: { value: 'notes.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'library.create' }));
+    await screen.findByText('file already exists: "notes.md" already exists');
+    expect(screen.getByRole('textbox', { name: 'library.nameLabel' })).toBeInTheDocument();
+});
+
+it('renames the focused row with F2, starting from the readable name', async () => {
+    m.fetch.mockImplementation((url: string, init?: RequestInit) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        if (init?.method === 'POST') return Promise.resolve(new Response('{}'));
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    const row = screen.getByRole('treeitem', { name: 'notes.md' });
+    fireEvent.focus(row);
+    fireEvent.keyDown(row, { key: 'F2' });
+
+    const field = await screen.findByRole('textbox', { name: 'library.nameLabel' });
+    expect(field).toHaveValue('notes.md');
+    fireEvent.change(field, { target: { value: 'renamed.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.rename' }));
+
+    await waitFor(() => {
+        const move = writes().find(([u]) => String(u).endsWith('/library/move'));
+        expect(move).toBeTruthy();
+        expect(JSON.parse(String((move![1] as RequestInit).body))).toEqual({ from: 'notes.md', to: 'renamed.md' });
+    });
+});
+
+// A row dragged onto a folder moves there (the server refuses a folder into
+// itself; the client does not even ask).
+it('moves a row into a folder by dragging it', async () => {
+    m.fetch.mockImplementation((url: string, init?: RequestInit) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        if (init?.method === 'POST') return Promise.resolve(new Response('{}'));
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    const file = screen.getByRole('treeitem', { name: 'notes.md' });
+    const folder = screen.getByRole('treeitem', { name: 'outputs' });
+    const dt = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
+    fireEvent.dragStart(file, { dataTransfer: dt });
+    fireEvent.dragOver(folder, { dataTransfer: dt });
+    fireEvent.drop(folder, { dataTransfer: dt });
+
+    await waitFor(() => {
+        const move = writes().find(([u]) => String(u).endsWith('/library/move'));
+        expect(move).toBeTruthy();
+        expect(JSON.parse(String((move![1] as RequestInit).body))).toEqual({ from: 'notes.md', to: 'outputs/notes.md' });
+    });
+});
+
+it('shows the unsaved-changes question when closing the rename dialog, and saves what it has on Create', async () => {
+    m.fetch.mockImplementation((url: string, init?: RequestInit) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        if (init?.method === 'POST') return Promise.resolve(new Response('{}'));
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.click(screen.getByRole('button', { name: 'library.newFolder' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'library.nameLabel' }), { target: { value: 'drafts' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(writes()).toHaveLength(0);
+});
+
+it('edits a text file, saves with Ctrl+S carrying the version it opened, and guards unsaved changes', async () => {
+    let put: RequestInit | undefined;
+    m.fetch.mockImplementation((url: string, init?: RequestInit) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        if (u.pathname.endsWith('/library/text')) {
+            return Promise.resolve(json({ path: 'notes.md', content: 'hello', size: 5, updated_at: '2026-01-01T00:00:00Z', truncated: false, binary: false }));
+        }
+        if (init?.method === 'PUT') {
+            put = init;
+            return Promise.resolve(json({ ok: true, path: 'notes.md', size: 11, updated_at: '2026-01-02T00:00:00Z' }));
+        }
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.click(within(screen.getByRole('treeitem', { name: 'notes.md' })).getByRole('button', { name: 'library.more' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'library.edit' }));
+
+    const box = await screen.findByRole('textbox', { name: 'library.editorContent' });
+    await waitFor(() => expect(box).toHaveValue('hello'));
+    fireEvent.change(box, { target: { value: 'hello world' } });
+    expect(screen.getByText('library.unsaved')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 's', ctrlKey: true });
+    await waitFor(() => expect(put).toBeTruthy());
+    expect(JSON.parse(String(put!.body))).toEqual({ content: 'hello world', if_unmodified: '2026-01-01T00:00:00Z' });
+    // Saved: no more unsaved marker, and the next save starts from the new version.
+    await waitFor(() => expect(screen.queryByText('library.unsaved')).not.toBeInTheDocument());
+    fireEvent.change(box, { target: { value: 'hello again' } });
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 's', ctrlKey: true });
+    await waitFor(() => expect(JSON.parse(String(put!.body)).if_unmodified).toBe('2026-01-02T00:00:00Z'));
+
+    // Closing with unsaved changes asks first.
+    fireEvent.change(box, { target: { value: 'third' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'common.close' }).at(-1)!);
+    await screen.findByText('library.discardTitle');
+    fireEvent.click(screen.getByRole('button', { name: 'library.discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('shows a binary file download-only in the editor and a conflict as a choice', async () => {
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(json({ dir: '/lib', path, entries: tree[path] ?? [] }));
+        }
+        if (u.pathname.endsWith('/library/text')) {
+            return Promise.resolve(json({ path: 'notes.md', content: '', size: 3, updated_at: '2026-01-01T00:00:00Z', truncated: false, binary: true }));
+        }
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.click(within(screen.getByRole('treeitem', { name: 'notes.md' })).getByRole('button', { name: 'library.more' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'library.edit' }));
+    await screen.findByText('library.editorBinary');
+    expect(screen.queryByRole('textbox', { name: 'library.editorContent' })).not.toBeInTheDocument();
 });

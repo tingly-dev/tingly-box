@@ -348,10 +348,16 @@ func TestWriteLibraryFileNeverWritesThroughALinkOrOutside(t *testing.T) {
 	assert.ErrorIs(t, err, ErrInvalidLibraryPath)
 	_, err = l.WriteLibraryFile("p", "inner.md", strings.NewReader("pwn"), false)
 	assert.ErrorIs(t, err, ErrInvalidLibraryPath)
-	for _, rel := range []string{"../x", ".env", ".tmp/x", ".tmp/t1/scratch", ".cache/x", "outputs/.x", "a/../../x", ""} {
+	for _, rel := range []string{"../x", ".tmp/x", ".tmp/t1/scratch", ".cache/x", "a/../../x", ""} {
 		_, err = l.WriteLibraryFile("p", rel, strings.NewReader("pwn"), false)
 		assert.ErrorIs(t, err, ErrInvalidLibraryPath, rel)
 	}
+	// A dot name is a name: the threads' own folders (.tmp, .cache) are the
+	// ones a write may not enter.
+	_, err = l.WriteLibraryFile("p", ".env", strings.NewReader("A=1"), false)
+	require.NoError(t, err)
+	_, err = l.WriteLibraryFile("p", "outputs/.gitkeep", strings.NewReader(""), false)
+	require.NoError(t, err)
 
 	entries, _ := os.ReadDir(outside)
 	assert.Len(t, entries, 1, "nothing was created outside the library")

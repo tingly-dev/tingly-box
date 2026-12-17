@@ -70,13 +70,16 @@ func hiddenRel(rel string) bool {
 }
 
 // libraryOrigin is where a library-relative path comes from: "scratch" under
-// ScratchDir, "cache" under CacheDir, "output" under outputs/, else "upload".
+// ScratchDir, "cache" under CacheDir, "trash" under TrashDir, "output" under
+// outputs/, else "upload".
 func libraryOrigin(rel string) string {
 	switch {
 	case inScratch(rel):
 		return "scratch"
 	case inCache(rel):
 		return "cache"
+	case rel == TrashDir || strings.HasPrefix(rel, TrashDir+"/"):
+		return "trash"
 	case rel == "outputs" || strings.HasPrefix(rel, "outputs/"):
 		return "output"
 	}
@@ -188,17 +191,18 @@ func (l Layout) RemoveLibraryFile(projectID, rel string) error {
 }
 
 // WriteLibraryFile copies src into the library at rel, creating its folders,
-// and returns the bytes written. It refuses a hidden (dot) segment — the
-// scratch and cache folders included: they belong to the threads — and any path that
+// and returns the bytes written. It refuses the threads' own dot folders
+// (ScratchDir, CacheDir), which they and their tools own, and any path that
 // goes through a symlink, so a link a thread left in the library cannot send
-// an upload elsewhere. With exclusive an existing file is an error
-// (fs.ErrExist); otherwise it is replaced.
+// an upload elsewhere. Other dot names (.env, .gitignore) are ordinary names.
+// With exclusive an existing file is an error (fs.ErrExist); otherwise it is
+// replaced.
 func (l Layout) WriteLibraryFile(projectID, rel string, src io.Reader, exclusive bool) (int64, error) {
 	rel, err := cleanLibraryRel(rel)
 	if err != nil {
 		return 0, err
 	}
-	if rel == "" || hiddenRel(rel) {
+	if rel == "" || threadOwned(rel) {
 		return 0, fmt.Errorf("%w %q", ErrInvalidLibraryPath, rel)
 	}
 	root, err := l.openLibraryRoot(projectID, true)

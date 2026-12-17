@@ -151,13 +151,17 @@ func TestLibraryFileDownloadAndDeleteApplyTheSameChecksAsTheTree(t *testing.T) {
 	// Dot entries are served like any other file.
 	assert.Equal(t, 200, c.do("GET", file(".tmp/t/x"), nil, nil))
 	assert.Equal(t, 404, c.do("GET", file(".hidden"), nil, nil))
-	for _, bad := range []string{"..", "../x", "outputs/../../x", "linkdir/secret", "leak.txt"} {
+	for _, bad := range []string{"..", "../x", "outputs/../../x", "linkdir/secret"} {
 		assert.Equal(t, 400, c.do("GET", file(bad), nil, nil), "GET "+bad)
 		assert.Equal(t, 400, c.do("DELETE", file(bad), nil, nil), "DELETE "+bad)
 	}
+	// Reading a link is refused; deleting the link itself touches only the
+	// directory entry, so its target (here outside the library) stays.
+	assert.Equal(t, 400, c.do("GET", file("leak.txt"), nil, nil))
 	assert.Equal(t, 404, c.do("GET", file("nope"), nil, nil))
 	assert.Equal(t, 404, c.do("GET", file("outputs"), nil, nil))
-	assert.Equal(t, 404, c.do("DELETE", file("outputs"), nil, nil))
+	// A non-empty folder needs recursive.
+	assert.Equal(t, 409, c.do("DELETE", file("outputs"), nil, nil))
 
 	// Nothing refused was touched.
 	assert.FileExists(t, filepath.Join(lib, ".tmp/t/x"))
@@ -166,6 +170,9 @@ func TestLibraryFileDownloadAndDeleteApplyTheSameChecksAsTheTree(t *testing.T) {
 
 	assert.Equal(t, 200, c.do("DELETE", file("a.md"), nil, nil))
 	assert.NoFileExists(t, filepath.Join(lib, "a.md"))
+	assert.Equal(t, 200, c.do("DELETE", file("leak.txt"), nil, nil))
+	assert.NoFileExists(t, filepath.Join(lib, "leak.txt"))
+	assert.FileExists(t, filepath.Join(outside, "secret"))
 }
 
 func TestLibraryFileRefusesEncodedAndOddPaths(t *testing.T) {
@@ -258,7 +265,11 @@ func TestUploadsNeverFollowLinksOutOfTheLibrary(t *testing.T) {
 
 	code, _ := c.upload("/projects/"+p.ID+"/library", "victim", "pwned")
 	assert.Equal(t, 400, code)
+	// A dot name is a name: an upload may be one outside the threads' folders.
 	code, _ = c.upload("/projects/"+p.ID+"/library", ".env", "x")
+	assert.Equal(t, 200, code)
+	assert.FileExists(t, filepath.Join(lib, ".env"))
+	code, _ = c.upload("/projects/"+p.ID+"/library", ".tmp", "x")
 	assert.Equal(t, 400, code)
 	code, _ = c.upload("/projects/"+p.ID+"/attachments", "shot.png", "pwned")
 	assert.GreaterOrEqual(t, code, 400)

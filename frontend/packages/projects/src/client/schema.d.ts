@@ -1676,13 +1676,61 @@ export interface paths {
          * @description Download a library file
          */
         get: operations["apiV1ProjectsIdLibraryFileGet"];
-        put?: never;
-        post?: never;
         /**
-         * Delete a library file
-         * @description Delete a library file
+         * Save a library text file, creating it and its folders when missing. The threads' scratch (.tmp) and tool cache (.cache) are read-only here. With if_unmodified set to the version the editor opened, a file changed since is refused with 409
+         * @description Save a library text file, creating it and its folders when missing. The threads' scratch (.tmp) and tool cache (.cache) are read-only here. With if_unmodified set to the version the editor opened, a file changed since is refused with 409
+         */
+        put: operations["apiV1ProjectsIdLibraryFilePut"];
+        /**
+         * Create a new empty library file; a path that exists already is 409
+         * @description Create a new empty library file; a path that exists already is 409
+         */
+        post: operations["apiV1ProjectsIdLibraryFilePost"];
+        /**
+         * Delete a library file or folder, moved to the library's trash (.trash/<time>/<path>) unless permanent is set. A non-empty folder needs recursive. A symlink is removed itself, never followed
+         * @description Delete a library file or folder, moved to the library's trash (.trash/<time>/<path>) unless permanent is set. A non-empty folder needs recursive. A symlink is removed itself, never followed
          */
         delete: operations["apiV1ProjectsIdLibraryFileDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/library/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a new library folder (with its parents); a path that exists already is 409
+         * @description Create a new library folder (with its parents); a path that exists already is 409
+         */
+        post: operations["apiV1ProjectsIdLibraryFolderPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/library/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rename or move a library file or folder. The destination must not exist and its parent folder must; a folder cannot be moved into itself. Writing into the threads' scratch (.tmp) and tool cache (.cache) is refused
+         * @description Rename or move a library file or folder. The destination must not exist and its parent folder must; a folder cannot be moved into itself. Writing into the threads' scratch (.tmp) and tool cache (.cache) is refused
+         */
+        post: operations["apiV1ProjectsIdLibraryMovePost"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1700,6 +1748,26 @@ export interface paths {
          * @description Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.
          */
         get: operations["apiV1ProjectsIdLibrarySearchGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/library/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a library file as text for the editor: UTF-8, up to 2 MiB (larger files come truncated), with binary files flagged rather than decoded
+         * @description Read a library file as text for the editor: UTF-8, up to 2 MiB (larger files come truncated), with binary files flagged rather than decoded
+         */
+        get: operations["apiV1ProjectsIdLibraryTextGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2447,6 +2515,12 @@ export interface components {
             /** @description Field decisions */
             decisions: components["schemas"]["ThreadEvent"][];
         };
+        DeleteLibraryResponse: {
+            /** @description Field ok */
+            ok: boolean;
+            /** @description Field trashed */
+            trashed?: string;
+        };
         DeleteProjectRequest: {
             /** @description Field confirm_name */
             confirm_name: string;
@@ -2689,6 +2763,23 @@ export interface components {
             /** @description Field truncated */
             truncated: boolean;
         };
+        LibraryTextResponse: {
+            /** @description Field binary */
+            binary: boolean;
+            /** @description Field content */
+            content: string;
+            /** @description Field path */
+            path: string;
+            /**
+             * Format: int64
+             * @description Field size
+             */
+            size: number;
+            /** @description Field truncated */
+            truncated: boolean;
+            /** @description Field updated_at */
+            updated_at: string;
+        };
         LibraryTreeResponse: {
             /** @description Field dir */
             dir: string;
@@ -2856,6 +2947,12 @@ export interface components {
             error?: string;
             /** @description Field models */
             models: components["schemas"]["Model"][];
+        };
+        MoveLibraryEntryRequest: {
+            /** @description Field from */
+            from: string;
+            /** @description Field to */
+            to: string;
         };
         NotificationPatch: {
             coordinator?: components["schemas"]["ChannelPatch"];
@@ -4191,6 +4288,25 @@ export interface components {
             by_model: components["schemas"]["ModelUsage"][];
             /** @description Field by_thread */
             by_thread: components["schemas"]["ThreadUsage"][];
+        };
+        WriteLibraryTextRequest: {
+            /** @description Field content */
+            content: string;
+            /** @description Field if_unmodified */
+            if_unmodified?: string;
+        };
+        WriteLibraryTextResponse: {
+            /** @description Field ok */
+            ok: boolean;
+            /** @description Field path */
+            path: string;
+            /**
+             * Format: int64
+             * @description Field size
+             */
+            size: number;
+            /** @description Field updated_at */
+            updated_at: string;
         };
         WriteMemoryRequest: {
             /** @description Field content */
@@ -6678,7 +6794,38 @@ export interface operations {
             };
         };
     };
-    apiV1ProjectsIdLibraryFileDelete: {
+    apiV1ProjectsIdLibraryFilePut: {
+        parameters: {
+            query?: {
+                /** @description Library-relative path */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteLibraryTextRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteLibraryTextResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryFilePost: {
         parameters: {
             query?: {
                 /** @description Library-relative path */
@@ -6692,6 +6839,90 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryFileDelete: {
+        parameters: {
+            query?: {
+                /** @description Library-relative path */
+                path?: string;
+                /** @description Delete a folder with everything in it */
+                recursive?: boolean;
+                /** @description Remove it instead of moving it to the trash */
+                permanent?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteLibraryResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryFolderPost: {
+        parameters: {
+            query?: {
+                /** @description Library-relative folder path */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryMovePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveLibraryEntryRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {
@@ -6732,6 +6963,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibrarySearchResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryTextGet: {
+        parameters: {
+            query?: {
+                /** @description Library-relative path */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTextResponse"];
                 };
             };
         };
