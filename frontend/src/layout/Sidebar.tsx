@@ -62,7 +62,7 @@ interface SidebarProps {
     onToggleHidden?: (id: string) => void;
     /** Hover a pinnable row to pin it to the top of the list (outside edit mode). */
     onTogglePinned?: (id: string) => void;
-    /** Off when the sidebar shows a single group (a rail section): its title already names it, so rows show without a foldable heading. */
+    /** Off for a rail section's sidebar: its groups show flat, split by plain dividers, with no foldable headings. */
     groupHeadings?: boolean;
 }
 
@@ -163,7 +163,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                     if (item.type === 'divider') {
                         const next = sidebarItems[index + 1];
                         const previous = sidebarItems[index - 1];
-                        if (next?.type !== 'divider' && next?.group) {
+                        if (groupHeadings && next?.type !== 'divider' && next?.group) {
                             // Only the pinned block gets a rule; groups have their own headings.
                             if (previous?.type === 'divider' || !previous?.pinned) return null;
                             return <Divider key="pins" sx={{ mx: 2, my: 0.75 }} />;

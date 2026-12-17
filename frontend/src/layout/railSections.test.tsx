@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ActivityBar } from './ActivityBar';
+import { Sidebar } from './Sidebar';
 import { resolveActiveSection, sectionChildren, useRailOpen } from './railSections';
 import type { ActivityItem, RailSection } from './types';
 
@@ -14,6 +15,12 @@ vi.mock('./useSidebarCollapsed', () => ({ useSidebarCollapsed: () => ({ collapse
 vi.mock('@/hooks/useOneTimeTip', () => ({ useOneTimeTip: () => ({ dismissed: true, dismiss: () => {} }) }));
 vi.mock('./PreferencesMenu', () => ({ PreferencesMenu: () => null }));
 vi.mock('./QuotaMenu', () => ({ QuotaMenu: () => null }));
+vi.mock('@/services/api', () => ({ api: {} }));
+vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ refresh: () => {} }) }));
+vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ refresh: () => {} }) }));
+vi.mock('@/hooks/useNotify', () => ({ useNotify: () => ({ error: () => {} }) }));
+vi.mock('@/contexts/VersionContext', () => ({ useVersion: () => ({ currentVersion: 'test' }) }));
+vi.mock('@/components/VersionDisplay', () => ({ VersionDisplay: () => null }));
 
 const sections: RailSection[] = [
     { key: 'agent', label: 'Agent', icon: null, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
@@ -176,5 +183,20 @@ describe('ActivityBar sections', () => {
         expect(parent()).toHaveAttribute('aria-expanded', 'false');
         fireEvent.keyDown(parent(), { key: 'End' });
         expect(screen.getByRole('link', { name: /Help|layout.helpShort/ })).toHaveFocus();
+    });
+});
+
+describe('a section\'s sidebar', () => {
+    it('lists the Agent groups flat: pins, Claude Code, agents and API split by dividers, no fold headings', () => {
+        const agent = sections[0];
+        render(
+            <MemoryRouter initialEntries={['/agent/claude_code']}>
+                <Sidebar sidebarItems={sectionChildren(gateway, agent)} activeActivityLabel="Agent" onClose={() => {}} groupHeadings={false} />
+            </MemoryRouter>,
+        );
+        expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0);
+        expect(screen.queryAllByRole('button', { expanded: false })).toHaveLength(0);
+        expect(screen.getAllByRole('link').map(a => a.textContent)).toEqual(['Codex', 'Claude Code', 'OpenAI']);
+        expect(screen.getAllByRole('separator')).toHaveLength(2);
     });
 });

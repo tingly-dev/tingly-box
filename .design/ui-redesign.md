@@ -17,8 +17,8 @@
 | 问题 | 决定 |
 | --- | --- |
 | 哪些一级项可展开 | 只有 Gateway（`ActivityItem.sections`）。Dashboard、Design、Projects、Credentials、System 的二级本来就是一张页面列表，没有"各自带侧栏的子段"，保持原样；机制是通用的，以后别的项加 `sections` 即可。 |
-| 子项样式 | 父项下方一块中性浅底（`action.hover`）把四个子项框在一起，子项是缩小一号的 rail 项（20px 图标、44px 高、单行标签），不缩进（88px 放不下）。当前子项用同一个实色选中块（`navRowSelectedSx`）；展开时父项只加粗，不再重复选中块；折叠时若当前页在其中，父项接过选中块，位置仍可见。不加强调色，不在 rail 放数量（数字在侧栏行里，rail 太窄）；需要提醒时沿用 rail 的 dot。 |
-| 原有分组 | 没有单独的 tab 条；原来的二级就是侧栏里的分组。Agent 段保留 Claude Code / Agents / API 三个可折叠组头与置顶区（`scenario.gatewayGroups` 偏好照旧）；Team、MCP、Power-ups 只有一组，组头去掉，侧栏标题已说明。眼睛（显隐编辑）只在 Agent 段出现。 |
+| 子项样式 | 父项下方一块中性浅底（`action.hover`）把四个子项框在一起，子项是缩小一号的 rail 项（20px 图标、44px 高、单行标签），不缩进（88px 放不下）。图标：rail 上 Gateway 的图标就是箭头（右 = 折叠，下 = 展开，150ms 旋转），图标兼作开合提示，不再另加小箭头；手机底栏、更多页等其他位置用 `Router`。Agent 接过 Gateway 原来的 `AiAgents`，Team 用 `Users`，MCP 用 `Terminal`（同 MCP Tools 行），Power-ups 用 `Bolt`（#3160 之前的一级图标）。当前子项用同一个实色选中块（`navRowSelectedSx`）；展开时父项只加粗，不再重复选中块；折叠时若当前页在其中，父项接过选中块，位置仍可见。不加强调色，不在 rail 放数量（数字在侧栏行里，rail 太窄）；需要提醒时沿用 rail 的 dot。 |
+| 原有分组 | 没有单独的 tab 条；原来的二级就是侧栏里的分组。展开放到 rail 后，侧栏不再做二级折叠（用户 2026-12-17）：Agent 段摊平为置顶区 ─ Claude Code（默认与 profile）─ 其他 Agents ─ API，各块之间只用分隔线，无组头；Team、MCP、Power-ups 同样无组头，侧栏标题已说明。置顶、眼睛（显隐编辑，只在 Agent 段）等其他功能不变。`scenario.gatewayGroups` 折叠偏好只剩手机切页面板在用。 |
 | 同时展开几个 | 一次一个（`layout.railOpen` 存当前展开的一级 key）。目前只有 Gateway 可展开，规则先定好。 |
 | 记忆与折叠 | 本机记忆（localStorage，不随 `uiPrefs` 同步：和侧栏折叠一样是窗口布局偏好）。无记录时展开。用户折叠后刷新仍折叠；URL 从别的一级进入 Gateway 时自动重新展开。sidebar 收起（rail 浮层模式）时子项照常在 rail 里，点有多页的子项弹出该段浮层。 |
 | URL 与前进后退 | URL 仍是页面地址，展开状态和当前段都由 URL 推出（`resolveActiveSection`）：先找匹配的侧栏行所属的组，再看段的 `claims`（`/agent/team/*`、`/mcp/*`、`/bench`、`/guardrails/*`、`/prompt/skill`），都不中则保持上次的段。子项是普通链接（可右键新标签打开）：Agent → `/agent`（仍按最近配置落点）、Team → `/agent/team`、MCP → `/mcp/tools`、Power-ups → 第一项（Bench）。父项是按钮，只开合，不导航。 |
@@ -36,7 +36,7 @@
 | [MCP](./mcp.md)（MCP） | MCP Tools、各 MCP profile、新建 profile。移出扩展，不重复列出；保留的 Server Tools 路由不等于菜单项。 |
 | Power-ups（Power-ups） | [测试台](./bench.md)常驻首项，标注「实验性 / Experimental」，无需开启。护栏及其子页、技能按原有开关显示。偏好菜单仍管理护栏、技能、VModel 和 Workspace。 |
 
-**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名（现在只有 Agent 段有组头）。桌面侧栏、浮层和手机面板共用偏好。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
+**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名。现在只有手机面板有组头和折叠；桌面侧栏按段摊平。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
 
 **归属与落点分开。** `scenario` 仍是 activity key。`/agent` 记住本机最近的 `/agent/` 客户端或 API 配置（含 Claude Code profile，不含 Team）；隐藏后退到注册表首个可见配置，再兜底 Claude Code。Team、MCP、Power-ups 和 `/image/api` 都属于网关，但不覆盖这份记忆。核对[导航树](../frontend/src/layout/useActivityItems.tsx)、[分组](../frontend/src/layout/GatewayGroups.tsx)、[归属](../frontend/src/layout/activeActivity.ts)、[落点](../frontend/src/features/scenario/lastAgent.ts)和[路由](../frontend/src/routes/appRoutes.tsx)。
 

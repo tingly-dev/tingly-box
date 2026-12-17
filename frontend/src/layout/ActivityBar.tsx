@@ -152,17 +152,17 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                                         ...(isActiveItem && open && { color: 'text.primary' }),
                                     })}
                                 >
+                                    {/* The arrow is the item's icon and its fold state at once
+                                        (right: folded, down: open). Other surfaces (phone tabs,
+                                        More) keep item.icon. */}
                                     <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
                                         <Badge color="warning" variant="dot" invisible={!item.attention} title={item.attention} aria-label={item.attention}>
-                                            {item.icon}
+                                            <IconExpandMore aria-hidden sx={{ fontSize: 22, transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
                                         </Badge>
                                     </ListItemIcon>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', maxWidth: '100%', gap: 0.125 }}>
-                                        <Typography variant="caption" sx={{ fontWeight: isActiveItem ? 600 : 400, color: 'inherit', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                            {item.railLabel ?? item.label}
-                                        </Typography>
-                                        <IconExpandMore aria-hidden sx={{ fontSize: 12, flexShrink: 0, transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
-                                    </Box>
+                                    <Typography variant="caption" sx={{ fontWeight: isActiveItem ? 600 : 400, color: 'inherit', textAlign: 'center', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {item.railLabel ?? item.label}
+                                    </Typography>
                                 </ListItemButton>
                                 <Collapse in={open} timeout={150} unmountOnExit>
                                     <Box id={groupId} role="group" aria-label={item.label} sx={activitySectionsSx}>

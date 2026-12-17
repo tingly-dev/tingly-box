@@ -61,7 +61,7 @@ On desktop, **Gateway** in the left rail expands in place to **Agent**, **Team**
 | Connect tools | **MCP → MCP Tools** to connect a source, then select or create a profile to choose what a client can use. |
 | Test a request | **Power-ups → Bench** is always available and marked **Experimental**. Opening it does not send a test request. |
 
-**Missing a page?** Open its section in the rail, then expand its group (Agent has Claude Code, Agents and API) or check the pinned links above the groups. On desktop, hover over an Agents or API row to pin or unpin it. Both interfaces remember which groups you opened, even if you closed them all.
+**Missing a page?** On desktop, open its section in the rail: **Agent** lists pinned links, then Claude Code, other clients and API, split by lines; hover over a client or API row to pin or unpin it. On a phone, expand its group in the page switcher; it remembers which groups you opened, even if you closed them all.
 
 - Use the **eye** in the sidebar or switcher header to restore hidden rows in place. Changes to visibility persist; opening groups while editing does not change your usual layout.
 - **Team is built into AI Gateway and always available.** No global switch is required. Collapsing the group does not affect access. Disable a specific team on its page to suspend its keys. To delete a non-default team, move or delete its keys first.

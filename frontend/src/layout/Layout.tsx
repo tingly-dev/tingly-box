@@ -291,7 +291,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                     onClose={() => setMobileOpen(false)}
                     headerAction={sidebarHeaderAction}
                     editing={editingAgents}
-                    groupHeadings={!activeSection || activeSection.groups.length > 1}
+                    groupHeadings={!activeSection}
                     onToggleHidden={toggleHidden}
                     onTogglePinned={togglePinned}
                 />
@@ -312,7 +312,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             onClose={() => { setFlyoutOpen(false); setMobileOpen(false); }}
                             headerAction={sidebarHeaderAction}
                             editing={editingAgents}
-                            groupHeadings={!activeSection || activeSection.groups.length > 1}
+                            groupHeadings={!activeSection}
                             onToggleHidden={toggleHidden}
                     onTogglePinned={togglePinned}
                         />
