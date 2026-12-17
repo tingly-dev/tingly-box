@@ -502,3 +502,21 @@ it('opens a remote host\'s project and thread by their ids, through the one API 
     const modes = calls.find(([url]) => url === '/api/v1/projects/threads/permission-modes');
     expect(modes?.[1]?.fetch).toBeTypeOf('function');
 });
+
+it('keeps the waiting cards from the stream: a turn ending or a card asked reads no list again', async () => {
+    const decisionsUrl = '/api/v1/projects/threads/{id}/decisions';
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: p, threads: [], coordinator_busy: true }
+        : url === decisionsUrl ? { decisions: [] }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await waitFor(() => expect(m.get).toHaveBeenCalledWith(decisionsUrl, expect.anything()));
+    const reads = (url: string) => m.get.mock.calls.filter((c) => c[0] === url).length;
+    const onEvent = () => vi.mocked(useProjectEvents).mock.lastCall![1];
+
+    act(() => onEvent()({ type: 'thread_event', project_id: 'p', data: { id: 'd1', thread_id: 'main', kind: 'decision', created_at: '2026-12-01T00:00:00Z', payload: JSON.stringify({ question: 'Ship it?', options: [] }) } }));
+    act(() => onEvent()({ type: 'coordinator', project_id: 'p', data: { busy: false } }));
+    // The turn ended: the project is read again for its recovery and queue, the cards are not.
+    await waitFor(() => expect(reads('/api/v1/projects/{id}')).toBe(2));
+    expect(reads(decisionsUrl)).toBe(1);
+});

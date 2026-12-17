@@ -68,11 +68,39 @@ function useExpanded(projectId: string): [string[], (paths: string[]) => void] {
     }];
 }
 
+/** How long a burst of refresh asks (several threads finishing together) is gathered into one. */
+export const REFRESH_SETTLE_MS = 500;
+
+/**
+ * Follows a refresh key once it has settled, and only while the tab is
+ * visible: a hidden tab lists the Library again once, when it comes back.
+ */
+export function useSettledKey(key: number): number {
+    const [shown, setShown] = useState(key);
+    useEffect(() => {
+        if (key === shown) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const apply = () => {
+            clearTimeout(timer);
+            if (document.visibilityState === 'hidden') return;
+            timer = setTimeout(() => setShown(key), REFRESH_SETTLE_MS);
+        };
+        apply();
+        document.addEventListener('visibilitychange', apply);
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', apply);
+        };
+    }, [key, shown]);
+    return shown;
+}
+
 /**
  * The project library as a tree of its folders and files. A folder's
  * contents are fetched when it is opened; files can be previewed (images, Markdown and text), downloaded or deleted, and a folder downloaded as a zip.
  */
-export function Library({ projectId, refreshKey }: { projectId: string; refreshKey: number }) {
+export function Library({ projectId, refreshKey: askedKey }: { projectId: string; refreshKey: number }) {
+    const refreshKey = useSettledKey(askedKey);
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const input = useRef<HTMLInputElement>(null);

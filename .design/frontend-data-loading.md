@@ -269,9 +269,12 @@ not covered by this change.
   largest repeated payload (15.6 KB in the mock, more in real configs).
 - Dashboard "Activity" tab: the 12-month heatmap pulls a per-day timeseries
   with every token field (76 KB in the mock) for a grid that needs only totals.
-- When Projects is on, the rail and `@tingly/projects`' thread-status store
-  each read `GET /api/v1/projects` on every page (~200 ms apart, not folded);
-  they need one shared list.
+- ~~When Projects is on, the rail and `@tingly/projects`' thread-status store
+  each read `GET /api/v1/projects` on every page~~: one shared read now
+  (`services/projectsList.ts`, handed to the package as
+  `ProjectsHost.readProjects`; reused for 5 s while no write or stream frame
+  came, and every answer feeds the rail dot, whose safety poll runs only when
+  no read landed for 5 min). See `projects/.design/live-updates.md`, 2026-12.
 - Only `info/health` polls on host pages (every 30 s); `/system` also polls its
   own `/status`. No ETag/304 on the stable boot reads, so returning visitors
   re-download them on every reload.

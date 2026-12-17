@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { Thread, ThreadEvent } from '../../client';
-import { decisionAbout, decisionClosedText, decisionMessages, isOpenDecision, mergeDecisions, pendingDecisionMessages, upsertDecisionAbout, withDecisions, decisionAutoAt } from './decision';
+import { decisionAbout, decisionClosedText, decisionMessages, isOpenDecision, mergeDecisions, pendingDecisionMessages, upsertDecisionAbout, upsertOpenDecision, withDecisions, decisionAutoAt } from './decision';
 
 const t = ((key: string) => key) as unknown as TFunction;
 const threads = new Map<string, Thread>([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]);
@@ -122,5 +122,27 @@ describe("when the coordinator's auto-answer picks a card's recommended option",
         expect(at('soon')).toBeNull();
         expect(at('delay', '2026-12-10T11:00:00Z')).toBeNull();
         expect(at('delay', '2026-12-10T09:00:00Z')).toBe('2026-12-10T10:05:00.000Z');
+    });
+});
+
+describe('the waiting cards kept from the stream', () => {
+    const card = (id: string, extra: Record<string, unknown> = {}) =>
+        ({ id, kind: 'decision', thread_id: 'main', created_at: '2026-12-01T00:00:00Z', payload: JSON.stringify({ question: 'Q?', options: [], ...extra }) }) as unknown as ThreadEvent;
+
+    it('adds a card asked, replaces it in place, and drops it once chosen or closed', () => {
+        let list: ThreadEvent[] = [];
+        list = upsertOpenDecision(list, card('d1'));
+        list = upsertOpenDecision(list, card('d2'));
+        expect(list.map((e) => e.id)).toEqual(['d1', 'd2']);
+        list = upsertOpenDecision(list, card('d1', { chosen: 0 }));
+        expect(list.map((e) => e.id)).toEqual(['d2']);
+        list = upsertOpenDecision(list, card('d2', { closed: 'dismissed' }));
+        expect(list).toEqual([]);
+    });
+
+    it('leaves the list as it is for anything that is not a card', () => {
+        const list = [card('d1')];
+        expect(upsertOpenDecision(list, { id: 'u1', kind: 'user', payload: 'hi' } as unknown as ThreadEvent)).toBe(list);
+        expect(upsertOpenDecision(list, card('d9', { chosen: 1 }))).toBe(list);
     });
 });

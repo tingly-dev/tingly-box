@@ -50,7 +50,7 @@ export function reloadProjectList(): void {
     if (document.visibilityState === 'hidden') return;
     const request = ++store.latest;
     store.sinceFetch = new Map();
-    unwrap(api.GET('/api/v1/projects'))
+    readList()
         .then((r) => {
             if (request !== store.latest) return;
             let list = r.projects;
@@ -124,6 +124,19 @@ export async function setProjectStarred(id: string, starred: boolean): Promise<v
         throw e;
     }
     window.dispatchEvent(new Event(PROJECTS_CHANGED));
+}
+
+type ReadList = () => Promise<{ projects: ProjectSummary[] }>;
+
+const ownRead: ReadList = () => unwrap(api.GET('/api/v1/projects'));
+let readList: ReadList = ownRead;
+
+/**
+ * Where the list is read from: the host's shared read (ProjectsHost.readProjects)
+ * or, without it, a request of the list's own.
+ */
+export function setProjectListSource(source: ReadList | undefined): void {
+    readList = source ?? ownRead;
 }
 
 type AllEvents =(onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;

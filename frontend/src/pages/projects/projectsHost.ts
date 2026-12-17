@@ -7,6 +7,7 @@ import i18n from '@/i18n';
 import { notify } from '@/utils/notify';
 import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
 import { subscribeProjectsEvents } from '@/services/projectsEvents';
+import { readProjectsList } from '@/services/projectsList';
 import { imHost } from './imHost';
 import { remoteHostName } from '@/features/remoteHosts/useRemoteHosts';
 import { sessionSlots } from './session/sessionSlots';
@@ -41,6 +42,8 @@ export const projectsHost: ProjectsHost = {
     // The rail's waiting dot keeps the all-projects stream open on every
     // page; the Projects pages share that one connection.
     allEvents: (onEvent, onReopen) => subscribeProjectsEvents((ev) => onEvent(ev as Parameters<typeof onEvent>[0]), onReopen),
+    // The rail's waiting dot reads the same list: one read serves both.
+    readProjects: () => readProjectsList() as unknown as ReturnType<NonNullable<ProjectsHost['readProjects']>>,
     // The rail's waiting dot is the nav that reflects projects.
     onProjectsChanged: notifyProjectsChanged,
     notify: (message, severity = 'info') => {

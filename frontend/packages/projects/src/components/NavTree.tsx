@@ -1,9 +1,10 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { Box, ButtonBase, IconButton, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type ProjectSummary, type Thread } from '../client';
+import { getFolderSessions, subscribeFolderSessions } from '../hooks/folderSessionsStore';
 import { folderName, timeAgo } from '../utils/format';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ChevronRight, ExpandMore, Folder, Terminal } from './icons';
@@ -31,25 +32,11 @@ const rank = (th: Thread) => (needsUser(th.status) ? 0 : th.status === 'working'
 export const sortSessions = (threads: Thread[]) =>
     [...threads].sort((a, b) => rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at));
 
-/** A folder's sessions, read again when its counts change. Only while the folder is open. */
-/** The folder's sessions; null until first read. */
-function useFolderSessions(folder: ProjectSummary, open: boolean, revision: number): Thread[] | null {
-    const [threads, setThreads] = useState<Thread[] | null>(null);
-    const c = folder.threads;
-    const signature = `${c.working}/${c.waiting}/${c.failed}/${c.idle}/${c.ready}`;
-    useEffect(() => {
-        if (!open) return;
-        let alive = true;
-        unwrap(api.GET('/api/v1/projects/{id}/threads', { params: { path: { id: folder.id } } }))
-            .then((r) => alive && setThreads(r.threads ?? []))
-            .catch(() => {
-                // The folder row still works without its sessions.
-            });
-        return () => {
-            alive = false;
-        };
-    }, [folder.id, open, signature, revision]);
-    return threads;
+/** The folder's sessions while it is open (shared, kept current by the stream); null until first read. */
+function useFolderSessions(folder: ProjectSummary, open: boolean): Thread[] | null {
+    const id = open ? folder.id : '';
+    const subscribe = useCallback((notify: () => void) => (id ? subscribeFolderSessions(id, notify) : () => undefined), [id]);
+    return useSyncExternalStore(subscribe, () => (id ? getFolderSessions(id) : null));
 }
 
 /** The background tasks a running session has, only while it runs. */
@@ -103,7 +90,7 @@ function SessionRow({ thread, to, selected, onNavigate }: { thread: Thread; to: 
     );
 }
 
-function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revision }: {
+function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate }: {
     folder: ProjectSummary;
     /** The page open is this node's. */
     active: boolean;
@@ -111,7 +98,6 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
     to: string;
     sessionTo: (id: string) => string;
     onNavigate?: () => void;
-    revision: number;
 }) {
     const { t } = useTranslation('projects');
     const label = folderName(folder.path ?? '');
@@ -128,7 +114,7 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
         if (isOpenFolder && readLocal(key) == null) setFolded(false);
     }, [isOpenFolder, key]);
     const open = !folded;
-    const read = useFolderSessions(folder, open, revision);
+    const read = useFolderSessions(folder, open);
     const sessions = sortSessions(read ?? []);
     const shown = sessions.filter((th, i) => (i < VISIBLE && th.status !== 'resolved') || rank(th) < 2 || th.id === openSession);
     const older = sessions.length - shown.length;
@@ -202,15 +188,13 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
  * the folder icon on the left, the name, a fold caret; its sessions sit beneath
  * it, lined up with the name, with the time and state mark at the end of the row.
  */
-export function NavTree({ items, activeId, openSession, to, onNavigate, revisions, reconnect }: {
+export function NavTree({ items, activeId, openSession, to, onNavigate }: {
     items: ProjectSummary[];
     /** Id of the node whose page is open. */
     activeId?: string;
     openSession: string | null;
     to: (item: ProjectSummary) => string;
     onNavigate?: () => void;
-    revisions: Record<string, number>;
-    reconnect: number;
 }) {
     return (
         <Box>
@@ -222,7 +206,6 @@ export function NavTree({ items, activeId, openSession, to, onNavigate, revision
                         folder={f}
                         active={activeId === f.id}
                         openSession={activeId === f.id ? openSession : null}
-                        revision={(revisions[f.id] ?? 0) + reconnect}
                         to={href}
                         sessionTo={(id) => `${href}${href.includes('?') ? '&' : '?'}session=${encodeURIComponent(id)}`}
                         onNavigate={onNavigate}
