@@ -169,6 +169,8 @@ type Threads struct {
 	// backgroundCount replaces the engine's count of a thread's running
 	// background tasks; tests only.
 	backgroundCount func(threadID string) int
+	// backgroundList replaces the engine's list of those tasks; tests only.
+	backgroundList func(threadID string) []engine.TaskBrief
 	// coordinatorInsertable says whether a main thread's coordinator would
 	// take a message into its running turn; the service sets it.
 	coordinatorInsertable func(main *db.Thread) bool

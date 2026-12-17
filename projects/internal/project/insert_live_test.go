@@ -120,7 +120,7 @@ func threadInsertable(f *testFixture, id string) bool {
 	if err != nil {
 		return false
 	}
-	ins, _ := f.threads.live(th)
+	ins, _, _ := f.threads.live(th)
 	return ins
 }
 

@@ -160,13 +160,14 @@ ETag 之后空闲页面上的轮询都是 304，但请求还在：左栏红点�
 
 ## 帧能就地更新的，不再整块重读（2026-12）
 
-列表和 transcript 已经跟着事件流走，但项目页和侧栏里还有几处是"来一帧就整块重读"。这一节把它们改成就地更新，或者合并、推迟那次重读。只动前端，接口和帧格式不变。
+列表和 transcript 已经跟着事件流走，但项目页和侧栏里还有几处是"来一帧就整块重读"。这一节把它们改成就地更新，或者合并、推迟那次重读。第 2、4 项给帧加了字段（`coordinator.recovery`、`thread.background_tasks`），其余只动前端。
 
 1. **等待中的决策卡跟着帧走。** 卡片被提出、选择、关闭，服务端都会发这张卡的 `thread_event`（`closeDecision`、`Choose` 都 `publishEvent`）。项目页原来收到卡片帧、或者收到带 `"answer"` 的用户消息时，就把 `GET /threads/:main/decisions?pending=true` 整表重读一遍；协调者每结束一轮也会顺带重读一遍。现在帧直接并进列表（`upsertOpenDecision`：还在等的卡加入或替换，已答或已关的移除），关闭卡片的返回值也这样处理。整表只在首次加载和重连时读。
-2. **协调者一轮结束只读帧里没有的东西。** `coordinator` 帧（busy=false）之后仍会重读 `GET /projects/:id`，因为恢复状态和排队输入不在帧里；但不再连带重读决策卡。把这两项放进帧、彻底去掉这次重读属于第 2 阶段（要改帧格式）。
+2. **协调者一轮结束不再读项目。** `coordinator` 帧除了 busy、insertable、排队输入，还带 `recovery`（等用户重试或跳过的中断输入 id，没有时为空）。协调者的轮次、token 用量和上下文占用存下时（`recordUsage`、压缩后的 `refreshContext`），会把主线程作为 `thread` 帧发出去。页面原来在轮次结束时重读 `GET /projects/:id`，取的就是这几项，现在不再读。帧里没有 `recovery` 的旧服务端（远程主机），照旧重读一次，但不连带读决策卡。
 3. **Library 只在线程结束一轮时重列。** 原来的条件是"任何一帧里线程不在 working/waiting"，所以 ready 线程的 PR 状态刷新、改标题，都会让 `LazyTree` 把每个展开过的目录重新列一遍。现在页面记住每个线程上一次的状态，只有从 working/waiting 变成别的状态才算一次（线程可能留下了文件）。Library 再把一串这样的请求合并成一次（`useSettledKey`，500 ms），标签页在后台时推迟到回到前台再列。
-4. **侧栏文件夹的会话由帧就地更新。** `NavTree` 原来对该文件夹的每一帧 `thread` 都加一次 revision，于是整表重读 `GET /projects/:id/threads`；表里每个运行中的会话 `updated_at` 一变，再各读一次 `GET /threads/:id` 拿后台任务。也就是一帧 1 + N 个请求，两个侧栏（实时分组和 Workdirs）各来一遍。现在 `hooks/folderSessionsStore.ts` 按文件夹共享一份会话表：首次展开读一次，之后帧里带着完整线程，直接替换或加入；只在重连时重读。读的途中到达的帧会叠加在读回的结果上。后台任务（帧里没有）按会话共享、去重：同一个 `updated_at` 只读一次，两次读之间至少隔 5 秒，最后一次变化之后保证还有一次读。
-5. **红点和 Projects 页面共用项目列表的读。** 两边都在同样的时机读 `GET /projects`（首次加载、回到前台、页面报告变化），各自还有 5 分钟的兜底轮询。但 Projects 页面是懒加载的，比红点晚几百毫秒，进行中合并抓不到，所以每次加载、每 5 分钟都读两次。现在宿主的 `services/projectsList.ts` 统一负责这个读，`ProjectsHost.readProjects` 把它交给 `projectListStore`：
+4. **后台任务随线程帧送达。** `Thread.background_tasks`（`db.LiveTask`，不入库）和 `running_tasks` 一样，是发出线程时从活的进程读出来的。任务集合一变（`background_tasks_changed`），服务端就会重发这个线程的帧。所以项目页打开的线程、文件夹页打开的会话、侧栏里运行中的会话，都直接从帧里取任务，不再为此去读 `GET /threads/:id`。
+5. **侧栏文件夹的会话由帧就地更新。** `NavTree` 原来对该文件夹的每一帧 `thread` 都加一次 revision，于是整表重读 `GET /projects/:id/threads`；表里每个运行中的会话 `updated_at` 一变，再各读一次 `GET /threads/:id` 拿后台任务。也就是一帧 1 + N 个请求，两个侧栏（实时分组和 Workdirs）各来一遍。现在 `hooks/folderSessionsStore.ts` 按文件夹共享一份会话表：首次展开读一次，之后帧里带着完整线程（包括后台任务），直接替换或加入；只在重连时重读。读的途中到达的帧会叠加在读回的结果上。
+6. **红点和 Projects 页面共用项目列表的读。** 两边都在同样的时机读 `GET /projects`（首次加载、回到前台、页面报告变化），各自还有 5 分钟的兜底轮询。但 Projects 页面是懒加载的，比红点晚几百毫秒，进行中合并抓不到，所以每次加载、每 5 分钟都读两次。现在宿主的 `services/projectsList.ts` 统一负责这个读，`ProjectsHost.readProjects` 把它交给 `projectListStore`：
    - 一次读在 5 秒内可以复用，前提是这期间没有经过 API 的写（mutation epoch），全部项目事件流上也没有来帧或重连（`noteProjectsNews`）。因事件而发起的重读一定会到服务端。
    - 每一次读回的结果都交给监听者。红点直接用页面读回的列表，只丢弃在它已应用的帧之前发出的那些读。兜底轮询只在 5 分钟内谁都没读到列表时才读。
    - 独立运行的 Projects 应用没有 `readProjects`，照旧自己读。
@@ -180,5 +181,4 @@ ETag 之后空闲页面上的轮询都是 304，但请求还在：左栏红点�
 ## 后续（#2182）
 
 - "全部文件夹"视图对每个有线程的文件夹各发一次 `GET /projects/:id/threads`；应有一个跨文件夹的接口。文件夹页还没接上 `folderSessionsStore`。
-- `coordinator` 帧带上恢复状态和排队输入，`thread` 帧带上后台任务，就可以去掉协调者一轮结束后的项目重读和侧栏的任务读（第 2 阶段）。
 - 宿主的 `/info/health` 每 30 秒一次（断线对话框用），不是 Projects 的；事件流连着时可以省掉。

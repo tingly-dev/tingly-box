@@ -2727,6 +2727,14 @@ export interface components {
              */
             pending: number;
         };
+        LiveTask: {
+            /** @description Field description */
+            description: string;
+            /** @description Field task_id */
+            task_id: string;
+            /** @description Field task_type */
+            task_type: string;
+        };
         LoadLocalSessionRequest: {
             /** @description Field session_id */
             session_id: string;
@@ -3684,6 +3692,8 @@ export interface components {
              * @description Field auto_answer_since
              */
             auto_answer_since?: string;
+            /** @description Field background_tasks */
+            background_tasks?: components["schemas"]["LiveTask"][];
             /** @description Field base_branch */
             base_branch?: string;
             /** @description Field branch */

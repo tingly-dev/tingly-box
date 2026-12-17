@@ -40,6 +40,7 @@ var idFields = map[string]bool{
 	"CleanupReport.thread_id":       true,
 	"Event.project_id":              true,
 	"BackgroundTask.task_id":        false,
+	"LiveTask.task_id":              false,
 	"SessionMetadata.session_id":    false,
 }
 

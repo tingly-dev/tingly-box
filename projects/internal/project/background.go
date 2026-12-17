@@ -42,21 +42,30 @@ func (m *Threads) republish(threadID string) {
 
 // AnnotateOne is Annotate for a single thread.
 func (m *Threads) AnnotateOne(t *db.Thread) {
-	t.Insertable, t.RunningTasks = m.live(t)
+	t.Insertable, t.RunningTasks, t.BackgroundTasks = m.live(t)
 	t.Queue = m.queueOf(t)
 	t.WaitKind = m.waitKind(t)
 }
 
-// live reads t's two live facts, whether a message sent now would join its
-// running turn and how many background tasks its process runs, from one read
-// of its session's state. It reads the live session only: no store lookup.
-func (m *Threads) live(t *db.Thread) (insertable bool, tasks int) {
+// live reads t's live facts, whether a message sent now would join its
+// running turn and which background tasks its process runs (and how many),
+// from one read of its session's state. It reads the live session only: no
+// store lookup.
+func (m *Threads) live(t *db.Thread) (insertable bool, count int, tasks []db.LiveTask) {
 	if t.Agent == db.AgentLLM {
 		insertable = m.coordinatorInsertable != nil && m.coordinatorInsertable(t)
-		if m.backgroundCount != nil {
-			return insertable, m.backgroundCount(t.ID)
+		var live []engine.TaskBrief
+		if m.engine != nil {
+			live = m.engine.BackgroundTasks(t.SessionID)
 		}
-		return insertable, len(m.engine.BackgroundTasks(t.SessionID))
+		if m.backgroundList != nil {
+			live = m.backgroundList(t.ID)
+		}
+		count = len(live)
+		if m.backgroundCount != nil {
+			count = m.backgroundCount(t.ID)
+		}
+		return insertable, count, liveTasks(live)
 	}
 	m.mu.Lock()
 	sid, ok := m.sessionOfThread[t.ID]
@@ -68,11 +77,27 @@ func (m *Threads) live(t *db.Thread) (insertable bool, tasks int) {
 	if m.engine != nil && sid != "" {
 		st = m.engine.State(sid)
 	}
-	tasks = len(st.Tasks)
-	if m.backgroundCount != nil {
-		tasks = m.backgroundCount(t.ID)
+	list := st.Tasks
+	if m.backgroundList != nil {
+		list = m.backgroundList(t.ID)
 	}
-	return st.Injectable, tasks
+	count = len(list)
+	if m.backgroundCount != nil {
+		count = m.backgroundCount(t.ID)
+	}
+	return st.Injectable, count, liveTasks(list)
+}
+
+// liveTasks is the engine's task list as a thread carries it; nil when empty.
+func liveTasks(in []engine.TaskBrief) []db.LiveTask {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]db.LiveTask, len(in))
+	for i, t := range in {
+		out[i] = db.LiveTask{TaskID: t.TaskID, TaskType: t.TaskType, Description: t.Description}
+	}
+	return out
 }
 
 // queueOf is where t's turn waits for a slot, or nil. A folder thread waits in
@@ -102,7 +127,7 @@ func (m *Threads) queueOf(t *db.Thread) *db.ThreadQueue {
 // view) goes through it, so a count means the same everywhere.
 func (m *Threads) Annotate(ts []db.Thread) {
 	for i := range ts {
-		ts[i].Insertable, ts[i].RunningTasks = m.live(&ts[i])
+		ts[i].Insertable, ts[i].RunningTasks, ts[i].BackgroundTasks = m.live(&ts[i])
 		ts[i].Queue = m.queueOf(&ts[i])
 		ts[i].WaitKind = m.waitKind(&ts[i])
 	}

@@ -8,7 +8,6 @@ import { api, onHost, unwrap, type Attachment, type BackgroundTask, type Project
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
-import { changesLiveTasks } from '../components/workdir/backgroundTasks';
 import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
 import { EffortPicker } from '../components/EffortPicker';
 import type { components } from '../client';
@@ -183,19 +182,6 @@ function WorkdirPageBody() {
         }
     }, [notify, setParams]);
 
-    // The live background tasks come with the thread, not its transcript (the stream carries that).
-    const loadTasks = useCallback(async (sid: string) => {
-        const n = sessionReq.current;
-        try {
-            const d = await unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: sid } } }));
-            if (n !== sessionReq.current) return;
-            setLiveTasks(d.background_tasks ?? []);
-            setSessions((list) => upsert(list ?? [], d.thread));
-        } catch {
-            // Keep what the panel shows; the next change or reconnect reads it again.
-        }
-    }, []);
-
     // Another folder starts from an empty list; the same folder (or all of them) keeps what it shows while it refreshes.
     useEffect(() => {
         setSessions(null);
@@ -221,6 +207,8 @@ function WorkdirPageBody() {
                 const mine = scope ? th.project_id === folder?.id : !!folders?.some((f) => f.id === th.project_id);
                 // The list stream already refreshes the folder list for this event.
                 if (mine) setSessions((list) => upsert(list ?? [], th));
+                // The open session's live tasks come with its frame.
+                if (th.id === sessionId) setLiveTasks(th.background_tasks ?? []);
                 // A turn starting or ending moves the status; read whether one is in flight.
                 if (th.id === sessionId && `${th.status}:${!!th.archived_at}` !== openStatus.current) void loadSession(th.id);
             }
@@ -230,7 +218,6 @@ function WorkdirPageBody() {
             const e = ev.data as ThreadEvent;
             if (e.thread_id !== sessionId) return;
             transcript.apply(e);
-            if (changesLiveTasks(e)) void loadTasks(sessionId);
         };
         onOpen.current = () => {
             void loadSessions();

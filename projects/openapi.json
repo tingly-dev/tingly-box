@@ -6254,6 +6254,28 @@
           "pending"
         ]
       },
+      "LiveTask": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "task_id": {
+            "type": "string",
+            "description": "Field task_id"
+          },
+          "task_type": {
+            "type": "string",
+            "description": "Field task_type"
+          }
+        },
+        "required": [
+          "task_id",
+          "task_type",
+          "description"
+        ]
+      },
       "LoadLocalSessionRequest": {
         "type": "object",
         "properties": {
@@ -8308,6 +8330,13 @@
             "type": "string",
             "format": "date-time",
             "description": "Field auto_answer_since"
+          },
+          "background_tasks": {
+            "type": "array",
+            "description": "Field background_tasks",
+            "items": {
+              "$ref": "#/components/schemas/LiveTask"
+            }
           },
           "base_branch": {
             "type": "string",

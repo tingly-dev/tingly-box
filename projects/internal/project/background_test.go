@@ -198,6 +198,14 @@ func TestWorkerThreadEventCarriesRunningTasks(t *testing.T) {
 
 	ch, cancel := f.threads.hub.Subscribe(AllProjects)
 	defer cancel()
+	var briefs atomic.Pointer[[]engine.TaskBrief]
+	f.threads.backgroundList = func(string) []engine.TaskBrief {
+		if p := briefs.Load(); p != nil {
+			return *p
+		}
+		return nil
+	}
+	briefs.Store(&[]engine.TaskBrief{{TaskID: "b1", TaskType: "local_bash", Description: "pnpm test"}, {TaskID: "a1", TaskType: "local_agent", Description: "reviewer"}})
 	tasks.Store(2)
 	threadStore{f.threads}.Append(f.threads.sessionOf(th.ID), tasksChanged(
 		map[string]string{"task_id": "b1", "task_type": "local_bash", "description": "pnpm test"},
@@ -205,10 +213,18 @@ func TestWorkerThreadEventCarriesRunningTasks(t *testing.T) {
 	))
 	got := nextThreadEvent(t, ch, func(x db.Thread) bool { return x.ID == th.ID && x.RunningTasks == 2 })
 	assert.Equal(t, db.ThreadWorking, got.Status)
+	// The tasks themselves ride along: the sidebar and the open thread show
+	// them without reading the thread again.
+	assert.ElementsMatch(t, []db.LiveTask{
+		{TaskID: "b1", TaskType: "local_bash", Description: "pnpm test"},
+		{TaskID: "a1", TaskType: "local_agent", Description: "reviewer"},
+	}, got.BackgroundTasks)
 
+	briefs.Store(nil)
 	tasks.Store(0)
 	threadStore{f.threads}.Append(f.threads.sessionOf(th.ID), tasksChanged())
-	nextThreadEvent(t, ch, func(x db.Thread) bool { return x.ID == th.ID && x.RunningTasks == 0 })
+	gone := nextThreadEvent(t, ch, func(x db.Thread) bool { return x.ID == th.ID && x.RunningTasks == 0 })
+	assert.Empty(t, gone.BackgroundTasks)
 }
 
 func TestAnnotateFillsRunningTasksFromTheLiveSet(t *testing.T) {

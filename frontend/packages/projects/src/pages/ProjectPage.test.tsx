@@ -275,7 +275,7 @@ it('does not send or dismiss the notice permanently when saving the chosen mode 
     expect(localStorage.getItem('tingly-project.worktreeNoticeSeen')).toBeNull();
 });
 
-it('hands a worker\'s running background tasks to its panel, and reads them again when they change', async () => {
+it('hands a worker\'s running background tasks to its panel, and takes a change of the set from the thread\'s frame', async () => {
     const running = { ...a, status: 'working', running_tasks: 2 };
     const tasks = [{ task_id: 'b1', task_type: 'local_bash', description: 'pnpm test' }, { task_id: 'a1', task_type: 'local_agent', description: 'review' }];
     m.get.mockImplementation(async (url: string) => ({ data:
@@ -287,11 +287,11 @@ it('hands a worker\'s running background tasks to its panel, and reads them agai
     const threadReads = () => m.get.mock.calls.filter(([url]) => url === '/api/v1/projects/threads/{id}').length;
     const before = threadReads();
     const onEvent = vi.mocked(useProjectEvents).mock.calls.at(-1)![1];
-    // Progress is noise; a change in the set is read again.
-    act(() => onEvent({ type: 'thread_event', data: { thread_id: 'a', kind: 'task', payload: JSON.stringify({ event: 'task_progress' }) } } as never));
-    expect(threadReads()).toBe(before);
+    // The set changing comes as the thread's frame, which carries the tasks: nothing is read.
     act(() => onEvent({ type: 'thread_event', data: { thread_id: 'a', kind: 'task', payload: JSON.stringify({ event: 'background_tasks_changed', tasks: [] }) } } as never));
-    await waitFor(() => expect(threadReads()).toBe(before + 1));
+    act(() => onEvent({ type: 'thread', project_id: 'p', data: { ...running, running_tasks: 1, background_tasks: tasks.slice(0, 1) } } as never));
+    expect(screen.getByTestId('thread')).toHaveAttribute('data-live-tasks', '1');
+    expect(threadReads()).toBe(before);
 });
 
 it('does not show the tasks of a thread the user already left', async () => {
@@ -503,7 +503,7 @@ it('opens a remote host\'s project and thread by their ids, through the one API 
     expect(modes?.[1]?.fetch).toBeTypeOf('function');
 });
 
-it('keeps the waiting cards from the stream: a turn ending or a card asked reads no list again', async () => {
+it('keeps the coordinator\'s state from the stream: a turn ending or a card asked reads nothing again', async () => {
     const decisionsUrl = '/api/v1/projects/threads/{id}/decisions';
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
         ? { project: p, threads: [], coordinator_busy: true }
@@ -515,8 +515,13 @@ it('keeps the waiting cards from the stream: a turn ending or a card asked reads
     const onEvent = () => vi.mocked(useProjectEvents).mock.lastCall![1];
 
     act(() => onEvent()({ type: 'thread_event', project_id: 'p', data: { id: 'd1', thread_id: 'main', kind: 'decision', created_at: '2026-12-01T00:00:00Z', payload: JSON.stringify({ question: 'Ship it?', options: [] }) } }));
+    // The turn ended: the frame carries the queue and the interrupted input, so nothing is read.
+    act(() => onEvent()({ type: 'coordinator', project_id: 'p', data: { busy: false, queued: [], recovery: 'input-1' } }));
+    expect(await screen.findByText('conversation.recoveryMessage')).toBeInTheDocument();
+    expect(reads('/api/v1/projects/{id}')).toBe(1);
+    expect(reads(decisionsUrl)).toBe(1);
+    // An older server's frame lacks them: the project is read again, the cards still are not.
     act(() => onEvent()({ type: 'coordinator', project_id: 'p', data: { busy: false } }));
-    // The turn ended: the project is read again for its recovery and queue, the cards are not.
     await waitFor(() => expect(reads('/api/v1/projects/{id}')).toBe(2));
     expect(reads(decisionsUrl)).toBe(1);
 });

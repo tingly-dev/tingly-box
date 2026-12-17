@@ -305,6 +305,11 @@ type Thread struct {
 	// thread's process runs right now. It is read from the live process when a
 	// thread is sent out, never stored: the set dies with the process.
 	RunningTasks int `gorm:"-" json:"running_tasks"`
+	// BackgroundTasks are those tasks, as the process last reported them,
+	// read with RunningTasks and never stored: a thread frame carries them,
+	// so a page that shows them does not read the thread again when the set
+	// changes. Empty (left out) when none run.
+	BackgroundTasks []LiveTask `gorm:"-" json:"background_tasks,omitempty"`
 	// Insertable is true while a message sent now would join the turn in
 	// flight (a turn runs on a process whose agent reads input mid-turn). It
 	// is read from the live process like RunningTasks and never stored; when
@@ -582,6 +587,14 @@ func (t *Thread) AddUsage(u Usage, at time.Time) {
 	}
 	t.LastTurnMS = u.DurationMS
 	t.LastTurnAt = &at
+}
+
+// LiveTask is one background task (a command, a subagent) of a thread's live
+// process (Thread.BackgroundTasks).
+type LiveTask struct {
+	TaskID      string `json:"task_id"`
+	TaskType    string `json:"task_type"`
+	Description string `json:"description"`
 }
 
 // ThreadQueue is where a queued thread's turn waits: Position 1 starts next,

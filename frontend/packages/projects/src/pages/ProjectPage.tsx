@@ -43,7 +43,6 @@ import { readLocal, writeLocal } from '../utils/storage';
 import { hostOf } from '../utils/hosts';
 import { MachineProvider } from '../host/machine';
 import { needsUser } from '../components/project/threadStatus';
-import { changesLiveTasks } from '../components/workdir/backgroundTasks';
 import { ControlTooltip } from '../components/ControlTooltip';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
 import { preloadMarkdown } from '../components/Markdown';
@@ -321,6 +320,8 @@ function ProjectPaneBody() {
                     break;
                 }
                 setThreads((list) => upsert(list, th));
+                // The open thread's live tasks come with its frame.
+                if (th.id === threadId) setLiveTasks(th.background_tasks ?? []);
                 // A thread that stops working may have left files in the
                 // Library: list it again then, not on every later change of
                 // the thread (a title, a PR's state).
@@ -345,7 +346,6 @@ function ProjectPaneBody() {
                 } else if (e.thread_id === threadId) {
                     if (openFeed.current?.threadId === threadId) openFeed.current.apply(e);
                     // The live tasks come with the thread, not its transcript.
-                    if (changesLiveTasks(e)) void loadThread(threadId);
                 }
                 break;
             }
@@ -361,12 +361,17 @@ function ProjectPaneBody() {
                 break;
             }
             case 'coordinator': {
-                const state = ev.data as { busy: boolean; insertable?: boolean; queued?: string[] };
+                const state = ev.data as { busy: boolean; insertable?: boolean; queued?: string[]; recovery?: string };
                 setBusy(state.busy);
                 setInsertable(state.insertable ?? true);
-                if (state.queued) setQueuedIds(state.queued);
-                // The turn ended: what the frames do not carry (recovery, queue) is read again.
-                if (!state.busy) void load(false);
+                if (state.queued) {
+                    setQueuedIds(state.queued);
+                    setQueued(state.queued.length);
+                }
+                // The frame carries the rest of the coordinator's state (its
+                // thread comes as a thread frame); an older server's does not.
+                if (state.recovery !== undefined) setRecovery(state.recovery);
+                else if (!state.busy) void load(false);
                 break;
             }
             case 'project': {
