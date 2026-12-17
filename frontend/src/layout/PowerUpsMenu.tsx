@@ -11,19 +11,13 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
-import {
-    Bolt as IconBolt,
-    Folder as IconFolder,
-    Palette,
-    Shield as IconShield,
-    Science as IconFlask,
-} from '@/components/icons';
+import { Science as IconFlask } from '@/components/icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import type { ExperimentalFeature } from '@/components/ExperimentalFeatureGate';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
-import { api } from '@/services/api';
+import { POWER_UPS, powerUpName, type PowerUpDef } from '@/features/powerUps/registry';
+import type { PowerUpFlag } from '@/features/powerUps/flags';
 import { useBotPlatformSummary } from './useBotPlatformSummary';
 import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
@@ -33,9 +27,9 @@ import { radius } from '@tingly/ui/theme/radius';
 
 interface PowerUp {
     key: string;
-    // The `_global` flag behind the switch. Absent = the switch only shows/hides
-    // the rail item (onToggle) and the feature itself keeps running.
-    feature?: ExperimentalFeature;
+    // The registry row (`_global` flag) behind the switch. Absent = the switch
+    // only shows/hides the rail item (onToggle) and the feature keeps running.
+    def?: PowerUpDef;
     onToggle?: () => void;
     icon: React.ReactNode;
     name: string;
@@ -63,17 +57,18 @@ interface PowerUpsMenuProps {
     onMouseLeave?: () => void;
 }
 
-// Power-ups — optional features (VModel, Projects, Guardrails, Skills), switched
-// on and off from a submenu of the user menu (PreferencesMenu), next to the
-// other set-once choices about how the app looks. Flag-backed ones use
-// the same `_global` flags as System → Experimental (which stays as the full
-// list and the ExperimentalFeatureGate landing spot). An enabled row opens
-// its page.
+// Power-ups — optional features (VModel plus every flag in
+// features/powerUps/registry.tsx), switched on and off from a submenu of the
+// gear's preferences menu (PreferencesMenu), next to the other set-once
+// choices about how the app looks. Flag-backed rows come from the same
+// registry and the same FeatureFlagsContext state as System → Experimental
+// (the ExperimentalFeatureGate landing spot), so a switch in one place shows
+// in the other at once. An enabled row opens its page.
 export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, onNavigate, onMouseEnter, onMouseLeave }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { skillIde, enableGuardrails, enableProjects, enableDesign, loading, refresh } = useFeatureFlags();
-    const [updating, setUpdating] = useState<ExperimentalFeature>();
+    const { flags, loading, setFlag } = useFeatureFlags();
+    const [updating, setUpdating] = useState<PowerUpFlag>();
     const [failed, setFailed] = useState(false);
     const { isHidden, toggleHidden } = useHiddenScenarios();
     const botSummary = useBotPlatformSummary();
@@ -96,46 +91,24 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
             enabled: !isHidden('vmodel'),
             onToggle: () => toggleHidden('vmodel'),
         },
-        {
-            key: 'projects',
-            feature: 'projects' as const,
-            icon: <IconFolder sx={iconSx} />,
-            name: t('layout.workspace', { defaultValue: 'Projects' }),
-            description: t('system.experimentalFeatures.enableProjects'),
-            path: '/workspace',
-            stage: 'beta' as const,
-            enabled: enableProjects,
-            enabledNotice: t('system.experimentalFeatures.projectsEnabledInfo'),
-            // The same switch turns on IM chats (the IM rail item).
-            status: botTotals.total > 0
+        // Every flag-backed power-up, from the registry System → Experimental
+        // renders too, so a new flag shows in both places.
+        ...POWER_UPS.map((def): PowerUp => ({
+            key: def.key,
+            def,
+            icon: <def.icon sx={iconSx} />,
+            name: powerUpName(def, t),
+            description: t(def.descriptionKey),
+            path: def.path,
+            stage: def.stage,
+            enabled: flags[def.key],
+            // Only consequence warnings: the menu is a quick switch list.
+            enabledNotice: def.enabledNotice?.severity === 'warning' ? t(def.enabledNotice.key) : undefined,
+            // The Workspace switch turns on IM chats too (the IM rail item).
+            status: def.key === 'projects' && botTotals.total > 0
                 ? t('bots.activeCount', { defaultValue: 'active {{active}} / {{total}}', active: botTotals.active, total: botTotals.total })
                 : undefined,
-        },
-        {
-            key: 'design', feature: 'design' as const, icon: <Palette sx={iconSx} />,
-            name: 'Tingly-Design', description: t('designWorkspace.description'),
-            path: '/design', enabled: enableDesign,
-        },
-        {
-            key: 'guardrails',
-            feature: 'guardrails',
-            icon: <IconShield sx={iconSx} />,
-            name: t('system.experimentalFeatures.guardrails'),
-            description: t('system.experimentalFeatures.enableGuardrails'),
-            path: '/guardrails',
-            enabled: enableGuardrails,
-            stage: 'exp' as const,
-        },
-        {
-            key: 'skill_ide',
-            feature: 'skill_ide' as const,
-            icon: <IconBolt sx={iconSx} />,
-            name: t('system.experimentalFeatures.skills'),
-            description: t('system.experimentalFeatures.enableIdeSkills'),
-            path: '/prompt/skill',
-            enabled: skillIde,
-            stage: 'exp' as const,
-        },
+        })),
     ];
 
     const toggle = async (p: PowerUp) => {
@@ -143,22 +116,22 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
             p.onToggle();
             return;
         }
-        if (!p.feature) return;
+        const def = p.def;
+        if (!def) return;
         setFailed(false);
-        setUpdating(p.feature);
+        setUpdating(def.key);
         try {
-            const result = await api.setScenarioFlag('_global', p.feature, !p.enabled);
-            if (!result.success) throw new Error('Feature update was rejected');
-            if ((p.feature === 'projects' || p.feature === 'design') && p.enabled) {
+            await setFlag(def.key, !p.enabled);
+            if (!p.enabled) def.onEnabled?.();
+            if (def.leavesPageWhenOff && p.enabled) {
                 onClose();
                 onNavigate?.();
                 announceFeatureDisabled(p.name);
             }
         } catch (error) {
-            console.error(`Failed to set ${p.feature}:`, error);
+            console.error(`Failed to set ${def.key}:`, error);
             setFailed(true);
         } finally {
-            await refresh();
             setUpdating(undefined);
         }
     };
@@ -235,7 +208,7 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
                                 </Typography>
                             </Box>
                         </ListItemButton>
-                        {(p.feature || p.onToggle) && (
+                        {(p.def || p.onToggle) && (
                             <Switch
                                 size="small"
                                 checked={p.enabled}

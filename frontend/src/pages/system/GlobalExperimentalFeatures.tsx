@@ -1,89 +1,46 @@
 import {useFeatureFlags} from '@/contexts/FeatureFlagsContext';
 import type {ExperimentalFeature} from '@/components/ExperimentalFeatureGate';
-import { Computer as IconComputer, Palette, Folder as IconFolder, Psychology as IconBrain, Shield as IconShield } from '@/components/icons';
+import {POWER_UPS, powerUpName, type PowerUpDef} from '@/features/powerUps/registry';
+import type {PowerUpFlag} from '@/features/powerUps/flags';
 import {Alert, Box, Chip, Typography,} from '@mui/material';
 import {alpha} from '@mui/material/styles';
 import React, {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router-dom';
-import {api} from '../../services/api';
-import {armWorkspaceImHint} from '@tingly/projects/workspace-im-hint';
-import {REMOTE_HOSTS_FLAG_EVENT, useRemoteHostsFlag} from '@/features/remoteHosts/useRemoteHosts';
 import { radius } from '@tingly/ui/theme/radius';
-
-/** The rows this page toggles: the gated features plus Remote, which is not
- *  one of them (its page is gated by Workspace). */
-type FlagKey = ExperimentalFeature | 'remote_hosts';
-
-const SKILL_FEATURES = [
-    {
-        key: 'skill_ide',
-        labelKey: 'system.experimentalFeatures.skills',
-        descriptionKey: 'system.experimentalFeatures.enableIdeSkills',
-    },
-] as const;
 
 interface GlobalExperimentalFeaturesProps {
     requestedFeature?: ExperimentalFeature;
     returnTo?: string;
 }
 
+// Every power-up flag, one row each, from features/powerUps/registry.tsx: the
+// gear's Power-ups menu renders the same list from the same
+// FeatureFlagsContext state, so a switch here shows there at once.
 const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({ requestedFeature, returnTo }) => {
     const {t} = useTranslation();
     const navigate = useNavigate();
-    const {skillIde, enableGuardrails, enableProjects, enableDesign, loading, refresh} = useFeatureFlags();
-    // Remote is not one of the boot flags: its hook reads it and follows the
-    // event the toggle fires below.
-    const remoteHostsEnabled = useRemoteHostsFlag();
-    // The context already owns its flags (it takes them from the startup token
-    // check), so the page does not read them again. A toggle records its
-    // accepted value here until the re-read lands, so the chip flips on click
-    // instead of a round trip later.
-    const [pending, setPending] = useState<Partial<Record<FlagKey, boolean>>>({});
-    const [updatingFeature, setUpdatingFeature] = useState<FlagKey>();
+    const {flags, loading, setFlag} = useFeatureFlags();
+    const [updatingFeature, setUpdatingFeature] = useState<PowerUpFlag>();
     const [actionError, setActionError] = useState(false);
 
-    const isEnabled = (featureKey: FlagKey): boolean => {
-        if (pending[featureKey] !== undefined) return pending[featureKey]!;
-        if (featureKey === 'skill_ide') return skillIde;
-        if (featureKey === 'guardrails') return enableGuardrails;
-        if (featureKey === 'remote_hosts') return remoteHostsEnabled === true;
-        if (featureKey === 'design') return enableDesign;
-        return enableProjects;
-    };
-
-    const finishUpdate = async (featureKey: FlagKey, newValue: boolean) => {
+    const toggle = async (def: PowerUpDef) => {
+        const newValue = !flags[def.key];
         setActionError(false);
-        setUpdatingFeature(featureKey);
-        setPending(prev => ({...prev, [featureKey]: newValue}));
+        setUpdatingFeature(def.key);
         try {
-            const result = await api.setScenarioFlag('_global', featureKey, newValue);
-            if (!result.success) throw new Error('Feature update was rejected');
-
-            // First enablement of Workspace: its home's IM hint pops once, there.
-            if (featureKey === 'projects' && newValue) armWorkspaceImHint();
-            // The Workspace sidebar reads the Remote flag on its own.
-            if (featureKey === 'remote_hosts') window.dispatchEvent(new Event(REMOTE_HOSTS_FLAG_EVENT));
-            await refresh();
-            if (newValue && requestedFeature === featureKey && returnTo) {
+            await setFlag(def.key, newValue);
+            if (newValue) def.onEnabled?.();
+            if (newValue && requestedFeature === def.key && returnTo) {
                 navigate(returnTo, {replace: true});
             }
         } catch (error) {
-            console.error(`Failed to set ${featureKey}:`, error);
+            console.error(`Failed to set ${def.key}:`, error);
             setActionError(true);
-            // Drop the optimistic value: the context still holds what the
-            // server last said.
-            setPending(prev => {
-                const next = {...prev};
-                delete next[featureKey];
-                return next;
-            });
         } finally {
             setUpdatingFeature(undefined);
         }
     };
-
-    const toggle = (featureKey: FlagKey) => finishUpdate(featureKey, !isEnabled(featureKey));
 
     if (loading) {
         return null;
@@ -145,14 +102,8 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
         </Box>
     );
 
-    const requestedFeatureName = requestedFeature
-        ? {
-            skill_ide: t('system.experimentalFeatures.skills'),
-            guardrails: t('system.experimentalFeatures.guardrails'),
-            projects: t('system.experimentalFeatures.projects'),
-            design: 'Tingly-Design',
-        }[requestedFeature]
-        : undefined;
+    const requestedDef = POWER_UPS.find((def) => def.key === requestedFeature);
+    const requestedFeatureName = requestedDef ? powerUpName(requestedDef, t) : undefined;
 
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', gap: 0}}>
@@ -176,70 +127,23 @@ const GlobalExperimentalFeatures: React.FC<GlobalExperimentalFeaturesProps> = ({
                 </Alert>
             )}
 
-            {/* Skill Features */}
-            {SKILL_FEATURES.map((feature) =>
-                <React.Fragment key={feature.key}>
+            {POWER_UPS.map((def) => (
+                <React.Fragment key={def.key}>
                     {featureRow(
-                        feature.key,
-                        <IconBrain sx={{ fontSize: 16, color: 'text.secondary' }} />,
-                        t(feature.labelKey),
-                        t(feature.descriptionKey),
-                        isEnabled(feature.key),
-                        () => toggle(feature.key),
+                        def.key,
+                        <def.icon sx={{ fontSize: 16, color: 'text.secondary' }} />,
+                        powerUpName(def, t),
+                        t(def.descriptionKey),
+                        flags[def.key],
+                        () => void toggle(def),
+                    )}
+                    {flags[def.key] && def.enabledNotice && (
+                        <Alert severity="info" sx={{ mt: 1 }}>
+                            <Typography variant="body2">{t(def.enabledNotice.key)}</Typography>
+                        </Alert>
                     )}
                 </React.Fragment>
-            )}
-
-            {/* Guardrails Section */}
-            {featureRow(
-                'guardrails',
-                <IconShield sx={{ fontSize: 16, color: 'text.secondary' }} />,
-                t('system.experimentalFeatures.guardrails'),
-                t('system.experimentalFeatures.enableGuardrails'),
-                isEnabled('guardrails'),
-                () => toggle('guardrails'),
-            )}
-
-            {isEnabled('guardrails') && (
-                <Alert severity="info" sx={{ mt: 1 }}>
-                    <Typography variant="body2">
-                        {t('system.experimentalFeatures.guardrailsEnabledInfo')}
-                    </Typography>
-                </Alert>
-            )}
-
-            {featureRow(
-                'design', <Palette sx={{ fontSize: 16, color: 'text.secondary' }} />,
-                'Tingly-Design', t('designWorkspace.description'), isEnabled('design'),
-                () => toggle('design'),
-            )}
-            {/* Projects Section */}
-            {featureRow(
-                'projects',
-                <IconFolder sx={{ fontSize: 16, color: 'text.secondary' }} />,
-                t('system.experimentalFeatures.projects'),
-                t('system.experimentalFeatures.enableProjects'),
-                isEnabled('projects'),
-                () => toggle('projects'),
-            )}
-
-            {isEnabled('projects') && (
-                <Alert severity="info" sx={{ mt: 1 }}>
-                    <Typography variant="body2">
-                        {t('system.experimentalFeatures.projectsEnabledInfo')}
-                    </Typography>
-                </Alert>
-            )}
-
-            {featureRow(
-                'remote_hosts',
-                <IconComputer sx={{ fontSize: 16, color: 'text.secondary' }} />,
-                t('system.experimentalFeatures.remoteHosts'),
-                t('system.experimentalFeatures.enableRemoteHosts'),
-                isEnabled('remote_hosts'),
-                () => toggle('remote_hosts'),
-            )}
-
+            ))}
         </Box>
     );
 };
