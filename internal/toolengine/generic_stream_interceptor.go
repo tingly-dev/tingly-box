@@ -230,7 +230,7 @@ func (i *GenericStreamInterceptor) sendFinalEvents() error {
 }
 
 // handlePureExternal hands non-virtual tools back to the client. Only virtual
-// tools (for example advisor) are executed by tingly-box inside the stream loop.
+// tools are executed by tingly-box inside the stream loop.
 func (i *GenericStreamInterceptor) handlePureExternal(response any) error {
 	return i.finishClientNativeToolUse()
 }

@@ -156,8 +156,8 @@ now an ordinary MCP source, so `/mcp/server-tools` (and the older
   status, remove); no tool switches. Cards on MCP Tools are two zones:
   `CONFIGURATION` and `ENABLED`.
 - Redirects (current): `/mcp`, `/mcp/profiles`, `/mcp/clients`, `/mcp/routes`,
-  `/mcp/local-mode` → Default; `/mcp/sources` → MCP Tools; `/tools/servertool`
-  → Server Tools. The parked frontend redirects all of these to Connections.
+  `/mcp/local-mode` → Default; `/mcp/sources`, `/mcp/server-tools` and
+  `/tools/servertool` → MCP Tools. The parked frontend redirects all of these to Connections.
 
 Tool-call arguments are not configuration: read-only on the tool card, filled in
 the Test dialog. Test never runs on save.
@@ -230,7 +230,9 @@ Earlier UI validation records: [relationships](../docs/mcp-usage-relationships-v
   source-backed Server Tool, then (2026-12) an unconfigured server tool selected
   by an internal `advisor` rule flag that no UI wrote. Its leftover source
   record broke every MCP save (#3262). It is now a built-in MCP source like
-  Images; the gateway path, the flag and the Server Tools page are gone.
+  Images; the gateway path, the flag and the Server Tools page are gone. A
+  write now checks transport, endpoint, proxy and environment references only
+  for the sources it changes, so one stale record cannot block every save again.
 - **The Default profile as an object (changed 2026-12)**: the Default profile is
   retired as a stored object; its off-exceptions fold into global policies, with
   a one-time conflict notice, and the Default route is synthesized for

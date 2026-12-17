@@ -111,7 +111,7 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 			}
 		}
 		status.Tools = append(status.Tools, CatalogTool{Backend: backend, Ready: ready, SourceID: id, Name: def.Name, NormalizedName: normalized, Description: def.Description,
-			InputSchema: def.InputSchema, OutputSchema: def.OutputSchema, Annotations: def.Annotations, Enabled: enabled, Usage: usage, Implementation: SourceImplementation(*source)})
+			InputSchema: def.InputSchema, OutputSchema: def.OutputSchema, Annotations: def.Annotations, Enabled: enabled, Usage: usage, Implementation: typ.ToolImplementationMCP})
 	}
 	sort.Slice(status.Tools, func(i, j int) bool { return status.Tools[i].Name < status.Tools[j].Name })
 	return status, nil

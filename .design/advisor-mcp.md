@@ -44,8 +44,9 @@ agent's own permission system and transcript, and works for any MCP client.
 **D4. Through the gateway's own chat route.** A call is dispatched in process to
 `POST /tingly/openai/v1/chat/completions` with the model token, so rule
 routing, load balancing, vendor adapters and usage tracking are the HTTP
-route's. `model` must be the request model of an active `openai`-scenario rule
-(or match a pattern rule). Omitted, the first non-pattern model is used. An
+route's. `model` must be the request model of an active `openai`-scenario rule;
+with a wildcard rule (`*`, the only pattern the gateway matches) any name is
+accepted. Omitted, the first non-wildcard model is used. An
 unknown or missing model returns an error that lists the models, so the agent
 can retry. No rule at all returns an error telling the user to add one.
 Answers are capped at 4096 tokens; a call times out after 180 s.

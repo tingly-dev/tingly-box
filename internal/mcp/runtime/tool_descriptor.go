@@ -18,12 +18,6 @@ func SourceVisibility(source typ.MCPSourceConfig) typ.ToolVisibility {
 	return typ.ToolVisibilityClient
 }
 
-// SourceImplementation is MCP for every configured source: virtual tools are
-// registered in code, never configured as a source.
-func SourceImplementation(typ.MCPSourceConfig) typ.ToolImplementation {
-	return typ.ToolImplementationMCP
-}
-
 func SourceProvider(source typ.MCPSourceConfig) typ.ToolProvider {
 	if source.Origin != "" {
 		if source.Origin == "builtin" {
@@ -42,7 +36,7 @@ func SourceToolDescriptor(source typ.MCPSourceConfig, tool SourceTool) typ.ToolD
 		Name:           tool.Name,
 		SourceID:       source.ID,
 		Visibility:     SourceVisibility(source),
-		Implementation: SourceImplementation(source),
+		Implementation: typ.ToolImplementationMCP,
 		Provider:       SourceProvider(source),
 		Description:    tool.Description,
 	}

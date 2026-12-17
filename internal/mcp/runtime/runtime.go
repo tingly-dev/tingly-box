@@ -194,7 +194,7 @@ func (r *Runtime) listBuiltinServerToolsForInjection(ctx context.Context, flags 
 	if r.virtualRegistry != nil {
 		virtualTools := r.virtualRegistry.ListVirtualTools()
 		for _, vt := range virtualTools {
-			if !r.isVirtualServerToolInjectableForFlags(vt, flags) {
+			if !isVirtualServerToolInjectable(vt) {
 				continue
 			}
 			// Virtual tools use "builtin" as source ID for normalization
@@ -268,28 +268,18 @@ func (r *Runtime) HasServerToolsForFlags(flags typ.RuleFlags) bool {
 		return false
 	}
 	for _, vt := range r.virtualRegistry.ListVirtualTools() {
-		if r.isVirtualServerToolInjectableForFlags(vt, typ.RuleFlags{}) {
+		if isVirtualServerToolInjectable(vt) {
 			return true
 		}
 	}
 	return false
 }
 
-func (r *Runtime) isVirtualServerToolInjectable(vt coretool.VirtualTool) bool {
-	if strings.TrimSpace(vt.Name) == "" || !IsServerVisibleVirtualTool(vt) {
-		return false
-	}
-
-	return true
-}
-
-// isVirtualServerToolInjectableForFlags is the per-request variant. Every
-// server-visible virtual tool is unconditional, so flags do not change it.
-func (r *Runtime) isVirtualServerToolInjectableForFlags(vt coretool.VirtualTool, flags typ.RuleFlags) bool {
-	if strings.TrimSpace(vt.Name) == "" || !IsServerVisibleVirtualTool(vt) {
-		return false
-	}
-	return true
+// isVirtualServerToolInjectable reports whether a virtual tool is offered as a
+// Server Tool. Every server-visible virtual tool is unconditional, so rule
+// flags do not change it.
+func isVirtualServerToolInjectable(vt coretool.VirtualTool) bool {
+	return strings.TrimSpace(vt.Name) != "" && IsServerVisibleVirtualTool(vt)
 }
 
 // IsMCPToolName checks whether a tool name is a normalized MCP tool.
@@ -646,7 +636,7 @@ func (r *Runtime) listInjectableServerToolNames(ctx context.Context, flags typ.R
 }
 
 func (r *Runtime) ListCallableServerToolNames(ctx context.Context) map[string]struct{} {
-	return r.listCallableServerToolNames(ctx, typ.GetRuleFlags(ctx))
+	return r.listInjectableServerToolNames(ctx, typ.GetRuleFlags(ctx))
 }
 
 // ListCallableServerToolNamesForFlags is ListCallableServerToolNames for an
@@ -656,26 +646,7 @@ func (r *Runtime) ListCallableServerToolNames(ctx context.Context) map[string]st
 // typ.GetRuleFlags(ctx). It is the per-request callable set — it includes a
 // rule/scenario web_tool on-demand selection — and is never cached.
 func (r *Runtime) ListCallableServerToolNamesForFlags(ctx context.Context, flags typ.RuleFlags) map[string]struct{} {
-	return r.listCallableServerToolNames(ctx, flags)
-}
-
-func (r *Runtime) listCallableServerToolNames(ctx context.Context, flags typ.RuleFlags) map[string]struct{} {
-	out := r.listInjectableServerToolNames(ctx, flags)
-	if r == nil {
-		return out
-	}
-	if r.virtualRegistry != nil {
-		for _, vt := range r.virtualRegistry.ListVirtualTools() {
-			if !IsServerVisibleVirtualTool(vt) || strings.TrimSpace(vt.Name) == "" {
-				continue
-			}
-			if !r.isVirtualServerToolInjectableForFlags(vt, flags) {
-				continue
-			}
-			out[NormalizeToolName("builtin", vt.Name)] = struct{}{}
-		}
-	}
-	return out
+	return r.listInjectableServerToolNames(ctx, flags)
 }
 
 // IsBuiltinServerToolAvailable reports whether a Server web tool is configured
@@ -809,7 +780,7 @@ func (r *Runtime) ListEnabledServerToolNames(ctx context.Context) map[string]str
 	out := r.ListClientVisibleMCPToolNames(ctx)
 	// Global-only set (no per-request rule flags): this result is cached across
 	// requests, so it must not fold in a request's web_tool opt-in.
-	for name := range r.listCallableServerToolNames(ctx, typ.RuleFlags{}) {
+	for name := range r.listInjectableServerToolNames(ctx, typ.RuleFlags{}) {
 		out[name] = struct{}{}
 	}
 	r.enabledNamesMu.Lock()

@@ -39,6 +39,9 @@ export default function MCPSourceWorkspace({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const serverTool = isServerToolSource(source);
+    // In-process built-ins (Images, Advisor) have no connection to edit: the
+    // generic editor would save them as a stdio source without a command.
+    const inProcess = source.transport === 'inprocess';
     const [configure, setConfigure] = useState(serverTool || (source.enabled !== false && route?.state !== 'connected'));
     const [confirmDelete, setConfirmDelete] = useState(false);
     const run = async (action: () => Promise<void>) => {
@@ -84,42 +87,48 @@ export default function MCPSourceWorkspace({
                     </Button>
                 </Alert>
             )}
-            <Accordion
-                expanded={configure}
-                onChange={(_, value) => setConfigure(value)}
-                disableGutters
-                elevation={0}
-                sx={{ border: '1px solid', borderColor: 'divider', '&:before': { display: 'none' } }}
-            >
-                <AccordionSummary expandIcon={<ExpandMore />}>
-                    <Typography style={{ fontWeight: 600 }}>
-                        {label('connectionSettings', 'Connection settings')}
-                    </Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                    <Stack spacing={2}>
-                        {!form.preset && <MCPPasteImport value={form} onChange={setForm} />}
-                        <TextField
-                            label={label('connectionName', 'Connection name')}
-                            value={form.name}
-                            onChange={(e) => setForm({ ...form, name: e.target.value })}
-                        />
-                        <MCPSourceEditor value={form} onChange={setForm} compact hideEnabled />
-                        <Button
-                            variant="contained"
-                            disabled={busy}
-                            onClick={() =>
-                                void run(async () => {
-                                    await saveSource(connectionPatch(form));
-                                    setConfigure(false);
-                                })
-                            }
-                        >
-                            {label('saveConnection', 'Save connection')}
-                        </Button>
-                    </Stack>
-                </AccordionDetails>
-            </Accordion>
+            {inProcess ? (
+                <Typography variant="body2" color="text.secondary">
+                    {label('builtinRuns', 'Runs inside Tingly Box.')}
+                </Typography>
+            ) : (
+                <Accordion
+                    expanded={configure}
+                    onChange={(_, value) => setConfigure(value)}
+                    disableGutters
+                    elevation={0}
+                    sx={{ border: '1px solid', borderColor: 'divider', '&:before': { display: 'none' } }}
+                >
+                    <AccordionSummary expandIcon={<ExpandMore />}>
+                        <Typography style={{ fontWeight: 600 }}>
+                            {label('connectionSettings', 'Connection settings')}
+                        </Typography>
+                    </AccordionSummary>
+                    <AccordionDetails>
+                        <Stack spacing={2}>
+                            {!form.preset && <MCPPasteImport value={form} onChange={setForm} />}
+                            <TextField
+                                label={label('connectionName', 'Connection name')}
+                                value={form.name}
+                                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                            />
+                            <MCPSourceEditor value={form} onChange={setForm} compact hideEnabled />
+                            <Button
+                                variant="contained"
+                                disabled={busy}
+                                onClick={() =>
+                                    void run(async () => {
+                                        await saveSource(connectionPatch(form));
+                                        setConfigure(false);
+                                    })
+                                }
+                            >
+                                {label('saveConnection', 'Save connection')}
+                            </Button>
+                        </Stack>
+                    </AccordionDetails>
+                </Accordion>
+            )}
             {!isBuiltinSource(source) && (
                 <Stack spacing={1}>
                     {confirmDelete && (

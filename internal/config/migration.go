@@ -914,9 +914,10 @@ func (c *Config) ccNameTakenLocked(name string) bool {
 }
 
 // migrateRemoveAdvisorConfigOnce deletes the old built-in Advisor source and
-// its tool policy. The Advisor has no configuration any more: a rule's advisor
-// flag names the consultation model, and the code carries the default quota
-// and tokens. Nothing from the old source is preserved. One-time (marker).
+// its tool policy. Nothing from the old source is preserved. One-time
+// (marker). Boot then seeds the in-process Advisor MCP source in its place
+// (registerBuiltinAdvisor, .design/advisor-mcp.md), which also repairs a
+// record this migration missed.
 func migrateRemoveAdvisorConfigOnce(c *Config) bool {
 	const marker = "20261203-remove-advisor-config"
 	if c.hasMigrationCompleted(marker) {

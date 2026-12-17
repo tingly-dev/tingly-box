@@ -11,21 +11,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"path"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/tingly-dev/tingly-box/internal/mcp/inproctools"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 )
 
 // Model is a request model of an active rule the Advisor can consult.
-type Model struct {
-	Name      string   `json:"name"`
-	Providers []string `json:"providers,omitempty"`
-}
+type Model = inproctools.RuleModel
 
 // Backend is the gateway side the tool calls. The server implements it by
 // dispatching to /tingly/openai/v1/chat/completions in process.
@@ -144,7 +141,7 @@ func (t *Tools) call(ctx context.Context, args callArgs) coretool.ToolResult {
 		return errorResult("advisor request failed: %v", err)
 	}
 	if status != http.StatusOK {
-		return errorResult("advisor request for model %q failed (HTTP %d): %s", model, status, upstreamMessage(respBody))
+		return errorResult("advisor request for model %q failed (HTTP %d): %s", model, status, inproctools.UpstreamMessage(respBody))
 	}
 	advice, err := extractAdvice(respBody)
 	if err != nil {
@@ -153,8 +150,10 @@ func (t *Tools) call(ctx context.Context, args callArgs) coretool.ToolResult {
 	return coretool.TextToolResult(advice)
 }
 
-// resolveModel uses the only model when one is omitted and exactly one exists,
-// the named one when it exists, otherwise returns an error listing the models.
+// resolveModel uses the first non-wildcard model when one is omitted, the
+// named one when a rule names it or a wildcard rule ("*") exists, otherwise
+// returns an error listing the models. Matching follows the gateway's
+// (config.MatchRuleByModelAndScenario): a rule is an exact name or "*".
 func (t *Tools) resolveModel(name string) (string, *coretool.ToolResult) {
 	models := t.backend.Models()
 	if len(models) == 0 {
@@ -164,45 +163,25 @@ func (t *Tools) resolveModel(name string) (string, *coretool.ToolResult) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		for _, m := range models {
-			if !isPattern(m.Name) {
+			if !isWildcard(m.Name) {
 				return m.Name, nil
 			}
 		}
-		r := modelListError("model is required: every rule is a pattern, so name a model that matches one.", models)
+		r := inproctools.ModelListError(`model is required: the only rule is the wildcard "*", so name the model to consult.`, models)
 		return "", &r
 	}
 	for _, m := range models {
-		if m.Name == name {
+		if m.Name == name || isWildcard(m.Name) {
 			return name, nil
 		}
-		if isPattern(m.Name) {
-			if ok, _ := path.Match(m.Name, name); ok {
-				return name, nil
-			}
-		}
 	}
-	r := modelListError(fmt.Sprintf("unknown model %q.", name), models)
+	r := inproctools.ModelListError(fmt.Sprintf("unknown model %q.", name), models)
 	return "", &r
 }
 
-func isPattern(name string) bool { return strings.ContainsAny(name, "*?[") }
-
-func modelListError(lead string, models []Model) coretool.ToolResult {
-	var b strings.Builder
-	b.WriteString(lead)
-	b.WriteString(" Call again with one of these models:\n")
-	for _, m := range models {
-		b.WriteString("- ")
-		b.WriteString(m.Name)
-		if len(m.Providers) > 0 {
-			b.WriteString(" (" + strings.Join(m.Providers, ", ") + ")")
-		}
-		b.WriteString("\n")
-	}
-	r := coretool.ErrorToolResult(strings.TrimRight(b.String(), "\n"))
-	r.StructuredContent = map[string]any{"models": models}
-	return r
-}
+// isWildcard mirrors config.IsWildcardRuleName: "*" is the only rule name the
+// gateway treats as matching any model.
+func isWildcard(name string) bool { return name == "*" }
 
 func extractAdvice(body []byte) (string, error) {
 	var resp struct {
@@ -244,25 +223,4 @@ func contentText(content any) string {
 	return ""
 }
 
-func upstreamMessage(body []byte) string {
-	var e struct {
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(body, &e) == nil && e.Error.Message != "" {
-		return e.Error.Message
-	}
-	msg := strings.TrimSpace(string(body))
-	if len(msg) > 500 {
-		msg = msg[:500] + "…"
-	}
-	if msg == "" {
-		msg = "no details"
-	}
-	return msg
-}
-
-func errorResult(format string, a ...any) coretool.ToolResult {
-	return coretool.ErrorToolResult(fmt.Sprintf(format, a...))
-}
+var errorResult = inproctools.Errorf

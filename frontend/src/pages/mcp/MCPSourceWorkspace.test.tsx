@@ -57,6 +57,8 @@ describe('configuration workspace', () => {
         const advisor = { ...source, id: 'advisor', origin: 'builtin', transport: 'inprocess' };
         open(advisor, { ...route, id: 'advisor' });
         expect(screen.queryByText(/Consultation model/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Connection settings' })).toBeNull();
+        expect(screen.getByText('Runs inside Tingly Box.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();
         expect(screen.queryAllByRole('switch')).toHaveLength(0);
     });

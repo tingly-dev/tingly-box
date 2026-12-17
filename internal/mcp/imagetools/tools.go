@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/imagestore"
+	"github.com/tingly-dev/tingly-box/internal/mcp/inproctools"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
@@ -28,10 +29,7 @@ const (
 )
 
 // Model is a request model of an active image rule.
-type Model struct {
-	Name      string   `json:"name"`
-	Providers []string `json:"providers,omitempty"`
-}
+type Model = inproctools.RuleModel
 
 // Backend is the gateway side the tools call. The server implements it by
 // dispatching to /tingly/imagegen/v1/images/{generations,edits} in process.
@@ -161,6 +159,4 @@ func (t *Tools) CallTool(ctx context.Context, toolName string, arguments string)
 	return t.call(ctx, op, args), nil
 }
 
-func errorResult(format string, a ...any) coretool.ToolResult {
-	return coretool.ErrorToolResult(fmt.Sprintf(format, a...))
-}
+var errorResult = inproctools.Errorf

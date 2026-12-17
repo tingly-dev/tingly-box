@@ -31,12 +31,12 @@ func call(t *testing.T, b *fakeBackend, args string) (string, bool) {
 }
 
 func TestAdvisorSendsQuestionAndContext(t *testing.T) {
-	b := &fakeBackend{models: []Model{{Name: "gpt-*"}, {Name: "reviewer"}}, status: http.StatusOK,
+	b := &fakeBackend{models: []Model{{Name: "*"}, {Name: "reviewer"}}, status: http.StatusOK,
 		body: `{"choices":[{"message":{"role":"assistant","content":"Ship it, but add a test."}}]}`}
 	text, isErr := call(t, b, `{"question":"Is this done?","context":"I fixed the bug."}`)
 	require.False(t, isErr)
 	require.Equal(t, "Ship it, but add a test.", text)
-	require.Equal(t, "reviewer", b.got["model"], "the first non-pattern model is the default")
+	require.Equal(t, "reviewer", b.got["model"], "the first non-wildcard model is the default")
 	messages := b.got["messages"].([]any)
 	require.Len(t, messages, 2)
 	require.Contains(t, messages[1].(map[string]any)["content"], "I fixed the bug.")
@@ -61,9 +61,9 @@ func TestAdvisorValidatesBeforeSpending(t *testing.T) {
 }
 
 func TestAdvisorReportsUpstreamFailure(t *testing.T) {
-	b := &fakeBackend{models: []Model{{Name: "gpt-*"}}, status: http.StatusBadGateway, body: `{"error":{"message":"upstream down"}}`}
-	text, isErr := call(t, b, `{"question":"q","model":"gpt-5"}`)
+	b := &fakeBackend{models: []Model{{Name: "*"}}, status: http.StatusBadGateway, body: `{"error":{"message":"upstream down"}}`}
+	text, isErr := call(t, b, `{"question":"q","model":"openai/gpt-5"}`)
 	require.True(t, isErr)
-	require.Equal(t, "gpt-5", b.got["model"], "a name matching a pattern rule is accepted")
+	require.Equal(t, "openai/gpt-5", b.got["model"], "the wildcard rule accepts any name, as the gateway does")
 	require.Contains(t, text, "upstream down")
 }
