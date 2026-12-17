@@ -119,7 +119,6 @@ const isWorking = (status: string) => status === 'working' || status === 'waitin
 
 // Its project and URL parameters come from its pane (paneScope): the
 // router's alone or on top, the `split.` keys below.
-
 function ProjectPaneBody() {
     const { id, params, setParams, scope } = usePaneRoute();
     // A split pane keeps its floating windows' places apart from the other pane's.
