@@ -53,6 +53,10 @@ type AnthropicClient struct {
 	// temperature/top_p/top_k sampling extras the v2 wire rejects. WireV1
 	// (2023-06-01) keeps every classic behavior unchanged.
 	wire AnthropicWire
+	// pinnedBetas are the anthropic-beta flags this client sends on every
+	// request (the Claude Code fixed header). The send path gates the
+	// Claude-Code-only body extras on them; generic clients leave it empty.
+	pinnedBetas []string
 }
 
 // NewAnthropicClient creates a new Anthropic client wrapper over the standard
@@ -245,17 +249,20 @@ func context1MHeaderOpts(ctx context.Context) []anthropicOption.RequestOption {
 // MessagesNew creates a new message request
 func (c *AnthropicClient) MessagesNew(ctx context.Context, req *anthropic.MessageNewParams) (*anthropic.Message, error) {
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeMessageExtras(ctx, req)
 	return c.client.Messages.New(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
 // MessagesNewStreaming creates a new streaming message request
 func (c *AnthropicClient) MessagesNewStreaming(ctx context.Context, req *anthropic.MessageNewParams) *anthropicstream.Stream[anthropic.MessageStreamEventUnion] {
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeMessageExtras(ctx, req)
 	return c.client.Messages.NewStreaming(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
 // MessagesCountTokens counts tokens for a message request
 func (c *AnthropicClient) MessagesCountTokens(ctx context.Context, req *anthropic.MessageCountTokensParams) (*anthropic.MessageTokensCount, error) {
+	c.gateClaudeCodeMessageCountTokensExtras(ctx, req)
 	return c.client.Messages.CountTokens(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
@@ -268,6 +275,7 @@ func betaQuery() anthropicOption.RequestOption {
 
 func (c *AnthropicClient) BetaMessagesCountTokens(ctx context.Context, req *anthropic.BetaMessageCountTokensParams) (*anthropic.BetaMessageTokensCount, error) {
 	req.Betas = withContext1MBeta(ctx, req.Betas)
+	c.gateClaudeCodeCountTokensExtras(ctx, req)
 	betaOpts := []anthropicOption.RequestOption{betaQuery()}
 	if c.wire == WireV2 {
 		// V2 API has no ?beta=true routing; drop the classic query.
@@ -285,6 +293,7 @@ func (c *AnthropicClient) BetaMessagesNew(ctx context.Context, req *anthropic.Be
 		betaOpts = nil
 	}
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeBodyExtras(ctx, req)
 	return c.client.Beta.Messages.New(ctx, *req, betaOpts...)
 }
 
@@ -297,15 +306,67 @@ func (c *AnthropicClient) BetaMessagesNewStreaming(ctx context.Context, req *ant
 		betaOpts = nil
 	}
 	c.stripSamplingExtrasV2(req)
+	c.gateClaudeCodeBodyExtras(ctx, req)
 	return c.client.Beta.Messages.NewStreaming(ctx, *req, betaOpts...)
 }
 
+// gateClaudeCodeBodyExtras strips the gateway-only and beta-gated body members
+// a broad decode could keep, replaying a gated member only when this request
+// actually carries its beta, and clears the v2-typed members without their
+// beta. The native Claude Code profile does this itself with its composed
+// header; every other path — the legacy Claude client, generic Anthropic API-key
+// providers, Bedrock/Vertex — lands here, so no field outlives its beta on any
+// upstream.
+func (c *AnthropicClient) gateClaudeCodeBodyExtras(ctx context.Context, req *anthropic.BetaMessageNewParams) {
+	applyClaudeCodeBodyExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.sentClaudeCodeBetas(ctx, req.Betas))
+}
+
+// gateClaudeCodeMessageExtras is the v1-Messages counterpart; its params carry
+// no Betas field, so the final header is the pinned flags plus context-1m and
+// anything the transport will forward.
+func (c *AnthropicClient) gateClaudeCodeMessageExtras(ctx context.Context, req *anthropic.MessageNewParams) {
+	betas := append([]string{}, c.pinnedBetas...)
+	if typ.GetRuleFlags(ctx).Context1M {
+		betas = append(betas, AnthropicContext1m)
+	}
+	betas = append(betas, typ.GetForwardedAnthropicBetas(ctx)...)
+	applyClaudeCodeMessageExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, betas)
+}
+
+// gateClaudeCodeCountTokensExtras is the count_tokens counterpart.
+func (c *AnthropicClient) gateClaudeCodeCountTokensExtras(ctx context.Context, req *anthropic.BetaMessageCountTokensParams) {
+	applyClaudeCodeCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.sentClaudeCodeBetas(ctx, req.Betas))
+}
+
+// gateClaudeCodeMessageCountTokensExtras is the v1 count_tokens counterpart.
+func (c *AnthropicClient) gateClaudeCodeMessageCountTokensExtras(ctx context.Context, req *anthropic.MessageCountTokensParams) {
+	betas := append([]string{}, c.pinnedBetas...)
+	if typ.GetRuleFlags(ctx).Context1M {
+		betas = append(betas, AnthropicContext1m)
+	}
+	betas = append(betas, typ.GetForwardedAnthropicBetas(ctx)...)
+	applyClaudeCodeMessageCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, betas)
+}
+
+// sentClaudeCodeBetas is the beta set a request will carry in its
+// anthropic-beta header: the client's pinned flags, the per-request ones, and
+// the ones the transport will add (ForwardedAnthropicBetas, e.g. #3201's
+// inbound allowlist). The body gate must see the transport's too: a field whose
+// beta is added after the gate would otherwise be stripped.
+func (c *AnthropicClient) sentClaudeCodeBetas(ctx context.Context, reqBetas []anthropic.AnthropicBeta) []string {
+	betas := make([]string, 0, len(c.pinnedBetas)+len(reqBetas))
+	betas = append(betas, c.pinnedBetas...)
+	for _, b := range reqBetas {
+		betas = append(betas, string(b))
+	}
+	return append(betas, typ.GetForwardedAnthropicBetas(ctx)...)
+}
+
 // stripSamplingExtrasV2 drops temperature / top_p / top_k from the request's
-// extra fields on the V2 wire. The decode-preservation patch routes those
-// sampling params through extras (see internal/protocol/request/sampling_extra.go)
-// so the classic 2023-06-01 wire still carries them; the 2026-10-21 wire
-// rejects them outright, so the V2 client must not send them. No-op on the
-// classic client.
+// extra fields on the V2 wire. The decode wrappers restore those sampling
+// params into extras (protocol.RestoreSamplingExtras) so the classic
+// 2023-06-01 wire still carries them; the 2026-10-21 wire rejects them
+// outright, so the V2 client must not send them. No-op on the classic client.
 func (c *AnthropicClient) stripSamplingExtrasV2(req interface {
 	ExtraFields() map[string]any
 	SetExtraFields(map[string]any)

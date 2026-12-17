@@ -191,3 +191,19 @@ func init() {
 `,
 	}
 }
+
+func TestRestoreSamplingExtrasSkipsNull(t *testing.T) {
+	raw := []byte(`{"model":"claude-sonnet","max_tokens":8,
+		"messages":[{"role":"user","content":"hi"}],
+		"temperature":null,"top_p":0.5}`)
+	var r AnthropicMessagesRequest
+	require.NoError(t, json.Unmarshal(raw, &r))
+	extras := r.ExtraFields()
+	_, hasTemp := extras["temperature"]
+	assert.False(t, hasTemp, "a null temperature means unset and must not be forwarded")
+	assert.Equal(t, 0.5, extras["top_p"])
+
+	out, err := json.Marshal(r.MessageNewParams)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), `"temperature"`)
+}

@@ -185,57 +185,232 @@ var claudeCacheControlExtraBetas = map[string]string{
 	"scope":             betaPromptCachingScope,
 }
 
-// applyClaudeCodeBodyExtras restores the inbound body members the typed
-// params dropped, gated by their paired beta (see claudeCodeBodyExtraBetas).
-// Anthropic's gateway protocol asks proxies to pass unknown body fields
-// through unchanged; the typed SDK params would otherwise lose them.
-func applyClaudeCodeBodyExtras(req *anthropic.BetaMessageNewParams, extras map[string]json.RawMessage, betas []string) {
-	if len(extras) == 0 {
+// claudeCodeGatewayOnlyFields are members addressed to the gateway itself
+// (request routing tags, server-side classifier hints), never to an API
+// upstream: they and their betas must be stripped before any upstream.
+var claudeCodeGatewayOnlyFields = map[string]struct{}{
+	"tags":       {},
+	"safeguards": {},
+}
+
+// claudeCodeExtraParams is the extra-fields surface shared by the v1/beta
+// Messages and count-token params and their cache_control members.
+type claudeCodeExtraParams interface {
+	ExtraFields() map[string]any
+	SetExtraFields(map[string]any)
+}
+
+// stripClaudeCodeTopExtras drops the gateway-only members (addressed to the
+// gateway, never to an API upstream) and the beta-gated members from a params'
+// top-level extra fields. It returns the gated values it removed, keyed by
+// member name, so a caller that holds the paired beta can replay them.
+func stripClaudeCodeTopExtras(params claudeCodeExtraParams) map[string]any {
+	kept := params.ExtraFields()
+	if len(kept) == 0 {
+		return nil
+	}
+	rest := make(map[string]any, len(kept))
+	var dropped map[string]any
+	for name, v := range kept {
+		if _, gated := claudeCodeBodyExtraBetas[name]; gated {
+			if dropped == nil {
+				dropped = map[string]any{}
+			}
+			dropped[name] = v
+			continue
+		}
+		if _, gatewayOnly := claudeCodeGatewayOnlyFields[name]; gatewayOnly {
+			continue
+		}
+		rest[name] = v
+	}
+	params.SetExtraFields(rest)
+	return dropped
+}
+
+// replayClaudeCodeTopExtras restores the gated members whose beta is in sent.
+// The raw inbound body value wins; the SDK-preserved value (dropped) covers
+// callers that build the typed params without BodyExtras. skipTop names members
+// the caller already carries on a typed field (v2's thread union), for which an
+// extra would be a duplicate.
+func replayClaudeCodeTopExtras(params claudeCodeExtraParams, dropped map[string]any, extras map[string]json.RawMessage, sent, skipTop map[string]struct{}) {
+	fields := map[string]any{}
+	for name, beta := range claudeCodeBodyExtraBetas {
+		if _, ok := sent[beta]; !ok {
+			continue
+		}
+		if _, ok := skipTop[name]; ok {
+			continue
+		}
+		if raw, ok := extras[name]; ok {
+			fields[name] = raw
+		} else if v, ok := dropped[name]; ok {
+			fields[name] = v
+		}
+	}
+	if len(fields) == 0 {
 		return
 	}
+	merged := map[string]any{}
+	for k, v := range params.ExtraFields() {
+		merged[k] = v
+	}
+	for k, v := range fields {
+		merged[k] = v
+	}
+	params.SetExtraFields(merged)
+}
+
+// stripClaudeCodeCacheControlExtras drops the beta-gated top-level cache_control
+// members the SDK type lacks (see claudeCacheControlExtraBetas) and returns the
+// removed values for replay under their beta.
+func stripClaudeCodeCacheControlExtras(cc claudeCodeExtraParams) map[string]any {
+	kept := cc.ExtraFields()
+	if len(kept) == 0 {
+		return nil
+	}
+	rest := make(map[string]any, len(kept))
+	var dropped map[string]any
+	for name, v := range kept {
+		if _, gated := claudeCacheControlExtraBetas[name]; gated {
+			if dropped == nil {
+				dropped = map[string]any{}
+			}
+			dropped[name] = v
+			continue
+		}
+		rest[name] = v
+	}
+	cc.SetExtraFields(rest)
+	return dropped
+}
+
+// replayClaudeCodeCacheControlExtras restores the gated cache_control members
+// whose beta is in sent. The raw inbound body value wins over the value the SDK
+// preserved on decode.
+func replayClaudeCodeCacheControlExtras(cc claudeCodeExtraParams, dropped map[string]any, raw json.RawMessage, sent map[string]struct{}) {
+	var body map[string]json.RawMessage
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &body)
+	}
+	extra := map[string]any{}
+	for name, beta := range claudeCacheControlExtraBetas {
+		if _, ok := sent[beta]; !ok {
+			continue
+		}
+		if v, ok := body[name]; ok {
+			extra[name] = v
+		} else if v, ok := dropped[name]; ok {
+			extra[name] = v
+		}
+	}
+	if len(extra) == 0 {
+		return
+	}
+	merged := map[string]any{}
+	for k, v := range cc.ExtraFields() {
+		merged[k] = v
+	}
+	for k, v := range extra {
+		merged[k] = v
+	}
+	cc.SetExtraFields(merged)
+}
+
+// gateClaudeCodeExtras strips the gateway-only and gated members from params
+// and replays the gated ones whose beta is in betas. cc is the params'
+// top-level cache_control, or nil when the request has none.
+//
+// Anthropic's gateway protocol asks proxies to pass unknown body fields through
+// unchanged; the typed SDK params lose them on decode (the fork's tingly-dev-v2.18.1
+// drops unknown members, see .research/20261109-anthropic-sdk-v2-migration.md),
+// so the gated ones come back only from BodyExtras. The strip is defensive: it
+// covers extras a caller set itself, so no such field reaches an upstream that
+// never sent the beta that enables it.
+func gateClaudeCodeExtras(top, cc claudeCodeExtraParams, extras map[string]json.RawMessage, betas []string, skipTop map[string]struct{}) {
 	sent := make(map[string]struct{}, len(betas))
 	for _, b := range betas {
 		sent[b] = struct{}{}
 	}
-	fields := map[string]any{}
-	for name, beta := range claudeCodeBodyExtraBetas {
-		if raw, ok := extras[name]; ok {
-			if _, ok := sent[beta]; ok {
-				fields[name] = raw
-			}
-		}
+	replayClaudeCodeTopExtras(top, stripClaudeCodeTopExtras(top), extras, sent, skipTop)
+	if cc == nil {
+		return
 	}
-	if len(fields) > 0 {
-		merged := map[string]any{}
-		for k, v := range req.ExtraFields() {
-			merged[k] = v
-		}
-		for k, v := range fields {
-			merged[k] = v
-		}
-		req.SetExtraFields(merged)
-	}
+	replayClaudeCodeCacheControlExtras(cc, stripClaudeCodeCacheControlExtras(cc), extras["cache_control"], sent)
+}
 
-	// top-level cache_control: only members the SDK type lacks
-	raw, ok := extras["cache_control"]
-	if !ok || param.IsOmitted(req.CacheControl) {
-		return
+// gateClaudeCodeTypedFields clears the v2-typed request members whose beta this
+// request does not send. Unknown extras no longer survive decode (the SDK drops
+// them; the protocol wrapper restores only the sampling fields), so the typed
+// members are what the send layer still has to gate.
+func gateClaudeCodeTypedFields(req *anthropic.BetaMessageNewParams, betas []string) {
+	sent := make(map[string]struct{}, len(betas))
+	for _, b := range betas {
+		sent[b] = struct{}{}
 	}
-	var cc map[string]json.RawMessage
-	if json.Unmarshal(raw, &cc) != nil {
-		return
+	if _, ok := sent[betaMessageThreads]; !ok {
+		req.Thread = anthropic.BetaMessageThreadParamUnion{}
 	}
-	ccExtra := map[string]any{}
-	for name, beta := range claudeCacheControlExtraBetas {
-		if v, ok := cc[name]; ok {
-			if _, ok := sent[beta]; ok {
-				ccExtra[name] = v
-			}
-		}
+	if _, ok := sent[betaFallbackCredit]; !ok {
+		req.FallbackCreditToken = anthropic.BetaMessageNewParamsFallbackCreditTokenUnion{}
 	}
-	if len(ccExtra) > 0 {
-		req.CacheControl.SetExtraFields(ccExtra)
+	_, sideFallback := sent[betaServerSideFallback]
+	_, sideFallbackCategory := sent[betaServerSideFallbackCategory]
+	if !sideFallback && !sideFallbackCategory {
+		req.Fallbacks = anthropic.BetaFallbacksParamUnion{}
 	}
+}
+
+// applyClaudeCodeBodyExtras restores the inbound body members the typed params
+// drop, gated by their paired beta (see claudeCodeBodyExtraBetas). It is the
+// beta Messages form of gateClaudeCodeExtras, used by the native Claude Code
+// profile and by the shared Anthropic client send path.
+func applyClaudeCodeBodyExtras(req *anthropic.BetaMessageNewParams, extras map[string]json.RawMessage, betas []string) {
+	// thread and the fallback members are typed in v2, so the extras strip does
+	// not see them; clear them unless their beta is sent. A typed thread that
+	// survives is the replay itself (an extra would duplicate it).
+	gateClaudeCodeTypedFields(req, betas)
+	threadTyped := req.Thread.OfCreate != nil || req.Thread.OfContinue != nil
+	var skipTop map[string]struct{}
+	if threadTyped {
+		skipTop = map[string]struct{}{"thread": {}}
+	}
+	var cc claudeCodeExtraParams
+	if !param.IsOmitted(req.CacheControl) {
+		cc = &req.CacheControl
+	}
+	gateClaudeCodeExtras(req, cc, extras, betas, skipTop)
+}
+
+// applyClaudeCodeMessageExtras is the v1 Messages form of
+// gateClaudeCodeExtras. The v1 params have no Betas field of their own, so the
+// caller passes whatever the final header will carry (the client's pinned
+// flags and context-1m).
+func applyClaudeCodeMessageExtras(req *anthropic.MessageNewParams, extras map[string]json.RawMessage, betas []string) {
+	var cc claudeCodeExtraParams
+	if !param.IsOmitted(req.CacheControl) {
+		cc = &req.CacheControl
+	}
+	gateClaudeCodeExtras(req, cc, extras, betas, nil)
+}
+
+// applyClaudeCodeCountTokensExtras is the beta count_tokens form of
+// gateClaudeCodeExtras.
+func applyClaudeCodeCountTokensExtras(req *anthropic.BetaMessageCountTokensParams, extras map[string]json.RawMessage, betas []string) {
+	var cc claudeCodeExtraParams
+	if !param.IsOmitted(req.CacheControl) {
+		cc = &req.CacheControl
+	}
+	gateClaudeCodeExtras(req, cc, extras, betas, nil)
+}
+
+// applyClaudeCodeMessageCountTokensExtras is the v1 count_tokens form.
+func applyClaudeCodeMessageCountTokensExtras(req *anthropic.MessageCountTokensParams, extras map[string]json.RawMessage, betas []string) {
+	var cc claudeCodeExtraParams
+	if !param.IsOmitted(req.CacheControl) {
+		cc = &req.CacheControl
+	}
+	gateClaudeCodeExtras(req, cc, extras, betas, nil)
 }
 
 // claudeCodeCountTokensBetas is the subset the CLI sends on count_tokens.
