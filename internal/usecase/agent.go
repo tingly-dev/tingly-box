@@ -68,6 +68,22 @@ func (uc *AgentUseCase) RoutingKey(agentType agent.AgentType) (requestModel stri
 	}
 }
 
+// RoutingRule returns the rule an agent type routes through now, or nil. The
+// Claude Code rule is found by its built-in UUID, so a renamed rule is still
+// the one; the others by their routing key.
+func (uc *AgentUseCase) RoutingRule(agentType agent.AgentType) (*typ.Rule, typ.RuleScenario, error) {
+	requestModel, scenario, err := uc.RoutingKey(agentType)
+	if err != nil {
+		return nil, "", err
+	}
+	if agentType == agent.AgentTypeClaudeCode {
+		if uuid := uc.cfg.ClaudeCodeRuleUUID(scenario, "cc"); uuid != "" {
+			return uc.cfg.GetRuleByUUID(uuid), scenario, nil
+		}
+	}
+	return uc.cfg.GetRuleByRequestModelAndScenario(requestModel, scenario), scenario, nil
+}
+
 // ResolveRoutingRequest identifies the agent type to resolve routing for.
 type ResolveRoutingRequest struct {
 	AgentType agent.AgentType `json:"agent_type"`
@@ -104,10 +120,11 @@ func (uc *AgentUseCase) ResolveRouting(req ResolveRoutingRequest) (ResolveRoutin
 
 	res := ResolveRoutingResult{RequestModel: requestModel, Scenario: scenario}
 
-	rule := uc.cfg.GetRuleByRequestModelAndScenario(requestModel, scenario)
+	rule, _, _ := uc.RoutingRule(req.AgentType)
 	if rule == nil {
 		return res, nil
 	}
+	res.RequestModel = rule.RequestModel
 	res.RuleFound = true
 	res.RuleActive = rule.Active
 	res.ResponseModel = rule.ResponseModel

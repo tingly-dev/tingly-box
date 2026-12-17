@@ -35,7 +35,7 @@ Both are one-time and idempotent through `MigrationsCompleted` markers.
 - `20261022-claude-code-unified-slot-rules`: old `agent apply` switched every tier rule on regardless of mode, which would now read as "all slots split". For unified configs the tier rules are switched off. Separate configs are left alone.
 - `20261023-claude-code-fold-separate`: for a separate scenario or profile, the `default` rule's routing is copied into `cc` (which becomes active) and the `default` rule is deleted; its slot rules stay on as they were, so routing is unchanged. `Flags.Unified/Separate` are cleared and profiles are marked unified. Unified configs just lose their (unused) `default` rule.
 - `20261024-claude-code-short-request-models`: the main scenario's rules took the names profiles always had — `tingly/cc` → `cc`, `tingly/cc-sonnet` → `sonnet`, … Only a rule still carrying its seeded name is renamed, and never onto a name another rule already answers to.
-- Settings files written earlier still name `tingly/cc`, `tingly/cc-<slot>`, `tingly/cc-default` (profile: `default`). `MatchRuleByModelAndScenario` aliases all of them to the short-named slot rule (`legacyCCRequestAlias`) **permanently**; no "separate" label is kept for migrated profiles.
+- Settings files written earlier still name `tingly/cc`, `tingly/cc-<slot>`, `tingly/cc-default` (profile: `default`). `MatchRuleByModelAndScenario` routes all of them, and the short names, to the slot rule by its UUID whatever it is called now (`ccFixedRequestNames`, `claude-code-config.md` §5.4) **permanently**; no "separate" label is kept for migrated profiles.
 
 ## Left behind on purpose
 

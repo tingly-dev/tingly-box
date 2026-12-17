@@ -881,7 +881,7 @@ func (c *Config) foldCCDefaultRuleLocked(scenario typ.RuleScenario, wasSeparate 
 // "tingly/cc", "tingly/cc-sonnet", ... to the short names profiles already use
 // ("cc", "sonnet", ...). Only a rule still carrying its seeded name is renamed,
 // and never onto a name another rule of the scenario already answers to. Old
-// settings files keep routing through legacyCCRequestAlias.
+// settings files keep routing through ccFixedRequestNames.
 func shortenClaudeCodeRequestModelsOnce(c *Config) bool {
 	const marker = "20261024"
 	if c.hasMigrationCompleted(marker) {

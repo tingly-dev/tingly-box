@@ -46,9 +46,21 @@ var claudeCodeSlotRules = []string{"haiku", "sonnet", "opus", "subagent", "fable
 // with a rule of its own) is left alone, and every other slot rule gets the
 // provider while staying off, so splitting that slot later still routes.
 func (aa *AgentApply) createOrUpdateClaudeCodeRules(providerUUID, model string) (int, int, error) {
-	created, updated, err := aa.createOrUpdateRulesForScenario(typ.ScenarioClaudeCode, "Claude Code", ClaudeCodeRequestModels[:1], providerUUID, model)
-	if err != nil {
-		return created, updated, err
+	created, updated := 0, 0
+	// The main rule is found by its UUID: a renamed rule is still the one.
+	if main := aa.config.GetRuleByUUID(aa.config.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, "cc")); main != nil {
+		main.Services = []*loadbalance.Service{{Active: true, Provider: providerUUID, Model: model}}
+		main.Active = true
+		if err := aa.config.UpdateRule(main.UUID, *main); err != nil {
+			return created, updated, fmt.Errorf("failed to update rule %s: %w", main.RequestModel, err)
+		}
+		updated++
+	} else {
+		var err error
+		created, updated, err = aa.createOrUpdateRulesForScenario(typ.ScenarioClaudeCode, "Claude Code", ClaudeCodeRequestModels[:1], providerUUID, model)
+		if err != nil {
+			return created, updated, err
+		}
 	}
 	for _, name := range claudeCodeSlotRules {
 		uuid := aa.config.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, name)

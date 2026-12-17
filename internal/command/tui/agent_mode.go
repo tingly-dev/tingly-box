@@ -68,14 +68,13 @@ func agentStatusLabel(cfg *serverconfig.Config, info agent.AgentInfo) string {
 	if cfg == nil {
 		return info.Description
 	}
-	requestModel, scenario, err := usecase.NewAgentUseCase(cfg, "localhost").RoutingKey(info.Type)
+	rule, _, err := usecase.NewAgentUseCase(cfg, "localhost").RoutingRule(info.Type)
 	if err != nil {
 		if info.Description != "" {
 			return "not configured · " + info.Description
 		}
 		return "not configured"
 	}
-	rule := cfg.GetRuleByRequestModelAndScenario(requestModel, scenario)
 	if rule != nil && len(rule.Services) > 0 && rule.Services[0].Provider != "" {
 		if p, err := cfg.GetProviderByUUID(rule.Services[0].Provider); err == nil && p != nil {
 			return fmt.Sprintf("configured · %s:%s", p.Name, rule.Services[0].Model)

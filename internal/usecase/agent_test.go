@@ -328,3 +328,33 @@ func TestAgentUseCase_Restore_InvalidAgentType(t *testing.T) {
 		t.Fatal("expected an error for an invalid agent type")
 	}
 }
+
+// The Claude Code rule is found by its built-in UUID, so a renamed rule is
+// still the one apply resolves (and reports under its current name).
+func TestAgentUseCase_ResolveRouting_RenamedClaudeCodeRule(t *testing.T) {
+	cfg, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+	provider := &typ.Provider{
+		UUID: serverconfig.GenerateUUID(), Name: "p", APIBase: "https://api.example.com", APIStyle: "anthropic",
+		AuthType: typ.AuthTypeAPIKey, Token: "t", Enabled: true,
+	}
+	if err := cfg.AddProvider(provider); err != nil {
+		t.Fatalf("AddProvider: %v", err)
+	}
+	rule := cfg.GetRuleByUUID(serverconfig.RuleUUIDCC)
+	rule.RequestModel = "glm"
+	rule.Services = []*loadbalance.Service{{Provider: provider.UUID, Model: "glm-5", Active: true}}
+	if err := cfg.UpdateRule(rule.UUID, *rule); err != nil {
+		t.Fatalf("UpdateRule: %v", err)
+	}
+
+	res, err := NewAgentUseCase(cfg, cfg.LocalBaseURL()).ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeClaudeCode})
+	if err != nil {
+		t.Fatalf("ResolveRouting: %v", err)
+	}
+	if !res.RuleFound || !res.ServiceUsable || res.Model != "glm-5" || res.RequestModel != "glm" {
+		t.Errorf("ResolveRouting = %+v, want the renamed built-in rule", res)
+	}
+}

@@ -250,8 +250,8 @@ not runtime discovery.
 
 `builtin:claude_code:default` is gone: separate mode was folded into per-slot
 rules (`claude-code-slots.md`). Request models used to be `tingly/cc`,
-`tingly/cc-sonnet`, …; they now match profiles' short names (`cc`, `sonnet`, …)
-and the old names stay as permanent aliases. The `fable` tier was added later. A migration
+`tingly/cc-sonnet`, …; they now match profiles' short names (`cc`, `sonnet`, …).
+Both spellings, and `default`, are the slot's **fixed names** (§5.4). The `fable` tier was added later. A migration
 (`backfillFableRuleOnce`, once per config) seeds `builtin:claude_code:fable` for
 existing configs, copying the opus rule's services, flags, load-balancing tactic
 and active state (only when the opus rule exists, and never over a rule that
@@ -284,8 +284,8 @@ itself. It does not depend on array order or canonical names:
   requests that rule's `request_model`;
 - every other slot requests the `builtin:claude_code:cc` rule's.
 
-If the default rule is missing (e.g. user deleted it manually), the slot
-falls back to `cc`. Form remains usable.
+If the default rule is missing or switched off, the slot falls back to `cc`,
+which as a fixed name still reaches the default rule (§5.4). Form remains usable.
 
 ### 5.4 The closing loop: `request_model` is the routing key
 
@@ -308,7 +308,38 @@ backend rule:                          frontend env:
 
 The env string is the rule's primary key for routing. That's why the
 form's "model slot" input is, semantically, the routing key — not a
-display label.
+display label. Renaming a rule is how the user changes the model id Claude
+Code sends (and shows).
+
+A rename must not cut off what was written before it, so the rules are
+locked by UUID wherever tb looks one up (2026-12-17):
+
+- **Fixed names route by UUID.** `ccFixedRequestNames` (`internal/config/rule.go`)
+  maps each slot's seeded short name, its old `tingly/cc*` name, and `default`
+  (→ `cc`) to the slot. `MatchRuleByModelAndScenario` tries the current name
+  first (exact, then without `[1m]`), then a fixed name resolves to the slot's
+  rule by `BuiltinRuleUUID` (legacy UUID as fallback) in the same scenario,
+  main or profile — whatever that rule is called now. A settings file written
+  before the rename, a running `claude`, or the env's `cc` fallback for a
+  switched-off rule keep reaching the same rule.
+- **Fixed names are reserved.** In a Claude Code scenario a rule may not be
+  renamed, or created, onto another slot's fixed name (`UpdateRule`/`AddRule`
+  refuse it with "reserved for the Claude Code … rule"); otherwise a stale tier
+  would silently reach another rule (opus → a sonnet rule renamed to `opus`).
+  A slot may always take its own fixed names back. Configs that already hold
+  such a rule (older configs, or a duplicate `cc` rule a pre-fix provider apply
+  created) are not rewritten: startup logs a warning and the exact current name
+  still wins.
+- **Apply finds the rule by UUID.** Provider apply (`agent apply claude-code`,
+  the TUI) updates `builtin:claude_code:cc` whatever its name, and
+  `AgentUseCase.RoutingRule`/`ResolveRouting` report it under its current name.
+- **A rename re-applies.** Saving a renamed slot rule on the Claude Code page
+  re-applies the main settings (only when they were applied), like the 1M
+  toggle, so `~/.claude/settings.json` names the rule as it is called now.
+  Profile settings files are rebuilt on every launch and need nothing.
+
+Only an arbitrary earlier name (renamed `glm` → `kimi`) is not remembered: a
+`claude` still running with `glm` fails until restarted.
 
 ### 5.5 Model slots are the rules' (superseded the env/rule decoupling)
 

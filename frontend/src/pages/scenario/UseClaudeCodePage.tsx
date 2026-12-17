@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { applyClaudeConfig, applyContext1M, reapplyClaudeConfig } from './components/claudeCodeApply';
+import { applyClaudeConfig, applyContext1M, applyRuleRename, reapplyClaudeConfig } from './components/claudeCodeApply';
 import ClaudeCodeConfigModal from './components/ClaudeCodeConfigModal';
 import DuplicateMainProfileButton from './components/DuplicateMainProfileButton';
 import { AgentPage, type AgentPageDescriptor, type AgentPageSlot } from './AgentPage';
@@ -39,6 +39,7 @@ const claudeCode: AgentPageDescriptor = {
         apply: (t, ctx) => reapplyClaudeConfig(t, ctx),
         applyWithStatusLine: (t, ctx) => reapplyClaudeConfig(t, ctx, { installStatusLine: true }),
         applyContext1M,
+        applyRuleRename,
         renderDialog: (slot) => <ClaudeCodeSetupDialog slot={slot} />,
     },
     install: {
