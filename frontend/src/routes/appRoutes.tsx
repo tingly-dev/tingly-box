@@ -41,6 +41,7 @@ const UseVSCodePage = lazy(() => import('@/pages/scenario/UseVSCodePage'));
 const UseCursorPage = lazy(() => import('@/pages/scenario/UseCursorPage'));
 const UseEmbedPage = lazy(() => import('@/pages/scenario/UseEmbedPage'));
 const UseDecisionsPage = lazy(() => import('@/pages/scenario/UseDecisionsPage'));
+const DesignPage = lazy(() => import('@/pages/design/DesignPage'));
 const ImageApiPage = lazy(() => import('@/pages/image/ImageApiPage'));
 const ImagePlaygroundPage = lazy(() => import('@/pages/image/ImagePlaygroundPage'));
 const ImageProfilePage = lazy(() => import('@/pages/image/ImageProfilePage'));
@@ -150,7 +151,10 @@ export const appRoutes = (
             <Route path="/agent/cursor" element={<UseCursorPage />} />
             <Route path="/agent/embed" element={<UseEmbedPage />} />
             <Route path="/agent/decisions" element={<UseDecisionsPage />} />
-            {/* Image owns the drawing workspace; Gateway owns /image/api. Keep old /agent/* links. */}
+            <Route path="/design/new/blank" element={<ExperimentalFeatureGate feature="design"><DesignPage view="new" /></ExperimentalFeatureGate>} />
+            <Route path="/design/trash/list" element={<ExperimentalFeatureGate feature="design"><DesignPage view="trash" /></ExperimentalFeatureGate>} />
+            <Route path="/design/:project?" element={<ExperimentalFeatureGate feature="design"><DesignPage /></ExperimentalFeatureGate>} />
+            {/* Design keeps the drawing URLs; Gateway owns /image/api. Keep old /agent/* links. */}
             <Route path="/image" element={<Navigate to="/image/playground" replace />} />
             <Route path="/image/playground" element={<ImagePlaygroundPage />} />
             <Route path="/image/profile/:profileId" element={<ImageProfilePage />} />

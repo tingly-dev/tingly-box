@@ -32,6 +32,9 @@ importers:
       '@tabler/icons-react':
         specifier: ^3.49.0
         version: 3.49.0(react@19.3.0)
+      '@tingly-dev/tingly-design':
+        specifier: 0.261215.2000
+        version: 0.261215.2000(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tingly/mannequin':
         specifier: workspace:*
         version: link:packages/mannequin
@@ -1189,6 +1192,19 @@ packages:
       '@types/react':
         optional: true
       '@types/react-dom':
+        optional: true
+
+  '@tingly-dev/tingly-design@0.261215.2000':
+    resolution: {integrity: sha512-47AXcPv8nw7s757yTk4BN+PXOkNeA5wEWGi4vhDR4vRoiAA/d4lj6lq8ACQyuVb1GEnNYHMlppJ8WUqKJjq78g==}
+    engines: {node: '>=20.11'}
+    hasBin: true
+    peerDependencies:
+      react: ^19.0.0
+      react-dom: ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
         optional: true
 
   '@tweenjs/tween.js@23.1.3':
@@ -3219,6 +3235,11 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
+
+  '@tingly-dev/tingly-design@0.261215.2000(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+    optionalDependencies:
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
 
   '@tweenjs/tween.js@23.1.3': {}
 

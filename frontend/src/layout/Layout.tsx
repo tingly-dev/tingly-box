@@ -74,7 +74,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         if (flags.enableProjects) prefetchLikelyRoutes();
     }, [flags.enableProjects]);
 
-    const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '');
+    const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '', location.pathname);
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
 
     // The tray hub is a compact, chrome-free landing page — it renders inside
@@ -84,7 +84,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     // Projects' pages are work surfaces that lay out their own spacing
     // (full-height split views), so they get the content area edge to edge,
     // clear of the mobile menu bar only.
-    const isProjectsPage = location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/');
+    const isWorkSurface = /^\/design\/[^/]+$/.test(location.pathname) || location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/');
 
     // Determine active activity from current path, falling back to localStorage
     const activeActivity = useMemo(
@@ -346,7 +346,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 {/* The hub panel is full-bleed: no mobile toolbar exists on
                     /hub (nav is hidden above), so mobileContentSx's xs
                     padding-top would just be 72px of dead space. */}
-                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' } : isProjectsPage ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', pt: { xs: 7, md: 0 } } : mobileContentSx}>
+                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' } : isWorkSurface ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', pt: { xs: 7, md: 0 } } : mobileContentSx}>
                     {children ?? <Outlet />}
                 </Box>
             </Box>

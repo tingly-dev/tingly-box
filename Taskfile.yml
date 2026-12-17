@@ -34,6 +34,11 @@ vars:
   ANTHROPIC_SDK_GO_VERSION: "tingly-dev-v2.18.0"
   GO_GENAI_VERSION: "upstream-v1.80.0"
 
+  # Tingly-Design: the npm SDK (frontend) and the Go module (server mount).
+  # Change these, then run `task design:update`.
+  TINGLY_DESIGN_VERSION: "0.261215.2000"
+  TINGLY_DESIGN_GO_VERSION: "v0.2.0"
+
 tasks:
   build:
     aliases:
@@ -410,6 +415,16 @@ tasks:
         git --no-pager log -n 1
         cd - > /dev/null
         
+  design:update:
+    desc: Pin the Tingly-Design npm SDK and Go module to TINGLY_DESIGN_VERSION / TINGLY_DESIGN_GO_VERSION
+    cmds:
+      - cd frontend && pnpm add --save-exact @tingly-dev/tingly-design@{{.TINGLY_DESIGN_VERSION}}
+      - go get github.com/tingly-dev/tingly-design/go@{{.TINGLY_DESIGN_GO_VERSION}}
+      - go mod verify
+      - |
+        # The sandbox runtime TB serves must be the one the package ships.
+        sha256sum frontend/node_modules/@tingly-dev/tingly-design/sandbox/runtime.js
+
   changelog:
     cmds:
       - |

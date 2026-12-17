@@ -1,12 +1,16 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { kinds, setDesignProjects, type Project } from '@/features/design/projects';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { resolveActiveActivity } from './activeActivity';
 import { useActivityItems } from './useActivityItems';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _key }),
 }));
+let enableDesign = false;
 vi.mock('../contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true, enableDesign }),
 }));
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: {} }) }));
@@ -31,9 +35,9 @@ describe('Workspace rail item', () => {
 });
 
 it('lists drawings in reverse insertion order regardless of edits and keeps both assistant routes under one entry', () => {
-    const image = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'image')!;
-    const rows = image.children!.filter(item => item.type !== 'divider');
-    expect(rows.map(row => row.path)).toEqual([
+    const image = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'design')!;
+    const rows = image.children!.filter(item => item.type !== 'divider').filter(item => item.path.startsWith('/image/'));
+    expect(rows.slice(0, 5).map(row => row.path)).toEqual([
         '/image/playground', '/image/profile/newer', '/image/profile/old',
         '/image/idea-to-prompt', '/image/library',
     ]);
@@ -48,7 +52,7 @@ it('always lists experimental Bench even with every optional feature off', () =>
     const items = renderHook(() => useActivityItems()).result.current;
     const children = items.find(item => item.key === 'scenario')!.children!;
     const rows = children.filter(row => row.type !== 'divider').filter(row => row.group === 'Power-ups');
-    expect(rows.map(row => row.path)).toEqual(['/bench']);
+    expect(rows.slice(0, 5).map(row => row.path)).toEqual(['/bench']);
     expect(rows[0].experimental).toBe(true);
     expect(rows[0].hideId).toBeUndefined();
 });
@@ -56,6 +60,39 @@ it('always lists experimental Bench even with every optional feature off', () =>
 it('keeps desktop Team Keys and Add Team without inventing a default team when empty', () => {
     const gateway = renderHook(() => useActivityItems()).result.current.find(item => item.key === 'scenario')!;
     const rows = gateway.children!.filter(row => row.type !== 'divider').filter(row => row.group === 'Team');
-    expect(rows.map(row => row.path)).toEqual(['/agent/team/keys', '#add-team']);
+    expect(rows.slice(0, 5).map(row => row.path)).toEqual(['/agent/team/keys', '#add-team']);
     expect(rows.every(row => !row.hideId && !row.hidden)).toBe(true);
+});
+
+it.each(['true','false'])('unifies creation and deep links under Design with SDK=%s', enabled => {
+    enableDesign = enabled === 'true';
+    try {
+        const items = renderHook(() => useActivityItems()).result.current;
+        expect(items.filter(i => ['image', 'design'].includes(i.key)).map(i => i.key)).toEqual(['design']);
+        const rows = items.find(i => i.key === 'design')!.children!.filter(i => i.type !== 'divider');
+        expect(rows.some(row => row.path === '#enable-design')).toBe(enabled === 'false');
+        const actions = rows.filter(i => i.sectionActionFor).map(i => i.path);
+        expect(actions).toEqual(enabled === 'true' ? ['/image/playground', '/design/new/blank'] : ['/image/playground']);
+        for (const path of ['/image', '/image/profile/not-loaded', '/image/library', '/image/to-prompt']) {
+            expect(resolveActiveActivity(items, path, 'projects')).toBe('design');
+        }
+        expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
+        expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
+            enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
+    } finally { enableDesign = false; }
+});
+
+it('uses a distinct sidebar icon for each project kind', () => {
+    enableDesign = true;
+    setDesignProjects(kinds.map(kind => ({ name: kind, title: kind, kind, updatedAt: null, count: 0, preview: { kind } }) as unknown as Project));
+    try {
+        const { result, unmount } = renderHook(() => useActivityItems());
+        const rows = result.current.find(i => i.key === 'design')!.children!.filter(i => i.type !== 'divider');
+        const icons = kinds.map(kind => renderToStaticMarkup(rows.find(row => row.path === `/design/${kind}`)!.icon));
+        unmount();
+        expect(new Set(icons).size).toBe(kinds.length);
+        expect(icons[kinds.indexOf('dashboard')]).toContain('tabler-icon-chart-bar');
+        expect(icons[kinds.indexOf('design')]).toContain('canvas-easel');
+        expect(icons[kinds.indexOf('docs')]).toContain('tabler-icon-file-text');
+    } finally { enableDesign = false; setDesignProjects([]); }
 });

@@ -11,7 +11,7 @@ export default {
     "description": "调用图像生成或编辑接口，然后将 base64 响应解码为图像文件。模型令牌可通过 GET /api/v1/token 获取。"
   },
   "imageProfile": {
-    "recent": "最近绘画",
+    "recent": "Image",
     "assistant": "提示词助手",
     "append": "作为新组",
     "duplicate": "复制为新组",

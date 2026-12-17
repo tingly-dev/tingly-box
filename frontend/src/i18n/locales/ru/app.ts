@@ -135,6 +135,32 @@ export default {
       "useDesktopHint": "Вернуться к полному интерфейсу"
     }
   },
+  "designWorkspace": {
+    "importArchive": "Импорт ZIP или PowerPoint",
+    "archive": "Скачать ZIP",
+    "pptxRefused": "Не удалось преобразовать файл PowerPoint. Проверьте файл и повторите попытку.",
+    "claudeDesignUnsupported": "Пакеты Claude Design здесь не поддерживаются. Используйте ZIP-проект или презентацию PowerPoint.",
+    "importInvalid": "Этот файл не является ZIP-проектом, который может импортировать сервер.",
+    "archiveJournalSkipped": "Журнал изменений пропущен.",
+    "archiveSystemsSkipped": "Отдельные дизайн-системы пропущены.",
+    "archiveFilesSkipped": "Пропущено файлов: {{count}}.",
+    "archivePartial": "Некоторые элементы пропущены.",
+    "enable": "Включить",
+    "enableOpen": "Включить и открыть",
+    "description": "Создание и редактирование проектов. При отключении рисунки останутся доступны.",
+    "title": "Дизайн",
+    "projects": "Все проекты",
+    "error": "Не удалось открыть Tingly-Design. Проверьте подключение.",
+    "retry": "Повторить",
+    "move": "В корзину",
+    "trash": "Корзина",
+    "conflict": "Имя занято. Обновите список и повторите попытку.",
+    "actionError": "Не удалось выполнить действие. Проверьте проект и повторите попытку.",
+    "refreshError": "Действие выполнено, но список не обновлён.",
+    "new": "Новый дизайн",
+    "recent": "Design",
+    "unavailable": "Сервер не поддерживает это действие."
+  },
   "layout": {
     "workspace": "Рабочее пространство",
     "workspaceRail": "Проекты",
