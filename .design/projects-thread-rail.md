@@ -67,6 +67,17 @@ behind a popover.
   conversation out. The strip is there only when the thread has a link, so
   it is the short list worth seeing while typing. It no longer carries the folder and branch (the Environment card
   has them) nor the "answers itself at …" line (the question card says it).
+  **Chips where they fit** (user, 2026-12-17: "宽度够的时候，用 chip 展开 issue pr"):
+  the row above the message box already holds the message-detail switch
+  with empty space at its left. When the chips ("Issues & PRs · 3", "1 open
+  PR" + red dot, the thread cards' pill style) plus an 8 px gap plus that
+  switch fit the measured width of the composer column, the summary moves
+  into that row as chips, and either chip opens the same list right under
+  it. The rule is the content's measured width (an inert copy of the chips
+  is measured, so the choice never flips on its own), not a screen
+  breakpoint; otherwise the full-width strip stays. The chip shape folds by
+  default under its own key (`chips`): it exists to save the height the
+  strip took.
 - **Issues & PRs under list rows** (`ThreadLinkRows`, in `ThreadsView`'s
   list: a project's Overview and a folder's sessions): the list is where a
   thread's whole picture is read, so its links unfold under the subtitle as
