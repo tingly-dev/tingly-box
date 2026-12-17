@@ -174,6 +174,7 @@ export default {
     "nav": {
       "home": "ИИ-шлюз",
       "gatewayRail": "ИИ-шлюз",
+      "railAgent": "Агенты",
       "settings": "Настройки",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",

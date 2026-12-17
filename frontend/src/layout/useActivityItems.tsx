@@ -31,6 +31,7 @@ import {
     Code as IconCode,
     TestPipe as IconTestPipe,
     Folder as IconFolder,
+    Router as IconRouter,
     tablerMui,
 } from '@/components/icons';
 import { IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
@@ -159,7 +160,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             { id: 'claude_desktop', nav: { path: '/agent/claude_desktop', label: t('layout.nav.useClaudeDesktop', { defaultValue: 'Claude Desktop' }), icon: <ClaudeDesktop size={20} /> } },
             { id: 'codex', nav: { path: '/agent/codex', label: t('layout.nav.useCodex', { defaultValue: 'Codex' }), icon: <Codex size={20} /> } },
             { id: 'opencode', nav: { path: '/agent/opencode', label: t('layout.nav.useOpenCode', { defaultValue: 'OpenCode' }), icon: <OpenCode size={20} /> } },
-            { id: 'amp', nav: { path: '/agent/amp', label: t('layout.nav.useAmp', { defaultValue: 'Amp' }), icon: <Amp size={20} /> } },
+            { id: 'amp', nav: { path: '/agent/amp', label: t('layout.nav.useAmp', { defaultValue: 'Amp' }), icon: <Amp size={20} grayscale /> } },
             { id: 'pi', nav: { path: '/agent/pi', label: t('layout.nav.usePi', { defaultValue: 'Pi' }), icon: <Pi size={20} /> } },
             { id: 'workbuddy', nav: { path: '/agent/workbuddy', label: t('layout.nav.useWorkBuddy', { defaultValue: 'WorkBuddy' }), icon: <WorkBuddy size={20} grayscale /> } },
             { id: 'dsh', nav: { path: '/agent/dsh', label: t('layout.nav.useDsh', { defaultValue: 'DeepSeek' }), icon: <DeepSeek size={20} /> } },
@@ -265,11 +266,19 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             // ── Use: agent ⇄ model, team, image ──
             {
                 key: 'scenario',
-                icon: <IconAiAgents sx={{ fontSize: 22 }} />,
+                icon: <IconRouter sx={{ fontSize: 22 }} />,
                 label: t('layout.nav.home'),
                 railLabel: t('layout.nav.gatewayRail'),
                 defaultPath: '/agent',
                 children: scenarioChildren,
+                // The rail expands in place to these; each opens its own
+                // sidebar slice (.design/ui-redesign.md, 智能网关导航).
+                sections: [
+                    { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconAiAgents sx={{ fontSize: 22 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
+                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
+                    { key: 'mcp', label: 'MCP', icon: <IconTerminal sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP'], claims: p => /^\/mcp(?:\/|$)/.test(p) },
+                    { key: 'powerUps', label: t('layout.powerUps', { defaultValue: 'Power-ups' }), icon: <IconBolt sx={{ fontSize: 22 }} />, defaultPath: powerUps[0].path, groups: ['Power-ups'], claims: p => /^\/(bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
+                ],
             },
             {
                 key: 'design',
