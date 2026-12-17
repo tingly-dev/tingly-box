@@ -91,39 +91,34 @@ describe('ComposerStrip', () => {
             const th = () => thread({ links: [link({ ci: 'failing' }), link({ number: 13, kind: 'issue', url: 'https://github.com/acme/w/issues/13' })] });
             const controls = <button type="button">detail switch</button>;
 
-            it('shows chips beside the controls when both fit, with the counts and the dot, and they open the list', () => {
+            it('shows each issue and PR as a chip beside the controls when they all fit, each opening it on GitHub', () => {
                 widths = { row: 800, chips: 200, trailing: 300 };
                 render(<ComposerStrip thread={th()} trailing={controls} />);
                 const strip = screen.getByTestId('composer-strip');
                 expect(strip).toHaveAttribute('data-shape', 'chips');
                 expect(within(strip).getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
-                const all = within(strip).getByRole('button', { name: 'links.titleCount' });
-                const open = within(strip).getByRole('button', { name: /strip\.openPrs/ });
-                expect(within(open).getByRole('img', { name: 'strip.needsLook' })).toBeInTheDocument();
-                // Folded by default: nothing listed yet.
-                expect(screen.queryByRole('link')).toBeNull();
-                expect(all).toHaveAttribute('aria-expanded', 'false');
-                fireEvent.click(all);
-                expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['#12 Add the tool', '#13 Add the tool']);
-                expect(open).toHaveAttribute('aria-expanded', 'true');
-                fireEvent.click(open);
-                expect(screen.queryByRole('link')).toBeNull();
-                fireEvent.click(open);
-                expect(screen.getAllByRole('link')).toHaveLength(2);
+                const chips = within(within(strip).getByRole('group', { name: 'strip.title' })).getAllByRole('link');
+                // One chip per link, in the strip's order, numbered and pointing at GitHub; the full list's lines are not there.
+                expect(chips.map((a) => a.getAttribute('data-link-pill'))).toEqual(['pr-12', 'issue-13']);
+                expect(chips.map((a) => a.textContent)).toEqual(['#12', '#13']);
+                expect(chips[0]).toHaveAttribute('href', 'https://github.com/acme/w/pull/12');
+                expect(chips[0]).toHaveAccessibleName(/acme\/w#12 Add the tool/);
+                // The failing PR carries the red dot.
+                expect(chips[0].querySelectorAll('span[aria-hidden]')).toHaveLength(1);
+                expect(chips[1].querySelectorAll('span[aria-hidden]')).toHaveLength(0);
+                expect(within(strip).queryByText('strip.title')).toBeNull();
+                expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
             });
 
-            it('counts what the chips say: all links, and only the open PRs', () => {
+            it('shows chips without controls too, one per link', () => {
                 widths = { row: 800, chips: 200 };
                 const t2 = thread({ links: [link({}), link({ number: 2, state: 'merged' }), link({ number: 3, kind: 'issue', url: 'https://github.com/acme/w/issues/3' })] });
                 render(<ComposerStrip thread={t2} />);
-                const chips = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-strip-chip'));
-                expect(chips.map((b) => b.getAttribute('data-strip-chip'))).toEqual(['all', 'open']);
-                fireEvent.click(chips[1]);
-                expect(screen.getAllByRole('link')).toHaveLength(3);
-                expect(screen.queryByRole('img', { name: 'strip.needsLook' })).toBeNull();
+                expect(screen.getByTestId('composer-strip')).toHaveAttribute('data-shape', 'chips');
+                expect(within(screen.getByRole('group', { name: 'strip.title' })).getAllByRole('link').map((a) => a.textContent)).toEqual(['#12', '#3', '#2']);
             });
 
-            it('keeps the full-width strip under the controls when the chips and controls do not fit, and it opens the same list', () => {
+            it('keeps the full-width strip under the controls when the chips and controls do not fit', () => {
                 widths = { row: 450, chips: 200, trailing: 300 };
                 render(<ComposerStrip thread={th()} trailing={controls} />);
                 const strip = screen.getByTestId('composer-strip');

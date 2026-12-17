@@ -6,8 +6,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { colorOf, keyParts, LinkIcon, linkParts, stripLinks } from './linkView';
 
-/** The pill's look, shared with the composer strip's chips. */
-export const pill = {
+const pill = {
     display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.75, borderRadius: radius.chip, flexShrink: 0,
     fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
     textDecoration: 'none', cursor: 'pointer', '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
@@ -27,8 +26,8 @@ const describe = (l: ThreadLink, t: (key: string) => string) => [`${l.repo}#${l.
 // The row a pill sits in opens the thread: what is clicked on a pill stays on the pill.
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 
-/** One item as a pill: its kind and state in the icon's shape and colour, its number, a red dot when it needs attention. Opens it on GitHub. */
-function LinkPill({ link }: { link: ThreadLink }) {
+/** One item as a pill: its kind and state in the icon's shape and colour, its number, a red dot when it needs attention. Opens it on GitHub. The composer strip's chips are these too. */
+export function LinkPill({ link }: { link: ThreadLink }) {
     const { t } = useTranslation('projects');
     const words = describe(link, t);
     return (
