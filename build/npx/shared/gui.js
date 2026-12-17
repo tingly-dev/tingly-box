@@ -304,10 +304,12 @@ export async function launchGui(ctx) {
 
 	console.log(`🔍 Launching app: ${appPath}`);
 
-	// macOS: the app is only ad-hoc signed (no Developer ID). Extraction can
-	// invalidate the bundle seal, so verify and re-sign ad hoc only when
-	// needed. Neither npm nor this shim sets the quarantine flag, so
-	// Gatekeeper never prompts on this path.
+	// macOS: the app is Developer ID signed + notarized when the release was
+	// built with the APPLE_* secrets, else ad-hoc signed (.design/macos-signing.md).
+	// Extraction can invalidate the bundle seal, so verify and re-sign ad hoc
+	// only when needed (a valid Developer ID signature is left alone). Neither
+	// npm nor this shim sets the quarantine flag, so Gatekeeper never prompts
+	// on this path.
 	try {
 		execFileSync("codesign", ["--verify", "--deep", appPath], { stdio: "ignore" });
 	} catch {

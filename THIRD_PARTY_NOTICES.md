@@ -143,6 +143,7 @@ NOTICE.
 | github.com/tidwall/pretty | v1.3.0 | MIT | [LICENSE](https://github.com/tidwall/pretty/blob/v1.3.0/LICENSE) | - |
 | github.com/tidwall/sjson | v1.2.5 | MIT | [LICENSE](https://github.com/tidwall/sjson/blob/v1.2.5/LICENSE) | - |
 | github.com/tiktoken-go/tokenizer | v0.8.0 | MIT | [LICENSE](https://github.com/tiktoken-go/tokenizer/blob/v0.8.0/LICENSE) | - |
+| github.com/tingly-dev/spii | v0.0.0-20261217074100-553e2e395fa6 | MPL-2.0 | [LICENSE.txt](https://github.com/tingly-dev/spii/blob/553e2e395fa6/LICENSE.txt) | - |
 | github.com/tingly-dev/tingly-design/go | v0.3.0 | Apache-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-design/blob/go/v0.3.0/go/LICENSE) | - |
 | github.com/tingly-dev/tingly-ssh/pkg | v0.1.1-0.20261216061619-02e9b5a593ab | MPL-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-ssh/blob/02e9b5a593ab/LICENSE) | - |
 | github.com/tingly-dev/weixin/v2 | v2.4.13 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.13/LICENSE) | - |

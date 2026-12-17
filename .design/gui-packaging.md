@@ -14,7 +14,7 @@ also dispatches its own npm publish (`npm.yml`, `publish_gui`, pending approval)
 
 | Platform | Asset | How users get it |
 |---|---|---|
-| macOS Apple Silicon | `tingly-box-gui-macos-arm64.zip` (`TinglyBox.app`, ad-hoc signed) | `npx tingly-box-gui`, or the zip |
+| macOS Apple Silicon | `tingly-box-gui-macos-arm64.zip` (`TinglyBox.app`, Developer ID signed + notarized when configured, else ad-hoc; `macos-signing.md`) | `npx tingly-box-gui`, or the zip |
 | Windows x64 | `tingly-box-gui-windows-amd64.zip` (`tingly-box-gui.exe`) | the zip |
 | Linux x64 | `tingly-box-gui-linux-amd64.deb` / `.rpm` (GTK4) | `apt install ./…deb` / `dnf install ./…rpm` |
 | Linux x64 / arm64 | `tingly-box-gui-linux-{amd64,arm64}.zip` (bare binary, GTK3) | `npx tingly-box-gui`, or the zip |
@@ -36,9 +36,10 @@ shim extracts the zip into its versioned cache and launches from there; the
 GitHub download is the fallback (`--no-optional`, mirror lag, version
 mismatch, `--transport-version`).
 
-- **macOS**: the app is ad-hoc signed in CI. Extraction can break the bundle
-  seal, so the shim runs `codesign --verify` and re-signs ad hoc only if that
-  fails. npm and the shim never set the quarantine flag, so Gatekeeper does
+- **macOS**: the app is Developer ID signed and notarized in CI when the
+  `APPLE_*` secrets are set, ad-hoc signed otherwise (`macos-signing.md`).
+  Extraction can break the bundle seal, so the shim runs `codesign --verify`
+  and re-signs ad hoc only if that fails. npm and the shim never set the quarantine flag, so Gatekeeper does
   not prompt on this path (a browser download still needs "Open Anyway").
 - **Windows**: the shim extracts `tingly-box-gui.exe` and starts it detached.
   Unsigned: SmartScreen may still warn on first run.
@@ -83,7 +84,8 @@ CGO_CPPFLAGS="${CGO_CPPFLAGS:-} -include \"$PWD/build/darwin/vz_namespace.h\"" \
 
 The macOS PR check runs the same `task darwin:package ARCH=arm64` path as the
 release (with placeholder frontend assets), verifies both delegate classes
-with `nm`, checks the Mach-O deployment target against the bundle's macOS 12
+with `nm`, checks the (ad-hoc, PRs have no signing secrets) signature carries the
+virtualization entitlement, checks the Mach-O deployment target against the bundle's macOS 12
 minimum, rejects non-system dylib paths, and verifies the signature before
 and after the release ZIP/unzip round trip. This checks packaging and linking
 on the current runner; it does not establish runtime compatibility on every

@@ -20,6 +20,7 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/scripts/**'
+      - 'build/darwin/*.sh'
       - 'script/ci/**'
       - '**/go.mod'
       - '**/go.sum'
