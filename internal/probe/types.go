@@ -365,6 +365,9 @@ func (req *E2ERequest) parseRawRequest() (any, error) {
 		if err := json.Unmarshal(req.Request, &p); err != nil {
 			return nil, fmt.Errorf("request is not an Anthropic Messages request: %w", err)
 		}
+		// The v2 params no longer model temperature/top_p/top_k; restore them
+		// from the same bytes, as the handler's decode wrapper does.
+		protocol.RestoreSamplingExtras(&p, req.Request)
 		if len(p.Messages) == 0 {
 			return nil, fmt.Errorf("request.messages must contain at least one message")
 		}

@@ -645,23 +645,33 @@ worktree 里 `libs/*` 子模块为空时，用 out-of-tree `GOWORK`（`replace` 
 
 ### B9.6 透传审计（TEP #2684 G2）
 
-SDK 的 `BetaMessageNewParams` 是固定字段表，**解码时不保留未知顶层成员**，嵌套的 `cache_control` 也一样；而 `anthropic-beta` 走白名单回放。两边各管各的，就会出现"beta 发了、字段丢了"或反过来的半转发。
+SDK 的 `BetaMessageNewParams` 是固定字段表；而 `anthropic-beta` 走白名单回放。两边各管各的，就会出现"beta 发了、字段丢了"或反过来的半转发。
 Anthropic 自己的 gateway protocol 要求网关把未知 body 字段和 beta 原样透传。探针测试（`TestClaudeClient_PassThrough*`）测出的现状与处理：
 
-| 成员 | 配对 beta | 之前 | 现在 |
+> G1（2026-12-16）：fork 分支 `tingly-dev-v2.18.1` 撤掉了 v2.18.0 里"解码保留所有未声明顶层 key"的 apijson 补丁，未知成员回到 v1 的"解码即丢"（见 `.research/20261109-anthropic-sdk-v2-migration.md`）。代理唯一需要的例外是采样参数：v2 把它们从 typed params 删了，`protocol` 在请求解码点用 `RestoreSamplingExtras` 从同一份 bytes 补回 `temperature`/`top_p`/`top_k`。因此下表的 Claude Code 成员在解码后**不再以 extras 形态存在**：native 链路按配对 beta 从 `BodyExtras` 回放，发送层再做一次 typed 门控作为防御；`tags`/`safeguards` 在任何上游都不会出现。下表的"之前"是 v1 时期的状态。
+
+| 成员 | 配对 beta | 之前 | 现在（G1） |
 |---|---|---|---|
-| `resumption`、`program_use_case_id`、顶层 `thread` | `resumption-2026-10-08`、`program-use-case-ids-2026-09-17`、`message-threads-2026-08-12` | 字段被丢（`message-threads` beta 已回放 → 半转发） | 入站 body 里有、**且配对 beta 在最终 header 里**才回放 |
+| `resumption`、`program_use_case_id`、顶层 `thread` | `resumption-2026-10-08`、`program-use-case-ids-2026-09-17`、`message-threads-2026-08-12` | 字段被丢（`message-threads` beta 已回放 → 半转发） | 解码即丢；native 入站有、**且配对 beta 在最终 header 里**才从 raw body 回放 |
 | 顶层 `cache_control.evict_on_complete` / `.scope` | `prompt-caching-evict-2026-05-12` / `prompt-caching-scope-2026-01-05` | 被丢 | 同上，只补 SDK 类型缺的成员（`ttl`、`type` 仍走类型字段） |
-| `fallback_credit_token`、`fallbacks` | `fallback-credit-2026-06-01`、`server-side-fallback-2026-06-01/-07-01` | 字段由类型保留，beta 不在白名单 → 字段无 beta | beta 加入回放白名单 |
+| `fallback_credit_token`、`fallbacks` | `fallback-credit-2026-06-01`、`server-side-fallback-2026-06-01/-07-01` | 字段由类型保留，beta 不在白名单 → 字段无 beta | typed 字段，发送层按配对 beta 清零；无 beta 不发 |
 | `thinking.display:"highlights"`、`thinking.block_binding`、`output_config.task_budget`、`diagnostics` | — | 类型已保留 | 回归测试锁定 |
-| `tags` | `request-tags-2026-08-21` | 丢 | **有意仍丢**：只在 gateway 登录会话出现，且协议文档要求网关在任何上游前剥掉 tags 和该 beta |
-| `safeguards` | auto mode 分类器 beta | 丢 | **有意仍丢**：只在服务端分类器（gateway 资格）会话出现；丢掉后 Claude Code 退回本地检查 |
+| `tags` | `request-tags-2026-08-21` | 丢 | 解码即丢，**任何上游都不出现** |
+| `safeguards` | auto mode 分类器 beta | 丢 | 解码即丢，**任何上游都不出现** |
 
 新增可回放 beta：`resumption`、`program-use-case-ids`、`advisor-tool`、`cache-keepalive`、`fallback-credit`、`server-side-fallback`（两个）、`mcp-servers`、`files-api`（后两个对应我们登录申请的 `user:mcp_servers` / `user:file_upload` scope）。
 有意**不回放**：`claude-code-side-query`、`auto-mode-classifier`、`web-search-results-only`、`environments`、`ccr-byoc`、`user-profiles`、`request-tags`、所有 `x-cc-internal-*`（语义不明或只属于 CCR / gateway 登录）。未在线上观察到的 beta，位置按 bundle 的 push 顺序估计。
 
-实现：`typ.ExtractClaudeCodeBodyExtras` 在 `/v1/messages` 解码处从原始 body 取出白名单成员（`resumption`、`program_use_case_id`、`thread`、`cache_control`），经 `ClaudeCodeClientHints.BodyExtras` 带到 Claude OAuth 原生链路；`applyClaudeCodeBodyExtras`（`claude_betas.go`）按 `claudeCodeBodyExtraBetas` / `claudeCacheControlExtraBetas` 配对表补回。非 Claude OAuth 的上游不受影响（只在 `c.native` 的 `GuardBeta` 里应用）。
-**未覆盖**：嵌套在 `system[]` / `messages[].content[]` / `tools[]` 里的 `cache_control.scope`（直连专属，代理模式不会出现）；`data_flow` 等没有已知 beta 配对的成员；v1（非 beta）路径（Claude Code 一律走 `?beta=true`）。
+实现（G1）：
+- **采样恢复**：`protocol.RestoreSamplingExtras(params, raw)` 从解码用的 bytes 取回 `temperature`/`top_p`/`top_k`，在四个请求解码点调用：`AnthropicMessagesRequest.UnmarshalJSON`、`AnthropicBetaMessagesRequest.UnmarshalJSON`（入站 + failover clone）、`ConvertAnthropicV1ToBetaRequestWithError`、`ConvertAnthropicBetaToV1Request`。新增的直接 decode 点必须显式调用它，否则 classic wire 会丢采样参数。
+- **Claude Code 成员**：`typ.ExtractClaudeCodeBodyExtras` 在 `/v1/messages` 解码处从原始 body 取出 4 个成员（`resumption`、`program_use_case_id`、`thread`、`cache_control`），经 `ClaudeCodeClientHints.BodyExtras` 带到客户端发送层。native 的 `GuardBeta` 用 `composeClaudeCodeBetas` 得到最终 header，`applyClaudeCodeBodyExtras` 只回放配对 beta 在 header 里的成员。
+- **共享发送层**：`AnthropicClient` 的 `MessagesNew(Streaming)`、`BetaMessagesNew(Streaming)`、`MessagesCountTokens`、`BetaMessagesCountTokens` 在发出前调用同一套门控，按"本次请求最终会带的 beta"判定：客户端固定头（`pinnedBetas`，legacy Claude 的静态 `anthropicBeta`，含 `prompt-caching-scope` 等）+ 本次 `Betas`（含 context-1m）+ **传输层将转发的 beta**。native profile 的 `GuardBeta` 用自己组合出的 header；native count_tokens 也走同一门控。
+- **typed 成员**：v2 的 `thread`（`{type:create}`/`{type:continue}`）、`fallback_credit_token`、`fallbacks` 不经 extras，`gateClaudeCodeTypedFields` 在无配对 beta 时清零（`fallbacks` 接受 `server-side-fallback-2026-06-01` 或 `-07-01`）。
+- **传输层 beta hook**：`typ.WithForwardedAnthropicBetas` / `GetForwardedAnthropicBetas` 让门控看到 `RoundTrip` 阶段才会写进 header 的 beta。目前没有生产者；#3201 落地后需在 transport 里把 allowlist 挂上去，否则 API-key 路径的 `cache_control.scope` 会只发 beta 不发字段。
+- `dropStreamExtra` 已删除：未知成员不再进 extras，`stream` 不会出现在 params 里。
+- **端到端验证**：`harness matrix --mode=claude_passthrough`（`internal/protocoltest/claude_passthrough.go`，等同 `go test ./internal/protocoltest -run TestClaudePassthrough`）每个 case 起完整 gateway + mock 上游，断言上游实际收到的 body：采样参数被恢复、每个成员只在其 beta 也在上游 header 时出现、`tags`/`safeguards` 及其 beta 从不出现；native OAuth 与 API-key 两条链路都覆盖。`TestClaudeClient_PassThrough*` 已去掉旧的 skip，在 client 接缝上锁同一契约。
+
+**未覆盖**：嵌套在 `system[]` / `messages[].content[]` / `tools[]` 里的 `cache_control.scope`（直连专属，代理模式不会出现）；没有已知 beta 配对的未知成员（G1 下解码即丢，不再按 gateway protocol 透传）；native profile 的 v1（非 beta）路径（`ClaudeClient.Guard` 直发，Claude Code 一律走 `?beta=true`，实际不可达）。
 
 ### B9.7 网关错误约定（TEP #2684 G4）
 

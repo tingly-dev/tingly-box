@@ -86,6 +86,9 @@ Paused projects show no dots (the
 pause mark). The dots are `aria-hidden`; the row carries them in words as its
 description (`aria-describedby`) and as hover text on the dots
 (`StatusDots`, `sidebar.statusRunning` / `sidebar.statusAttention`).
+The dots, the row geometry (`sidebarRowSx`, icon slot) and the header line
+(`SidebarGroupHeader`) live in `@tingly/ui`, so Tingly Box's grouped sidebars
+(Design) draw the same header, row and rule.
 
 ## Rollout (one PR per step, each with screenshots)
 

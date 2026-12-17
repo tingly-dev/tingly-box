@@ -15,7 +15,7 @@ replace github.com/tingly-dev/tingly-box/remote => ../remote
 replace github.com/tingly-dev/tingly-box/sandbox => ../sandbox
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.18.1
 	github.com/gin-gonic/gin v1.12.0
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
@@ -117,3 +117,5 @@ require (
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
+
+replace github.com/anthropics/anthropic-sdk-go/v2 => ../libs/anthropic-sdk-go

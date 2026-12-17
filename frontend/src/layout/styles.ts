@@ -82,8 +82,8 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     ...extra,
 });
 
-/** The sections of an expanded rail item (Gateway → Agent, Team, MCP,
- *  Power-ups): ordinary rail items, nothing added. Only the item's arrow says
+/** The sections of an expanded rail item (Gateway → Agent, Team,
+ *  Tools): ordinary rail items, nothing added. Only the item's arrow says
  *  they fold. */
 export const activitySectionsSx: SxProps<Theme> = {
     display: 'flex',

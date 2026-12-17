@@ -25,8 +25,7 @@ vi.mock('@/components/VersionDisplay', () => ({ VersionDisplay: () => null }));
 const sections: RailSection[] = [
     { key: 'agent', label: 'Agent', icon: null, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
     { key: 'team', label: 'Team', icon: null, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
-    { key: 'mcp', label: 'MCP', icon: null, defaultPath: '/mcp/tools', groups: ['MCP'], claims: p => /^\/mcp(?:\/|$)/.test(p) },
-    { key: 'powerUps', label: 'Power-ups', icon: null, defaultPath: '/bench', groups: ['Power-ups'] },
+    { key: 'tools', label: 'Tools', icon: null, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
 ];
 const gateway: ActivityItem = {
     key: 'scenario', icon: null, label: 'AI Gateway', railLabel: 'Gateway', defaultPath: '/agent', sections,
@@ -56,14 +55,15 @@ describe('resolveActiveSection', () => {
         expect(resolveActiveSection(gateway, '/agent/claude_code')?.key).toBe('agent');
         expect(resolveActiveSection(gateway, '/agent/openai')?.key).toBe('agent');
         expect(resolveActiveSection(gateway, '/agent/codex')?.key).toBe('agent');
-        expect(resolveActiveSection(gateway, '/mcp/sources')?.key).toBe('mcp');
-        expect(resolveActiveSection(gateway, '/mcp/profile/new')?.key).toBe('mcp');
+        expect(resolveActiveSection(gateway, '/mcp/sources')?.key).toBe('tools');
+        expect(resolveActiveSection(gateway, '/mcp/profile/new')?.key).toBe('tools');
         expect(resolveActiveSection(gateway, '/agent/team/gone')?.key).toBe('team');
-        expect(resolveActiveSection(gateway, '/bench')?.key).toBe('powerUps');
+        expect(resolveActiveSection(gateway, '/bench')?.key).toBe('tools');
+        expect(resolveActiveSection(gateway, '/guardrails/rules')?.key).toBe('tools');
     });
 
     it('keeps the saved section for a page no section owns, else the first', () => {
-        expect(resolveActiveSection(gateway, '/agent', 'mcp')?.key).toBe('mcp');
+        expect(resolveActiveSection(gateway, '/agent', 'tools')?.key).toBe('tools');
         expect(resolveActiveSection(gateway, '/agent', 'gone')?.key).toBe('agent');
         expect(resolveActiveSection(design, '/image/playground')).toBeUndefined();
     });
@@ -76,8 +76,8 @@ describe('sectionChildren', () => {
     it('keeps one section\'s rows with only the dividers between them', () => {
         expect(paths('agent')).toEqual(['/agent/codex', '—', '/agent/claude_code', '—', '/agent/openai']);
         expect(paths('team')).toEqual(['/agent/team/keys', '#add-team']);
-        expect(paths('mcp')).toEqual(['/mcp/tools', '/mcp/profile/default']);
-        expect(paths('powerUps')).toEqual(['/bench']);
+        // MCP first, one divider, then the tool pages.
+        expect(paths('tools')).toEqual(['/mcp/tools', '/mcp/profile/default', '—', '/bench']);
     });
 });
 
@@ -136,7 +136,7 @@ describe('ActivityBar sections', () => {
     it('lists the sections under the Gateway, marking the URL\'s section as current', () => {
         renderRail('/mcp/tools');
         expect(parent()).toHaveAttribute('aria-expanded', 'true');
-        expect(link('MCP')).toHaveAttribute('aria-current', 'page');
+        expect(link('Tools')).toHaveAttribute('aria-current', 'page');
         expect(link('Agent')).not.toHaveAttribute('aria-current');
         expect(link('Agent')).toHaveAttribute('href', '/agent');
         expect(link('Team')).toHaveAttribute('href', '/agent/team');
@@ -145,9 +145,9 @@ describe('ActivityBar sections', () => {
     it('opens a section\'s page on click and follows back/forward', () => {
         renderRail('/agent/claude_code');
         expect(link('Agent')).toHaveAttribute('aria-current', 'page');
-        fireEvent.click(link('MCP'));
+        fireEvent.click(link('Tools'));
         expect(screen.getByTestId('path')).toHaveTextContent('/mcp/tools');
-        expect(link('MCP')).toHaveAttribute('aria-current', 'page');
+        expect(link('Tools')).toHaveAttribute('aria-current', 'page');
         fireEvent.click(screen.getByText('back'));
         expect(screen.getByTestId('path')).toHaveTextContent('/agent/claude_code');
         expect(link('Agent')).toHaveAttribute('aria-current', 'page');
@@ -157,7 +157,7 @@ describe('ActivityBar sections', () => {
         renderRail('/agent/claude_code');
         fireEvent.click(parent());
         expect(parent()).toHaveAttribute('aria-expanded', 'false');
-        await waitFor(() => expect(screen.queryByRole('link', { name: 'MCP' })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('link', { name: 'Tools' })).toBeNull());
         expect(screen.getByTestId('path')).toHaveTextContent('/agent/claude_code');
         fireEvent.click(screen.getByRole('link', { name: /Design/ }));
         fireEvent.click(screen.getByText('back'));

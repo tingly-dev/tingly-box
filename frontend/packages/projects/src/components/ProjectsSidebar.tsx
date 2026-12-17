@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, ButtonBase, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
-import { NAV_ROW_COMPACT_SX, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
+import { NAV_ROW_COMPACT_SX, navRowTextSlotProps, SIDEBAR_DIVIDER_SX, SIDEBAR_ROW_BOX_SX, sidebarRowSx } from '@tingly/ui/theme/nav';
+import { SidebarGroupHeader, type SidebarGroupHeaderProps } from '@tingly/ui/components/SidebarGroupHeader';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,11 +9,11 @@ import { useProjectList } from '../hooks/useProjectList';
 import { setProjectStarred } from '../hooks/projectListStore';
 import { isLocal } from '../utils/hosts';
 import { useNotify } from '../hooks/useNotify';
-import { Add, ChatBubble, ChevronRight, ExpandMore, Folder, Pause, Settings, Stack, Star, StarBorder } from './icons';
+import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { readLocal, writeLocal } from '../utils/storage';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
-import { ICON_SLOT_SX, ROW_PAD_LEFT, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
+import { ICON_SLOT_SX, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
 import { splitIds } from '../utils/splitView';
 
@@ -168,9 +169,6 @@ function useImBotCount(enabled: boolean): number | null {
     return count;
 }
 
-/** The header's buttons (gear, "+"): quiet until hovered. */
-const HEADER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' } } as const;
-
 /** One row: shared by sections and groups so a host's rows look like local ones. */
 function SidebarRow({ row, onNavigate }: { row: ProjectsSidebarRow; onNavigate?: () => void }) {
     const { t } = useTranslation('projects');
@@ -192,10 +190,9 @@ function SidebarRow({ row, onNavigate }: { row: ProjectsSidebarRow; onNavigate?:
     return (
         <Box
             sx={{
-                position: 'relative',
                 // The row's margin lives here so the pin's absolute right
                 // inset is measured from the row box, the same for every row.
-                mx: 1,
+                ...SIDEBAR_ROW_BOX_SX,
                 ...(row.pin && {
                     '&:hover .row-pin, &:focus-within .row-pin': { opacity: 1 },
                     // Touch screens have no hover: the control stays visible there.
@@ -213,12 +210,7 @@ function SidebarRow({ row, onNavigate }: { row: ProjectsSidebarRow; onNavigate?:
             aria-current={row.selected ? 'page' : undefined}
             aria-describedby={status ? statusId : undefined}
             sx={{
-                ...NAV_ROW_COMPACT_SX,
-                mx: 0,
-                pl: ROW_PAD_LEFT,
-                color: 'text.secondary',
-                '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
-                ...(row.selected && navRowSelectedSx),
+                ...sidebarRowSx(!!row.selected),
                 '& .row-end, & .row-end *': row.selected ? { color: 'inherit' } : {},
                 ...(row.pin && { pr: 4 }),
                 ...(paused && PAUSED_ROW_SX),
@@ -279,65 +271,9 @@ function SidebarRow({ row, onNavigate }: { row: ProjectsSidebarRow; onNavigate?:
 }
 
 /** A header line: a section's title, or a group's foldable header. One
- *  component, so a remote host reads like the Projects header. */
-function GroupHeader({ title, hint, to, selected, end, action, settings, fold, onNavigate }: {
-    title: string;
-    hint?: string;
-    to?: string;
-    selected?: boolean;
-    end?: ReactNode;
-    action?: { label: string; onClick: () => void };
-    settings?: { label: string; onClick: () => void };
-    fold?: { folded: boolean; toggle: () => void; label: string };
-    onNavigate?: () => void;
-}) {
-    const titleNode = (
-        <Typography noWrap sx={{ flex: 1, fontSize: fontSizes.sm, fontWeight: 600, color: selected ? 'text.primary' : 'text.secondary' }}>
-            {title}
-        </Typography>
-    );
-    return (
-        <Box sx={{ display: 'flex', alignItems: 'center', pl: fold ? 1.5 : 3, pr: 1.5, minHeight: 32 }}>
-            {fold && (
-                <IconButton
-                    size="small"
-                    aria-label={fold.label}
-                    aria-expanded={!fold.folded}
-                    onClick={fold.toggle}
-                    sx={{ p: 0, mr: 0.5, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
-                >
-                    {fold.folded ? <ChevronRight sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
-                </IconButton>
-            )}
-            {to ? (
-                <Box
-                    component={NavLink}
-                    to={to}
-                    onClick={onNavigate}
-                    title={hint}
-                    aria-current={selected ? 'page' : undefined}
-                    sx={{ flex: 1, minWidth: 0, display: 'flex', textDecoration: 'none', '&:hover .MuiTypography-root': { color: 'text.primary' } }}
-                >
-                    {titleNode}
-                </Box>
-            ) : titleNode}
-            {end != null && <Box className="group-end" sx={{ ml: 1, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 0.75 }}>{end}</Box>}
-            {settings && (
-                <Tooltip title={settings.label}>
-                    <IconButton size="small" aria-label={settings.label} onClick={settings.onClick} sx={HEADER_BUTTON_SX}>
-                        <Settings sx={{ fontSize: 18 }} />
-                    </IconButton>
-                </Tooltip>
-            )}
-            {action && (
-                <Tooltip title={action.label}>
-                    <IconButton size="small" aria-label={action.label} onClick={action.onClick} sx={HEADER_BUTTON_SX}>
-                        <Add sx={{ fontSize: 18 }} />
-                    </IconButton>
-                </Tooltip>
-            )}
-        </Box>
-    );
+ *  component, shared with Tingly Box's grouped sidebars (@tingly/ui). */
+function GroupHeader(props: Omit<SidebarGroupHeaderProps, 'linkComponent'>) {
+    return <SidebarGroupHeader {...props} linkComponent={NavLink} />;
 }
 
 /** One group: a header that folds, and its rows. The fold is remembered per
@@ -590,12 +526,12 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             {imSection && (
                 <Box id={IM_SIDEBAR_ANCHOR_ID}>
                     <SectionView section={imSection} onNavigate={onNavigate} />
-                    <Divider sx={{ mx: 2, my: 1 }} />
+                    <Divider sx={SIDEBAR_DIVIDER_SX} />
                 </Box>
             )}
             {[...(projectSection ? [projectSection] : []), ...(workdirSection ? [workdirSection] : []), ...sections].map((s, i) => (
                 <Box key={s.key}>
-                    {i > 0 && <Divider sx={{ mx: 2, my: 1 }} />}
+                    {i > 0 && <Divider sx={SIDEBAR_DIVIDER_SX} />}
                     <SectionView section={s} onNavigate={onNavigate} />
                 </Box>
             ))}

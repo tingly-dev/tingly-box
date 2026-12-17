@@ -133,9 +133,26 @@ func newClaudeClientWithWire(ctx context.Context, provider *typ.Provider, model 
 		provider:   provider,
 		httpClient: httpClient,
 		wire:       wire,
+		// The send path gates the Claude-Code-only body extras on the betas the
+		// request will actually carry; this client pins the static header.
+		// The native profile composes its own header per request and bypasses
+		// the shared send path, so the value only matters for the legacy one.
+		pinnedBetas: strings.Split(claudeCodeHeaderBetas(), ","),
 	}
 
 	return &ClaudeClient{AnthropicClient: base, native: native}, nil
+}
+
+// claudeCodeHeaderBetas is the static anthropic-beta value every Claude Code
+// request carries (anthropicBeta plus the trailing oauth flag).
+func claudeCodeHeaderBetas() string {
+	baseBetas := strings.TrimRight(anthropicBeta, ",")
+	// Ensure oauth is always present at the end
+	if !strings.Contains(baseBetas, "oauth") {
+		baseBetas = strings.TrimRight(baseBetas, ",")
+		baseBetas = fmt.Sprintf("%s,%s", baseBetas, anthropicOAuthBeta)
+	}
+	return baseBetas
 }
 
 // applyClaudeCodeHeaders applies Claude Code specific headers via SDK options.
@@ -144,15 +161,7 @@ func newClaudeClientWithWire(ctx context.Context, provider *typ.Provider, model 
 // selects the new-API-version header/auth shape (see NewClaudeClientV2).
 func applyClaudeCodeHeaders(options []anthropicOption.RequestOption, provider *typ.Provider, sessionID string, isOAuthToken bool, orgOverride string, wire AnthropicWire) []anthropicOption.RequestOption {
 	// Build beta header with all required flags
-	baseBetas := anthropicBeta
-
-	baseBetas = strings.TrimRight(baseBetas, ",")
-
-	// Ensure oauth is always present at the end
-	if !strings.Contains(baseBetas, "oauth") {
-		baseBetas = strings.TrimRight(baseBetas, ",")
-		baseBetas = fmt.Sprintf("%s,%s", baseBetas, anthropicOAuthBeta)
-	}
+	baseBetas := claudeCodeHeaderBetas()
 
 	// Auth header. OAuth tokens are always Bearer; a plain API key follows the
 	// wire variant: x-api-key on the classic 2023-06-01 wire, Authorization
@@ -265,12 +274,14 @@ func (c *ClaudeClient) Guard(ctx context.Context, req *anthropic.MessageNewParam
 	// Create SDK client
 	anthropicClient := anthropic.NewClient(options...)
 
-	// Wrap in AnthropicClient base; carry the wire variant so the delegated
-	// methods (BetaMessagesNew etc.) keep the same V2 behavior.
+	// Wrap in AnthropicClient base; carry the wire variant and the pinned beta
+	// header so the delegated methods (BetaMessagesNew etc.) keep the same wire
+	// behavior and gate the body extras on the same betas.
 	base := &AnthropicClient{
-		client:   anthropicClient,
-		provider: c.AnthropicClient.provider,
-		wire:     c.wire,
+		client:      anthropicClient,
+		provider:    c.AnthropicClient.provider,
+		wire:        c.wire,
+		pinnedBetas: c.pinnedBetas,
 	}
 
 	return base, reverseMap
@@ -340,12 +351,14 @@ func (c *ClaudeClient) GuardBeta(ctx context.Context, req *anthropic.BetaMessage
 	// Create SDK client
 	anthropicClient := anthropic.NewClient(options...)
 
-	// Wrap in AnthropicClient base; carry the wire variant so the delegated
-	// methods (BetaMessagesNew etc.) keep the same V2 behavior.
+	// Wrap in AnthropicClient base; carry the wire variant and the pinned beta
+	// header so the delegated methods (BetaMessagesNew etc.) keep the same wire
+	// behavior and gate the body extras on the same betas.
 	base := &AnthropicClient{
-		client:   anthropicClient,
-		provider: c.AnthropicClient.provider,
-		wire:     c.wire,
+		client:      anthropicClient,
+		provider:    c.AnthropicClient.provider,
+		wire:        c.wire,
+		pinnedBetas: c.pinnedBetas,
 	}
 	return base, reverseMap
 }
@@ -409,6 +422,7 @@ func (c *ClaudeClient) BetaMessagesNewStreaming(ctx context.Context, req *anthro
 func (c *ClaudeClient) MessagesCountTokens(ctx context.Context, req *anthropic.MessageCountTokensParams) (*anthropic.MessageTokensCount, error) {
 	if c.native {
 		client := c.nativeCountTokensClient(ctx, string(req.Model))
+		applyClaudeCodeMessageCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.nativeCountTokenBetas(ctx, string(req.Model)))
 		return client.Messages.CountTokens(ctx, *req)
 	}
 	return c.AnthropicClient.MessagesCountTokens(ctx, req)
@@ -419,6 +433,7 @@ func (c *ClaudeClient) BetaMessagesCountTokens(ctx context.Context, req *anthrop
 	if c.native {
 		client := c.nativeCountTokensClient(ctx, string(req.Model))
 		req.Betas = nil
+		applyClaudeCodeCountTokensExtras(req, typ.GetClaudeCodeClientHints(ctx).BodyExtras, c.nativeCountTokenBetas(ctx, string(req.Model)))
 		return client.Beta.Messages.CountTokens(ctx, *req)
 	}
 	return c.AnthropicClient.BetaMessagesCountTokens(ctx, req)

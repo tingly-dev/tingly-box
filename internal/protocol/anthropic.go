@@ -53,7 +53,7 @@ func (r *AnthropicBetaMessagesRequest) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, r.BetaMessageNewParams); err != nil {
 		return err
 	}
-	dropStreamExtra(r.BetaMessageNewParams)
+	RestoreSamplingExtras(r.BetaMessageNewParams, data)
 	return nil
 }
 
@@ -64,29 +64,51 @@ func (r *AnthropicMessagesRequest) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, r.MessageNewParams); err != nil {
 		return err
 	}
-	dropStreamExtra(r.MessageNewParams)
+	RestoreSamplingExtras(r.MessageNewParams, data)
 	return nil
 }
 
-// dropStreamExtra removes "stream" from the decoded params' extra fields. The
-// params keep unknown top-level keys as extras (they carry the sampling
-// fields the SDK's v2 no longer models), and "stream" is one of them; it
-// belongs to the Stream flag above, and the SDK sets it per call, so left in
-// the extras it would reach the provider on every request, including as
-// "stream": true on a non-streaming call made for a streaming client.
-func dropStreamExtra(params interface {
+// samplingExtraFields are the request members the v2 SDK removed from the typed
+// params. The SDK drops unknown top-level keys on decode, so the proxy restores
+// these from the same bytes; the classic 2023-06-01 wire still accepts them.
+// They travel as float64, the type request.SamplingTemperature/TopP expect.
+var samplingExtraFields = []string{"temperature", "top_p", "top_k"}
+
+// RestoreSamplingExtras copies the sampling fields present in raw into params'
+// extra fields. Callers pass the exact bytes the params were decoded from; raw
+// is not retained. The V2 wire drops them again in the client before sending.
+func RestoreSamplingExtras(params interface {
 	ExtraFields() map[string]any
 	SetExtraFields(map[string]any)
-}) {
-	extras := params.ExtraFields()
-	if _, ok := extras["stream"]; !ok {
+}, raw []byte) {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(raw, &all) != nil {
 		return
 	}
-	kept := make(map[string]any, len(extras)-1)
-	for k, v := range extras {
-		if k != "stream" {
-			kept[k] = v
+	var fields map[string]any
+	for _, name := range samplingExtraFields {
+		field, ok := all[name]
+		if !ok {
+			continue
 		}
+		var v any
+		if err := json.Unmarshal(field, &v); err != nil || v == nil {
+			continue // a JSON null means unset; never forward it
+		}
+		if fields == nil {
+			fields = map[string]any{}
+		}
+		fields[name] = v
 	}
-	params.SetExtraFields(kept)
+	if len(fields) == 0 {
+		return
+	}
+	merged := map[string]any{}
+	for k, v := range params.ExtraFields() {
+		merged[k] = v
+	}
+	for k, v := range fields {
+		merged[k] = v
+	}
+	params.SetExtraFields(merged)
 }

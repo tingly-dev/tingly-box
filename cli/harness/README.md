@@ -132,8 +132,9 @@ Every hermetic mode runs in
 [`.github/workflows/harness-template.yml`](../../.github/workflows/harness-template.yml)
 (the single leg definition, called by `daily.yml` and by `release.yml` /
 `release-cli.yml` to gate releases): matrix (single / transitive / idempotent
-/ flags / content_shapes / cache_controls / cache_prefix / vendor /
-servertool / webtools / thinking_limits / flag_paths), one
+/ flags / content_shapes / cache_controls / cache_prefix /
+claude_passthrough / vendor / servertool / webtools / thinking_limits /
+flag_paths), one
 matrix leg per client driver (gosdk / python / node / aisdk), `replay batch`
 on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory` (functional + multi-hop usage), and
 `routing` — gated by a single required `Harness result` status check.

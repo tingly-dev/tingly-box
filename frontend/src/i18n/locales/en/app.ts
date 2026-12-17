@@ -192,6 +192,8 @@ export default {
       "prompt": "Prompt"
     },
     "sidebar": {
+      "fold": "Fold {{name}}",
+      "unfold": "Unfold {{name}}",
       "pinToTop": "Pin to top",
       "unpin": "Unpin",
       "newProfile": "New Profile",
