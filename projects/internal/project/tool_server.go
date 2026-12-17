@@ -132,6 +132,9 @@ func (f *sessionToolsMCP) register(srv *mcp.Server, tool Tool, threadID string, 
 	if tool.Output != nil {
 		mt.OutputSchema = tool.Output
 	}
+	if tool.ReadOnly {
+		mt.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true}
+	}
 	srv.AddTool(mt, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args := req.Params.Arguments
 		if len(args) == 0 {

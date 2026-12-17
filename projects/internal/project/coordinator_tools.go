@@ -73,18 +73,18 @@ func (c *Coordinator) coordinatorTools() []Tool {
 			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."),
 				"cite": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}, "description": "Ids (the msg attribute of the user's event) of the user's own messages that ask to stop this thread."}},
 			Required: []string{"thread_id", "cite"}, Handle: textTool(c.stopThread)},
-		{Name: "get_thread", CoordinatorOnly: true, Description: "Read a thread's status, branch, last report and recent transcript. Entries are cut and the result capped like read_conversation; page back with before, read entries whole with full.",
+		{Name: "get_thread", CoordinatorOnly: true, ReadOnly: true, Description: "Read a thread's status, branch, last report and recent transcript. Entries are cut and the result capped like read_conversation; page back with before, read entries whole with full.",
 			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."),
 				"before": strProp("Optional. 8-character id of a transcript entry to read back from."),
 				"limit":  map[string]any{"type": "integer", "description": "How many entries, up to 40. Default 15."},
 				"full":   map[string]any{"type": "boolean", "description": "Show each entry up to 4000 characters instead of 300."}}, Required: []string{"thread_id"}, Handle: textTool(c.getThread)},
-		{Name: "read_conversation", CoordinatorOnly: true, Description: "Read earlier messages of this conversation that are no longer shown to you: the user's words, your replies and thread reports. Newest first, back from the window you see or from a message id; or search by text. Results are capped like grep output: long messages are cut, and when the result is too big the oldest entries are hidden and you are told how to reach them. Use it when the user refers to something you cannot see; do not ask them to repeat.",
+		{Name: "read_conversation", CoordinatorOnly: true, ReadOnly: true, Description: "Read earlier messages of this conversation that are no longer shown to you: the user's words, your replies and thread reports. Newest first, back from the window you see or from a message id; or search by text. Results are capped like grep output: long messages are cut, and when the result is too big the oldest entries are hidden and you are told how to reach them. Use it when the user refers to something you cannot see; do not ask them to repeat.",
 			Properties: map[string]any{"before": strProp("Optional. 8-character id of a message (shown in the results) to read back from; default is the oldest message you can see."),
 				"contains": strProp("Optional. Only messages containing this text (case-insensitive)."),
 				"id":       strProp("Optional. Read this one message whole instead (use the id of a cut-short entry)."),
 				"limit":    map[string]any{"type": "integer", "description": "How many messages, up to 40. Default 20."},
 				"full":     map[string]any{"type": "boolean", "description": "Show each message up to 4000 characters instead of 600 (fewer fit in one result)."}}, Handle: textTool(c.readConversationTool)},
-		{Name: "list_threads", CoordinatorOnly: true, Description: "List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.",
+		{Name: "list_threads", CoordinatorOnly: true, ReadOnly: true, Description: "List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.",
 			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, queued (waiting for the thread concurrency limit), waiting, ready, resolved."),
 				"contains": strProp("Optional. Only threads whose title, task or last report contains this text."),
 				"limit":    map[string]any{"type": "integer", "description": "How many threads, up to 40. Default 20."}}, Handle: textTool(c.listThreadsTool)},
@@ -112,7 +112,7 @@ func (c *Coordinator) sharedFileTool(name, description string, list bool) Tool {
 	if list {
 		props["offset"] = map[string]any{"type": "integer", "description": "Entry to start from, for the next page. Default 0."}
 	}
-	return Tool{Name: name, Description: description, CoordinatorOnly: true,
+	return Tool{Name: name, Description: description, CoordinatorOnly: true, ReadOnly: true,
 		Properties: props, Required: []string{"path"},
 		Handle: func(_ context.Context, call ToolCall) (*mcp.CallToolResult, error) {
 			var in struct {

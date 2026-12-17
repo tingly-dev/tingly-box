@@ -23,6 +23,10 @@ type Tool struct {
 	ThreadOnly bool
 	// Strict refuses input properties the schema does not list.
 	Strict bool
+	// ReadOnly marks a tool that changes nothing (MCP readOnlyHint). Claude
+	// Code runs read-only tools of one response in parallel; every other MCP
+	// tool runs one at a time.
+	ReadOnly bool
 	// Output is the JSON Schema of the structured result, for a tool whose
 	// handler returns one (StructuredContent).
 	Output map[string]any
