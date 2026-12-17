@@ -26,8 +26,7 @@ export function useDuplicateProfile(): (sourceId: string, name: string) => Promi
             if (result.success) {
                 notify.success(t('claudeCode.profile.profileDuplicated'));
                 refresh();
-                // A new profile: land on it with its Setup Guide open.
-                navigate(`/agent/claude_code/profile/${result.data.id}?guide=1`);
+                navigate(`/agent/claude_code/profile/${result.data.id}`);
                 return true;
             }
             notify.error(`${t('claudeCode.profile.duplicateFailed')}: ${result.error || 'Unknown error'}`);

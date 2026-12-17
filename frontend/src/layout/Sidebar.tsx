@@ -2,9 +2,7 @@ import { Info as IconInfoCircle, Pin as IconPin, PinFilled as IconPinFilled, Vis
 import {
     Box,
     Button,
-    Checkbox,
     Divider,
-    FormControlLabel,
     IconButton,
     List,
     ListItem,
@@ -43,9 +41,9 @@ import type { NavItem } from './types';
 import { VersionDisplay } from '@/components/VersionDisplay';
 // Opened from the version line only: its own chunk, fetched on first open.
 const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
+import { overlay } from '@tingly/ui/theme/overlay';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { overlay } from '@tingly/ui/theme/overlay';
 
 
 // Shared sizing for the sidebar's nav-style rows now lives in ./styles
@@ -80,7 +78,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
     const [addProfileAnchorEl, setAddProfileAnchorEl] = useState<HTMLElement | null>(null);
     const [newProfileName, setNewProfileName] = useState('');
     const [isCreating, setIsCreating] = useState(false);
-    const [copyDefault, setCopyDefault] = useState(true);
     const [profileHowAnchorEl, setProfileHowAnchorEl] = useState<HTMLElement | null>(null);
     const [updatePanelOpen, setUpdatePanelOpen] = useState(false);
     // Mounted from the first open on, so closing still plays the exit transition.
@@ -109,25 +106,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
         if (!newProfileName.trim()) return;
         try {
             setIsCreating(true);
-            // Ticked (the default): a copy of Default's rules and plugins, so the
-            // profile answers on its first launch. Unticked: an empty model rule.
-            const result = copyDefault
-                ? await api.duplicateProfile('claude_code', 'default', newProfileName.trim())
-                : await api.createProfile('claude_code', newProfileName.trim());
+            const result = await api.createProfile('claude_code', newProfileName.trim());
             if (result.success) {
                 handleAddProfileClose();
                 refresh();
-                // Land on the new profile with its Setup Guide open.
-                if (result.data?.id) navigate(`/agent/claude_code/profile/${result.data.id}?guide=1`);
-            } else {
-                notify.error(result.error || t('claudeCode.profile.createFailed'));
             }
         } catch {
-            notify.error(t('claudeCode.profile.createFailed'));
+            // silent fail
         } finally {
             setIsCreating(false);
         }
-    }, [newProfileName, copyDefault, navigate, notify, t, refresh, handleAddProfileClose]);
+    }, [newProfileName, refresh, handleAddProfileClose]);
 
     const handleAddTeamClick = useCallback((e: React.MouseEvent<HTMLElement>) => {
         setAddTeamAnchorEl(e.currentTarget);
@@ -362,17 +351,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 transformOrigin={{ vertical: 'top', horizontal: 'left' }}
                 slotProps={{ paper: { sx: { p: 2, width: 360, mt: -0.5 } } }}
             >
-                <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>
-                    {t('layout.sidebar.profileHowTitle')}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                    {t('layout.sidebar.profileHowLead')}
-                </Typography>
+                <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>{t('layout.sidebar.profileHowTitle')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{t('layout.sidebar.profileHowLead')}</Typography>
                 <Stack spacing={1} sx={{ mb: 1.5 }}>
-                    {[
-                        t('layout.sidebar.profileHowStep1'),
-                        t('layout.sidebar.profileHowStep2'),
-                    ].map((text, i) => (
+                    {[t('layout.sidebar.profileHowStep1'), t('layout.sidebar.profileHowStep2')].map((text, i) => (
                         <Box key={i} sx={{ display: 'flex', gap: 1 }}>
                             <Typography variant="body2" color="text.secondary" sx={{ width: 14, flexShrink: 0 }}>{i + 1}.</Typography>
                             <Typography variant="body2">{text}</Typography>
@@ -385,20 +367,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                             <Box sx={{ mt: 0.5, px: 1, py: 0.25, borderRadius: radius.card, bgcolor: 'action.hover' }}>
                                 <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>tingly-box profile &lt;name&gt;</Typography>
                             </Box>
-                            <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                {t('layout.sidebar.profileHowStep3b')}
-                            </Typography>
+                            <Typography variant="body2" sx={{ mt: 0.5 }}>{t('layout.sidebar.profileHowStep3b')}</Typography>
                         </Box>
                     </Box>
                 </Stack>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                    {t('layout.sidebar.profileHowNote')}
-                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('layout.sidebar.profileHowNote')}</Typography>
                 <Box sx={{ mt: 1.5, display: 'flex', justifyContent: 'flex-end' }}>
                     <Button
                         size="small"
                         variant="contained"
-                        onClick={() => { const anchor = profileHowAnchorEl; setProfileHowAnchorEl(null); if (anchor) { setAddProfileAnchorEl(anchor); setNewProfileName(''); } }}
+                        onClick={() => {
+                            const anchor = profileHowAnchorEl;
+                            setProfileHowAnchorEl(null);
+                            if (anchor) handleAddProfileClick({ currentTarget: anchor } as React.MouseEvent<HTMLElement>);
+                        }}
                     >
                         {t('layout.addProfile')}
                     </Button>
@@ -411,12 +393,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 onClose={handleAddProfileClose}
                 anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-                slotProps={{ paper: { sx: { p: 2, width: 320, mt: -0.5 } } }}
+                slotProps={{ paper: { sx: { p: 2, width: 280, mt: -0.5 } } }}
             >
-                <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>{t('layout.sidebar.newProfile')}</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                    {t('layout.sidebar.newProfileHint')}
-                </Typography>
+                <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('layout.sidebar.newProfile')}</Typography>
                 <TextField
                     inputRef={addProfileInputRef}
                     fullWidth
@@ -426,11 +405,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                     onChange={(e) => setNewProfileName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleCreateProfile()}
                     disabled={isCreating}
-                />
-                <FormControlLabel
-                    sx={{ mt: 0.75, mr: 0 }}
-                    control={<Checkbox size="small" checked={copyDefault} onChange={(_, v) => setCopyDefault(v)} />}
-                    label={<Typography variant="body2">{t('layout.sidebar.copyDefaultRules')}</Typography>}
                 />
                 <Box sx={{ mt: 1.5, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
                     <Button size="small" onClick={handleAddProfileClose} disabled={isCreating}>{t('common.cancel')}</Button>
