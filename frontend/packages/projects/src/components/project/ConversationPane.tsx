@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next';
 import type { Attachment, Thread, ThreadEvent } from '../../client';
 import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
+import { useReferences } from '../../transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions } from '../attachments';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment } from './PublishedFiles';
@@ -603,7 +604,8 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
         }
     }, [threads, disabled, openThread, tasksOpen, cardAction, chooseDecision, decisionDismiss, decisionAuto, t]);
     // A sent file's menu can put it in the message box again.
-    const fileActions = useMemo<AttachmentActions>(() => ({ attachToDraft: (a) => composer.current?.addAttachments([a]) }), []);
+    const { openFile } = useReferences();
+    const fileActions = useMemo<AttachmentActions>(() => ({ attachToDraft: (a) => composer.current?.addAttachments([a]), showInLibrary: openFile }), [openFile]);
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 

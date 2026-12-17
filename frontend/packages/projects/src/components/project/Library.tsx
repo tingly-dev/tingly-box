@@ -5,7 +5,7 @@ import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
-import { Delete, Description, Download, FileUnknown, Folder, Link, Search, UploadFile } from '../icons';
+import { Delete, Description, Download, FileUnknown, Folder, FolderOpen, Link, Search, UploadFile } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { formatBytes, timeAgo } from '../../utils/format';
@@ -15,6 +15,10 @@ import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './Libra
 import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
 
 const mono = { fontFamily: fontMono } as const;
+
+// Library `focus` requests already acted on, by identity: a remounted Library
+// must not reveal and preview a file a message asked for earlier.
+const handledFocus = new WeakSet<object>();
 
 /**
  * Nothing on disk is left out: besides folders and files the server lists
@@ -99,7 +103,12 @@ export function useSettledKey(key: number): number {
  * The project library as a tree of its folders and files. A folder's
  * contents are fetched when it is opened; files can be previewed (images, Markdown and text), downloaded or deleted, and a folder downloaded as a zip.
  */
-export function Library({ projectId, refreshKey: askedKey }: { projectId: string; refreshKey: number }) {
+export function Library({ projectId, refreshKey: askedKey, focus }: {
+    projectId: string;
+    refreshKey: number;
+    /** A file or folder to show (a path in a message, say): revealed in the tree, and a previewable file opened. `n` repeats a request for the same path. */
+    focus?: { path: string; n: number } | null;
+}) {
     const refreshKey = useSettledKey(askedKey);
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
@@ -124,6 +133,28 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
     // The images of the previewed file's folder, in the order the tree lists them.
     const [images, setImages] = useState<PreviewFile[]>([]);
     const listed = useRef(new Map<string, Node[]>());
+    // A path asked for from outside, opened once the tree has revealed it.
+    const pending = useRef<string | null>(null);
+    // The folders listed since that request: only these can say it is missing.
+    const fresh = useRef(new Set<string>());
+    // A path asked for that a listed folder on the way down does not hold:
+    // say so rather than wait for a row that never comes.
+    const checkPending = () => {
+        const want = pending.current;
+        if (!want) return;
+        const parts = want.split('/');
+        for (let i = 0; i < parts.length; i++) {
+            const dir = parts.slice(0, i).join('/');
+            const entries = listed.current.get(dir);
+            if (!entries || !fresh.current.has(dir)) return;
+            if (!entries.some((n) => n.path === parts.slice(0, i + 1).join('/'))) {
+                pending.current = null;
+                setReveal(null);
+                notify(t('library.notFound', { path: want }), 'warning');
+                return;
+            }
+        }
+    };
 
     const load = useCallback(async (path: string): Promise<Node[]> => {
         const res = await apiFetch(`/api/v1/projects/${projectId}/library/tree?path=${encodeURIComponent(path)}`);
@@ -134,8 +165,10 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
         // for display here in the browser.
         const entries = (tree.entries as Node[]).map((n) => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n);
         listed.current.set(path, entries);
+        fresh.current.add(path);
+        checkPending();
         return entries;
-    }, [projectId]);
+    }, [projectId, notify, t]);
 
     // Ordering is a browser preference and happens over what is loaded, so
     // changing it neither reloads nor re-requests anything.
@@ -196,13 +229,55 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
             .finally(() => setLoadingMore(false));
     };
 
-    // Reveal a search hit in the tree: open its folders, then let LazyTree
-    // focus and scroll to it. Clearing the query brings the tree back into view.
-    const revealNode = (node: Node) => {
-        const parents = ancestorsOf(node.path);
-        if (parents.length) setExpanded([...new Set([...expanded, ...parents])]);
-        setReveal(node.path);
+    const openPreview = (n: Node) => {
+        if (n.kind !== 'file') return;
+        const kind = previewKind(n.name);
+        if (!kind) return;
+        const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
+        setImages(kind === 'image' ? (listed.current.get(folder) ?? []).filter((e) => e.kind === 'file' && previewKind(e.name) === 'image').map(toPreview) : []);
+        setPreview(toPreview(n));
+    };
+
+    // Reveal a path in the tree: open its folders (and a folder itself), then
+    // let LazyTree focus, scroll to and highlight it. Clearing the query
+    // brings the tree, kept mounted under the results, back into view.
+    const revealPath = (path: string, isDir: boolean) => {
+        const open = [...ancestorsOf(path), ...(isDir ? [path] : [])];
+        if (open.some((p) => !expanded.includes(p))) setExpanded([...new Set([...expanded, ...open])]);
+        setReveal(path);
         setQuery('');
+    };
+
+    // A search hit opens where it is: a file previews and the hits stay, so
+    // the next one is a click away; a folder is shown open in the tree.
+    const openHit = (n: Node) => {
+        if (n.kind === 'dir') revealPath(n.path, true);
+        else if (n.kind === 'file' && previewKind(n.name)) openPreview(n);
+        else revealPath(n.path, false);
+    };
+
+    // A path from outside (a message): shown in the tree, then opened. A
+    // request is handled once, even if the Library is mounted again with it
+    // (another tab or band window and back). The folders on its way are
+    // listed again first: a thread may have just written the file, and a
+    // listing from before would call it missing.
+    useEffect(() => {
+        if (!focus?.path || handledFocus.has(focus)) return;
+        handledFocus.add(focus);
+        pending.current = focus.path;
+        fresh.current.clear();
+        revealPath(focus.path, false);
+        if (listed.current.size) setTick((k) => k + 1);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+    }, [focus?.path, focus?.n]);
+    const onRevealed = (path: string) => {
+        setReveal(null);
+        if (pending.current !== path) return;
+        pending.current = null;
+        const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        const node = listed.current.get(folder)?.find((n) => n.path === path);
+        if (node?.kind === 'dir') { if (!expanded.includes(path)) setExpanded([...expanded, path]); }
+        else if (node) openPreview(node);
     };
 
     const changeSort = (next: LibrarySort) => {
@@ -327,11 +402,13 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
                                 return (
                                     <Box key={n.path} role="listitem" tabIndex={0}
                                         aria-label={n.path}
-                                        onClick={() => revealNode(n)}
-                                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); revealNode(n); } }}
+                                        onClick={() => openHit(n)}
+                                        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openHit(n); } }}
                                         sx={{
                                             display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 34, px: 1, borderRadius: radius.card, cursor: 'pointer', outline: 'none',
                                             '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
+                                            '& .locate': { opacity: 0 }, '&:hover .locate, &:focus-within .locate': { opacity: 1 },
+                                            '@media (hover: none)': { '& .locate': { opacity: 1 } },
                                         }}>
                                         {isDir ? <Folder sx={{ fontSize: 18, color: 'primary.main' }} /> : (leafIcon(n) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -340,6 +417,14 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
                                         </Box>
                                         {n.kind === 'file' && <Typography sx={{ fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>{formatBytes(n.size)}</Typography>}
                                         {n.kind === 'link' && <Typography noWrap title={n.target} sx={{ fontSize: fontSizes.micro, color: 'text.secondary', fontFamily: fontMono, maxWidth: '40%' }}>→ {n.target}</Typography>}
+                                        {n.kind !== 'dir' && (
+                                            // A plain button with a native title: a page of hits holds hundreds of these.
+                                            <Box component="button" type="button" className="locate" title={t('library.showInTree')} aria-label={t('library.showInTree')}
+                                                onClick={(e) => { e.stopPropagation(); revealPath(n.path, false); }}
+                                                sx={{ display: 'inline-flex', p: 0.5, border: 0, borderRadius: radius.chip, bgcolor: 'transparent', color: 'text.secondary', cursor: 'pointer', flexShrink: 0, '&:hover': { bgcolor: 'action.hover', color: 'text.primary' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main' } }}>
+                                                <FolderOpen fontSize="small" />
+                                            </Box>
+                                        )}
                                     </Box>
                                 );
                             })}
@@ -356,7 +441,9 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
                         </Typography>
                     )}
                 </Box>
-            ) : (
+            ) : null}
+            {/* Kept mounted under the hits, so revealing one needs no reload and the tree stays as it was. */}
+            <Box sx={{ display: showResults ? 'none' : 'block' }}>
             <LazyTree<Node>
                 ariaLabel={t('library.tree')}
                 load={load}
@@ -364,19 +451,12 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
                 onExpandedChange={setExpanded}
                 refreshKey={refreshKey + tick}
                 revealPath={reveal}
-                onRevealed={() => setReveal(null)}
+                onRevealed={onRevealed}
                 sortItems={sortItems}
                 filter={filter}
                 renderIcon={leafIcon}
                 muted={(n) => isHiddenPath(n.path)}
-                onActivate={(n) => {
-                    if (n.kind !== 'file') return;
-                    const kind = previewKind(n.name);
-                    if (!kind) return;
-                    const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
-                    setImages(kind === 'image' ? (listed.current.get(folder) ?? []).filter((e) => e.kind === 'file' && previewKind(e.name) === 'image').map(toPreview) : []);
-                    setPreview(toPreview(n));
-                }}
+                onActivate={openPreview}
                 empty={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.empty')}</Typography>}
                 noResults={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.noResults')}</Typography>}
                 renderMeta={(n) => {
@@ -414,7 +494,7 @@ export function Library({ projectId, refreshKey: askedKey }: { projectId: string
                     </>
                 )}
             />
-            )}
+            </Box>
             <LibraryPreview projectId={projectId} file={preview} siblings={images} onNavigate={setPreview} onClose={() => setPreview(null)} onDownload={(p) => void download(p)} />
         </Box>
     );

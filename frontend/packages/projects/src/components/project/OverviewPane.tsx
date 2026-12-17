@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Box, Tab, Tabs } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
@@ -35,7 +35,7 @@ function storedTab(): OverviewTab | null {
     return v && (TABS as string[]).includes(v) ? (v as OverviewTab) : null;
 }
 
-export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
+export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, libraryFocus, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; /** A path to show in the Library (Library's `focus`). */ libraryFocus?: { path: string; n: number } | null; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const requests = useThreadRequestsContext();
@@ -47,6 +47,8 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     // the Needs you props there is no such tab.
     const wanted = picked ?? (waiting > 0 ? 'needs' : 'threads');
     const tab = wanted === 'needs' && !needs ? 'threads' : wanted;
+    // A path to show brings the Library tab up, even if another was picked in this pane.
+    useEffect(() => { if (libraryFocus) setPicked('library'); }, [libraryFocus]);
     const pick = (v: OverviewTab) => {
         setPicked(v);
         if (!initialTab) writeLocal(TAB_KEY, v);
@@ -109,7 +111,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                             resolve: (ids) => setBulk({ action: 'resolve', ids }),
                             archive: (ids) => setBulk({ action: 'archive', ids }),
                         }} />
-                ) : <Library key={projectId} projectId={projectId} refreshKey={libraryKey} />}
+                ) : <Library key={projectId} projectId={projectId} refreshKey={libraryKey} focus={libraryFocus} />}
             </Box>
             <ConfirmDialog
                 open={bulk !== null}

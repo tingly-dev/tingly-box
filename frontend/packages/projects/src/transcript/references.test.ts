@@ -6,6 +6,7 @@ import { buildIndex, emptyIndex, githubItem, githubLabel, linkify, type Referenc
 const show = (segments: Segment[]) => segments.map((s) => {
     if (typeof s === 'string') return s;
     if (s.ref.type === 'thread') return `[${s.text} → T${s.ref.seq}]`;
+    if (s.ref.type === 'file') return `[${s.text} → file ${s.ref.path}]`;
     const kind = s.ref.url.includes('/pull/') ? 'pr' : 'issue';
     return `[${s.text} → ${s.ref.repo}#${s.ref.number} ${kind}]`;
 }).join('');
@@ -134,5 +135,22 @@ describe('github URLs', () => {
 
     it('names the item', () => {
         expect(githubItem('https://github.com/acme/app/pull/12')).toEqual({ repo: 'acme/app', number: 12, kind: 'pr' });
+    });
+});
+
+describe('library paths', () => {
+    const index = buildIndex({ threads, library: 'p123' });
+    it('links an absolute path into the project library and library/<path>', () => {
+        expect(show(linkify('Saved to /home/u/.tingly-box/projects/p123/library/outputs/t1/report.md.', index)))
+            .toBe('Saved to [/home/u/.tingly-box/projects/p123/library/outputs/t1/report.md → file outputs/t1/report.md].');
+        expect(show(linkify('见 library/uploads/a.png，以及 thread #3 Fix login', index)))
+            .toBe('见 [library/uploads/a.png → file uploads/a.png]，以及 [thread #3 → T3] Fix login');
+    });
+    it('leaves other projects and paths that only contain library/ alone', () => {
+        expect(show(linkify('/x/projects/other/library/a.md and src/library/x.ts and mylibrary/x', index)))
+            .toBe('/x/projects/other/library/a.md and src/library/x.ts and mylibrary/x');
+    });
+    it('links nothing without a library', () => {
+        expect(show(linkify('library/a.md', buildIndex({ threads })))).toBe('library/a.md');
     });
 });

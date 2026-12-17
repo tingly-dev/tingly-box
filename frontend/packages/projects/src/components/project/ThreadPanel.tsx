@@ -14,6 +14,7 @@ import { ControlTooltip } from '../ControlTooltip';
 import { userInputHistory } from './inputHistory';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
+import { useReferences } from '../../transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
@@ -261,7 +262,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const composer = useRef<ThreadComposerHandle>(null);
     // A sent file's menu can put it in the message box again, while there is a box (a closed thread shows none).
     const hasComposer = !!thread && !thread.archived_at && thread.status !== 'resolved';
-    const fileActions = useMemo<AttachmentActions>(() => (hasComposer ? { attachToDraft: (a) => composer.current?.addAttachments([a]) } : {}), [hasComposer]);
+    const { openFile } = useReferences();
+    const fileActions = useMemo<AttachmentActions>(() => ({ ...(hasComposer ? { attachToDraft: (a: Attachment) => composer.current?.addAttachments([a]) } : {}), showInLibrary: openFile }), [hasComposer, openFile]);
     // The composer's usable width decides which controls stay inline. 0 means
     // "no layout yet" (or jsdom): keep them all, then measure before paint.
     const composerBox = useElementWidth<HTMLDivElement>();

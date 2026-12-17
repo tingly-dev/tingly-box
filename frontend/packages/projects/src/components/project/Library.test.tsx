@@ -258,10 +258,54 @@ it('searches the whole tree on the server and reveals a hit in an unexpanded fol
     const searchCalls = m.fetch.mock.calls.filter((c) => String(c[0]).includes('/library/search'));
     expect(searchCalls.length).toBeGreaterThan(0);
 
+    // A file hit opens its preview at once, and the hits stay for the next one.
     fireEvent.click(screen.getByText('report.md'));
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('list', { name: 'library.searchResults', hidden: true })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // "Show in tree" opens its folders and selects it.
+    fireEvent.click(screen.getByRole('button', { name: 'library.showInTree' }));
     await waitFor(() => expect(requestedPaths()).toEqual(expect.arrayContaining(['outputs', 'outputs/run'])));
     expect(JSON.parse(localStorage.getItem('tingly-project.library.expanded.p1')!)).toEqual(expect.arrayContaining(['outputs', 'outputs/run']));
-    await screen.findByRole('treeitem', { name: 'report.md' });
+    const row = await screen.findByRole('treeitem', { name: 'report.md' });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+    // The tree stayed loaded under the hits: the root was listed once.
+    expect(requestedPaths().filter((p) => p === '')).toHaveLength(1);
+});
+
+it('opens a folder the filter shows without remembering it, so clearing the filter restores the tree', async () => {
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.click(screen.getByRole('treeitem', { name: 'outputs' }));
+    await screen.findByText('a.txt');
+    fireEvent.click(screen.getByRole('treeitem', { name: 'run' }));
+    await screen.findByText('report.md');
+    fireEvent.click(screen.getByRole('treeitem', { name: 'run' }));
+    fireEvent.click(screen.getByRole('treeitem', { name: 'outputs' }));
+    await waitFor(() => expect(screen.queryByText('a.txt')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'library.searchThisFolder' }));
+
+    fireEvent.change(screen.getByPlaceholderText('library.search'), { target: { value: 'report' } });
+    await waitFor(() => expect(rowNames()).toEqual(['outputs', 'run', 'report.md']));
+    expect(JSON.parse(localStorage.getItem('tingly-project.library.expanded.p1')!)).toEqual([]);
+
+    fireEvent.change(screen.getByPlaceholderText('library.search'), { target: { value: '' } });
+    await screen.findByText('notes.md');
+    expect(screen.queryByText('report.md')).not.toBeInTheDocument();
+});
+
+it('shows a path asked for from outside: opens its folders, selects and previews it', async () => {
+    const view = render(<Library projectId="p1" refreshKey={0} focus={{ path: 'outputs/run/report.md', n: 1 }} />);
+    // The preview hides the page from the accessibility tree, hence `hidden`.
+    const row = await screen.findByRole('treeitem', { name: 'report.md', hidden: true });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+    await screen.findByRole('dialog');
+
+    // A path that is not there says so instead of waiting.
+    view.rerender(<Library projectId="p1" refreshKey={0} focus={{ path: 'outputs/gone/x.md', n: 2 }} />);
+    await waitFor(() => expect(m.notify).toHaveBeenCalledWith('library.notFound', 'warning'));
 });
 
 it('says when the whole-tree search found nothing or was truncated', async () => {

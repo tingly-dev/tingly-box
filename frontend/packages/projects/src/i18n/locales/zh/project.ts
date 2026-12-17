@@ -249,7 +249,7 @@ export const project: Dict<typeof projectEn> = {
         sort: '文件排序', sortTimeDesc: '最新优先', sortTimeAsc: '最早优先', sortNameAsc: '名称 A–Z', sortNameDesc: '名称 Z–A',
         search: '搜索文件', noResults: '没有匹配的文件。',
         searchScope: '搜索范围', searchWholeTree: '整棵树', searchThisFolder: '当前目录',
-        searching: '搜索中…', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
+        searching: '搜索中…', showInTree: '在目录树中定位', notFound: '资料库中没有该文件：{{path}}', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
     },
     projectDefaults: {
         resetTab: '本页恢复为默认设置', saveTabAs: '本页存为默认设置', sameAsDefaults: '与项目默认设置相同',
