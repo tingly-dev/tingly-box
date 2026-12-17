@@ -85,7 +85,7 @@ CGO_CPPFLAGS="${CGO_CPPFLAGS:-} -include \"$PWD/build/darwin/vz_namespace.h\"" \
 The macOS PR check runs the same `task darwin:package ARCH=arm64` path as the
 release (with placeholder frontend assets), verifies both delegate classes
 with `nm`, checks the (ad-hoc, PRs have no signing secrets) signature carries the
-virtualization entitlement (`build/darwin/sign.sh verify`), checks the Mach-O deployment target against the bundle's macOS 12
+virtualization entitlement, checks the Mach-O deployment target against the bundle's macOS 12
 minimum, rejects non-system dylib paths, and verifies the signature before
 and after the release ZIP/unzip round trip. This checks packaging and linking
 on the current runner; it does not establish runtime compatibility on every

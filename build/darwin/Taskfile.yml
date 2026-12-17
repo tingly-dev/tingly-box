@@ -156,13 +156,7 @@ tasks:
       - task: '{{if eq OS "darwin"}}codesign{{else}}codesign:skip{{end}}'
 
   codesign:
-    summary: Signs the app bundle (macOS only), Developer ID if configured, else ad hoc
-    desc: |
-      With APPLE_SIGNING_IDENTITY set ("Developer ID Application: Name (TEAMID)"
-      or its SHA-1), signs with Developer ID, hardened runtime and a secure
-      timestamp; otherwise ad hoc, as before. Both carry the macvm
-      virtualization entitlement. See build/darwin/sign.sh and
-      .design/macos-signing.md.
+    summary: Signs the app bundle; Developer ID if APPLE_SIGNING_IDENTITY is set, else ad hoc
     internal: true
     cmds:
       - build/darwin/sign.sh sign "{{.BIN_DIR}}/{{.APP_NAME}}.app"
@@ -188,33 +182,16 @@ tasks:
       - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
       - '"{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.BIN_NAME}}" {{.RUN_ARGS}}'
 
-  sign:
-    summary: Packages the app and signs it with Developer ID (APPLE_SIGNING_IDENTITY)
-    desc: |
-      task darwin:package already signs with Developer ID whenever
-      APPLE_SIGNING_IDENTITY is set; this task only insists that it is.
-        APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" task darwin:sign
-    preconditions:
-      - sh: '[ -n "${APPLE_SIGNING_IDENTITY:-}" ]'
-        msg: 'Set APPLE_SIGNING_IDENTITY (security find-identity -v -p codesigning). Guide: .design/macos-signing.md'
-    deps:
-      - task: package
-    cmds:
-      - build/darwin/sign.sh verify "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-
   sign:notarize:
     summary: Packages, signs with Developer ID, notarizes and staples the app
     desc: |
-      Needs APPLE_SIGNING_IDENTITY and notarization credentials, locally most
-      simply a notarytool keychain profile:
-        xcrun notarytool store-credentials tingly-notary --key AuthKey_XXXX.p8 --key-id XXXX --issuer <issuer-uuid>
-        APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" APPLE_NOTARY_PROFILE=tingly-notary task darwin:sign:notarize
+      APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" \
+      APPLE_NOTARY_PROFILE=<notarytool store-credentials profile> task darwin:sign:notarize
       Guide: .design/macos-signing.md
     preconditions:
-      - sh: '[ "$(build/darwin/sign.sh mode)" = notarize ]'
-        msg: 'Set APPLE_SIGNING_IDENTITY and notarization credentials (e.g. APPLE_NOTARY_PROFILE). Guide: .design/macos-signing.md'
+      - sh: '[ -n "${APPLE_SIGNING_IDENTITY:-}" ]'
+        msg: 'Set APPLE_SIGNING_IDENTITY (security find-identity -v -p codesigning)'
     deps:
       - task: package
     cmds:
       - build/darwin/sign.sh notarize "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-      - build/darwin/sign.sh verify "{{.BIN_DIR}}/{{.APP_NAME}}.app"

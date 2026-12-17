@@ -199,24 +199,18 @@ jobs:
           # Make binary executable for non-Windows
           [ "${{ matrix.goos }}" != "windows" ] && chmod +x ./dist/tingly-box${{ matrix.exe }} || true
 
-      # macOS: sign the binary. Developer ID + hardened runtime + notarization
-      # when the APPLE_* secrets are configured (.design/macos-signing.md),
-      # otherwise ad hoc. Either way with the macvm virtualization entitlement.
-      # A bare binary cannot be stapled; Gatekeeper finds its ticket online.
-      - name: Sign and notarize (macOS)
+      # macOS: Developer ID + notarization when the APPLE_* secrets are set,
+      # else ad hoc; both with the macvm entitlement (.design/macos-signing.md).
+      - name: Sign (macOS)
         if: matrix.goos == 'darwin'
         shell: bash
         env:
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: build/darwin/sign.sh all dist/tingly-box dev.tingly.box.cli
+        run: build/darwin/sign.sh release dist/tingly-box dev.tingly.box.cli
 
       - name: Upload build artifact (${{ matrix.suffix }})
         uses: actions/upload-artifact@v7

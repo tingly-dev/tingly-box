@@ -5,31 +5,20 @@ macOS 的 CLI 二进制（`tingly-box-macos-{arm64,amd64}.zip`）和桌面端
 Developer ID 签名并公证。**全部可选**：没配置 secrets 时自动回退为原来的
 ad-hoc 签名，fork、PR 检查和没有开发者账号的机器照常构建。
 
-实现只有一个脚本 `build/darwin/sign.sh`，CI（`release-cli.yml`、
-`release-gui.yml`）和本地（`task darwin:package` / `darwin:sign` /
-`darwin:sign:notarize`）共用。
+实现是 `build/darwin/sign.sh`（三个子命令 `sign` / `notarize` / `release`），
+CI（`release-cli.yml`、`release-gui.yml` 调 `release`）和本地（`task darwin:package`、
+`task darwin:sign:notarize`）共用。
 
-## 1 三种模式
+## 1 行为
 
-`build/darwin/sign.sh mode` 按环境变量决定：
-
-| 模式 | 条件 | 结果 | 用户首次打开浏览器下载的包 |
-|---|---|---|---|
-| `adhoc` | 没有签名证书 | ad-hoc 签名（与以前相同） | 被拦，需「隐私与安全性 → 仍要打开」 |
-| `sign` | 有证书，无公证凭据 | Developer ID + hardened runtime + 时间戳 | **仍被拦**（未公证），只作过渡 |
-| `notarize` | 证书 + 公证凭据 | 上面再加公证；`.app` 装订（staple）票据 | 正常打开，只有一次「从互联网下载」确认 |
-
-规则：
-
-- **配置了就必须成功**。证书导入失败、密码错、证书类型不对、公证被拒，都让构建失败，
-  不静默回退成未签名包（否则发出去的东西和预期不一致却没人发现）。只有「什么都没配」才回退。
-- 两种模式都带 `sandbox/macvm/vz.entitlements`（`com.apple.security.virtualization`），
-  macvm 沙箱要它（`sandbox-macvm.md` §6）。该 entitlement 不受限，Developer ID 和 ad-hoc 都能用，
-  无需 provisioning profile。
-- CLI 是裸 Mach-O，Apple 不支持把票据装订到裸二进制：公证后 Gatekeeper 在线查票据。
-  `.app` 在打 zip 之前 staple，票据随 zip 发出，离线也能验证。
-- 发布说明里「macOS 未签名，需 Open Anyway」那句，只在 GUI 处于 `notarize` 模式时换成
-  「已签名并公证」（`release-gui.yml` 的 publish 读 `macos-signing-mode.txt`，它不是 release 资产）。
+- **没配 secrets**：ad-hoc 签名，和以前一样；浏览器下载的包首次打开需「隐私与安全性 → 仍要打开」。
+- **配了 secrets**：Developer ID 签名 + hardened runtime + 时间戳 → 公证 → `.app` 装订（staple）票据 →
+  `spctl` 校验。用户打开时只有一次「从互联网下载」的确认。
+- **配了就必须成功**：五个 secrets 缺一个、证书类型不对、公证被拒，构建都失败，不会静默发未签名包。
+- 两种情况都带 `sandbox/macvm/vz.entitlements`（`com.apple.security.virtualization`，macvm 需要，
+  `sandbox-macvm.md` §6）。它不受限，Developer ID 和 ad-hoc 都能用，不需要 provisioning profile。
+- CLI 是裸 Mach-O，Apple 不支持给它装订票据：公证后 Gatekeeper 在线查。`.app` 在打 zip 前装订，离线可验。
+- 发布说明里「macOS 未签名」那句，在配了证书 secret 时换成「已签名并公证」。
 
 ## 2 符合的 Apple 要求（2026 年核对）
 
@@ -45,24 +34,19 @@ ad-hoc 签名，fork、PR 检查和没有开发者账号的机器照常构建。
 
 ## 3 需要配置的 GitHub Secrets
 
-仓库 **Settings → Secrets and variables → Actions → New repository secret**。
-`release.yml` 用 `secrets: inherit` 把它们传给 `release-cli.yml` / `release-gui.yml`。
+仓库 **Settings → Secrets and variables → Actions → New repository secret**，共五个。
+`release.yml` 用 `secrets: inherit` 传给 `release-cli.yml` / `release-gui.yml`。
 
-| Secret | 必需 | 内容 |
-|---|---|---|
-| `APPLE_CERTIFICATE_P12_BASE64` | 签名必需 | Developer ID Application 证书**连同私钥**导出的 `.p12`，再 base64 |
-| `APPLE_CERTIFICATE_PASSWORD` | 签名必需 | 导出 `.p12` 时设的密码 |
-| `APPLE_TEAM_ID` | 建议 | 10 位 Team ID；用 Apple ID 方式公证时必需 |
-| `APPLE_SIGNING_IDENTITY` | 可选 | 证书全名或 SHA-1；不填则自动取 `.p12` 里第一个 Developer ID Application |
-| **公证方式 A（推荐）：App Store Connect API Key** | | |
-| `APPLE_API_KEY` | 公证必需 | `.p8` 文件全文（`-----BEGIN PRIVATE KEY-----` 开头），或它的 base64 |
-| `APPLE_API_KEY_ID` | 公证必需 | Key ID（10 位） |
-| `APPLE_API_ISSUER_ID` | 公证必需 | Issuer ID（UUID） |
-| **公证方式 B（备选）：Apple ID** | | |
-| `APPLE_ID` | 公证必需 | 开发者账号的 Apple ID 邮箱 |
-| `APPLE_APP_SPECIFIC_PASSWORD` | 公证必需 | App 专用密码（不是 Apple ID 登录密码） |
+| Secret | 内容 |
+|---|---|
+| `APPLE_CERTIFICATE_P12_BASE64` | Developer ID Application 证书**连同私钥**导出的 `.p12`，再 base64 |
+| `APPLE_CERTIFICATE_PASSWORD` | 导出 `.p12` 时设的密码 |
+| `APPLE_API_KEY` | App Store Connect API Key 的 `.p8` 文件全文（`-----BEGIN PRIVATE KEY-----` 开头） |
+| `APPLE_API_KEY_ID` | 该 Key 的 Key ID（10 位） |
+| `APPLE_API_ISSUER_ID` | Issuer ID（UUID） |
 
-A、B 选一套即可；都配时 A 优先。推荐 A：不绑定个人 Apple ID，不受双重认证和改密影响，可随时吊销。
+签名身份从 `.p12` 里自动取第一张 Developer ID Application 证书，不用单独配。
+公证只用 API Key（不绑个人 Apple ID，不受双重认证和改密影响，可随时吊销），不支持 Apple ID + App 专用密码。
 
 ## 4 一步步获取
 
@@ -87,8 +71,7 @@ Account Holder 能创建**；组织账号由 Account Holder 操作，或让其�
    # 1) ABCDEF... "Developer ID Application: Your Name (TEAMID1234)"
    ```
 
-   括号里的 10 位就是 **Team ID**（也可在 <https://developer.apple.com/account> 的 Membership details 看到）→ 填 `APPLE_TEAM_ID`。
-   引号里的全名（或前面的 SHA-1）可填 `APPLE_SIGNING_IDENTITY`（可选）。
+   引号里的全名就是本地签名时 `APPLE_SIGNING_IDENTITY` 的值（CI 不需要）。
 
 ### 4.3 导出 `.p12` 并转 base64
 
@@ -104,7 +87,7 @@ Account Holder 能创建**；组织账号由 Account Holder 操作，或让其�
 
    粘贴到 `APPLE_CERTIFICATE_P12_BASE64`。之后妥善保管或删除本地 `.p12`。
 
-### 4.4 公证凭据 A：App Store Connect API Key（推荐）
+### 4.4 公证凭据：App Store Connect API Key
 
 1. 打开 <https://appstoreconnect.apple.com/access/integrations/api>（「用户和访问 → 集成 → App Store Connect API」），
    首次使用需 Account Holder 点「请求访问」。
@@ -116,19 +99,13 @@ Account Holder 能创建**；组织账号由 Account Holder 操作，或让其�
    pbcopy < AuthKey_XXXXXXXXXX.p8
    ```
 
-### 4.5 公证凭据 B：Apple ID + App 专用密码（备选）
-
-1. 打开 <https://account.apple.com> →「登录与安全」→「App 专用密码」→ 生成，名称如 `tingly-notary`。
-2. 填 `APPLE_ID`（Apple ID 邮箱）、`APPLE_APP_SPECIFIC_PASSWORD`（`xxxx-xxxx-xxxx-xxxx`）、`APPLE_TEAM_ID`。
-
-### 4.6 写入 GitHub
+### 4.5 写入 GitHub
 
 网页逐个添加，或用 gh（在仓库目录下）：
 
 ```sh
 base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE_P12_BASE64
 gh secret set APPLE_CERTIFICATE_PASSWORD        # 交互输入
-gh secret set APPLE_TEAM_ID --body TEAMID1234
 gh secret set APPLE_API_KEY < AuthKey_XXXXXXXXXX.p8
 gh secret set APPLE_API_KEY_ID --body XXXXXXXXXX
 gh secret set APPLE_API_ISSUER_ID --body 00000000-0000-0000-0000-000000000000
@@ -148,7 +125,7 @@ xcrun notarytool store-credentials tingly-notary \
 
 export APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID1234)"
 export APPLE_NOTARY_PROFILE=tingly-notary
-task darwin:sign:notarize          # 构建 → 签名 → 公证 → staple → 校验
+task darwin:sign:notarize          # 构建 → 签名 → 公证 → staple → spctl 校验
 spctl --assess --type execute -vv bin/TinglyBox.app   # 应显示 source=Notarized Developer ID
 ```
 
@@ -156,7 +133,7 @@ spctl --assess --type execute -vv bin/TinglyBox.app   # 应显示 source=Notariz
 
 ## 6 发版后核对
 
-- Actions 中 `Release GUI` / `Release CLI` 的 Step Summary 会写出 `macOS signing …: notarize`。
+- `Release GUI` / `Release CLI` 的 macOS 构建日志里有 notarytool 返回的 `"status":"Accepted"`。
 - 下载 release 里的 zip 解压后：
 
   ```sh
@@ -166,7 +143,7 @@ spctl --assess --type execute -vv bin/TinglyBox.app   # 应显示 source=Notariz
   spctl --assess --type execute -vv tingly-box      # CLI：在线查票据
   ```
 
-- 公证失败时，日志里有 `notarytool log` 的 JSON，逐条列出被拒原因。
+- 公证失败时，日志里紧接着打印 `notarytool log`，逐条列出被拒原因。
 
 ## 7 维护
 
