@@ -3,7 +3,7 @@ module github.com/tingly-dev/tingly-box/afk
 go 1.26.0
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.18.1
 	github.com/pkg/errors v0.9.1
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
@@ -51,3 +51,5 @@ require (
 )
 
 replace github.com/tingly-dev/tingly-box/agentskills => ../agentskills
+
+replace github.com/anthropics/anthropic-sdk-go/v2 => ../libs/anthropic-sdk-go
