@@ -255,6 +255,14 @@ describe('LinkItem per surface', () => {
         expect(screen.getByRole('link', { name: '#12 Add the tool' })).toHaveAttribute('href', 'https://github.com/acme/w/pull/12');
     });
 
+    it.each(['strip', 'card', 'rail', 'projectList'] as LinkSurfaceName[])('%s: the details card offers the row\'s own actions, Files changed included', (surface) => {
+        render(<LinkItem link={pr()} thread={th} surface={surface} trail={<span>owners</span>} />);
+        fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
+        const card = screen.getByRole('dialog');
+        expect(within(card).getByRole('button', { name: 'links.files' })).toBeInTheDocument();
+        expect(within(card).getByRole('button', { name: 'links.refresh' })).toBeInTheDocument();
+    });
+
     it('threadList is one quiet line with no buttons and every status word', () => {
         render(<LinkItem link={pr()} thread={th} surface="threadList" />);
         expect(buttons()).toEqual({ files: false, refresh: false, details: false });

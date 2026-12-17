@@ -96,13 +96,12 @@ behind a popover.
   compact mode, so its links fold into one pill for the first link in the
   same order (kind/state icon in its colour, `#214`, a red dot when an open
   item has failing checks or a conflict; the pill opens it on GitHub), the
-  rest behind `+N`. Hovering the pill shows that item's card and hovering
-  `+N` shows every item's (`LinkCardTip`, surface `card`, see "One link
-  component" below), each line with Files changed, refresh and details
-  (user, 2026-12-17: the PR pill's hover card had none of them). A click on
-  `+N` or inside a card pins it until a click outside, so its details popover
-  and the diff dialog can be used; the card sits just under the modal layer
-  so those open above it. The `aria-label` carries `repo#N title · state ·
+  rest behind `+N`. Hovering the pill opens the item's details card, the same
+  card every row's hover and details button opens (`LinkDetails`). Hovering
+  `+N` shows every item as a `card` row (`LinkCardTip`, see "One link
+  component" below). A click on `+N` or inside that card pins it until a
+  click outside, so a line's details card and the diff dialog can be used;
+  the card sits just under the modal layer so those open above it. The `aria-label` carries `repo#N title · state ·
   checks`; clicks never open the thread. Same data, no request.
 - **No commits pill anywhere outside the rail**: list rows, board and band
   cards, the status popovers, the conversation's thread lines and the open
@@ -140,20 +139,24 @@ The shared parts are the icon (kind and state), `#n title` as a link to GitHub, 
 status words, and the actions. Files changed opens the PR's diff (an open PR
 with head and base, and the thread known). Refresh goes through the thread
 that recorded the item. Details is a hover preview, or a popover when
-pressed. Files changed is always visible. Refresh and details appear when the
+pressed. **The details card offers the row's actions too**: Files changed
+(where the row has it), refresh, Open on GitHub, Copy link. Every hover (a
+row, a pill) ends on this card, so the user can open the diff in Tingly Box
+from it, not only on GitHub (user, 2026-12-17). Files changed is always visible. Refresh and details appear when the
 row is hovered or focused (`reveal: hover`); they stay in the tab order and are
 always visible where there is no hover.
 
 | Surface (`surface`) | Where | Layout | Kind column | Status words | Reading age | Actions |
 |---|---|---|---|---|---|---|
 | `strip` | The list the composer strip (and its list chip) opens | `line`, details open upward | yes | `key` (no plain "Open") | none | files, refresh, details |
-| `card` | A pill's hover card: one PR/issue pill, `+N` | `line` | yes | `key` | none | files, refresh, details |
+| `card` | The `+N` pill's hover card | `line` | yes | `key` | none | files, refresh, details |
 | `rail` | The rail's Pull requests and Issues cards | `stacked` (title over status line) | no | `all` | inline, or "could not refresh" | files, refresh, details |
 | `projectList` | The Issues & PRs list (Threads tab) | `list` (`ListRow`, its threads as `trail`) | no | `row` (problems last, no "Open") | short, at the end | files, refresh, details |
 | `threadList` | Under a thread's row in the thread list | `sub` (indented line) | no | `all` | none | none |
 
-The pills themselves (`LinkPill`: icon, `#n`, red dot; a click opens GitHub)
-and their hover card (`LinkCardTip`) live in the same module. Where pills
+The pills themselves (`LinkPill`: icon, `#n`, red dot; a click opens GitHub,
+hover opens the details card) and the `+N` card (`LinkCardTip`) live in the
+same module. Where pills
 appear: thread cards (the first item, then `+N`) and the composer chips.
 
 The transcript's "PR #12" reference card (`useProjectReferences`) is still

@@ -85,9 +85,10 @@ export function LinkItem({ link, surface, thread, threadId, trail }: { link: Thr
     const { t, i18n } = useTranslation('projects');
     const [files, setFiles] = useState(false);
     const id = thread?.id ?? threadId;
-    const peek = useLinkPeek(link, cfg.actions.includes('refresh') ? id : undefined, cfg.above);
     const live = cfg.actions.length > 0;
     const showFiles = cfg.actions.includes('files') && !!thread && canShowFiles(link);
+    // The details card carries the same actions as the row (Files changed, refresh), not a subset.
+    const peek = useLinkPeek(link, cfg.actions.includes('refresh') ? id : undefined, cfg.above, showFiles ? () => setFiles(true) : undefined);
     const actions = live && (
         <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, ...(cfg.layout === 'stacked' ? { mt: '-2px' } : {}) }}>
             {showFiles && <FilesButton link={link} onClick={() => setFiles(true)} />}
@@ -216,20 +217,32 @@ const describe = (l: ThreadLink, t: (key: string) => string) => [`${l.repo}#${l.
 
 /**
  * One item as a pill: its kind and state in the icon's shape and colour, its
- * number, a red dot when it needs attention. A click opens it on GitHub; with
- * the thread, hovering shows its card (`LinkCardTip`). The thread cards' first
- * pill and the composer strip's chips are these.
+ * number, a red dot when it needs attention. A click opens it on GitHub. With
+ * the thread, hovering it shows the item's details card, the same one every
+ * row's hover and details button opens, with Files changed (an open PR with
+ * readable changes), refresh, Open on GitHub and Copy link. The thread cards'
+ * first pill and the composer strip's chips are these; `above` for a pill at
+ * the bottom of the screen.
  */
-export function LinkPill({ link, thread }: { link: ThreadLink; thread?: Thread }) {
+export function LinkPill({ link, thread, above = false }: { link: ThreadLink; thread?: Thread; above?: boolean }) {
     const { t } = useTranslation('projects');
+    const [files, setFiles] = useState(false);
     const words = describe(link, t);
+    const peek = useLinkPeek(link, thread?.id, above, thread && canShowFiles(link) ? () => setFiles(true) : undefined);
     const el = (
-        <Box component="a" href={href(link)} target="_blank" rel="noopener noreferrer" title={thread ? undefined : words} aria-label={words}
+        <Box component="a" {...(thread ? peek.row : {})} href={href(link)} target="_blank" rel="noopener noreferrer" title={thread ? undefined : words} aria-label={words}
             data-link-pill={`${link.kind}-${link.number}`} onClick={stop} onKeyDown={stop} sx={pill}>
             <LinkIcon link={link} />#{link.number}
             {linkTrouble(link) && <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: (th) => colorOf(th, 'error') }} />}
         </Box>
     );
     if (!thread) return el;
-    return <LinkCardTip thread={thread} links={[link]} renderTrigger={() => el} />;
+    // The card and the diff are portals: what is clicked in them must not reach the row the pill sits in.
+    return (
+        <Box component="span" onClick={stop} onKeyDown={stop} sx={{ display: 'inline-flex' }}>
+            {el}
+            {peek.overlay}
+            {files && <PrDiffDialog thread={thread} link={link} open onClose={() => setFiles(false)} />}
+        </Box>
+    );
 }

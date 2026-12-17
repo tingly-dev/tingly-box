@@ -84,7 +84,7 @@ export function ComposerStrip({ thread, trailing }: Props) {
             <ViewList />{links.length}<DisclosureChevron open={open} fontSize={13} />
         </Box>
     );
-    const chips = links.map((l) => <LinkPill key={linkKey(l)} link={l} thread={thread} />);
+    const chips = links.map((l) => <LinkPill key={linkKey(l)} link={l} thread={thread} above />);
 
     return (
         <Box ref={rowRef} data-measure="row" sx={{ position: 'relative' }}>

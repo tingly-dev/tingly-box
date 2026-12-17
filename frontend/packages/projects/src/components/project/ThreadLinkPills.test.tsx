@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadLink } from '../../client';
 import { ThreadLinkPills } from './ThreadLinkPills';
@@ -6,6 +6,8 @@ import { linkTrouble } from './linkView';
 import { ThreadBadges } from './threadStatus';
 import { ThreadCard } from '../workspace/StatusColumns';
 
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../client')>()), api: { GET: get, POST: vi.fn() } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(cleanup);
 
@@ -47,21 +49,24 @@ describe('ThreadLinkPills', () => {
         expect(screen.getByText('#12 Fix login')).toBeTruthy();
     });
 
-    it('shows a PR pill\'s hover card with the strip\'s line: Files changed, refresh and details, and keeps it while it is used', async () => {
+    it('opens a PR pill\'s details card on hover, with Files changed, refresh, Open on GitHub and Copy link, and Files changed opens the diff', async () => {
+        get.mockReturnValue(new Promise(() => undefined));
         const onRow = vi.fn();
         render(<div onClick={onRow}><ThreadLinkPills thread={thread({ id: 't1', branch: 'tb/x', links: [link({ number: 12, head: 'tb/x', base: 'main' })] })} /></div>);
-        const pill = document.querySelector('[data-link-pill]')!;
-        fireEvent.mouseOver(pill);
-        const card = await screen.findByText('#12 Fix login', {}, { timeout: 2000 }).then((el) => el.closest('[data-link-card]'));
-        expect(card).toBeTruthy();
-        expect(screen.getByRole('button', { name: /links\.filesOf/ })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'links.refresh' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: /links\.detailsOf/ })).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
-        fireEvent.mouseLeave(pill);
-        await new Promise((r) => setTimeout(r, 300));
-        expect(screen.getByText('#12 Fix login')).toBeTruthy();
+        fireEvent.pointerEnter(document.querySelector('[data-link-pill]')!, { pointerType: 'mouse' });
+        const card = await screen.findByRole('dialog', { name: 'Fix login' }, { timeout: 2000 });
+        for (const name of ['links.files', 'links.refresh', 'links.openOnGitHub', 'links.copyLink']) expect(within(card).getByRole(/openOnGitHub/.test(name) ? 'link' : 'button', { name })).toBeTruthy();
+        fireEvent.click(within(card).getByRole('button', { name: 'links.files' }));
+        expect(get).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: 't1', number: 12 } } });
         expect(onRow).not.toHaveBeenCalled();
+    });
+
+    it('has no Files changed on an issue\'s or a finished PR\'s card', async () => {
+        render(<ThreadLinkPills thread={thread({ id: 't1', links: [link({ kind: 'issue', number: 3, title: 'Bug', url: 'https://github.com/acme/app/issues/3' })] })} />);
+        fireEvent.pointerEnter(document.querySelector('[data-link-pill]')!, { pointerType: 'mouse' });
+        const card = await screen.findByRole('dialog', { name: 'Bug' }, { timeout: 2000 });
+        expect(within(card).queryByRole('button', { name: 'links.files' })).toBeNull();
+        expect(within(card).getByRole('button', { name: 'links.refresh' })).toBeTruthy();
     });
 
     it('draws the +N card in the composer strip\'s lines, with Files changed, refresh and details, and keeps it while it is used', async () => {

@@ -26,9 +26,10 @@ export const peekRowSx = {
  * popover, a sheet on a phone), and the refresh's own feedback. A row spreads
  * `row` on its container (it is the anchor), puts `actions` at its end and
  * `overlay` anywhere inside it. `above` opens upward, for a row at the bottom
- * of the screen.
+ * of the screen. `onFiles`, where a PR's changes can be read, puts Files
+ * changed on the details card too.
  */
-export function useLinkPeek(link: ThreadLink, threadId: string | undefined, above = false): { row: { ref: (el: HTMLElement | null) => void; onPointerEnter: (e: PointerEvent<HTMLElement>) => void; onPointerLeave: () => void }; actions: ReactNode; overlay: ReactNode } {
+export function useLinkPeek(link: ThreadLink, threadId: string | undefined, above = false, onFiles?: () => void): { row: { ref: (el: HTMLElement | null) => void; onPointerEnter: (e: PointerEvent<HTMLElement>) => void; onPointerLeave: () => void }; actions: ReactNode; overlay: ReactNode } {
     const { t } = useTranslation('projects');
     const phone = useMediaQuery(PHONE_QUERY);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -67,7 +68,7 @@ export function useLinkPeek(link: ThreadLink, threadId: string | undefined, abov
         return () => document.removeEventListener('keydown', onKey);
     }, [mode]);
 
-    const details = <LinkDetails link={link} busy={busy} outcome={said} onRefresh={threadId ? () => void run() : undefined} fill={phone} />;
+    const details = <LinkDetails link={link} busy={busy} outcome={said} onRefresh={threadId ? () => void run() : undefined} onFiles={onFiles && (() => { setMode(null); onFiles(); })} fill={phone} />;
     const actionSx = { p: 0.25, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } as const;
     const actions = (
         <Box className="link-act" data-keep={busy || mode === 'pinned' ? '' : undefined} sx={{ display: 'flex', flexShrink: 0, alignItems: 'center' }}>
