@@ -60,6 +60,24 @@ export interface NavDivider {
 
 export type NavItem = NavItemBase | NavDivider;
 
+/**
+ * A second-level entry inside an expandable rail item (Gateway → Agent, Team,
+ * MCP, Power-ups). It opens one page and gives the sidebar a slice of the
+ * activity's rows: the rows whose `group` is in `groups`.
+ */
+export interface RailSection {
+    key: string;
+    label: string;
+    icon: ReactNode;
+    /** Where the rail entry opens. */
+    defaultPath: string;
+    groups: NavGroup[];
+    /** Rows without a group (pinned agents) belong here. */
+    ungrouped?: boolean;
+    /** Pages of this section that have no sidebar row (a deleted team's URL, /mcp/sources). */
+    claims?: (pathname: string) => boolean;
+}
+
 export interface ActivityItem {
     key: string;
     icon: ReactNode;
@@ -85,4 +103,10 @@ export interface ActivityItem {
      * light this activity up. `onNavigate` closes a drawer or flyout.
      */
     sidebar?: (onNavigate: () => void) => ReactNode;
+    /**
+     * Second-level entries shown in the rail itself: the item expands in
+     * place to list them, and the sidebar shows only the open section's rows
+     * (`railSections.ts`). `children` stays the whole tree (the phone sheet).
+     */
+    sections?: RailSection[];
 }

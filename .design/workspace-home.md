@@ -1,6 +1,7 @@
 # Workspace home
 
 > Status: implemented. Frontend only (`frontend/packages/projects` + Tingly Box routing); no backend or API change.
+> Naming: the UI now calls this the **Projects home**; "Workspace" below is the pre-2026-12-17 name ([projects.md §4.1](./projects.md)). Route and identifiers keep `workspace`.
 > Context: [projects.md](./projects.md), [projects-placement.md](./projects-placement.md).
 > Why it looks like this (audit, principles, the options the user chose between): [workspace-onboarding.md](./workspace-onboarding.md).
 

@@ -5,7 +5,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { ThreadLink } from '../../client';
 import { useCopyFeedback } from '@tingly/ui';
 import { timeAgo } from '../../utils/format';
-import { Check, Close, ContentCopy, OpenInNew, Refresh } from '../icons';
+import { Check, Close, ContentCopy, DiffIcon, OpenInNew, Refresh, Warning } from '../icons';
 import { colorOf, LinkIcon, type Tone } from './linkView';
 
 const isHttps = (url: string | undefined): url is string => !!url && url.startsWith('https://');
@@ -33,7 +33,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
  * unknown. The row's refresh, plus the two a row has no room for: open on
  * GitHub and copy the link.
  */
-export function LinkDetails({ link, busy, outcome, onRefresh, fill = false }: { link: ThreadLink; busy: boolean; outcome: string; onRefresh?: () => void; /** Take the width of the sheet it is in, instead of a popover's. */ fill?: boolean }) {
+export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve, fill = false }: { link: ThreadLink; busy: boolean; outcome: string; onRefresh?: () => void; /** Opens the PR's changes; given where they can be read. */ onFiles?: () => void; /** Opens the confirmation that hands the PR's conflicts to its thread; given where that can be done. */ onResolve?: () => void; /** Take the width of the sheet it is in, instead of a popover's. */ fill?: boolean }) {
     const { t, i18n } = useTranslation('projects');
     const { copied, copy } = useCopyFeedback();
     const state = stateWord(link, t);
@@ -84,6 +84,12 @@ export function LinkDetails({ link, busy, outcome, onRefresh, fill = false }: { 
                 <Typography role="alert" sx={{ fontSize: fontSizes.sm, color: (theme) => colorOf(theme, 'warning'), overflowWrap: 'anywhere' }}>{t('links.stale', { age: read })} — {link.last_error}</Typography>
             )}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, pt: 0.5, borderTop: 1, borderColor: 'divider' }}>
+                {onFiles && (
+                    <Button size="small" onClick={onFiles} startIcon={<DiffIcon fontSize="small" />}>{t('links.files')}</Button>
+                )}
+                {onResolve && (
+                    <Button size="small" onClick={onResolve} aria-haspopup="dialog" aria-label={t('links.conflict.resolveLabel', { number: link.number })} startIcon={<Warning fontSize="small" />}>{t('links.conflict.resolve')}</Button>
+                )}
                 {onRefresh && (
                     <Button size="small" onClick={onRefresh} disabled={busy} aria-busy={busy} startIcon={<Refresh fontSize="small" />}>{busy ? t('links.refreshing') : t('links.refresh')}</Button>
                 )}

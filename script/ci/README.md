@@ -127,7 +127,7 @@ workflow installs what the check needs.
 | `CI_JOBS=N` | How many checks `run` runs at a time (default 3; `-j N` wins) |
 | `CI_BASE` | The ref quick mode compares with (default `origin/main`) |
 | `CI_WORKERS=N` | vitest `--maxWorkers`. Default 4 locally (a full run flakes on a busy machine), the tool's own default in CI |
-| `CI_CACHE_DIR` | Downloaded actionlint/shellcheck, pinned `libs/*` copies, the generated go.work. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci` |
+| `CI_CACHE_DIR` | Downloaded actionlint/shellcheck, pinned `libs/*` copies, the generated go.work. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci`. When you set it (not on GitHub Actions), it is the host's shared cache: the checks also use `CI_CACHE_DIR/go` as `GOCACHE` and `CI_CACHE_DIR/pnpm` as the pnpm store |
 | `SANDBOX_CONFORMANCE=0` | `go-sandbox`: ok with a warning, instead of skipped, when the bubblewrap conformance suite skips |
 
 ## Local pitfalls the scripts handle
@@ -135,7 +135,10 @@ workflow installs what the check needs.
 - **Empty `libs/*` submodules** (a fresh worktree): the Go checks fetch the
   pinned SDK commits into `CI_CACHE_DIR/libs` and point `GOWORK` at a generated
   go.work that replaces the SDKs with them. The worktree is not touched. In CI
-  the checkout fetches the submodules instead.
+  the checkout fetches the submodules instead. The generated go.work is the
+  repo's with absolute paths and each `replace … => ./libs/<name>` rewritten
+  to the pinned copy (one replace per module; a `./libs` replace with no pinned
+  copy is an error). `go-workspace` tests this, also in `verify-ci.yml`.
 - **`~/.tingly-box`**: the Go test checks, `catalog-check` and `openapi-diff`
   run with `HOME` set to a scratch dir (Go's caches and env file are kept), so
   nothing boots against your real data.
@@ -145,6 +148,9 @@ workflow installs what the check needs.
 - **Symlinked `frontend/node_modules`**: warned about (vitest fails with
   “Denied ID”); run `script/ci/setup/frontend.sh` to install in the tree.
 - **Go version**: a warning when the local Go differs from the go.work version CI uses.
+- **Go cache inside the checkout**: a warning when `GOCACHE` or `GOMODCACHE`
+  points into the worktree (a per-worktree copy nobody shares); use the host's
+  shared cache instead (`go env -w`, or a shared `CI_CACHE_DIR`).
 
 `case-collisions` matches every path, so `run changed` always runs it (one
 `git ls-files`, ~0.15s on the whole repo); `verify-repo.yml` runs it with

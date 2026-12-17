@@ -22,7 +22,7 @@ NOTICE.
 | github.com/Azure/azure-sdk-for-go/sdk/azcore | v1.24.0 | MIT | [LICENSE.txt](https://github.com/Azure/azure-sdk-for-go/blob/sdk/azcore/v1.24.0/sdk/azcore/LICENSE.txt) | - |
 | github.com/Azure/azure-sdk-for-go/sdk/internal | v1.13.0 | MIT | [LICENSE.txt](https://github.com/Azure/azure-sdk-for-go/blob/sdk/internal/v1.13.0/sdk/internal/LICENSE.txt) | - |
 | github.com/alecthomas/kong | v1.15.0 | MIT | [COPYING](https://github.com/alecthomas/kong/blob/v1.15.0/COPYING) | - |
-| github.com/anthropics/anthropic-sdk-go | v1.57.0 | MIT | [libs/anthropic-sdk-go/LICENSE](libs/anthropic-sdk-go/LICENSE) | - |
+| github.com/anthropics/anthropic-sdk-go/v2 | v2.18.0 | Apache-2.0 | [libs/anthropic-sdk-go/LICENSE](libs/anthropic-sdk-go/LICENSE) | - |
 | github.com/atotto/clipboard | v0.1.4 | BSD-3-Clause | [LICENSE](https://github.com/atotto/clipboard/blob/v0.1.4/LICENSE) | - |
 | github.com/aws/aws-sdk-go-v2 | v1.47.8 | Apache-2.0 | [LICENSE.txt](https://github.com/aws/aws-sdk-go-v2/blob/v1.47.8/LICENSE.txt) | [NOTICE.txt](https://github.com/aws/aws-sdk-go-v2/blob/v1.47.8/NOTICE.txt) |
 | github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream | v1.6.3 | Apache-2.0 | [LICENSE.txt](https://github.com/aws/aws-sdk-go-v2/blob/aws/protocol/eventstream/v1.6.3/aws/protocol/eventstream/LICENSE.txt) | - |
@@ -59,7 +59,10 @@ NOTICE.
 | github.com/clipperhouse/displaywidth | v0.11.0 | MIT | [LICENSE](https://github.com/clipperhouse/displaywidth/blob/v0.11.0/LICENSE) | - |
 | github.com/clipperhouse/uax29/v2/graphemes | v2.7.0 | MIT | [LICENSE](https://github.com/clipperhouse/uax29/blob/v2.7.0/LICENSE) | - |
 | github.com/coder/websocket | v1.8.15 | ISC | [LICENSE.txt](https://github.com/coder/websocket/blob/v1.8.15/LICENSE.txt) | - |
-| github.com/dlclark/regexp2/v2 | v2.1.0 | MIT | [LICENSE](https://github.com/dlclark/regexp2/blob/v2.1.0/LICENSE) | - |
+| github.com/dlclark/regexp2/v2 | v2.11.0 | MIT | [LICENSE](https://github.com/dlclark/regexp2/blob/v2.11.0/LICENSE) | - |
+| github.com/dop251/goja | v0.0.0-20261212152308-d06156346660 | MIT | [LICENSE](https://github.com/dop251/goja/blob/d06156346660/LICENSE) | - |
+| github.com/dop251/goja/ftoa | v0.0.0-20261212152308-d06156346660 | LicenseRef-MIT-Lucent | [LICENSE_LUCENE](https://github.com/dop251/goja/blob/d06156346660/ftoa/LICENSE_LUCENE) | - |
+| github.com/dop251/goja/ftoa/internal/fast | v0.0.0-20261212152308-d06156346660 | BSD-3-Clause | [LICENSE_V8](https://github.com/dop251/goja/blob/d06156346660/ftoa/internal/fast/LICENSE_V8) | - |
 | github.com/erikgeiser/coninput | v0.0.0-20211004153227-1c3628e74d0f | MIT | [LICENSE](https://github.com/erikgeiser/coninput/blob/1c3628e74d0f/LICENSE) | - |
 | github.com/esiqveland/notify | v0.13.3 | BSD-3-Clause | [LICENSE.txt](https://github.com/esiqveland/notify/blob/v0.13.3/LICENSE.txt) | - |
 | github.com/felixge/httpsnoop | v1.0.4 | MIT | [LICENSE.txt](https://github.com/felixge/httpsnoop/blob/v1.0.4/LICENSE.txt) | - |
@@ -74,6 +77,7 @@ NOTICE.
 | github.com/go-playground/locales | v0.14.1 | MIT | [LICENSE](https://github.com/go-playground/locales/blob/v0.14.1/LICENSE) | - |
 | github.com/go-playground/universal-translator | v0.18.1 | MIT | [LICENSE](https://github.com/go-playground/universal-translator/blob/v0.18.1/LICENSE) | - |
 | github.com/go-playground/validator/v10 | v10.30.1 | MIT | [LICENSE](https://github.com/go-playground/validator/blob/v10.30.1/LICENSE) | - |
+| github.com/go-sourcemap/sourcemap | v2.1.3 | BSD-2-Clause | [LICENSE](https://github.com/go-sourcemap/sourcemap/blob/v2.1.3/LICENSE) | - |
 | github.com/go-telegram/bot | v1.31.1 | MIT | [LICENSE](https://github.com/go-telegram/bot/blob/v1.31.1/LICENSE) | - |
 | github.com/gobwas/glob | v0.2.3 | MIT | [LICENSE](https://github.com/gobwas/glob/blob/v0.2.3/LICENSE) | - |
 | github.com/goccy/go-yaml | v1.19.2 | MIT | [LICENSE](https://github.com/goccy/go-yaml/blob/v1.19.2/LICENSE) | - |
@@ -83,6 +87,7 @@ NOTICE.
 | github.com/google/btree | v1.1.2 | Apache-2.0 | [LICENSE](https://github.com/google/btree/blob/v1.1.2/LICENSE) | - |
 | github.com/google/go-cmp/cmp | v0.7.0 | BSD-3-Clause | [LICENSE](https://github.com/google/go-cmp/blob/v0.7.0/LICENSE) | - |
 | github.com/google/jsonschema-go/jsonschema | v0.4.3 | MIT | [LICENSE](https://github.com/google/jsonschema-go/blob/v0.4.3/LICENSE) | - |
+| github.com/google/pprof/profile | v0.0.0-20230207041349-798e818bf904 | Apache-2.0 | [LICENSE](https://github.com/google/pprof/blob/798e818bf904/LICENSE) | - |
 | github.com/google/s2a-go | v0.1.9 | Apache-2.0 | [LICENSE.md](https://github.com/google/s2a-go/blob/v0.1.9/LICENSE.md) | - |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | [LICENSE](https://github.com/google/uuid/blob/v1.6.0/LICENSE) | - |
 | github.com/googleapis/enterprise-certificate-proxy/client | v0.3.14 | Apache-2.0 | [LICENSE](https://github.com/googleapis/enterprise-certificate-proxy/blob/v0.3.14/LICENSE) | - |
@@ -138,6 +143,7 @@ NOTICE.
 | github.com/tidwall/pretty | v1.3.0 | MIT | [LICENSE](https://github.com/tidwall/pretty/blob/v1.3.0/LICENSE) | - |
 | github.com/tidwall/sjson | v1.2.5 | MIT | [LICENSE](https://github.com/tidwall/sjson/blob/v1.2.5/LICENSE) | - |
 | github.com/tiktoken-go/tokenizer | v0.8.0 | MIT | [LICENSE](https://github.com/tiktoken-go/tokenizer/blob/v0.8.0/LICENSE) | - |
+| github.com/tingly-dev/tingly-design/go | v0.3.0 | Apache-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-design/blob/go/v0.3.0/go/LICENSE) | - |
 | github.com/tingly-dev/tingly-ssh/pkg | v0.1.1-0.20261216061619-02e9b5a593ab | MPL-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-ssh/blob/02e9b5a593ab/LICENSE) | - |
 | github.com/tingly-dev/weixin/v2 | v2.4.13 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.13/LICENSE) | - |
 | github.com/ugorji/go/codec | v1.3.1 | MIT | [LICENSE](https://github.com/ugorji/go/blob/codec/v1.3.1/codec/LICENSE) | - |

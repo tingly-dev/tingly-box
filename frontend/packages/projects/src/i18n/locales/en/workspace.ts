@@ -21,7 +21,7 @@ export const workspace = {
         starredProjects: 'Starred projects',
         coordinator: 'Coordinator', decisions_one: '{{count}} decision waits on you', decisions_other: '{{count}} decisions wait on you',
         newProject:'New project',
-        tabs: 'Workspace home', tabRecent: 'Recent', tabLearn: 'Learn',
+        tabs: 'Projects home', tabRecent: 'Recent', tabLearn: 'Learn',
         waiting_one: '{{count}} waiting on you', waiting_other: '{{count}} waiting on you',
         recentEmpty: 'No open threads. Start one above and it shows up here.',
         more_one: 'Show {{count}} more', more_other: 'Show {{count}} more', fewer: 'Show fewer',
@@ -75,7 +75,7 @@ export const workspace = {
         projectHint: 'A quick chat with the model. For ongoing work that should run as threads, start a project.',
     },
     workspace: {
-        title: 'Workspace',
+        title: 'Projects',
         projectsStep1: 'Create a project with a goal and, optionally, the repositories it touches.',
         projectsStep2: 'Describe the work. The coordinator starts a thread for each task, each on its own branch.',
         projectsStep3: 'Come back to review what is ready and answer what is waiting on you.',

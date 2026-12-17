@@ -5,7 +5,7 @@ import type { ActivityItem } from '@/layout/types';
 
 const items: ActivityItem[] = [
     { key: 'scenario', icon: null, label: 'Agent', defaultPath: '/agent' },
-    { key: 'projects', icon: null, label: 'Workspace', defaultPath: '/workspace' },
+    { key: 'projects', icon: null, label: 'Projects', defaultPath: '/workspace' },
     { key: 'design', icon: null, label: 'Design', defaultPath: '/image/playground' },
     { key: 'credential', icon: <i>C</i>, label: 'Credentials', defaultPath: '/credentials' },
     { key: 'system', icon: <i>S</i>, label: 'System', defaultPath: '/system', railHidden: true },
@@ -48,7 +48,7 @@ describe('MorePage', () => {
         expect(screen.getByRole('link', { name: /System/ })).toHaveAttribute('href', '/system');
         expect(screen.getByRole('link', { name: /layout.help/ })).toHaveAttribute('href', '/help');
         expect(screen.queryByRole('link', { name: /Agent/ })).not.toBeInTheDocument();
-        expect(screen.queryByRole('link', { name: /Workspace/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Projects/ })).not.toBeInTheDocument();
     });
 
     it('opens the preferences menu from its row', async () => {

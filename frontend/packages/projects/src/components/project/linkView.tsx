@@ -1,5 +1,6 @@
 import { keyframes, type Theme } from '@mui/material/styles';
 import { getReadableAccent, type StatusTone } from '@tingly/ui/theme/status';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { ThreadLink } from '../../client';
 import { IssueOpened, Merge, PullRequest } from '../icons';
 
@@ -58,3 +59,27 @@ export function keyParts(link: ThreadLink, t: (key: string) => string): Part[] {
     const parts = linkParts(link, t);
     return link.state === 'open' && !link.draft && parts.length > 1 ? parts.slice(1) : parts;
 }
+
+/** Where an item stands, as the Issues & PRs list's second line says it: "Open" is left
+ * out (the mark already says so), and what is wrong (failing checks,
+ * conflicts, blocked, behind) comes last. */
+export function rowParts(link: ThreadLink, t: (key: string) => string): Part[] {
+    const parts = linkParts(link, t).filter((p) => !(link.state === 'open' && !link.draft && p.text === t('links.open')));
+    const problems = new Set(['links.checksFailing', 'links.conflicts', 'links.blocked', 'links.behind'].map((k) => t(k)));
+    const wrong = (p: { text: string }) => problems.has(p.text);
+    return [...parts.filter((p) => !wrong(p)), ...parts.filter(wrong)];
+}
+
+/** One key per item, across the surfaces that list them. */
+export const linkKey = (l: ThreadLink) => `${l.repo}/${l.kind}/${l.number}`;
+
+/** What is wrong with an item that the user may have to act on: checks failing or a conflict. Draws as a red dot on its pill. */
+export const linkTrouble = (l: ThreadLink) => l.state === 'open' && (l.ci === 'failing' || l.merge_state === 'conflicts');
+
+// A row these lines sit in opens the thread: what is clicked here stays here.
+export const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
+
+/** The block of lines under a list row (a thread's items, an item's threads): indented behind a rule. */
+export const subRowsSx = { mt: 0.5, ml: 0.5, pl: 1, borderLeft: 1, borderColor: 'divider', fontSize: fontSizes.sm, lineHeight: 1.4 } as const;
+/** One line of that block: a 14px mark, the name that clips, then where it stands. */
+export const subRowSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, minWidth: 0, minHeight: 24, '& svg': { mt: 0, fontSize: 14 } } as const;

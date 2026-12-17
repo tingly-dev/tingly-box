@@ -21,7 +21,7 @@ export const workspace: PluralDict<typeof en> = {
         starredProjects: 'Избранные проекты',
         coordinator: 'Координатор', decisions_one: '{{count}} решение ждёт вас', decisions_few: '{{count}} решения ждут вас', decisions_many: '{{count}} решений ждут вас', decisions_other: '{{count}} решения ждут вас',
         newProject:'Новый проект',
-        tabs: 'Главная Workspace', tabRecent: 'Недавние', tabLearn: 'Обучение',
+        tabs: 'Главная «Проектов»', tabRecent: 'Недавние', tabLearn: 'Обучение',
         waiting_one: '{{count}} ждёт вас', waiting_few: '{{count}} ждут вас', waiting_many: '{{count}} ждут вас', waiting_other: '{{count}} ждут вас',
         recentEmpty: 'Открытых потоков нет. Начните задачу выше, и она появится здесь.',
         more_one: 'Показать ещё {{count}}', more_few: 'Показать ещё {{count}}', more_many: 'Показать ещё {{count}}', more_other: 'Показать ещё {{count}}', fewer: 'Показать меньше',
@@ -90,7 +90,7 @@ export const workspace: PluralDict<typeof en> = {
         projectHint: 'Быстрый разговор с моделью. Для долгой работы, которая идёт потоками, создайте проект.',
     },
     workspace: {
-        title: 'Рабочее пространство',
+        title: 'Проекты',
         projectsStep1: 'Создайте проект с целью и, при желании, репозиториями, которых он касается.',
         projectsStep2: 'Опишите работу. Координатор запустит поток на каждую задачу, каждый в своей ветке.',
         projectsStep3: 'Возвращайтесь, чтобы проверить готовое и ответить на то, что ждёт вас.',

@@ -26,8 +26,10 @@ type Workspace struct {
 	userToken func() string
 }
 
-func New(root string, token func() string) (*Workspace, error) {
-	handler, err := sdk.NewHandler(sdk.Options{ProjectsDir: root, BasePath: Prefix})
+// New serves the projects under root. agent runs the editor's built-in agent
+// (see Agent); nil leaves it off.
+func New(root string, token func() string, agent sdk.AgentRunner) (*Workspace, error) {
+	handler, err := sdk.NewHandler(sdk.Options{ProjectsDir: root, BasePath: Prefix, Agent: agent})
 	if err != nil {
 		return nil, err
 	}

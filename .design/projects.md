@@ -92,3 +92,18 @@ Desk 原来把文件夹叫“项目目录”（`desk.projectDirectory`），Proj
 （只改文案，key 不变）。“项目”筛选其实在 User prompts（`/prompt/user`）的录制页，
 筛的是录制时 IDE 打开的工作区，改叫“工作区” / Workspace / Рабочая область，
 筛选栏的文案也接上了 i18n（原来写死英文）。用量页（Dashboard）没有“项目”筛选。
+
+### 4.1 总称：Projects，不再叫 Workspace（2026-12-17）
+
+决定（用户选方案 A，“只改界面文字”）：这块功能的总称是 **Projects / 项目 / Проекты**，
+包括侧栏分组、扩展（Power-ups）开关、首次提示、开启对话框、浏览器标签标题、远程主机页的文案。
+工作目录（workdir / 文件夹会话）仍是它下面的一类，叫“工作目录”。中文避免再用“工作区”指这块功能；
+作功能名、容易被读成动词时加「」（如「开启「项目」」）。
+
+只改文案：标识符、i18n key（`layout.workspace*`、`workspaceHome.*`、`workspace.title`）、路由 `/workspace`、
+组件和文件名（`WorkspaceHomePage`、`components/workspace/`）、localStorage key 都不变，所以用户的
+设置、书签、已关的提示都不受影响。开关本来就叫 `projects`，API 本来就在 `/api/v1/projects`。
+
+仍叫 workspace 的是别的东西，不在此列：线程的目录模式（`workspace_mode`：shared / worktree）、
+git 工作区、绘图 / Design 工作区、MCP 来源面板、Team 空间、IDE 工作区（User prompts 筛选，见上）。
+`workspace-home.md`、`workspace-layout.md`、`workspace-onboarding.md` 里的“Workspace”是这次改名前写的，指的就是 Projects。

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/internal/otel"
 	"github.com/tingly-dev/tingly-box/internal/otel/tracker"
 	"github.com/tingly-dev/tingly-box/internal/protocolserver"
@@ -168,6 +169,8 @@ type Server struct {
 	// projects is nil when it could not open its store; Stop closes it so
 	// no thread's Claude Code process outlives the server.
 	projects *projectsapp.App
+	// designAgents runs the Design editor's agent; nil uses the Claude Code CLI.
+	designAgents *agentboot.AgentService
 
 	// options
 	enableUI    bool

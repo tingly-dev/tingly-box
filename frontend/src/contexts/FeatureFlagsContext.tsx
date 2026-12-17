@@ -2,14 +2,24 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import type { ReactNode } from 'react';
 import { api } from '@/services/api';
 import { useAuth } from './AuthContext';
+import { POWER_UP_FLAGS, allPowerUpFlags, type PowerUpFlag, type PowerUpFlagValues } from '@/features/powerUps/flags';
 
 interface FeatureFlagsContextType {
+    /** Every power-up flag (features/powerUps/flags.ts), read once and shared. */
+    flags: PowerUpFlagValues;
     skillIde: boolean;
     enableGuardrails: boolean;
     enableProjects: boolean;
     enableDesign: boolean;
+    enableRemoteHosts: boolean;
     loading: boolean;
     refresh: () => Promise<void>;
+    /**
+     * Turns a power-up flag on or off. Every reader (the gear's Power-ups
+     * menu, System → Experimental, the nav) sees the new value at once; a
+     * rejected write puts the old one back and throws.
+     */
+    setFlag: (key: PowerUpFlag, value: boolean) => Promise<void>;
 }
 
 const FeatureFlagsContext = createContext<FeatureFlagsContextType | undefined>(undefined);
@@ -28,26 +38,16 @@ interface FeatureFlagsProviderProps {
 
 export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ children }) => {
     const { isLoading: isAuthLoading, bootFlags } = useAuth();
-    const [skillIde, setSkillIde] = useState(false);
-    const [enableGuardrails, setEnableGuardrails] = useState(false);
-    const [enableDesign, setEnableDesign] = useState(false);
-    const [enableProjects, setEnableProjects] = useState(false);
+    const [flags, setFlags] = useState<PowerUpFlagValues>(() => allPowerUpFlags(false));
     const [loading, setLoading] = useState(true);
 
     // Only touches stable setters, so it never needs to be recreated (and the
     // memoized context value below can depend on a stable `refresh`).
     const loadFlags = useCallback(async () => {
         try {
-            const [skillIdeResult, guardrailsResult, projectsResult, designResult] = await Promise.all([
-                api.getScenarioFlag('_global', 'skill_ide'),
-                api.getScenarioFlag('_global', 'guardrails'),
-                api.getScenarioFlag('_global', 'projects'),
-                api.getScenarioFlag('_global', 'design').catch(() => undefined),
-            ]);
-            setSkillIde(skillIdeResult?.data?.value || false);
-            setEnableGuardrails(guardrailsResult?.data?.value || false);
-            setEnableDesign(designResult?.data?.value === true);
-            setEnableProjects(projectsResult?.data?.value || false);
+            const values = await Promise.all(POWER_UP_FLAGS.map((key) =>
+                api.getScenarioFlag('_global', key).then((r) => r?.data?.value === true, () => false)));
+            setFlags(Object.fromEntries(POWER_UP_FLAGS.map((key, i) => [key, values[i]])) as PowerUpFlagValues);
         } catch (error) {
             // Silently fail - flags will default to false
             // Don't log to console to avoid noise during initial auth
@@ -65,21 +65,38 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
         if (bootFlags) {
             // `=== true`: a field a future server leaves out reads as off,
             // as the flag reads below do, instead of putting undefined in state.
-            setSkillIde(bootFlags.skill_ide === true);
-            setEnableGuardrails(bootFlags.guardrails === true);
-            setEnableProjects(bootFlags.projects === true);
-            setEnableDesign(bootFlags.design === true);
+            const boot = bootFlags as Partial<Record<PowerUpFlag, boolean>>;
+            setFlags(Object.fromEntries(POWER_UP_FLAGS.map((key) => [key, boot[key] === true])) as PowerUpFlagValues);
             setLoading(false);
             return;
         }
         loadFlags();
     }, [isAuthLoading, bootFlags, loadFlags]);
 
+    const setFlag = useCallback(async (key: PowerUpFlag, value: boolean) => {
+        setFlags((prev) => ({ ...prev, [key]: value }));
+        try {
+            const result = await api.setScenarioFlag('_global', key, value);
+            if (!result?.success) throw new Error('Feature update was rejected');
+        } catch (error) {
+            setFlags((prev) => ({ ...prev, [key]: !value }));
+            throw error;
+        }
+    }, []);
+
     const refresh = loadFlags;
 
     const value = useMemo(() => ({
-        skillIde, enableGuardrails, enableProjects, enableDesign, loading, refresh,
-    }), [skillIde, enableGuardrails, enableProjects, enableDesign, loading, refresh]);
+        flags,
+        skillIde: flags.skill_ide,
+        enableGuardrails: flags.guardrails,
+        enableProjects: flags.projects,
+        enableDesign: flags.design,
+        enableRemoteHosts: flags.remote_hosts,
+        loading,
+        refresh,
+        setFlag,
+    }), [flags, loading, refresh, setFlag]);
 
     return (
         <FeatureFlagsContext.Provider value={value}>
