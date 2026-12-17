@@ -127,7 +127,7 @@ workflow installs what the check needs.
 | `CI_JOBS=N` | How many checks `run` runs at a time (default 3; `-j N` wins) |
 | `CI_BASE` | The ref quick mode compares with (default `origin/main`) |
 | `CI_WORKERS=N` | vitest `--maxWorkers`. Default 4 locally (a full run flakes on a busy machine), the tool's own default in CI |
-| `CI_CACHE_DIR` | Downloaded actionlint/shellcheck, pinned `libs/*` copies, the generated go.work. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci` |
+| `CI_CACHE_DIR` | Downloaded actionlint/shellcheck, pinned `libs/*` copies, the generated go.work. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci`. When you set it (not on GitHub Actions), it is the host's shared cache: the checks also use `CI_CACHE_DIR/go` as `GOCACHE` and `CI_CACHE_DIR/pnpm` as the pnpm store |
 | `SANDBOX_CONFORMANCE=0` | `go-sandbox`: ok with a warning, instead of skipped, when the bubblewrap conformance suite skips |
 
 ## Local pitfalls the scripts handle
