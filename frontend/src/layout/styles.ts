@@ -83,13 +83,9 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
 });
 
 /** The sections of an expanded rail item (Gateway → Agent, Team, MCP,
- *  Power-ups): ordinary rail items, held together by a thin guide line at the
- *  left, so the hierarchy reads without a box or a smaller "sub-nav" style.
- *  The line sits close to the edge to leave the items their width. */
+ *  Power-ups): ordinary rail items, nothing added. Only the item's arrow says
+ *  they fold. */
 export const activitySectionsSx: SxProps<Theme> = {
-    ml: 0.75,
-    borderLeft: '1px solid',
-    borderColor: 'divider',
     display: 'flex',
     flexDirection: 'column',
 };
