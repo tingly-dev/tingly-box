@@ -168,7 +168,7 @@ go_workspace() {
     local v p
     for v in GOCACHE GOMODCACHE; do
       p="$(go env "$v")"
-      case "$p/" in "$ROOT"/*) warn "$v=$p is inside this checkout: unset it and use the host's shared Go cache (go env $v)" ;; esac
+      case "$p/" in "$ROOT"/*) warn "$v=$p is inside this checkout: point it at the host's shared Go cache (unset the variable, or fix it with go env -w)" ;; esac
     done
   fi
 
