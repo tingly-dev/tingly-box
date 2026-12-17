@@ -287,6 +287,12 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                             ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
                             : <IconPhoto sx={{ fontSize: 18 }} />,
                     })),
+                    // The prompt assistant and the asset library serve drawing, so they close the Image group.
+                    {
+                        path: '/image/idea-to-prompt', label: t('imageProfile.assistant'), icon: <IconWriting />,
+                        match: path => path === '/image/idea-to-prompt' || path === '/image/to-prompt',
+                    },
+                    { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                     ...(enableDesign ? ([
                         { type: 'divider' },
                         { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
@@ -301,12 +307,6 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                         { type: 'divider' },
                         { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },
                     ] satisfies NavItem[])),
-                    { type: 'divider' },
-                    {
-                        path: '/image/idea-to-prompt', label: t('imageProfile.assistant'), icon: <IconWriting />,
-                        match: path => path === '/image/idea-to-prompt' || path === '/image/to-prompt',
-                    },
-                    { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                 ],
             },
             // Projects — every place Claude Code works from the browser:

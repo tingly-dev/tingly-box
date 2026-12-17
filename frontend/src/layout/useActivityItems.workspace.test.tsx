@@ -42,7 +42,9 @@ it('lists drawings in reverse insertion order regardless of edits and keeps both
         '/image/idea-to-prompt', '/image/library',
     ]);
     expect(image.defaultPath).toBe('/image/playground');
-    expect(image.children![3].type).toBe('divider');
+    // The assistant and the library close the Image group; the divider before Design follows them.
+    expect(image.children!.slice(3, 6).map(item => item.type === 'divider' ? 'divider' : item.path)).toEqual(
+        ['/image/idea-to-prompt', '/image/library', 'divider']);
     expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
     expect(rows[3].match?.('/image/to-prompt')).toBe(true);
 });
@@ -79,6 +81,13 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
             enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
+        // Image group (until the first divider) ends with the assistant and the library; nothing follows Design.
+        const children = items.find(i => i.key === 'design')!.children!;
+        const firstDivider = children.findIndex(c => c.type === 'divider');
+        const imageGroup = children.slice(0, firstDivider).map(c => c.type === 'divider' ? '' : c.path);
+        expect(imageGroup.slice(-2)).toEqual(['/image/idea-to-prompt', '/image/library']);
+        const tail = children.slice(firstDivider + 1).map(c => c.type === 'divider' ? 'divider' : c.path);
+        expect(tail).toEqual(enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : ['#enable-design']);
     } finally { enableDesign = false; }
 });
 
