@@ -42,6 +42,14 @@ The server derives `ProjectDetailResponse.github_repos` (path → owner/name) fr
 - `components/project/useProjectReferences.tsx`: builds the index from the project's threads, `github_repos` and recorded links. The index changes only when threads, titles, repositories or links change, not on a status change, so messages are not parsed again; the hover cards (thread: state mark, `#N title`, status; recorded PR or issue: icon, title, where it stands) read the latest data.
 - `ProjectPage` provides the project's index around the page and the focused one around `ThreadPanel`; `WorkdirPage` provides the folder's sessions.
 
+## Library files
+
+A file a thread wrote to the project library is named by its absolute path (`…/<project id>/library/outputs/x/report.md`) or, by the coordinator's tools, as `library/outputs/x/report.md`. Both link, and a click shows the file in the Library window (`ProjectPage.openLibraryFile`): its folders open, the row is selected and scrolled to, and a previewable file opens its preview. A path that is not there says so.
+
+- `transcript/libraryPaths.ts` holds the rule: an absolute path whose folder before `library/` is this project's id (a remote host's `host~` prefix is not part of it), or `library/` where a path starts (`src/library/x` and `mylibrary/x` do not link). Whitespace, quotes, brackets and CJK punctuation end a path; trailing `.,;:!?` and `/` are dropped.
+- Where: plain text (`linkify` takes the paths out first, `Ref` type `file`), an inline code span that is only a path (a trailing `:line[:col]` is dropped), and a Markdown link whose target is one (`file://` and percent-encoding allowed). Never inside fenced code, and never in a `safe` document.
+- It needs the host's `openFile` and the index's `library`; without them nothing links. The same `openFile` is what other surfaces (a sent file's "Show in Library") call.
+
 ## Later
 
 - Threads as `T13` (thread-numbering.md stage 2): one more alternative in `PATTERN`, linked when the thread exists.

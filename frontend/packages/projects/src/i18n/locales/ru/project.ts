@@ -249,7 +249,7 @@ export const project: PluralDict<typeof en> = {
         sort: 'Сортировка файлов', sortTimeDesc: 'Сначала новые', sortTimeAsc: 'Сначала старые', sortNameAsc: 'Имя А–Я', sortNameDesc: 'Имя Я–А',
         search: 'Поиск файлов', noResults: 'Нет файлов, подходящих под запрос.',
         searchScope: 'Область поиска', searchWholeTree: 'Всё дерево', searchThisFolder: 'Эта папка',
-        searching: 'Поиск…', searchResults: 'Результаты поиска', searchTruncated: 'Показаны первые {{count}} совпадений. Уточните запрос, чтобы сузить поиск.',
+        searching: 'Поиск…', showInTree: 'Показать в дереве', notFound: 'Нет в библиотеке: {{path}}', searchResults: 'Результаты поиска', searchTruncated: 'Показаны первые {{count}} совпадений. Уточните запрос, чтобы сузить поиск.',
     },
     projectDefaults: {
         resetTab: 'Вернуть вкладку к умолчаниям', saveTabAs: 'Сделать вкладку умолчанием', sameAsDefaults: 'Совпадает с настройками по умолчанию',

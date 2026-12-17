@@ -179,6 +179,12 @@ function ProjectPaneBody() {
     const [bandOpen, setBandOpen] = useState(() => readLocal('overviewBandOpen') !== '0');
     // With the Overview as a band, the Library and the issues and PRs open in a window of their own.
     const [bandWindow, setBandWindow] = useState<'needs' | 'library' | 'links' | null>(null);
+    // A library file a message named, shown in the Library window (wherever the Overview is).
+    const [libraryFocus, setLibraryFocus] = useState<{ path: string; n: number } | null>(null);
+    const openLibraryFile = useCallback((path: string) => {
+        setLibraryFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
+        setBandWindow('library');
+    }, []);
     // A narrow screen has one surface: the drawer. With the Overview on top the thread sits below it.
     const overviewAt = pane.narrow ? 'side' : placement.overview;
     // The thread picked in the side-pane Overview while "float from the Overview" is on. It floats over the
@@ -622,8 +628,10 @@ function ProjectPaneBody() {
     // Threads, issues and PRs a message names are links (transcript/references.ts):
     // in the conversation against the project, in a thread against that thread's repository.
     const threadHref = (tid: string) => `${routes.project(id)}?thread=${encodeURIComponent(tid)}`;
-    const references = useProjectReferences({ threads, repos: githubRepos, openThread: (tid) => openThread(tid), threadHref });
-    const threadReferences = useProjectReferences({ threads, repos: githubRepos, focus: selected, openThread: (tid) => openThread(tid), threadHref });
+    // Library paths link too, by the project's id on disk (a remote host's prefix is not part of it).
+    const library = project ? project.id.replace(/^[A-Za-z0-9_-]{1,64}~/, '') : undefined;
+    const references = useProjectReferences({ threads, repos: githubRepos, openThread: (tid) => openThread(tid), threadHref, library, openFile: openLibraryFile });
+    const threadReferences = useProjectReferences({ threads, repos: githubRepos, focus: selected, openThread: (tid) => openThread(tid), threadHref, library, openFile: openLibraryFile });
 
     const primary = project && projectDirectories(project).find((r) => r.root === primaryPath(project));
     const withPrimaryMode = (p: Project, mode: 'shared' | 'worktree') => ({ primary_directory_mode: { path: primaryPath(p), workspace_mode: mode } });
@@ -735,8 +743,8 @@ function ProjectPaneBody() {
         }
     };
     const docked = !pane.narrow && overviewAt === 'side';
-    const overviewEl = (initialTab?: OverviewOpen) => (
-        <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
+    const overviewEl = (initialTab?: OverviewOpen, libraryFocus?: { path: string; n: number } | null) => (
+        <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} libraryFocus={libraryFocus} selectedId={threadId} initialTab={initialTab}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
@@ -960,13 +968,14 @@ function ProjectPaneBody() {
                 {overviewEl()}
             </FloatingWindow>
             <FloatingWindow
-                open={overviewAt !== 'side' && bandWindow !== null}
+                // The Library also opens here from a file a message names, with the Overview docked too.
+                open={bandWindow !== null && (overviewAt !== 'side' || bandWindow === 'library')}
                 title={bandWindow === 'links' ? t('links.title') : bandWindow === 'needs' ? t('needsYou.title') : t('overview.library')}
                 storageKey={`${sp}${bandWindow ?? 'library'}`}
                 defaultSize={{ w: 460, h: 480 }}
-                onClose={() => setBandWindow(null)}
+                onClose={() => { setBandWindow(null); setLibraryFocus(null); }}
             >
-                {bandWindow && overviewEl(bandWindow)}
+                {bandWindow && overviewEl(bandWindow, bandWindow === 'library' ? libraryFocus : null)}
             </FloatingWindow>
             <FloatingWindow
                 open={threadAt === 'float' && !!threadEl}

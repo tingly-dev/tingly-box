@@ -16,6 +16,8 @@
 // - Nothing links inside code, inside a word ("abc#1"), in an entity ("&#123;")
 //   or a colour ("#12ab").
 
+import { splitLibraryPaths } from './libraryPaths';
+
 /** A thread of the project, as the index needs it. */
 export interface IndexedThread {
     id: string;
@@ -37,11 +39,14 @@ export interface ReferenceIndex {
     /** The repository an unqualified "PR #N" is in, when there is one. */
     repo?: string;
     links: ReadonlyMap<number, readonly RecordedLink[]>;
+    /** The project whose library paths link (libraryPaths.ts), when there is one. */
+    library?: string;
 }
 
 export type Ref =
     | { type: 'thread'; id: string; seq: number }
-    | { type: 'github'; repo: string; number: number; url: string };
+    | { type: 'github'; repo: string; number: number; url: string }
+    | { type: 'file'; path: string };
 
 /** Text as it reads: plain runs, and runs that refer to something. */
 export type Segment = string | { text: string; ref: Ref };
@@ -54,11 +59,12 @@ export const emptyIndex: ReferenceIndex = { threads: new Map(), links: new Map()
  * open thread's), which wins. Without it, the default is the one repository
  * the project knows, counting the ones its threads recorded links in.
  */
-export function buildIndex({ threads, repos = [], focusRepo, links = [] }: {
+export function buildIndex({ threads, repos = [], focusRepo, links = [], library }: {
     threads: readonly IndexedThread[];
     repos?: readonly string[];
     focusRepo?: string;
     links?: readonly RecordedLink[];
+    library?: string;
 }): ReferenceIndex {
     const bySeq = new Map<number, IndexedThread>();
     for (const t of threads) if (t.seq > 0) bySeq.set(t.seq, t);
@@ -71,7 +77,7 @@ export function buildIndex({ threads, repos = [], focusRepo, links = [] }: {
     }
     const known = new Set([...repos, ...links.map((l) => l.repo)].filter((r) => REPO.test(r)).map((r) => r.toLowerCase()));
     const only = known.size === 1 ? [...repos, ...links.map((l) => l.repo)].find((r) => REPO.test(r)) : undefined;
-    return { threads: bySeq, repo: focusRepo && REPO.test(focusRepo) ? focusRepo : only, links: byNumber };
+    return { threads: bySeq, repo: focusRepo && REPO.test(focusRepo) ? focusRepo : only, links: byNumber, library };
 }
 
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
@@ -127,6 +133,17 @@ function threadTail(rest: string, thread: IndexedThread): number {
  * front of the text (a run of text inside a paragraph), for the boundary rule.
  */
 export function linkify(text: string, index: ReferenceIndex, before = ''): Segment[] {
+    // Library paths first: what is left of the text is read for the rest.
+    if (index.library && text.includes('library/')) {
+        const out: Segment[] = [];
+        let prev = before;
+        for (const part of splitLibraryPaths(text, index.library)) {
+            if (typeof part === 'string') out.push(...linkify(part, { ...index, library: undefined }, prev));
+            else out.push({ text: part.text, ref: { type: 'file', path: part.path } });
+            prev = typeof part === 'string' ? part : part.text;
+        }
+        return out;
+    }
     const out: Segment[] = [];
     let last = 0;
     const push = (from: number, to: number, ref: Ref) => {

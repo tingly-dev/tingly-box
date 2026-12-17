@@ -49,7 +49,9 @@ function walk(tokens: Token[], index: ReferenceIndex): Token[] {
                     } else {
                         const attrs: Record<string, string> = s.ref.type === 'thread'
                             ? { 'data-type': 'thread', 'data-id': s.ref.id, 'data-seq': String(s.ref.seq) }
-                            : { 'data-type': 'github', 'data-href': s.ref.url, 'data-repo': s.ref.repo, 'data-number': String(s.ref.number) };
+                            : s.ref.type === 'file'
+                                ? { 'data-type': 'file', 'data-path': s.ref.path }
+                                : { 'data-type': 'github', 'data-href': s.ref.url, 'data-repo': s.ref.repo, 'data-number': String(s.ref.number) };
                         const ref: RefToken = { type: 'tbref', raw: s.text, text: s.text, attrs };
                         out.push(ref);
                     }

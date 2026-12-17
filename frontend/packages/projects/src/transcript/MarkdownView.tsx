@@ -14,7 +14,8 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { autolinkBoundaryConfig } from './autolink';
 import { breaksConfig } from './breaks';
-import { MessageLink, ReferenceTag, SafeLink, useReferences } from './ReferenceLink';
+import { FileLink, MessageLink, ReferenceTag, SafeLink, useReferences } from './ReferenceLink';
+import { libraryPathOf } from './libraryPaths';
 import { referencesConfig, REF_TAG } from './referenceTokens';
 import type { ReferenceIndex } from './references';
 
@@ -37,14 +38,15 @@ const PlainCode = ({code}: {code: string; language: string}) => (
     </Box>
 );
 
-const codeFor = (Block?: CodeBlockComponent) => function Code({block, lang, children}: ComponentProps) {
+const codeFor = (Block?: CodeBlockComponent, safe = false) => function Code({block, lang, children}: ComponentProps) {
     const {codeBlock: HostBlock = PlainCode} = useTranscriptHost();
+    const {index, openFile} = useReferences();
     const CodeBlock = Block ?? HostBlock;
     if (block) {
         const code = Children.toArray(children).map(textOf).join('').replace(/\n$/, '');
         return <CodeBlock code={code} language={lang?.split(/\s/)[0] ?? ''}/>;
     }
-    return (
+    const inline = (
         <Box
             component="code"
             sx={{fontFamily: fontMono, fontSize: fontSizes.inlineCode, px: 0.5, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover'}}
@@ -52,6 +54,9 @@ const codeFor = (Block?: CodeBlockComponent) => function Code({block, lang, chil
             {children}
         </Box>
     );
+    // `…/library/report.md` in a message opens the file in the Library.
+    const file = !safe && index.library && openFile ? libraryPathOf(Children.toArray(children).map(textOf).join(''), index.library) : null;
+    return file ? <FileLink path={file}>{inline}</FileLink> : inline;
 };
 
 // CodeBlock draws its own container, so the <pre> around a fenced block
@@ -90,7 +95,7 @@ const componentsFor = (codeBlock: CodeBlockComponent | undefined, safe: boolean)
     let set = componentSets.get(codeBlock);
     if (!set) {
         const plain: Components = {code: codeFor(codeBlock), pre: Pre, table: Table, a: MessageLink, [REF_TAG]: ReferenceTag};
-        set = {plain, safe: {...plain, a: SafeLink, img: SafeImage}};
+        set = {plain, safe: {...plain, code: codeFor(codeBlock, true), a: SafeLink, img: SafeImage}};
         componentSets.set(codeBlock, set);
     }
     return safe ? set.safe : set.plain;

@@ -299,7 +299,7 @@ const threadEvents = (th: (typeof threads)[number]) => {
         ]
     }
     if (th.id === 't-cache') {
-        const report = 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test.\n\n```go\nkey := "idem:" + req.Key\nok, err := rdb.SetNX(ctx, key, 1, 24*time.Hour).Result()\n```'
+        const report = 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test. Full write-up: `/Users/me/.tingly-box/projects/p-latency/library/outputs/load-test-2026-10-14/report.md`; the p99 chart is library/outputs/load-test-2026-10-14/charts/p99.png.\n\n```go\nkey := "idem:" + req.Key\nok, err := rdb.SetNX(ctx, key, 1, 24*time.Hour).Result()\n```'
         return [
             brief,
             ...call('Grep', { pattern: 'idempotency_keys' }, 'store/idempotency.go:18', 40),
@@ -1126,6 +1126,13 @@ export const projectsHandlers = [
         return entries
             ? HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/library`, path, entries })
             : HttpResponse.json({ error: 'folder not found' }, { status: 404 })
+    }),
+    // Whole-tree search: name substring over every listed level, as the server walks it.
+    http.get('/api/v1/projects/:id/library/search', ({ params, request }) => {
+        const q = (new URL(request.url).searchParams.get('q') ?? '').toLowerCase()
+        const all = params.id === 'p-latency' ? Object.values(libraryTree).flat() : []
+        const entries = all.filter((e) => e.name.toLowerCase().includes(q)).slice(0, 200)
+        return HttpResponse.json({ query: q, path: '', truncated: false, entries })
     }),
     http.get('/api/v1/projects/threads/:tid/files', ({ params }) => {
         const id = params.tid as string

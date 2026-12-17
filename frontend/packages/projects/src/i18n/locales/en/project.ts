@@ -246,7 +246,7 @@ export const project = {
         sort: 'Sort files', sortTimeDesc: 'Newest first', sortTimeAsc: 'Oldest first', sortNameAsc: 'Name A–Z', sortNameDesc: 'Name Z–A',
         search: 'Search files', noResults: 'No files match your search.',
         searchScope: 'Search range', searchWholeTree: 'Whole tree', searchThisFolder: 'This folder',
-        searching: 'Searching…', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
+        searching: 'Searching…', showInTree: 'Show in tree', notFound: 'Not in the Library: {{path}}', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
     },
     projectDefaults: {
         resetTab: 'Reset tab to defaults', saveTabAs: 'Save tab as defaults', sameAsDefaults: 'Same as your project defaults',
