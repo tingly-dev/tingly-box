@@ -206,6 +206,7 @@ export default {
       "experimentalTooltip": "Experimental feature",
       "beta": "Beta",
       "betaTooltip": "Beta — usable, still evolving",
+      "openSettings": "Open in Settings",
     },
     // Full product names for overview cards where the short nav label is ambiguous.
     "titles": {

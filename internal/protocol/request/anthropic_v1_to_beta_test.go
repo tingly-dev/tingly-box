@@ -8,6 +8,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
 
@@ -193,4 +195,37 @@ func decodeJSONObject(t *testing.T, data []byte) map[string]any {
 		t.Fatalf("decode JSON object: %v", err)
 	}
 	return value
+}
+
+// The proxy decodes inbound requests through protocol's wrapper, which restores
+// the sampling fields the v2 SDK drops; the v1<->beta converters must carry
+// them across the projection.
+func TestConvertAnthropicV1ToBetaRequestKeepsSampling(t *testing.T) {
+	raw := []byte(`{"model":"claude-sonnet","max_tokens":8,
+		"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
+		"temperature":0.2,"top_p":0.8,"top_k":20}`)
+	var v1 protocol.AnthropicMessagesRequest
+	require.NoError(t, json.Unmarshal(raw, &v1))
+	beta, err := ConvertAnthropicV1ToBetaRequestWithError(v1.MessageNewParams)
+	require.NoError(t, err)
+	out, err := json.Marshal(beta)
+	require.NoError(t, err)
+	assert.Equal(t, 0.2, gjson.GetBytes(out, "temperature").Float())
+	assert.Equal(t, 0.8, gjson.GetBytes(out, "top_p").Float())
+	assert.Equal(t, int64(20), gjson.GetBytes(out, "top_k").Int())
+}
+
+func TestConvertAnthropicBetaToV1RequestKeepsSampling(t *testing.T) {
+	raw := []byte(`{"model":"claude-sonnet","max_tokens":8,
+		"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],
+		"temperature":0.3,"top_p":0.7,"top_k":10}`)
+	var beta protocol.AnthropicBetaMessagesRequest
+	require.NoError(t, json.Unmarshal(raw, &beta))
+	v1, err := ConvertAnthropicBetaToV1Request(beta.BetaMessageNewParams)
+	require.NoError(t, err)
+	out, err := json.Marshal(v1)
+	require.NoError(t, err)
+	assert.Equal(t, 0.3, gjson.GetBytes(out, "temperature").Float())
+	assert.Equal(t, 0.7, gjson.GetBytes(out, "top_p").Float())
+	assert.Equal(t, int64(10), gjson.GetBytes(out, "top_k").Int())
 }

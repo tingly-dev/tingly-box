@@ -31,13 +31,13 @@ vars:
   # Submodule versions (format: "name:branch/tag/commit")
   # Example: "openai-go:tingly-dev-v3.32.0"
   OPENAI_GO_VERSION: "tingly-dev-v4.2.0"
-  ANTHROPIC_SDK_GO_VERSION: "tingly-dev-v2.18.0"
+  ANTHROPIC_SDK_GO_VERSION: "tingly-dev-v2.18.1"
   GO_GENAI_VERSION: "upstream-v1.80.0"
 
   # Tingly-Design: the npm SDK (frontend) and the Go module (server mount).
   # Change these, then run `task design:update`.
-  TINGLY_DESIGN_VERSION: "0.261215.2000"
-  TINGLY_DESIGN_GO_VERSION: "v0.2.0"
+  TINGLY_DESIGN_VERSION: "0.261217.1100"
+  TINGLY_DESIGN_GO_VERSION: "v0.3.0"
 
 tasks:
   build:

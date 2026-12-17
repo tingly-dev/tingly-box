@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveActiveActivity } from './activeActivity';
 import { useActivityItems } from './useActivityItems';
+import { groupBlocks } from './GroupedNav';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _key }),
@@ -42,11 +43,13 @@ it('lists drawings in reverse insertion order regardless of edits and keeps both
         '/image/idea-to-prompt', '/image/library',
     ]);
     expect(image.defaultPath).toBe('/image/playground');
-    expect(image.children![3].type).toBe('divider');
+    // Drawings, a rule inside the group, then the assistant and the library; a plain divider closes the group.
+    expect(image.children!.slice(0, 7).map(item => item.type === 'divider' ? (item.sub ? 'sub' : 'divider') : item.path)).toEqual([
+        '/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library', 'divider',
+    ]);
     expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
     expect(rows[3].match?.('/image/to-prompt')).toBe(true);
 });
-
 
 it('always lists experimental Bench even with every optional feature off', () => {
     const items = renderHook(() => useActivityItems()).result.current;
@@ -79,6 +82,15 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
             enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
+        // Image ends with the assistant and the library; Design (no recent designs, so no inner rule) with All designs and Trash.
+        const blocks = groupBlocks(items.find(i => i.key === 'design')!.children!);
+        const shape = blocks.map(b => b.kind === 'group'
+            ? [b.header.path, ...b.items.map(i => i.type === 'divider' ? 'sub' : i.path)]
+            : b.item.type === 'divider' ? 'divider' : b.item.path);
+        expect(shape[0]).toEqual(['/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library']);
+        expect(shape.slice(1)).toEqual(enabled === 'true'
+            ? ['divider', ['/design/new/blank', '/design', '/design/trash/list']]
+            : ['divider', '#enable-design']);
     } finally { enableDesign = false; }
 });
 
@@ -87,7 +99,11 @@ it('uses a distinct sidebar icon for each project kind', () => {
     setDesignProjects(kinds.map(kind => ({ name: kind, title: kind, kind, updatedAt: null, count: 0, preview: { kind } }) as unknown as Project));
     try {
         const { result, unmount } = renderHook(() => useActivityItems());
-        const rows = result.current.find(i => i.key === 'design')!.children!.filter(i => i.type !== 'divider');
+        const children = result.current.find(i => i.key === 'design')!.children!;
+        const rows = children.filter(i => i.type !== 'divider');
+        // With recent designs, a rule sets All designs and Trash off from them.
+        const design = groupBlocks(children).find(b => b.kind === 'group' && b.header.path === '/design/new/blank');
+        expect(design?.kind === 'group' && design.items.map(i => i.type === 'divider' ? 'sub' : i.path).slice(-3)).toEqual(['sub', '/design', '/design/trash/list']);
         const icons = kinds.map(kind => renderToStaticMarkup(rows.find(row => row.path === `/design/${kind}`)!.icon));
         unmount();
         expect(new Set(icons).size).toBe(kinds.length);

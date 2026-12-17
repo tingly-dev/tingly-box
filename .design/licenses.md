@@ -18,10 +18,11 @@ Tingly Box 本体是 MPL-2.0（`LICENSE.txt`）+ 商业授权（`LICENSE-COMMERC
 ## Allowlist
 
 ```
-MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense, MPL-2.0
+MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense, MPL-2.0, LicenseRef-MIT-Lucent
 ```
 
 - **MPL-2.0 允许**：本仓自己就是 MPL-2.0（文件级 copyleft，只约束 MPL 覆盖的文件），MPL 依赖不引入项目尚未承担的义务。显式列出，让新增 MPL 依赖成为一次有意识的 allowlist 修改。
+- **LicenseRef-MIT-Lucent 允许**：`github.com/dop251/goja/ftoa`（#3247 引入）里的 Lucent dtoa 许可声明，与 MIT 同类（可使用/复制/修改/分发，保留声明，不得用 Lucent 名义背书），不增加义务。
 - 其余是审计里出现过的全部许可证类型。审计范围内没有 GPL/AGPL/LGPL/SSPL/BUSL/Elastic/Commons-Clause。
 - 新增依赖若不在表内（或没有许可证文件），`go-license` 在 PR 上失败；确认可以接受后同时改脚本和本文。
 

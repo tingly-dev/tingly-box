@@ -147,10 +147,17 @@ func (c *ClaudeClient) nativeRequestOptions(ctx context.Context, sig claudeBetaS
 	return options
 }
 
+// nativeCountTokenBetas is the count_tokens beta subset the native profile
+// sends; the native count_tokens calls use it both for the header and for the
+// body-extras gate.
+func (c *ClaudeClient) nativeCountTokenBetas(ctx context.Context, model string) []string {
+	sig := baseClaudeBetaSignals(ctx, model, c.isOAuth())
+	return filterClaudeCodeCountTokensBetas(composeClaudeCodeBetas(sig))
+}
+
 // nativeCountTokensClient builds a client carrying the count_tokens beta subset.
 func (c *ClaudeClient) nativeCountTokensClient(ctx context.Context, model string) anthropic.Client {
-	sig := baseClaudeBetaSignals(ctx, model, c.isOAuth())
-	betas := filterClaudeCodeCountTokensBetas(composeClaudeCodeBetas(sig))
+	betas := c.nativeCountTokenBetas(ctx, model)
 	base := c.AnthropicClient.Client().Options
 	options := make([]anthropicOption.RequestOption, 0, len(base)+2)
 	options = append(options, base...)

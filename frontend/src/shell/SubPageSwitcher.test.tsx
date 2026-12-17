@@ -192,6 +192,19 @@ describe('Gateway navigation', () => {
         expect(sheet.getByRole('link', { name: 'Image API' })).toHaveAttribute('aria-current', 'page');
     });
 
+    it('keeps the prompt assistant and the asset library in the Image group, lit on their routes', () => {
+        const design = activities().find(item => item.key === 'design')!;
+        // The phone sheet splits at the same rules: drawings, then the assistant and the library, then Design.
+        const [drawings, tools, designGroup, ...rest] = subPageGroups(design, '/image/to-prompt');
+        expect(drawings.map(p => p.path)).toEqual(['/image/playground', '/image/profile/i1']);
+        expect(tools.map(p => p.path)).toEqual(['/image/idea-to-prompt', '/image/library']);
+        expect(designGroup.map(p => p.path)).toEqual(['/design/new/blank', '/design', '/design/trash/list']);
+        expect(rest).toEqual([]);
+        expect(tools.filter(p => p.active).map(p => p.path)).toEqual(['/image/idea-to-prompt']);
+        expect(subPageGroups(design, '/image/library')[1].filter(p => p.active).map(p => p.path)).toEqual(['/image/library']);
+        expect(openSheet('/image/to-prompt').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/idea-to-prompt');
+    });
+
     it('ignores an old hidden drawing workspace without resetting Image API preferences', () => {
         localStorage.setItem('scenario.hiddenScenarios', '["imagegen","image-api"]');
         const items = activities();

@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	"github.com/tingly-dev/tingly-box/internal/obs"
@@ -84,6 +85,14 @@ func WithRecordDir(dir string) ServerOption {
 func WithProjectsDir(dir string) ServerOption {
 	return func(s *Server) {
 		s.projectsDir = dir
+	}
+}
+
+// WithDesignAgents runs the Design editor's agent on svc instead of the
+// Claude Code CLI (tests pass agentboot/engine/enginetest's scripted agent).
+func WithDesignAgents(svc *agentboot.AgentService) ServerOption {
+	return func(s *Server) {
+		s.designAgents = svc
 	}
 }
 

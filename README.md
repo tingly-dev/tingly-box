@@ -228,7 +228,7 @@ Tingly Box now supports remote control through popular IM platforms. Interact wi
 **Quick Setup**
 
 1. Open Web UI like `http://localhost:12580`
-2. Enable **Workspace** in **Preferences → Power-ups**, then open **Workspace → IM Bots**.
+2. Enable **Projects** in **Preferences → Power-ups**, then open **Projects → IM Bots**.
 3. Configure your preferred IM platform bot
 4. Start interacting with your agents remotely
 

@@ -11,6 +11,7 @@ import {
     Add as IconPlus,
     TextSnippet as IconFileText,
     Terminal as IconTerminal,
+    Handyman as IconTools,
     Bolt as IconBolt,
     Settings as IconSettings,
     License as IconLicense,
@@ -31,6 +32,7 @@ import {
     Code as IconCode,
     TestPipe as IconTestPipe,
     Folder as IconFolder,
+    Router as IconRouter,
     tablerMui,
 } from '@/components/icons';
 import { IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
@@ -159,7 +161,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             { id: 'claude_desktop', nav: { path: '/agent/claude_desktop', label: t('layout.nav.useClaudeDesktop', { defaultValue: 'Claude Desktop' }), icon: <ClaudeDesktop size={20} /> } },
             { id: 'codex', nav: { path: '/agent/codex', label: t('layout.nav.useCodex', { defaultValue: 'Codex' }), icon: <Codex size={20} /> } },
             { id: 'opencode', nav: { path: '/agent/opencode', label: t('layout.nav.useOpenCode', { defaultValue: 'OpenCode' }), icon: <OpenCode size={20} /> } },
-            { id: 'amp', nav: { path: '/agent/amp', label: t('layout.nav.useAmp', { defaultValue: 'Amp' }), icon: <Amp size={20} /> } },
+            { id: 'amp', nav: { path: '/agent/amp', label: t('layout.nav.useAmp', { defaultValue: 'Amp' }), icon: <Amp size={20} grayscale /> } },
             { id: 'pi', nav: { path: '/agent/pi', label: t('layout.nav.usePi', { defaultValue: 'Pi' }), icon: <Pi size={20} /> } },
             { id: 'workbuddy', nav: { path: '/agent/workbuddy', label: t('layout.nav.useWorkBuddy', { defaultValue: 'WorkBuddy' }), icon: <WorkBuddy size={20} grayscale /> } },
             { id: 'dsh', nav: { path: '/agent/dsh', label: t('layout.nav.useDsh', { defaultValue: 'DeepSeek' }), icon: <DeepSeek size={20} /> } },
@@ -265,11 +267,19 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             // ── Use: agent ⇄ model, team, image ──
             {
                 key: 'scenario',
-                icon: <IconAiAgents sx={{ fontSize: 22 }} />,
+                icon: <IconRouter sx={{ fontSize: 22 }} />,
                 label: t('layout.nav.home'),
                 railLabel: t('layout.nav.gatewayRail'),
                 defaultPath: '/agent',
                 children: scenarioChildren,
+                // The rail expands in place to these; each opens its own
+                // sidebar slice (.design/ui-redesign.md, 智能网关导航).
+                sections: [
+                    { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconAiAgents sx={{ fontSize: 22 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
+                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
+                    // Tools: MCP first, then (after the group divider) Bench, Guardrails, Skills.
+                    { key: 'tools', label: t('layout.tools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
+                ],
             },
             {
                 key: 'design',
@@ -280,20 +290,29 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                     ...[...imageProfiles].reverse().map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,
-                        compact: true,
                         label: profile.name,
                         hint: profile.name,
                         icon: profile.id === DEFAULT_DRAWING_ID ? <IconLock sx={{ fontSize: 18 }} /> : profile.refs[0]
-                            ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
+                            ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 16, height: 16, borderRadius: radius.chip }} />
                             : <IconPhoto sx={{ fontSize: 18 }} />,
                     })),
+                    // The prompt assistant and the asset library serve drawing, so they close
+                    // the Image group, set off from the drawings by a rule when there are any.
+                    ...(imageProfiles.length > 0 ? [{ type: 'divider', sub: true } satisfies NavItem] : []),
+                    {
+                        path: '/image/idea-to-prompt', label: t('imageProfile.assistant'), icon: <IconWriting />,
+                        match: path => path === '/image/idea-to-prompt' || path === '/image/to-prompt',
+                    },
+                    { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                     ...(enableDesign ? ([
                         { type: 'divider' },
                         { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...designProjects.slice(0, 8).map((p): NavItem => ({
-                            path: `/design/${p.name}`, compact: true, label: p.title || p.name,
+                            path: `/design/${p.name}`, label: p.title || p.name,
                             hint: `${p.title || p.name} · ${getProjectKindInfo(p.kind, { locale }).label}`, icon: <ProjectIcon kind={p.kind} />,
                         })),
+                        // The recent designs, then the pages over all of them, the same rule as Image's.
+                        ...(designProjects.length > 0 ? [{ type: 'divider', sub: true } satisfies NavItem] : []),
                         { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
                             match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },
                         { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash /> },
@@ -301,12 +320,6 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                         { type: 'divider' },
                         { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },
                     ] satisfies NavItem[])),
-                    { type: 'divider' },
-                    {
-                        path: '/image/idea-to-prompt', label: t('imageProfile.assistant'), icon: <IconWriting />,
-                        match: path => path === '/image/idea-to-prompt' || path === '/image/to-prompt',
-                    },
-                    { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                 ],
             },
             // Projects — every place Claude Code works from the browser:
@@ -317,8 +330,8 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             ...([{
                 key: 'projects',
                 icon: <IconFolder sx={{ fontSize: 22 }} />,
-                label: t('layout.workspace', { defaultValue: 'Workspace' }),
-                railLabel: t('layout.workspaceRail', { defaultValue: 'Workspace' }),
+                label: t('layout.workspace', { defaultValue: 'Projects' }),
+                railLabel: t('layout.workspaceRail', { defaultValue: 'Projects' }),
                 defaultPath: '/workspace',
                 attention: projectsWaiting ? t('layout.projectsWaiting') : undefined,
                 sidebar: enableProjects ? (onNavigate: () => void) => (

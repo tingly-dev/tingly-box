@@ -341,19 +341,23 @@ type AuthValidateResponse struct {
 
 // AuthBootFlags are the global (_global scenario) flags the web UI reads at
 // boot; the same values GET /api/v1/scenario/_global/flag/{flag} returns.
+// One field per constant.KnownExtensionBoolFlags key (the power-up switches;
+// TestAuthBootFlagsCoverEveryExtensionFlag fails when one is missing).
 type AuthBootFlags struct {
-	SkillIDE   bool `json:"skill_ide"`
-	Guardrails bool `json:"guardrails"`
-	Projects   bool `json:"projects"`
-	Design     bool `json:"design"`
+	SkillIDE    bool `json:"skill_ide"`
+	Guardrails  bool `json:"guardrails"`
+	Projects    bool `json:"projects"`
+	Design      bool `json:"design"`
+	RemoteHosts bool `json:"remote_hosts"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
 	return &AuthBootFlags{
-		SkillIDE:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
-		Guardrails: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
-		Projects:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
-		Design:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		SkillIDE:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails:  cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		RemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
 	}
 }
 

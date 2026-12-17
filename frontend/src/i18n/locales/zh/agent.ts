@@ -204,6 +204,7 @@ export default {
       "experimentalTooltip": "实验性功能",
       "beta": "Beta",
       "betaTooltip": "Beta 功能——可用，仍在完善",
+      "openSettings": "在设置中打开",
     },
     // Scenario descriptions intentionally omitted — falls back to English. Do not add Chinese translations here.
     "descriptions": {}

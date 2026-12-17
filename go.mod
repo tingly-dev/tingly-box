@@ -34,11 +34,11 @@ require (
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-design/go v0.2.0
+	github.com/tingly-dev/tingly-design/go v0.3.0
 )
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.18.1
 	github.com/openai/openai-go/v4 v4.2.0
 	google.golang.org/genai v1.63.0
 )

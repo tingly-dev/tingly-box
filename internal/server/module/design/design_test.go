@@ -12,7 +12,7 @@ import (
 func TestWorkspace(t *testing.T) {
 	root := t.TempDir()
 	token := "test-admin"
-	h, err := New(root, func() string { return token })
+	h, err := New(root, func() string { return token }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

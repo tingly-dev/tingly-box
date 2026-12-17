@@ -1,10 +1,13 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadLink } from '../../client';
-import { linkTrouble, ThreadLinkPills } from './ThreadLinkPills';
+import { ThreadLinkPills } from './ThreadLinkPills';
+import { linkTrouble } from './linkView';
 import { ThreadBadges } from './threadStatus';
 import { ThreadCard } from '../workspace/StatusColumns';
 
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../client')>()), api: { GET: get, POST: vi.fn(() => new Promise(() => undefined)) } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(cleanup);
 
@@ -21,16 +24,16 @@ const thread = (o: Partial<Thread> = {}): Thread => ({
 
 describe('ThreadLinkPills', () => {
     it('is nothing without a link', () => {
-        const { container } = render(<ThreadLinkPills links={undefined} />);
+        const { container } = render(<ThreadLinkPills thread={thread({})} />);
         expect(container.innerHTML).toBe('');
     });
 
     it('shows the open PR first as a link to GitHub, the rest behind +N', () => {
-        render(<ThreadLinkPills links={[
+        render(<ThreadLinkPills thread={thread({ links: [
             link({ kind: 'issue', number: 3, url: 'https://github.com/acme/app/issues/3' }),
             link({ number: 9, state: 'merged', created_at: '2026-11-21T10:00:00Z' }),
             link({ number: 12 }),
-        ]} />);
+        ] })} />);
         const pills = document.querySelectorAll('[data-link-pill]');
         expect(pills).toHaveLength(1);
         expect(pills[0].getAttribute('data-link-pill')).toBe('pr-12');
@@ -40,15 +43,59 @@ describe('ThreadLinkPills', () => {
     });
 
     it('lists every item from the +N pill', async () => {
-        render(<ThreadLinkPills links={[link({ number: 12 }), link({ kind: 'issue', number: 3, title: 'Login broken' })]} />);
+        render(<ThreadLinkPills thread={thread({ links: [link({ number: 12 }), link({ kind: 'issue', number: 3, title: 'Login broken' })] })} />);
         fireEvent.click(document.querySelector('[data-link-more]')!);
         expect(await screen.findByText('#3 Login broken')).toBeTruthy();
         expect(screen.getByText('#12 Fix login')).toBeTruthy();
     });
 
+    it('opens a PR pill\'s details card on hover, with Files changed, refresh, Open on GitHub and Copy link, and Files changed opens the diff', async () => {
+        get.mockReturnValue(new Promise(() => undefined));
+        const onRow = vi.fn();
+        render(<div onClick={onRow}><ThreadLinkPills thread={thread({ id: 't1', branch: 'tb/x', links: [link({ number: 12, head: 'tb/x', base: 'main' })] })} /></div>);
+        fireEvent.pointerEnter(document.querySelector('[data-link-pill]')!, { pointerType: 'mouse' });
+        const card = await screen.findByRole('dialog', { name: 'Fix login' }, { timeout: 2000 });
+        for (const name of ['links.files', 'links.refresh', 'links.openOnGitHub', 'links.copyLink']) expect(within(card).getByRole(/openOnGitHub/.test(name) ? 'link' : 'button', { name })).toBeTruthy();
+        fireEvent.click(within(card).getByRole('button', { name: 'links.files' }));
+        expect(get).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: 't1', number: 12 } } });
+        expect(onRow).not.toHaveBeenCalled();
+    });
+
+    it('offers Resolve conflicts on a conflicting PR pill\'s card, as the Conflicts mark does', async () => {
+        render(<ThreadLinkPills thread={thread({ id: 't1', status: 'working', links: [link({ number: 12, role: 'opened', merge_state: 'conflicts' })] })} />);
+        fireEvent.pointerEnter(document.querySelector('[data-link-pill]')!, { pointerType: 'mouse' });
+        const card = await screen.findByRole('dialog', { name: 'Fix login' }, { timeout: 2000 });
+        fireEvent.click(within(card).getByRole('button', { name: 'links.conflict.resolveLabel' }));
+        expect(await screen.findByRole('dialog', { name: 'links.conflict.title' })).toBeTruthy();
+    });
+
+    it('has no Files changed on an issue\'s or a finished PR\'s card', async () => {
+        render(<ThreadLinkPills thread={thread({ id: 't1', links: [link({ kind: 'issue', number: 3, title: 'Bug', url: 'https://github.com/acme/app/issues/3' })] })} />);
+        fireEvent.pointerEnter(document.querySelector('[data-link-pill]')!, { pointerType: 'mouse' });
+        const card = await screen.findByRole('dialog', { name: 'Bug' }, { timeout: 2000 });
+        expect(within(card).queryByRole('button', { name: 'links.files' })).toBeNull();
+        expect(within(card).getByRole('button', { name: 'links.refresh' })).toBeTruthy();
+    });
+
+    it('draws the +N card in the composer strip\'s lines, with Files changed, refresh and details, and keeps it while it is used', async () => {
+        const onRow = vi.fn();
+        render(<div onClick={onRow}><ThreadLinkPills thread={thread({ id: 't1', branch: 'tb/x', links: [link({ number: 12, head: 'tb/x', base: 'main' }), link({ kind: 'issue', number: 3, title: 'Login broken', url: 'https://github.com/acme/app/issues/3' })] })} /></div>);
+        fireEvent.click(document.querySelector('[data-link-more]')!);
+        const card = await screen.findByText('#3 Login broken').then((el) => el.closest('[data-link-card]') as HTMLElement);
+        expect(card).toBeTruthy();
+        expect(screen.getAllByRole('button', { name: 'links.refresh' })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: /links\.detailsOf/ })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: /links\.filesOf/ })).toHaveLength(1);
+        fireEvent.click(screen.getAllByRole('button', { name: /links\.detailsOf/ })[0]);
+        fireEvent.mouseLeave(document.querySelector('[data-link-more]')!);
+        await new Promise((r) => setTimeout(r, 300));
+        expect(screen.getByText('#3 Login broken')).toBeTruthy();
+        expect(onRow).not.toHaveBeenCalled();
+    });
+
     it('does not open the row it sits in', () => {
         const onRow = vi.fn();
-        render(<div onClick={onRow}><ThreadLinkPills links={[link(), link({ number: 13 })]} /></div>);
+        render(<div onClick={onRow}><ThreadLinkPills thread={thread({ links: [link(), link({ number: 13 })] })} /></div>);
         fireEvent.click(document.querySelector('[data-link-pill]')!);
         fireEvent.click(document.querySelector('[data-link-more]')!);
         expect(onRow).not.toHaveBeenCalled();
@@ -59,12 +106,12 @@ describe('ThreadLinkPills', () => {
         expect(linkTrouble(link({ merge_state: 'conflicts' }))).toBe(true);
         expect(linkTrouble(link({ ci: 'pending' }))).toBe(false);
         expect(linkTrouble(link({ ci: 'failing', state: 'merged' }))).toBe(false);
-        render(<ThreadLinkPills links={[link({ ci: 'failing' })]} />);
+        render(<ThreadLinkPills thread={thread({ links: [link({ ci: 'failing' })] })} />);
         expect(document.querySelector('[data-link-pill]')!.getAttribute('aria-label')).toBe('acme/app#12 Fix login · links.open · links.checksFailing');
     });
 
     it('drops a link that is not https', () => {
-        render(<ThreadLinkPills links={[link({ url: 'javascript:alert(1)' })]} />);
+        render(<ThreadLinkPills thread={thread({ links: [link({ url: 'javascript:alert(1)' })] })} />);
         expect(document.querySelector('[data-link-pill]')!.getAttribute('href')).toBeNull();
     });
 });

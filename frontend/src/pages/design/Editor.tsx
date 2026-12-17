@@ -11,7 +11,7 @@ interface Props {
 
 export default function Editor({ client, project, open }: Props) {
     return <Box sx={{ position: 'relative', height: '100%', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <DesignProvider client={client} assetBase="/assets/design/" onNavigate={open} features={{ agent: false, git: false, export: true }}>
+        <DesignProvider client={client} assetBase="/assets/design/" onNavigate={open} features={{ agent: true, git: false, export: true }}>
             <DesignEditor project={project} />
         </DesignProvider>
     </Box>;
