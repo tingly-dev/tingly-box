@@ -183,8 +183,8 @@ tasks:
       - '"{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.BIN_NAME}}" {{.RUN_ARGS}}'
 
   sign:notarize:
-    summary: Packages, signs with Developer ID, notarizes and staples the app
-    desc: |
+    desc: Packages, signs with Developer ID, notarizes and staples the app
+    summary: |
       APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" \
       APPLE_NOTARY_PROFILE=<notarytool store-credentials profile> task darwin:sign:notarize
       Guide: .design/macos-signing.md

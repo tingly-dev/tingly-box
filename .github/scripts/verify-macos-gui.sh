@@ -17,7 +17,8 @@ bundle=bin/TinglyBox.app
 binary="$bundle/Contents/MacOS/tingly-box-gui"
 codesign --verify --deep --strict --verbose=2 "$bundle"
 # The macvm entitlement (build/darwin/sign.sh, ad hoc here: PRs have no secrets).
-codesign -d --entitlements - --xml "$bundle" | grep -q com.apple.security.virtualization
+entitlements="$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null)"
+grep -q com.apple.security.virtualization <<<"$entitlements"
 test "$(lipo -archs "$binary")" = arm64
 test "$(plutil -extract LSMinimumSystemVersion raw -o - "$bundle/Contents/Info.plist")" = 12.0.0
 xcrun vtool -show-build "$binary" | tee "$RUNNER_TEMP/macos-build-version.txt"
