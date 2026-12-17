@@ -10,6 +10,7 @@ import { ListRow } from '../ListRow';
 import { colorOf, keyParts, LinkIcon, linkKey, linkParts, linkTrouble, rowParts, stop, subRowSx, type Part } from './linkView';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
+import { canResolveConflicts, useResolveConflicts } from './ConflictBadge';
 
 /**
  * One issue or PR, the same component on every surface that lists one
@@ -88,7 +89,11 @@ export function LinkItem({ link, surface, thread, threadId, trail }: { link: Thr
     const live = cfg.actions.length > 0;
     const showFiles = cfg.actions.includes('files') && !!thread && canShowFiles(link);
     // The details card carries the same actions as the row (Files changed, refresh), not a subset.
-    const peek = useLinkPeek(link, cfg.actions.includes('refresh') ? id : undefined, cfg.above, showFiles ? () => setFiles(true) : undefined);
+    const resolve = useResolveConflicts(thread, link);
+    const peek = useLinkPeek(link, cfg.actions.includes('refresh') ? id : undefined, cfg.above, {
+        onFiles: showFiles ? () => setFiles(true) : undefined,
+        onResolve: live && canResolveConflicts(thread, link) ? resolve.start : undefined,
+    });
     const actions = live && (
         <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, ...(cfg.layout === 'stacked' ? { mt: '-2px' } : {}) }}>
             {showFiles && <FilesButton link={link} onClick={() => setFiles(true)} />}
@@ -101,6 +106,7 @@ export function LinkItem({ link, surface, thread, threadId, trail }: { link: Thr
         <>
             {peek.overlay}
             {files && thread && <PrDiffDialog thread={thread} link={link} open onClose={() => setFiles(false)} />}
+            {resolve.confirm}
         </>
     );
 
@@ -228,7 +234,11 @@ export function LinkPill({ link, thread, above = false }: { link: ThreadLink; th
     const { t } = useTranslation('projects');
     const [files, setFiles] = useState(false);
     const words = describe(link, t);
-    const peek = useLinkPeek(link, thread?.id, above, thread && canShowFiles(link) ? () => setFiles(true) : undefined);
+    const resolve = useResolveConflicts(thread, link);
+    const peek = useLinkPeek(link, thread?.id, above, {
+        onFiles: thread && canShowFiles(link) ? () => setFiles(true) : undefined,
+        onResolve: canResolveConflicts(thread, link) ? resolve.start : undefined,
+    });
     const el = (
         <Box component="a" {...(thread ? peek.row : {})} href={href(link)} target="_blank" rel="noopener noreferrer" title={thread ? undefined : words} aria-label={words}
             data-link-pill={`${link.kind}-${link.number}`} onClick={stop} onKeyDown={stop} sx={pill}>
@@ -243,6 +253,7 @@ export function LinkPill({ link, thread, above = false }: { link: ThreadLink; th
             {el}
             {peek.overlay}
             {files && <PrDiffDialog thread={thread} link={link} open onClose={() => setFiles(false)} />}
+            {resolve.confirm}
         </Box>
     );
 }

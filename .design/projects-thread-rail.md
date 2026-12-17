@@ -140,7 +140,13 @@ status words, and the actions. Files changed opens the PR's diff (an open PR
 with head and base, and the thread known). Refresh goes through the thread
 that recorded the item. Details is a hover preview, or a popover when
 pressed. **The details card offers the row's actions too**: Files changed
-(where the row has it), refresh, Open on GitHub, Copy link. Every hover (a
+(where the row has it), Resolve conflicts, refresh, Open on GitHub, Copy
+link. Resolve conflicts is a shortcut to the thread card's Conflicts mark
+(`useResolveConflicts`, shared). It shows for the PRs that mark shows for
+(the thread's own open PR that GitHub says conflicts, of a thread that is not
+resolved, and only where the thread is known). It opens the same
+confirmation, and Resolve there asks the thread; nothing is merged or pushed
+from the card. Every hover (a
 row, a pill) ends on this card, so the user can open the diff in Tingly Box
 from it, not only on GitHub (user, 2026-12-17). Files changed is always visible. Refresh and details appear when the
 row is hovered or focused (`reveal: hover`); they stay in the tab order and are

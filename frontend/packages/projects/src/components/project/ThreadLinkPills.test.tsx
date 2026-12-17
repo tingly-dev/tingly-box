@@ -61,6 +61,14 @@ describe('ThreadLinkPills', () => {
         expect(onRow).not.toHaveBeenCalled();
     });
 
+    it('offers Resolve conflicts on a conflicting PR pill\'s card, as the Conflicts mark does', async () => {
+        render(<ThreadLinkPills thread={thread({ id: 't1', status: 'working', links: [link({ number: 12, role: 'opened', merge_state: 'conflicts' })] })} />);
+        fireEvent.pointerEnter(document.querySelector('[data-link-pill]')!, { pointerType: 'mouse' });
+        const card = await screen.findByRole('dialog', { name: 'Fix login' }, { timeout: 2000 });
+        fireEvent.click(within(card).getByRole('button', { name: 'links.conflict.resolveLabel' }));
+        expect(await screen.findByRole('dialog', { name: 'links.conflict.title' })).toBeTruthy();
+    });
+
     it('has no Files changed on an issue\'s or a finished PR\'s card', async () => {
         render(<ThreadLinkPills thread={thread({ id: 't1', links: [link({ kind: 'issue', number: 3, title: 'Bug', url: 'https://github.com/acme/app/issues/3' })] })} />);
         fireEvent.pointerEnter(document.querySelector('[data-link-pill]')!, { pointerType: 'mouse' });

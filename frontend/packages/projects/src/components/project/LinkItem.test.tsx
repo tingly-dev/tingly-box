@@ -263,6 +263,34 @@ describe('LinkItem per surface', () => {
         expect(within(card).getByRole('button', { name: 'links.refresh' })).toBeInTheDocument();
     });
 
+    it('offers Resolve conflicts on the details card of a conflicting PR of the thread, through the same confirmation as the card\'s Conflicts mark', async () => {
+        post.mockResolvedValue({ data: {}, response: { ok: true, status: 200, statusText: 'OK' } });
+        const conflicting = link({ head: 'tb/x', base: 'main', role: 'opened', merge_state: 'conflicts' });
+        render(<LinkItem link={conflicting} thread={{ ...th, status: 'working' } as Thread} surface="rail" />);
+        fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /links\.conflict\.resolveLabel/ }));
+        // The card closes and the confirmation opens: nothing is sent until Resolve there.
+        const confirm = await screen.findByRole('dialog', { name: /links\.conflict\.title/ });
+        expect(post).not.toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts', expect.anything());
+        fireEvent.click(within(confirm).getByRole('button', { name: /links\.conflict\.resolveLabel/ }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: 't1', number: 12 } }, body: { repo: 'acme/w' } }));
+    });
+
+    it('has no Resolve conflicts without the thread, for a resolved thread, or without a conflict', () => {
+        const conflicting = link({ role: 'opened', merge_state: 'conflicts' });
+        const cases = [
+            <LinkItem key="a" link={conflicting} threadId="t1" surface="rail" />,
+            <LinkItem key="b" link={conflicting} thread={{ ...th, status: 'resolved' } as Thread} surface="rail" />,
+            <LinkItem key="c" link={link({ role: 'opened' })} thread={th} surface="rail" />,
+        ];
+        for (const c of cases) {
+            render(c);
+            fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
+            expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /links\.conflict\.resolveLabel/ })).toBeNull();
+            cleanup();
+        }
+    });
+
     it('threadList is one quiet line with no buttons and every status word', () => {
         render(<LinkItem link={pr()} thread={th} surface="threadList" />);
         expect(buttons()).toEqual({ files: false, refresh: false, details: false });
