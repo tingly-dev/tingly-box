@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
@@ -178,7 +179,7 @@ func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 	f.advance(linkInterval)
 	f.links.Sweep(context.Background())
 
-	f.svc.Coordinator.threads = &Threads{store: f.store, backgroundCount: func(string) int { return 0 }}
+	f.svc.Coordinator.threads = &Threads{store: f.store, backgroundList: func(string) []engine.TaskBrief { return nil }}
 	cs, _ := f.client(t, f.p.MainThreadID)
 	out, isErr := f.call(t, cs, "get_thread", map[string]any{"thread_id": f.worker.ID[:8]})
 	require.False(t, isErr, out)

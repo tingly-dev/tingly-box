@@ -346,7 +346,6 @@ function ProjectPaneBody() {
                     }
                 } else if (e.thread_id === threadId) {
                     if (openFeed.current?.threadId === threadId) openFeed.current.apply(e);
-                    // The live tasks come with the thread, not its transcript.
                 }
                 break;
             }
