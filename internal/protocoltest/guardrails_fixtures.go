@@ -7,10 +7,10 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // Guardrails fixtures shared by the guardrails go tests and the servertool
@@ -67,9 +67,9 @@ func newBlockResponseContainingGuardrails(pattern string) *guardrails.Guardrails
 	}
 }
 
-// sensitiveAliasPattern matches one alias token pii.Anonymize produces, e.g.
+// sensitiveAliasPattern matches one alias token spii.Anonymize produces, e.g.
 // "TINGLY_PII_EMAIL_AB12CD34EF56".
-var sensitiveAliasPattern = regexp.MustCompile(regexp.QuoteMeta(pii.AliasTokenPrefix) + `[A-Z0-9_]+`)
+var sensitiveAliasPattern = regexp.MustCompile(regexp.QuoteMeta(spii.AliasTokenPrefix) + `[A-Z0-9_]+`)
 
 // extractSensitiveAlias returns the first pii alias token found in request,
 // or "" if none. Scenarios that must echo back a value the model only ever

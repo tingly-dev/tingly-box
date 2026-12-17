@@ -4,16 +4,16 @@ import (
 	"sort"
 	"time"
 
+	"github.com/tingly-dev/spii"
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 func recordGuardrailsMaskHistory(
 	runtime *guardrails.Guardrails,
 	input guardrailscore.Input,
-	mapping *pii.Mapping,
+	mapping *spii.Mapping,
 	phase string,
 ) {
 	if runtime == nil || mapping == nil {

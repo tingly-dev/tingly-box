@@ -5,9 +5,9 @@ import (
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/tingly-dev/spii"
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 type requestRefreshFunc func(input guardrailscore.Input) guardrailscore.Input
@@ -18,7 +18,7 @@ type requestToolResultFunc func(
 	input guardrailscore.Input,
 ) (ToolResultMutation, error)
 
-type requestMaskFunc func(mapping *pii.Mapping) (bool, bool)
+type requestMaskFunc func(mapping *spii.Mapping) (bool, bool)
 
 // processAnthropicRequest runs the shared request-side pipeline:
 // 1. rebuild the normalized input from the latest raw request
@@ -48,7 +48,7 @@ func processAnthropicRequest(
 	// ------------------------------------------------------------------
 	maskState := initialInput.SensitiveMaskState()
 	if maskState == nil {
-		maskState = pii.NewMapping()
+		maskState = spii.NewMapping()
 	}
 	maskChanged, latestTurnChanged := applyMask(maskState)
 	initialInput.State.SensitiveMask = maskState

@@ -7,9 +7,9 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/tidwall/sjson"
 
+	"github.com/tingly-dev/spii"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // MutateAnthropicV1BetaResponse applies Guardrails evaluation output to a fully
@@ -29,10 +29,10 @@ func MutateAnthropicV1BetaResponse(resp *anthropic.BetaMessage, evaluation guard
 	return true, blockMessage
 }
 
-// RestoreAnthropicV1BetaResponseSensitive restores every alias pii.Anonymize
+// RestoreAnthropicV1BetaResponseSensitive restores every alias spii.Anonymize
 // produced back to its real value, using the same mapping the request side
 // built.
-func RestoreAnthropicV1BetaResponseSensitive(mapping *pii.Mapping, resp *anthropic.BetaMessage) bool {
+func RestoreAnthropicV1BetaResponseSensitive(mapping *spii.Mapping, resp *anthropic.BetaMessage) bool {
 	if resp == nil {
 		return false
 	}
@@ -47,31 +47,31 @@ func RestoreAnthropicV1BetaResponseSensitive(mapping *pii.Mapping, resp *anthrop
 	return true
 }
 
-func restoreAnthropicBetaResponseBlocksSensitive(blocks []anthropic.BetaContentBlockUnion, mapping *pii.Mapping) bool {
+func restoreAnthropicBetaResponseBlocksSensitive(blocks []anthropic.BetaContentBlockUnion, mapping *spii.Mapping) bool {
 	if mapping == nil || len(mapping.AliasToReal) == 0 {
 		return false
 	}
 	changed := false
 	for i := range blocks {
 		block := &blocks[i]
-		if pii.MayContainAlias(block.Text) {
-			if text, ok := pii.Restore(block.Text, mapping); ok {
+		if spii.MayContainAlias(block.Text) {
+			if text, ok := spii.Restore(block.Text, mapping); ok {
 				block.Text = text
 				changed = true
 			}
 		}
-		if len(block.Input) == 0 || !pii.MayContainAlias(string(block.Input)) {
+		if len(block.Input) == 0 || !spii.MayContainAlias(string(block.Input)) {
 			continue
 		}
 		var parsed interface{}
 		if err := json.Unmarshal(block.Input, &parsed); err != nil {
-			if restored, ok := pii.Restore(string(block.Input), mapping); ok {
+			if restored, ok := spii.Restore(string(block.Input), mapping); ok {
 				block.Input = json.RawMessage(restored)
 				changed = true
 			}
 			continue
 		}
-		restored, ok := pii.RestoreValue(parsed, mapping)
+		restored, ok := spii.RestoreValue(parsed, mapping)
 		if !ok {
 			continue
 		}

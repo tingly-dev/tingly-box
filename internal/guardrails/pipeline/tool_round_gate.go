@@ -7,13 +7,13 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/sirupsen/logrus"
 
+	"github.com/tingly-dev/spii"
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailsadapter "github.com/tingly-dev/tingly-box/internal/guardrails/adapter"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
 	guardrailsmutate "github.com/tingly-dev/tingly-box/internal/guardrails/mutate"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/toolround"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // ToolRoundGate is the Guardrails side of the Tool Round Stage. It reuses the
@@ -25,7 +25,7 @@ import (
 type ToolRoundGate struct {
 	runtime *guardrails.Guardrails
 	base    guardrailscore.Input
-	mask    *pii.Mapping
+	mask    *spii.Mapping
 }
 
 var _ toolround.Gate = (*ToolRoundGate)(nil)
@@ -36,7 +36,7 @@ var _ toolround.Gate = (*ToolRoundGate)(nil)
 func NewToolRoundGate(runtime *guardrails.Guardrails, base guardrailscore.Input) *ToolRoundGate {
 	mask := base.SensitiveMaskState()
 	if mask == nil {
-		mask = pii.NewMapping()
+		mask = spii.NewMapping()
 	}
 	base.State.SensitiveMask = mask
 	base.Payload.Protocol = "anthropic_beta"
@@ -123,14 +123,14 @@ func (g *ToolRoundGate) ToolResult(ctx context.Context, request *anthropic.BetaM
 
 // Restore replaces alias tokens in a tool input with the real values.
 func (g *ToolRoundGate) Restore(input json.RawMessage) json.RawMessage {
-	if len(g.mask.AliasToReal) == 0 || !pii.MayContainAlias(string(input)) {
+	if len(g.mask.AliasToReal) == 0 || !spii.MayContainAlias(string(input)) {
 		return input
 	}
 	var value interface{}
 	if err := json.Unmarshal(input, &value); err != nil {
 		return input
 	}
-	restored, changed := pii.RestoreValue(value, g.mask)
+	restored, changed := spii.RestoreValue(value, g.mask)
 	if !changed {
 		return input
 	}

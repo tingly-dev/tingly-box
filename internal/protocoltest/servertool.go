@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // This file is the server-tool (MCP) section: the gateway-owned tool loop and
@@ -808,7 +808,7 @@ func sensitiveAliasClientToolCase(t flagTB, source, target protocol.APIType, str
 	if !strings.Contains(raw, sensitiveValue) {
 		failures = append(failures, "client tool input does not carry the real value")
 	}
-	if strings.Contains(raw, pii.AliasTokenPrefix) {
+	if strings.Contains(raw, spii.AliasTokenPrefix) {
 		failures = append(failures, "sensitive alias leaked to client")
 	}
 	if strings.Contains(raw, OwnedToolWireName) {

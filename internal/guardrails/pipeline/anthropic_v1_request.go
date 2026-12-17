@@ -5,11 +5,11 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
+	"github.com/tingly-dev/spii"
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailsadapter "github.com/tingly-dev/tingly-box/internal/guardrails/adapter"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsmutate "github.com/tingly-dev/tingly-box/internal/guardrails/mutate"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // ProcessAnthropicV1Request runs the merged request pipeline for Anthropic v1
@@ -31,7 +31,7 @@ func ProcessAnthropicV1Request(
 		"v1",
 		guardrailsadapter.RefreshInputFromAnthropicV1Request,
 		EvaluateAnthropicV1ToolResultRequest,
-		func(mapping *pii.Mapping) (bool, bool) {
+		func(mapping *spii.Mapping) (bool, bool) {
 			return guardrailsmutate.MaskAnthropicV1RequestSensitive(req, mapping)
 		},
 	)

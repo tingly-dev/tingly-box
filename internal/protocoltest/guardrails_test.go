@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // newBlockToolUseGuardrails returns an active runtime that blocks every
@@ -117,10 +117,10 @@ func TestGuardrailsRestoresSensitiveAliasAnthropic(t *testing.T) {
 			if strings.Contains(upstream, email) {
 				t.Fatalf("sensitive value reached upstream unmasked:\n%s", upstream)
 			}
-			if !strings.Contains(upstream, pii.AliasTokenPrefix) {
+			if !strings.Contains(upstream, spii.AliasTokenPrefix) {
 				t.Fatalf("sensitive alias missing upstream: %s", upstream)
 			}
-			if strings.Contains(raw, pii.AliasTokenPrefix) {
+			if strings.Contains(raw, spii.AliasTokenPrefix) {
 				t.Fatalf("sensitive alias leaked to client:\n%s", raw)
 			}
 			if !strings.Contains(raw, email) {

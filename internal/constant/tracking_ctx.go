@@ -49,7 +49,7 @@ const (
 	CtxKeyProtocolRecorder = "protocol_recorder" // *recording.ProtocolRecorder
 
 	// Guardrail runtime metadata.
-	CtxKeySensitiveMaskState = "guardrails_sensitive_mask_state" // *pkg/pii.Mapping (PII + secrets)
+	CtxKeySensitiveMaskState = "guardrails_sensitive_mask_state" // *spii.Mapping (PII + secrets)
 )
 
 // Authentication principal kinds recorded in CtxKeyAuthKind. Keep these

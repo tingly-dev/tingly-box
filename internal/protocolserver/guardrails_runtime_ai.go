@@ -3,13 +3,13 @@ package protocolserver
 import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailspipeline "github.com/tingly-dev/tingly-box/internal/guardrails/pipeline"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // This file holds the gateway-facing half of guardrails runtime evaluation:
@@ -59,16 +59,16 @@ func GuardrailsEnabledForScenario(cfg *config.Config, runtime *guardrails.Guardr
 // for the gin context, creating it on first use. One mapping per client
 // request keeps alias tokens consistent from the first request mask through
 // every tool round to the final response restore.
-func EnsureGuardrailsSensitiveMaskState(c *gin.Context) *pii.Mapping {
+func EnsureGuardrailsSensitiveMaskState(c *gin.Context) *spii.Mapping {
 	if c == nil {
 		return nil
 	}
 	if existing, ok := c.Get(constant.CtxKeySensitiveMaskState); ok {
-		if mapping, ok := existing.(*pii.Mapping); ok && mapping != nil {
+		if mapping, ok := existing.(*spii.Mapping); ok && mapping != nil {
 			return mapping
 		}
 	}
-	mapping := pii.NewMapping()
+	mapping := spii.NewMapping()
 	c.Set(constant.CtxKeySensitiveMaskState, mapping)
 	return mapping
 }

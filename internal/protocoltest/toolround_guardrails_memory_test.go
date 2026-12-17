@@ -10,12 +10,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailspipeline "github.com/tingly-dev/tingly-box/internal/guardrails/pipeline"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/toolround"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // Guardrails x MCP through the Tool Round Stage, in memory, with the real
@@ -108,7 +108,7 @@ func TestToolRoundGuardrailsMasksServerToolResultInMemory(t *testing.T) {
 		out, err := h.send(context.Background(), t, offeredRequest(t, firstTurn), streaming)
 		require.NoError(t, err)
 		require.Len(t, h.echo.Calls(), 1, "requests=%v\nout=%s", h.terminal.requests, out)
-		require.Contains(t, h.lastRequest(), pii.AliasTokenPrefix)
+		require.Contains(t, h.lastRequest(), spii.AliasTokenPrefix)
 		require.NotContains(t, h.lastRequest(), toolRoundSensitiveValue, "the protected value never reaches the model")
 	})
 }

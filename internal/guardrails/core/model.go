@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/constant"
-	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
 // Verdict is the overall decision from a policy or engine.
@@ -73,8 +73,8 @@ type InputRuntime struct {
 // and not depend on these mutable runtime details.
 type InputState struct {
 	// SensitiveMask tracks auto-detected PII and secret substitutions
-	// (pkg/pii's Detect, covering both) for one request flow.
-	SensitiveMask *pii.Mapping           `json:"-" yaml:"-"`
+	// (spii's Detect, covering both) for one request flow.
+	SensitiveMask *spii.Mapping          `json:"-" yaml:"-"`
 	Evaluation    *Result                `json:"-" yaml:"-"`
 	Values        map[string]interface{} `json:"-" yaml:"-"`
 }
@@ -151,13 +151,13 @@ func (i Input) SetContextValue(key string, value any) {
 // actually masks and restores against. State on the input takes
 // precedence; the runtime gin context remains as a fallback for request
 // wiring.
-func (i Input) SensitiveMaskState() *pii.Mapping {
+func (i Input) SensitiveMaskState() *spii.Mapping {
 	if i.State.SensitiveMask != nil {
 		return i.State.SensitiveMask
 	}
 	if i.Runtime.Context != nil {
 		if value, ok := i.Runtime.Context.Get(constant.CtxKeySensitiveMaskState); ok {
-			if mapping, ok := value.(*pii.Mapping); ok {
+			if mapping, ok := value.(*spii.Mapping); ok {
 				return mapping
 			}
 		}
