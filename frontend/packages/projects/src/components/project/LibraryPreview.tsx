@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogContent, IconButton, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -84,7 +84,7 @@ export async function saveFile(url: string, filename: string, onError?: (message
  * first bytes are checked to be that format, so a file that only has an image
  * name is never handed to the browser; text is set as a React text node.
  */
-export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS, onClose, onDownload, onNavigate }: {
+export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS, onClose, onDownload, onNavigate, actions }: {
     /** The library the default `srcOf` reads from; omitted when `srcOf` brings its own source. */
     projectId?: string;
     /** Where a file's bytes come from; by default the project's library, so a chat attachment passes its thread's endpoint. */
@@ -94,6 +94,8 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
     onClose: () => void;
     onDownload: (path: string) => void;
     onNavigate?: (file: PreviewFile) => void;
+    /** More controls for the shown file, after Download (a sent file's ⋯ menu). */
+    actions?: (file: PreviewFile) => ReactNode;
 }) {
     const { t } = useTranslation('projects');
     // The file stays in the dialog while it fades out.
@@ -176,6 +178,7 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
                 <Tooltip title={t('library.download')}>
                     <IconButton size="small" aria-label={t('library.download')} onClick={() => shown && onDownload(shown.path)}><Download fontSize="small" /></IconButton>
                 </Tooltip>
+                {shown && actions?.(shown)}
                 <Tooltip title={t('common.close')}>
                     <IconButton size="small" aria-label={t('common.close')} onClick={onClose}><Close fontSize="small" /></IconButton>
                 </Tooltip>

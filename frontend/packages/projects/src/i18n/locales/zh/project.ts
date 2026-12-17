@@ -212,7 +212,7 @@ export const project: Dict<typeof projectEn> = {
             status: { added: '新增', modified: '修改', deleted: '删除', renamed: '重命名', copied: '复制', typechange: '类型变更' },
         },
     },
-    attachments: { removed: '{{name}}（已移除）', fromThread: '来自 {{name}}', actionsFor: '{{name}} 的操作', open: '打开', download: '下载', attachToDraft: '添加到输入框', showInLibrary: '在文件库中显示', copyName: '复制文件名', copyPath: '复制路径', copyCaption: '复制说明', copyFailed: '复制失败' },
+    attachments: { removedShort: '已移除', removed: '{{name}}（已移除）', fromThread: '来自 {{name}}', actionsFor: '{{name}} 的操作', open: '打开', download: '下载', attachToDraft: '添加到输入框', showInLibrary: '在文件库中显示', copyName: '复制文件名', copyPath: '复制路径', copyCaption: '复制说明', copyFailed: '复制失败' },
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issue 与 PR',

@@ -192,4 +192,31 @@ describe('conversation attachments', () => {
         fireEvent.click(within(menu).getByText('attachments.showInLibrary'));
         expect(showInLibrary).toHaveBeenCalledExactlyOnceWith('notes.txt');
     });
+
+    it('offers the file\'s menu in its preview too, and closes the preview to attach it', async () => {
+        const writeText = vi.fn(() => Promise.resolve());
+        Object.assign(navigator, { clipboard: { writeText } });
+        const attachToDraft = vi.fn();
+        const shot = file('shot.png', 'image/png');
+        render(
+            <AttachmentGallery owner={{ threadId: 't1' }} files={[shot]} actions={{ attachToDraft }}>
+                <AttachmentChips owner={{ threadId: 't1' }} items={[shot]} captions={{ 'shot.png': 'Before the fix' }} />
+            </AttachmentGallery>,
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'shot.png' }));
+        const dialog = await screen.findByRole('dialog', { name: 'shot.png' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'attachments.actionsFor' }));
+        let menu = await screen.findByRole('menu');
+        // Already open, and Download sits beside the menu.
+        expect(within(menu).queryByText('attachments.open')).toBeNull();
+        expect(within(menu).queryByText('attachments.download')).toBeNull();
+        fireEvent.click(within(menu).getByText('attachments.copyCaption'));
+        expect(writeText).toHaveBeenLastCalledWith('Before the fix');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'attachments.actionsFor' }));
+        menu = await screen.findByRole('menu');
+        fireEvent.click(within(menu).getByText('attachments.attachToDraft'));
+        expect(attachToDraft).toHaveBeenCalledExactlyOnceWith(shot);
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
 });
+

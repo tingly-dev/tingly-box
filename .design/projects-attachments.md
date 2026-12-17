@@ -21,8 +21,10 @@ One composer, the same everywhere it is wired:
   constants (`components/attachments.tsx`), not a setting.
 - Send waits for uploads; a file alone is a valid message.
 - A sent message shows its files above the text, in the conversation and in a
-  thread's transcript. An image opens as a thumbnail; a file that was removed
-  from disk since shows as "removed".
+  thread's transcript, all as one kind of tile (120 px wide, so a message's
+  files line up): the face is the image's thumbnail, or the file's extension
+  ("PDF", "JSON"); the name and size sit under it. A file that was removed
+  from disk since shows struck through as "removed".
 - Each sent file has a ⋯ menu (on hover or keyboard focus, always on a touch
   screen; right-click opens the same menu). A click on the file still opens it;
   the menu adds what a click cannot: **Open**, **Download** (under its own
@@ -32,7 +34,9 @@ One composer, the same everywhere it is wired:
   provides it), **Copy name**, **Copy path** (library-relative, `uploads/…`)
   and **Copy caption** (only when the file was sent with one). The surface
   passes its actions through `AttachmentGallery`'s `actions`; an item it does
-  not pass is left out, not shown disabled.
+  not pass is left out, not shown disabled. The preview's title bar has the
+  same ⋯ menu, less Open and Download (it is open, and Download is beside it);
+  attaching from there closes the preview so the box is in view.
 
 ## One place for uploads
 
