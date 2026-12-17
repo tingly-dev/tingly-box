@@ -7,7 +7,8 @@ const site = vi.hoisted(() => ({ base: 'http://localhost:3000' }));
 vi.mock('./openapi', () => ({ getControlApiHeaders: async () => ({ Authorization: 'Bearer test' }) }));
 vi.mock('@/utils/protocol', () => ({ getApiBaseUrl: async () => site.base }));
 
-import { projectsFetch, waitingByProject } from './projectsApi';
+import { projectsFetch } from './projectsApi';
+import { LIST_REUSE_MS, noteProjectsNews, onProjectsList, readProjectsList, resetProjectsList, waitingByProject } from './projectsList';
 
 // Node's Request does not resolve a relative URL against the page as a
 // browser does.
@@ -22,6 +23,7 @@ const respond = (projects: unknown) =>
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ projects }), { status: 200 }));
 
 beforeEach(() => {
+    resetProjectsList();
     // The page origin of this jsdom window; the browser-tab (same-origin) case.
     site.base = window.location.origin;
 });
@@ -41,6 +43,47 @@ describe('waitingByProject', () => {
     it('rejects when the list is unreachable, so the dot keeps what it showed', async () => {
         vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 503 }));
         await expect(waitingByProject()).rejects.toThrow('503');
+    });
+});
+
+describe('the shared project list read', () => {
+    it('serves a read asked again a moment later, and tells every listener of each answer', async () => {
+        const spy = respond([{ id: 'p1', threads: { waiting: 1 } }]);
+        const heard = vi.fn();
+        onProjectsList(heard);
+        expect(await waitingByProject()).toEqual(new Map([['p1', 1]]));
+        const page = await readProjectsList();
+        expect(page.projects).toHaveLength(1);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(heard).toHaveBeenCalledTimes(1);
+        // Each caller gets its own copy.
+        page.projects.pop();
+        expect((await readProjectsList()).projects).toHaveLength(1);
+    });
+
+    it('reads again after stream news, a write, or once the read is old', async () => {
+        const spy = respond([]);
+        await readProjectsList();
+        noteProjectsNews();
+        await readProjectsList();
+        expect(spy, 'a frame or reconnect may have changed the list').toHaveBeenCalledTimes(2);
+
+        await projectsFetch('/api/v1/projects/p1', { method: 'PATCH', body: '{}' });
+        await readProjectsList();
+        expect(spy, 'a write may have changed the list').toHaveBeenCalledTimes(4);
+
+        const now = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(now + LIST_REUSE_MS + 1);
+        await readProjectsList();
+        expect(spy).toHaveBeenCalledTimes(5);
+    });
+
+    it('does not reuse a failed read', async () => {
+        const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('', { status: 503 }));
+        await expect(readProjectsList()).rejects.toThrow('503');
+        spy.mockResolvedValueOnce(new Response(JSON.stringify({ projects: [] }), { status: 200 }));
+        expect((await readProjectsList()).projects).toEqual([]);
+        expect(spy).toHaveBeenCalledTimes(2);
     });
 });
 

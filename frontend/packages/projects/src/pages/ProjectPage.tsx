@@ -24,7 +24,7 @@ import { OpenThreadPanel, type OpenThreadFeed } from '../components/project/Open
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { WaitNotice } from '../components/project/WaitNotice';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { decisionMessages, mergeDecisions, upsertDecisionAbout, type DismissReason } from '../components/project/decision';
+import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecision, type DismissReason } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
@@ -117,6 +117,9 @@ function ProjectPane() {
 
 // Its project and URL parameters come from its pane (paneScope): the
 // router's alone or on top, the `split.` keys below.
+/** Working, or waiting on the user mid-turn: the Library may still change under it. */
+const isWorking = (status: string) => status === 'working' || status === 'waiting';
+
 function ProjectPaneBody() {
     const { id, params, setParams, scope } = usePaneRoute();
     // A split pane keeps its floating windows' places apart from the other pane's.
@@ -201,6 +204,8 @@ function ProjectPaneBody() {
     }, [params, setParams]);
     const [memoryKey, setMemoryKey] = useState(0);
     const [libraryKey, setLibraryKey] = useState(0);
+    // Each thread's last known status, to tell a turn ending from any other change.
+    const lastStatus = useRef(new Map<string, string>());
     const [modes, setModes] = useState<string[]>([]);
     const projectSaving = useRef(false);
     const [savingDefaults, setSavingDefaults] = useState(false);
@@ -251,11 +256,14 @@ function ProjectPaneBody() {
         }
     }, []);
 
-    const load = useCallback(async () => {
+    // withDecisions: also read the waiting cards whole (first load, reconnect);
+    // otherwise the stream's decision frames keep them current.
+    const load = useCallback(async (withDecisions = true) => {
         try {
             const d = await unwrap(api.GET('/api/v1/projects/{id}', { params: { path: { id } } }));
             setProject(d.project);
             setThreads(d.threads);
+            lastStatus.current = new Map(d.threads.map((th) => [th.id, th.status]));
             setGithubRepos(d.github_repos ?? {});
             setBusy(d.coordinator_busy);
             setInsertable(d.coordinator_insertable ?? true);
@@ -265,7 +273,7 @@ function ProjectPaneBody() {
             setRecovery(d.coordinator_recovery ?? '');
             setError(null);
             const mid = d.project?.main_thread_id;
-            if (mid) void refreshDecisions(mid);
+            if (mid && withDecisions) void refreshDecisions(mid);
         } catch (e) {
             setError((e as Error).message);
         }
@@ -313,7 +321,12 @@ function ProjectPaneBody() {
                     break;
                 }
                 setThreads((list) => upsert(list, th));
-                if (th.status !== 'working' && th.status !== 'waiting') setLibraryKey((k) => k + 1);
+                // A thread that stops working may have left files in the
+                // Library: list it again then, not on every later change of
+                // the thread (a title, a PR's state).
+                const was = lastStatus.current.get(th.id);
+                lastStatus.current.set(th.id, th.status);
+                if (was !== undefined && isWorking(was) && !isWorking(th.status)) setLibraryKey((k) => k + 1);
                 // No refresh(): the shared list's own stream covers thread events.
                 break;
             }
@@ -322,11 +335,9 @@ function ProjectPaneBody() {
                 if (e.thread_id !== mainThreadId) observeRequest(e);
                 if (e.thread_id === mainThreadId) {
                     applyMain(e);
-                    // A new card or an answer changes what waits; the list is
-                    // read whole, not from the transcript window.
-                    if (e.kind === 'decision' || (e.kind === 'user' && typeof e.payload === 'string' && e.payload.includes('"answer"'))) {
-                        void refreshDecisions(mainThreadId);
-                    }
+                    // A card asked, chosen or closed comes as its decision
+                    // frame: the waiting list takes it in place.
+                    if (e.kind === 'decision') setServerDecisions((list) => upsertOpenDecision(list, e));
                     // The same card inside the thread it is about.
                     if (e.kind === 'decision' && threadId) {
                         setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, e, threadId) } : cur);
@@ -354,7 +365,8 @@ function ProjectPaneBody() {
                 setBusy(state.busy);
                 setInsertable(state.insertable ?? true);
                 if (state.queued) setQueuedIds(state.queued);
-                if (!state.busy) void load();
+                // The turn ended: what the frames do not carry (recovery, queue) is read again.
+                if (!state.busy) void load(false);
                 break;
             }
             case 'project': {
@@ -364,7 +376,7 @@ function ProjectPaneBody() {
                 break;
             }
         }
-    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread, refreshDecisions]);
+    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread]);
 
     const resolveRecovery = async () => {
         if (!recovery || !recoveryAction) return;
@@ -444,7 +456,6 @@ function ProjectPaneBody() {
         void load();
         refreshRequests();
         conversation.catchUp().catch(() => undefined);
-        if (mainThreadId) void refreshDecisions(mainThreadId);
         if (threadId) {
             void loadThread(threadId);
             void refreshThreadCards(threadId);
@@ -540,6 +551,7 @@ function ProjectPaneBody() {
         try {
             const m = await unwrap(api.POST('/api/v1/projects/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
             conversation.apply(m);
+            setServerDecisions((list) => upsertOpenDecision(list, m));
             if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
             // The pick is the user's next message; the reply streams in after it.
             await conversation.catchUp().catch(() => undefined);
@@ -555,9 +567,9 @@ function ProjectPaneBody() {
             const d = await unwrap(api.POST('/api/v1/projects/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
             for (const m of d.decisions ?? []) {
                 conversation.apply(m);
+                setServerDecisions((list) => upsertOpenDecision(list, m));
                 if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
             }
-            void refreshDecisions(mainThreadId);
         } catch (e) {
             notify((e as Error).message, 'error');
         }

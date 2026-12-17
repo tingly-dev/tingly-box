@@ -348,11 +348,7 @@ function GroupView({ group, onNavigate }: { group: ProjectsSidebarGroup; onNavig
 function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: () => void }) {
     const [params] = useSearchParams();
     const inSplit = splitIds(params);
-    const [revisions, setRevisions] = useState<Record<string, number>>({});
-    const [reconnect, setReconnect] = useState(0);
-    const { all } = useProjectList(true, (ev) => {
-        if (ev.type === 'thread') setRevisions((r) => ({ ...r, [ev.project_id]: (r[ev.project_id] ?? 0) + 1 }));
-    }, () => setReconnect((n) => n + 1));
+    const { all } = useProjectList();
     return (
         <>
             {live.chosen.map((c) => {
@@ -362,7 +358,7 @@ function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: (
                     return (
                         <NavTree key={c.id} items={[p]} activeId={live.openFolder !== undefined && live.openFolder === p.path ? p.id : undefined}
                             openSession={live.openSession ?? null} to={(f) => live.folderTo(f.path ?? '')}
-                            onNavigate={onNavigate} revisions={revisions} reconnect={reconnect} />
+                            onNavigate={onNavigate} />
                     );
                 }
                 const to = folder && c.path ? live.folderTo(c.path) : live.projectTo(c.id);
@@ -426,11 +422,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const { paths, im } = useProjectsHost();
     const botCount = useImBotCount(showIm && !!im);
     // One list serves both groups: Projects and Folders are its two types.
-    const [revisions, setRevisions] = useState<Record<string, number>>({});
-    const [reconnect, setReconnect] = useState(0);
-    const list = useProjectList(showProjects || showWorkdirs, (ev) => {
-        if (ev.type === 'thread') setRevisions((r) => ({ ...r, [ev.project_id]: (r[ev.project_id] ?? 0) + 1 }));
-    }, () => setReconnect((n) => n + 1));
+    const list = useProjectList(showProjects || showWorkdirs);
     // Projects and Workdirs are this machine's; a remote host's are under its
     // own group (sections), from the same merged list.
     const projects = useMemo(() => list.projects?.filter(isLocal), [list.projects]);
@@ -502,7 +494,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         rows: [],
         content: folders?.length ? <NavTree items={folders} activeId={folders.find((f) => f.path === scope)?.id}
             openSession={scope === undefined ? null : params.get('session')} to={(f) => paths.folder(f.path ?? '')}
-            onNavigate={onNavigate} revisions={revisions} reconnect={reconnect} /> : undefined,
+            onNavigate={onNavigate} /> : undefined,
         empty: folders ? t('sidebar.noWorkdirs') : undefined,
     } : null;
 

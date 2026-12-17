@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
-import { setApiFetch, type Thread, type ThreadEvent } from '../client';
+import { setApiFetch, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { HostNotifyProvider, type Notify } from '../hooks/useNotify';
-import { setAllEventsSource } from '../hooks/projectListStore';
+import { setAllEventsSource, setProjectListSource } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 
 /**
@@ -33,6 +33,14 @@ export interface ProjectsHost {
      * it the pages open the stream themselves.
      */
     allEvents?: (onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;
+    /**
+     * Reads the project list (`GET /api/v1/projects`) through the host, when
+     * the host reads it too (Tingly Box's rail dot): the two share reads
+     * instead of each asking. The host must answer from the server whenever
+     * a write or a stream frame may have changed the list since. Without it
+     * the pages read the list themselves.
+     */
+    readProjects?: () => Promise<{ projects: ProjectSummary[] }>;
     /** A project was created, changed or deleted: refresh any navigation that lists projects. */
     onProjectsChanged?: () => void;
     /**
@@ -158,6 +166,7 @@ export function ProjectsHostProvider({ host, children }: { host: ProjectsHost; c
     // before any page below renders and requests anything.
     setApiFetch(host.fetch);
     setAllEventsSource(host.allEvents);
+    setProjectListSource(host.readProjects);
     const content = <Ctx.Provider value={host}>{children}</Ctx.Provider>;
     return host.notify ? <HostNotifyProvider notify={host.notify}>{content}</HostNotifyProvider> : content;
 }

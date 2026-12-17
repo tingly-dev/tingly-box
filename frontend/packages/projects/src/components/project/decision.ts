@@ -207,6 +207,21 @@ export function upsertDecisionAbout(list: ThreadEvent[], event: ThreadEvent, thr
     return [...list, event].sort((a, b) => byTime(b, a));
 }
 
+/**
+ * The server's list of waiting cards after the stream brought a card: a card
+ * still waiting is added or replaced, one answered or closed leaves the list.
+ * The stream carries every change to a card (asked, chosen, closed), so the
+ * list stays current without being read again.
+ */
+export function upsertOpenDecision(list: ThreadEvent[], event: ThreadEvent): ThreadEvent[] {
+    if (event.kind !== 'decision' || !event.id) return list;
+    const d = parsePayload<DecisionPayload>(event.payload);
+    const open = !!d && typeof d.question === 'string' && isOpenDecision(d);
+    const rest = list.filter((e) => e.id !== event.id);
+    if (!open) return rest.length === list.length ? list : rest;
+    return [...rest, event];
+}
+
 /** The project's coordinator auto-answer setting, which alone answers decision cards by itself. */
 export interface DecisionAuto {
     setting: string;

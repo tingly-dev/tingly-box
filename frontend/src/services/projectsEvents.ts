@@ -7,6 +7,7 @@
 // subscriber, so each can re-read what it may have missed. Kept page-free:
 // the nav loads it eagerly.
 import { projectsFetch } from './projectsApi';
+import { noteProjectsNews } from './projectsList';
 
 /** One frame of the stream (the Projects package's ProjectEvent). */
 export interface ProjectsStreamEvent {
@@ -63,7 +64,11 @@ function open(): () => void {
                 const res = await projectsFetch(PROJECTS_EVENTS_URL, { headers: { Accept: 'text/event-stream' }, signal });
                 if (res.ok) {
                     retry = RETRY_MS;
-                    if (!first) subscribers.forEach((s) => s.onReopen?.());
+                    // Anything may have changed while it was down: a list read from before is not reused.
+                    if (!first) {
+                        noteProjectsNews();
+                        subscribers.forEach((s) => s.onReopen?.());
+                    }
                 }
                 first = false;
                 await readEventStream(res, (data) => {
@@ -73,6 +78,7 @@ function open(): () => void {
                     } catch {
                         return; // a malformed frame
                     }
+                    noteProjectsNews();
                     subscribers.forEach((s) => s.onEvent(ev));
                 });
             } catch {
