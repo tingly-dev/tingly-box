@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { resetPermissionModes } from '../components/workdir/PermissionModeSelect';
-import ProjectPage from './ProjectPage';
+import ProjectPage, { forgetProjectDetails } from './ProjectPage';
 import { writeLocal } from '../utils/storage';
 import { useProjectEvents } from '../hooks/useProjectEvents';
 import { ProjectsHostProvider } from '../host/ProjectsHost';
@@ -42,7 +42,7 @@ const p = { id: 'p', type: 'project', main_thread_id: 'main', name: 'Project', t
 const a = { id: 'a', project_id: 'p', model: 'observed-upstream', status: 'idle' };
 const b = { id: 'b', project_id: 'p', model_override: 'sibling-choice', status: 'idle' };
 function Switch() { const nav = useNavigate(); return <button onClick={() => nav('/projects/p?thread=b')}>switch</button>; }
-afterEach(() => { resetPermissionModes(); m.placement.thread = 'side'; cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
+afterEach(() => { forgetProjectDetails(); resetPermissionModes(); m.placement.thread = 'side'; cleanup(); localStorage.clear(); vi.clearAllMocks(); transcript.mockReset(); transcript.mockImplementation(emptyTranscript); });
 
 it('keeps the coordinator idle when /clear is refused while it works', async () => {
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
@@ -524,4 +524,23 @@ it('keeps the coordinator\'s state from the stream: a turn ending or a card aske
     act(() => onEvent()({ type: 'coordinator', project_id: 'p', data: { busy: false } }));
     await waitFor(() => expect(reads('/api/v1/projects/{id}')).toBe(2));
     expect(reads(decisionsUrl)).toBe(1);
+});
+
+it('shows a project visited before at once, while it is read again', async () => {
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    const page = () => render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    const first = page();
+    // The composer opens once the project is in hand.
+    await waitFor(() => expect(screen.getByTestId('defaults')).toHaveAttribute('data-disabled', 'false'));
+    first.unmount();
+
+    // The second visit's read never answers: the page still shows what the first one read.
+    m.get.mockImplementation((url: string) => url === '/api/v1/projects/{id}'
+        ? new Promise(() => undefined)
+        : Promise.resolve({ data: url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    page();
+    await waitFor(() => expect(m.get.mock.calls.filter((c) => c[0] === '/api/v1/projects/{id}')).toHaveLength(2));
+    expect(screen.getByTestId('defaults')).toHaveAttribute('data-disabled', 'false');
 });
