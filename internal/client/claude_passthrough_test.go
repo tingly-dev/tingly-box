@@ -61,7 +61,6 @@ func sendPassthrough(t *testing.T, body string, inboundBetas []string) (upstream
 }
 
 func TestClaudeClient_PassThroughFollowsBeta(t *testing.T) {
-	t.Skip("anthropic-sdk-go v2 keeps unknown body keys on decode, so these members leak upstream; fixed by the applyClaudeCodeBodyExtras PR, which removes this skip")
 	up, betas := sendPassthrough(t, passthroughBody, []string{
 		betaResumption, betaProgramUseCaseIDs, betaMessageThreads, betaPromptCachingEvict, betaFallbackCredit,
 		"request-tags-2026-08-21", // gateway-only: dropped together with tags
@@ -91,7 +90,6 @@ func TestClaudeClient_PassThroughFollowsBeta(t *testing.T) {
 }
 
 func TestClaudeClient_PassThroughWithoutBetaDropsField(t *testing.T) {
-	t.Skip("anthropic-sdk-go v2 keeps unknown body keys on decode, so these members leak upstream; fixed by the applyClaudeCodeBodyExtras PR, which removes this skip")
 	// The inbound client sent the members but not their betas (a client that
 	// is not really Claude Code): neither half may leak upstream.
 	up, betas := sendPassthrough(t, passthroughBody, nil)
@@ -114,4 +112,22 @@ func TestExtractClaudeCodeBodyExtras(t *testing.T) {
 	assert.Nil(t, typ.ExtractClaudeCodeBodyExtras([]byte(`{"model":"m","resumption":null}`)))
 	assert.Nil(t, typ.ExtractClaudeCodeBodyExtras([]byte(`not json`)))
 	assert.False(t, strings.Contains(string(got["cache_control"]), "tags"))
+}
+
+func TestApplyClaudeCodeBodyExtras_StripsDecodedMembersWithoutHints(t *testing.T) {
+	// The SDK keeps unknown body keys as ExtraFields on decode, so a request
+	// that carries no Claude Code hints at all must still not leak the gated
+	// or gateway-only members; other unknown keys (sampling) must survive.
+	body := strings.Replace(passthroughBody, `"tags":{"team":"a"}`, `"tags":{"team":"a"},"temperature":0.5`, 1)
+	var req protocol.AnthropicBetaMessagesRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &req))
+	params := req.BetaMessageNewParams
+	applyClaudeCodeBodyExtras(params, nil, nil)
+	up, err := json.Marshal(params)
+	require.NoError(t, err)
+	for _, f := range []string{"resumption", "program_use_case_id", "thread", "tags", "safeguards", "cache_control.evict_on_complete"} {
+		assert.False(t, gjson.GetBytes(up, f).Exists(), f)
+	}
+	assert.Equal(t, "1h", gjson.GetBytes(up, "cache_control.ttl").String())
+	assert.Equal(t, 0.5, gjson.GetBytes(up, "temperature").Float(), "unrelated extras pass through")
 }

@@ -185,17 +185,33 @@ var claudeCacheControlExtraBetas = map[string]string{
 	"scope":             betaPromptCachingScope,
 }
 
+// claudeCodeNeverReplayedBodyFields are Claude Code body members that never
+// reach the Claude OAuth upstream: request tags are gateway-only (their beta
+// is never composed either) and safeguards need a server-side classifier
+// (.research/claude-code/2.1.328.md §6 G2).
+var claudeCodeNeverReplayedBodyFields = []string{"tags", "safeguards"}
+
 // applyClaudeCodeBodyExtras restores the inbound body members the typed
-// params dropped, gated by their paired beta (see claudeCodeBodyExtraBetas).
+// params lack, gated by their paired beta (see claudeCodeBodyExtraBetas).
 // Anthropic's gateway protocol asks proxies to pass unknown body fields
-// through unchanged; the typed SDK params would otherwise lose them.
+// through unchanged, but a member must never travel without its beta.
+//
+// The SDK fork keeps unknown keys as ExtraFields on decode (anthropic-sdk-go
+// v2, "preserve unknown top-level keys on param decode"), so req may already
+// carry these members from the inbound body. They are removed first and only
+// the gated ones put back, so the outcome does not depend on the decoder.
 func applyClaudeCodeBodyExtras(req *anthropic.BetaMessageNewParams, extras map[string]json.RawMessage, betas []string) {
-	if len(extras) == 0 {
-		return
-	}
 	sent := make(map[string]struct{}, len(betas))
 	for _, b := range betas {
 		sent[b] = struct{}{}
+	}
+
+	drop := make(map[string]struct{}, len(claudeCodeBodyExtraBetas)+len(claudeCodeNeverReplayedBodyFields))
+	for name := range claudeCodeBodyExtraBetas {
+		drop[name] = struct{}{}
+	}
+	for _, name := range claudeCodeNeverReplayedBodyFields {
+		drop[name] = struct{}{}
 	}
 	fields := map[string]any{}
 	for name, beta := range claudeCodeBodyExtraBetas {
@@ -205,37 +221,50 @@ func applyClaudeCodeBodyExtras(req *anthropic.BetaMessageNewParams, extras map[s
 			}
 		}
 	}
-	if len(fields) > 0 {
-		merged := map[string]any{}
-		for k, v := range req.ExtraFields() {
-			merged[k] = v
-		}
-		for k, v := range fields {
-			merged[k] = v
-		}
+	if merged, changed := rebuildExtraFields(req.ExtraFields(), drop, fields); changed {
 		req.SetExtraFields(merged)
 	}
 
 	// top-level cache_control: only members the SDK type lacks
-	raw, ok := extras["cache_control"]
-	if !ok || param.IsOmitted(req.CacheControl) {
+	if param.IsOmitted(req.CacheControl) {
 		return
 	}
-	var cc map[string]json.RawMessage
-	if json.Unmarshal(raw, &cc) != nil {
-		return
+	ccDrop := make(map[string]struct{}, len(claudeCacheControlExtraBetas))
+	for name := range claudeCacheControlExtraBetas {
+		ccDrop[name] = struct{}{}
 	}
 	ccExtra := map[string]any{}
-	for name, beta := range claudeCacheControlExtraBetas {
-		if v, ok := cc[name]; ok {
-			if _, ok := sent[beta]; ok {
-				ccExtra[name] = v
+	var cc map[string]json.RawMessage
+	if raw, ok := extras["cache_control"]; ok && json.Unmarshal(raw, &cc) == nil {
+		for name, beta := range claudeCacheControlExtraBetas {
+			if v, ok := cc[name]; ok {
+				if _, ok := sent[beta]; ok {
+					ccExtra[name] = v
+				}
 			}
 		}
 	}
-	if len(ccExtra) > 0 {
-		req.CacheControl.SetExtraFields(ccExtra)
+	if merged, changed := rebuildExtraFields(req.CacheControl.ExtraFields(), ccDrop, ccExtra); changed {
+		req.CacheControl.SetExtraFields(merged)
 	}
+}
+
+// rebuildExtraFields returns current without the drop keys, plus add. changed
+// is false when the result equals current, so callers leave the params as is.
+func rebuildExtraFields(current map[string]any, drop map[string]struct{}, add map[string]any) (map[string]any, bool) {
+	changed := len(add) > 0
+	merged := make(map[string]any, len(current)+len(add))
+	for k, v := range current {
+		if _, ok := drop[k]; ok {
+			changed = true
+			continue
+		}
+		merged[k] = v
+	}
+	for k, v := range add {
+		merged[k] = v
+	}
+	return merged, changed
 }
 
 // claudeCodeCountTokensBetas is the subset the CLI sends on count_tokens.
