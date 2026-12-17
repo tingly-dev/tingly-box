@@ -4,7 +4,7 @@ import { activeTab, buildTabs } from './mobileTabs';
 
 const items: ActivityItem[] = [
     { key: 'scenario', icon: 'A', label: 'Agent', defaultPath: '/agent', children: [{ path: '/agent/claude_code', label: 'Claude Code' }] },
-    { key: 'projects', icon: 'W', label: 'Workspace', defaultPath: '/workspace', attention: 'waiting', children: [{ path: '/workspace', label: 'Workspace', match: (p) => p === '/workspace' || p.startsWith('/projects/') }] },
+    { key: 'projects', icon: 'W', label: 'Projects', defaultPath: '/workspace', attention: 'waiting', children: [{ path: '/workspace', label: 'Projects', match: (p) => p === '/workspace' || p.startsWith('/projects/') }] },
     { key: 'credential', icon: 'C', label: 'Credentials', defaultPath: '/credentials', path: '/credentials' },
 ];
 const more = { label: 'More', icon: 'M' };

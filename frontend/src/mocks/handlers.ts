@@ -2156,6 +2156,9 @@ const mockBuiltinMcpSources = new Set(['server-webtools', 'advisor'])
 
 const mockUiPrefs: Record<string, unknown> = {};
 
+// Scenario bool flags switched during this mock session (unset = on).
+const mockScenarioBoolFlags = new Map<string, boolean>()
+
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
 
@@ -2931,7 +2934,7 @@ export const handlers = [
         return HttpResponse.json({
             success: true,
             valid: true,
-            flags: { skill_ide: true, guardrails: true, projects: true },
+            flags: { skill_ide: true, guardrails: true, projects: true, design: true, remote_hosts: true },
         })
     }),
 
@@ -3061,12 +3064,13 @@ export const handlers = [
     // enable them all in mock mode so their gated pages are screenshot-able.
     http.get('/api/v1/scenario/:scenario/flag/:flag', ({ params }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
-        return HttpResponse.json({ success: true, data: { scenario, flag, value: true } })
+        return HttpResponse.json({ success: true, data: { scenario, flag, value: mockScenarioBoolFlags.get(`${scenario}/${flag}`) ?? true } })
     }),
 
     http.put('/api/v1/scenario/:scenario/flag/:flag', async ({ params, request }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
         const body = await request.json() as { value?: boolean }
+        mockScenarioBoolFlags.set(`${scenario}/${flag}`, body.value ?? true)
         return HttpResponse.json({ success: true, data: { scenario, flag, value: body.value ?? true } })
     }),
 

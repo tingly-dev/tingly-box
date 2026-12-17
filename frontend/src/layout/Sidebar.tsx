@@ -62,9 +62,11 @@ interface SidebarProps {
     onToggleHidden?: (id: string) => void;
     /** Hover a pinnable row to pin it to the top of the list (outside edit mode). */
     onTogglePinned?: (id: string) => void;
+    /** Off for a rail section's sidebar: its groups show flat, split by plain dividers, with no foldable headings. */
+    groupHeadings?: boolean;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActivityLabel, onClose, headerAction, editing = false, onToggleHidden, onTogglePinned }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActivityLabel, onClose, headerAction, editing = false, onToggleHidden, onTogglePinned, groupHeadings = true }) => {
     const { t } = useTranslation();
     const location = useLocation();
     const navigate = useNavigate();
@@ -161,7 +163,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                     if (item.type === 'divider') {
                         const next = sidebarItems[index + 1];
                         const previous = sidebarItems[index - 1];
-                        if (next?.type !== 'divider' && next?.group) {
+                        if (groupHeadings && next?.type !== 'divider' && next?.group) {
                             // Only the pinned block gets a rule; groups have their own headings.
                             if (previous?.type === 'divider' || !previous?.pinned) return null;
                             return <Divider key="pins" sx={{ mx: 2, my: 0.75 }} />;
@@ -188,9 +190,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
 
                     const group = item.group;
                     const gatewayRow = !!group || item.pinned;
-                    const heading = group && (index === 0 || sidebarItems[index - 1].type === 'divider')
+                    const heading = groupHeadings && group && (index === 0 || sidebarItems[index - 1].type === 'divider')
                         ? <GatewayHeading key={group} group={group} state={groups} /> : null;
-                    if (group && !groups.isOpen(group)) {
+                    if (groupHeadings && group && !groups.isOpen(group)) {
                         return heading && <React.Fragment key={item.path}>{heading}</React.Fragment>;
                     }
 

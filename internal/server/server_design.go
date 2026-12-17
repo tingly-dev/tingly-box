@@ -11,8 +11,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/server/module/design"
+	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -37,7 +40,21 @@ func (s *Server) openDesign(ctx context.Context) (*design.Workspace, error) {
 			return nil, &os.PathError{Op: "open", Path: root, Err: os.ErrInvalid}
 		}
 	}
-	h, err := design.New(root, s.config.GetUserToken)
+	// The editor's built-in agent runs Claude Code through Agent Boot and
+	// this gateway, as Projects threads do; its cwd is the project folder.
+	agents := s.designAgents
+	if agents == nil {
+		var err error
+		if agents, err = agentboot.NewAgentService(agentboot.DefaultConfig()); err != nil {
+			return nil, err
+		}
+		agents.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithConfig(claude.DefaultConfig()))
+	}
+	agent, err := design.NewAgent(root, agents, projectsmodule.NewHost(s.config).ThreadEnv)
+	if err != nil {
+		return nil, err
+	}
+	h, err := design.New(root, s.config.GetUserToken, agent)
 	if err != nil {
 		return nil, err
 	}

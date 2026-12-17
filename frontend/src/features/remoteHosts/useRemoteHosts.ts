@@ -1,32 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/services/api';
+import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { remoteHostsApi } from './api';
 import type { RemoteHostStatus } from './types';
 
-/** Fired when the remote_hosts feature toggle changes, so the nav re-reads it. */
-export const REMOTE_HOSTS_FLAG_EVENT = 'tingly:remote-hosts-flag';
-
 /**
- * Whether the Remote feature is on. Null until the first read, so the section
- * does not flash for an install that never enabled it.
+ * Whether the Remote feature is on: the `remote_hosts` power-up flag from
+ * FeatureFlagsContext, so the gear and System → Experimental switches reach
+ * the nav at once. Null until the first read, so the section does not flash
+ * for an install that never enabled it.
  */
 export function useRemoteHostsFlag(): boolean | null {
-    const [enabled, setEnabled] = useState<boolean | null>(null);
-    const load = useCallback(async () => {
-        try {
-            const res = await api.getScenarioFlag('_global', 'remote_hosts');
-            setEnabled(res?.data?.value === true);
-        } catch {
-            setEnabled(false);
-        }
-    }, []);
-    useEffect(() => {
-        void load();
-        const onChanged = () => void load();
-        window.addEventListener(REMOTE_HOSTS_FLAG_EVENT, onChanged);
-        return () => window.removeEventListener(REMOTE_HOSTS_FLAG_EVENT, onChanged);
-    }, [load]);
-    return enabled;
+    const { enableRemoteHosts, loading } = useFeatureFlags();
+    return loading ? null : enableRemoteHosts;
 }
 
 // The names of the hosts last listed, for the Projects pages: a dialog that

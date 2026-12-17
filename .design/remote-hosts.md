@@ -288,7 +288,9 @@ state).
   `golang.org/x/crypto/ssh` directly.
 - `internal/server/module/remotehosts/`: the HTTP module, registered in
   `server_modules.go`; feature flag `remote_hosts` (default off, like
-  `projects`); off means every route returns `404`.
+  `projects`); off means every route returns `404`. Its switch is a
+  power-up row in both the gear menu and System → Experimental
+  ([power-ups.md](./power-ups.md)).
 - `projects/` and `remote/` are unchanged. The remote tb needs no new code.
 - Frontend: the host list, host page and dialogs in Tingly Box's app
   (`frontend/src/pages/remoteHosts/`); a remote project or folder is the

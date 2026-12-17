@@ -15,7 +15,7 @@ const respond = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('./threadOps', () => ({ threadOps: () => ({ respond }) }));
 vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ modelSlot, leftSlot }: { modelSlot?: React.ReactNode; leftSlot?: React.ReactNode }) => <div>Composer{modelSlot}{leftSlot}</div> }));
 vi.mock('./DiffDialog', () => ({ DiffDialog: () => null }));
-vi.mock('./ComposerStrip', () => ({ ComposerStrip: () => null }));
+vi.mock('./ComposerStrip', () => ({ ComposerStrip: ({ trailing }: { trailing?: React.ReactNode }) => <>{trailing}</> }));
 vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{text}</div>, CodeBlock: () => null }));
 
 beforeEach(() => { localStorage.clear(); respond.mockClear(); });

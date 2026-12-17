@@ -27,7 +27,7 @@ Follow `.github/PULL_REQUEST_TEMPLATE.md` for the PR title and description.
 # Modules
 
 - `projects/` is Projects, its own Go module with its own `CLAUDE.md` and `.design/`. Tingly Box reaches it only through its `projects` facade.
-- `remote/` is the IM access layer, its own Go module (`remote/CLAUDE.md`). Tingly Box and Projects import it, never the reverse; in Tingly Box every IM chat runs as a Projects workspace thread.
+- `remote/` is the IM access layer, its own Go module (`remote/CLAUDE.md`). Tingly Box and Projects import it, never the reverse; in Tingly Box every IM chat runs as a Projects thread.
 
 # Build
 
