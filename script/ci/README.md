@@ -128,6 +128,7 @@ workflow installs what the check needs.
 | `CI_BASE` | The ref quick mode compares with (default `origin/main`) |
 | `CI_WORKERS=N` | vitest `--maxWorkers`. Default 4 locally (a full run flakes on a busy machine), the tool's own default in CI |
 | `CI_CACHE_DIR` | Downloaded actionlint/shellcheck, pinned `libs/*` copies, the generated go.work. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci` |
+| `CI_SHARED_CACHE` | One cache root for every worktree on a machine: `GOCACHE=<root>/go/build`, `GOMODCACHE=<root>/go/mod`, pnpm store `<root>/pnpm`, exported to every command a check runs. Unset: the usual `go env` / pnpm defaults. Ignored under `CI` (Actions has its own caches) |
 | `SANDBOX_CONFORMANCE=0` | `go-sandbox`: ok with a warning, instead of skipped, when the bubblewrap conformance suite skips |
 
 ## Local pitfalls the scripts handle

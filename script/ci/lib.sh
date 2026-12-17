@@ -14,6 +14,11 @@
 #   CI_WORKERS=N   test worker count (vitest --maxWorkers); default 4 locally
 #   CI_CACHE_DIR   where downloaded tools, pinned libs/* and the generated
 #                  go.work live; default ${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci
+#   CI_SHARED_CACHE  a cache root shared by every worktree on this machine:
+#                  Go's build cache is $CI_SHARED_CACHE/go/build, its module
+#                  cache $CI_SHARED_CACHE/go/mod and the pnpm store
+#                  $CI_SHARED_CACHE/pnpm, exported to everything the checks run
+#                  (unset: whatever go env / pnpm already use; ignored under CI)
 #   CI_MODE=full   run what CI runs; the local default is quick (see `quick`)
 #   CI_BASE        the ref quick mode compares with (default origin/main)
 #   CI_SKIP_FILE   set by script/ci/run: skip writes its reason there
@@ -27,6 +32,15 @@ DRY_RUN="${CI_DRY_RUN:-}"
 CI_CACHE_DIR="${CI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tingly-box-ci}"
 ARGS=()
 cd "$ROOT"
+
+# One set of caches per machine, not per worktree or run (see CI_SHARED_CACHE).
+if [ -n "${CI_SHARED_CACHE:-}" ] && [ -z "${CI:-}" ]; then
+  export GOCACHE="$CI_SHARED_CACHE/go/build"
+  export GOMODCACHE="$CI_SHARED_CACHE/go/mod"
+  # pnpm 10 reads pnpm_config_*, not npm_config_store_dir.
+  export pnpm_config_store_dir="$CI_SHARED_CACHE/pnpm"
+  mkdir -p "$GOCACHE" "$GOMODCACHE" "$pnpm_config_store_dir"
+fi
 
 for arg in "$@"; do
   case "$arg" in
