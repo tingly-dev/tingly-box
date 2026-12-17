@@ -80,7 +80,7 @@ func TestDesignAgentBrowserServer(t *testing.T) {
 		}
 		saw := "no selection"
 		if strings.Contains(turn.Prompt, "<h1") {
-			saw = "saw the selected <h1>"
+			saw = "saw the selected h1"
 		}
 		turn.Say("Scripted reply in "+filepath.Base(turn.Opts.ProjectPath)+" ("+saw+"): updated "+strings.Join(edited, ", "), 1, 1)
 		return nil

@@ -34,7 +34,7 @@ require (
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000
-	github.com/tingly-dev/tingly-design/go v0.2.1-0.20261217022345-35b8daffd8c8
+	github.com/tingly-dev/tingly-design/go v0.3.0
 )
 
 require (

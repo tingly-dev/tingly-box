@@ -8,7 +8,7 @@ TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/proj
 
 全部设计、新建与回收站使用 SDK `react/portal` 的列表、回收站、新建菜单（紧凑 chips）和归档助手，TB 负责页面、路由、权限、确认框、文案和下载。按后端能力提供每个项目 ⋯ 菜单中的「Download ZIP」（不含日志和设计系统，文件名取标题，排在移入回收站之前）和「Import ZIP or PowerPoint」（还需写入与新建权限；PPTX 在浏览器转换后上传项目 ZIP，Claude Design 包在页内拒绝、不上传）；「Full ZIP」v0.2.0 未开放，不显示。导入跳过的内容以提示列出。编辑器开启 SDK 的浏览器导出和内建 Agent，Git 保持关闭。
 
-**Agent（#3241）。** 用的是编辑器自带的请求栏与对话栏，TB 不另做对话 UI、不建 Projects 线程。Go 模块（`Options.Agent`）负责 delegate、停止、插话、transcript、conversation 路由与 SSE `delegate` 事件，以及提示词、`.claude-session.json` 和 `.transcript.jsonl`，格式与独立版相同，两边可接着同一会话。TB 只提供执行器 `internal/server/module/design/agent.go`：在 Agent Boot 上跑一轮 Claude Code，经 TB 网关（与 Projects 线程同一套 env 与默认模型）；cwd 只接受项目根目录下直接的项目文件夹（拒绝根目录本身、符号链接、`.` 开头如 `.trash`、根外路径），以 `acceptEdits` 运行，额外目录以只读写进本轮的临时 settings；审批与提问自动拒绝（编辑器没有回答它们的地方）；一轮启动后不接收插话，由 Go 模块排到下一轮；停止只结束这一轮。路由沿用上面的 Design 会话 cookie 与 `_global.design` 开关；测试用 `WithDesignAgents` 注入 enginetest 模拟执行器。
+**Agent（#3241）。** 用的是编辑器自带的请求栏与对话栏，TB 不另做对话 UI、不建 Projects 线程。Go 模块 v0.3.0（`Options.Agent`）负责 delegate、停止、插话、transcript、conversation 路由与 SSE `delegate` 事件，以及提示词、`.claude-session.json` 和 `.transcript.jsonl`，格式与独立版相同，两边可接着同一会话。TB 只提供执行器 `internal/server/module/design/agent.go`：在 Agent Boot 上跑一轮 Claude Code，经 TB 网关（与 Projects 线程同一套 env 与默认模型）；cwd 只接受项目根目录下直接的项目文件夹（拒绝根目录本身、符号链接、`.` 开头如 `.trash`、根外路径），以 `acceptEdits` 运行，额外目录以只读写进本轮的临时 settings；审批与提问自动拒绝（编辑器没有回答它们的地方）；一轮启动后不接收插话，由 Go 模块排到下一轮；停止只结束这一轮。路由沿用上面的 Design 会话 cookie 与 `_global.design` 开关；测试用 `WithDesignAgents` 注入 enginetest 模拟执行器。
 
 ## 入口与创建
 
