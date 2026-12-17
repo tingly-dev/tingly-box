@@ -3,7 +3,7 @@ import { useDocumentTitle } from '@tingly/ui';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
+import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type ProjectDetail, type PublishedFile, type Thread, type ThreadEvent } from '../client';
 import { ConversationPane, openProposals } from '../components/project/ConversationPane';
 import { OverviewPane, type OverviewOpen } from '../components/project/OverviewPane';
 import { needsYouCount } from '../components/project/NeedsYouView';
@@ -113,6 +113,17 @@ function ProjectPane() {
     const { id } = usePaneRoute();
     return <MachineProvider host={hostOf(id)}><ProjectPaneBody /></MachineProvider>;
 }
+
+/** The last read of the projects visited on this page, newest last: going back to one shows it at once. */
+const keptDetails = new Map<string, ProjectDetail>();
+const KEPT_MAX = 10;
+function keepDetail(id: string, d: ProjectDetail) {
+    keptDetails.delete(id);
+    keptDetails.set(id, d);
+    if (keptDetails.size > KEPT_MAX) keptDetails.delete(keptDetails.keys().next().value!);
+}
+/** For tests. */
+export const forgetProjectDetails = () => keptDetails.clear();
 
 /** Working, or waiting on the user mid-turn: the Library may still change under it. */
 const isWorking = (status: string) => status === 'working' || status === 'waiting';
@@ -255,28 +266,34 @@ function ProjectPaneBody() {
         }
     }, []);
 
+    // Shows a project read (just now, or kept from an earlier visit).
+    const show = useCallback((d: ProjectDetail) => {
+        setProject(d.project);
+        setThreads(d.threads);
+        lastStatus.current = new Map(d.threads.map((th) => [th.id, th.status]));
+        setGithubRepos(d.github_repos ?? {});
+        setBusy(d.coordinator_busy);
+        setInsertable(d.coordinator_insertable ?? true);
+        setCoordinator(d.coordinator);
+        setQueued(d.coordinator_queued ?? 0);
+        setQueuedIds(d.coordinator_queue ?? []);
+        setRecovery(d.coordinator_recovery ?? '');
+        setError(null);
+    }, []);
+
     // withDecisions: also read the waiting cards whole (first load, reconnect);
     // otherwise the stream's decision frames keep them current.
     const load = useCallback(async (withDecisions = true) => {
         try {
             const d = await unwrap(api.GET('/api/v1/projects/{id}', { params: { path: { id } } }));
-            setProject(d.project);
-            setThreads(d.threads);
-            lastStatus.current = new Map(d.threads.map((th) => [th.id, th.status]));
-            setGithubRepos(d.github_repos ?? {});
-            setBusy(d.coordinator_busy);
-            setInsertable(d.coordinator_insertable ?? true);
-            setCoordinator(d.coordinator);
-            setQueued(d.coordinator_queued ?? 0);
-            setQueuedIds(d.coordinator_queue ?? []);
-            setRecovery(d.coordinator_recovery ?? '');
-            setError(null);
+            keepDetail(id, d);
+            show(d);
             const mid = d.project?.main_thread_id;
             if (mid && withDecisions) void refreshDecisions(mid);
         } catch (e) {
             setError((e as Error).message);
         }
-    }, [id, refreshDecisions]);
+    }, [id, show, refreshDecisions]);
 
     const loadThread = useCallback(async (tid: string) => {
         try {
@@ -290,13 +307,18 @@ function ProjectPaneBody() {
     }, [notify]);
 
     useEffect(() => {
-        setProject(null);
-        setThreads([]);
         setServerDecisions([]);
-        setBusy(false);
         setNextPrompts({});
+        // A project seen before shows at once, as it was then; the read below brings it up to date.
+        const kept = keptDetails.get(id);
+        if (kept) show(kept);
+        else {
+            setProject(null);
+            setThreads([]);
+            setBusy(false);
+        }
         void load();
-    }, [load]);
+    }, [id, load, show]);
 
     useEffect(() => {
         openThreadId.current = threadId;
