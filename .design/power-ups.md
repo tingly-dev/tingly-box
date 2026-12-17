@@ -59,6 +59,12 @@ forgotten for Remote. With one list there is nothing to forget.
 - Order (both places): VModel, Projects, Remote, Tingly-Design, Guardrails,
   Skills — Remote right after Projects, whose sidebar it lives in.
 
+**Not the rail's Tools section.** The gear's Power-ups (zh 「扩展」) holds
+switches only. The pages of the switchable tools (Guardrails, Skills) and
+Bench live in the rail under Gateway → **Tools / 工具**, below MCP
+(`ui-redesign.md`, 智能网关导航). The rail no longer has a Power-ups entry,
+so "Power-ups" / 「扩展」 names one thing: this list of switches.
+
 `remote_hosts` joined `AuthBootFlags`, so the boot answer carries every
 power-up flag and the page load makes no extra flag read.
 
