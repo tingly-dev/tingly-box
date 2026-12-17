@@ -166,6 +166,7 @@ export default {
     "nav": {
       "home": "AI Gateway",
       "gatewayRail": "Gateway",
+      "railAgent": "Agent",
       "settings": "Settings",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",

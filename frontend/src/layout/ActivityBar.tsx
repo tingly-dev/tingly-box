@@ -1,6 +1,6 @@
-import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
+import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar, ExpandMore as IconExpandMore } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
-import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, Collapse, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +16,9 @@ import {
     activityExpandHandleSx,
     activityIconsScrollSx,
     activityItemSx,
+    activitySectionItemSx,
+    activitySectionsSx,
+    railFocusSx,
     navRowSelectedSx,
     activityLogoButtonSx,
     activityLogoCellSx,
@@ -23,7 +26,8 @@ import {
 } from './styles';
 import { REPO_URL } from './links';
 import { useSidebarCollapsed } from './useSidebarCollapsed';
-import type { ActivityItem } from './types';
+import type { ActivityItem, RailSection } from './types';
+import { onRailKeyDown } from './railKeys';
 import { PreferencesMenu } from './PreferencesMenu';
 import { QuotaMenu } from './QuotaMenu';
 import { CoachMark } from '@tingly/ui';
@@ -37,10 +41,18 @@ const MockProfileSwitch = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK =
     ? lazy(() => import('./MockProfileSwitch').then((module) => ({ default: module.MockProfileSwitch })))
     : null;
 
+const neverOpen = () => false;
+
 interface ActivityBarProps {
     activityItems: ActivityItem[];
     activeActivity: string;
     onActivityClick: (item: ActivityItem) => void;
+    /** The open page's section of an expandable item (Gateway → Agent, Team, …). */
+    activeSection?: string;
+    onSectionClick?: (item: ActivityItem, section: RailSection) => void;
+    /** Which expandable item is open (one at a time; railSections.useRailOpen). */
+    isOpen?: (key: string) => boolean;
+    setOpen?: (key: string, open: boolean) => void;
     onStandaloneNavigate?: () => void;
     /** Another callout is showing; hold this one back until it closes. */
     tipsBlocked?: boolean;
@@ -50,6 +62,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     activityItems,
     activeActivity,
     onActivityClick,
+    activeSection,
+    onSectionClick,
+    isOpen = neverOpen,
+    setOpen,
     onStandaloneNavigate,
     tipsBlocked = false,
 }) => {
@@ -111,9 +127,77 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             </Box>
 
             {/* Activity Icons */}
-            <Box sx={activityIconsScrollSx}>
+            <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown(setOpen)}>
                 {activityItems.filter((item) => !item.railHidden).map((item) => {
                     const isActiveItem = activeActivity === item.key;
+                    if (item.sections?.length) {
+                        // Expands in place: the item toggles its sections, and
+                        // each section opens a page. While folded over the open
+                        // page, the item itself takes the selected look.
+                        const open = isOpen(item.key);
+                        const groupId = `rail-sections-${item.key}`;
+                        return (
+                            <Box key={item.key}>
+                                <ListItemButton
+                                    data-rail-item
+                                    data-rail-parent={item.key}
+                                    aria-expanded={open}
+                                    aria-controls={groupId}
+                                    title={item.label}
+                                    onClick={() => setOpen?.(item.key, !open)}
+                                    sx={activityItemSx({
+                                        ...railFocusSx,
+                                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                                        ...(isActiveItem && !open && navRowSelectedSx),
+                                        ...(isActiveItem && open && { color: 'text.primary' }),
+                                    })}
+                                >
+                                    <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
+                                        <Badge color="warning" variant="dot" invisible={!item.attention} title={item.attention} aria-label={item.attention}>
+                                            {item.icon}
+                                        </Badge>
+                                    </ListItemIcon>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', maxWidth: '100%', gap: 0.125 }}>
+                                        <Typography variant="caption" sx={{ fontWeight: isActiveItem ? 600 : 400, color: 'inherit', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            {item.railLabel ?? item.label}
+                                        </Typography>
+                                        <IconExpandMore aria-hidden sx={{ fontSize: 12, flexShrink: 0, transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
+                                    </Box>
+                                </ListItemButton>
+                                <Collapse in={open} timeout={150} unmountOnExit>
+                                    <Box id={groupId} role="group" aria-label={item.label} sx={activitySectionsSx}>
+                                        {item.sections.map((section) => {
+                                            const active = isActiveItem && activeSection === section.key;
+                                            return (
+                                                <ListItemButton
+                                                    key={section.key}
+                                                    data-rail-item
+                                                    data-rail-child={item.key}
+                                                    component={RouterLink}
+                                                    to={section.defaultPath}
+                                                    title={section.label}
+                                                    aria-current={active ? 'page' : undefined}
+                                                    onClick={() => onSectionClick?.(item, section)}
+                                                    sx={activitySectionItemSx({
+                                                        ...railFocusSx,
+                                                        '&:hover': { bgcolor: 'action.selected', color: 'primary.main' },
+                                                        ...(active && navRowSelectedSx),
+                                                    })}
+                                                >
+                                                    <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
+                                                        {section.icon}
+                                                    </ListItemIcon>
+                                                    <Typography variant="caption" sx={{ fontWeight: active ? 600 : 400, color: 'inherit', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                        {section.label}
+                                                    </Typography>
+                                                </ListItemButton>
+                                            );
+                                        })}
+                                    </Box>
+                                </Collapse>
+                            </Box>
+                        );
+                    }
                     // Mirrors Layout.handleActivityClick's own targetPath logic, so the
                     // rendered href always matches where a click would actually navigate —
                     // even for activities that own a level-2 sidebar (item.children).
@@ -123,11 +207,13 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     return (
                         <ListItemButton
                             key={item.key}
+                            data-rail-item
                             ref={item.key === 'projects' ? workspaceRef : undefined}
                             component={targetPath ? RouterLink : 'div'}
                             to={targetPath}
                             onClick={() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); }}
                             sx={activityItemSx({
+                                ...railFocusSx,
                                 '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
                                 ...(isActiveItem && navRowSelectedSx),
                             })}
@@ -174,6 +260,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     one flow. */}
                     <Tooltip title={t('layout.help', { defaultValue: 'Tips & Help' })} placement="right" arrow>
                         <ListItemButton
+                            data-rail-item
                             component={RouterLink}
                             to="/help"
                             onClick={onStandaloneNavigate}

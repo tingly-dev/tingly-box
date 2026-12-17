@@ -31,6 +31,7 @@ import {
     Code as IconCode,
     TestPipe as IconTestPipe,
     Folder as IconFolder,
+    Robot as IconRobot,
     tablerMui,
 } from '@/components/icons';
 import { IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
@@ -270,6 +271,14 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 railLabel: t('layout.nav.gatewayRail'),
                 defaultPath: '/agent',
                 children: scenarioChildren,
+                // The rail expands in place to these; each opens its own
+                // sidebar slice (.design/ui-redesign.md, 智能网关导航).
+                sections: [
+                    { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconRobot sx={{ fontSize: 20 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
+                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 20 }} />, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
+                    { key: 'mcp', label: 'MCP', icon: <IconTerminal sx={{ fontSize: 20 }} />, defaultPath: '/mcp/tools', groups: ['MCP'], claims: p => /^\/mcp(?:\/|$)/.test(p) },
+                    { key: 'powerUps', label: t('layout.powerUps', { defaultValue: 'Power-ups' }), icon: <IconBolt sx={{ fontSize: 20 }} />, defaultPath: powerUps[0].path, groups: ['Power-ups'], claims: p => /^\/(bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
+                ],
             },
             {
                 key: 'design',

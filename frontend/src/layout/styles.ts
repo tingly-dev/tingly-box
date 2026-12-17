@@ -82,6 +82,35 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     ...extra,
 });
 
+/** The sections of an expanded rail item (Gateway → Agent, Team, MCP,
+ *  Power-ups): a neutral tint holds them together under their parent, so the
+ *  hierarchy reads without an indent the narrow rail has no room for. */
+export const activitySectionsSx: SxProps<Theme> = {
+    mx: 0.75,
+    mt: 0.25,
+    mb: 0.5,
+    py: 0.25,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 0.25,
+    bgcolor: 'action.hover',
+    borderRadius: activityItemRadius,
+};
+
+/** A section entry: an activity item one step smaller (20px icon, 44px tall). */
+export const activitySectionItemSx = (extra?: Record<string, unknown>) => activityItemSx({
+    minHeight: 44,
+    mx: 0.25,
+    py: 0.75,
+    gap: 0.25,
+    ...extra,
+});
+
+/** Keyboard focus on a rail entry: a ring in the text colour, not an accent. */
+export const railFocusSx = {
+    '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },
+} as const;
+
 /** Shared sizing for the ActivityBar's icon-only bottom buttons
  *  (feedback / language / theme / user / collapse toggle). Every bottom
  *  button is the same height; only the active/hover tint differs, which the

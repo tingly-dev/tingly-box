@@ -10,18 +10,33 @@
 
 ## 智能网关导航
 
-**现行契约**。桌面保留 88px rail + 200px sidebar：一级「智能网关 / Gateway」，二级「智能网关 / AI Gateway」。组头采用 12px 轻标题与右对齐箭头。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵树。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
+**现行契约**。桌面保留 88px rail + 200px sidebar。一级「智能网关 / Gateway」在 rail 里**原位展开**为四个二级入口 **Agent · Team · MCP · Power-ups**（2026-12-17，取代 #3160 起"一个侧栏装下全部分组"的做法；恢复 #3160 之前 Agent / Team / 扩展各有侧栏的心智，但层级放在一级做，不再各占一个 rail 图标）。点二级入口打开该页，sidebar 只列这一段的行，标题即段名。组头采用 12px 轻标题与右对齐箭头。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵完整的树（不分段）。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
 
-| 顺序 | 内容与取舍 |
+**rail 原位展开（手风琴）。**
+
+| 问题 | 决定 |
 | --- | --- |
-| 置顶 | 桌面普通模式可置顶 Agents、API 中的行。按置顶顺序移到组外，取消后归位，不复制链接。 |
-| Claude Code、Agents | Claude Code 与其配置一起显隐；其他客户端放在 Agents。隐藏不是禁用路由。 |
-| [Team](./team.md) | 正式内置功能，始终可用，无需开启全局开关。Team Keys 在前，随后是各团队；停用或删除针对具体团队（§9）。 |
-| API | 包含 [Image API](./image-workspace.md)（`/image/api`）。Image 绘画工作区另有常驻一级入口，Image API 仍独立显隐、置顶。 |
-| [MCP](./mcp.md) | MCP Tools、各 MCP profile、新建 profile。移出扩展，不重复列出；保留的 Server Tools 路由不等于菜单项。 |
-| Power-ups | [测试台](./bench.md)常驻首项，标注「实验性 / Experimental」，无需开启。护栏及其子页、技能按原有开关显示。偏好菜单仍管理护栏、技能、VModel 和 Workspace。 |
+| 哪些一级项可展开 | 只有 Gateway（`ActivityItem.sections`）。Dashboard、Design、Projects、Credentials、System 的二级本来就是一张页面列表，没有"各自带侧栏的子段"，保持原样；机制是通用的，以后别的项加 `sections` 即可。 |
+| 子项样式 | 父项下方一块中性浅底（`action.hover`）把四个子项框在一起，子项是缩小一号的 rail 项（20px 图标、44px 高、单行标签），不缩进（88px 放不下）。当前子项用同一个实色选中块（`navRowSelectedSx`）；展开时父项只加粗，不再重复选中块；折叠时若当前页在其中，父项接过选中块，位置仍可见。不加强调色，不在 rail 放数量（数字在侧栏行里，rail 太窄）；需要提醒时沿用 rail 的 dot。 |
+| 原有分组 | 没有单独的 tab 条；原来的二级就是侧栏里的分组。Agent 段保留 Claude Code / Agents / API 三个可折叠组头与置顶区（`scenario.gatewayGroups` 偏好照旧）；Team、MCP、Power-ups 只有一组，组头去掉，侧栏标题已说明。眼睛（显隐编辑）只在 Agent 段出现。 |
+| 同时展开几个 | 一次一个（`layout.railOpen` 存当前展开的一级 key）。目前只有 Gateway 可展开，规则先定好。 |
+| 记忆与折叠 | 本机记忆（localStorage，不随 `uiPrefs` 同步：和侧栏折叠一样是窗口布局偏好）。无记录时展开。用户折叠后刷新仍折叠；URL 从别的一级进入 Gateway 时自动重新展开。sidebar 收起（rail 浮层模式）时子项照常在 rail 里，点有多页的子项弹出该段浮层。 |
+| URL 与前进后退 | URL 仍是页面地址，展开状态和当前段都由 URL 推出（`resolveActiveSection`）：先找匹配的侧栏行所属的组，再看段的 `claims`（`/agent/team/*`、`/mcp/*`、`/bench`、`/guardrails/*`、`/prompt/skill`），都不中则保持上次的段。子项是普通链接（可右键新标签打开）：Agent → `/agent`（仍按最近配置落点）、Team → `/agent/team`、MCP → `/mcp/tools`、Power-ups → 第一项（Bench）。父项是按钮，只开合，不导航。 |
+| 键盘 | 上下 / Home / End 在 rail 可见项间移动；父项上 → 展开或进入第一个子项，← 折叠；子项上 ← 回到父项，Esc 折叠并把焦点还给父项；Enter / Space 原生（跟随链接、开合）。焦点环用正文色描边，不用强调色。父项 `aria-expanded` + `aria-controls`，子项在 `role="group"` 里，当前项 `aria-current="page"`。 |
+| 窄屏与抽屉 | 900–1200px 自动收起 sidebar 的逻辑不变，rail 仍显示子项。md 以下的抽屉复用同一个 rail，点有多页的子项保留抽屉并显示该段侧栏，单页子项关闭抽屉。手机壳（`?ui=mobile`）不变。 |
 
-**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名。桌面侧栏、浮层和手机面板共用偏好。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
+实现：[分段与手风琴](../frontend/src/layout/railSections.ts)、[键盘](../frontend/src/layout/railKeys.ts)、[rail](../frontend/src/layout/ActivityBar.tsx)；测试 `railSections.test.tsx`。截图：[pr-assets](https://github.com/tingly-dev/tingly-box/tree/pr-assets)（PR 编号目录，见 PR 评论）。
+
+| 顺序（段） | 内容与取舍 |
+| --- | --- |
+| 置顶（Agent） | 桌面普通模式可置顶 Agents、API 中的行。按置顶顺序移到组外，取消后归位，不复制链接。 |
+| Claude Code、Agents（Agent） | Claude Code 与其配置一起显隐；其他客户端放在 Agents。隐藏不是禁用路由。 |
+| [Team](./team.md)（Team） | 正式内置功能，始终可用，无需开启全局开关。Team Keys 在前，随后是各团队；停用或删除针对具体团队（§9）。 |
+| API（Agent） | 包含 [Image API](./image-workspace.md)（`/image/api`）。Image 绘画工作区另有常驻一级入口，Image API 仍独立显隐、置顶。 |
+| [MCP](./mcp.md)（MCP） | MCP Tools、各 MCP profile、新建 profile。移出扩展，不重复列出；保留的 Server Tools 路由不等于菜单项。 |
+| Power-ups（Power-ups） | [测试台](./bench.md)常驻首项，标注「实验性 / Experimental」，无需开启。护栏及其子页、技能按原有开关显示。偏好菜单仍管理护栏、技能、VModel 和 Workspace。 |
+
+**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名（现在只有 Agent 段有组头）。桌面侧栏、浮层和手机面板共用偏好。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
 
 **归属与落点分开。** `scenario` 仍是 activity key。`/agent` 记住本机最近的 `/agent/` 客户端或 API 配置（含 Claude Code profile，不含 Team）；隐藏后退到注册表首个可见配置，再兜底 Claude Code。Team、MCP、Power-ups 和 `/image/api` 都属于网关，但不覆盖这份记忆。核对[导航树](../frontend/src/layout/useActivityItems.tsx)、[分组](../frontend/src/layout/GatewayGroups.tsx)、[归属](../frontend/src/layout/activeActivity.ts)、[落点](../frontend/src/features/scenario/lastAgent.ts)和[路由](../frontend/src/routes/appRoutes.tsx)。
 

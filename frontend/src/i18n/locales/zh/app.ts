@@ -162,6 +162,7 @@ export default {
     "nav": {
       "home": "智能网关",
       "gatewayRail": "智能网关",
+      "railAgent": "Agent",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.
       "useOpenAI": "OpenAI SDK",
