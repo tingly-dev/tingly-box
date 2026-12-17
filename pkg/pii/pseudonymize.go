@@ -1,3 +1,9 @@
+// Package pii reversibly pseudonymizes the PII and secrets that
+// github.com/tingly-dev/spii detects: each match is replaced with a stable
+// alias token recorded in a Mapping, so the real value can be restored
+// later. The detection itself — what counts as PII or a secret — lives in
+// spii; this package only does the substitute/restore and the per-request
+// bookkeeping that makes it reversible.
 package pii
 
 import (
@@ -5,6 +11,8 @@ import (
 	"encoding/hex"
 	"sort"
 	"strings"
+
+	"github.com/tingly-dev/spii"
 )
 
 // AliasTokenPrefix marks every token this package emits in place of
@@ -33,7 +41,7 @@ func MayContainAlias(text string) bool {
 	return text != "" && strings.Contains(text, AliasTokenPrefix)
 }
 
-func (m *Mapping) aliasFor(typ EntityType, real string) string {
+func (m *Mapping) aliasFor(typ spii.EntityType, real string) string {
 	if alias, ok := m.RealToAlias[real]; ok {
 		return alias
 	}
@@ -43,7 +51,7 @@ func (m *Mapping) aliasFor(typ EntityType, real string) string {
 	return alias
 }
 
-func newAliasToken(typ EntityType) string {
+func newAliasToken(typ spii.EntityType) string {
 	buf := make([]byte, 12)
 	// crypto/rand.Read on the standard reader never returns an error; a
 	// fallback here would only mask a broken entropy source.
@@ -51,15 +59,15 @@ func newAliasToken(typ EntityType) string {
 	return AliasTokenPrefix + string(typ) + "_" + strings.ToUpper(hex.EncodeToString(buf))
 }
 
-// Anonymize detects PII/secrets in text (see Detect) and replaces each
+// Anonymize detects PII/secrets in text (see spii.Detect) and replaces each
 // match with a stable alias token recorded in mapping, so the same real
 // value maps to the same alias everywhere it recurs in this conversation.
 // It reports whether text was changed.
-func Anonymize(text string, mapping *Mapping, types ...EntityType) (string, bool) {
+func Anonymize(text string, mapping *Mapping, types ...spii.EntityType) (string, bool) {
 	if text == "" || mapping == nil {
 		return text, false
 	}
-	matches := Detect(text, types...)
+	matches := spii.Detect(text, types...)
 	if len(matches) == 0 {
 		return text, false
 	}
@@ -106,7 +114,7 @@ func Restore(text string, mapping *Mapping) (string, bool) {
 // AnonymizeValue walks a decoded JSON-like value (string, []interface{},
 // map[string]interface{}; anything else is returned unchanged) and
 // anonymizes every string it finds, such as tool-call arguments.
-func AnonymizeValue(value interface{}, mapping *Mapping, types ...EntityType) (interface{}, bool) {
+func AnonymizeValue(value interface{}, mapping *Mapping, types ...spii.EntityType) (interface{}, bool) {
 	switch typed := value.(type) {
 	case string:
 		return Anonymize(typed, mapping, types...)
