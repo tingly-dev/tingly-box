@@ -61,7 +61,6 @@ func sendPassthrough(t *testing.T, body string, inboundBetas []string) (upstream
 }
 
 func TestClaudeClient_PassThroughFollowsBeta(t *testing.T) {
-	t.Skip("anthropic-sdk-go v2 keeps unknown body keys on decode, so these members leak upstream; fixed by the applyClaudeCodeBodyExtras PR, which removes this skip")
 	up, betas := sendPassthrough(t, passthroughBody, []string{
 		betaResumption, betaProgramUseCaseIDs, betaMessageThreads, betaPromptCachingEvict, betaFallbackCredit,
 		"request-tags-2026-08-21", // gateway-only: dropped together with tags
@@ -91,7 +90,6 @@ func TestClaudeClient_PassThroughFollowsBeta(t *testing.T) {
 }
 
 func TestClaudeClient_PassThroughWithoutBetaDropsField(t *testing.T) {
-	t.Skip("anthropic-sdk-go v2 keeps unknown body keys on decode, so these members leak upstream; fixed by the applyClaudeCodeBodyExtras PR, which removes this skip")
 	// The inbound client sent the members but not their betas (a client that
 	// is not really Claude Code): neither half may leak upstream.
 	up, betas := sendPassthrough(t, passthroughBody, nil)
