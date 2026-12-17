@@ -78,7 +78,7 @@ export const workspace: PluralDict<typeof en> = {
         showOlder_one: 'Показать ещё {{count}} старый…', showOlder_few: 'Показать ещё {{count}} старых…', showOlder_many: 'Показать ещё {{count}} старых…', showOlder_other: 'Показать ещё {{count}} старых…',
         fold: 'Свернуть {{name}}', unfold: 'Развернуть {{name}}', activity: 'Работают: {{running}} · ждут: {{waiting}}',
         running_one: '{{count}} работает', running_few: '{{count}} работают', running_many: '{{count}} работают', running_other: '{{count}} работают',
-        recent: 'Недавние сеансы', noWorkdirs: 'Рабочих папок пока нет',
+        recent: 'Недавние сеансы', noWorkdirs: 'Рабочих папок пока нет', noSessions: 'Сеансов пока нет',
         sessionsWaiting_one: '{{count}} сеанс ждёт вас', sessionsWaiting_few: '{{count}} сеанса ждут вас', sessionsWaiting_many: '{{count}} сеансов ждут вас', sessionsWaiting_other: '{{count}} сеансов ждут вас',
         noProjects: 'Проектов пока нет', pin: 'Закрепить наверху', unpin: 'Открепить', statusRunning: 'Выполняется', statusAttention: 'Ждёт вашего решения', pausedTip: 'На паузе · возобновить можно в настройках',
         waiting_one: '{{count}} поток ждёт вас', waiting_few: '{{count}} потока ждут вас', waiting_many: '{{count}} потоков ждут вас', waiting_other: '{{count}} потоков ждут вас',

@@ -4,10 +4,10 @@ import { AddWorkdirDialog } from './AddWorkdirDialog';
 
 const m = vi.hoisted(() => ({ post: vi.fn(), unwrap: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../../client', () => ({ api: { POST: m.post }, unwrap: m.unwrap }));
+vi.mock('../../client', async (actual) => ({ onHost: (await actual<typeof import('../../client')>()).onHost, api: { POST: m.post }, unwrap: m.unwrap }));
 vi.mock('../common/DirectoryPicker', () => ({
-    DirectoryPicker: ({ onClose, onSelect, initialPath }: { onClose: () => void; onSelect: (p: string) => void; initialPath?: string }) => (
-        <div><span data-testid="initial-path">{initialPath ?? ''}</span><button onClick={() => onSelect('/work/repo')}>pick</button><button onClick={onClose}>dismiss</button></div>
+    DirectoryPicker: ({ onClose, onSelect, initialPath, host }: { onClose: () => void; onSelect: (p: string) => void; initialPath?: string; host?: string }) => (
+        <div><span data-testid="initial-path">{initialPath ?? ''}</span><span data-testid="picker-host">{host ?? ''}</span><button onClick={() => onSelect('/work/repo')}>pick</button><button onClick={onClose}>dismiss</button></div>
     ),
 }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -68,4 +68,24 @@ it('lays out like the New Project dialog', () => {
     const row = box.closest('[data-path-input]');
     expect(row).not.toBeNull();
     expect(row).toContainElement(screen.getByRole('button', { name: 'directory.browse' }));
+});
+
+it('opens the folder on a remote host: its folders, its project (?host=, D14)', async () => {
+    m.unwrap.mockResolvedValue({ id: 'dev~f1', path: '/srv/app' });
+    const seen: string[] = [];
+    vi.stubGlobal('fetch', (req: Request) => { seen.push(req.url); return Promise.resolve(new Response('{}')); });
+    const added = vi.fn();
+    render(<AddWorkdirDialog host="dev" onClose={vi.fn()} onAdded={added} />);
+    expect(screen.getByText('workdir.addOn')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('directory.browse'));
+    // The picker browses that host's folders.
+    expect(screen.getByTestId('picker-host')).toHaveTextContent('dev');
+    fireEvent.click(screen.getByText('pick'));
+    await waitFor(() => expect(added).toHaveBeenCalledWith({ id: 'dev~f1', path: '/srv/app' }));
+    const [, options] = m.post.mock.calls[0];
+    expect(options.body).toEqual({ type: 'folder', path: '/work/repo' });
+    // The typed call goes out with ?host=dev.
+    await options.fetch(new Request('http://tb.test/api/v1/projects', { method: 'POST' }));
+    expect(seen).toEqual(['http://tb.test/api/v1/projects?host=dev']);
+    vi.unstubAllGlobals();
 });

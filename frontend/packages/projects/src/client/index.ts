@@ -83,6 +83,24 @@ export function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
 
 export const api = createClient<paths>({ baseUrl: '', fetch: (req) => observedFetch(req) });
 
+/**
+ * Options for a typed call that names no entity (models, permission modes,
+ * defaults, a new project or folder) but is meant for a remote host: Tingly
+ * Box's gateway sends it there by `?host=` (.design/remote-hosts.md D14).
+ * Nothing for this machine. Calls that name an id need nothing: the id says
+ * where it lives.
+ */
+export function onHost(host: string | undefined): { fetch?: (req: Request) => Promise<Response> } {
+    if (!host) return {};
+    return {
+        fetch: (req) => {
+            const url = new URL(req.url, globalThis.location?.href);
+            url.searchParams.set('host', host);
+            return observedFetch(new Request(url, req));
+        },
+    };
+}
+
 /** Error carrying the server's `{"error": "..."}` message. */
 export class ApiError extends Error {
     status: number;

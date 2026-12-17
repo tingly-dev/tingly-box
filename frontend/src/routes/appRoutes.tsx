@@ -86,6 +86,7 @@ const WorkspaceHome = projectsRoute(projectsPages.home, {});
 const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsProject = projectsRoute(projectsPages.project, {});
+const RemoteHostPage = lazy(() => import('@/pages/remoteHosts/RemoteHostPage'));
 const MCPServerToolsPage = lazy(() => import('@/pages/mcp/MCPServerToolsPage'));
 const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
 const MCPProfilesPage = lazy(() => import('@/pages/mcp/MCPProfilesPage'));
@@ -219,6 +220,11 @@ export const appRoutes = (
             {/* Bind moved onto the bot page: each bot lists its chats and binds them there. */}
             <Route path="/projects/im" element={<LegacyBotsRedirect />} />
             <Route path="/projects/:id" element={<ExperimentalFeatureGate feature="projects"><ProjectsProject /></ExperimentalFeatureGate>} />
+            {/* Remote hosts: a remote tingly-box reached over SSH. Its projects
+                open in the ordinary /projects/<host>~<id> pages
+                (.design/remote-hosts.md D14); this is the host's own page.
+                Part of Workspace, gated with it. */}
+            <Route path="/remote-hosts/:hostId" element={<ExperimentalFeatureGate feature="projects"><RemoteHostPage /></ExperimentalFeatureGate>} />
             {/* Legacy Remote Control URL. */}
             <Route path="/remote-agent" element={<LegacyBotsRedirect />} />
             {/* Back-compat: per-platform pages and the pre-split /remote-control/* */}

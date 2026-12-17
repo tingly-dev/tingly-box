@@ -24,6 +24,14 @@ describe('split grid URL', () => {
         expect(splitIds(new URLSearchParams('split=B&tr=C'))).toEqual(['C', 'B']);
     });
 
+    it('mixes this machine\'s projects and a remote host\'s by their ids (D14)', () => {
+        // A remote project is `<host>~<id>`: a pane of the grid like any other.
+        const g = dropGrid(grid('/project/A'), 'dev~p1', 'tl', 'right', true);
+        expect(at(g)).toBe('/project/A?tr=dev~p1');
+        expect(splitIds(new URLSearchParams('tr=dev~p1&bl=B&bl.thread=dev~t2'))).toEqual(['dev~p1', 'B']);
+        expect(at(grid('/project/dev~p1?tr=A&tr.thread=t1'))).toBe('/project/dev~p1?tr=A&tr.thread=t1');
+    });
+
     it('closes gaps and shows a project once', () => {
         expect(at(grid('/project/A?br=B'))).toBe('/project/A?bl=B');
         expect(at(grid('/project/A?tr=A&bl=B&br=B'))).toBe('/project/A?bl=B');

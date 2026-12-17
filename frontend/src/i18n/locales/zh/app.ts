@@ -384,6 +384,8 @@ export default {
       "projects": "项目",
       "enableProjects": "在 Web 和 IM 聊天里使用 Claude Code：在你选择的目录里直接运行，或把工作交给项目，由协调者为每个任务开一个线程，各自在独立的 git worktree 里运行。",
       "projectsEnabledInfo": "现在，任何能登录这个 tingly-box、或能通过它的 bot 使用远程控制的人，都可以在这台机器上、在其选择的目录和仓库里运行 Claude Code，并批准它的工具调用。",
+      "remoteHosts": "远程主机",
+      "enableRemoteHosts": "通过 SSH 浏览另一台机器上 tingly-box 的项目与线程。只读；回复与审批在那台机器上进行。",
       "title": "实验性功能",
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
       "skills": "Skills",

@@ -219,3 +219,17 @@ describe('folder session archive', () => {
         expect(screen.queryByText('old error')).not.toBeInTheDocument();
     });
 });
+
+describe('WorkdirPage for a remote host (?host=, D14)', () => {
+    it('shows that host\'s folder by path and reads through its remote id', async () => {
+        // The merged list holds this box's folder and a host's folder at the same path.
+        m.folders = [folder(0, 0), { ...folder(0, 0), id: 'dev~f1', origin: { host_id: 'dev', host_name: 'dev-box', state: 'online' } }];
+        show('/?path=%2Fhome%2Fme%2Fapp&host=dev');
+        await waitFor(() => expect(m.get.mock.calls.some(([url, o]) => url === '/api/v1/projects/{id}/threads' && o?.params?.path?.id === 'dev~f1')).toBe(true));
+        // Never this box's folder of the same path.
+        expect(m.get.mock.calls.some(([url, o]) => url === '/api/v1/projects/{id}/threads' && o?.params?.path?.id === 'f1')).toBe(false);
+        // Its permission modes are that host's (the call carries ?host=).
+        const modes = m.get.mock.calls.find(([url]) => url === '/api/v1/projects/threads/permission-modes');
+        expect(modes?.[1]?.fetch).toBeTypeOf('function');
+    });
+});

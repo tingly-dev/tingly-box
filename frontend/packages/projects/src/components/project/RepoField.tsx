@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Box, Button, Chip, IconButton, MenuItem, Select, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { api, unwrap, type components, type Project } from '../../client';
+import { api, onHost, unwrap, type components, type Project } from '../../client';
 import { Branch, Close, OpenInNew, Warning } from '../icons';
 import { DirectoryPicker } from '../common/DirectoryPicker';
 import { PathInput } from '../common/PathInput';
@@ -47,7 +47,7 @@ const mono = { fontFamily: fontMono } as const;
  * root the threads will use. Picking a directory adds it immediately; a typed
  * path keeps the Add button.
  */
-export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onPrimaryChange }: { value: RepoEntry[]; onChange: (v: RepoEntry[]) => void; primary?: string; onPrimaryChange?: (p: string) => void }) {
+export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onPrimaryChange, host }: { value: RepoEntry[]; onChange: (v: RepoEntry[]) => void; primary?: string; onPrimaryChange?: (p: string) => void; /** A remote host whose directories these are; this machine's by default. */ host?: string }) {
     const { t } = useTranslation('projects');
     const [path, setPath] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -60,7 +60,7 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
         setBusy(true);
         setError(null);
         try {
-            const r = await unwrap(api.POST('/api/v1/projects/directories/inspect', { body: { path: target } }));
+            const r = await unwrap(api.POST('/api/v1/projects/directories/inspect', { body: { path: target }, ...onHost(host) }));
             if (!r.ok || !r.root || (r.kind !== 'git' && r.kind !== 'directory')) {
                 setError(r.error ?? t('repo.invalid'));
                 setPath(target);
@@ -131,7 +131,7 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                 </Button>
             </PathInput>
             {/* Picking a folder is the decision to add it, as in AddWorkdirDialog. */}
-            {browsing && <DirectoryPicker initialPath={path.trim() || undefined} onClose={() => setBrowsing(false)} onSelect={(selected) => { setError(null); setBrowsing(false); void add(selected); }} />}
+            {browsing && <DirectoryPicker host={host} initialPath={path.trim() || undefined} onClose={() => setBrowsing(false)} onSelect={(selected) => { setError(null); setBrowsing(false); void add(selected); }} />}
         </Box>
     );
 }

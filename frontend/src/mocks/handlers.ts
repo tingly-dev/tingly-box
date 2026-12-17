@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { mockClaudeCodeModels } from './claudeCodeModels'
 import { projectsHandlers } from './projectsHandlers'
+import { remoteGatewayHandlers, remoteHostsHandlers } from './remoteHostsHandlers'
 import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
 import { createSkillHandlers } from './skillHandlers'
@@ -4972,5 +4973,8 @@ export const handlers = [
             message: 'Codex configuration applied',
         })
     }),
+    // Before Projects': a remote host's ids and the merged lists (D14).
+    ...remoteGatewayHandlers,
     ...projectsHandlers,
+    ...remoteHostsHandlers,
 ]

@@ -483,3 +483,22 @@ it('lets a split pane that cannot load close itself', async () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'split.close' }));
     expect(screen.getByTestId('where').textContent).toBe('/projects/p');
 });
+
+it('opens a remote host\'s project and thread by their ids, through the one API (D14)', async () => {
+    // The gateway answers with every id prefixed; the page needs nothing else.
+    const rp = { ...p, id: 'dev~p', main_thread_id: 'dev~main' };
+    const ra = { ...a, id: 'dev~a', project_id: 'dev~p' };
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: rp, threads: [ra], coordinator_busy: false }
+        : url === '/api/v1/projects/threads/{id}' ? { thread: ra, running: false, tasks: [] }
+            : url.endsWith('permission-modes') ? { modes: ['plan'] } : {}, response: new Response() }));
+    m.post.mockResolvedValue({ data: {}, response: new Response() });
+    render(<MemoryRouter initialEntries={['/projects/dev~p?thread=dev~a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await screen.findByTestId('thread');
+    const calls = m.get.mock.calls;
+    expect(calls.some(([url, o]) => url === '/api/v1/projects/{id}' && o?.params?.path?.id === 'dev~p')).toBe(true);
+    expect(calls.some(([url, o]) => url === '/api/v1/projects/threads/{id}' && o?.params?.path?.id === 'dev~a')).toBe(true);
+    // The one call that names no entity says which machine (?host=).
+    const modes = calls.find(([url]) => url === '/api/v1/projects/threads/permission-modes');
+    expect(modes?.[1]?.fetch).toBeTypeOf('function');
+});

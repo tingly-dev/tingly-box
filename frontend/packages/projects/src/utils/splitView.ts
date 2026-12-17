@@ -53,7 +53,8 @@ function canonical(all: URLSearchParams): URLSearchParams {
 }
 
 function join(base: string, params: URLSearchParams): string {
-    const q = params.toString();
+    // `~` is unreserved: a remote host's id (`<host>~<id>`, D14) reads as it is.
+    const q = params.toString().replace(/%7E/gi, '~');
     return q ? `${base}${base.includes('?') ? '&' : '?'}${q}` : base;
 }
 

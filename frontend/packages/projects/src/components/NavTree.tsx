@@ -32,8 +32,9 @@ export const sortSessions = (threads: Thread[]) =>
     [...threads].sort((a, b) => rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at));
 
 /** A folder's sessions, read again when its counts change. Only while the folder is open. */
-function useFolderSessions(folder: ProjectSummary, open: boolean, revision: number): Thread[] {
-    const [threads, setThreads] = useState<Thread[]>([]);
+/** The folder's sessions; null until first read. */
+function useFolderSessions(folder: ProjectSummary, open: boolean, revision: number): Thread[] | null {
+    const [threads, setThreads] = useState<Thread[] | null>(null);
     const c = folder.threads;
     const signature = `${c.working}/${c.waiting}/${c.failed}/${c.idle}/${c.ready}`;
     useEffect(() => {
@@ -127,7 +128,8 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
         if (isOpenFolder && readLocal(key) == null) setFolded(false);
     }, [isOpenFolder, key]);
     const open = !folded;
-    const sessions = sortSessions(useFolderSessions(folder, open, revision));
+    const read = useFolderSessions(folder, open, revision);
+    const sessions = sortSessions(read ?? []);
     const shown = sessions.filter((th, i) => (i < VISIBLE && th.status !== 'resolved') || rank(th) < 2 || th.id === openSession);
     const older = sessions.length - shown.length;
     const toggle = () => {
@@ -174,6 +176,12 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
                     {folded ? <ChevronRight sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
                 </IconButton>
             </Box>
+            {/* An opened folder with nothing in it says so, rather than look like it is still loading. */}
+            {open && read?.length === 0 && (
+                <Typography variant="body2" sx={{ ...ROW_SX, pl: SESSION_INDENT, minHeight: 28, color: 'text.disabled', fontSize: fontSizes.sm }}>
+                    {t('sidebar.noSessions')}
+                </Typography>
+            )}
             {open && shown.map((th) => (
                 <SessionRow key={th.id} thread={th} to={sessionTo(th.id)} selected={th.id === openSession} onNavigate={onNavigate} />
             ))}

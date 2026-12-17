@@ -5,7 +5,7 @@ import type { project as projectEn } from '../en/project';
 // overview, conversation, library, project settings.
 export const project: Dict<typeof projectEn> = {
     projects: {
-        title: '项目', new: '新建项目', all: '全部项目', search: '搜索项目…',
+        title: '项目', new: '新建项目', newOn: '在 {{name}} 上新建项目', all: '全部项目', search: '搜索项目…',
         intro: '把工作交给项目，协调者为每个任务开一个线程，并告诉你哪些需要你处理。',
         tabActive: '我的项目', tabArchived: '已归档', noneFound: '没有找到项目', noArchived: '没有已归档的项目',
         emptyTitle: '开始你的第一个项目',

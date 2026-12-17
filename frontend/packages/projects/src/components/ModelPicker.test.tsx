@@ -4,6 +4,7 @@ import { Composer } from './Composer';
 import { ModelPicker } from './ModelPicker';
 import { ConversationPane } from './project/ConversationPane';
 import { invalidateModels } from '../hooks/useModels';
+import { MachineProvider } from '../host/machine';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -36,7 +37,7 @@ it('uses the host model list in project composers and worker pickers', async () 
     fireEvent.click(screen.getByRole('button', { name: /model\.auto/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'host-model' }));
     expect(choose).toHaveBeenCalledWith('host-model');
-    expect(fetchModels).toHaveBeenCalledWith('/api/v1/projects/models');
+    expect(fetchModels).toHaveBeenCalledWith('/api/v1/projects/models', {});
     // The coordinator's effort picker sits beside its model picker.
     expect(screen.getByRole('button', { name: 'effort.default' })).toBeInTheDocument();
     view.unmount();
@@ -106,4 +107,19 @@ it('marks the selected model with a check in the left slot, before its label', a
     expect(mark.querySelector('svg')).toBeInTheDocument();
     // The mark precedes the label, so the check is on the left, not the right.
     expect(mark.compareDocumentPosition(within(row).getByText('host-model')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('offers a remote host\'s models on that host\'s pages (?host=, D14)', async () => {
+    fetchModels.mockImplementation(async (_path: string, options?: { fetch?: unknown }) => {
+        const id = options?.fetch ? 'remote-model' : 'host-model';
+        return { data: { models: [{ id, display_name: id }] }, response: new Response() };
+    });
+    render(<MachineProvider host="dev"><ModelPicker source="projects" value="" defaultLabel="default" onChange={vi.fn()} /></MachineProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'default' }));
+    expect(await screen.findByRole('menuitem', { name: 'remote-model' })).toBeInTheDocument();
+    cleanup();
+    // This machine's list is kept apart.
+    render(<ModelPicker source="projects" value="" defaultLabel="default" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'default' }));
+    expect(await screen.findByRole('menuitem', { name: 'host-model' })).toBeInTheDocument();
 });

@@ -375,4 +375,90 @@ describe('ProjectsSidebar', () => {
         const workdirs = screen.getByRole('region', { name: 'workdir.title' });
         expect(within(workdirs).queryByRole('button', { name: 'projectDefaults.open' })).toBeNull();
     });
+
+    it('expands a section group to its rows, remembers the fold and links its header', async () => {
+        const add = vi.fn();
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section',
+            rows: [],
+            groups: [{
+                key: 'dev-box', title: 'Remote · dev-box', hint: 'alice@dev-box.lan:22', to: '/remote-hosts/dev-box',
+                foldKey: 'dev-box',
+                end: <span>2 remoteHosts.projectsCount</span>,
+                action: { label: 'remoteHosts.chooseProjects', onClick: add },
+                rows: [
+                    { key: 'p1', label: 'payments-api', to: '/projects/dev-box~p1' },
+                    { key: 'p2', label: 'docs', to: '/projects/dev-box~p2' },
+                ],
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/remote-hosts/dev-box', { showProjects: false, sections });
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        // The header is the same line as the Projects header, with its count
+        // and its own "+" beside it.
+        const header = within(region).getByRole('link', { name: 'Remote · dev-box' });
+        expect(header).toHaveAttribute('href', '/remote-hosts/dev-box');
+        expect(within(region).getByText('2 remoteHosts.projectsCount')).toBeInTheDocument();
+        fireEvent.click(within(region).getByRole('button', { name: 'remoteHosts.chooseProjects' }));
+        expect(add).toHaveBeenCalledTimes(1);
+        // Open by default (the host is the open page); folding remembers it.
+        expect(within(region).getByRole('link', { name: 'payments-api' })).toHaveAttribute('href', '/projects/dev-box~p1');
+        fireEvent.click(within(region).getByRole('button', { name: /sidebar\.fold/ }));
+        expect(localStorage.getItem('tingly-project.nav.group.dev-box')).toBe('folded');
+        expect(within(region).queryByText('payments-api')).not.toBeInTheDocument();
+        fireEvent.click(within(region).getByRole('button', { name: /sidebar\.unfold/ }));
+        expect(await within(region).findByText('payments-api')).toBeInTheDocument();
+    });
+
+    it('keeps a remote host\'s projects out of Projects and lists them, live, under its group', async () => {
+        // The server's merged list (D14): this box's project, and a remote
+        // host's project and folder as `<host>~<id>` with their origin.
+        const origin = { host_id: 'dev', host_name: 'dev-box', state: 'online' };
+        const remote = { ...summary('dev~p1', 'payments-api', 1), origin };
+        const remoteFolder = { ...folder('dev~f1', '/srv/app', 0, 1), origin };
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section', rows: [],
+            groups: [{
+                key: 'dev', title: 'dev-box', foldKey: 'dev',
+                rows: [{ key: 'dev~p1', label: 'payments-api', to: '/p/dev~p1' }],
+                live: {
+                    chosen: [{ id: 'dev~p1', name: 'payments-api', type: 'project' }, { id: 'dev~f1', name: 'app', type: 'folder', path: '/srv/app' }],
+                    projectTo: (id) => `/p/${id}`,
+                    folderTo: (path) => `/f?path=${encodeURIComponent(path)}&host=dev`,
+                    selectedProject: 'dev~p1',
+                },
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0), remote, remoteFolder]), '/p/dev~p1', { showWorkdirs: true, sections });
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha']));
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        const row = await within(region).findByRole('link', { name: /payments-api/ });
+        // The ordinary project page, by the remote id; its dots from the list.
+        expect(row).toHaveAttribute('href', '/p/dev~p1');
+        expect(row).toHaveAttribute('aria-current', 'page');
+        expect(row.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'attention');
+        // A remote folder is a working-folder node on that host's folder page.
+        expect(within(region).getByRole('link', { name: /app/ })).toHaveAttribute('href', '/f?path=%2Fsrv%2Fapp&host=dev');
+        // Workdirs are this box's only.
+        expect(within(screen.getByRole('region', { name: 'workdir.title' })).queryByText('app')).not.toBeInTheDocument();
+    });
+
+    it('offers a row to add projects when a group has none', async () => {
+        const choose = vi.fn();
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'remote', title: 'remoteHosts.section', rows: [],
+            groups: [{
+                key: 'gpu', title: 'Remote · gpu-rig', foldKey: 'gpu',
+                emptyAction: { label: 'remoteHosts.addProjects', onClick: choose },
+                rows: [],
+            }],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/p', { showProjects: false, sections });
+        const region = screen.getByRole('region', { name: 'remoteHosts.section' });
+        const addRow = within(region).getByRole('button', { name: 'remoteHosts.addProjects' });
+        fireEvent.click(addRow);
+        expect(choose).toHaveBeenCalledTimes(1);
+        expect(within(region).queryByRole('link', { name: /projects\// })).not.toBeInTheDocument();
+    });
 });

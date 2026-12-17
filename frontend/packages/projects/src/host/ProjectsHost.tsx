@@ -20,8 +20,8 @@ export interface ProjectsHost {
     paths: {
         list: string;
         project: (id: string) => string;
-        /** A working folder, optionally scoped to a path and an open session (the page reads `path`, `session`, `new` and `add` from its query). */
-        folder: (path?: string) => string;
+        /** A working folder, optionally scoped to a path and an open session (the page reads `path`, `session`, `new`, `add` and `host` from its query); `host` names a remote host's folder (D14). */
+        folder: (path?: string, host?: string) => string;
         /** The IM settings view. Only with `im`. */
         im?: string;
     };
@@ -54,6 +54,13 @@ export interface ProjectsHost {
      * (the standalone app) Projects shows no IM binding UI at all.
      */
     im?: ImHost;
+    /**
+     * Other machines whose projects the server lists with this one's
+     * (Tingly Box's remote hosts, .design/remote-hosts.md D14): their ids are
+     * `<host>~<id>`. Names a host for the few places that show which machine
+     * (a dialog creating something there). Without it a host is named by its id.
+     */
+    hostName?: (hostId: string) => string | undefined;
 }
 
 /** An IM bot the host has connected. */
@@ -171,4 +178,10 @@ export function useProjectsHost(): ProjectsHost & { onProjectsChanged: () => voi
     }, [hostChanged]);
     if (!host) throw new Error('useProjectsHost outside ProjectsHostProvider');
     return { ...host, onProjectsChanged, embedded: host.embedded ?? false };
+}
+
+/** The name of the remote host `hostId` (ProjectsHost.hostName); undefined for this machine. */
+export function useHostName(hostId: string | undefined): string | undefined {
+    const host = useContext(Ctx);
+    return hostId ? host?.hostName?.(hostId) ?? hostId : undefined;
 }
