@@ -24,7 +24,7 @@ export const workspace: Dict<typeof workspaceEn> = {
         starredProjects: '收藏的项目',
         coordinator: '协调者', decisions_one: '{{count}} 个决定等你', decisions_other: '{{count}} 个决定等你',
         newProject:'新建项目',
-        tabs: '工作区首页', tabRecent: '最近', tabLearn: '教学',
+        tabs: '项目首页', tabRecent: '最近', tabLearn: '教学',
         waiting_one: '{{count}} 件等你', waiting_other: '{{count}} 件等你',
         recentEmpty: '没有进行中的线程。在上面写一个任务，它就会出现在这里。',
         more_one: '再显示 {{count}} 个', more_other: '再显示 {{count}} 个', fewer: '收起',
@@ -78,7 +78,7 @@ export const workspace: Dict<typeof workspaceEn> = {
         projectHint: '这里是和模型的快速对话。需要以线程方式持续推进的工作，请新建一个项目。',
     },
     workspace: {
-        title: '工作区',
+        title: '项目',
         projectsStep1: '创建项目，写下目标，也可以加上涉及的代码仓库。',
         projectsStep2: '描述工作内容。协调者为每个任务开一个线程，各自在独立分支上进行。',
         projectsStep3: '回来审阅已完成的内容，处理在等你的事项。',

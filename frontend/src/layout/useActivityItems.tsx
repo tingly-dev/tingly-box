@@ -317,8 +317,8 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
             ...([{
                 key: 'projects',
                 icon: <IconFolder sx={{ fontSize: 22 }} />,
-                label: t('layout.workspace', { defaultValue: 'Workspace' }),
-                railLabel: t('layout.workspaceRail', { defaultValue: 'Workspace' }),
+                label: t('layout.workspace', { defaultValue: 'Projects' }),
+                railLabel: t('layout.workspaceRail', { defaultValue: 'Projects' }),
                 defaultPath: '/workspace',
                 attention: projectsWaiting ? t('layout.projectsWaiting') : undefined,
                 sidebar: enableProjects ? (onNavigate: () => void) => (

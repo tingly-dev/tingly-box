@@ -63,7 +63,7 @@ interface PowerUpsMenuProps {
     onMouseLeave?: () => void;
 }
 
-// Power-ups — optional features (VModel, Workspace, Guardrails, Skills), switched
+// Power-ups — optional features (VModel, Projects, Guardrails, Skills), switched
 // on and off from a submenu of the user menu (PreferencesMenu), next to the
 // other set-once choices about how the app looks. Flag-backed ones use
 // the same `_global` flags as System → Experimental (which stays as the full
@@ -100,7 +100,7 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
             key: 'projects',
             feature: 'projects' as const,
             icon: <IconFolder sx={iconSx} />,
-            name: t('layout.workspace', { defaultValue: 'Workspace' }),
+            name: t('layout.workspace', { defaultValue: 'Projects' }),
             description: t('system.experimentalFeatures.enableProjects'),
             path: '/workspace',
             stage: 'beta' as const,

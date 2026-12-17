@@ -150,10 +150,10 @@ export default {
     "unavailable": "当前服务不支持此操作。"
   },
   "layout": {
-    "workspace": "工作区",
-    "workspaceRail": "工作区",
-    "workspaceTip": { "title": "认识工作区", "text": "在一处管理项目、工作目录和 IM 聊天。" },
-    "workspaceGate": { "title": "开启工作区", "text": "开启工作区扩展功能后，即可使用项目、工作目录和 IM 聊天。", "enable": "开启工作区", "error": "无法开启工作区，请重试。" },
+    "workspace": "项目",
+    "workspaceRail": "项目",
+    "workspaceTip": { "title": "认识「项目」", "text": "在一处管理项目、工作目录和 IM 聊天。" },
+    "workspaceGate": { "title": "开启「项目」", "text": "开启「项目」扩展功能后，即可使用项目、工作目录和 IM 聊天。", "enable": "开启「项目」", "error": "无法开启「项目」，请重试。" },
     "projects": "项目",
     "projectsWaiting": "有线程或会话在等你处理",
     "slogan": "智能，尽在掌握。",
@@ -194,7 +194,7 @@ export default {
       "newTeam": "新建 Team",
       "profileName": "方案名称",
       "createProfileTooltip": "创建一个新的 Claude Code 配置方案，自定义设置",
-      "createTeamTooltip": "创建一个独立鉴权的 Team 工作区",
+      "createTeamTooltip": "创建一个独立鉴权的 Team 空间",
       "sloganTooltip": "致，所有独立开发者、开发团队和智能应用。",
       "collapse": "收起侧边栏",
       "doneEditing": "完成",
@@ -209,7 +209,7 @@ export default {
       },
       "powerUps": {
         "title": "扩展功能的开关移到了这里",
-        "text": "VModel、工作区、护栏 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
+        "text": "VModel、项目、护栏 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
       }
     },
     "activityBar": {
