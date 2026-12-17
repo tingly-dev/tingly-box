@@ -96,14 +96,14 @@ behind a popover.
   compact mode, so its links fold into one pill for the first link in the
   same order (kind/state icon in its colour, `#214`, a red dot when an open
   item has failing checks or a conflict; the pill opens it on GitHub), the
-  rest behind `+N`, whose card (hover, or click/tap on touch) lists every item
-  in the composer strip's lines (`LinkLine`: where it stands, Files changed,
-  refresh, details), so the two lists never drift apart (user, 2026-12-17).
-  A click on `+N` or inside the card pins it until a click outside, so its
-  details popover and the diff dialog can be used; the card sits just under
-  the modal layer so those open above it. Hover title and `aria-label` carry
-  `repo#N title · state · checks`; clicks never open the thread. Same data,
-  no request.
+  rest behind `+N`. Hovering the pill shows that item's card and hovering
+  `+N` shows every item's (`LinkCardTip`, surface `card`, see "One link
+  component" below), each line with Files changed, refresh and details
+  (user, 2026-12-17: the PR pill's hover card had none of them). A click on
+  `+N` or inside a card pins it until a click outside, so its details popover
+  and the diff dialog can be used; the card sits just under the modal layer
+  so those open above it. The `aria-label` carries `repo#N title · state ·
+  checks`; clicks never open the thread. Same data, no request.
 - **No commits pill anywhere outside the rail**: list rows, board and band
   cards, the status popovers, the conversation's thread lines and the open
   thread's header show the links, Merged, the running-tasks count and the
@@ -125,6 +125,40 @@ behind a popover.
   tasks entry drop out so nothing is shown twice.
 - Clicking a task row scrolls the conversation to the call that started it.
   Output and subagent detail still live in `BackgroundTasksPanel`.
+
+## One link component (`LinkItem`, `LINK_SURFACES`)
+
+Every surface that shows one of a thread's issues or PRs draws the same
+component, `LinkItem` in `components/project/LinkItem.tsx`, with the
+surface's entry from `LINK_SURFACES`. The user asked for one source of truth
+instead of a fix per surface (2026-12-17), after the PR pill's hover card
+turned out to be missing the strip's buttons. Adding an action or a surface
+means changing one entry; a surface that differs says how in its
+configuration and does not fork the row.
+
+The shared parts are the icon (kind and state), `#n title` as a link to GitHub, the
+status words, and the actions. Files changed opens the PR's diff (an open PR
+with head and base, and the thread known). Refresh goes through the thread
+that recorded the item. Details is a hover preview, or a popover when
+pressed. Files changed is always visible. Refresh and details appear when the
+row is hovered or focused (`reveal: hover`); they stay in the tab order and are
+always visible where there is no hover.
+
+| Surface (`surface`) | Where | Layout | Kind column | Status words | Reading age | Actions |
+|---|---|---|---|---|---|---|
+| `strip` | The list the composer strip (and its list chip) opens | `line`, details open upward | yes | `key` (no plain "Open") | none | files, refresh, details |
+| `card` | A pill's hover card: one PR/issue pill, `+N` | `line` | yes | `key` | none | files, refresh, details |
+| `rail` | The rail's Pull requests and Issues cards | `stacked` (title over status line) | no | `all` | inline, or "could not refresh" | files, refresh, details |
+| `projectList` | The Issues & PRs list (Threads tab) | `list` (`ListRow`, its threads as `trail`) | no | `row` (problems last, no "Open") | short, at the end | files, refresh, details |
+| `threadList` | Under a thread's row in the thread list | `sub` (indented line) | no | `all` | none | none |
+
+The pills themselves (`LinkPill`: icon, `#n`, red dot; a click opens GitHub)
+and their hover card (`LinkCardTip`) live in the same module. Where pills
+appear: thread cards (the first item, then `+N`) and the composer chips.
+
+The transcript's "PR #12" reference card (`useProjectReferences`) is still
+text-only: it shows in a non-interactive tooltip that the whole transcript
+shares, so buttons there are a separate change.
 
 ## Coordinator status (the Overview's Status tab)
 

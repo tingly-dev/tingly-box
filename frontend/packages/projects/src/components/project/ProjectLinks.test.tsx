@@ -33,6 +33,13 @@ const mixed = () => {
 };
 
 describe('ProjectLinks', () => {
+    it('gives each row the shared actions: Files changed for an open PR of a known thread, refresh and details for every item', () => {
+        render(<ProjectLinks projectId="p1" threads={[thread([link({ head: 'tb/x', base: 'main' }), link({ kind: 'issue', number: 5, title: 'Flaky', url: 'https://github.com/acme/w/issues/5' })], { id: 'a', branch: 'tb/x' })]} onOpen={vi.fn()} />);
+        expect(screen.getAllByRole('button', { name: /links\.filesOf/ })).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: 'links.refresh' })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: /links\.detailsOf/ })).toHaveLength(2);
+    });
+
     it('shows the open items, PRs and issues in groups of their own, newest first, each under its thread', () => {
         render(<ProjectLinks projectId="p1" threads={mixed()} onOpen={vi.fn()} />);
         const prs = screen.getByRole('region', { name: 'links.prs' });

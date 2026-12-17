@@ -9,7 +9,8 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key} ${Object.values(o).join(' ')}` : key), i18n: { language: 'en' } }),
 }));
 
-import { LinkRow } from './LinksCard';
+import { LINK_SURFACES, LinkItem, type LinkSurfaceName } from './LinkItem';
+import type { Thread } from '../../client';
 
 const now = new Date().toISOString();
 const link = (o: Partial<ThreadLink> = {}): ThreadLink => ({
@@ -30,9 +31,9 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('LinkRow actions', () => {
+describe('LinkItem (rail) actions', () => {
     it('keeps refresh and details in the tab order without any hover', () => {
-        render(<LinkRow link={link()} threadId="t1" />);
+        render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         // Hidden by opacity until the row is looked at, never out of the DOM or the accessibility tree.
         const refresh = screen.getByRole('button', { name: 'links.refresh' });
         const details = screen.getByRole('button', { name: /links\.detailsOf/ });
@@ -44,7 +45,7 @@ describe('LinkRow actions', () => {
     });
 
     it('has no refresh where it is not known whose item it is, but still has details', () => {
-        render(<LinkRow link={link()} />);
+        render(<LinkItem link={link()} surface="rail" />);
         expect(screen.queryByRole('button', { name: 'links.refresh' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: /links\.detailsOf/ })).toBeInTheDocument();
     });
@@ -52,7 +53,7 @@ describe('LinkRow actions', () => {
     it('refreshes just this item through its thread, shows it is busy and says what happened', async () => {
         let finish: (v: ReturnType<typeof answer>) => void = () => undefined;
         post.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-        render(<LinkRow link={link({ kind: 'issue', number: 3 })} threadId="t1" />);
+        render(<LinkItem link={link({ kind: 'issue', number: 3 })} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: 'links.refresh' }));
 
         expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/links/refresh', { params: { path: { id: 't1' } }, body: { repo: 'acme/w', kind: 'issue', number: 3 } });
@@ -69,7 +70,7 @@ describe('LinkRow actions', () => {
 
     it('says when the item was just read and when GitHub could not be reached', async () => {
         post.mockResolvedValueOnce(answer({ status: 'recent' }));
-        render(<LinkRow link={link()} threadId="t1" />);
+        render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: 'links.refresh' }));
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('links.refreshRecent'));
 
@@ -80,27 +81,27 @@ describe('LinkRow actions', () => {
 
     it('says when GitHub\'s request budget is nearly used up, without calling it a failure of the item', async () => {
         post.mockResolvedValue(answer({ status: 'limited', error: 'GitHub\'s request budget is nearly used up; reads resume at 15:04' }));
-        render(<LinkRow link={link()} threadId="t1" />);
+        render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: 'links.refresh' }));
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('links.refreshLimited'));
     });
 
     it('says so when the request itself fails', async () => {
         post.mockResolvedValue({ error: { error: 'this thread has no such issue or PR' }, response: { ok: false, status: 404, statusText: 'Not Found' } });
-        render(<LinkRow link={link()} threadId="t1" />);
+        render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: 'links.refresh' }));
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('links.refreshFailed'));
     });
 });
 
-describe('LinkRow details', () => {
+describe('LinkItem (rail) details', () => {
     const detailed = link({
         merge_state: 'conflicts', ci: 'failing',
         checks: { passing: 3, failing: 2, pending: 1, more: 1, failed: [{ name: 'lint', url: 'https://github.com/acme/w/runs/1' }, { name: 'e2e', url: 'javascript:alert(1)' }] },
     });
 
     it('pins the details on the button: title, checks with the failing ones by name, merge state, read time and the actions', async () => {
-        render(<LinkRow link={detailed} threadId="t1" />);
+        render(<LinkItem link={detailed} threadId="t1" surface="rail" />);
         const button = screen.getByRole('button', { name: /links\.detailsOf/ });
         fireEvent.click(button);
 
@@ -120,7 +121,7 @@ describe('LinkRow details', () => {
     });
 
     it('names only the failing checks and says nothing of the rest beyond their counts', async () => {
-        render(<LinkRow link={link({ checks: { passing: 9, failing: 1, pending: 2, failed: [{ name: 'lint' }] } })} threadId="t1" />);
+        render(<LinkItem link={link({ checks: { passing: 9, failing: 1, pending: 2, failed: [{ name: 'lint' }] } })} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByRole('list', { name: 'links.checkFailingList' })).toHaveTextContent('lint');
@@ -129,7 +130,7 @@ describe('LinkRow details', () => {
     });
 
     it('leaves out what an older record does not have instead of showing it as unknown', async () => {
-        render(<LinkRow link={link()} threadId="t1" />);
+        render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).queryByText('links.checks')).not.toBeInTheDocument();
@@ -137,7 +138,7 @@ describe('LinkRow details', () => {
     });
 
     it('closes on Escape and puts the focus back on the button', async () => {
-        render(<LinkRow link={detailed} threadId="t1" />);
+        render(<LinkItem link={detailed} threadId="t1" surface="rail" />);
         const button = screen.getByRole('button', { name: /links\.detailsOf/ });
         fireEvent.click(button);
         await screen.findByRole('dialog');
@@ -149,7 +150,7 @@ describe('LinkRow details', () => {
 
     it('opens from a focused button, and refreshes and copies from inside', async () => {
         post.mockResolvedValue(answer({ status: 'refreshed' }));
-        render(<LinkRow link={detailed} threadId="t1" />);
+        render(<LinkItem link={detailed} threadId="t1" surface="rail" />);
         const opener = screen.getByRole('button', { name: /links\.detailsOf/ });
         opener.focus();
         expect(opener.tagName).toBe('BUTTON'); // a real button: Enter and Space press it
@@ -165,13 +166,13 @@ describe('LinkRow details', () => {
     });
 
     it('shows why the last refresh failed', async () => {
-        render(<LinkRow link={link({ last_error: 'HTTP 403 rate limited' })} threadId="t1" />);
+        render(<LinkItem link={link({ last_error: 'HTTP 403 rate limited' })} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
         expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 403 rate limited');
     });
 
     it('offers no GitHub address that is not https', async () => {
-        render(<LinkRow link={link({ url: 'javascript:alert(1)' })} threadId="t1" />);
+        render(<LinkItem link={link({ url: 'javascript:alert(1)' })} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).queryByRole('link', { name: 'links.openOnGitHub' })).not.toBeInTheDocument();
@@ -182,7 +183,7 @@ describe('LinkRow details', () => {
 describe('LinkRow hover preview', () => {
     it('floats the details up after the mouse rests on the row, and takes them away when it leaves', () => {
         vi.useFakeTimers();
-        const { container } = render(<LinkRow link={link()} threadId="t1" />);
+        const { container } = render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         const row = container.firstElementChild as HTMLElement;
         fireEvent.pointerEnter(row, { pointerType: 'mouse' });
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -198,7 +199,7 @@ describe('LinkRow hover preview', () => {
 
     it('stays while the mouse crosses over to the preview', () => {
         vi.useFakeTimers();
-        const { container } = render(<LinkRow link={link()} threadId="t1" />);
+        const { container } = render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         const row = container.firstElementChild as HTMLElement;
         fireEvent.pointerEnter(row, { pointerType: 'mouse' });
         act(() => { vi.advanceTimersByTime(400); });
@@ -211,7 +212,7 @@ describe('LinkRow hover preview', () => {
 
     it('never opens on touch: the details button is the way in, and nothing is only on hover', () => {
         vi.useFakeTimers();
-        const { container } = render(<LinkRow link={link()} threadId="t1" />);
+        const { container } = render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         const row = container.firstElementChild as HTMLElement;
         fireEvent.pointerEnter(row, { pointerType: 'touch' });
         act(() => { vi.advanceTimersByTime(1000); });
@@ -222,11 +223,72 @@ describe('LinkRow hover preview', () => {
 
     it('closes the preview on Escape', () => {
         vi.useFakeTimers();
-        const { container } = render(<LinkRow link={link()} threadId="t1" />);
+        const { container } = render(<LinkItem link={link()} threadId="t1" surface="rail" />);
         fireEvent.pointerEnter(container.firstElementChild as HTMLElement, { pointerType: 'mouse' });
         act(() => { vi.advanceTimersByTime(400); });
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+});
+
+describe('LinkItem per surface', () => {
+    // An open PR whose changes can be read, recorded by thread t1.
+    const pr = () => link({ head: 'tb/x', base: 'main' });
+    const th = { id: 't1', branch: 'tb/x', title: 'Fix' } as Thread;
+    const buttons = () => ({
+        files: !!screen.queryByRole('button', { name: /links\.filesOf/ }),
+        refresh: !!screen.queryByRole('button', { name: 'links.refresh' }),
+        details: !!screen.queryByRole('button', { name: /links\.detailsOf/ }),
+    });
+
+    it('declares every surface\'s actions in one table: all three wherever a row has buttons, none under a thread list row', () => {
+        const full = ['files', 'refresh', 'details'];
+        expect(Object.fromEntries(Object.entries(LINK_SURFACES).map(([k, v]) => [k, [...v.actions]]))).toEqual({
+            strip: full, card: full, rail: full, projectList: full, threadList: [],
+        });
+    });
+
+    it.each(['strip', 'card', 'rail', 'projectList'] as LinkSurfaceName[])('%s draws Files changed, refresh and details for an open PR', (surface) => {
+        render(<LinkItem link={pr()} thread={th} surface={surface} trail={<span>owners</span>} />);
+        expect(buttons()).toEqual({ files: true, refresh: true, details: true });
+        expect(screen.getByRole('link', { name: '#12 Add the tool' })).toHaveAttribute('href', 'https://github.com/acme/w/pull/12');
+    });
+
+    it('threadList is one quiet line with no buttons and every status word', () => {
+        render(<LinkItem link={pr()} thread={th} surface="threadList" />);
+        expect(buttons()).toEqual({ files: false, refresh: false, details: false });
+        expect(document.querySelector('[data-link-row="pr-12"]')).not.toBeNull();
+        expect(screen.getByText('links.open')).toBeInTheDocument();
+    });
+
+    it('offers Files changed only where the thread is known and the PR is open with a head and base', () => {
+        render(<LinkItem link={pr()} threadId="t1" surface="card" />);
+        expect(buttons().files).toBe(false);
+        cleanup();
+        render(<LinkItem link={link({ head: 'x', base: 'main', state: 'merged' })} thread={th} surface="card" />);
+        expect(buttons().files).toBe(false);
+    });
+
+    it('line surfaces name the kind in a column; the rail and the list do not', () => {
+        render(<LinkItem link={pr()} thread={th} surface="strip" />);
+        expect(screen.getByText('strip.pr')).toBeInTheDocument();
+        cleanup();
+        render(<LinkItem link={pr()} thread={th} surface="rail" />);
+        expect(screen.queryByText('strip.pr')).toBeNull();
+    });
+
+    it('the list puts the threads it belongs to under the row, and its short reading age at the end', () => {
+        render(<LinkItem link={pr()} thread={th} surface="projectList" trail={<span>owners</span>} />);
+        expect(screen.getByText('owners')).toBeInTheDocument();
+    });
+
+    it('says a failed refresh where the surface shows the age, and nowhere else', () => {
+        const failed = link({ last_error: 'rate limited' });
+        render(<LinkItem link={failed} threadId="t1" surface="rail" />);
+        expect(screen.getByTitle('rate limited')).toBeInTheDocument();
+        cleanup();
+        render(<LinkItem link={failed} threadId="t1" surface="strip" />);
+        expect(screen.queryByTitle('rate limited')).toBeNull();
     });
 });

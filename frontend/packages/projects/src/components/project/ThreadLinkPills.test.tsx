@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadLink } from '../../client';
-import { linkTrouble, ThreadLinkPills } from './ThreadLinkPills';
+import { ThreadLinkPills } from './ThreadLinkPills';
+import { linkTrouble } from './linkView';
 import { ThreadBadges } from './threadStatus';
 import { ThreadCard } from '../workspace/StatusColumns';
 
@@ -44,6 +45,23 @@ describe('ThreadLinkPills', () => {
         fireEvent.click(document.querySelector('[data-link-more]')!);
         expect(await screen.findByText('#3 Login broken')).toBeTruthy();
         expect(screen.getByText('#12 Fix login')).toBeTruthy();
+    });
+
+    it('shows a PR pill\'s hover card with the strip\'s line: Files changed, refresh and details, and keeps it while it is used', async () => {
+        const onRow = vi.fn();
+        render(<div onClick={onRow}><ThreadLinkPills thread={thread({ id: 't1', branch: 'tb/x', links: [link({ number: 12, head: 'tb/x', base: 'main' })] })} /></div>);
+        const pill = document.querySelector('[data-link-pill]')!;
+        fireEvent.mouseOver(pill);
+        const card = await screen.findByText('#12 Fix login', {}, { timeout: 2000 }).then((el) => el.closest('[data-link-card]'));
+        expect(card).toBeTruthy();
+        expect(screen.getByRole('button', { name: /links\.filesOf/ })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'links.refresh' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: /links\.detailsOf/ })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
+        fireEvent.mouseLeave(pill);
+        await new Promise((r) => setTimeout(r, 300));
+        expect(screen.getByText('#12 Fix login')).toBeTruthy();
+        expect(onRow).not.toHaveBeenCalled();
     });
 
     it('draws the +N card in the composer strip\'s lines, with Files changed, refresh and details, and keeps it while it is used', async () => {

@@ -2,19 +2,16 @@ import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread, ThreadLink } from '../../client';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { stripLinks } from './linkView';
-import { LinkLine } from './LinkLine';
+import { linkKey, stripLinks } from './linkView';
 import { radius } from '@tingly/ui/theme/radius';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { DisclosureChevron, DisclosureRow } from '../common/Disclosure';
 import { ViewList } from '../icons';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { useElementWidth } from '../../hooks/useElementWidth';
-import { LinkPill, pill } from './ThreadLinkPills';
+import { LinkItem, LinkPill, pill } from './LinkItem';
 
 const ROW_H = 30;
-
-const linkKey = (l: ThreadLink) => `${l.repo}/${l.kind}/${l.number}`;
 
 interface Props {
     thread: Thread;
@@ -74,7 +71,7 @@ export function ComposerStrip({ thread, trailing }: Props) {
     const toggle = () => setFolds([chipMode ? 'chips' : 'links'], open);
     const list = open && (
         <Box id="composer-strip-body" sx={{ maxHeight: `calc(${ROW_H}px * 5.5)`, overflowY: 'auto' }}>
-            {links.map((l) => <LinkLine key={linkKey(l)} link={l} thread={thread} above />)}
+            {links.map((l) => <LinkItem key={linkKey(l)} link={l} thread={thread} surface="strip" />)}
         </Box>
     );
     const panelSx = { mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' } as const;
@@ -87,7 +84,7 @@ export function ComposerStrip({ thread, trailing }: Props) {
             <ViewList />{links.length}<DisclosureChevron open={open} fontSize={13} />
         </Box>
     );
-    const chips = links.map((l) => <LinkPill key={linkKey(l)} link={l} />);
+    const chips = links.map((l) => <LinkPill key={linkKey(l)} link={l} thread={thread} />);
 
     return (
         <Box ref={rowRef} data-measure="row" sx={{ position: 'relative' }}>
