@@ -110,6 +110,23 @@ describe('ComposerStrip', () => {
                 expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
             });
 
+            it('puts a list chip first that opens the strip\'s full list, with each line\'s buttons, and folds it again', () => {
+                widths = { row: 800, chips: 260, trailing: 300 };
+                render(<ComposerStrip thread={th()} trailing={controls} />);
+                const listChip = screen.getByRole('button', { name: 'links.titleCount' });
+                expect(within(screen.getByRole('group', { name: 'strip.title' })).getAllByRole('button')[0]).toBe(listChip);
+                expect(listChip).toHaveTextContent('2');
+                expect(listChip).toHaveAttribute('aria-expanded', 'false');
+                expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
+                fireEvent.click(listChip);
+                expect(listChip).toHaveAttribute('aria-expanded', 'true');
+                expect(screen.getByRole('link', { name: '#12 Add the tool' })).toBeInTheDocument();
+                expect(screen.getAllByRole('button', { name: 'links.refresh' })).toHaveLength(2);
+                expect(document.getElementById('composer-strip-body')).not.toBeNull();
+                fireEvent.click(listChip);
+                expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
+            });
+
             it('shows chips without controls too, one per link', () => {
                 widths = { row: 800, chips: 200 };
                 const t2 = thread({ links: [link({}), link({ number: 2, state: 'merged' }), link({ number: 3, kind: 'issue', url: 'https://github.com/acme/w/issues/3' })] });

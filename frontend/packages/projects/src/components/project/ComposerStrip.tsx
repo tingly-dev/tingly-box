@@ -1,59 +1,20 @@
-import { useState } from 'react';
-import { Box, Link } from '@mui/material';
+import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread, ThreadLink } from '../../client';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { colorOf, keyParts, LinkIcon, stripLinks } from './linkView';
-import { peekRowSx, useLinkPeek } from './useLinkPeek';
-import { FilesButton } from './LinksCard';
-import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
+import { stripLinks } from './linkView';
+import { LinkLine } from './LinkLine';
 import { radius } from '@tingly/ui/theme/radius';
 import { mobile } from '@tingly/ui/theme/mobile';
-import { DisclosureRow } from '../common/Disclosure';
+import { DisclosureChevron, DisclosureRow } from '../common/Disclosure';
+import { ViewList } from '../icons';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { useElementWidth } from '../../hooks/useElementWidth';
-import { LinkPill } from './ThreadLinkPills';
+import { LinkPill, pill } from './ThreadLinkPills';
 
-const clip = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } as const;
 const ROW_H = 30;
 
-/** One fact on its own line: icon, name, value, and its action at the end. */
-function Row({ icon, name, children, action, boxProps }: { icon: React.ReactNode; name: string; children: React.ReactNode; action?: React.ReactNode; boxProps?: object }) {
-    return (
-        <Box {...boxProps} sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: ROW_H, px: 1.25, minWidth: 0, '& > svg': { fontSize: 15, flexShrink: 0, color: 'text.secondary' }, ...(boxProps ? peekRowSx : {}) }}>
-            {icon}
-            <Box component="span" sx={{ width: 84, flexShrink: 0, color: 'text.secondary', whiteSpace: 'nowrap' }}>{name}</Box>
-            <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.primary' }}>{children}</Box>
-            {action}
-        </Box>
-    );
-}
-
 const linkKey = (l: ThreadLink) => `${l.repo}/${l.kind}/${l.number}`;
-
-/** One of the thread's issues or PRs as a line of the strip: number and title as a link to GitHub, where it stands, and the refresh and details buttons. */
-function LinkLine({ link, thread }: { link: ThreadLink; thread: Thread }) {
-    const { t } = useTranslation('projects');
-    const [files, setFiles] = useState(false);
-    const threadId = thread.id;
-    // The strip sits above the message box, at the bottom of the screen: the details open upward.
-    const peek = useLinkPeek(link, threadId, true);
-    return (
-        <Row icon={<Box component="span" sx={{ display: 'inline-flex', '& svg': { mt: 0 } }}><LinkIcon link={link} /></Box>} name={t(link.kind === 'pr' ? 'strip.pr' : 'strip.issue')}
-            action={canShowFiles(link) ? <Box sx={{ display: 'flex', alignItems: 'center' }}><FilesButton link={link} onClick={() => setFiles(true)} />{peek.actions}</Box> : peek.actions} boxProps={peek.row}>
-            {/* The title keeps a readable width and the state wraps under it where the strip is narrow (a phone, with its big touch buttons). */}
-            <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75 }}>
-                <Link href={link.url.startsWith('https://') ? link.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" title={`${link.repo}#${link.number} ${link.title}`}
-                    sx={{ ...clip, flex: '1 1 7rem' }}>
-                    #{link.number} {link.title}
-                </Link>
-                {keyParts(link, t).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
-            </Box>
-            {peek.overlay}
-            {files && <PrDiffDialog thread={thread} link={link} open onClose={() => setFiles(false)} />}
-        </Row>
-    );
-}
 
 interface Props {
     thread: Thread;
@@ -83,8 +44,10 @@ const GAP = 8;
  *
  * - chips: where every link as a chip (the thread rows' pill: kind and state
  *   in the icon, `#number`, a red dot when it needs a look; opens it on
- *   GitHub) and the row's controls fit side by side on one line, the chips
- *   sit at the left of that row and take no line of their own;
+ *   GitHub), a leading list chip and the row's controls fit side by side on
+ *   one line, they sit at the left of that row and take no line of their own.
+ *   The list chip opens the strip's full list under the row (folded by
+ *   default);
  * - strip: otherwise, a panel of its own under the controls, one line per
  *   link, whose title row folds it to one summary line (kept for the browser,
  *   not per thread), scrolling inside a capped height so many links never
@@ -106,7 +69,24 @@ export function ComposerStrip({ thread, trailing }: Props) {
 
     // Chips when the row holds them all and the controls with a gap between; before the first measure (and in jsdom) the strip.
     const chipMode = rowWidth > 0 && chipsWidth > 0 && rowWidth >= chipsWidth + (trailing ? GAP + trailingWidth : 0);
-    const open = !folds.links;
+    // The chips' list folds by default (the chips already say what is there); the strip's opens by default. Each choice is kept for the browser.
+    const open = chipMode ? folds.chips === false : !folds.links;
+    const toggle = () => setFolds([chipMode ? 'chips' : 'links'], open);
+    const list = open && (
+        <Box id="composer-strip-body" sx={{ maxHeight: `calc(${ROW_H}px * 5.5)`, overflowY: 'auto' }}>
+            {links.map((l) => <LinkLine key={linkKey(l)} link={l} thread={thread} above />)}
+        </Box>
+    );
+    const panelSx = { mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' } as const;
+    // The leading chip opens the full list, with each link's Files changed, refresh and details.
+    const listChip = (measure: boolean) => (
+        <Box component={measure ? 'span' : 'button'} type={measure ? undefined : 'button'} data-strip-list={measure ? undefined : ''}
+            aria-label={measure ? undefined : t('links.titleCount', { count: links.length })} aria-expanded={measure ? undefined : open} aria-controls={measure ? undefined : 'composer-strip-body'}
+            title={measure ? undefined : t('strip.title')} onClick={measure ? undefined : toggle}
+            sx={{ font: 'inherit', bgcolor: 'transparent', ...pill, ...(open && !measure ? { borderColor: 'text.disabled', color: 'text.primary' } : {}) }}>
+            <ViewList />{links.length}<DisclosureChevron open={open} fontSize={13} />
+        </Box>
+    );
     const chips = links.map((l) => <LinkPill key={linkKey(l)} link={l} />);
 
     return (
@@ -114,28 +94,27 @@ export function ComposerStrip({ thread, trailing }: Props) {
             {/* An inert copy of the chips, read for their natural width whichever shape shows. */}
             <Box ref={chipsRef} component="span" data-measure="chips" aria-hidden inert
                 sx={{ position: 'absolute', visibility: 'hidden', pointerEvents: 'none', display: 'inline-flex', gap: 0.5, whiteSpace: 'nowrap' }}>
-                {chips}
+                {listChip(true)}{chips}
             </Box>
             {chipMode ? (
-                <Box data-testid="composer-strip" data-shape="chips" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pb: 0.5, minHeight: ROW_H }}>
-                    <Box role="group" aria-label={t('strip.title')} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{chips}</Box>
-                    <Box sx={{ flex: 1, minWidth: GAP }} />
-                    {controls && <Box sx={{ display: 'flex', '& > * > *': { pb: 0 } }}>{controls}</Box>}
-                </Box>
+                <>
+                    <Box data-testid="composer-strip" data-shape="chips" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pb: 0.5, minHeight: ROW_H }}>
+                        <Box role="group" aria-label={t('strip.title')} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{listChip(false)}{chips}</Box>
+                        <Box sx={{ flex: 1, minWidth: GAP }} />
+                        {controls && <Box sx={{ display: 'flex', '& > * > *': { pb: 0 } }}>{controls}</Box>}
+                    </Box>
+                    {list && <Box sx={panelSx}>{list}</Box>}
+                </>
             ) : (
                 <>
                     {controls && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>{controls}</Box>}
-                    <Box data-testid="composer-strip" data-shape="strip" sx={{ mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' }}>
-                        <DisclosureRow open={open} onToggle={() => setFolds(['links'], open)} variant="header" aria-controls="composer-strip-body"
+                    <Box data-testid="composer-strip" data-shape="strip" sx={panelSx}>
+                        <DisclosureRow open={open} onToggle={toggle} variant="header" aria-controls="composer-strip-body"
                             sx={{ px: 1.25, py: 0, minHeight: ROW_H, fontWeight: 600, '@media (pointer: coarse)': { minHeight: mobile.tapMin } }}>
                             <span>{t('strip.title')}</span>
                             {!open && <Summary links={links} />}
                         </DisclosureRow>
-                        {open && (
-                            <Box id="composer-strip-body" sx={{ maxHeight: `calc(${ROW_H}px * 5.5)`, overflowY: 'auto' }}>
-                                {links.map((l) => <LinkLine key={linkKey(l)} link={l} thread={thread} />)}
-                            </Box>
-                        )}
+                        {list}
                     </Box>
                 </>
             )}

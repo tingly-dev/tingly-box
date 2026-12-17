@@ -74,10 +74,12 @@ behind a popover.
   checks or conflicts, the full title and state in its label, opening it on
   GitHub) plus an 8 px gap plus that switch fit the measured width of the
   composer column, the links move into that row as chips and the strip's
-  line is gone. The rule is the content's measured width (an inert copy of
-  the chips is measured, so the choice never flips on its own), not a screen
-  breakpoint; otherwise the full-width strip stays. In chip form refresh,
-  details and Files changed are on the rail's PR and Issue cards.
+  line is gone. A leading list chip (list icon, count, chevron) comes first
+  and opens the strip's full list under the row, with each line's Files
+  changed, refresh and details; it folds by default (user: "最前面多一个气泡，
+  可以展开原来的那种 list"). The rule is the content's measured width (an
+  inert copy of all the chips is measured, so the choice never flips on its
+  own), not a screen breakpoint; otherwise the full-width strip stays.
 - **Issues & PRs under list rows** (`ThreadLinkRows`, in `ThreadsView`'s
   list: a project's Overview and a folder's sessions): the list is where a
   thread's whole picture is read, so its links unfold under the subtitle as
@@ -95,7 +97,11 @@ behind a popover.
   same order (kind/state icon in its colour, `#214`, a red dot when an open
   item has failing checks or a conflict; the pill opens it on GitHub), the
   rest behind `+N`, whose card (hover, or click/tap on touch) lists every item
-  with where it stands, each a link. Hover title and `aria-label` carry
+  in the composer strip's lines (`LinkLine`: where it stands, Files changed,
+  refresh, details), so the two lists never drift apart (user, 2026-12-17).
+  A click on `+N` or inside the card pins it until a click outside, so its
+  details popover and the diff dialog can be used; the card sits just under
+  the modal layer so those open above it. Hover title and `aria-label` carry
   `repo#N title · state · checks`; clicks never open the thread. Same data,
   no request.
 - **No commits pill anywhere outside the rail**: list rows, board and band

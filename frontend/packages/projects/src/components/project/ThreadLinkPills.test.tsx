@@ -21,16 +21,16 @@ const thread = (o: Partial<Thread> = {}): Thread => ({
 
 describe('ThreadLinkPills', () => {
     it('is nothing without a link', () => {
-        const { container } = render(<ThreadLinkPills links={undefined} />);
+        const { container } = render(<ThreadLinkPills thread={thread({})} />);
         expect(container.innerHTML).toBe('');
     });
 
     it('shows the open PR first as a link to GitHub, the rest behind +N', () => {
-        render(<ThreadLinkPills links={[
+        render(<ThreadLinkPills thread={thread({ links: [
             link({ kind: 'issue', number: 3, url: 'https://github.com/acme/app/issues/3' }),
             link({ number: 9, state: 'merged', created_at: '2026-11-21T10:00:00Z' }),
             link({ number: 12 }),
-        ]} />);
+        ] })} />);
         const pills = document.querySelectorAll('[data-link-pill]');
         expect(pills).toHaveLength(1);
         expect(pills[0].getAttribute('data-link-pill')).toBe('pr-12');
@@ -40,15 +40,31 @@ describe('ThreadLinkPills', () => {
     });
 
     it('lists every item from the +N pill', async () => {
-        render(<ThreadLinkPills links={[link({ number: 12 }), link({ kind: 'issue', number: 3, title: 'Login broken' })]} />);
+        render(<ThreadLinkPills thread={thread({ links: [link({ number: 12 }), link({ kind: 'issue', number: 3, title: 'Login broken' })] })} />);
         fireEvent.click(document.querySelector('[data-link-more]')!);
         expect(await screen.findByText('#3 Login broken')).toBeTruthy();
         expect(screen.getByText('#12 Fix login')).toBeTruthy();
     });
 
+    it('draws the +N card in the composer strip\'s lines, with Files changed, refresh and details, and keeps it while it is used', async () => {
+        const onRow = vi.fn();
+        render(<div onClick={onRow}><ThreadLinkPills thread={thread({ id: 't1', branch: 'tb/x', links: [link({ number: 12, head: 'tb/x', base: 'main' }), link({ kind: 'issue', number: 3, title: 'Login broken', url: 'https://github.com/acme/app/issues/3' })] })} /></div>);
+        fireEvent.click(document.querySelector('[data-link-more]')!);
+        const card = await screen.findByText('#3 Login broken').then((el) => el.closest('[data-link-card]') as HTMLElement);
+        expect(card).toBeTruthy();
+        expect(screen.getAllByRole('button', { name: 'links.refresh' })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: /links\.detailsOf/ })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: /links\.filesOf/ })).toHaveLength(1);
+        fireEvent.click(screen.getAllByRole('button', { name: /links\.detailsOf/ })[0]);
+        fireEvent.mouseLeave(document.querySelector('[data-link-more]')!);
+        await new Promise((r) => setTimeout(r, 300));
+        expect(screen.getByText('#3 Login broken')).toBeTruthy();
+        expect(onRow).not.toHaveBeenCalled();
+    });
+
     it('does not open the row it sits in', () => {
         const onRow = vi.fn();
-        render(<div onClick={onRow}><ThreadLinkPills links={[link(), link({ number: 13 })]} /></div>);
+        render(<div onClick={onRow}><ThreadLinkPills thread={thread({ links: [link(), link({ number: 13 })] })} /></div>);
         fireEvent.click(document.querySelector('[data-link-pill]')!);
         fireEvent.click(document.querySelector('[data-link-more]')!);
         expect(onRow).not.toHaveBeenCalled();
@@ -59,12 +75,12 @@ describe('ThreadLinkPills', () => {
         expect(linkTrouble(link({ merge_state: 'conflicts' }))).toBe(true);
         expect(linkTrouble(link({ ci: 'pending' }))).toBe(false);
         expect(linkTrouble(link({ ci: 'failing', state: 'merged' }))).toBe(false);
-        render(<ThreadLinkPills links={[link({ ci: 'failing' })]} />);
+        render(<ThreadLinkPills thread={thread({ links: [link({ ci: 'failing' })] })} />);
         expect(document.querySelector('[data-link-pill]')!.getAttribute('aria-label')).toBe('acme/app#12 Fix login · links.open · links.checksFailing');
     });
 
     it('drops a link that is not https', () => {
-        render(<ThreadLinkPills links={[link({ url: 'javascript:alert(1)' })]} />);
+        render(<ThreadLinkPills thread={thread({ links: [link({ url: 'javascript:alert(1)' })] })} />);
         expect(document.querySelector('[data-link-pill]')!.getAttribute('href')).toBeNull();
     });
 });

@@ -1,27 +1,14 @@
 import { useState } from 'react';
-import { Box, IconButton, Link, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Link, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { Thread, ThreadLink } from '../../client';
 import { timeAgo } from '../../utils/format';
-import { DiffIcon } from '../icons';
 import { RailCard, RailShowAll, useRailList } from './infoRail';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { colorOf, linkParts, LinkIcon } from './linkView';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
-
-/** The button that opens a PR's changes, beside its refresh and details buttons. */
-export function FilesButton({ link, onClick }: { link: ThreadLink; onClick: () => void }) {
-    const { t } = useTranslation('projects');
-    return (
-        <Tooltip title={t('links.files')}>
-            <IconButton size="small" aria-label={t('links.filesOf', { ref: `${link.repo}#${link.number}` })} onClick={onClick}
-                sx={{ p: 0.25, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: 36, minHeight: 36 } }}>
-                <DiffIcon sx={{ fontSize: 16 }} />
-            </IconButton>
-        </Tooltip>
-    );
-}
+import { FilesButton } from './LinkLine';
 
 /** One issue or PR: its number and title as a link to GitHub, and under it
  * where it stands and how old that reading is. At the row's end, a refresh and
