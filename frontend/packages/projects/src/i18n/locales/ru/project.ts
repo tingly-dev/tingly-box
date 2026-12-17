@@ -212,7 +212,7 @@ export const project: PluralDict<typeof en> = {
             status: { added: 'Добавлен', modified: 'Изменён', deleted: 'Удалён', renamed: 'Переименован', copied: 'Скопирован', typechange: 'Сменился тип' },
         },
     },
-    attachments: { removed: '{{name}} (удалено)', fromThread: 'Из потока {{name}}' },
+    attachments: { removed: '{{name}} (удалено)', fromThread: 'Из потока {{name}}', actionsFor: 'Действия с {{name}}', open: 'Открыть', download: 'Скачать', attachToDraft: 'Прикрепить к сообщению', showInLibrary: 'Показать в библиотеке', copyName: 'Копировать имя', copyPath: 'Копировать путь', copyCaption: 'Копировать подпись', copyFailed: 'Не удалось скопировать' },
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues и PR',

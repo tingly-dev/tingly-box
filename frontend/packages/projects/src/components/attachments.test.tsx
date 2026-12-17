@@ -142,4 +142,54 @@ describe('conversation attachments', () => {
         fireEvent.mouseOver(thumb);
         expect(await screen.findByRole('tooltip')).toHaveTextContent('The diagram');
     });
+
+    it('offers download, copy and attach from a file\'s menu, and leaves out what the surface cannot do', async () => {
+        const writeText = vi.fn(() => Promise.resolve());
+        Object.assign(navigator, { clipboard: { writeText } });
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+        const attachToDraft = vi.fn();
+        const report = { name: 'report.pdf', path: 'uploads/ab12-report.pdf', type: 'application/pdf', size: 12 };
+        render(
+            <AttachmentGallery owner={{ threadId: 't1' }} files={[report]} actions={{ attachToDraft }}>
+                <AttachmentChips owner={{ threadId: 't1' }} items={[report]} captions={{ [report.path]: 'Q3 numbers' }} />
+            </AttachmentGallery>,
+        );
+        const more = screen.getByRole('button', { name: 'attachments.actionsFor' });
+        fireEvent.click(more);
+        let menu = await screen.findByRole('menu');
+        // No Library on this surface: the item is not offered.
+        expect(within(menu).queryByText('attachments.showInLibrary')).toBeNull();
+        fireEvent.click(within(menu).getByText('attachments.download'));
+        await waitFor(() => expect(click).toHaveBeenCalled());
+        expect(calls()).toContain('/api/v1/projects/threads/t1/attachments/file?path=uploads%2Fab12-report.pdf');
+
+        fireEvent.click(more);
+        fireEvent.click(within(await screen.findByRole('menu')).getByText('attachments.copyPath'));
+        expect(writeText).toHaveBeenLastCalledWith('uploads/ab12-report.pdf');
+        fireEvent.click(more);
+        fireEvent.click(within(await screen.findByRole('menu')).getByText('attachments.copyCaption'));
+        expect(writeText).toHaveBeenLastCalledWith('Q3 numbers');
+
+        // Right-click opens the same menu.
+        fireEvent.contextMenu(screen.getByRole('button', { name: /report\.pdf/ }));
+        menu = await screen.findByRole('menu');
+        fireEvent.click(within(menu).getByText('attachments.attachToDraft'));
+        expect(attachToDraft).toHaveBeenCalledExactlyOnceWith(report);
+    });
+
+    it('offers "show in Library" when the surface has one, and no caption copy without a caption', async () => {
+        const showInLibrary = vi.fn();
+        const notes = file('notes.txt', 'text/plain');
+        render(
+            <AttachmentGallery owner={{ projectId: 'p1' }} files={[notes]} actions={{ showInLibrary }}>
+                <AttachmentChips owner={{ projectId: 'p1' }} items={[notes]} />
+            </AttachmentGallery>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'attachments.actionsFor' }));
+        const menu = await screen.findByRole('menu');
+        expect(within(menu).queryByText('attachments.copyCaption')).toBeNull();
+        expect(within(menu).queryByText('attachments.attachToDraft')).toBeNull();
+        fireEvent.click(within(menu).getByText('attachments.showInLibrary'));
+        expect(showInLibrary).toHaveBeenCalledExactlyOnceWith('notes.txt');
+    });
 });

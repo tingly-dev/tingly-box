@@ -23,6 +23,16 @@ One composer, the same everywhere it is wired:
 - A sent message shows its files above the text, in the conversation and in a
   thread's transcript. An image opens as a thumbnail; a file that was removed
   from disk since shows as "removed".
+- Each sent file has a ⋯ menu (on hover or keyboard focus, always on a touch
+  screen; right-click opens the same menu). A click on the file still opens it;
+  the menu adds what a click cannot: **Open**, **Download** (under its own
+  name, never left to the browser), **Attach to message** (puts the stored
+  file in this conversation's box again, no new upload; not offered while the
+  thread is closed and has no box), **Show in Library** (only where the host
+  provides it), **Copy name**, **Copy path** (library-relative, `uploads/…`)
+  and **Copy caption** (only when the file was sent with one). The surface
+  passes its actions through `AttachmentGallery`'s `actions`; an item it does
+  not pass is left out, not shown disabled.
 
 ## One place for uploads
 
