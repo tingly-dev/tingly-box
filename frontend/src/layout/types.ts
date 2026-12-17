@@ -16,9 +16,11 @@ export interface NavItemBase {
     label: string;
     icon?: ReactNode;
     subtitle?: string;
-    /** Render this link as the action beside a section title in the desktop sidebar. */
+    /**
+     * Opens a group: this link is the "+" of a header titled with this text,
+     * and the rows up to the next plain divider are the group's (GroupedNav).
+     */
     sectionActionFor?: string;
-    compact?: boolean;
     /**
      * Optional short status count rendered right-aligned on the label's own
      * line (e.g. "2/3"), with `tooltip`-style hover text spelling it out.
@@ -56,6 +58,8 @@ export interface NavItemBase {
 
 export interface NavDivider {
     type: 'divider';
+    /** Inside a group (under a `sectionActionFor` header): splits kinds of rows, the group goes on. */
+    sub?: boolean;
 }
 
 export type NavItem = NavItemBase | NavDivider;

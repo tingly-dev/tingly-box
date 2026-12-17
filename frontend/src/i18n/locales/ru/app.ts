@@ -200,6 +200,8 @@ export default {
       "prompt": "Промпт"
     },
     "sidebar": {
+      "fold": "Свернуть {{name}}",
+      "unfold": "Развернуть {{name}}",
       "pinToTop": "Закрепить вверху",
       "unpin": "Открепить",
       "newProfile": "Новый профиль",

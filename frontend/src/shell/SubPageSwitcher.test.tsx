@@ -194,12 +194,14 @@ describe('Gateway navigation', () => {
 
     it('keeps the prompt assistant and the asset library in the Image group, lit on their routes', () => {
         const design = activities().find(item => item.key === 'design')!;
-        const [image, designGroup, ...rest] = subPageGroups(design, '/image/to-prompt');
-        expect(image.map(p => p.path)).toEqual(['/image/playground', '/image/profile/i1', '/image/idea-to-prompt', '/image/library']);
+        // The phone sheet splits at the same rules: drawings, then the assistant and the library, then Design.
+        const [drawings, tools, designGroup, ...rest] = subPageGroups(design, '/image/to-prompt');
+        expect(drawings.map(p => p.path)).toEqual(['/image/playground', '/image/profile/i1']);
+        expect(tools.map(p => p.path)).toEqual(['/image/idea-to-prompt', '/image/library']);
         expect(designGroup.map(p => p.path)).toEqual(['/design/new/blank', '/design', '/design/trash/list']);
         expect(rest).toEqual([]);
-        expect(image.filter(p => p.active).map(p => p.path)).toEqual(['/image/idea-to-prompt']);
-        expect(subPageGroups(design, '/image/library')[0].filter(p => p.active).map(p => p.path)).toEqual(['/image/library']);
+        expect(tools.filter(p => p.active).map(p => p.path)).toEqual(['/image/idea-to-prompt']);
+        expect(subPageGroups(design, '/image/library')[1].filter(p => p.active).map(p => p.path)).toEqual(['/image/library']);
         expect(openSheet('/image/to-prompt').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/idea-to-prompt');
     });
 

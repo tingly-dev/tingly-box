@@ -189,6 +189,8 @@ export default {
       "prompt": "提示词"
     },
     "sidebar": {
+      "fold": "收起 {{name}}",
+      "unfold": "展开 {{name}}",
       "pinToTop": "置顶",
       "unpin": "取消置顶",
       "newProfile": "新建方案",
