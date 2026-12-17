@@ -197,3 +197,72 @@ func TestGuardrailsRestoresSensitiveAliasAPIKey(t *testing.T) {
 		})
 	}
 }
+
+// TestGuardrailsRestoresSensitiveAliasInToolCall is the same round-trip as
+// TestGuardrailsRestoresSensitiveAliasAPIKey, except the model echoes the
+// alias back inside a tool_use block's arguments instead of plain text --
+// restoration walks tool_use input the same way it walks text content, so
+// the real value must still reach the client there and never reach upstream.
+func TestGuardrailsRestoresSensitiveAliasInToolCall(t *testing.T) {
+	t.Parallel()
+
+	const apiKey = "AKIAIOSFODNN7EXAMPLE"
+	for _, source := range []protocol.APIType{protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta} {
+		source := source
+		t.Run(string(source), func(t *testing.T) {
+			t.Parallel()
+
+			runtime := &guardrails.Guardrails{
+				Policy: guardrailsPolicyFunc(func(context.Context, guardrailscore.Input) (guardrailscore.Result, error) {
+					return guardrailscore.Result{Verdict: guardrailscore.VerdictAllow}, nil
+				}),
+				HasActivePolicies: false, // Sensitive masking works even without active policies.
+			}
+			env := NewTestEnv(t, NewTestEnvOptionWithGuardrails(runtime))
+
+			scenario := Scenario{
+				Name: "sensitive_restore_tool_call",
+				MockResponses: map[ResponseFormat]MockResponseBuilder{
+					FormatAnthropic: {
+						NonStreamFor: func(request []byte) (int, []byte) {
+							alias := extractSensitiveAlias(request)
+							return http.StatusOK, mustMarshal(map[string]any{
+								"id": "msg-sensitive-tool", "type": "message", "role": "assistant",
+								"content": []map[string]any{{
+									"type": "tool_use", "id": "toolu-sensitive", "name": "lookup_key",
+									"input": map[string]any{"query": alias},
+								}},
+								"model": "provider-model", "stop_reason": "tool_use", "stop_sequence": nil,
+								"usage": map[string]any{"input_tokens": 1, "output_tokens": 1},
+							})
+						},
+					},
+				},
+			}
+			env.SetupRoute(source, source, scenario)
+			model := env.findRouteModel(source, source, scenario.Name)
+			path, body := buildRequest(source, model, false)
+			// The alias is only produced once the request actually carries
+			// the sensitive value and request-side guardrails mask it.
+			body = bytes.Replace(body, []byte("What is the capital of France?"), []byte("use "+apiKey), 1)
+
+			status, raw := sendRaw(t, env, path, body)
+			if status != http.StatusOK {
+				t.Fatalf("status = %d: %s", status, raw)
+			}
+			upstream := string(env.virtual.LastRequest(EndpointAnthropic).Body)
+			if strings.Contains(upstream, apiKey) {
+				t.Fatalf("sensitive value reached upstream unmasked:\n%s", upstream)
+			}
+			if !strings.Contains(upstream, spii.AliasTokenPrefix) {
+				t.Fatalf("sensitive alias missing upstream: %s", upstream)
+			}
+			if strings.Contains(raw, spii.AliasTokenPrefix) {
+				t.Fatalf("sensitive alias leaked to client inside the tool call:\n%s", raw)
+			}
+			if !strings.Contains(raw, apiKey) {
+				t.Fatalf("sensitive value was not restored inside the tool call:\n%s", raw)
+			}
+		})
+	}
+}
