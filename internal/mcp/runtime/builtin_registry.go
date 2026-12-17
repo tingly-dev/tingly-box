@@ -141,10 +141,7 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 	}
 
 	cfg.Sources = registerBuiltinImages(cfg.Sources)
-
-	// The Advisor is no longer a source. It is a rule/agent flag now, so there
-	// is nothing to seed here; the virtual tool is registered by the server and
-	// resolves its model per request.
+	cfg.Sources = registerBuiltinAdvisor(cfg.Sources)
 
 	if err := setConfig("mcp_runtime", cfg); err != nil {
 		logrus.WithError(err).Error("mcp: failed to save builtin webtools configuration")
@@ -186,4 +183,46 @@ func registerBuiltinImages(sources []typ.MCPSourceConfig) []typ.MCPSourceConfig 
 	}
 	logrus.Info("mcp: registered builtin images configuration")
 	return append(sources, images)
+}
+
+// registerBuiltinAdvisor seeds the in-process Advisor source
+// (.design/advisor-mcp.md), off by default because every call is a paid
+// upstream request. Only the wiring is managed here and it is rewritten on
+// every boot, so whatever an older version stored under the "advisor" id (the
+// retired gateway Advisor had no transport and an "advisor" settings block)
+// becomes a valid source. A record that was not yet this source starts fresh:
+// off, with no tool policies, because its switch meant something else.
+func registerBuiltinAdvisor(sources []typ.MCPSourceConfig) []typ.MCPSourceConfig {
+	advisor := typ.MCPSourceConfig{
+		ID:           mcptools.BuiltinAdvisorSourceID,
+		Name:         mcptools.BuiltinAdvisorSourceName,
+		Enabled:      typ.BoolPtr(false),
+		ToolPolicies: map[string]typ.MCPToolPolicy{},
+	}
+	index := -1
+	for i := range sources {
+		if sources[i].ID == mcptools.BuiltinAdvisorSourceID {
+			index = i
+			if sources[i].Transport == mcptools.TransportInProcess && sources[i].Origin == "builtin" {
+				advisor = sources[i]
+			}
+			break
+		}
+	}
+	advisor.Origin = "builtin"
+	advisor.Transport = mcptools.TransportInProcess
+	advisor.Visibility = typ.ToolVisibilityClient
+	advisor.Command, advisor.Args, advisor.Endpoint = "", nil, ""
+	if advisor.Name == "" {
+		advisor.Name = mcptools.BuiltinAdvisorSourceName
+	}
+	if advisor.ToolPolicies == nil {
+		advisor.ToolPolicies = map[string]typ.MCPToolPolicy{}
+	}
+	if index >= 0 {
+		sources[index] = advisor
+		return sources
+	}
+	logrus.Info("mcp: registered builtin advisor configuration")
+	return append(sources, advisor)
 }

@@ -7,13 +7,12 @@ import {
     toolPolicyPatch,
 } from './toolPresentation';
 
-const tool = { source_id: 'advisor', name: 'advisor', normalized_name: 'x', enabled: false, usage: { client: false, gateway: true }, implementation: 'virtual', input_schema: {} } as never;
+const tool = { source_id: 'advisor', name: 'advisor', normalized_name: 'x', enabled: false, usage: { client: true, gateway: false }, implementation: 'mcp', input_schema: {} } as never;
 
 describe('connectionSummary', () => {
     it('flags what a connection still needs', () => {
         expect(connectionSummary({ id: 'a', transport: 'http', endpoint: '' }).missing).toEqual(['endpoint']);
         expect(connectionSummary({ id: 'a', transport: 'stdio', command: '' }).missing).toEqual(['command']);
-        expect(connectionSummary({ id: 'a', transport: 'advisor', advisor: {} }).missing).toEqual(['advisorModel']);
         expect(
             connectionSummary({ id: 'a', transport: 'http', endpoint: 'https://x', headers: { Authorization: '' } }).missing
         ).toEqual(['headerValue']);
@@ -33,10 +32,11 @@ describe('connectionSummary', () => {
 });
 
 describe('built-in sources', () => {
-    const advisor = { id: 'advisor', transport: 'advisor', origin: 'builtin', enabled: false, tools: ['advisor'] };
+    const advisor = { id: 'advisor', transport: 'inprocess', origin: 'builtin', enabled: false };
     it('keeps server web tools separate from their MCP version', () => {
         expect(isServerToolSource({ id: 'server-webtools', transport: 'stdio' })).toBe(true);
         expect(isServerToolSource({ id: 'webtools', transport: 'stdio' })).toBe(false);
+        expect(isServerToolSource(advisor)).toBe(false);
         expect(connectionSummary({ id: 'server-webtools', transport: 'stdio', command: '/app/tingly-box' })).toMatchObject({
             target: 'Search → — / Fetch → —',
             missing: [],

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/internal/protocol"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -179,55 +178,6 @@ func TestServerReadyCheck(t *testing.T) {
 	}
 }
 
-func TestListEnabledServerToolNames_AdvisorDisabledByDefault(t *testing.T) {
-	r := NewRuntime(func() *typ.MCPRuntimeConfig {
-		return &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
-			ID:         "advisor",
-			Transport:  "advisor",
-			Enabled:    typ.BoolPtr(false),
-			Visibility: typ.ToolVisibilityServer,
-			Tools:      []string{"advisor"},
-		}}}
-	})
-	if r == nil {
-		t.Fatal("expected runtime")
-	}
-
-	r.RegisterAdviser(typ.AdvisorConfig{
-		ProviderUUID:     "test",
-		ProviderResolver: testAdvisorProviderResolver(protocol.APIStyleAnthropic),
-		Model:            "claude-opus-4-6",
-	}, nil)
-
-	names := r.ListEnabledServerToolNames(context.Background())
-	if _, ok := names[NormalizeToolName("builtin", "advisor")]; ok {
-		t.Fatalf("expected %q to be disabled by default", NormalizeToolName("builtin", "advisor"))
-	}
-	if _, ok := names[NormalizeToolName("advisor", "advisor")]; ok {
-		t.Fatalf("expected %q to be disabled by default", NormalizeToolName("advisor", "advisor"))
-	}
-}
-
-func TestAdvisorIsCallableOnlyWhenSelected(t *testing.T) {
-	r := NewRuntime(func() *typ.MCPRuntimeConfig { return &typ.MCPRuntimeConfig{} })
-	if r == nil {
-		t.Fatal("expected runtime")
-	}
-	r.RegisterAdviser(typ.AdvisorConfig{
-		ProviderResolver: testAdvisorProviderResolver(protocol.APIStyleAnthropic),
-	}, nil)
-
-	if _, ok := r.ListCallableServerToolNames(context.Background())[NormalizeToolName("builtin", "advisor")]; ok {
-		t.Fatal("advisor must not be callable without a rule selecting it")
-	}
-	ctx := typ.WithRuleFlags(context.Background(), typ.RuleFlags{
-		AdvisorService: &typ.AdvisorService{Provider: "test", Model: "claude-opus-4-6"},
-	})
-	if _, ok := r.ListCallableServerToolNames(ctx)[NormalizeToolName("builtin", "advisor")]; !ok {
-		t.Fatalf("expected %q to be callable when selected", NormalizeToolName("builtin", "advisor"))
-	}
-}
-
 func TestBuiltinWebtoolsRemainClientVisibleOnly(t *testing.T) {
 	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
 		ID:         "webtools",
@@ -247,22 +197,6 @@ func TestBuiltinWebtoolsRemainClientVisibleOnly(t *testing.T) {
 	}
 	if _, ok := r.ListCallableServerToolNames(context.Background())[NormalizeToolName("webtools", "mcp_web_search")]; ok {
 		t.Fatal("websearch should not be callable through servertool executor")
-	}
-}
-
-func TestAdvisorFollowsTheRuleFlag(t *testing.T) {
-	cfg := &typ.MCPRuntimeConfig{}
-	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
-	t.Cleanup(r.Close)
-	r.VirtualRegistry().Register(coretool.VirtualTool{
-		Name: "advisor", Description: "advisor", InputSchema: map[string]any{"type": "object"}, Visibility: typ.ToolVisibilityServer,
-	})
-	if len(r.ListServerToolsForInjectionForFlags(context.Background(), typ.RuleFlags{})) != 0 {
-		t.Fatal("the Advisor must not be offered without a selecting rule flag")
-	}
-	selected := typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: "p", Model: "m"}}
-	if len(r.ListServerToolsForInjectionForFlags(context.Background(), selected)) != 1 {
-		t.Fatal("the Advisor is offered to a request whose flag selects it")
 	}
 }
 

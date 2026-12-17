@@ -14725,19 +14725,6 @@
           "message"
         ]
       },
-      "AdvisorService": {
-        "type": "object",
-        "properties": {
-          "model": {
-            "type": "string",
-            "description": "Field model"
-          },
-          "provider": {
-            "type": "string",
-            "description": "Field provider"
-          }
-        }
-      },
       "AggregatedStat": {
         "type": "object",
         "properties": {
@@ -25437,9 +25424,6 @@
       "RuleFlags": {
         "type": "object",
         "properties": {
-          "advisor": {
-            "$ref": "#/components/schemas/AdvisorService"
-          },
           "anthropic_endpoint_override": {
             "type": "string",
             "description": "Field anthropic_endpoint_override"

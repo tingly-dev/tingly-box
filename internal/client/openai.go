@@ -54,7 +54,7 @@ type OpenAIClient struct {
 }
 
 // NewOpenAIClient creates a new OpenAI client wrapper over the standard
-// pooled transport chain (session-bound base, rule flags, advisor loopback,
+// pooled transport chain (session-bound base, rule flags,
 // logging).
 func NewOpenAIClient(provider *typ.Provider, model string, sessionID typ.SessionID, extraOptions ...option.RequestOption) (*OpenAIClient, error) {
 	// Rule flags (custom_user_agent with the fixed precedence rule/scenario >
@@ -71,10 +71,10 @@ func NewOpenAIClient(provider *typ.Provider, model string, sessionID typ.Session
 }
 
 // providerTransportChain layers the generic provider round-trippers (rule
-// flags, advisor loopback stamp, logging) over base. Shared by the OpenAI and
+// flags, logging) over base. Shared by the OpenAI and
 // Anthropic constructors.
 func providerTransportChain(base http.RoundTripper, provider *typ.Provider) http.RoundTripper {
-	return wrapWithLogging(wrapWithAdvisorLoopback(wrapWithRuleFlags(base, provider, true)), provider)
+	return wrapWithLogging(wrapWithRuleFlags(base, provider, true), provider)
 }
 
 // newOpenAIClientWithTransport builds the SDK client for baseURL on an already

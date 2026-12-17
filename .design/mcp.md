@@ -15,23 +15,23 @@ Sub-documents own the details:
 | Claude Code profile → MCP profile (`--mcp-config`), MCP token, Projects launches | `claude-profile-mcp.md` |
 | GitHub preset (fixed tool subset, repo scope) | `github-mcp.md` |
 | Built-in Images source (`image_generate` / `image_edit`, in process, over the image routes) | `image-mcp.md` |
+| Built-in Advisor source (`advisor`, a second-model review, in process, over the chat route) | `advisor-mcp.md` |
 | Paste a command or config into the connection form | `mcp-paste-import.md` |
 
 ## 1. Concepts
 
 | Concept | What it is | Reaches an agent / model through |
 |---|---|---|
-| **MCP source** (connection) | An MCP the user connected (stdio / HTTP / SSE, or the GitHub preset). Its tools are **ordinary MCP tools**. The built-in `webtools` source (Search/Fetch over the `mcp-builtin` binary) is one of these, off by default. So is the built-in `images` source (image generation/editing, in process, `image-mcp.md`), also off by default. | A **profile endpoint** only. Never injected into model requests. |
+| **MCP source** (connection) | An MCP the user connected (stdio / HTTP / SSE, or the GitHub preset). Its tools are **ordinary MCP tools**. The built-in `webtools` source (Search/Fetch over the `mcp-builtin` binary) is one of these, off by default. So are the built-in `images` source (image generation/editing, in process, `image-mcp.md`) and the built-in `advisor` source (a second-model review, in process, `advisor-mcp.md`), both off by default. | A **profile endpoint** only. Never injected into model requests. |
 | **MCP profile** (`typ.MCPProfile`) | One entry point: `/api/v1/mcp/<id>`, with its own tool list and per-tool switches. | The agent is configured with that endpoint and calls the tools itself; the agent's own permissions decide. |
-| **Built-in tool** (Server Tool, `server-tool.md`) | A capability injected into model requests instead of being exposed on an endpoint: **Web Tool** and **Advisor**. Not connectable, not in profiles, not on any endpoint. | **Gateway injection** into Chat / Anthropic requests; the gateway executes the calls and strips them from the stream. |
-| **Advisor** | The built-in that consults another model. It reads the whole conversation, which only the gateway sees, so it exists only as injection. An **ordinary server tool**: the rule's internal `advisor` flag names the consultation model. It has no source or settings; no UI writes the flag yet (`tools.md` §4). | Injected when the resolved flags name a provider+model. |
+| **Built-in tool** (Server Tool, `server-tool.md`) | A capability injected into model requests instead of being exposed on an endpoint: **Web Tool**. Not connectable, not in profiles, not on any endpoint. | **Gateway injection** into Chat / Anthropic requests; the gateway executes the calls and strips them from the stream. |
 | **Web Tool** | `mcp_web_search` / `mcp_web_fetch` (source `server-webtools`). Implemented as a built-in, enabled **only by the rule's `web_tool` flag**; no global switch. | Injected for a request whose rule selects them and whose backend is ready; also the direct `/v1/tools/search|fetch` passthrough (DeepSeek, token configured). |
 | **Claude Code profile** | A launch config (`typ.ProfileMeta`); its `mcp_profile` *selects* an MCP profile (a choice, not a switch). | `--mcp-config` file generated at launch (`claude-profile-mcp.md`). |
 
 Two different "profiles" live in the same sidebar; copy always says "MCP
 profile" for this one. Identity of the code: a tool is a *built-in* when it is
 gateway-injected rather than exposed on an endpoint (Web Tool's
-`server-webtools` source, or the advisor virtual tool); everything else is
+`server-webtools` source); everything else is
 ordinary MCP. **Server Tool is a concept independent of flags and MCP**
 (`server-tool.md`); only the old Server Tools page and its source configuration
 are retired.
@@ -52,8 +52,6 @@ AND P is on AND P contains the tool         ─ PROFILE narrows (ProfileAllows)
 AND P's tool switch is on
 AND (GitHub) the repo scope of P admits the call
 
-Advisor:   injected = the rule's internal `advisor` flag names a provider+model
-                      (wired; no UI/API writes it yet)             (no profile)
 Web Tool:  injected = the rule's web_tool selects it AND backend ready
                       (rule value, else the agent's Web Tool toggle, else off;
                        `none` opts a rule out)               (no profile, no source switch)
@@ -72,8 +70,7 @@ Web Tool:  injected = the rule's web_tool selects it AND backend ready
 **Gateway (model requests).** `ProtocolHandler.serverToolsActive(flags)`
 (`internal/protocolserver/protocol_handler.go`) is the one door: true when the
 runtime has a Server Tool to offer — the request's resolved rule flags select
-the Advisor (`flags.SelectsAdvisor()`) or a web tool
-(`flags.SelectsAnyWebTool()`; `none` does not count), or an unconditional
+a web tool (`flags.SelectsAnyWebTool()`; `none` does not count), or an unconditional
 server-visible virtual tool is registered (`Runtime.HasServerToolsForFlags`,
 e.g. the harness's echo provider). Only then does the request run injection
 (`servertransform.MCPToolInjectionTransform` → `Runtime.ListServerToolsForInjectionForFlags`), native
@@ -86,12 +83,10 @@ Connected MCP tools are not injected and never make this path active.
   Responses or other protocol support.
 - Native Search/Fetch definitions are removed only when the corresponding
   server replacement was actually injected into that request. Explicit native
-  named choices, Advisor loopback requests, missing keys, unselected tools and
+  named choices, missing keys, unselected tools and
   unsupported paths keep the native tools.
-- Advisor is offered only when a rule's internal `advisor` flag names a
-  consultation model; nothing writes that flag yet, so it ships unexposed.
-- Injected tools follow the client's tools; Advisor also edits the system
-  prompt. Changing what is injected changes the request prefix (prompt cache).
+- Injected tools follow the client's tools. Changing what is injected changes
+  the request prefix (prompt cache).
 
 **Profile endpoint (agents).** `POST|GET|DELETE /api/v1/mcp/<profileId>` and
 `/stream` (`internal/server/module/mcp/routes.go`). Authenticated by the **MCP
@@ -138,10 +133,9 @@ shared rate limit).
 
 Desktop sidebar and phone switcher ([AI Gateway](./ui-redesign.md#智能网关导航) → MCP, not Power-ups): **MCP Tools**, then one row
 per MCP profile (Default shows as "Default server" in this group, caption "Default MCP profile"; custom ones show their name, caption "MCP profile"), then "New
-profile". **Server Tools is not in the sidebar**; its route
-`/mcp/server-tools` still exists (`MCPServerToolsPage`) until the parked
-frontend lands, but the Advisor source is retired, so it has nothing to list.
-Web Tool is not a Server Tools page setting (§6).
+profile". There is no Server Tools page: it listed only the Advisor, which is
+now an ordinary MCP source, so `/mcp/server-tools` (and the older
+`/tools/servertool`) redirect to MCP Tools. Web Tool is set on rules (§6).
 
 > **Staged frontend** ([target IA](./tools.md) §6, not current navigation): rename this to **Connections** +
 > **Access profiles**, drop the Default row in favor of "All tools", show the
@@ -225,9 +219,6 @@ policy state, not key readiness.
 
 - Claude Code's main (Default, no profile) scenario has no `mcp_profile`
   (`claude-profile-mcp.md` §5).
-- Whether Advisor should also move into a rule flag (`webtool.md` §6).
-  **Done in the backend:** the internal `advisor` flag is wired, its source and
-  settings are gone. **Todo:** expose the flag in the UI (`tools.md` §4).
 - Per-MCP-profile tokens; Codex/OpenCode equivalents of the `--mcp-config` wiring.
 - A compact tree mode for very large profiles (option B, §9).
 
@@ -235,10 +226,12 @@ policy state, not key readiness.
 
 Earlier UI validation records: [relationships](../docs/mcp-usage-relationships-validation.md), [responsibility split](../docs/mcp-responsibility-split-validation.md) and [display cleanup](../docs/mcp-ui-dedup-validation.md). Their page names and counts describe those revisions only.
 
-- **Advisor as a source-backed Server Tool, and the Default profile as an
-  object (changed 2026-12)**: the Advisor source, its settings and its global
-  switch/readiness are gone. It is an ordinary server tool selected by the
-  rule's internal `advisor` flag, which no UI writes yet. The Default profile is
+- **Advisor as a Server Tool (removed 2026-12-17, `advisor-mcp.md`)**: first a
+  source-backed Server Tool, then (2026-12) an unconfigured server tool selected
+  by an internal `advisor` rule flag that no UI wrote. Its leftover source
+  record broke every MCP save (#3262). It is now a built-in MCP source like
+  Images; the gateway path, the flag and the Server Tools page are gone.
+- **The Default profile as an object (changed 2026-12)**: the Default profile is
   retired as a stored object; its off-exceptions fold into global policies, with
   a one-time conflict notice, and the Default route is synthesized for
   compatibility until the parked frontend lands. See `tools.md`.
@@ -264,9 +257,8 @@ Kept short so the reasoning is not lost; the current behaviour is above.
   three places decided whether Web Tool was on (global switch, agent toggle,
   rule flag), and keys were only fillable on another page. Now the flag decides.
   An earlier rule > scenario > global precedence for Web Tool is superseded.
-  Server Tools page now shows only Advisor and was removed from the sidebar
-  (#2894). Its source and settings were later removed; only the internal rule
-  flag remains (`tools.md` §4).
+  Server Tools page then showed only Advisor and was removed from the sidebar
+  (#2894); it was deleted when the Advisor became an MCP source.
 - **"MCP Integration" as the Default profile name**: the full name became
   "Default MCP Server" with a "Default profile" caption.
 - **Tool lists: three shapes, bulk control as an All ▾ menu (2026-11-22)**:

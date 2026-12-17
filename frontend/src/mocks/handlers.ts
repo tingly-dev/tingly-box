@@ -3360,7 +3360,7 @@ export const handlers = [
                     { id: 'server-webtools', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'tingly-box', args: ['mcp-builtin'],
                         env: { WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'deepseek', DEEPSEEK_API_KEY: '__set__' } },
-                    { id: 'advisor', enabled: true, transport: 'advisor', advisor: { model: 'claude-sonnet-5' } },
+                    { id: 'advisor', name: 'Built-in Advisor', origin: 'builtin', enabled: true, transport: 'inprocess', visibility: 'client' },
                     {
                         id: 'filesystem', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/home/user/projects'],
@@ -3427,9 +3427,9 @@ export const handlers = [
             ],
         }
         const advisor = {
-            id: 'advisor', name: 'Advisor', origin: 'builtin', transport: 'advisor',
+            id: 'advisor', name: 'Built-in Advisor', origin: 'builtin', transport: 'inprocess',
             address: '', state: 'connected', processing: 'standard',
-            tools: [tool('advisor', 'advisor', 'Consult a second model', 'virtual', { client: false, gateway: true })],
+            tools: [tool('advisor', 'advisor', 'Consult a second model', 'mcp', { client: true, gateway: false })],
         }
         return HttpResponse.json({
             success: true,

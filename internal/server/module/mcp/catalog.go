@@ -77,12 +77,8 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 			} else if typ.IsMCPSourceEnabled(*s) {
 				return invalid("source %s requires an endpoint", s.ID)
 			}
-		case "advisor":
-			if s.ID != "advisor" {
-				return invalid("advisor transport is reserved for the advisor source")
-			}
 		case mcptools.TransportInProcess:
-			if s.ID != mcptools.BuiltinImagesSourceID {
+			if s.ID != mcptools.BuiltinImagesSourceID && s.ID != mcptools.BuiltinAdvisorSourceID {
 				return invalid("inprocess transport is reserved for built-in sources")
 			}
 		default:
@@ -195,9 +191,6 @@ func (h *Handler) CreateSource(c *gin.Context) {
 	}
 	if source.Origin == "" {
 		source.Origin = "external"
-		if source.Transport == "advisor" {
-			source.Origin = "builtin"
-		}
 	}
 	h.mutate(c, func(cfg *typ.MCPRuntimeConfig) error {
 		for _, s := range cfg.Sources {
