@@ -172,10 +172,10 @@ import {
     IconSortAZ,
 } from '@tabler/icons-react';
 import { tablerMui, tablerMuiFilled } from './tablerMui';
+export type { SvgIconComponent } from './tablerMui';
 
 export { tablerMui, tablerMuiFilled };
 export { OpenAIStyleMark, AnthropicStyleMark, GoogleStyleMark } from './ApiStyleMarks';
-export type { SvgIconComponent } from '@mui/icons-material';
 
 // --- Navigation / chevrons ---------------------------------------------------
 export const ChevronRight = tablerMui(IconChevronRight);
