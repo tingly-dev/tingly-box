@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Box, Button, Link, Popover } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -24,28 +24,32 @@ const pill = {
 // The card a mark sits on opens the thread: a click on the mark stays on it.
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 
+/** Whether the details card can offer Resolve for an item: the same PRs the thread card marks, of a thread that is still open. */
+export const canResolveConflicts = (thread: Thread | undefined, link: ThreadLink): thread is Thread => !!thread && thread.status !== 'resolved' && conflicted(link);
+
 /**
- * One conflicting PR: a quiet "Conflicts" pill (the PR's own pill beside it
- * already says which, so the number only shows when there are several), and
- * on a tap a small card with the PR, what is wrong and Resolve. Opening the
- * card reads the PR from GitHub again, so a conflict that is gone takes the
- * pill with it.
+ * Resolving a conflicting PR, from wherever it is offered (the card's
+ * Conflicts mark, an item's details card): `start(anchor)` reads the PR from
+ * GitHub again and opens the confirmation (the PR, what is wrong, what the
+ * thread will be asked to do, Resolve); Resolve asks the thread. Nothing is
+ * merged or pushed from here.
  */
-export function ConflictBadge({ thread, link, numbered = false }: { thread: Thread; link: ThreadLink; numbered?: boolean }) {
+export function useResolveConflicts(thread: Thread | undefined, link: ThreadLink): { start: (anchor: HTMLElement) => void; open: boolean; confirm: ReactNode } {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [sending, setSending] = useState(false);
     const base = link.base || 'base';
     const title = t('links.conflict.title', { number: link.number, base });
-    const open = (e: React.MouseEvent<HTMLElement>) => {
-        stop(e);
-        setAnchor(e.currentTarget);
+    const start = (el: HTMLElement) => {
+        if (!thread) return;
+        setAnchor(el);
         // Fresh, not polled: the server skips an item read under 30 s ago.
         void api.POST('/api/v1/projects/threads/{id}/links/refresh', { params: { path: { id: thread.id } }, body: { repo: link.repo, kind: 'pr', number: link.number } }).catch(() => undefined);
     };
     const resolve = async (e: { stopPropagation(): void }) => {
         stop(e);
+        if (!thread) return;
         setSending(true);
         try {
             await unwrap(api.POST('/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: thread.id, number: link.number } }, body: { repo: link.repo } }));
@@ -57,32 +61,48 @@ export function ConflictBadge({ thread, link, numbered = false }: { thread: Thre
             setSending(false);
         }
     };
+    const confirm = (
+        <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)} onClick={stop} onKeyDown={stop}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+            slotProps={{ paper: { role: 'dialog', 'aria-label': title, sx: { p: 1.5, width: 300, maxWidth: '92vw', mt: 0.5 } } }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: fontSizes.sm }}>
+                <PullRequest sx={{ fontSize: 16, flexShrink: 0, color: (th) => colorOf(th, 'success') }} />
+                <Link href={link.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" noWrap title={`${link.repo}#${link.number} ${link.title}`} sx={{ fontWeight: 600 }}>
+                    #{link.number} {link.title}
+                </Link>
+            </Box>
+            <Box sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: fontSizes.sm, color: 'text.primary', '& svg': { fontSize: 14, color: (th) => colorOf(th, 'error') } }}>
+                <Warning />{t('links.conflict.with', { base })}
+            </Box>
+            <Box sx={{ mt: 0.5, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('links.conflict.explain', { base })}</Box>
+            <Box sx={{ mt: 1.25, display: 'flex', justifyContent: 'flex-end' }}>
+                <Button size="small" variant="contained" disableElevation disabled={sending} onClick={resolve}
+                    aria-label={t('links.conflict.resolveLabel', { number: link.number })}>
+                    {t('links.conflict.resolve')}
+                </Button>
+            </Box>
+        </Popover>
+    );
+    return { start, open: !!anchor, confirm };
+}
+
+/**
+ * One conflicting PR: a quiet "Conflicts" pill (the PR's own pill beside it
+ * already says which, so the number only shows when there are several), and
+ * on a tap the confirmation (`useResolveConflicts`). Opening it reads the PR
+ * from GitHub again, so a conflict that is gone takes the pill with it.
+ */
+export function ConflictBadge({ thread, link, numbered = false }: { thread: Thread; link: ThreadLink; numbered?: boolean }) {
+    const { t } = useTranslation('projects');
+    const resolve = useResolveConflicts(thread, link);
+    const title = t('links.conflict.title', { number: link.number, base: link.base || 'base' });
     return (
         <>
-            <Box component="button" type="button" data-conflict={`${link.number}`} aria-haspopup="dialog" aria-expanded={!!anchor} aria-label={title} title={title}
-                onClick={open} onKeyDown={stop} sx={pill}>
+            <Box component="button" type="button" data-conflict={`${link.number}`} aria-haspopup="dialog" aria-expanded={resolve.open} aria-label={title} title={title}
+                onClick={(e: React.MouseEvent<HTMLElement>) => { stop(e); resolve.start(e.currentTarget); }} onKeyDown={stop} sx={pill}>
                 <Warning />{numbered ? t('links.conflict.labelNumbered', { number: link.number }) : t('links.conflict.label')}
             </Box>
-            <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)} onClick={stop} onKeyDown={stop}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-                slotProps={{ paper: { role: 'dialog', 'aria-label': title, sx: { p: 1.5, width: 300, maxWidth: '92vw', mt: 0.5 } } }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: fontSizes.sm }}>
-                    <PullRequest sx={{ fontSize: 16, flexShrink: 0, color: (th) => colorOf(th, 'success') }} />
-                    <Link href={link.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" noWrap title={`${link.repo}#${link.number} ${link.title}`} sx={{ fontWeight: 600 }}>
-                        #{link.number} {link.title}
-                    </Link>
-                </Box>
-                <Box sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: fontSizes.sm, color: 'text.primary', '& svg': { fontSize: 14, color: (th) => colorOf(th, 'error') } }}>
-                    <Warning />{t('links.conflict.with', { base })}
-                </Box>
-                <Box sx={{ mt: 0.5, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('links.conflict.explain', { base })}</Box>
-                <Box sx={{ mt: 1.25, display: 'flex', justifyContent: 'flex-end' }}>
-                    <Button size="small" variant="contained" disableElevation disabled={sending} onClick={resolve}
-                        aria-label={t('links.conflict.resolveLabel', { number: link.number })}>
-                        {t('links.conflict.resolve')}
-                    </Button>
-                </Box>
-            </Popover>
+            {resolve.confirm}
         </>
     );
 }
