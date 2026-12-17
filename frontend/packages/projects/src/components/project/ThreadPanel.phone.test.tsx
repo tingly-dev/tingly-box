@@ -39,14 +39,25 @@ describe('the thread page on a phone', () => {
     it('opens details directly from the compact bar', () => {
         render(<ThreadPanel {...props} />);
         expect(screen.getByText('Work')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'thread.resolveQuick' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'rail.title' }));
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getByRole('region', { name: 'rail.status' })).toBeInTheDocument();
     });
 
-    it('keeps Resolve but not a duplicate Details item in More', () => {
+    it('gives a folder session the same Details button as a thread, not a More-menu entry', () => {
+        render(<ThreadPanel {...props} folder backLabel="New session" />);
+        expect(screen.getByRole('button', { name: 'rail.title' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'thread.backTo' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
+        expect(screen.queryByRole('menuitem', { name: 'rail.title' })).toBeNull();
+    });
+
+    it('puts Resolve before Details in the compact bar; More keeps Resolve but not Details', () => {
         render(<ThreadPanel {...props} />);
+        const resolve = screen.getByRole('button', { name: 'thread.resolveQuick' });
+        const details = screen.getByRole('button', { name: 'rail.title' });
+        expect(resolve).toBeEnabled();
+        expect(resolve.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'thread.actions' }));
         expect(screen.getByRole('menuitem', { name: 'thread.resolve' })).toBeEnabled();
         expect(screen.queryByRole('menuitem', { name: 'rail.title' })).toBeNull();

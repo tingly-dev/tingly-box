@@ -13,7 +13,7 @@ import { timeAgo } from '../../utils/format';
 
 /** Where a sent file's bytes come from: its sending thread's attachments. */
 export const fileSrc = (f: Pick<PublishedFile, 'thread_id' | 'path'>): string =>
-    `/api/v1/threads/${f.thread_id}/attachments/file?path=${encodeURIComponent(f.path)}`;
+    `/api/v1/projects/threads/${f.thread_id}/attachments/file?path=${encodeURIComponent(f.path)}`;
 
 /** How long a "show in conversation" waits for the message to render: tries × interval. */
 export const REVEAL_TRIES = 10;
@@ -46,7 +46,7 @@ export function usePublishedFiles(scope: { threadId: string } | { projectId: str
         if (!threadId && !projectId) return;
         let live = true;
         const read = threadId
-            ? unwrap(api.GET('/api/v1/threads/{id}/files', { params: { path: { id: threadId } } }))
+            ? unwrap(api.GET('/api/v1/projects/threads/{id}/files', { params: { path: { id: threadId } } }))
             : unwrap(api.GET('/api/v1/projects/{id}/files', { params: { path: { id: projectId! } } }));
         read.then((r) => { if (live) { setFiles(r.files ?? []); setFailed(false); } }, () => { if (live) setFailed(true); });
         return () => { live = false; };

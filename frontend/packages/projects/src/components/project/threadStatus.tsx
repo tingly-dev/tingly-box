@@ -168,7 +168,7 @@ export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks
             <Stream />{t('thread.tasksBadge', { count: thread.running_tasks })}
         </Box>
     );
-    const links = showLinks && <ThreadLinkPills links={thread.links} />;
+    const links = showLinks && <ThreadLinkPills thread={thread} />;
     // A conflicting PR is something to act on wherever the thread shows, with its Resolve.
     const conflicts = thread.status !== 'resolved' && (thread.links ?? []).some(conflicted) ? <ConflictBadges thread={thread} /> : null;
     const lead = showLinks ? stripLinks(thread.links)[0] : undefined;

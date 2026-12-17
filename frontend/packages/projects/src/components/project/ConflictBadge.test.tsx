@@ -61,14 +61,14 @@ describe('ConflictBadge', () => {
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: '#12 Fix export' })).toHaveAttribute('href', 'https://github.com/acme/w/pull/12');
         expect(screen.getByText('links.conflict.with main')).toBeInTheDocument();
-        expect(post).toHaveBeenCalledWith('/api/v1/threads/{id}/links/refresh', { params: { path: { id: 't1' } }, body: { repo: 'acme/w', kind: 'pr', number: 12 } });
+        expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/links/refresh', { params: { path: { id: 't1' } }, body: { repo: 'acme/w', kind: 'pr', number: 12 } });
     });
 
     it('sends the Resolve from the card and says so', async () => {
         render(<ConflictBadges thread={thread()} />);
         fireEvent.click(mark());
         fireEvent.click(screen.getByRole('button', { name: 'links.conflict.resolveLabel 12' }));
-        expect(post).toHaveBeenCalledWith('/api/v1/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: 't1', number: 12 } }, body: { repo: 'acme/w' } });
+        expect(post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: 't1', number: 12 } }, body: { repo: 'acme/w' } });
         await waitFor(() => expect(notify).toHaveBeenCalledWith('links.conflict.sent 12', 'success'));
         expect(mark()).toBeInTheDocument();
     });

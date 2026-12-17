@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { mockClaudeCodeModels } from './claudeCodeModels'
 import { projectsHandlers } from './projectsHandlers'
+import { remoteGatewayHandlers, remoteHostsHandlers } from './remoteHostsHandlers'
 import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
 import { createSkillHandlers } from './skillHandlers'
@@ -2155,6 +2156,9 @@ const mockBuiltinMcpSources = new Set(['server-webtools', 'advisor'])
 
 const mockUiPrefs: Record<string, unknown> = {};
 
+// Scenario bool flags switched during this mock session (unset = on).
+const mockScenarioBoolFlags = new Map<string, boolean>()
+
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
 
@@ -2930,7 +2934,7 @@ export const handlers = [
         return HttpResponse.json({
             success: true,
             valid: true,
-            flags: { skill_ide: true, guardrails: true, projects: true },
+            flags: { skill_ide: true, guardrails: true, projects: true, design: true, remote_hosts: true },
         })
     }),
 
@@ -3060,12 +3064,13 @@ export const handlers = [
     // enable them all in mock mode so their gated pages are screenshot-able.
     http.get('/api/v1/scenario/:scenario/flag/:flag', ({ params }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
-        return HttpResponse.json({ success: true, data: { scenario, flag, value: true } })
+        return HttpResponse.json({ success: true, data: { scenario, flag, value: mockScenarioBoolFlags.get(`${scenario}/${flag}`) ?? true } })
     }),
 
     http.put('/api/v1/scenario/:scenario/flag/:flag', async ({ params, request }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
         const body = await request.json() as { value?: boolean }
+        mockScenarioBoolFlags.set(`${scenario}/${flag}`, body.value ?? true)
         return HttpResponse.json({ success: true, data: { scenario, flag, value: body.value ?? true } })
     }),
 
@@ -4609,6 +4614,31 @@ export const handlers = [
     http.get('/api/v1/config/dsh/status', () => HttpResponse.json({
         success: true, state: 'applied', path: '~/.dsh/settings.yaml', differences: [],
     })),
+    // Amp: starts "not applied" so Apply Config is the obvious next step.
+    http.get('/api/v1/config/amp/status', () => HttpResponse.json({
+        success: true, state: 'not_applied', path: '~/.config/amp/settings.json', differences: [],
+    })),
+    http.get('/api/v1/config/amp', () => HttpResponse.json({
+        success: true, exists: false, url: '', hasKey: true,
+    })),
+    http.post('/api/v1/config/preview/amp', ({request}) => {
+        const baseUrl = new URL(request.url).origin;
+        return HttpResponse.json({
+            success: true,
+            settingsJson: JSON.stringify({'amp.url': baseUrl}, null, 2),
+            secretsJson: JSON.stringify({[`apiKey@${baseUrl}`]: '<your Amp API key from `amp login`>'}, null, 2),
+            url: baseUrl,
+            hasKey: true,
+        });
+    }),
+    http.post('/api/v1/config/apply/amp', ({request}) => {
+        const baseUrl = new URL(request.url).origin;
+        return HttpResponse.json({
+            success: true, url: baseUrl,
+            settingsResult: {success: true, created: true, message: 'Created ~/.config/amp/settings.json'},
+            secretsResult: {success: true, created: true, message: 'Created ~/.local/share/amp/secrets.json'},
+        });
+    }),
     // WorkBuddy: starts "not applied" so Apply Config is the obvious next step.
     http.get('/api/v1/config/workbuddy/status', () => HttpResponse.json({
         success: true, state: 'not_applied', path: '~/.workbuddy/models.json, ~/.workbuddy-ai/models.json', differences: [],
@@ -4943,5 +4973,8 @@ export const handlers = [
             message: 'Codex configuration applied',
         })
     }),
+    // Before Projects': a remote host's ids and the merged lists (D14).
+    ...remoteGatewayHandlers,
     ...projectsHandlers,
+    ...remoteHostsHandlers,
 ]

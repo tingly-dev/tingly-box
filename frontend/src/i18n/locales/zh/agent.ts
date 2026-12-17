@@ -125,6 +125,7 @@ export default {
       "claude_desktop": "为 Claude Desktop 桌面应用提供 API 代理",
       "codex": "通过 Tingly Box 代理使用 OpenAI Codex 编码助手",
       "opencode": "支持自带密钥（BYOK）的 OpenCode AI 开发环境",
+      "amp": "通过本地 amp.url 后端覆盖，将 Amp 编码 Agent 接入 Tingly Box",
       "xcode": "通过 Tingly Box 代理，在 Xcode 中用于 iOS/macOS 开发的 AI 编码助手",
       "vscode": "自带密钥：通过 Tingly Box 代理，在 VS Code Copilot 中使用你自己的 API Key",
       "cursor": "通过 Tingly Box 代理接入 Cursor，默认开启 Cursor 兼容处理。Cursor 是从其云端服务器发起请求的，因此这里的地址必须是公网可访问的 HTTPS 地址，不能是 localhost。",
@@ -184,6 +185,10 @@ export default {
       "modalDescription": "把 dsh 的模型 provider 插件指向本页面上方显示的 base URL 和 API Key，具体插件配置请参考下方仓库中的说明。",
       "applyFailed": "应用配置失败"
     },
+    "amp": {
+      "installDescription": "使用 `curl -fsSL https://ampcode.com/install.sh | bash`（macOS/Linux）安装 Amp CLI；Windows 使用 PowerShell，或 `brew install ampcode/tap/ampcode`。安装后先执行一次 `amp login` 登录。",
+      "viewDocs": "Amp 文档"
+    },
   },
   "scenarioOverview": {
     "title": "智能网关",
@@ -199,6 +204,7 @@ export default {
       "experimentalTooltip": "实验性功能",
       "beta": "Beta",
       "betaTooltip": "Beta 功能——可用，仍在完善",
+      "openSettings": "在设置中打开",
     },
     // Scenario descriptions intentionally omitted — falls back to English. Do not add Chinese translations here.
     "descriptions": {}
@@ -342,6 +348,26 @@ export default {
     "applySuccess": "DeepSeek Harness 配置已应用到 $DSH_HOME",
     "applyFailed": "应用配置失败",
     "modelsPreviewNote": "写入 settings.yaml 的模型 id：{{models}}"
+  },
+  "ampConfig": {
+    "title": "配置 Amp",
+    "subtitle": "通过本地 amp.url 覆盖把 Amp CLI 指向 Tingly Box",
+    "tabQuick": "快速配置",
+    "tabManual": "手动配置",
+    "localNote": "Amp 在本机直接访问此网关。Tingly Box 用本页的 Amp 规则处理 /api/provider/... 下的模型请求，并把 Amp 的账号与线程请求转发到 ampcode.com。",
+    "loginNote": "请先执行 amp login：自动配置会把本机已保存的 Amp API key 复制到本地条目。",
+    "noKeyWarning": "在 ~/.local/share/amp/secrets.json 中未找到 Amp API key。请先执行 amp login，再重新应用。",
+    "filesTitle": "写入的文件",
+    "keyValueMasked": "<你的 Amp API key>",
+    "modelsNote": "模型请求由本页规则路由：* 规则会匹配 Amp 的所有模型 ID，也可以使用精确的规范 ID（例如 anthropic/claude-opus-5-5）。",
+    "accountNote": "Amp 的账号与线程接口会用同一个 Amp API key 转发到 ampcode.com；Tingly Box 不会另行保存该密钥。",
+    "settingsHeading": "第 1 步 · 创建或更新 `~/.config/amp/settings.json`",
+    "settingsDesc": "amp.url 会替换 Amp 的后端地址。请保留该文件中已有的其他设置。",
+    "secretsHeading": "第 2 步 · 创建或更新 `~/.local/share/amp/secrets.json`",
+    "secretsDesc": "键名必须与 amp.url 完全一致。值是 Amp API key（即已有的 `apiKey@https://ampcode.com/` 条目），不是 Tingly Box 的模型 token。",
+    "keyNote": "“快速配置”会自动复制 Amp API key；手动配置显示占位符，避免回显凭据。",
+    "applySuccess": "Amp 配置已应用",
+    "applyFailed": "应用 Amp 配置失败"
   },
   "prompt": {
     "menu": "提示词",

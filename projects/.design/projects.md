@@ -177,7 +177,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
 - **项目页**：左侧项目对话（消息、线程卡片、提议卡片、输入框）；右侧 **Overview**（Threads 按状态分组 / Library / Memory 入口），点线程卡片或行 → 右侧切到线程详情（过程、审批、PR 与其改动、操作、线程输入框）。头部：名称、收藏、Overview 开关（等你处理时有小红点）、设置。
 - **输入框上方的信息面板**：线程和工作目录会话的输入框正上方一块面板，回答“在哪跑、哪个分支、会不会等我”，一条信息占一行（图标、名称、值、行尾操作）：文件夹（完整路径，长了保留结尾；复制 `cd`）、当前分支（项目线程是 worktree 分支，会话读文件夹当前分支，每轮结束刷新；复制分支名）、自动回答（点值切换）。面板可折叠（默认折叠，按浏览器记住）；折叠时只露当下最相关的一条，其余记成 “+N”：先是不需要用户也会发生的事（等待中的问题几点自动回答，将来 CI 失败），再是会变的状态（当前分支，将来 PR / CI），文件夹路径只在没有别的可露时才露。这样宽屏窄栏都只占一行，加信息也不会把这一行越撑越长。路径和分支只在这里出现，不再在线程头部重复；以后的 PR / CI 等信息再加一行即可。
 - **项目设置**：默认打开「基本」。页签依次为基本、提示词、记忆、技能、计划、GitHub、用量、沙箱。「自动化」在「基本」的「线程默认」下方，两张卡一起保存。提示词与记忆一起管理上下文，用量与沙箱限额相邻。归档和删除仍在「基本」底部的危险区。
-- **新建项目**：名称必填，Goal、仓库（本地路径，即时校验是否 git 仓库并显示当前分支）可选。
+- **新建项目**：名称必填，Goal、仓库（本地路径，可由目录选择器浏览挑选，即时校验是否 git 仓库并显示当前分支）可选。目录选择器见 [directory-picker.md](./directory-picker.md)。
 - 空项目首屏：教育内容内嵌（UX 原则 8）——说明"把任务丢进来、它会开线程、回来看等你处理"，并给 3 个可点的示例任务。
 
 ## 6. 与旧实现的关系
@@ -221,7 +221,8 @@ MVP 已实现（§2 中标 ✅ 的部分）。验证：
 
 ### 9.3 路由、鉴权、存储
 
-- **路由**：全部在 `/api/v1/projects` 下，嵌入和独立两种模式路径一致。线程是 `/projects/:id/threads/:tid/*`，只能经由所属项目访问；另有 `/projects/models`、`/projects/runtime`、`/projects/repos/inspect`。设置、Chats、health 只在独立版注册（`server.build`）。
+- **路由**：全部在 `/api/v1/projects` 下，嵌入和独立两种模式路径一致。项目的线程列表和新建是 `/projects/:id/threads`；按线程 id 寻址的一切是 `/projects/threads/:tid/*`（跨项目的线程列表是 `GET /projects/threads`）；另有 `/projects/models`、`/projects/runtime`、`/projects/repos/inspect`。设置、Chats、health 只在独立版注册（`server.build`）。
+- **一个前缀（2026-12-16）**：线程接口曾在 `/api/v1/threads/…`，现在搬到 `/api/v1/projects/threads/…`，Projects 的每个接口都在同一个受控前缀下。这样宿主只要看一个前缀就能统一鉴权、开关、转发（例如把带主机标识的请求转给远程 tingly-box），不会漏掉一组路径。旧路径保留一个版本：`thread` 模块的 `threadRoutes` 在新路径注册进 spec，同时把旧路径挂在同一组的 gin 路由上（不进 spec），之后删除。
 - **鉴权**：嵌入时挂在宿主的 V1 组下，受宿主的 Bearer token 保护。独立版无鉴权、只听本机。
 - **存储**：嵌入时 `DataDir` 是 `<tingly-box 数据目录>/projects`，数据库和项目目录（memory、library、worktree）都在这里，不和宿主主库合表：各自迁移、互不阻塞，删掉这个功能就是删一个目录。
 - **启停**：宿主的开关关闭时不调用 `Start`，不恢复线程，也不拉起 `claude` 进程。
@@ -230,6 +231,7 @@ MVP 已实现（§2 中标 ✅ 的部分）。验证：
 ### 9.4 前端
 
 - **入口**：`src/embed.ts` 导出 `ProjectsHostProvider`、`ProjectsPage`、`ProjectPage`。宿主通过 `ProjectsHost` 注入带鉴权的 `fetch`（事件流和 Library 下载也走它）、路由位置（`paths.list`、`paths.project(id)`）和 `onProjectsChanged`。事件流用 fetch 读取，不用 `EventSource`，因为后者带不了鉴权头。页面不带自己的 `ThemeProvider`，用宿主的。
+- **其他机器的项目**：页面只有一个后端。宿主（Tingly Box 的远程主机）把另一台机器的实体以 `<host>~<id>` 列进同一个列表（带 `origin`），页面照常按 id 读写，服务端按 id 分发。不指名实体的少数调用（模型列表、权限模式、默认值、新建项目或目录、目录浏览）用 `onHost(host)` 带 `?host=`，机器取自页面项目的 id（`hostOf`）、`MachineProvider` 或新建流程 URL 的 `host`；文件夹页按路径定位，远程的加 `?host=`。见根仓库 `.design/remote-hosts.md` D14。
 - **外观**：独立版和 Tingly Box 共用 `@tingly/ui`（主题、图标、页面原语：`PageHeader`、`EmptyState`、`ConfirmDialog` 等），即同一 pnpm workspace 里的 `frontend/packages/ui`。
 - **挂载方式**：宿主把本仓库前端加进自己的 pnpm workspace，用 `lazy()` 挂页面。不用 iframe，也不在子路径下另挂一个 SPA，否则会出现两套侧栏、两套主题和两套登录状态。
 - **共享依赖**：react、react-dom、@mui/material、react-router-dom、i18next、react-i18next 作为 peerDependencies，只打包一份；i18n 用独立命名空间 `projects`。

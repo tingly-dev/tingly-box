@@ -7,7 +7,7 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key }),
 }));
 vi.mock('@/contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableProjects: true, enableDesign: true }),
 }));
 vi.mock('@/layout/useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: { claude_code: [{ id: 'p1', name: 'ds' }, { id: 'p2', name: 'sonnet' }] } }) }));
@@ -34,8 +34,8 @@ afterEach(() => {
 describe('phone sub-pages', () => {
     it('cover every page the desktop sidebar lists, for every activity', () => {
         const list = activities();
-        // Gateway, Image, Dashboard and System all have several pages.
-        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'image', 'dashboard', 'system']));
+        // Gateway, Design, Dashboard and System all have several pages.
+        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'design', 'dashboard', 'system']));
         for (const item of list) {
             for (const path of pathsOf(item)) {
                 const pages = subPageGroups(item, path).flat();
@@ -179,23 +179,36 @@ describe('Gateway navigation', () => {
         expect(sheet.getByRole('link', { name: 'Cursor' })).toBeInTheDocument();
     });
 
-    it('places Image API only in Gateway and keeps drawings under Image', () => {
+    it('places Image API only in Gateway and keeps drawings under Design', () => {
         const items = activities();
         const gateway = items.find(item => item.key === 'scenario')!;
-        const image = items.find(item => item.key === 'image')!;
+        const image = items.find(item => item.key === 'design')!;
         expect(pathsOf(image)).not.toContain('/image/api');
         expect(pathsOf(gateway)).toContain('/image/api');
         expect(resolveActiveActivity(items, '/image/api', 'image')).toBe('scenario');
-        expect(resolveActiveActivity(items, '/image/playground', 'scenario')).toBe('image');
+        expect(resolveActiveActivity(items, '/image/playground', 'scenario')).toBe('design');
         const sheet = openSheet('/image/api');
         expect(sheet.getByRole('button', { name: 'API', expanded: true })).toBeInTheDocument();
         expect(sheet.getByRole('link', { name: 'Image API' })).toHaveAttribute('aria-current', 'page');
     });
 
+    it('keeps the prompt assistant and the asset library in the Image group, lit on their routes', () => {
+        const design = activities().find(item => item.key === 'design')!;
+        // The phone sheet splits at the same rules: drawings, then the assistant and the library, then Design.
+        const [drawings, tools, designGroup, ...rest] = subPageGroups(design, '/image/to-prompt');
+        expect(drawings.map(p => p.path)).toEqual(['/image/playground', '/image/profile/i1']);
+        expect(tools.map(p => p.path)).toEqual(['/image/idea-to-prompt', '/image/library']);
+        expect(designGroup.map(p => p.path)).toEqual(['/design/new/blank', '/design', '/design/trash/list']);
+        expect(rest).toEqual([]);
+        expect(tools.filter(p => p.active).map(p => p.path)).toEqual(['/image/idea-to-prompt']);
+        expect(subPageGroups(design, '/image/library')[1].filter(p => p.active).map(p => p.path)).toEqual(['/image/library']);
+        expect(openSheet('/image/to-prompt').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/idea-to-prompt');
+    });
+
     it('ignores an old hidden drawing workspace without resetting Image API preferences', () => {
         localStorage.setItem('scenario.hiddenScenarios', '["imagegen","image-api"]');
         const items = activities();
-        expect(items.find(item => item.key === 'image')?.defaultPath).toBe('/image/playground');
+        expect(items.find(item => item.key === 'design')?.defaultPath).toBe('/image/playground');
         expect(pathsOf(items.find(item => item.key === 'scenario')!)).not.toContain('/image/api');
         expect(openSheet('/image/library').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/library');
     });
@@ -260,4 +273,13 @@ describe('Gateway navigation', () => {
         expect(links.filter(path => path === '/agent/codex')).toHaveLength(1);
         expect(links).not.toContain('/agent/pi');
     });
+});
+
+it('switches drawings and design projects in the same phone sheet', () => {
+    const design = activities().find(i => i.key === 'design')!;
+    for (const path of ['/design/new/blank', '/design', '/design/trash/list', '/image/profile/i1']) {
+        const pages = subPageGroups(design, path).flat();
+        expect(pages.filter(row => row.active).map(row => row.path)).toEqual([path]);
+        expect(pages.map(row => row.path)).toEqual(expect.arrayContaining(['/image/playground', '/design', '/design/trash/list']));
+    }
 });

@@ -89,6 +89,7 @@
 | [cursor.md](./cursor.md) | Cursor Scenario — the public-URL constraint | 设计说明；局部实施状态见正文 |
 | [opencode-session.md](./opencode-session.md) | OpenCode Zen session header | 设计说明；局部实施状态见正文 |
 | [opencode-quota.md](./opencode-quota.md) | OpenCode（Zen / Go）配额方案 | 设计说明；局部实施状态见正文 |
+| [amp.md](./amp.md) | Amp as a Client：本地 `amp.url` 代理（模型走 `amp` scenario，账号/线程转发 ampcode.com，使用 Amp API key）与模型 ID/规则 | 已实现（TEP #3212） |
 | [quota-semantics.md](./quota-semantics.md) | Quota 语义归一 | 设计说明；局部实施状态见正文 |
 | [routing-limits.md](./routing-limits.md) | 路由限额算子：账号/规则/模型并发上限 + 滑动窗口用量/额度，及按人员（Sharing Key）、Team 整体、Team 成员默认的限额（Team 友好） | 已实现；研究见 `.research/routing-concurrency-usage-operators.md` |
 | [quota-relay.md](./quota-relay.md) | Quota 中继：端侧看到中央的 quota | 设计说明；局部实施状态见正文 |
@@ -120,6 +121,7 @@
 | [projects-im.md](./projects-im.md) | IM 聊天并入 Projects：chat 绑定到线程、IM 里审批、点名线程（TEP-2143；旧路径保留的决定见下一行） | 部分实施 |
 | [remote-into-projects.md](./remote-into-projects.md) | Remote 的聊天控制（`@cc`、`@tb`、`/cd` 等）逐项迁到 Projects 的文件夹或项目，Remote 只留接入层 | 已实施；`@tb`/`@cc` 已下线 |
 | [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 已实施 |
+| [remote-hosts.md](./remote-hosts.md) | 远程主机：Workspace 通过 SSH 接入另一台机器上的 tingly-box，其项目在同一套 Projects 页面里像本机一样使用（D14：一个 Projects API，服务端按 `<host>~<id>` 分发）；配置、隧道、寻址、信任边界与 UI 摆放 | 后端 PR #3204，前端 PR #3228；V3 为提案 |
 | [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令，按 AAIF Agent Skills 标准：项目 `.agents/skills/<name>/SKILL.md` 为规范存储，`.claude/skills`、`.claude/commands` 只读兼容，`config.json` 的 `custom_commands` 为全局兜底；解析/发现/校验/监听在独立公共模块 `agentskills`（独立 go.mod、仅标准库），服务端展开、composer 管理对话框 | 已实施（v3：Agent Skills） |
 | [thread-cleanup.md](./thread-cleanup.md) | Projects 线程清理与 worktree 回收：Archive（释放 worktree、保留分支、可 Restore）、Delete、安全检查、批量清理与自动策略；含本机积压实测 | 提案，等待决定；未实施 |
 | [projects-ui.md](./projects-ui.md) | Projects 面板的 UI 对齐：对照 TB 页面和官方 Projects 的审查与分批计划 | 进行中 |
@@ -186,6 +188,7 @@
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |
 | [onboarding-ux.md](./onboarding-ux.md) | Onboarding UX — guidance for first-time users | 设计说明；局部实施状态见正文 |
 | [ui-redesign.md](./ui-redesign.md) | [智能网关导航](./ui-redesign.md#智能网关导航)：分组、置顶、编辑、归属与落点；[用户指南](../docs/user-manual.md#gateway-navigation) | 导航已实施；后文保留重设计调研、撤回及后续项 |
+| [power-ups.md](./power-ups.md) | Power-ups：齿轮菜单与 System → Experimental 共用一份开关注册表与状态；新增 flag 的步骤与完整性测试 | 已实现 |
 | [agent-page-redesign.md](./agent-page-redesign.md) | Agent 页重设计 — 模板、配置状态与实施边界 | A–D 落地；E 部分撤回；Profile 暂缓 |
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |
 | [homepage-switcher.md](./homepage-switcher.md) | GitHub Pages 首页：产品与语言切换器（Tingly Box ⇄ Tingly Projects、EN ⇄ 中文，注册表可扩展、按浏览器记住、每页一个 URL）、Projects 页（智能协调·多线并行·无限可能）与其自上而下的节点协同图 | 已实现 |

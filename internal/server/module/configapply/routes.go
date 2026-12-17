@@ -63,6 +63,18 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(DshConfigResponse{}),
 	)
 
+	router.GET("/config/amp/status", h.GetAmpConfigStatus,
+		swagger.WithDescription("Whether ~/.config/amp/settings.json points Amp at this gateway with the credential Auto Config would write now"),
+		swagger.WithTags("config"),
+		swagger.WithResponseModel(ClientConfigStatusResponse{}),
+	)
+
+	router.GET("/config/amp", h.GetAmpConfig,
+		swagger.WithDescription("Get the currently applied Amp settings (amp.url and whether its credential is present)"),
+		swagger.WithTags("config"),
+		swagger.WithResponseModel(AmpConfigResponse{}),
+	)
+
 	router.GET("/config/workbuddy/status", h.GetWorkBuddyConfigStatus,
 		swagger.WithDescription("Whether the installed WorkBuddy editions' models.json (~/.workbuddy, ~/.workbuddy-ai) have tingly-box models matching the WorkBuddy rules Auto Config would write now"),
 		swagger.WithTags("config"),
@@ -95,6 +107,12 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithTags("config"),
 		swagger.WithRequestModel(ApplyDshConfigRequest{}),
 		swagger.WithResponseModel(ApplyDshConfigResponse{}),
+	)
+
+	router.POST("/config/apply/amp", h.ApplyAmpConfigFromState,
+		swagger.WithDescription("Point Amp at this gateway: amp.url in ~/.config/amp/settings.json and the Amp API key in ~/.local/share/amp/secrets.json"),
+		swagger.WithTags("config"),
+		swagger.WithResponseModel(ApplyAmpConfigResponse{}),
 	)
 
 	router.POST("/config/apply/workbuddy", h.ApplyWorkBuddyConfigFromState,
@@ -131,6 +149,13 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(CodexConfigPreviewResponse{}),
 	)
 
+	router.POST("/config/preview/amp", h.GetAmpConfigPreview,
+		swagger.WithDescription("Generate the Amp settings.json and secrets.json documents for the address the page reached tb at"),
+		swagger.WithTags("config"),
+		swagger.WithRequestModel(PreviewAmpConfigRequest{}),
+		swagger.WithResponseModel(AmpConfigPreviewResponse{}),
+	)
+
 	router.POST("/config/preview/dsh", h.GetDshConfigPreview,
 		swagger.WithDescription("Generate DeepSeek Harness (dsh) configuration preview from system state"),
 		swagger.WithTags("config"),
@@ -159,6 +184,12 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 
 	router.POST("/config/restore/workbuddy", h.RestoreWorkBuddyConfig,
 		swagger.WithDescription("Restore the installed WorkBuddy editions' models.json from their most recent backups"),
+		swagger.WithTags("config"),
+		swagger.WithResponseModel(RestoreConfigResponse{}),
+	)
+
+	router.POST("/config/restore/amp", h.RestoreAmpConfig,
+		swagger.WithDescription("Restore Amp's settings.json and secrets.json from their most recent backups"),
 		swagger.WithTags("config"),
 		swagger.WithResponseModel(RestoreConfigResponse{}),
 	)

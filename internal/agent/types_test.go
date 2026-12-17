@@ -90,8 +90,8 @@ func TestAgentTypeIsValid(t *testing.T) {
 func TestListAgentInfo(t *testing.T) {
 	info := ListAgentInfo()
 
-	if len(info) != 4 {
-		t.Errorf("ListAgentInfo() returned %d items, want 4", len(info))
+	if len(info) != 5 {
+		t.Errorf("ListAgentInfo() returned %d items, want 5", len(info))
 	}
 
 	// Check Claude Code info

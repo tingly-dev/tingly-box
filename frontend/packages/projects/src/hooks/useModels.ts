@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, unwrap, type Model } from '../client';
+import { api, onHost, unwrap, type Model } from '../client';
+import { useMachine } from '../host/machine';
 
 /**
  * Where a model list comes from: `connection` is the standalone app's saved
@@ -10,39 +11,43 @@ export type ModelSource = 'connection' | 'projects';
 
 type Listing = { models: Model[]; error?: string };
 
-const cache = new Map<ModelSource, Listing>();
-const inflight = new Map<ModelSource, Promise<Listing>>();
+// Keyed by source and machine: a remote host's project offers that host's models.
+const cache = new Map<string, Listing>();
+const inflight = new Map<string, Promise<Listing>>();
 
-function load(source: ModelSource): Promise<Listing> {
-    const req = source === 'projects' ? api.GET('/api/v1/projects/models') : api.GET('/api/v1/models');
+function load(source: ModelSource, host: string | undefined): Promise<Listing> {
+    const req = source === 'projects' ? api.GET('/api/v1/projects/models', onHost(host)) : api.GET('/api/v1/models');
     return unwrap(req)
         .then((r) => ({ models: r.models, error: r.error }))
         .catch((e: Error) => ({ models: [], error: e.message }));
 }
 
-/** Models offered by source, fetched once per page load. */
+/** Models offered by source, fetched once per page load (per machine, useMachine). */
 export function useModels(source: ModelSource = 'connection') {
-    const [state, setState] = useState(() => cache.get(source) ?? null);
+    const machine = useMachine();
+    const host = source === 'projects' ? machine : undefined;
+    const key = `${source}:${host ?? ''}`;
+    const [state, setState] = useState(() => cache.get(key) ?? null);
     useEffect(() => {
-        const hit = cache.get(source);
+        const hit = cache.get(key);
         if (hit) {
             setState(hit);
             return;
         }
-        let p = inflight.get(source);
+        let p = inflight.get(key);
         if (!p) {
-            p = load(source);
-            inflight.set(source, p);
+            p = load(source, host);
+            inflight.set(key, p);
         }
         let alive = true;
         p.then((r) => {
-            cache.set(source, r);
+            cache.set(key, r);
             if (alive) setState(r);
         });
         return () => {
             alive = false;
         };
-    }, [source]);
+    }, [key, source, host]);
     return { models: state?.models ?? [], error: state?.error, loading: !state };
 }
 

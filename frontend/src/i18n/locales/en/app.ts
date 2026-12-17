@@ -127,11 +127,37 @@ export default {
       "useDesktopHint": "Switch back to the full interface"
     }
   },
+  "designWorkspace": {
+    "importArchive": "Import ZIP or PowerPoint",
+    "archive": "Download ZIP",
+    "pptxRefused": "This PowerPoint file could not be converted. Check the file and try again.",
+    "claudeDesignUnsupported": "Claude Design packages are not supported here. Export a project ZIP or a PowerPoint deck instead.",
+    "importInvalid": "This file is not a project ZIP this server can import.",
+    "archiveJournalSkipped": "The change log was skipped.",
+    "archiveSystemsSkipped": "Standalone design systems were skipped.",
+    "archiveFilesSkipped": "Skipped files: {{count}}.",
+    "archivePartial": "Some items were skipped.",
+    "enable": "Enable",
+    "enableOpen": "Enable and open",
+    "description": "Create and edit design projects. Drawings remain available when disabled.",
+    "title": "Design",
+    "projects": "All designs",
+    "error": "Could not open Tingly-Design. Check the connection and try again.",
+    "retry": "Retry",
+    "move": "Move to trash",
+    "trash": "Trash",
+    "conflict": "Project name already exists. Refresh and try again.",
+    "actionError": "Could not complete the action. Check the project and try again.",
+    "refreshError": "Action completed, but the list could not be refreshed.",
+    "new": "New design",
+    "recent": "Design",
+    "unavailable": "This action is not available on this server."
+  },
   "layout": {
-    "workspace": "Workspace",
-    "workspaceRail": "Workspace",
-    "workspaceTip": { "title": "Meet Workspace", "text": "Organize projects, work in directories and connect IM chats in one place." },
-    "workspaceGate": { "title": "Enable Workspace", "text": "Enable the Workspace power-up to use projects, workdirs and IM chats.", "enable": "Enable Workspace", "error": "Could not enable Workspace. Please try again." },
+    "workspace": "Projects",
+    "workspaceRail": "Projects",
+    "workspaceTip": { "title": "Meet Projects", "text": "Organize projects, work in directories and connect IM chats in one place." },
+    "workspaceGate": { "title": "Enable Projects", "text": "Enable the Projects power-up to use projects, workdirs and IM chats.", "enable": "Enable Projects", "error": "Could not enable Projects. Please try again." },
     "projects": "Projects",
     "projectsWaiting": "Claude is waiting on you",
     "slogan": "Your Intelligence, Orchestrated.",
@@ -140,6 +166,7 @@ export default {
     "nav": {
       "home": "AI Gateway",
       "gatewayRail": "Gateway",
+      "railAgent": "Agent",
       "settings": "Settings",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",
@@ -147,6 +174,7 @@ export default {
       "useClaudeCode": "Claude Code",
       "useClaudeDesktop": "Claude Desktop",
       "useOpenCode": "OpenCode",
+      "useAmp": "Amp",
       "usePi": "Pi",
       "useWorkBuddy": "WorkBuddy",
       "useDsh": "DeepSeek",
@@ -164,6 +192,8 @@ export default {
       "prompt": "Prompt"
     },
     "sidebar": {
+      "fold": "Fold {{name}}",
+      "unfold": "Unfold {{name}}",
       "pinToTop": "Pin to top",
       "unpin": "Unpin",
       "newProfile": "New Profile",
@@ -186,7 +216,7 @@ export default {
       },
       "powerUps": {
         "title": "Power-ups moved here",
-        "text": "VModel, Workspace, Guardrails and the other optional items are now switched on and off from this menu, under Power-ups."
+        "text": "VModel, Projects, Guardrails and the other optional items are now switched on and off from this menu, under Power-ups."
       }
     },
     "activityBar": {
@@ -360,8 +390,11 @@ export default {
       "projects": "Projects",
       "enableProjects": "Use Claude Code from the web and your IM chats: run it in a folder you choose, or hand a project its work and a coordinator runs each task as a thread in its own git worktree.",
       "projectsEnabledInfo": "Anyone who can sign in to this tingly-box, or who may use Remote Control through one of its bots, can now run Claude Code on this machine, in the folders and repositories they choose, and approve the tool calls it makes.",
+      "remoteHosts": "Remote",
+      "enableRemoteHosts": "Browse projects and threads on another machine whose tingly-box you reach over SSH. Read-only; replies and approvals happen on that machine.",
       "title": "Experimental Features",
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
+      "gearNote": "The same switches as the gear menu at the bottom left (Preferences → Power-ups). A switch in either place changes both.",
       "skills": "Skills",
       "guardrails": "Guardrails",
       "enableIdeSkills": "Manage code snippets and skills from your IDE",

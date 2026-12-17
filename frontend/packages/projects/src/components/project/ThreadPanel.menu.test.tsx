@@ -119,19 +119,34 @@ describe('the thread menu', () => {
 describe('thread header actions', () => {
     const resolveButton = () => screen.queryByRole('button', { name: 'thread.resolveQuick' });
 
-    it('keeps details, placement and More in order and resolves only through More', async () => {
+    it('orders Resolve, Details, placement and More, and resolves in one click', async () => {
         render(<ThreadPanel {...props(th({ seq: 3 }))} actions={<button>float</button>} />);
-        expect(resolveButton()).not.toBeInTheDocument();
+        const resolve = resolveButton()!;
+        expect(resolve).toBeEnabled();
         const details = screen.getByRole('button', { name: /^rail\./ });
         const float = screen.getByRole('button', { name: 'float' });
         const more = screen.getByRole('button', { name: 'thread.actions' });
+        expect(resolve.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(details.compareDocumentPosition(float) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(float.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(resolve);
+        expect(m.ops!.finish).toHaveBeenCalledTimes(1);
+        // More keeps its readable Resolve item too.
         expect(more).toHaveAttribute('aria-expanded', 'false');
         fireEvent.click(more);
         expect(more).toHaveAttribute('aria-expanded', 'true');
-        fireEvent.click(await screen.findByRole('menuitem', { name: 'thread.resolve' }));
-        expect(m.ops!.finish).toHaveBeenCalledTimes(1);
+        expect(await screen.findByRole('menuitem', { name: 'thread.resolve' })).toBeEnabled();
+    });
+
+    it('keeps the info button a plain icon whether the details are open or not', () => {
+        render(<ThreadPanel {...props(th({ seq: 3 }))} />);
+        const details = screen.getByRole('button', { name: /^rail\./ });
+        expect(details).toHaveAttribute('aria-expanded', 'false');
+        // The styles compile to the class: any open-state tint would change it.
+        const closed = details.className;
+        fireEvent.click(details);
+        expect(details).toHaveAttribute('aria-expanded', 'true');
+        expect(details.className).toBe(closed);
     });
 
     it('keeps quick resolve for a folder session', () => {

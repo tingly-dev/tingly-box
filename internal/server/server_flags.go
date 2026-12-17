@@ -33,6 +33,16 @@ func (s *Server) projectsEnabled() bool {
 	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects)
 }
 
+// remoteHostsEnabled reports whether the Workspace may browse remote
+// tingly-box instances over SSH (.design/remote-hosts.md). Off by default: it
+// opens outbound SSH connections and carries another instance's token.
+func (s *Server) remoteHostsEnabled() bool {
+	if s.config == nil {
+		return false
+	}
+	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts)
+}
+
 // adoptProjectsForRemote turns Projects on, once, for an install that was
 // already chatting through Remote: since Projects' switch also gates chat
 // control (.design/remote-into-projects.md), leaving it off would cut those

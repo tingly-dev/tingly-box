@@ -10,6 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/imagegen"
@@ -340,17 +341,23 @@ type AuthValidateResponse struct {
 
 // AuthBootFlags are the global (_global scenario) flags the web UI reads at
 // boot; the same values GET /api/v1/scenario/_global/flag/{flag} returns.
+// One field per constant.KnownExtensionBoolFlags key (the power-up switches;
+// TestAuthBootFlagsCoverEveryExtensionFlag fails when one is missing).
 type AuthBootFlags struct {
-	SkillIDE   bool `json:"skill_ide"`
-	Guardrails bool `json:"guardrails"`
-	Projects   bool `json:"projects"`
+	SkillIDE    bool `json:"skill_ide"`
+	Guardrails  bool `json:"guardrails"`
+	Projects    bool `json:"projects"`
+	Design      bool `json:"design"`
+	RemoteHosts bool `json:"remote_hosts"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
 	return &AuthBootFlags{
-		SkillIDE:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
-		Guardrails: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
-		Projects:   cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		SkillIDE:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails:  cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		RemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
 	}
 }
 
@@ -383,8 +390,7 @@ func (s *Server) ValidateAuthToken(c *gin.Context) {
 	if cfg != nil && cfg.HasUserToken() {
 		configToken := cfg.GetUserToken()
 
-		// Direct token comparison
-		if token == configToken || strings.TrimPrefix(token, "Bearer ") == configToken {
+		if middleware.TokenEqual(strings.TrimPrefix(token, "Bearer "), configToken) {
 			c.JSON(http.StatusOK, AuthValidateResponse{
 				Success: true,
 				Valid:   true,

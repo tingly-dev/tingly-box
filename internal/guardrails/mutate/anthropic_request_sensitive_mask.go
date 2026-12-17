@@ -1,8 +1,9 @@
 package mutate
 
 import (
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 	"github.com/tingly-dev/tingly-box/pkg/pii"
 )
 
@@ -27,7 +28,9 @@ func MaskAnthropicV1RequestSensitive(
 		}
 	}
 	for i := range req.Messages {
-		messageChanged, tailChanged := maskAnthropicV1BlocksSensitive(req.Messages[i].Content, mapping)
+		blocks := msgparam.Content(req.Messages[i])
+		messageChanged, tailChanged := maskAnthropicV1BlocksSensitive(blocks, mapping)
+		req.Messages[i] = msgparam.WithContent(req.Messages[i], blocks)
 		if messageChanged {
 			changed = true
 		}
@@ -101,7 +104,9 @@ func MaskAnthropicBetaRequestSensitive(
 		}
 	}
 	for i := range req.Messages {
-		blockChanged := maskAnthropicBetaBlocksSensitive(req.Messages[i].Content, mapping)
+		blocks := msgparam.BetaContent(req.Messages[i])
+		blockChanged := maskAnthropicBetaBlocksSensitive(blocks, mapping)
+		req.Messages[i] = msgparam.WithBetaContent(req.Messages[i], blocks)
 		if blockChanged {
 			changed = true
 		}

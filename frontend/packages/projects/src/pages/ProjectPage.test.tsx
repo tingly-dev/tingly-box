@@ -17,6 +17,8 @@ transcript.mockImplementation(emptyTranscript);
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../client', async (actual) => ({ ...await actual<typeof import('../client')>(), api: { GET: m.get, PUT: m.put, POST: m.post, PATCH: m.patch } }));
 vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
+// The shared list, as the split page reads it to restore a remembered grid: a project and a folder.
+vi.mock('../hooks/useProjectList', () => ({ useProjectList: (enabled = true) => ({ all: enabled ? [{ id: 'p', type: 'project' }, { id: 'q', type: 'project' }, { id: 'f', type: 'folder', path: '/work' }] : null }) }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: transcript }));
 vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => { renders.conversation++; return <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div>; } }));
 // The Overview stands in as one button, plus the real Needs you view it is handed (the page's decision cards live there).
@@ -49,7 +51,7 @@ it('keeps the coordinator idle when /clear is refused while it works', async () 
     m.post.mockResolvedValue({ error: { error: 'cannot start a new session while the coordinator is working; wait for it or stop it first: stop or wait for the current turn first' }, response: new Response(null, { status: 400 }) });
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'new session' }));
-    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', expect.objectContaining({ body: { content: '/clear', attachments: [] } })));
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/messages', expect.objectContaining({ body: { content: '/clear', attachments: [] } })));
     expect(screen.getByTestId('defaults')).toHaveAttribute('data-busy', 'false');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
@@ -75,7 +77,7 @@ it('lets the user go on past an interrupted coordinator input', async () => {
     await screen.findByText('conversation.recoveryMessage');
     expect(screen.getByTestId('defaults')).toHaveAttribute('data-disabled', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'send message' }));
-    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', expect.anything()));
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/messages', expect.anything()));
     await waitFor(() => expect(screen.queryByText('conversation.recoveryMessage')).not.toBeInTheDocument());
 });
 
@@ -114,7 +116,7 @@ it('lists a waiting decision the loaded transcript no longer holds', async () =>
     const main = { id: 'main', project_id: 'p', status: 'idle', turns: 3, input_tokens: 10, output_tokens: 2, cache_read_tokens: 0, cache_write_tokens: 0, context_tokens: 0, context_window: 0 };
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
         ? { project: p, threads: [], coordinator: main, coordinator_busy: false }
-        : url === '/api/v1/threads/{id}/decisions' ? { decisions: [card] }
+        : url === '/api/v1/projects/threads/{id}/decisions' ? { decisions: [card] }
             : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     // In the Overview's Needs you tab, which it opens on while something waits.
@@ -152,7 +154,7 @@ it('uses independent worker values, guards saves across thread switching and nev
     const choose = await screen.findByRole('button', { name: 'threadSettings.defaultModel' });
     expect(screen.queryByRole('button', { name: 'observed-upstream' })).not.toBeInTheDocument();
     fireEvent.click(choose);
-    expect(m.put).toHaveBeenCalledWith('/api/v1/threads/{id}/model', { params: { path: { id: 'a' } }, body: { model: 'worker-choice' } });
+    expect(m.put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/model', { params: { path: { id: 'a' } }, body: { model: 'worker-choice' } });
     expect(screen.getByTestId('thread')).toHaveAttribute('data-saving', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'switch' }));
     await screen.findByRole('button', { name: 'sibling-choice' });
@@ -209,7 +211,7 @@ it('lets standalone users recover an imported project and worker profile', async
     expect(screen.getByText('threadSettings.threadProfileUnavailable')).toBeInTheDocument();
     const buttons = screen.getAllByRole('button', { name: 'threadSettings.useConnection' });
     fireEvent.click(buttons[2]);
-    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/threads/{id}/profile', { params: { path: { id: 'a' } }, body: { profile: '', inherit: false } }));
+    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/profile', { params: { path: { id: 'a' } }, body: { profile: '', inherit: false } }));
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: { coordinator_profile: '', coordinator_model: '' } }));
 });
@@ -282,7 +284,7 @@ it('hands a worker\'s running background tasks to its panel, and reads them agai
     render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId('thread')).toHaveAttribute('data-live-tasks', '2'));
 
-    const threadReads = () => m.get.mock.calls.filter(([url]) => url === '/api/v1/threads/{id}').length;
+    const threadReads = () => m.get.mock.calls.filter(([url]) => url === '/api/v1/projects/threads/{id}').length;
     const before = threadReads();
     const onEvent = vi.mocked(useProjectEvents).mock.calls.at(-1)![1];
     // Progress is noise; a change in the set is read again.
@@ -305,7 +307,7 @@ it('does not show the tasks of a thread the user already left', async () => {
     render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={host}><Switch /><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     await waitFor(() => expect(answerA).toBeDefined());
     fireEvent.click(screen.getByRole('button', { name: 'switch' }));
-    await waitFor(() => expect(m.get.mock.calls.filter(([u, o]) => u === '/api/v1/threads/{id}' && o.params.path.id === 'b').length).toBeGreaterThan(0));
+    await waitFor(() => expect(m.get.mock.calls.filter(([u, o]) => u === '/api/v1/projects/threads/{id}' && o.params.path.id === 'b').length).toBeGreaterThan(0));
     await act(async () => answerA());
     await waitFor(() => expect(screen.getByTestId('thread')).toHaveAttribute('data-live-tasks', '0'));
 });
@@ -355,7 +357,7 @@ it('answers a waiting decision from the Needs you tab with the same choose endpo
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     const inbox = await screen.findByRole('region', { name: 'needsYou.decisions' });
     fireEvent.click(within(inbox).getAllByRole('button', { name: 'conversation.choose' })[0]);
-    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: 'main', eid: 'dec1' } }, body: { index: 0 } }));
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/events/{eid}/choose', { params: { path: { id: 'main', eid: 'dec1' } }, body: { index: 0 } }));
 });
 
 it('puts the host\'s quota ring in a worker\'s composer, for the route the worker launches with', async () => {
@@ -419,7 +421,7 @@ it('streams the open thread into its panel without rendering the page around it'
     render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     await screen.findByTestId('defaults');
     await screen.findByTestId('thread');
-    await waitFor(() => expect(m.get.mock.calls.some(([u]) => u === '/api/v1/threads/{id}')).toBe(true));
+    await waitFor(() => expect(m.get.mock.calls.some(([u]) => u === '/api/v1/projects/threads/{id}')).toBe(true));
     await act(async () => undefined);
 
     const page = renders.conversation;
@@ -467,6 +469,9 @@ it('closes a split pane that names a folder instead of leaving the page for it',
     render(<MemoryRouter initialEntries={['/projects/p?split=f']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<><ProjectPage /><Where /></>} /></Routes></ProjectsHostProvider></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/projects\/p$/));
     expect(screen.getAllByTestId('defaults')).toHaveLength(1);
+    // The remembered grid does not bring the folder back (it would only close again, round and round).
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(screen.getByTestId('where').textContent).toBe('/projects/p');
 });
 
 it('lets a split pane that cannot load close itself', async () => {
@@ -477,4 +482,23 @@ it('lets a split pane that cannot load close itself', async () => {
     const alert = await screen.findByRole('alert');
     fireEvent.click(within(alert).getByRole('button', { name: 'split.close' }));
     expect(screen.getByTestId('where').textContent).toBe('/projects/p');
+});
+
+it('opens a remote host\'s project and thread by their ids, through the one API (D14)', async () => {
+    // The gateway answers with every id prefixed; the page needs nothing else.
+    const rp = { ...p, id: 'dev~p', main_thread_id: 'dev~main' };
+    const ra = { ...a, id: 'dev~a', project_id: 'dev~p' };
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: rp, threads: [ra], coordinator_busy: false }
+        : url === '/api/v1/projects/threads/{id}' ? { thread: ra, running: false, tasks: [] }
+            : url.endsWith('permission-modes') ? { modes: ['plan'] } : {}, response: new Response() }));
+    m.post.mockResolvedValue({ data: {}, response: new Response() });
+    render(<MemoryRouter initialEntries={['/projects/dev~p?thread=dev~a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await screen.findByTestId('thread');
+    const calls = m.get.mock.calls;
+    expect(calls.some(([url, o]) => url === '/api/v1/projects/{id}' && o?.params?.path?.id === 'dev~p')).toBe(true);
+    expect(calls.some(([url, o]) => url === '/api/v1/projects/threads/{id}' && o?.params?.path?.id === 'dev~a')).toBe(true);
+    // The one call that names no entity says which machine (?host=).
+    const modes = calls.find(([url]) => url === '/api/v1/projects/threads/permission-modes');
+    expect(modes?.[1]?.fetch).toBeTypeOf('function');
 });

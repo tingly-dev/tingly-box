@@ -32,6 +32,7 @@ const UseTeamPage = lazy(() => import('@/pages/scenario/UseTeamPage'));
 const TeamKeysPage = lazy(() => import('@/pages/scenario/TeamKeysPage'));
 const AgentLanding = lazy(() => import('@/pages/scenario/AgentLanding'));
 const UseOpenCodePage = lazy(() => import('@/pages/scenario/UseOpenCodePage'));
+const UseAmpPage = lazy(() => import('@/pages/scenario/UseAmpPage'));
 const UsePiPage = lazy(() => import('@/pages/scenario/UsePiPage'));
 const UseWorkBuddyPage = lazy(() => import('@/pages/scenario/UseWorkBuddyPage'));
 const UseDshPage = lazy(() => import('@/pages/scenario/UseDshPage'));
@@ -40,6 +41,7 @@ const UseVSCodePage = lazy(() => import('@/pages/scenario/UseVSCodePage'));
 const UseCursorPage = lazy(() => import('@/pages/scenario/UseCursorPage'));
 const UseEmbedPage = lazy(() => import('@/pages/scenario/UseEmbedPage'));
 const UseDecisionsPage = lazy(() => import('@/pages/scenario/UseDecisionsPage'));
+const DesignPage = lazy(() => import('@/pages/design/DesignPage'));
 const ImageApiPage = lazy(() => import('@/pages/image/ImageApiPage'));
 const ImagePlaygroundPage = lazy(() => import('@/pages/image/ImagePlaygroundPage'));
 const ImageProfilePage = lazy(() => import('@/pages/image/ImageProfilePage'));
@@ -83,6 +85,7 @@ const WorkspaceHome = projectsRoute(projectsPages.home, {});
 const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsProject = projectsRoute(projectsPages.project, {});
+const RemoteHostPage = lazy(() => import('@/pages/remoteHosts/RemoteHostPage'));
 const MCPServerToolsPage = lazy(() => import('@/pages/mcp/MCPServerToolsPage'));
 const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
 const MCPProfilesPage = lazy(() => import('@/pages/mcp/MCPProfilesPage'));
@@ -139,6 +142,7 @@ export const appRoutes = (
             <Route path="/agent/team/keys" element={<TeamKeysPage />} />
             <Route path="/agent/team/:teamSlug" element={<UseTeamPage />} />
             <Route path="/agent/opencode" element={<UseOpenCodePage />} />
+            <Route path="/agent/amp" element={<UseAmpPage />} />
             <Route path="/agent/pi" element={<UsePiPage />} />
             <Route path="/agent/workbuddy" element={<UseWorkBuddyPage />} />
             <Route path="/agent/dsh" element={<UseDshPage />} />
@@ -147,7 +151,10 @@ export const appRoutes = (
             <Route path="/agent/cursor" element={<UseCursorPage />} />
             <Route path="/agent/embed" element={<UseEmbedPage />} />
             <Route path="/agent/decisions" element={<UseDecisionsPage />} />
-            {/* Image owns the drawing workspace; Gateway owns /image/api. Keep old /agent/* links. */}
+            <Route path="/design/new/blank" element={<ExperimentalFeatureGate feature="design"><DesignPage view="new" /></ExperimentalFeatureGate>} />
+            <Route path="/design/trash/list" element={<ExperimentalFeatureGate feature="design"><DesignPage view="trash" /></ExperimentalFeatureGate>} />
+            <Route path="/design/:project?" element={<ExperimentalFeatureGate feature="design"><DesignPage /></ExperimentalFeatureGate>} />
+            {/* Design keeps the drawing URLs; Gateway owns /image/api. Keep old /agent/* links. */}
             <Route path="/image" element={<Navigate to="/image/playground" replace />} />
             <Route path="/image/playground" element={<ImagePlaygroundPage />} />
             <Route path="/image/profile/:profileId" element={<ImageProfilePage />} />
@@ -212,6 +219,11 @@ export const appRoutes = (
             {/* Bind moved onto the bot page: each bot lists its chats and binds them there. */}
             <Route path="/projects/im" element={<LegacyBotsRedirect />} />
             <Route path="/projects/:id" element={<ExperimentalFeatureGate feature="projects"><ProjectsProject /></ExperimentalFeatureGate>} />
+            {/* Remote hosts: a remote tingly-box reached over SSH. Its projects
+                open in the ordinary /projects/<host>~<id> pages
+                (.design/remote-hosts.md D14); this is the host's own page.
+                Part of Workspace, gated with it. */}
+            <Route path="/remote-hosts/:hostId" element={<ExperimentalFeatureGate feature="projects"><RemoteHostPage /></ExperimentalFeatureGate>} />
             {/* Legacy Remote Control URL. */}
             <Route path="/remote-agent" element={<LegacyBotsRedirect />} />
             {/* Back-compat: per-platform pages and the pre-split /remote-control/* */}

@@ -25,11 +25,11 @@ func TestPendingDecisionsReadWithoutTheTranscript(t *testing.T) {
 	var pending, all struct {
 		Decisions []db.ThreadEvent `json:"decisions"`
 	}
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID+"/decisions?pending=true", nil, &pending))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID+"/decisions?pending=true", nil, &pending))
 	require.Len(t, pending.Decisions, 1)
 	assert.Equal(t, open.ID, pending.Decisions[0].ID, "only the card still waiting")
 
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID+"/decisions", nil, &all))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID+"/decisions", nil, &all))
 	assert.Len(t, all.Decisions, 2, "without pending, every card is read")
 
 	// A thread with no cards answers with an empty list, not null.
@@ -38,7 +38,7 @@ func TestPendingDecisionsReadWithoutTheTranscript(t *testing.T) {
 	var none struct {
 		Decisions []db.ThreadEvent `json:"decisions"`
 	}
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/decisions?pending=1", nil, &none))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/decisions?pending=1", nil, &none))
 	assert.Empty(t, none.Decisions)
 }
 
@@ -59,25 +59,25 @@ func TestDecisionsNewestFirstAndDismiss(t *testing.T) {
 		Decisions []db.ThreadEvent `json:"decisions"`
 	}
 	var pending list
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID+"/decisions?pending=true", nil, &pending))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID+"/decisions?pending=true", nil, &pending))
 	require.Len(t, pending.Decisions, 3)
 	assert.Equal(t, []string{ids[2], ids[1], ids[0]}, []string{pending.Decisions[0].ID, pending.Decisions[1].ID, pending.Decisions[2].ID}, "newest first")
 
 	var closed list
-	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/decisions/dismiss", map[string]any{"ids": []string{ids[0], ids[1]}, "reason": "handled"}, &closed))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+p.MainThreadID+"/decisions/dismiss", map[string]any{"ids": []string{ids[0], ids[1]}, "reason": "handled"}, &closed))
 	require.Len(t, closed.Decisions, 2)
 	assert.Contains(t, closed.Decisions[0].Payload, `"closed":"handled"`)
 
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID+"/decisions?pending=true", nil, &pending))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID+"/decisions?pending=true", nil, &pending))
 	require.Len(t, pending.Decisions, 1)
 	assert.Equal(t, ids[2], pending.Decisions[0].ID)
 	var all list
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID+"/decisions", nil, &all))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID+"/decisions", nil, &all))
 	assert.Len(t, all.Decisions, 3, "closed cards are kept")
 
 	// A closed card takes no answer.
-	assert.Equal(t, 409, c.do("POST", "/threads/"+p.MainThreadID+"/events/"+ids[0]+"/choose", map[string]any{"index": 0}, nil))
-	assert.Equal(t, 400, c.do("POST", "/threads/"+p.MainThreadID+"/decisions/dismiss", map[string]any{"ids": []string{ids[2]}, "reason": "nope"}, nil))
+	assert.Equal(t, 409, c.do("POST", "/projects/threads/"+p.MainThreadID+"/events/"+ids[0]+"/choose", map[string]any{"index": 0}, nil))
+	assert.Equal(t, 400, c.do("POST", "/projects/threads/"+p.MainThreadID+"/decisions/dismiss", map[string]any{"ids": []string{ids[2]}, "reason": "nope"}, nil))
 }
 
 // A card about a thread is read from that thread too, so its view can show
@@ -113,14 +113,14 @@ func TestAThreadReadsTheCardsAboutIt(t *testing.T) {
 		Decisions []db.ThreadEvent `json:"decisions"`
 	}
 	var got list
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/decisions", nil, &got))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/decisions", nil, &got))
 	require.Len(t, got.Decisions, 2, "only the cards about this thread")
 	assert.Equal(t, []string{mine, older}, []string{got.Decisions[0].ID, got.Decisions[1].ID}, "newest first")
 	assert.Equal(t, p.MainThreadID, got.Decisions[0].ThreadID, "the coordinator's own card, not a copy")
 
 	// Answered from the thread's view: the same endpoint on the coordinator.
 	var chosen db.ThreadEvent
-	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/events/"+mine+"/choose", map[string]any{"index": 1}, &chosen))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+p.MainThreadID+"/events/"+mine+"/choose", map[string]any{"index": 1}, &chosen))
 	assert.Equal(t, mine, chosen.ID, "the card itself, answered")
 	main, err := store.ListRecentThreadEvents(p.MainThreadID, 0)
 	require.NoError(t, err)
@@ -137,13 +137,13 @@ func TestAThreadReadsTheCardsAboutIt(t *testing.T) {
 	after, err := store.ListRecentThreadEvents(th.ID, 0)
 	require.NoError(t, err)
 	assert.Len(t, after, len(before), "nothing is sent to the thread")
-	assert.Equal(t, 409, c.do("POST", "/threads/"+p.MainThreadID+"/events/"+mine+"/choose", map[string]any{"index": 0}, nil), "one answer only")
+	assert.Equal(t, 409, c.do("POST", "/projects/threads/"+p.MainThreadID+"/events/"+mine+"/choose", map[string]any{"index": 0}, nil), "one answer only")
 
 	var pending list
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/decisions?pending=true", nil, &pending))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/decisions?pending=true", nil, &pending))
 	require.Len(t, pending.Decisions, 1)
 	assert.Equal(t, older, pending.Decisions[0].ID, "the answered card no longer waits, in either place")
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/decisions", nil, &got))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/decisions", nil, &got))
 	assert.Contains(t, got.Decisions[0].Payload, `"chosen":1`, "and reads answered after a reload")
 
 	cur, err := store.GetThread(th.ID)

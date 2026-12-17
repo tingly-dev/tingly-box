@@ -75,17 +75,17 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 		"/projects/" + p.ID + "/memory", "/projects/" + p.ID + "/library", "/projects/" + p.ID + "/library/tree", "/projects/" + p.ID + "/library/search?q=x", "/projects/" + p.ID + "/usage",
 		"/projects/" + p.ID + "/schedules", "/projects/" + p.ID + "/coordinator-prompt", "/projects/" + p.ID + "/output-style",
 		"/projects/" + p.ID + "/leftovers", "/projects/deleted",
-		"/threads/permission-modes", "/conversations", "/settings",
-		"/threads/" + th.ID, "/threads/" + fth.ID, "/threads/" + p.MainThreadID,
-		"/threads/" + th.ID + "/events", "/threads/" + th.ID + "/requests", "/threads/" + th.ID + "/subagents", "/threads/" + th.ID + "/cleanup",
-		"/threads/" + th.ID + "/commands", "/threads?status=waiting,failed",
-		"/threads/" + th.ID + "/decisions?pending=true",
-		"/threads/" + th.ID + "/events?clip=true", "/threads/" + th.ID + "/events?tools=TodoWrite",
+		"/projects/threads/permission-modes", "/conversations", "/settings",
+		"/projects/threads/" + th.ID, "/projects/threads/" + fth.ID, "/projects/threads/" + p.MainThreadID,
+		"/projects/threads/" + th.ID + "/events", "/projects/threads/" + th.ID + "/requests", "/projects/threads/" + th.ID + "/subagents", "/projects/threads/" + th.ID + "/cleanup",
+		"/projects/threads/" + th.ID + "/commands", "/projects/threads?status=waiting,failed",
+		"/projects/threads/" + th.ID + "/decisions?pending=true",
+		"/projects/threads/" + th.ID + "/events?clip=true", "/projects/threads/" + th.ID + "/events?tools=TodoWrite",
 	} {
 		read("GET", path)
 	}
 	read("POST", "/projects/"+p.ID+"/links/refresh")
-	read("POST", "/threads/"+th.ID+"/links/refresh")
-	read("DELETE", "/threads/"+th.ID+"/queue")
-	read("DELETE", "/threads/"+p.MainThreadID+"/queue")
+	read("POST", "/projects/threads/"+th.ID+"/links/refresh")
+	read("DELETE", "/projects/threads/"+th.ID+"/queue")
+	read("DELETE", "/projects/threads/"+p.MainThreadID+"/queue")
 }

@@ -63,6 +63,25 @@ func TestOpenAIStream(t *testing.T) {
 	assert.Equal(t, []Model{{ID: "gpt-x", DisplayName: "gpt-x"}}, models)
 }
 
+func TestAnthropicClassicWire(t *testing.T) {
+	var header http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"data":[{"id":"claude-x","display_name":"Claude X","type":"model","created_at":"2026-01-01T00:00:00Z"}],"has_more":false,"first_id":"claude-x","last_id":"claude-x"}`)
+	}))
+	defer srv.Close()
+
+	c, err := New(Connection{APIStyle: StyleAnthropic, BaseURL: srv.URL, APIKey: "k1"})
+	require.NoError(t, err)
+	_, err = c.ListModels(context.Background())
+	require.NoError(t, err)
+
+	assert.Equal(t, "2023-06-01", header.Get("Anthropic-Version"))
+	assert.Equal(t, "k1", header.Get("X-Api-Key"))
+	assert.Empty(t, header.Get("Authorization"))
+}
+
 func TestEndpoint(t *testing.T) {
 	assert.Equal(t, "http://h/tingly/anthropic/v1/messages", Endpoint(Connection{APIStyle: StyleAnthropic, BaseURL: "http://h/tingly/anthropic/"}))
 	assert.Equal(t, "http://h/tingly/openai/v1/chat/completions", Endpoint(Connection{APIStyle: StyleOpenAI, BaseURL: "http://h/tingly/openai/v1"}))

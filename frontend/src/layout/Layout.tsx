@@ -13,7 +13,8 @@ import { Sidebar } from './Sidebar';
 import { useActivityItems } from './useActivityItems.tsx';
 import { resolveActiveActivity } from './activeActivity';
 import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
-import type { ActivityItem, LayoutProps } from './types';
+import type { ActivityItem, LayoutProps, RailSection } from './types';
+import { resolveActiveSection, sectionChildren, useRailOpen } from './railSections';
 import { FloatingStatusIndicators } from '../components/FloatingStatusIndicators';
 import { syncUiPrefs } from '../services/uiPrefs';
 import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scenarioRegistry';
@@ -74,7 +75,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         if (flags.enableProjects) prefetchLikelyRoutes();
     }, [flags.enableProjects]);
 
-    const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '');
+    const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '', location.pathname);
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
 
     // The tray hub is a compact, chrome-free landing page — it renders inside
@@ -84,7 +85,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     // Projects' pages are work surfaces that lay out their own spacing
     // (full-height split views), so they get the content area edge to edge,
     // clear of the mobile menu bar only.
-    const isProjectsPage = location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/');
+    const isWorkSurface = /^\/design\/[^/]+$/.test(location.pathname) || location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/');
 
     // Determine active activity from current path, falling back to localStorage
     const activeActivity = useMemo(
@@ -129,23 +130,33 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const eyeRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setEyeEl(el);
     }, []);
+
+    // An expandable rail item (Gateway) shows one section's rows at a time:
+    // the section the URL belongs to (railSections.ts).
+    const activeItem = activityItems.find(item => item.key === activeActivity);
+    const activeSection = useMemo(
+        () => resolveActiveSection(activeItem, location.pathname, sessionStorage.getItem('layout.railSection')),
+        [activeItem, location.pathname],
+    );
     useEffect(() => {
-        if (activeActivity !== 'scenario') setEditingAgents(false);
-    }, [activeActivity]);
+        if (activeSection) sessionStorage.setItem('layout.railSection', activeSection.key);
+    }, [activeSection]);
+    // Agent visibility editing lives in the Agent section only.
+    const canEditAgents = activeActivity === 'scenario' && (!activeSection || activeSection.key === 'agent');
+    useEffect(() => {
+        if (!canEditAgents) setEditingAgents(false);
+    }, [canEditAgents]);
+    const rail = useRailOpen(activeActivity, activityItems);
 
     const sidebarItems = useMemo(() => {
-        const activity = activityItems.find(item => item.key === activeActivity);
-        const children = activity?.children || [];
+        const children = activeItem && activeSection ? sectionChildren(activeItem, activeSection) : activeItem?.children || [];
         return editingAgents ? children : withoutHidden(children);
-    }, [activityItems, activeActivity, editingAgents]);
+    }, [activeItem, activeSection, editingAgents]);
 
     const activeSidebar = activityItems.find(item => item.key === activeActivity)?.sidebar;
     const hasSidebar = !!activeSidebar || sidebarItems.filter(item => item.type !== 'divider').length > 1;
 
-    const activeActivityLabel = useMemo(() => {
-        const activity = activityItems.find(item => item.key === activeActivity);
-        return activity?.label || '';
-    }, [activityItems, activeActivity]);
+    const activeActivityLabel = activeSection?.label ?? activeItem?.label ?? '';
 
     // Navigation itself now happens via ActivityBar's own <RouterLink> (so
     // right-click "copy link"/"open in new tab" work on level-1 items), so
@@ -163,6 +174,14 @@ const LayoutInner = ({ children }: LayoutProps) => {
         setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
 
         sessionStorage.setItem('layout.activeActivity', item.key);
+    };
+
+    const handleSectionClick = (item: ActivityItem, section: RailSection) => {
+        const hasSidebarItems = sectionChildren(item, section).filter(child => child.type !== 'divider').length > 1;
+        if (!hasSidebarItems) setMobileOpen(false);
+        setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
+        sessionStorage.setItem('layout.activeActivity', item.key);
+        sessionStorage.setItem('layout.railSection', section.key);
     };
 
     // Sidebar header actions: the collapse toggle always sits in the header
@@ -210,7 +229,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                     </IconButton>
                 </Tooltip>
             )}
-            {activeActivity === 'scenario' && (
+            {canEditAgents && (
                 <Tooltip
                     title={editingAgents ? t('layout.sidebar.doneEditing') : t('scenarioOverview.editTooltip')}
                     arrow
@@ -238,7 +257,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Stack>
     );
 
-    const showTip = !disabledNotice && !tipDismissed && activeActivity === 'scenario' && hasSidebar && !sidebarCollapsed && !!eyeEl && eyeEl.isConnected;
+    const showTip = !disabledNotice && !tipDismissed && canEditAgents && hasSidebar && !sidebarCollapsed && !!eyeEl && eyeEl.isConnected;
     const visibilityTip = (
         <CoachMark
             open={showTip}
@@ -256,6 +275,10 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 activityItems={activityItems}
                 activeActivity={activeActivity}
                 onActivityClick={handleActivityClick}
+                activeSection={activeSection?.key}
+                onSectionClick={handleSectionClick}
+                isOpen={rail.isOpen}
+                setOpen={rail.setOpen}
                 onStandaloneNavigate={() => setMobileOpen(false)}
                 // One callout at a time: the rail's waits for this one.
                 tipsBlocked={showTip || !!disabledNotice}
@@ -268,6 +291,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                     onClose={() => setMobileOpen(false)}
                     headerAction={sidebarHeaderAction}
                     editing={editingAgents}
+                    groupHeadings={!activeSection}
                     onToggleHidden={toggleHidden}
                     onTogglePinned={togglePinned}
                 />
@@ -288,6 +312,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             onClose={() => { setFlyoutOpen(false); setMobileOpen(false); }}
                             headerAction={sidebarHeaderAction}
                             editing={editingAgents}
+                            groupHeadings={!activeSection}
                             onToggleHidden={toggleHidden}
                     onTogglePinned={togglePinned}
                         />
@@ -346,7 +371,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 {/* The hub panel is full-bleed: no mobile toolbar exists on
                     /hub (nav is hidden above), so mobileContentSx's xs
                     padding-top would just be 72px of dead space. */}
-                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' } : isProjectsPage ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', pt: { xs: 7, md: 0 } } : mobileContentSx}>
+                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' } : isWorkSurface ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', pt: { xs: 7, md: 0 } } : mobileContentSx}>
                     {children ?? <Outlet />}
                 </Box>
             </Box>

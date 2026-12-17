@@ -6,7 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
-import { api, unwrap, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
+import { api, onHost, unwrap, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
 import { Add, Close, Delete, Description, Info, Pencil, PlayArrow, Refresh } from '../icons';
@@ -17,6 +17,8 @@ import { useModels } from '../../hooks/useModels';
 import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
+import { useMachine } from '../../host/machine';
+import { hostOf } from '../../utils/hosts';
 import { useChannelBindings } from '../im/useImBindings';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
 import { estimateTokens } from '../../utils/tokens';
@@ -393,6 +395,9 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const { session } = useProjectsHost();
     const notify = useNotify();
     const defaults = useContext(DefaultsMode);
+    // Its directories are on the machine it is on (D14).
+    const machineScope = useMachine();
+    const machine = machineScope ?? (defaults ? undefined : hostOf(project.id));
     const [name, setName] = useState(project.name);
     const [goal, setGoal] = useState(project.goal);
     const [coord, setCoord] = useState(project.coordinator_model);
@@ -545,7 +550,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                             </span>
                         </Tooltip>
                     )}>
-                    <RepoField value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
+                    <RepoField host={machine} value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
                 </Card>
 
                 <Card title={t('projectSettings.runtimeDiagnostics')} hint={t('projectSettings.runtimeDiagnosticsHelp')}>
@@ -1533,6 +1538,9 @@ interface Props {
 
 export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
     const tab = requestedTab === 'automation' ? 'basic' : requestedTab;
+    // The machine the project is on: its runtime and defaults are that machine's (D14).
+    const machineScope = useMachine();
+    const machine = machineScope ?? (defaults ? undefined : hostOf(project.id));
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const { onProjectsChanged, paths: routes } = useProjectsHost();
@@ -1548,8 +1556,8 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
     useEffect(() => {
         if (!open) return;
         setRuntimeError(false);
-        unwrap(api.GET('/api/v1/projects/runtime')).then(setRuntime).catch(() => setRuntimeError(true));
-    }, [open]);
+        unwrap(api.GET('/api/v1/projects/runtime', onHost(machine))).then(setRuntime).catch(() => setRuntimeError(true));
+    }, [open, machine]);
 
     const [restoring, setRestoring] = useState(false);
     // A project's settings read the project defaults, so each tab can say how
@@ -1559,15 +1567,15 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
     useEffect(() => {
         if (!open || defaults) return;
         let alive = true;
-        unwrap(api.GET('/api/v1/projects/defaults')).then((r) => { if (alive) setProjectDefaults(r.defaults); }).catch(() => undefined);
+        unwrap(api.GET('/api/v1/projects/defaults', onHost(machine))).then((r) => { if (alive) setProjectDefaults(r.defaults); }).catch(() => undefined);
         return () => { alive = false; };
-    }, [open, defaults]);
+    }, [open, defaults, machine]);
     const saveAsDefaults = async () => {
         const body = savingAs;
         setSavingAs(null);
         if (!body) return;
         try {
-            const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body }));
+            const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body, ...onHost(machine) }));
             setProjectDefaults(r.defaults);
             notify(t('projectDefaults.saved'), 'success');
         } catch (e) {
@@ -1578,7 +1586,7 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
     const restore = async () => {
         setRestoring(false);
         try {
-            const r = await unwrap(api.DELETE('/api/v1/projects/defaults'));
+            const r = await unwrap(api.DELETE('/api/v1/projects/defaults', onHost(machine)));
             onChanged(r.defaults);
             notify(t('projectDefaults.restored'), 'success');
         } catch (e) {
@@ -1589,7 +1597,7 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
     const patch = async (body: Patch) => {
         if (defaults) {
             try {
-                const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body }));
+                const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body, ...onHost(machine) }));
                 onChanged(r.defaults);
                 notify(t('projectDefaults.saved'), 'success');
             } catch (e) {

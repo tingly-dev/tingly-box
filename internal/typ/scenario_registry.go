@@ -116,6 +116,15 @@ func builtinScenarioDescriptorFor(scenario RuleScenario) ScenarioDescriptor {
 			AllowRuleBinding:   true,
 			AllowDirectPathUse: true,
 		}
+	case ScenarioAmp:
+		// Amp's provider paths speak Anthropic Messages or an OpenAI-style
+		// format, so Amp rules must resolve for either transport.
+		return ScenarioDescriptor{
+			ID:                 scenario,
+			SupportedTransport: []ScenarioTransport{TransportOpenAI, TransportAnthropic},
+			AllowRuleBinding:   true,
+			AllowDirectPathUse: true,
+		}
 	case ScenarioCodex, ScenarioOpenCode, ScenarioPi, ScenarioWorkBuddy, ScenarioXcode, ScenarioVSCode, ScenarioCursor:
 		return ScenarioDescriptor{
 			ID:                 scenario,

@@ -4,18 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Thread } from '../../client';
 import { describeOutcome, useLinkRefresh } from '../../hooks/useLinkRefresh';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
-import { timeAgo } from '../../utils/format';
 import { Refresh, Spinner } from '../icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { DisclosureRow } from '../common/Disclosure';
-import { ListRow } from '../ListRow';
 import { useFoldTimeout } from '../workspace/StatusGroups';
 import { collectLinks, type ProjectLink } from './LinksCard';
-import { colorOf, linkParts, LinkIcon, spin } from './linkView';
-import { stop, subRowSx, subRowsSx } from './ThreadLinks';
+import { spin, stop, subRowSx, subRowsSx } from './linkView';
+import { LinkItem } from './LinkItem';
+export { rowParts } from './linkView';
 import { NumberedTitle, threadRef, ThreadStateMark } from './threadStatus';
-import { peekRowSx, useLinkPeek } from './useLinkPeek';
 
 /** Whether an item is still open; merged and closed ones are finished. */
 export const isOpenLink = ({ link }: ProjectLink) => link.state === 'open';
@@ -70,45 +68,9 @@ function OwnerRows({ owners, coordinatorId, onOpen }: { owners: ProjectLink[]; c
     );
 }
 
-/** Where an item stands, as its row's second line says it: "Open" is left
- * out (the mark already says so), and what is wrong (failing checks,
- * conflicts, blocked, behind) comes last. */
-export function rowParts(link: ProjectLink['link'], t: Parameters<typeof linkParts>[1]) {
-    const parts = linkParts(link, t).filter((p) => !(link.state === 'open' && !link.draft && p.text === t('links.open')));
-    const problems = new Set(['links.checksFailing', 'links.conflicts', 'links.blocked', 'links.behind'].map((k) => t(k)));
-    const wrong = (p: { text: string }) => problems.has(p.text);
-    return [...parts.filter((p) => !wrong(p)), ...parts.filter(wrong)];
-}
-
-/** One issue or PR, drawn as a thread is in the thread list (`ListRow`): its
- * kind and state in the mark, `#12 title` as a link to GitHub, under it where
- * it stands, at the right how old the reading is and the row's refresh and
- * details, and below the row the threads it belongs to, as a thread's row
- * lists its PRs. */
-function ItemRow({ item: { link, owners }, onOpen, coordinatorId }: { item: Item; onOpen: (threadId: string) => void; coordinatorId?: string }) {
-    const { t, i18n } = useTranslation('projects');
-    // A row's refresh goes through a thread that records the item: the one that opened it.
-    const peek = useLinkPeek(link, owners[0].threadId);
-    const read = timeAgo(link.refreshed_at, i18n.language);
-    return (
-        <Box {...peek.row} sx={peekRowSx}>
-            <ListRow
-                mark={<LinkIcon link={link} />}
-                markAtTitle
-                title={<Link href={link.url.startsWith('https://') ? link.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit" title={`${link.repo}#${link.number}`}>#{link.number} {link.title}</Link>}
-                subtitle={<Box component="span" sx={{ display: 'flex', alignItems: 'center', columnGap: 0.75, minWidth: 0 }}>
-                    {rowParts(link, t).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
-                    {link.last_error && <Box component="span" title={link.last_error} sx={{ flexShrink: 0, color: (theme) => colorOf(theme, 'warning') }}>{t('links.stale', { age: read })}</Box>}
-                </Box>}
-                // Short, as the Library's: the pane is narrow and the title needs the room.
-                meta={link.state === 'open' && !link.last_error && read ? <span title={`${t('links.readTitle')} · ${read}`}>{timeAgo(link.refreshed_at, i18n.language, true)}</span> : undefined}
-                end={peek.actions}
-                trail={<OwnerRows owners={owners} coordinatorId={coordinatorId} onOpen={onOpen} />}
-                sx={{ py: 0.75 }}
-            />
-            {peek.overlay}
-        </Box>
-    );
+/** One issue or PR in the list, with the threads it belongs to under it (`LinkItem`, surface `projectList`). Refresh goes through the thread that opened it; its Files changed reads that thread's diff. */
+function ItemRow({ item: { link, owners }, onOpen, coordinatorId, threadOf }: { item: Item; onOpen: (threadId: string) => void; coordinatorId?: string; threadOf: (id: string) => Thread | undefined }) {
+    return <LinkItem link={link} surface="projectList" thread={threadOf(owners[0].threadId)} threadId={owners[0].threadId} trail={<OwnerRows owners={owners} coordinatorId={coordinatorId} onOpen={onOpen} />} />;
 }
 
 /** The fold key of the finished group; folded until the user opens it, as the thread list's Resolved. */
@@ -140,6 +102,7 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
     const base = useId();
     // Every thread event re-renders the list; the sort only moves when a thread's links do.
     const rows = useMemo(() => projectLinks(threads, coordinator), [threads, coordinator]);
+    const byId = useMemo(() => new Map([...threads, ...(coordinator ? [coordinator] : [])].map((th) => [th.id, th])), [threads, coordinator]);
     const open = rows.filter(isOpenLink);
     const closed = rows.filter((r) => !isOpenLink(r));
     const group = (key: string, label: string, rowsIn: ProjectLink[]) => {
@@ -155,7 +118,7 @@ export function ProjectLinks({ projectId, threads, coordinator, onOpen, lead }: 
                     <Box component="span" sx={{ fontSize: fontSizes.sm, color: 'text.disabled' }}>{list.length}</Box>
                 </DisclosureRow>
                 <Collapse in={unfolded} timeout={timeout} id={bodyId}>
-                    {list.map((item) => <ItemRow key={item.key} item={item} onOpen={onOpen} coordinatorId={coordinator?.id} />)}
+                    {list.map((item) => <ItemRow key={item.key} item={item} onOpen={onOpen} coordinatorId={coordinator?.id} threadOf={(id) => byId.get(id)} />)}
                 </Collapse>
             </Box>
         );

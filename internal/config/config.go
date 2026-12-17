@@ -20,8 +20,8 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/pkg/auth"
 )
 
 // Config represents the global configuration
@@ -68,6 +68,12 @@ type Config struct {
 	// remembered so a later start or restart without the flag keeps using it.
 	// Empty means "<config dir>-project".
 	ProjectsDir string `json:"projects_dir,omitempty"`
+
+	// RemoteHosts are the tingly-box instances the Workspace browses over SSH
+	// (.design/remote-hosts.md). Only non-secret fields live here; the remote
+	// token, key passphrase, password and trusted host-key fingerprint are in
+	// remote_hosts.secrets.json (0600).
+	RemoteHosts []remotehost.HostConfig `json:"remote_hosts,omitempty" yaml:"remote_hosts,omitempty"`
 
 	// Server settings
 	DefaultMaxTokens int  `json:"default_max_tokens"` // Default max_tokens for anthropic API requests
@@ -311,45 +317,11 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 		cfg.JWTSecret = generateSecret()
 		updated = true
 	}
-	if cfg.UserToken == "" {
-		// Always generate a cryptographically secure random token for new installs.
-		// Falling back to a well-known default would defeat the purpose, so fail loudly instead.
-		userToken, err := GenerateUserToken()
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure user token: %w", err)
-		}
-		cfg.UserToken = userToken
-		logrus.Info("=============================================")
-		logrus.Info("Generated new UserToken for control panel:")
-		logrus.Infof("  %s", cfg.UserToken)
-		logrus.Info("Use this token to log in to the web UI at:")
-		logrus.Infof("  http://localhost:%d/login/%s", cfg.ServerPort, cfg.UserToken)
-		logrus.Info("=============================================")
-		updated = true
-	} else if IsDefaultToken(cfg.UserToken) {
-		// Legacy config detected: pre-existing install with the well-known default token.
-		// Warn but do not silently rotate, so the operator can re-distribute the new token.
-		logrus.Warn("=============================================")
-		logrus.Warn("SECURITY WARNING: Using default UserToken!")
-		logrus.Warn("Please reset to a secure token via:")
-		logrus.Warn("  1. Web UI: System page > Access Control")
-		logrus.Warn("  2. CLI: tingly-box auth token --reset (coming soon)")
-		logrus.Warn("=============================================")
+	tokensChanged, err := cfg.ensureTokens()
+	if err != nil {
+		return nil, err
 	}
-	if cfg.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(cfg.JWTSecret).GenerateToken("tingly-box")
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure model token: %w", err)
-		}
-		cfg.ModelToken = modelToken
-		updated = true
-	}
-	if cfg.MCPToken == "" {
-		mcpToken, err := GenerateMCPToken()
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure MCP token: %w", err)
-		}
-		cfg.MCPToken = mcpToken
+	if tokensChanged {
 		updated = true
 	}
 
@@ -567,7 +539,13 @@ func (c *Config) saveLocked() error {
 	}
 
 	c.backupFileRulesOnce(existingRaw, next)
-	return os.WriteFile(c.ConfigFile, out, 0644)
+	// config.json holds the user, model and MCP tokens and signing secrets:
+	// owner-only. WriteFile keeps an existing file's mode, so tighten it too
+	// (installs before this wrote 0644).
+	if err := os.WriteFile(c.ConfigFile, out, 0600); err != nil {
+		return err
+	}
+	return os.Chmod(c.ConfigFile, 0600)
 }
 
 // retiredConfigKeys are config.json keys no code reads or writes anymore;
@@ -656,11 +634,14 @@ func (c *Config) CreateDefaultConfig() error {
 		c.UserToken = userToken
 	}
 	if c.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(c.JWTSecret).GenerateToken("tingly-box")
+		// Random, not a JWT: a JWT here was signed before JWTSecret was set
+		// (an empty key) and carried only the install time, so anyone could
+		// rebuild it.
+		modelToken, err := GenerateModelToken()
 		if err != nil {
 			return fmt.Errorf("failed to generate secure model token: %w", err)
 		}
-		c.ModelToken = "tingly-box-" + modelToken
+		c.ModelToken = modelToken
 	}
 	if c.MCPToken == "" {
 		mcpToken, err := GenerateMCPToken()

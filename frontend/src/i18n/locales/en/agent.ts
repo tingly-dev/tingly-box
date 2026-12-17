@@ -127,6 +127,7 @@ export default {
       "claude_desktop": "Route Claude Desktop's third-party inference through your configured providers",
       "codex": "OpenAI Codex AI coding assistant with Tingly Box proxy",
       "opencode": "OpenCode AI development environment with BYOK support",
+      "amp": "Amp coding agent through Tingly Box, via its local amp.url backend override",
       "xcode": "Xcode AI coding assistant through Tingly Box proxy for iOS/macOS development",
       "vscode": "Bring Your Own Key: Use your own API keys with VS Code Copilot through Tingly Box proxy",
       "cursor": "Cursor AI code editor through Tingly Box proxy, with Cursor compatibility handling enabled by default. Cursor calls this URL from its own cloud, so it must be a publicly reachable HTTPS address — not localhost.",
@@ -185,6 +186,10 @@ export default {
       "configTitle": "Configure DSH",
       "modalDescription": "Point dsh's model provider plugin at the base URL and API key shown on this page, then check the repo below for dsh's plugin configuration options.",
       "applyFailed": "Failed to apply configuration"
+    },
+    "amp": {
+      "installDescription": "Install the Amp CLI with `curl -fsSL https://ampcode.com/install.sh | bash` (macOS/Linux), PowerShell on Windows, or `brew install ampcode/tap/ampcode`. Then sign in with `amp login` once.",
+      "viewDocs": "Amp docs"
     }
   },
   "scenarioOverview": {
@@ -201,6 +206,7 @@ export default {
       "experimentalTooltip": "Experimental feature",
       "beta": "Beta",
       "betaTooltip": "Beta — usable, still evolving",
+      "openSettings": "Open in Settings",
     },
     // Full product names for overview cards where the short nav label is ambiguous.
     "titles": {
@@ -211,6 +217,7 @@ export default {
       "claude_desktop": "Use your own providers as Claude Desktop's third-party inference gateway.",
       "codex": "Configure Codex CLI through your provider keys.",
       "opencode": "Open-source coding agent powered by your provider.",
+      "amp": "Route the Amp coding agent through your provider via its local amp.url backend override.",
       "xcode": "Bring your model into Xcode's coding intelligence.",
       "vscode": "Power VS Code Copilot Chat through Tingly Box.",
       "cursor": "Bring your model into Cursor with compatibility handling built in.",
@@ -366,6 +373,26 @@ export default {
     "applySuccess": "DeepSeek Harness configuration applied to $DSH_HOME",
     "applyFailed": "Failed to apply configuration",
     "modelsPreviewNote": "Model ids written to settings.yaml: {{models}}"
+  },
+  "ampConfig": {
+    "title": "Configure Amp",
+    "subtitle": "Point the Amp CLI at Tingly Box through its local amp.url override",
+    "tabQuick": "Quick Config",
+    "tabManual": "Manual",
+    "localNote": "Amp talks to this gateway locally. Tingly Box serves model requests under /api/provider/... with the Amp rules on this page, and forwards Amp's account and thread calls to ampcode.com.",
+    "loginNote": "Run amp login first: Auto Config copies the Amp API key already stored on this machine into the local entry.",
+    "noKeyWarning": "No Amp API key found in ~/.local/share/amp/secrets.json. Run amp login, then apply again.",
+    "filesTitle": "Files written",
+    "keyValueMasked": "<your Amp API key>",
+    "modelsNote": "Model requests are routed by the rules on this page: a * rule routes every Amp model id, or use exact canonical ids (for example anthropic/claude-opus-5-5).",
+    "accountNote": "Amp's account and thread routes are proxied to ampcode.com with the same Amp API key; Tingly Box does not store it elsewhere.",
+    "settingsHeading": "Step 1 · Create or update `~/.config/amp/settings.json`",
+    "settingsDesc": "amp.url replaces Amp's backend. Keep any other settings you already have in this file.",
+    "secretsHeading": "Step 2 · Create or update `~/.local/share/amp/secrets.json`",
+    "secretsDesc": "The key must match amp.url exactly. Its value is your Amp API key (the existing `apiKey@https://ampcode.com/` entry), not the Tingly Box model token.",
+    "keyNote": "The Auto Config tab copies the Amp API key automatically; the manual tab shows a placeholder so the credential is not echoed.",
+    "applySuccess": "Amp configuration applied",
+    "applyFailed": "Failed to apply Amp configuration"
   },
   "prompt": {
     "menu": "Prompt",

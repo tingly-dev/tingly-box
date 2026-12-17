@@ -21,7 +21,7 @@ const path = process.argv[3] ?? `/projects/${env.PROJECT}?thread=${env.THREAD}`;
 const rate = Number(env.RATE ?? 10);
 const count = Number(env.COUNT ?? 300);
 
-const res = await fetch(`${base}/api/v1/threads/${env.SOURCE}/events?clip=true&limit=${count}`, { headers: { Authorization: `Bearer ${env.TOKEN}` } });
+const res = await fetch(`${base}/api/v1/projects/threads/${env.SOURCE}/events?clip=true&limit=${count}`, { headers: { Authorization: `Bearer ${env.TOKEN}` } });
 const source = (await res.json()).events.slice(-count);
 
 const browser = await chromium.launch({ executablePath: env.CHROME, args: ['--no-sandbox'] });

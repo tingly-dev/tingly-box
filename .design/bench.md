@@ -483,7 +483,7 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 
 ## 9. 导航与路由
 
-- **现行**：测试台标注「实验性 / Experimental」，始终可用。桌面侧栏和手机切页面板都在[智能网关 → Power-ups](./ui-redesign.md#智能网关导航)打开 `/bench`。仍是独立页面，不是 probe 弹窗的高级模式。进入页面不执行请求；用户主动运行才发送。
+- **现行**：测试台标注「实验性 / Experimental」，始终可用。桌面在[智能网关 → Tools / 工具](./ui-redesign.md#智能网关导航)（MCP 下方的分隔线之后）、手机切页面板在 Power-ups 组里打开 `/bench`。仍是独立页面，不是 probe 弹窗的高级模式。进入页面不执行请求；用户主动运行才发送。
 - **已取代**：原 `_global.bench` 开关及设置页门禁已退役。旧值不控制访问，不清理存量配置，旧启用链接直接进入测试台。请求级 flags overlay 不受影响。
 - **历史布局（#3162 已取代）**：一级 activity rail 项：`key: 'bench'`，`path: '/bench'`，icon 走
   `@/components/icons`（tabler `IconTestPipe` 经 `tablerMui()` 适配；`IconFlask` 已被

@@ -25,7 +25,7 @@ import { useConversationScroll } from '../../hooks/useConversationScroll';
 import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
-import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
+import { readingColumn, transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
 import { Settings } from '../icons';
@@ -517,6 +517,9 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
     // above the box (they configure new threads, not this conversation).
     const composerBox = useElementWidth<HTMLDivElement>();
     const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
+    // The session column grows with the room on a wide screen (readingColumn); the composer's row, measured, is that room.
+    const room = useElementWidth<HTMLDivElement>();
+    const column = readingColumn(room.width);
     const bucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
     const effortControl = onEffortChange ? <EffortPicker value={effort ?? ''} onChange={onEffortChange} disabled={disabled} /> : null;
     const modelNode = modelControl ?? (onModelChange ? <ModelPicker value={model ?? ''} onChange={onModelChange} disabled={disabled} source="projects" /> : undefined);
@@ -658,7 +661,7 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
                 onScroll={onScroll}
                 sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}
             >
-                <Box ref={contentRef} sx={{ ...transcriptScaleSx(fontScale, 800), mx: 'auto', width: '100%' }}>
+                <Box ref={contentRef} sx={{ ...transcriptScaleSx(fontScale, column), mx: 'auto', width: '100%' }}>
                     {more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                     {messages.length === 0 && (
                         <Box sx={{ py: { xs: 3, md: 6 }, maxWidth: 650 }}>
@@ -695,12 +698,12 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
                     )}
                 </Box>
             </Box>
-            <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
+            <Box ref={room.ref} sx={{ px: 2, pb: 2, position: 'relative' }}>
                 <LoadingPill show={showLoading} />
                 {awayFromBottom && !showLoading && (
                     <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
-                <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
+                <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {disabledReason}
                 <MessageDetailControl detail={detail} onChange={setDetail} surface="conversation" />
                 {composerContext && (

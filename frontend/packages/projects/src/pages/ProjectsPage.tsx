@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Box, Button, InputAdornment, Skeleton, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, unwrap, type Project, type ProjectSummary } from '../client';
+import { api, isFolder, onHost, unwrap, type Project, type ProjectSummary } from '../client';
 import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
@@ -34,12 +34,17 @@ export default function ProjectsPage() {
     const [editingDefaults, setEditingDefaults] = useState(false);
     // What a new project starts from, read as the New project dialog opens.
     const [defaults, setDefaults] = useState<Project | null>(null);
+    // ?new=1&host= creates it on a remote host (Tingly Box,
+    // .design/remote-hosts.md D14): that host's defaults, directories and
+    // project. Read with ?new / ?defaults, which the page then clears.
+    const [host, setHost] = useState<string | undefined>(undefined);
     useEffect(() => {
         if (!creating) return;
         let alive = true;
-        unwrap(api.GET('/api/v1/projects/defaults')).then((r) => { if (alive) setDefaults(r.defaults); }).catch(() => undefined);
+        setDefaults(null);
+        unwrap(api.GET('/api/v1/projects/defaults', onHost(host))).then((r) => { if (alive) setDefaults(r.defaults); }).catch(() => undefined);
         return () => { alive = false; };
-    }, [creating]);
+    }, [creating, host]);
     // A newcomer (no active project yet) gets the guide open; anyone else can unfold it.
     const { projects: active } = useProjectList();
     const guide = useStepGuide(active && active.length === 0);
@@ -50,11 +55,13 @@ export default function ProjectsPage() {
     // The sidebar's "New project" lands here with ?new=1.
     useEffect(() => {
         if (params.get('new')) {
+            setHost(params.get('host') || undefined);
             setCreating(true);
             setParams({}, { replace: true });
         }
         // The sidebar's gear lands here with ?defaults=1.
         if (params.get('defaults')) {
+            setHost(params.get('host') || undefined);
             setEditingDefaults(true);
             setParams({}, { replace: true });
         }
@@ -126,8 +133,8 @@ export default function ProjectsPage() {
                     subtitle={t('projects.intro')}
                     actions={<>
                         {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
-                        <Button color="inherit" startIcon={<Settings />} onClick={() => setEditingDefaults(true)}>{t('projectDefaults.open')}</Button>
-                        <Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>{t('projects.new')}</Button>
+                        <Button color="inherit" startIcon={<Settings />} onClick={() => { setHost(undefined); setEditingDefaults(true); }}>{t('projectDefaults.open')}</Button>
+                        <Button variant="contained" startIcon={<Add />} onClick={() => { setHost(undefined); setCreating(true); }}>{t('projects.new')}</Button>
                     </>}
                     sx={{ mb: 3 }}
                 />
@@ -174,7 +181,7 @@ export default function ProjectsPage() {
                         icon={<Folder sx={{ fontSize: 40 }} />}
                         title={q ? t('projects.noneFound') : tab === 'archived' ? t('projects.noArchived') : t('projects.emptyTitle')}
                         description={!q && tab === 'active' ? t('projects.emptyBody') : undefined}
-                        primaryAction={!q && tab === 'active' ? { label: t('projects.new'), onClick: () => setCreating(true) } : undefined}
+                        primaryAction={!q && tab === 'active' ? { label: t('projects.new'), onClick: () => { setHost(undefined); setCreating(true); } } : undefined}
                     />
                 ) : (
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
@@ -184,13 +191,14 @@ export default function ProjectsPage() {
             </Box>
             <ProjectLeftoversDialog projectId={leftovers} onClose={() => setLeftovers(null)} onRestore={leftovers ? () => void restore(leftovers) : undefined} />
             <NewProjectDialog
+                host={host}
                 defaults={defaults}
                 onEditDefaults={() => setEditingDefaults(true)}
                 open={creating}
                 onClose={() => setCreating(false)}
                 onCreate={async (v) => {
                     try {
-                        const p = await unwrap(api.POST('/api/v1/projects', { body: v }));
+                        const p = await unwrap(api.POST('/api/v1/projects', { body: v, ...onHost(host) }));
                         refresh();
                         navigate(routes.project(p.id));
                     } catch (e) {
@@ -199,7 +207,7 @@ export default function ProjectsPage() {
                     }
                 }}
             />
-            <ProjectDefaultsDialog open={editingDefaults} onClose={() => setEditingDefaults(false)} onChanged={setDefaults} />
+            <ProjectDefaultsDialog host={host} open={editingDefaults} onClose={() => setEditingDefaults(false)} onChanged={setDefaults} />
         </Box>
     );
 }

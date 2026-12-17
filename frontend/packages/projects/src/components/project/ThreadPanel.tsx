@@ -17,7 +17,7 @@ import { HeldMessages, heldMessages } from './HeldMessages';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, Info, MoreVert, RailHide, RailShow, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { ComposerStrip } from './ComposerStrip';
@@ -40,7 +40,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { LoadingPill, useShowAfter } from '../common/LoadingPill';
-import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
+import { readingColumn, transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { MessageDetailControl } from '../MessageDetailControl';
@@ -263,6 +263,9 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // "no layout yet" (or jsdom): keep them all, then measure before paint.
     const composerBox = useElementWidth<HTMLDivElement>();
     const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
+    // The session column grows with the room on a wide screen (readingColumn); the composer's row, measured, is that room.
+    const room = useElementWidth<HTMLDivElement>();
+    const column = readingColumn(room.width);
     const controlBucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
     // Messages held for after the running turn.
     const held = useMemo(() => heldMessages(events), [events]);
@@ -340,7 +343,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (!threadId || !more) return;
         let active = true;
         // Only those calls and their results, not the whole transcript.
-        unwrap(api.GET('/api/v1/threads/{id}/events', {params: {path: {id: threadId}, query: {tools: PROGRESS_TOOLS.join(',')}}})).then((r) => {
+        unwrap(api.GET('/api/v1/projects/threads/{id}/events', {params: {path: {id: threadId}, query: {tools: PROGRESS_TOOLS.join(',')}}})).then((r) => {
             if (!active) return;
             setProgressHistory({threadId, events: r.events});
         }).catch(() => { /* The loaded transcript still supplies current progress. */ });
@@ -558,7 +561,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (liveTasks.length > 0 || (what === 'archive' && running)) setConfirm(what);
         else void runConfirmed(what);
     };
-    // Folder sessions keep the guarded shortcut; project threads resolve from More.
+    // The header button and the menu resolve the same way.
     const resolveNow = () => {
         setMenu(null);
         if (session) guarded('resolve');
@@ -688,7 +691,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 0, maxWidth: 140, px: 0.75, '& .MuiButton-icon': { mr: 0.5 } }}>
                             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{backLabel}</Box>
                         </Button>
-                        : <IconButton size="small" onClick={onBack} aria-label={backLabel && !folder ? t('thread.backTo', { place: backLabel }) : t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
+                        : <IconButton size="small" onClick={onBack} aria-label={backLabel ? t('thread.backTo', { place: backLabel }) : t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                     {hideTitle
                         ? <Box sx={{ flex: 1 }} />
@@ -702,22 +705,21 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             </Button>
                         </Tooltip>
                     )}
-                    {session && !thread.archived_at && thread.status !== 'resolved' && (
+                    {/* Resolving is one click, first in the icon group; it runs the menu's Resolve (asking first while background work runs). A resolved or archived thread hides it: the menu and the composer offer Reopen/Restore. */}
+                    {!thread.archived_at && thread.status !== 'resolved' && (
                         <Tooltip title={t('thread.resolveQuick')}>
                             <span style={{ display: 'inline-flex', flexShrink: 0 }}>
                                 <IconButton size="small" disabled={acting} onClick={resolveNow} aria-label={t('thread.resolveQuick')}><ResolveThread fontSize="small" /></IconButton>
                             </span>
                         </Tooltip>
                     )}
-                    {(!phone || !session) && (
-                        <Tooltip title={detailsLabel}>
-                            <IconButton size="small" onClick={() => wide && !phone ? toggleRail() : setDetailsOpen((open) => !open)}
-                                aria-expanded={detailsVisible} aria-haspopup={phone ? 'dialog' : undefined} aria-label={detailsLabel}
-                                sx={{ flexShrink: 0, ...((session ? sheet : detailsVisible) && { bgcolor: 'action.selected' }) }}>
-                                {!session ? <Info fontSize="small" /> : wide && !railOn ? <RailShow fontSize="small" /> : <RailHide fontSize="small" />}
-                            </IconButton>
-                        </Tooltip>
-                    )}
+                    <Tooltip title={detailsLabel}>
+                        <IconButton size="small" onClick={() => wide && !phone ? toggleRail() : setDetailsOpen((open) => !open)}
+                            aria-expanded={detailsVisible} aria-haspopup={phone ? 'dialog' : undefined} aria-label={detailsLabel}
+                            sx={{ flexShrink: 0 }}>
+                            <Info fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
                     {!phone && actions}
                     <Tooltip title={moreLabel}>
                         <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={moreLabel} aria-haspopup="menu" aria-expanded={!!menu}><MoreVert fontSize="small" /></IconButton>
@@ -726,11 +728,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         {/* The three groups read as what ends the thread, what
                             reads it, and what finally deals with it; the
                             irreversible action is last. */}
+                        {/* Finishing is the menu's first offer; Resolve also
+                            has its own header button, Reopen stays here only. */}
                         {!thread.archived_at && (thread.status !== 'resolved'
                             ? <MenuItem disabled={acting} onClick={resolveNow}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
                             : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}>{t(session ? 'session.reopen' : 'thread.reopen')}</MenuItem>)}
                         {!thread.archived_at && <Divider />}
-                        {phone && session && <MenuItem onClick={() => { setMenu(null); setDetailsOpen(true); }}>{t('rail.title')}</MenuItem>}
                         {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}>{t('thread.copyRef')}</MenuItem>}
                         {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</MenuItem>}
                         {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</MenuItem>}
@@ -860,7 +863,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     setAwayFromBottom(!stick.current);
                 }
             }} sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}>
-                <Box sx={{ ...transcriptScaleSx(phone ? 1 : fontScale, 800), mx: 'auto', width: '100%' }}>
+                <Box sx={{ ...transcriptScaleSx(phone ? 1 : fontScale, column), mx: 'auto', width: '100%' }}>
                 {!focused && events !== null && more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                 {focused && focusSteps?.loaded && focusSteps.more && host && <LoadEarlier scrollRef={scrollRef} label={t('subagents.earlier')} onLoad={() => host.load(focused, true)} />}
                 <AttachmentGallery owner={owner} files={galleryFiles}>
@@ -875,7 +878,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 </Box>
             </Box>
 
-            <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
+            <Box ref={room.ref} sx={{ px: 2, pb: 2, position: 'relative' }}>
                 <LoadingPill show={showLoading} />
                 {awayFromBottom && !showLoading && (
                     <Button size="small" variant="contained" onClick={() => {
@@ -884,7 +887,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         setAwayFromBottom(false);
                     }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
-                <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
+                <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {handoff && (
                     <Alert severity="info" variant="outlined" icon={<Terminal fontSize="small" />} onClose={() => setHandoff(null)}
                         sx={{ mb: 1, '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}>
@@ -904,8 +907,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         </TranscriptHostProvider>
                     </Box>
                 )}
-                {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
-                {!phone && <ComposerStrip thread={thread} />}
+                {/* The message-detail switch and the thread's issues and PRs share the row above the message box where it is wide enough. */}
+                {!phone && <ComposerStrip thread={thread} trailing={(view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />} />}
                 <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
                 {closed ? (
                     <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'action.hover' }}>
@@ -937,7 +940,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
                     attach={(files) => uploadAttachments(owner, files)}
                     onBtw={async (question, signal) => {
-                        const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
+                        const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
                         return { answer: r.answer, synthetic: r.synthetic };
                     }}
                     commands={customCommands.commands}

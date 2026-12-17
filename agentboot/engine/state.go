@@ -39,6 +39,10 @@ type State struct {
 	// failed): it cannot take a message mid-turn, and its background
 	// tasks end with it.
 	OneShot bool
+	// Settling: a turn has ended and the host's turn-end callback is still
+	// running. The session is not quiet yet: Release refuses it, and a
+	// configuration change that needs a restart is left for the next turn.
+	Settling bool
 }
 
 // ProcessState is where a session's agent process is in its life.
@@ -81,6 +85,7 @@ func (e *Engine) State(id string) State {
 		s.Mode, s.Model = res.launch.mode, res.launch.model
 	}
 	s.OneShot = running && r != nil && r.oneShot.Load()
+	s.Settling = e.settling[id] > 0
 	e.mu.Unlock()
 
 	s.Process = ProcessNone

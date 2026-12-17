@@ -65,7 +65,7 @@ export function DiffView({ threadId, number, diff }: { threadId: string; number:
         if (requested.current.has(file.path)) return;
         requested.current.add(file.path);
         setLoaded((m) => ({ ...m, [file.path]: { state: 'loading' } }));
-        unwrap(api.GET('/api/v1/threads/{id}/prs/{number}/diff/file', { params: { path: { id: threadId, number }, query: { path: file.path, old_path: file.old_path || undefined } } }))
+        unwrap(api.GET('/api/v1/projects/threads/{id}/prs/{number}/diff/file', { params: { path: { id: threadId, number }, query: { path: file.path, old_path: file.old_path || undefined } } }))
             .then((data) => {
                 const parsed = parsePatch(data.patch);
                 loadOrder.current = [...loadOrder.current.filter((p) => p !== file.path), file.path];

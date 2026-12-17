@@ -96,8 +96,8 @@ describe('WorkdirPage live transcript', () => {
         m.folders = [folder(1, 0)];
         m.get.mockImplementation(async (url: string) => {
             const data = url.endsWith('permission-modes') ? { modes: [] }
-                : url === '/api/v1/threads/{id}' ? { thread, background_tasks: [], running: true }
-                    : url === '/api/v1/threads/{id}/events' ? { events: [] }
+                : url === '/api/v1/projects/threads/{id}' ? { thread, background_tasks: [], running: true }
+                    : url === '/api/v1/projects/threads/{id}/events' ? { events: [] }
                         : { threads: [thread] };
             return { data, response: new Response() };
         });
@@ -125,13 +125,13 @@ describe('WorkdirPage live transcript', () => {
         fireEvent.change(input, { target: { value: 'continue' } });
         fireEvent.mouseDown(permissions);
         fireEvent.click(await screen.findByRole('option', { name: /session.mode.plan/ }));
-        expect(m.put).toHaveBeenCalledWith('/api/v1/threads/{id}/permission-mode', { params: { path: { id: 't1' } }, body: { permission_mode: 'plan' } });
+        expect(m.put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/permission-mode', { params: { path: { id: 't1' } }, body: { permission_mode: 'plan' } });
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(m.post).not.toHaveBeenCalled();
         expect(input).toHaveValue('continue');
         await act(async () => finish({ data: { ...thread, permission_mode: 'plan' }, response: new Response() }));
         fireEvent.keyDown(input, { key: 'Enter', altKey: true });
-        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', { params: { path: { id: 't1' } }, body: { content: 'continue', attachments: [], mode: 'next_turn' } }));
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/messages', { params: { path: { id: 't1' } }, body: { content: 'continue', attachments: [], mode: 'next_turn' } }));
     });
 
     it('can force restart a session from its menu while a turn is running', async () => {
@@ -141,7 +141,7 @@ describe('WorkdirPage live transcript', () => {
         fireEvent.click(await screen.findByRole('menuitem', { name: 'session.restart' }));
         expect(m.post).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole('button', { name: 'session.restart' }));
-        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/restart', { params: { path: { id: 't1' } } }));
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/restart', { params: { path: { id: 't1' } } }));
     });
 
     it('offers force restart when a tool approval reply fails', async () => {
@@ -176,12 +176,12 @@ describe('WorkdirPage live transcript', () => {
         show('/?path=%2Fhome%2Fme%2Fapp&session=t1');
         await waitFor(() => expect(m.projectCb).not.toBeNull());
         const calls = (url: string) => m.get.mock.calls.filter(([u]) => u === url).length;
-        await waitFor(() => expect(calls('/api/v1/threads/{id}/events')).toBe(1));
-        const thread0 = calls('/api/v1/threads/{id}');
+        await waitFor(() => expect(calls('/api/v1/projects/threads/{id}/events')).toBe(1));
+        const thread0 = calls('/api/v1/projects/threads/{id}');
 
         act(() => m.projectCb?.({ type: 'thread_event', data: { ...entry('e2', ''), kind: 'task', payload: '{"event":"background_tasks_changed"}' } }));
-        await waitFor(() => expect(calls('/api/v1/threads/{id}')).toBe(thread0 + 1));
-        expect(calls('/api/v1/threads/{id}/events')).toBe(1);
+        await waitFor(() => expect(calls('/api/v1/projects/threads/{id}')).toBe(thread0 + 1));
+        expect(calls('/api/v1/projects/threads/{id}/events')).toBe(1);
     });
 });
 
@@ -191,8 +191,8 @@ describe('folder session archive', () => {
         const archived = { id: 't1', project_id: 'f1', title: 'old session', status: 'resolved', archived_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z' };
         m.get.mockImplementation(async (url: string) => ({
             data: url.endsWith('permission-modes') ? { modes: [] }
-                : url === '/api/v1/threads/{id}' ? { thread: archived, background_tasks: [], running: false }
-                    : url === '/api/v1/threads/{id}/events' ? { events: [] } : { threads: [archived] },
+                : url === '/api/v1/projects/threads/{id}' ? { thread: archived, background_tasks: [], running: false }
+                    : url === '/api/v1/projects/threads/{id}/events' ? { events: [] } : { threads: [archived] },
             response: new Response(),
         }));
         m.post.mockResolvedValue({ data: { ...archived, archived_at: undefined }, response: new Response() });
@@ -202,7 +202,7 @@ describe('folder session archive', () => {
         fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
         expect(screen.queryByRole('menuitem', { name: 'session.reopen' })).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('menuitem', { name: 'session.restore' }));
-        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/restore', { params: { path: { id: 't1' } } }));
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/restore', { params: { path: { id: 't1' } } }));
     });
 
     it('shows archived sessions separately without marking their failures as waiting', async () => {
@@ -217,5 +217,19 @@ describe('folder session archive', () => {
         fireEvent.click(screen.getByRole('button', { name: /session.group.archived/ }));
         expect(await screen.findByText('old session')).toBeVisible();
         expect(screen.queryByText('old error')).not.toBeInTheDocument();
+    });
+});
+
+describe('WorkdirPage for a remote host (?host=, D14)', () => {
+    it('shows that host\'s folder by path and reads through its remote id', async () => {
+        // The merged list holds this box's folder and a host's folder at the same path.
+        m.folders = [folder(0, 0), { ...folder(0, 0), id: 'dev~f1', origin: { host_id: 'dev', host_name: 'dev-box', state: 'online' } }];
+        show('/?path=%2Fhome%2Fme%2Fapp&host=dev');
+        await waitFor(() => expect(m.get.mock.calls.some(([url, o]) => url === '/api/v1/projects/{id}/threads' && o?.params?.path?.id === 'dev~f1')).toBe(true));
+        // Never this box's folder of the same path.
+        expect(m.get.mock.calls.some(([url, o]) => url === '/api/v1/projects/{id}/threads' && o?.params?.path?.id === 'f1')).toBe(false);
+        // Its permission modes are that host's (the call carries ?host=).
+        const modes = m.get.mock.calls.find(([url]) => url === '/api/v1/projects/threads/permission-modes');
+        expect(modes?.[1]?.fetch).toBeTypeOf('function');
     });
 });

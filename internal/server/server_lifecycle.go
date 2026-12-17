@@ -306,6 +306,12 @@ func (s *Server) Stop(ctx context.Context) error {
 		}
 	}
 
+	if s.remoteHosts != nil {
+		s.remoteHosts.Close()
+		s.remoteHosts = nil
+		log.Println("Remote host connections stopped")
+	}
+
 	// Stop token refresher
 	if s.oauthRefresher != nil {
 		s.oauthRefresher.Stop()

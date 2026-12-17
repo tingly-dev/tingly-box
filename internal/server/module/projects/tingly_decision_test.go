@@ -30,7 +30,7 @@ func chosenOption(t *testing.T, h *tinglyProjectsHarness, mainThreadID string) i
 	var events struct {
 		Events []decisionCard `json:"events"`
 	}
-	h.call("GET", "/threads/"+mainThreadID+"/events", nil, &events)
+	h.call("GET", "/projects/threads/"+mainThreadID+"/events", nil, &events)
 	for _, e := range events.Events {
 		if e.Kind != "decision" {
 			continue

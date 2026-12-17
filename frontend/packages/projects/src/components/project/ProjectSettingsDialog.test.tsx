@@ -518,7 +518,7 @@ describe('defaults mode', () => {
         const onChanged = openDefaults();
         fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.restore' }));
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.restoreConfirm' }));
-        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults'));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults', {}));
         await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
     });
 });

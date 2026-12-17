@@ -2,9 +2,17 @@
 
 一条绘画是一项可以继续的创作，不是一张图片或一次请求。例如「海岸灯塔」有日落、晴空、月夜三组提示词，每组生成两张，共三条生成记录、六张结果，侧栏仍只有一行。用户编辑的是明确的提示词和参数，不依赖隐含的聊天上下文。
 
+## Tingly-Design 项目目录
+
+TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/projects/`，不读取 `DC_PROJECTS`，不跟随 TB 配置目录。相同系统用户的 TB 实例与独立版共享这些项目；不访问外链项目或独立版配置，不自动迁移旧测试目录。两端可交替编辑，Go v0.2.0 仍不提供跨进程写锁，避免并发写入。
+
+全部设计、新建与回收站使用 SDK `react/portal` 的列表、回收站、新建菜单（紧凑 chips）和归档助手，TB 负责页面、路由、权限、确认框、文案和下载。按后端能力提供每个项目 ⋯ 菜单中的「Download ZIP」（不含日志和设计系统，文件名取标题，排在移入回收站之前）和「Import ZIP or PowerPoint」（还需写入与新建权限；PPTX 在浏览器转换后上传项目 ZIP，Claude Design 包在页内拒绝、不上传）；「Full ZIP」v0.2.0 未开放，不显示。导入跳过的内容以提示列出。编辑器开启 SDK 的浏览器导出和内建 Agent，Git 保持关闭。
+
+**Agent（#3241）。** 用的是编辑器自带的请求栏与对话栏，TB 不另做对话 UI、不建 Projects 线程。Go 模块 v0.3.0（`Options.Agent`）负责 delegate、停止、插话、transcript、conversation 路由与 SSE `delegate` 事件，以及提示词、`.claude-session.json` 和 `.transcript.jsonl`，格式与独立版相同，两边可接着同一会话。TB 只提供执行器 `internal/server/module/design/agent.go`：在 Agent Boot 上跑一轮 Claude Code，经 TB 网关（与 Projects 线程同一套 env 与默认模型）；cwd 只接受项目根目录下直接的项目文件夹（拒绝根目录本身、符号链接、`.` 开头如 `.trash`、根外路径），以 `acceptEdits` 运行，额外目录以只读写进本轮的临时 settings；审批与提问自动拒绝（编辑器没有回答它们的地方）；一轮启动后不接收插话，由 Go 模块排到下一轮；停止只结束这一轮。路由沿用上面的 Design 会话 cookie 与 `_global.design` 开关；测试用 `WithDesignAgents` 注入 enginetest 模拟执行器。
+
 ## 入口与创建
 
-- 桌面从 Image 一级入口进入，[手机](./mobile-ui.md)从「更多 → Image」进入。桌面二级栏依次为**最近绘画**（标题右侧 `+`）、**提示词助手**、**素材库**。最近绘画按持久化的 `order/profiles` 插入顺序倒序，新建在前，点击、改名、编辑和重载不换位；不按自动保存会改变的 `updatedAt` 排序。普通绘画显示名称和首张参考图或调色板图标，不是结果图库。
+- 桌面从 Design 一级入口进入，[手机](./mobile-ui.md)从「更多 → Design」进入。二级栏是两个组：**Image**（最近绘画；一条分隔线后是为绘画服务的**提示词助手**、**素材库**）与启用 SDK 时的**Design**（按更新时间取前八项；一条分隔线后是**全部设计**与**回收站**）。组头、行与分隔线与 Projects 侧栏同一套（`@tingly/ui` 的 `SidebarGroupHeader`、`sidebarRowSx`、`SIDEBAR_DIVIDER_SX`，宿主侧为 `frontend/src/layout/GroupedNav.tsx`）：组头左侧箭头折叠、按组记在本机，右侧 `+` 新建；行高 32px、16px 图标。组内分隔线只在两侧都有行时出现。Tingly-Design 使用独立的 `_global.design` 开关，默认关闭。Design 与 Workspace 入口常驻；可在绘画侧栏或手机切换器原地启用 Tingly-Design，项目深链接在页内提示启用，不弹窗。可在扩展菜单、实验性功能设置中关闭。关闭不删除项目，后端拒绝会话、文件、事件及原始资源请求。未启用时保留绘画、工具与 Tingly-Design 启用入口。绘画和设计不迁移、不共享项目数据；`/image/api` 仍归网关。最近绘画按持久化的 `order/profiles` 插入顺序倒序，新建在前，点击、改名、编辑和重载不换位；不按自动保存会改变的 `updatedAt` 排序。普通绘画显示名称和首张参考图或调色板图标，不是结果图库。
 - `/image` 默认到 `/image/playground`。`+` 也打开这个工作面，不预建记录。首次生成、导入结果图或主动保存草稿才创建绘画，名称优先取当前提示词开头，可改名。离开前没生成也没保存的新输入不是持久草稿。
 - `/image/profile/:profileId` 打开已有绘画。旧 Profile 原地沿用，不必导入；`/image/profile/new` 转回新建页。无 `profileId` 的旧请求和导入图归入 Default，新建页保持空白。
 - 图片和描述片段可跨绘画复用。只想得到文字时可直接用[提示词助手](./image-prompt-assistant.md)，不创建绘画。

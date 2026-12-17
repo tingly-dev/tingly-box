@@ -107,7 +107,7 @@ const prepend = (list: ThreadEvent[], older: ThreadEvent[]) => {
 // Every read but a call's own is clipped: a tool call shows one line until it
 // is opened, and opening it reads it whole (whole).
 const fetchEvents = (id: string, query: { parent?: string; call?: string; limit?: number; before?: string; from?: string; since?: string }) =>
-    unwrap(api.GET('/api/v1/threads/{id}/events', { params: { path: { id }, query: query.call ? query : { ...query, clip: true } } }));
+    unwrap(api.GET('/api/v1/projects/threads/{id}/events', { params: { path: { id }, query: query.call ? query : { ...query, clip: true } } }));
 
 /**
  * One thread's transcript, read in pieces: the latest TAIL events on first
@@ -187,7 +187,7 @@ export function useTranscript(threadId: string) {
         update(id, (t) => t && { ...t, events: prepend(t.events, r.events), agents: { ...t.agents, [call]: { more: r.more } } });
     }, [update, track]);
 
-    const listAgents = useCallback(async () => (await unwrap(api.GET('/api/v1/threads/{id}/subagents', { params: { path: { id: current.current } } }))).subagents, []);
+    const listAgents = useCallback(async () => (await unwrap(api.GET('/api/v1/projects/threads/{id}/subagents', { params: { path: { id: current.current } } }))).subagents, []);
     const ownEvents = useCallback(async (call: string) => (await fetchEvents(current.current, { call })).events, []);
 
     /** Reads a clipped call (its input and output) whole, in place. */

@@ -13,7 +13,7 @@ import { THEME_MODE_VALUES, ThemeModeIcon } from '../theme/modes';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { endProjectDrag, startProjectDrag } from '../components/workspace/projectDrag';
-import { SPLIT } from '../utils/splitView';
+import { splitIds } from '../utils/splitView';
 
 export const SIDEBAR_WIDTH = 272;
 
@@ -137,8 +137,8 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
                     <Section title={t('nav.projects')}>
                         {sideProjects.map((p) => (
                             <ListItemButton key={p.id} component={NavLink} to={`/project/${p.id}`}
-                                // The bottom pane of a split is open too.
-                                selected={location.pathname === `/project/${p.id}` || (location.pathname.startsWith('/project/') && new URLSearchParams(location.search).get(SPLIT) === p.id)}
+                                // The other panes of a split are open too.
+                                selected={location.pathname === `/project/${p.id}` || (location.pathname.startsWith('/project/') && splitIds(new URLSearchParams(location.search)).includes(p.id))}
                                 // Dragged onto a project page, it opens beside it, one above the other.
                                 onDragStart={(e: DragEvent) => startProjectDrag(e, { id: p.id, name: p.name })} onDragEnd={endProjectDrag}
                                 sx={{ mx: 1, borderRadius: radius.card, py: 0.5 }}>

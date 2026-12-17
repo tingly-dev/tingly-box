@@ -68,6 +68,11 @@ const (
 	RuleUUIDBuiltinClaudeDesktopOpus46   = "builtin:claude_desktop:claude-opus-4-6"
 	RuleUUIDBuiltinClaudeDesktopOpus47   = "builtin:claude_desktop:claude-opus-4-7"
 	RuleUUIDBuiltinClaudeDesktopHaiku45  = "builtin:claude_desktop:claude-haiku-4-5"
+
+	// RuleUUIDAmp is the Amp scenario's wildcard rule. Amp sends canonical
+	// provider/model ids ("anthropic/claude-opus-5-5", "openai/..."), which tb
+	// cannot enumerate, so one "*" rule covers every model a thread picks.
+	RuleUUIDAmp = "builtin:amp:*"
 )
 
 // legacyCCRuleUUIDs maps the legacy Claude Code built-in UUIDs to their modern

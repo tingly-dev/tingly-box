@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Project } from '../../client';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { useHostName } from '../../host/ProjectsHost';
 import { directoryPayload, RepoField, type DirectoryConfig, type RepoEntry } from './RepoField';
 
 interface Props {
@@ -14,12 +15,15 @@ interface Props {
     defaults?: Project | null;
     onEditDefaults?: () => void;
     onCreate: (v: { name: string; goal: string; directories: DirectoryConfig[]; primary_repo_path: string }) => Promise<void>;
+    /** A remote host to create it on (its directories are that host's); this machine by default. */
+    host?: string;
 }
 
 /** Only the name is required: a project can be created first and filled in
  * as the work takes shape. */
-export function NewProjectDialog({ open, onClose, onCreate, defaults, onEditDefaults }: Props) {
+export function NewProjectDialog({ open, onClose, onCreate, defaults, onEditDefaults, host }: Props) {
     const { t } = useTranslation('projects');
+    const hostName = useHostName(host);
     const [name, setName] = useState('');
     const [goal, setGoal] = useState('');
     const [repos, setRepos] = useState<RepoEntry[]>([]);
@@ -50,7 +54,7 @@ export function NewProjectDialog({ open, onClose, onCreate, defaults, onEditDefa
 
     return (
         <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-            <DialogTitle>{t('projects.new')}</DialogTitle>
+            <DialogTitle>{hostName ? t('projects.newOn', { name: hostName }) : t('projects.new')}</DialogTitle>
             <DialogContent>
                 <Stack spacing={2.5} sx={{ pt: 1 }}>
                     <TextField
@@ -74,7 +78,7 @@ export function NewProjectDialog({ open, onClose, onCreate, defaults, onEditDefa
                     <Box>
                         <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', mb: 0.25 }}>{t('project.repos')}</Typography>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('project.reposHelp')}</Typography>
-                        <RepoField value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
+                        <RepoField host={host} value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
                     </Box>
                     {defaults && <DefaultsLine defaults={defaults} onEdit={onEditDefaults} />}
                 </Stack>

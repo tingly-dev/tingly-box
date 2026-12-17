@@ -9,8 +9,8 @@ behind a popover.
 - Sits beside the conversation inside `ThreadPanel` when the panel is at least
   `RAIL_MIN_PANEL` (880px) wide. The header toggles the rail (`thread.rail`,
   per browser). In a narrower desktop panel, Details temporarily replaces
-  the conversation. Project threads use the same info circle in both modes,
-  highlighted while open. On phones it opens a dialog instead; working-folder
+  the conversation. Project threads use the same info circle in both modes;
+  it stays a plain icon (no open-state tint), `aria-expanded` carries the state. On phones it opens a dialog instead; working-folder
   sessions still open that dialog from More.
 - Cards: Status (state, context fill, turns, last turn, last active; see
   "Status fields"), Environment (folder, base → branch, profile · model,
@@ -67,6 +67,19 @@ behind a popover.
   conversation out. The strip is there only when the thread has a link, so
   it is the short list worth seeing while typing. It no longer carries the folder and branch (the Environment card
   has them) nor the "answers itself at …" line (the question card says it).
+  **Chips where they fit** (user, 2026-12-17: "宽度够的时候，用 chip 展开 issue pr"):
+  the row above the message box already holds the message-detail switch
+  with empty space at its left. When every link as a chip (the thread rows'
+  `LinkPill`: kind and state in the icon, `#214`, a red dot for failing
+  checks or conflicts, the full title and state in its label, opening it on
+  GitHub) plus an 8 px gap plus that switch fit the measured width of the
+  composer column, the links move into that row as chips and the strip's
+  line is gone. A leading list chip (list icon, count, chevron) comes first
+  and opens the strip's full list under the row, with each line's Files
+  changed, refresh and details; it folds by default (user: "最前面多一个气泡，
+  可以展开原来的那种 list"). The rule is the content's measured width (an
+  inert copy of all the chips is measured, so the choice never flips on its
+  own), not a screen breakpoint; otherwise the full-width strip stays.
 - **Issues & PRs under list rows** (`ThreadLinkRows`, in `ThreadsView`'s
   list: a project's Overview and a folder's sessions): the list is where a
   thread's whole picture is read, so its links unfold under the subtitle as
@@ -83,10 +96,13 @@ behind a popover.
   compact mode, so its links fold into one pill for the first link in the
   same order (kind/state icon in its colour, `#214`, a red dot when an open
   item has failing checks or a conflict; the pill opens it on GitHub), the
-  rest behind `+N`, whose card (hover, or click/tap on touch) lists every item
-  with where it stands, each a link. Hover title and `aria-label` carry
-  `repo#N title · state · checks`; clicks never open the thread. Same data,
-  no request.
+  rest behind `+N`. Hovering the pill opens the item's details card, the same
+  card every row's hover and details button opens (`LinkDetails`). Hovering
+  `+N` shows every item as a `card` row (`LinkCardTip`, see "One link
+  component" below). A click on `+N` or inside that card pins it until a
+  click outside, so a line's details card and the diff dialog can be used;
+  the card sits just under the modal layer so those open above it. The `aria-label` carries `repo#N title · state ·
+  checks`; clicks never open the thread. Same data, no request.
 - **No commits pill anywhere outside the rail**: list rows, board and band
   cards, the status popovers, the conversation's thread lines and the open
   thread's header show the links, Merged, the running-tasks count and the
@@ -108,6 +124,50 @@ behind a popover.
   tasks entry drop out so nothing is shown twice.
 - Clicking a task row scrolls the conversation to the call that started it.
   Output and subagent detail still live in `BackgroundTasksPanel`.
+
+## One link component (`LinkItem`, `LINK_SURFACES`)
+
+Every surface that shows one of a thread's issues or PRs draws the same
+component, `LinkItem` in `components/project/LinkItem.tsx`, with the
+surface's entry from `LINK_SURFACES`. The user asked for one source of truth
+instead of a fix per surface (2026-12-17), after the PR pill's hover card
+turned out to be missing the strip's buttons. Adding an action or a surface
+means changing one entry; a surface that differs says how in its
+configuration and does not fork the row.
+
+The shared parts are the icon (kind and state), `#n title` as a link to GitHub, the
+status words, and the actions. Files changed opens the PR's diff (an open PR
+with head and base, and the thread known). Refresh goes through the thread
+that recorded the item. Details is a hover preview, or a popover when
+pressed. **The details card offers the row's actions too**: Files changed
+(where the row has it), Resolve conflicts, refresh, Open on GitHub, Copy
+link. Resolve conflicts is a shortcut to the thread card's Conflicts mark
+(`useResolveConflicts`, shared). It shows for the PRs that mark shows for
+(the thread's own open PR that GitHub says conflicts, of a thread that is not
+resolved, and only where the thread is known). It opens the same
+confirmation, and Resolve there asks the thread; nothing is merged or pushed
+from the card. Every hover (a
+row, a pill) ends on this card, so the user can open the diff in Tingly Box
+from it, not only on GitHub (user, 2026-12-17). Files changed is always visible. Refresh and details appear when the
+row is hovered or focused (`reveal: hover`); they stay in the tab order and are
+always visible where there is no hover.
+
+| Surface (`surface`) | Where | Layout | Kind column | Status words | Reading age | Actions |
+|---|---|---|---|---|---|---|
+| `strip` | The list the composer strip (and its list chip) opens | `line`, details open upward | yes | `key` (no plain "Open") | none | files, refresh, details |
+| `card` | The `+N` pill's hover card | `line` | yes | `key` | none | files, refresh, details |
+| `rail` | The rail's Pull requests and Issues cards | `stacked` (title over status line) | no | `all` | inline, or "could not refresh" | files, refresh, details |
+| `projectList` | The Issues & PRs list (Threads tab) | `list` (`ListRow`, its threads as `trail`) | no | `row` (problems last, no "Open") | short, at the end | files, refresh, details |
+| `threadList` | Under a thread's row in the thread list | `sub` (indented line) | no | `all` | none | none |
+
+The pills themselves (`LinkPill`: icon, `#n`, red dot; a click opens GitHub,
+hover opens the details card) and the `+N` card (`LinkCardTip`) live in the
+same module. Where pills
+appear: thread cards (the first item, then `+N`) and the composer chips.
+
+The transcript's "PR #12" reference card (`useProjectReferences`) is still
+text-only: it shows in a non-interactive tooltip that the whole transcript
+shares, so buttons there are a separate change.
 
 ## Coordinator status (the Overview's Status tab)
 

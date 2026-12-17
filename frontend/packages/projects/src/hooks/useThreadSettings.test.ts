@@ -24,7 +24,7 @@ it('guards sends synchronously, serializes controls and keeps pending saves scop
         void hook.result.current.setPermission('plan');
     });
     expect(put).toHaveBeenCalledTimes(1);
-    expect(put).toHaveBeenCalledWith('/api/v1/threads/{id}/model', { params: { path: { id: 'a' } }, body: { model: 'requested' } });
+    expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/model', { params: { path: { id: 'a' } }, body: { model: 'requested' } });
     hook.rerender({ selected: b });
     expect(hook.result.current.saving).toBe(false);
     expect(hook.result.current.canSend()).toBe(true);
@@ -50,7 +50,7 @@ it('saves folder profile before its model and keeps a successfully saved profile
     const changed = vi.fn();
     const hook = renderHook(() => useThreadSettings(thread('a', { profile: 'old', model: 'opus' }), true, changed));
     await act(async () => { await hook.result.current.setLaunch({ profile: 'new', model: 'sonnet' }); });
-    expect(put.mock.calls.map((c) => c[0])).toEqual(['/api/v1/threads/{id}/profile', '/api/v1/threads/{id}/model']);
+    expect(put.mock.calls.map((c) => c[0])).toEqual(['/api/v1/projects/threads/{id}/profile', '/api/v1/projects/threads/{id}/model']);
     expect(changed).toHaveBeenCalledOnce();
     expect(changed).toHaveBeenCalledWith(expect.objectContaining({ profile: 'new', model: '' }));
 });
@@ -68,6 +68,6 @@ it('saves effort per thread and preserves it when merging settings', async () =>
     const changed = vi.fn();
     const hook = renderHook(() => useThreadSettings(thread('a'), false, changed));
     await act(async () => { await hook.result.current.setEffort('high'); });
-    expect(put).toHaveBeenCalledWith('/api/v1/threads/{id}/effort', { params: { path: { id: 'a' } }, body: { effort: 'high' } });
+    expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/effort', { params: { path: { id: 'a' } }, body: { effort: 'high' } });
     expect(mergeThreadSettings(thread('a'), saved, false).effort_override).toBe('high');
 });

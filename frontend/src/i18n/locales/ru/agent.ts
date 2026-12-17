@@ -131,6 +131,7 @@ export default {
       "claude_desktop": "Направьте стороннюю инференцию Claude Desktop через ваших провайдеров",
       "codex": "Ассистент программирования OpenAI Codex через прокси Tingly Box",
       "opencode": "Среда разработки OpenCode с поддержкой собственных ключей",
+      "amp": "Агент программирования Amp через Tingly Box с локальным переопределением amp.url",
       "xcode": "Ассистент программирования в Xcode через прокси Tingly Box для разработки под iOS/macOS",
       "vscode": "Свои ключи: используйте собственные API-ключи в VS Code Copilot через прокси Tingly Box",
       "cursor": "Редактор кода Cursor через прокси Tingly Box с включённой по умолчанию совместимостью с Cursor. Cursor обращается к этому адресу со своих облачных серверов, поэтому он должен быть публично доступен по HTTPS, а не localhost.",
@@ -189,6 +190,10 @@ export default {
       "configTitle": "Настройка DSH",
       "modalDescription": "Укажите в плагине провайдера моделей dsh base URL и API-ключ, показанные на этой странице, а параметры плагина смотрите в репозитории ниже.",
       "applyFailed": "Не удалось применить конфигурацию"
+    },
+    "amp": {
+      "installDescription": "Установите Amp CLI командой `curl -fsSL https://ampcode.com/install.sh | bash` (macOS/Linux), через PowerShell в Windows или `brew install ampcode/tap/ampcode`. Затем один раз войдите: `amp login`.",
+      "viewDocs": "Документация Amp"
     }
   },
   "scenarioOverview": {
@@ -205,6 +210,7 @@ export default {
       "experimentalTooltip": "Экспериментальная функция",
       "beta": "Бета",
       "betaTooltip": "Бета — работает, но ещё развивается",
+      "openSettings": "Открыть в настройках",
     },
     // Полные названия продуктов для карточек обзора, где короткая подпись в навигации неоднозначна.
     "titles": {
@@ -215,6 +221,7 @@ export default {
       "claude_desktop": "Используйте своих провайдеров как шлюз сторонней инференции для Claude Desktop.",
       "codex": "Настройте Codex CLI на работу с вашими ключами провайдеров.",
       "opencode": "Открытый агент программирования, работающий на вашем провайдере.",
+      "amp": "Направьте агент программирования Amp через вашего провайдера с помощью локального amp.url.",
       "xcode": "Подключите свою модель к интеллектуальным подсказкам Xcode.",
       "vscode": "Работа VS Code Copilot Chat через Tingly Box.",
       "cursor": "Подключите свою модель к Cursor со встроенной совместимостью.",
@@ -372,6 +379,26 @@ export default {
     "applySuccess": "Конфигурация DeepSeek Harness записана в $DSH_HOME",
     "applyFailed": "Не удалось применить конфигурацию",
     "modelsPreviewNote": "Идентификаторы моделей, записанные в settings.yaml: {{models}}"
+  },
+  "ampConfig": {
+    "title": "Настроить Amp",
+    "subtitle": "Направьте Amp CLI на Tingly Box через локальное переопределение amp.url",
+    "tabQuick": "Быстрая настройка",
+    "tabManual": "Вручную",
+    "localNote": "Amp обращается к этому шлюзу локально. Tingly Box обслуживает запросы к моделям по /api/provider/... с правилами Amp с этой страницы и пересылает запросы аккаунта и тредов Amp на ampcode.com.",
+    "loginNote": "Сначала выполните amp login: автонастройка скопирует сохранённый на этой машине Amp API key в локальную запись.",
+    "noKeyWarning": "В ~/.local/share/amp/secrets.json не найден Amp API key. Выполните amp login и примените снова.",
+    "filesTitle": "Записываемые файлы",
+    "keyValueMasked": "<ваш Amp API key>",
+    "modelsNote": "Запросы к моделям маршрутизируются правилами с этой страницы: правило * покрывает все ID моделей Amp, либо используйте точные канонические ID (например, anthropic/claude-opus-5-5).",
+    "accountNote": "Маршруты аккаунта и тредов Amp пересылаются на ampcode.com с тем же Amp API key; Tingly Box не хранит его отдельно.",
+    "settingsHeading": "Шаг 1 · Создайте или обновите `~/.config/amp/settings.json`",
+    "settingsDesc": "amp.url заменяет бэкенд Amp. Сохраните остальные настройки, которые уже есть в файле.",
+    "secretsHeading": "Шаг 2 · Создайте или обновите `~/.local/share/amp/secrets.json`",
+    "secretsDesc": "Ключ должен точно совпадать с amp.url. Значение — ваш Amp API key (существующая запись `apiKey@https://ampcode.com/`), а не токен модели Tingly Box.",
+    "keyNote": "Вкладка быстрой настройки копирует Amp API key автоматически; в ручном режиме показан заполнитель, чтобы не выводить учётные данные.",
+    "applySuccess": "Конфигурация Amp применена",
+    "applyFailed": "Не удалось применить конфигурацию Amp"
   },
   "prompt": {
     "menu": "Промпт",

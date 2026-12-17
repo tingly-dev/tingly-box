@@ -85,7 +85,7 @@ describe('ThreadPrsCard', () => {
         ])} />);
         expect(screen.getAllByRole('button', { name: /links\.filesOf/ })).toHaveLength(1);
         fireEvent.click(screen.getByRole('button', { name: 'links.filesOf' }));
-        await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/threads/{id}/prs/{number}/diff', { params: { path: { id: 't1', number: 12 } } }));
+        await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: 't1', number: 12 } } }));
         expect(await screen.findByRole('dialog')).toHaveTextContent('#12 Add the tool');
         // The PR of the thread's own branch is reviewed, then merged, from the same dialog.
         expect(screen.getByRole('button', { name: 'thread.mergeIt' })).toBeInTheDocument();

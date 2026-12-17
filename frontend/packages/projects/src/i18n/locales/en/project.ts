@@ -2,7 +2,7 @@
 // overview, conversation, library, project settings.
 export const project = {
     projects: {
-        title: 'Projects', new: 'New project', all: 'All projects', search: 'Search projects…',
+        title: 'Projects', new: 'New project', newOn: 'New project on {{name}}', all: 'All projects', search: 'Search projects…',
         intro: 'Hand a project the work; its coordinator runs each task in its own thread and tells you what needs you.',
         tabActive: 'Your projects', tabArchived: 'Archived', noneFound: 'No projects found', noArchived: 'No archived projects',
         emptyTitle: 'Start your first project',

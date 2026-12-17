@@ -5,7 +5,7 @@ import type { project as en } from '../en/project';
 // overview, conversation, library, project settings.
 export const project: PluralDict<typeof en> = {
     projects: {
-        title: 'Проекты', new: 'Новый проект', all: 'Все проекты', search: 'Поиск проектов…',
+        title: 'Проекты', new: 'Новый проект', newOn: 'Новый проект на {{name}}', all: 'Все проекты', search: 'Поиск проектов…',
         intro: 'Поручите проекту работу: его координатор запускает каждую задачу в отдельном потоке и сообщает, что нужно от вас.',
         tabActive: 'Ваши проекты', tabArchived: 'В архиве', noneFound: 'Проекты не найдены', noArchived: 'Архивных проектов нет',
         emptyTitle: 'Создайте первый проект',

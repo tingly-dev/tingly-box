@@ -67,6 +67,7 @@ const (
 	ScenarioCodex         RuleScenario = "codex"
 	ScenarioClaudeCode    RuleScenario = "claude_code"
 	ScenarioOpenCode      RuleScenario = "opencode"
+	ScenarioAmp           RuleScenario = "amp"       // Amp coding agent (https://ampcode.com), via its amp.url backend override
 	ScenarioPi            RuleScenario = "pi"        // Pi agent (https://github.com/earendil-works/pi)
 	ScenarioWorkBuddy     RuleScenario = "workbuddy" // Tencent WorkBuddy desktop agent, via its custom-model (OpenAI-compatible) setting
 	ScenarioDsh           RuleScenario = "dsh"       // DeepSeek Harness (https://github.com/deepseek-ai/deepseek-harness)
@@ -92,6 +93,7 @@ func BuiltinScenarios() []RuleScenario {
 		ScenarioCodex,
 		ScenarioClaudeCode,
 		ScenarioOpenCode,
+		ScenarioAmp,
 		ScenarioPi,
 		ScenarioWorkBuddy,
 		ScenarioDsh,

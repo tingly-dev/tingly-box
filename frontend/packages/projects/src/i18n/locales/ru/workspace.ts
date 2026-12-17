@@ -20,8 +20,8 @@ export const workspace: PluralDict<typeof en> = {
     workspaceHome: {
         starredProjects: 'Избранные проекты',
         coordinator: 'Координатор', decisions_one: '{{count}} решение ждёт вас', decisions_few: '{{count}} решения ждут вас', decisions_many: '{{count}} решений ждут вас', decisions_other: '{{count}} решения ждут вас',
-        newProjectHint: 'Цель побольше, на несколько потоков?', newProject: 'Новый проект',
-        tabs: 'Главная Workspace', tabRecent: 'Недавние', tabLearn: 'Обучение',
+        newProject:'Новый проект',
+        tabs: 'Главная «Проектов»', tabRecent: 'Недавние', tabLearn: 'Обучение',
         waiting_one: '{{count}} ждёт вас', waiting_few: '{{count}} ждут вас', waiting_many: '{{count}} ждут вас', waiting_other: '{{count}} ждут вас',
         recentEmpty: 'Открытых потоков нет. Начните задачу выше, и она появится здесь.',
         more_one: 'Показать ещё {{count}}', more_few: 'Показать ещё {{count}}', more_many: 'Показать ещё {{count}}', more_other: 'Показать ещё {{count}}', fewer: 'Показать меньше',
@@ -78,9 +78,9 @@ export const workspace: PluralDict<typeof en> = {
         showOlder_one: 'Показать ещё {{count}} старый…', showOlder_few: 'Показать ещё {{count}} старых…', showOlder_many: 'Показать ещё {{count}} старых…', showOlder_other: 'Показать ещё {{count}} старых…',
         fold: 'Свернуть {{name}}', unfold: 'Развернуть {{name}}', activity: 'Работают: {{running}} · ждут: {{waiting}}',
         running_one: '{{count}} работает', running_few: '{{count}} работают', running_many: '{{count}} работают', running_other: '{{count}} работают',
-        recent: 'Недавние сеансы', noWorkdirs: 'Рабочих папок пока нет',
+        recent: 'Недавние сеансы', noWorkdirs: 'Рабочих папок пока нет', noSessions: 'Сеансов пока нет',
         sessionsWaiting_one: '{{count}} сеанс ждёт вас', sessionsWaiting_few: '{{count}} сеанса ждут вас', sessionsWaiting_many: '{{count}} сеансов ждут вас', sessionsWaiting_other: '{{count}} сеансов ждут вас',
-        noProjects: 'Проектов пока нет', pin: 'Закрепить наверху', unpin: 'Открепить', pausedTip: 'На паузе · возобновить можно в настройках',
+        noProjects: 'Проектов пока нет', pin: 'Закрепить наверху', unpin: 'Открепить', statusRunning: 'Выполняется', statusAttention: 'Ждёт вашего решения', pausedTip: 'На паузе · возобновить можно в настройках',
         waiting_one: '{{count}} поток ждёт вас', waiting_few: '{{count}} потока ждут вас', waiting_many: '{{count}} потоков ждут вас', waiting_other: '{{count}} потоков ждут вас',
     },
     theme: { system: 'Системная', light: 'Светлая', dark: 'Тёмная', claude: 'Claude', ds: 'DeepSeek' },
@@ -90,7 +90,7 @@ export const workspace: PluralDict<typeof en> = {
         projectHint: 'Быстрый разговор с моделью. Для долгой работы, которая идёт потоками, создайте проект.',
     },
     workspace: {
-        title: 'Рабочее пространство',
+        title: 'Проекты',
         projectsStep1: 'Создайте проект с целью и, при желании, репозиториями, которых он касается.',
         projectsStep2: 'Опишите работу. Координатор запустит поток на каждую задачу, каждый в своей ветке.',
         projectsStep3: 'Возвращайтесь, чтобы проверить готовое и ответить на то, что ждёт вас.',
@@ -112,6 +112,6 @@ export const workspace: PluralDict<typeof en> = {
     window: {
         dockMain: 'Переместить в основную область', dock: 'Закрепить в боковой панели', float: 'Открыть в окне', minimize: 'Свернуть', restore: 'Восстановить', close: 'Закрыть',
     },
-    split: { dropAbove: 'Открыть {{name}} сверху', dropBelow: 'Открыть {{name}} снизу', replace: 'Заменить {{replaced}} на {{name}}', alreadyOpen: '{{name}} уже открыт', close: 'Закрыть эту панель', resize: 'Изменить высоту панелей' },
+    split: { dropLeft: 'Открыть {{name}} слева', dropRight: 'Открыть {{name}} справа', dropHere: 'Открыть {{name}} здесь', resizeColumns: 'Изменить ширину колонок', dropAbove: 'Открыть {{name}} сверху', dropBelow: 'Открыть {{name}} снизу', replace: 'Заменить {{replaced}} на {{name}}', alreadyOpen: '{{name}} уже открыт', close: 'Закрыть эту панель', resize: 'Изменить высоту панелей' },
     band: { collapse: 'Свернуть', expand: 'Развернуть' },
 };

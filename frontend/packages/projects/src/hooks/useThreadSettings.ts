@@ -31,24 +31,24 @@ export function useThreadSettings(thread: Thread | undefined, folder: boolean, o
         const path = { params: { path: { id: current.id } } };
         let saved = current;
         if (folder && next.profile !== (saved.profile ?? '')) {
-            saved = changed(await unwrap(api.PUT('/api/v1/threads/{id}/profile', { ...path, body: { profile: next.profile } })));
+            saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/profile', { ...path, body: { profile: next.profile } })));
         }
         if (next.model !== (folder ? saved.model ?? '' : saved.model_override ?? '')) {
-            saved = changed(await unwrap(api.PUT('/api/v1/threads/{id}/model', { ...path, body: { model: next.model } })));
+            saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/model', { ...path, body: { model: next.model } })));
         }
         return saved;
     });
     const setWorkerLaunch = (profile: string | null, model: string) => save(async (current) => {
         const path = { params: { path: { id: current.id } } };
         let saved = current;
-        if (profile !== (saved.profile_override ?? null)) saved = changed(await unwrap(api.PUT('/api/v1/threads/{id}/profile', { ...path, body: { profile: profile ?? '', inherit: profile === null } })));
-        if (model !== (saved.model_override ?? '')) saved = changed(await unwrap(api.PUT('/api/v1/threads/{id}/model', { ...path, body: { model } })));
+        if (profile !== (saved.profile_override ?? null)) saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/profile', { ...path, body: { profile: profile ?? '', inherit: profile === null } })));
+        if (model !== (saved.model_override ?? '')) saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/model', { ...path, body: { model } })));
         return saved;
     });
-    const setPermission = (permission_mode: string) => save(async (current) => changed(await unwrap(api.PUT('/api/v1/threads/{id}/permission-mode', {
+    const setPermission = (permission_mode: string) => save(async (current) => changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/permission-mode', {
         params: { path: { id: current.id } }, body: { permission_mode },
     }))));
-    const setEffort = (effort: components['schemas']['EffortRequest']['effort']) => save(async (current) => changed(await unwrap(api.PUT('/api/v1/threads/{id}/effort', {
+    const setEffort = (effort: components['schemas']['EffortRequest']['effort']) => save(async (current) => changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/effort', {
         params: { path: { id: current.id } }, body: { effort },
     }))));
     return {

@@ -123,11 +123,37 @@ export default {
       "useDesktopHint": "切回完整界面"
     }
   },
+  "designWorkspace": {
+    "importArchive": "导入 ZIP 或 PowerPoint",
+    "archive": "下载 ZIP",
+    "pptxRefused": "无法转换这个 PowerPoint 文件，请检查文件后重试。",
+    "claudeDesignUnsupported": "此服务器不支持 Claude Design 包，请改用项目 ZIP 或 PowerPoint 文件。",
+    "importInvalid": "这个文件不是此服务器可导入的项目 ZIP。",
+    "archiveJournalSkipped": "已跳过变更日志。",
+    "archiveSystemsSkipped": "已跳过独立设计系统。",
+    "archiveFilesSkipped": "已跳过 {{count}} 个文件。",
+    "archivePartial": "部分内容未导入。",
+    "enable": "启用",
+    "enableOpen": "启用并打开",
+    "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
+    "title": "Design",
+    "projects": "全部设计",
+    "error": "无法打开 Tingly-Design，请检查连接后重试。",
+    "retry": "重试",
+    "move": "移入回收站",
+    "trash": "回收站",
+    "conflict": "项目名称已被占用，请刷新列表后重试。",
+    "actionError": "操作失败，请核对项目状态后重试。",
+    "refreshError": "操作已完成，但项目列表未刷新。",
+    "new": "新建设计",
+    "recent": "Design",
+    "unavailable": "当前服务不支持此操作。"
+  },
   "layout": {
-    "workspace": "工作区",
-    "workspaceRail": "工作区",
-    "workspaceTip": { "title": "认识工作区", "text": "在一处管理项目、工作目录和 IM 聊天。" },
-    "workspaceGate": { "title": "开启工作区", "text": "开启工作区扩展功能后，即可使用项目、工作目录和 IM 聊天。", "enable": "开启工作区", "error": "无法开启工作区，请重试。" },
+    "workspace": "项目",
+    "workspaceRail": "项目",
+    "workspaceTip": { "title": "认识「项目」", "text": "在一处管理项目、工作目录和 IM 聊天。" },
+    "workspaceGate": { "title": "开启「项目」", "text": "开启「项目」扩展功能后，即可使用项目、工作目录和 IM 聊天。", "enable": "开启「项目」", "error": "无法开启「项目」，请重试。" },
     "projects": "项目",
     "projectsWaiting": "有线程或会话在等你处理",
     "slogan": "智能，尽在掌握。",
@@ -136,6 +162,7 @@ export default {
     "nav": {
       "home": "智能网关",
       "gatewayRail": "智能网关",
+      "railAgent": "Agent",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.
       "useOpenAI": "OpenAI SDK",
@@ -144,6 +171,7 @@ export default {
       "useClaudeCode": "Claude Code",
       "useClaudeDesktop": "Claude Desktop",
       "useOpenCode": "OpenCode",
+      "useAmp": "Amp",
       "usePi": "Pi",
       "useWorkBuddy": "WorkBuddy",
       "useDsh": "DeepSeek",
@@ -161,13 +189,15 @@ export default {
       "prompt": "提示词"
     },
     "sidebar": {
+      "fold": "收起 {{name}}",
+      "unfold": "展开 {{name}}",
       "pinToTop": "置顶",
       "unpin": "取消置顶",
       "newProfile": "新建方案",
       "newTeam": "新建 Team",
       "profileName": "方案名称",
       "createProfileTooltip": "创建一个新的 Claude Code 配置方案，自定义设置",
-      "createTeamTooltip": "创建一个独立鉴权的 Team 工作区",
+      "createTeamTooltip": "创建一个独立鉴权的 Team 空间",
       "sloganTooltip": "致，所有独立开发者、开发团队和智能应用。",
       "collapse": "收起侧边栏",
       "doneEditing": "完成",
@@ -182,7 +212,7 @@ export default {
       },
       "powerUps": {
         "title": "扩展功能的开关移到了这里",
-        "text": "VModel、工作区、护栏 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
+        "text": "VModel、项目、护栏 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
       }
     },
     "activityBar": {
@@ -356,8 +386,11 @@ export default {
       "projects": "项目",
       "enableProjects": "在 Web 和 IM 聊天里使用 Claude Code：在你选择的目录里直接运行，或把工作交给项目，由协调者为每个任务开一个线程，各自在独立的 git worktree 里运行。",
       "projectsEnabledInfo": "现在，任何能登录这个 tingly-box、或能通过它的 bot 使用远程控制的人，都可以在这台机器上、在其选择的目录和仓库里运行 Claude Code，并批准它的工具调用。",
+      "remoteHosts": "远程主机",
+      "enableRemoteHosts": "通过 SSH 浏览另一台机器上 tingly-box 的项目与线程。只读；回复与审批在那台机器上进行。",
       "title": "实验性功能",
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
+      "gearNote": "与左下角齿轮菜单（偏好设置 → 扩展）里的开关相同，在任一处切换，两处同步。",
       "skills": "Skills",
       "guardrails": "Guardrails",
       "enableIdeSkills": "管理来自 IDE 的代码片段和技能",
