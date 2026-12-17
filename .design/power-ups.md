@@ -18,7 +18,7 @@ Each kept its own hand-written list and its own state:
   context. A switch in one place reached the other through a re-read, or not
   at all.
 - Names and icons had drifted (page "Projects" with a brain icon for Skills vs
-  gear "Workspace" with a bolt).
+  gear "Workspace" with a bolt; the feature is now called Projects everywhere, #3243).
 
 ## Decision
 
@@ -36,7 +36,7 @@ forgotten for Remote. With one list there is nothing to forget.
 - `FeatureFlagsContext` holds every registry flag in one `flags` map, filled
   from the boot answer (`AuthBootFlags`) or one GET per flag, and exposes
   `setFlag(key, value)`: optimistic update for every reader, rolled back if the
-  server rejects. Both UIs and `useRemoteHostsFlag` (the Workspace sidebar's
+  server rejects. Both UIs and `useRemoteHostsFlag` (the Projects sidebar's
   Remote section) read this one state, so a switch shows everywhere at once
   with no reload and no window events.
 - **One presentation, the popover is canonical** (user, 2026-12-17: the small
@@ -54,10 +54,10 @@ forgotten for Remote. With one list there is nothing to forget.
   middle of a page has no stable anchor.
 - Variant differences are presentation only: the popover is 380 px with
   caption descriptions and shows `warning` notices below the list; inline is
-  full width and shows every notice (as info) under its row. The Workspace
+  full width and shows every notice (as info) under its row. The Projects
   row carries the bot count in both.
-- Order (both places): VModel, Workspace, Remote, Tingly-Design, Guardrails,
-  Skills — Remote right after Workspace, whose sidebar it lives in.
+- Order (both places): VModel, Projects, Remote, Tingly-Design, Guardrails,
+  Skills — Remote right after Projects, whose sidebar it lives in.
 
 `remote_hosts` joined `AuthBootFlags`, so the boot answer carries every
 power-up flag and the page load makes no extra flag read.

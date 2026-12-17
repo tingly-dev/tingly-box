@@ -46,11 +46,11 @@ export const POWER_UPS: readonly PowerUpDef[] = [
         stage: 'beta',
         enabledNotice: { key: 'system.experimentalFeatures.projectsEnabledInfo', severity: 'warning' },
         leavesPageWhenOff: true,
-        // First enablement of Workspace: its home's IM hint pops once, there.
+        // First enablement of Projects: its home's IM hint pops once, there.
         onEnabled: armWorkspaceImHint,
     },
     {
-        // Remote hosts live in the Workspace sidebar, so the row opens Workspace.
+        // Remote hosts live in the Projects sidebar, so the row opens Projects (/workspace).
         key: 'remote_hosts',
         icon: IconComputer,
         nameKey: 'system.experimentalFeatures.remoteHosts',

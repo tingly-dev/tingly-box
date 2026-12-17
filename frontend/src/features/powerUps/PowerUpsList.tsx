@@ -83,7 +83,7 @@ export const PowerUpsList: React.FC<PowerUpsListProps> = ({ variant, highlight, 
             stage: def.stage,
             enabled: flags[def.key],
             notice: def.enabledNotice && { text: t(def.enabledNotice.key), severity: def.enabledNotice.severity },
-            // The Workspace switch turns on IM chats too (the IM rail item).
+            // The Projects switch turns on IM chats too (the IM rail item).
             status: def.key === 'projects' && botTotals.total > 0
                 ? t('bots.activeCount', { defaultValue: 'active {{active}} / {{total}}', active: botTotals.active, total: botTotals.total })
                 : undefined,
