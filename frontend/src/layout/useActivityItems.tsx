@@ -11,6 +11,7 @@ import {
     Add as IconPlus,
     TextSnippet as IconFileText,
     Terminal as IconTerminal,
+    Handyman as IconTools,
     Bolt as IconBolt,
     Settings as IconSettings,
     License as IconLicense,
@@ -276,8 +277,8 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 sections: [
                     { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconAiAgents sx={{ fontSize: 22 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
                     { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
-                    { key: 'mcp', label: 'MCP', icon: <IconTerminal sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP'], claims: p => /^\/mcp(?:\/|$)/.test(p) },
-                    { key: 'powerUps', label: t('layout.powerUps', { defaultValue: 'Power-ups' }), icon: <IconBolt sx={{ fontSize: 22 }} />, defaultPath: powerUps[0].path, groups: ['Power-ups'], claims: p => /^\/(bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
+                    // Tools: MCP first, then (after the group divider) Bench, Guardrails, Skills.
+                    { key: 'tools', label: t('layout.tools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
                 ],
             },
             {
