@@ -39,13 +39,25 @@ forgotten for Remote. With one list there is nothing to forget.
   server rejects. Both UIs and `useRemoteHostsFlag` (the Workspace sidebar's
   Remote section) read this one state, so a switch shows everywhere at once
   with no reload and no window events.
-- Per-surface differences stay with the surface, not the registry's list: the
-  gear also has the VModel row (a hidden-scenario toggle, not a flag) and the
-  Workspace bot count; the gear shows only `warning` notices, the page shows
-  every notice as info; the page keeps the `?feature=&returnTo=` landing from
-  `ExperimentalFeatureGate`.
-- Order (both places): Workspace, Remote, Tingly-Design, Guardrails, Skills —
-  Remote right after Workspace, whose sidebar it lives in.
+- **One presentation, the popover is canonical** (user, 2026-12-17: the small
+  card is the primary surface and replaces the settings card).
+  `features/powerUps/PowerUpsList.tsx` renders the rows (VModel, a
+  hidden-scenario toggle, plus every registry row) with their switches in two
+  variants: `popover`, the gear → Power-ups submenu (`PowerUpsMenu`, with a
+  footer "Open in Settings" link), and `inline`, the whole card on System →
+  Experimental (titled Power-ups, with a line saying the same switches are in
+  the gear). There is no other toggle UI.
+- **Inline, not a row that opens the popover**: the settings page is where
+  `ExperimentalFeatureGate` sends a user (`?feature=&returnTo=`); inline, it
+  marks the asked-for row and goes back once it is on. A single row would hide
+  the asked-for switch behind another click, and a popover opened from the
+  middle of a page has no stable anchor.
+- Variant differences are presentation only: the popover is 380 px with
+  caption descriptions and shows `warning` notices below the list; inline is
+  full width and shows every notice (as info) under its row. The Workspace
+  row carries the bot count in both.
+- Order (both places): VModel, Workspace, Remote, Tingly-Design, Guardrails,
+  Skills — Remote right after Workspace, whose sidebar it lives in.
 
 `remote_hosts` joined `AuthBootFlags`, so the boot answer carries every
 power-up flag and the page load makes no extra flag read.
@@ -66,7 +78,9 @@ Tests fail until each step is done:
   `KnownExtensionBoolFlags` set (read from `flag.go`), is in flag order, and
   every label exists in en/zh/ru.
 - `pages/system/GlobalExperimentalFeatures.test.tsx` — every registry row is a
-  switch in the gear; toggling in either place updates the other and the nav.
+  switch in the gear; toggling in either place updates the other and the nav;
+  the popover links to the page; the page is the inline list with the gear
+  note and no other toggles, and keeps the requested-row landing.
 
 Not covered by the registry: flags that are not on/off power-ups (scenario
 flags, rule flags in `internal/typ/flag_registry.go`, `vision_proxy_service`).

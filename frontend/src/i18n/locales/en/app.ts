@@ -392,6 +392,7 @@ export default {
       "enableRemoteHosts": "Browse projects and threads on another machine whose tingly-box you reach over SSH. Read-only; replies and approvals happen on that machine.",
       "title": "Experimental Features",
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
+      "gearNote": "The same switches as the gear menu at the bottom left (Preferences → Power-ups). A switch in either place changes both.",
       "skills": "Skills",
       "guardrails": "Guardrails",
       "enableIdeSkills": "Manage code snippets and skills from your IDE",

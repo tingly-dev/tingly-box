@@ -388,6 +388,7 @@ export default {
       "enableRemoteHosts": "通过 SSH 浏览另一台机器上 tingly-box 的项目与线程。只读；回复与审批在那台机器上进行。",
       "title": "实验性功能",
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
+      "gearNote": "与左下角齿轮菜单（偏好设置 → 扩展）里的开关相同，在任一处切换，两处同步。",
       "skills": "Skills",
       "guardrails": "Guardrails",
       "enableIdeSkills": "管理来自 IDE 的代码片段和技能",
