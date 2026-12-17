@@ -9,6 +9,7 @@ vi.mock('../services/api', () => ({ api: { initialize: vi.fn(async () => {}), ge
 
 import { AuthProvider, useAuth } from './AuthContext';
 import { FeatureFlagsProvider, useFeatureFlags } from './FeatureFlagsContext';
+import { POWER_UP_FLAGS } from '@/features/powerUps/flags';
 
 const Probe = () => {
     const { isLoading, isAuthenticated } = useAuth();
@@ -57,8 +58,8 @@ describe('boot flags', () => {
         validate.mockResolvedValue(answer(200, { success: true, valid: true }));
         boot();
         await screen.findByText('in skill_ide=false guardrails=true projects=false');
-        // skill_ide, guardrails, projects and design.
-        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
+        // One read per power-up flag.
+        expect(getScenarioFlag).toHaveBeenCalledTimes(POWER_UP_FLAGS.length);
     });
 
     it('takes Design from the validate answer too, so its pages are not shut after login', async () => {
@@ -79,7 +80,7 @@ describe('boot flags', () => {
         boot();
         await screen.findByText(/^out /);
         expect(localStorage.getItem('user_auth_token')).toBeNull();
-        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
+        expect(getScenarioFlag).toHaveBeenCalledTimes(POWER_UP_FLAGS.length);
     });
 
     it('keeps the token and reads the flags when validate cannot be reached', async () => {
@@ -88,7 +89,7 @@ describe('boot flags', () => {
         boot();
         await screen.findByText('in skill_ide=false guardrails=true projects=false');
         expect(localStorage.getItem('user_auth_token')).toBe('tb-user-x');
-        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
+        expect(getScenarioFlag).toHaveBeenCalledTimes(POWER_UP_FLAGS.length);
         error.mockRestore();
     });
 
@@ -97,7 +98,7 @@ describe('boot flags', () => {
         boot();
         await screen.findByText('out skill_ide=false guardrails=true projects=false');
         expect(validate).not.toHaveBeenCalled();
-        expect(getScenarioFlag).toHaveBeenCalledTimes(4);
+        expect(getScenarioFlag).toHaveBeenCalledTimes(POWER_UP_FLAGS.length);
     });
 
     it('leaves a /login/<token> link to the login page, flags read as before', async () => {
@@ -106,7 +107,7 @@ describe('boot flags', () => {
             boot();
             await screen.findByText(/guardrails=true/);
             expect(validate).not.toHaveBeenCalled();
-            expect(getScenarioFlag).toHaveBeenCalledTimes(4);
+            expect(getScenarioFlag).toHaveBeenCalledTimes(POWER_UP_FLAGS.length);
         } finally {
             window.history.pushState({}, '', '/');
         }

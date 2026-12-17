@@ -55,7 +55,11 @@ const (
 // fields above). Adding a new global on/off feature toggle (e.g. a new row
 // in frontend/src/components/GlobalExperimentalFeatures.tsx) means adding
 // one key here — the getter and setter both pick it up automatically, with
-// no switch/case to remember to touch on the backend.
+// no switch/case to remember to touch on the backend. Every key here is also a
+// power-up switch in the web UI: add its field to AuthBootFlags
+// (internal/server/server_webui_api.go) and its row to
+// frontend/src/features/powerUps/registry.tsx; a test on each side fails
+// until both are done (.design/power-ups.md).
 //
 // This existed as an asymmetry before: GetScenarioFlag already fell back to
 // reading any key out of Extensions (defaulting to false when absent), but

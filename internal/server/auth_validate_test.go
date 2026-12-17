@@ -44,7 +44,7 @@ func TestValidateAuthTokenCarriesBootFlags(t *testing.T) {
 	code, body := validate("Bearer tb-user-test")
 	assert.Equal(t, http.StatusOK, code)
 	assert.Equal(t, true, body["valid"])
-	assert.Equal(t, map[string]any{"skill_ide": true, "guardrails": false, "projects": true, "design": true}, body["flags"])
+	assert.Equal(t, map[string]any{"skill_ide": true, "guardrails": false, "projects": true, "design": true, "remote_hosts": false}, body["flags"])
 
 	// The flags follow the config: a toggle shows on the next validate.
 	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects, false))
@@ -65,4 +65,24 @@ func TestValidateAuthTokenCarriesBootFlags(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, code, header)
 		assert.NotContains(t, body, "flags", header)
 	}
+}
+
+// Every power-up switch (constant.KnownExtensionBoolFlags) rides on the boot
+// answer: the web UI's power-up registry reads each one from it, and a flag
+// left out would read as off until a reload re-asked. Turning every flag on
+// must turn every boot field on, under the flag's own name.
+func TestAuthBootFlagsCoverEveryExtensionFlag(t *testing.T) {
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	for key := range constant.KnownExtensionBoolFlags {
+		require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, key, true))
+	}
+	raw, err := json.Marshal(bootFlags(cfg))
+	require.NoError(t, err)
+	var got map[string]bool
+	require.NoError(t, json.Unmarshal(raw, &got))
+	for key := range constant.KnownExtensionBoolFlags {
+		assert.True(t, got[key], "AuthBootFlags has no true %q field: add it to the struct and bootFlags()", key)
+	}
+	assert.Len(t, got, len(constant.KnownExtensionBoolFlags), "AuthBootFlags carries a field that is not a known extension flag")
 }
