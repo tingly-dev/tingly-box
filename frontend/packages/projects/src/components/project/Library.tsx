@@ -68,10 +68,6 @@ function useExpanded(projectId: string): [string[], (paths: string[]) => void] {
     }];
 }
 
-/**
- * The project library as a tree of its folders and files. A folder's
- * contents are fetched when it is opened; files can be previewed (images, Markdown and text), downloaded or deleted, and a folder downloaded as a zip.
- */
 /** How long a burst of refresh asks (several threads finishing together) is gathered into one. */
 export const REFRESH_SETTLE_MS = 500;
 
@@ -99,6 +95,10 @@ export function useSettledKey(key: number): number {
     return shown;
 }
 
+/**
+ * The project library as a tree of its folders and files. A folder's
+ * contents are fetched when it is opened; files can be previewed (images, Markdown and text), downloaded or deleted, and a folder downloaded as a zip.
+ */
 export function Library({ projectId, refreshKey: askedKey }: { projectId: string; refreshKey: number }) {
     const refreshKey = useSettledKey(askedKey);
     const { t, i18n } = useTranslation('projects');

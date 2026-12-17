@@ -115,10 +115,11 @@ function ProjectPane() {
     return <MachineProvider host={hostOf(id)}><ProjectPaneBody /></MachineProvider>;
 }
 
-// Its project and URL parameters come from its pane (paneScope): the
-// router's alone or on top, the `split.` keys below.
 /** Working, or waiting on the user mid-turn: the Library may still change under it. */
 const isWorking = (status: string) => status === 'working' || status === 'waiting';
+
+// Its project and URL parameters come from its pane (paneScope): the
+// router's alone or on top, the `split.` keys below.
 
 function ProjectPaneBody() {
     const { id, params, setParams, scope } = usePaneRoute();

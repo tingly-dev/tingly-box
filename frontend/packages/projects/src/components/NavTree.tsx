@@ -3,8 +3,8 @@ import { Box, ButtonBase, IconButton, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { type ProjectSummary, type Thread } from '../client';
-import { askTasks, getFolderSessions, getThreadTasks, subscribeFolderSessions, subscribeThreadTasks } from '../hooks/folderSessionsStore';
+import { api, unwrap, type ProjectSummary, type Thread } from '../client';
+import { getFolderSessions, subscribeFolderSessions } from '../hooks/folderSessionsStore';
 import { folderName, timeAgo } from '../utils/format';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ChevronRight, ExpandMore, Folder, Terminal } from './icons';
@@ -39,16 +39,25 @@ function useFolderSessions(folder: ProjectSummary, open: boolean): Thread[] | nu
     return useSyncExternalStore(subscribe, () => (id ? getFolderSessions(id) : null));
 }
 
-const NO_TASKS: { task_id: string; description: string }[] = [];
-
-/** The background tasks a running session has, only while it runs; read again (spaced) as the session changes. */
+/** The background tasks a running session has, only while it runs. */
 function useBackgroundTasks(thread: Thread): { task_id: string; description: string }[] {
-    const id = thread.status === 'working' ? thread.id : '';
-    const subscribe = useCallback((notify: () => void) => (id ? subscribeThreadTasks(id, notify) : () => undefined), [id]);
-    const tasks = useSyncExternalStore(subscribe, () => (id ? getThreadTasks(id) : NO_TASKS));
+    const [tasks, setTasks] = useState<{ task_id: string; description: string }[]>([]);
+    const running = thread.status === 'working';
     useEffect(() => {
-        if (id) askTasks(id, thread.updated_at);
-    }, [id, thread.updated_at]);
+        if (!running) {
+            setTasks([]);
+            return;
+        }
+        let alive = true;
+        unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: thread.id } } }))
+            .then((d) => alive && setTasks(d.background_tasks ?? []))
+            .catch(() => {
+                // Without the tasks the session row is still right.
+            });
+        return () => {
+            alive = false;
+        };
+    }, [thread.id, running, thread.updated_at]);
     return tasks;
 }
 

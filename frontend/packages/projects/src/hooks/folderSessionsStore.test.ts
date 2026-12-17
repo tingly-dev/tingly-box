@@ -17,23 +17,19 @@ vi.mock('./projectListStore', () => ({
     },
 }));
 
-import { askTasks, getFolderSessions, getThreadTasks, resetFolderSessions, resetThreadTasks, subscribeFolderSessions, subscribeThreadTasks, TASKS_MIN_MS } from './folderSessionsStore';
+import { getFolderSessions, resetFolderSessions, subscribeFolderSessions } from './folderSessionsStore';
 
 const th = (id: string, status = 'idle', updated_at = '2026-12-01T00:00:00Z') => ({ id, project_id: 'f1', status, title: id, updated_at }) as unknown as Thread;
 const answer = (data: unknown) => Promise.resolve({ data, response: new Response() });
 const frame = (t: Thread, project_id = 'f1'): ProjectEvent => ({ type: 'thread', project_id, data: t });
 const flush = () => vi.advanceTimersByTimeAsync(0);
-const pathOf = (call: unknown[]) => (call[0] as string);
 
 beforeEach(() => {
     vi.useFakeTimers();
-    m.get.mockImplementation((path: string) => path.endsWith('/threads')
-        ? answer({ threads: [th('a'), th('b')] })
-        : answer({ thread: th('a'), background_tasks: [{ task_id: 't1', description: 'build' }] }));
+    m.get.mockImplementation(() => answer({ threads: [th('a'), th('b')] }));
 });
 afterEach(() => {
     resetFolderSessions();
-    resetThreadTasks();
     vi.useRealTimers();
     m.get.mockReset();
     m.leave.mockReset();
@@ -78,29 +74,5 @@ describe('folder sessions', () => {
         m.reopen?.();
         await flush();
         expect(m.get).toHaveBeenCalledTimes(4);
-    });
-});
-
-describe('running session tasks', () => {
-    it('reads once per change, shared between rows, and spaces the reads out', async () => {
-        const leave = [subscribeThreadTasks('a', () => undefined), subscribeThreadTasks('a', () => undefined)];
-        askTasks('a', 'v1');
-        askTasks('a', 'v1');
-        await flush();
-        expect(m.get).toHaveBeenCalledTimes(1);
-        expect(getThreadTasks('a')).toEqual([{ task_id: 't1', description: 'build' }]);
-
-        // A burst of changes right after: one trailing read once the spacing allows.
-        askTasks('a', 'v2');
-        askTasks('a', 'v3');
-        askTasks('a', 'v4');
-        await flush();
-        expect(m.get).toHaveBeenCalledTimes(1);
-        await vi.advanceTimersByTimeAsync(TASKS_MIN_MS);
-        expect(m.get).toHaveBeenCalledTimes(2);
-        expect(m.get.mock.calls.every((c) => pathOf(c) === '/api/v1/projects/threads/{id}')).toBe(true);
-
-        leave.forEach((l) => l());
-        expect(getThreadTasks('a')).toEqual([]);
     });
 });
