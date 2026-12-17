@@ -18,10 +18,11 @@ name: Release GUI
 # which the user's system libraries must then provide (the npm shim checks).
 #
 # The macOS name is a contract: build/npx/tingly-box-gui/bin.js downloads
-# exactly `tingly-box-gui-macos-arm64.zip` from the release tag. macOS apps
-# are ad-hoc signed only (no Developer ID, no notarization) — fine through npm,
-# which never sets the quarantine flag; a browser download needs one
-# "Open Anyway" (see the release notes).
+# exactly `tingly-box-gui-macos-arm64.zip` from the release tag. The macOS app
+# is signed with Developer ID, notarized and stapled when the APPLE_* secrets
+# are configured (build/darwin/sign.sh, .design/macos-signing.md); without them
+# it is ad-hoc signed as before — fine through npm, which never sets the
+# quarantine flag; a browser download then needs one "Open Anyway".
 #
 # The GUI half of a release, independent of the CLI (release-cli.yml) and run in
 # parallel with it by release.yml. Build the packages, make sure the GitHub release exists
@@ -144,20 +145,54 @@ jobs:
           go install github.com/go-task/task/v3/cmd/task@latest
           go install -tags "${WAILS_TAGS}" github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
 
+      # Optional Developer ID signing + notarization (build/darwin/sign.sh).
+      # With no APPLE_* secrets this is a no-op and the app is ad-hoc signed.
+      - name: Import Apple signing certificate (macOS)
+        if: matrix.platform == 'macos'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: build/darwin/sign.sh setup
+
       - name: Package (macOS)
         if: matrix.platform == 'macos'
         shell: bash
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
           set -euo pipefail
+          # Signs with the Developer ID that setup exported, else ad hoc.
           task darwin:package ARCH=${{ matrix.arch }} VERSION="${{ steps.ver.outputs.version }}"
-          codesign --verify --deep --strict --verbose=2 bin/TinglyBox.app
+          # Notarize + staple before zipping, so the ticket travels in the zip.
+          build/darwin/sign.sh notarize bin/TinglyBox.app
+          build/darwin/sign.sh verify bin/TinglyBox.app
+          echo "* macOS app: \`$(build/darwin/sign.sh mode)\`" >> "$GITHUB_STEP_SUMMARY"
           file bin/TinglyBox.app/Contents/MacOS/tingly-box-gui | tee /dev/stderr | grep -q "Mach-O 64-bit executable arm64"
           mkdir -p dist
           # --norsrc --noextattr: without them ditto stores extended attributes
           # as "._*" entries, which unzip and the npm shim's unzipper write
           # into the bundle as files and so break its signature.
           ditto -c -k --norsrc --noextattr --keepParent bin/TinglyBox.app "dist/tingly-box-gui-macos-${{ matrix.arch }}.zip"
+          # For the release notes only (not a release asset): notarize | sign | adhoc.
+          build/darwin/sign.sh mode > dist/macos-signing-mode.txt
           ls -la dist/
+
+      - name: Remove Apple signing keychain (macOS)
+        if: always() && matrix.platform == 'macos'
+        shell: bash
+        run: build/darwin/sign.sh cleanup
 
       - name: Package (Windows)
         if: matrix.platform == 'windows'
@@ -224,6 +259,7 @@ jobs:
             dist/*.zip
             dist/*.deb
             dist/*.rpm
+            dist/macos-signing-mode.txt
           retention-days: 7
 
   publish:
@@ -295,9 +331,14 @@ jobs:
           | Fedora 40+ (x64) | `tingly-box-gui-linux-amd64.rpm` | `sudo dnf install ./tingly-box-gui-linux-amd64.rpm`, then open **Tingly Box** |
           | Linux x64 / arm64 (Ubuntu 22.04+ / Debian 12+ / Fedora 36+) | `tingly-box-gui-linux-amd64.zip` / `tingly-box-gui-linux-arm64.zip` | Install GTK 3 + WebKitGTK 4.1, unzip and run `tingly-box-gui`. GNOME tray icons need the AppIndicator extension. |
 
-          macOS and Windows builds are unsigned. If blocked, use **Privacy & Security → Open Anyway** (macOS) or **More info → Run anyway** (Windows).
-
           NOTES
+            # Written by the macOS package step (build/darwin/sign.sh mode).
+            if [ "$(cat gui/macos-signing-mode.txt 2>/dev/null)" = notarize ]; then
+              echo "The macOS app is signed with Apple Developer ID and notarized. The Windows build is unsigned: if SmartScreen blocks it, use **More info → Run anyway**."
+            else
+              echo "macOS and Windows builds are unsigned. If blocked, use **Privacy & Security → Open Anyway** (macOS) or **More info → Run anyway** (Windows)."
+            fi
+            echo
             echo "$END"
           } > desktop-notes.md
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file desktop-notes.md

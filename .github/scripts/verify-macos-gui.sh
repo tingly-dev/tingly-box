@@ -16,6 +16,9 @@ fi
 bundle=bin/TinglyBox.app
 binary="$bundle/Contents/MacOS/tingly-box-gui"
 codesign --verify --deep --strict --verbose=2 "$bundle"
+# PRs have no APPLE_* secrets, so this exercises the ad-hoc fallback of
+# build/darwin/sign.sh: valid seal plus the macvm virtualization entitlement.
+build/darwin/sign.sh verify "$bundle"
 test "$(lipo -archs "$binary")" = arm64
 test "$(plutil -extract LSMinimumSystemVersion raw -o - "$bundle/Contents/Info.plist")" = 12.0.0
 xcrun vtool -show-build "$binary" | tee "$RUNNER_TEMP/macos-build-version.txt"
