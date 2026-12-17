@@ -488,6 +488,21 @@ Artifact directories themselves must be real directories, not symlinks. Both
 write and cleanup paths reject a symlink at the computed profile directory so
 profile operations cannot escape `~/.tingly-box/claude/`.
 
+**When the file is rebuilt (decided 2026-12-17):** at launch is enough —
+`tingly-box profile`, Projects threads, @cc and tbclient all materialize before
+`claude` starts, so a new session always gets the current rules. Profile
+create, duplicate, rename/mode change and override save also rebuild it. Editing
+a profile's rules (rename, provider, 1M, slot split) does **not**: the file on
+disk stays as it was until the next launch, and that is the intended behaviour.
+
+**TODO (future discussion, not planned):** rebuild an existing profile file
+when one of its rules is saved. It would only matter to a `claude` started
+directly with `--settings <file>` (bypassing tb) or to a running session, and
+whether Claude Code re-reads the env of a changed `--settings` file is
+unverified (probe it first, `cc-probe-recipe`). A related nit: a profile rename
+removes the old directory, so a session still running from it loses its status
+line until restarted.
+
 ---
 
 ## 6. i18n strategy
