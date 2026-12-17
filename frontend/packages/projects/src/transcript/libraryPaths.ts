@@ -50,7 +50,8 @@ export function splitLibraryPaths(text: string, projectId: string): (string | { 
  * link's target) is a library path; a trailing :line[:col] is dropped.
  */
 export function libraryPathOf(text: string, projectId: string): string | null {
-    let s = text.trim().replace(/^file:\/\//, '').replace(/:\d+(?::\d+)?$/, '');
+    // A link's ?query or #fragment (`#L12`, a heading) is not part of the file.
+    let s = text.trim().replace(/^file:\/\//, '').replace(/[?#].*$/, '').replace(/:\d+(?::\d+)?$/, '');
     try { s = decodeURI(s); } catch { /* keep it as written */ }
     const parts = splitLibraryPaths(s, projectId);
     return parts.length === 1 && typeof parts[0] !== 'string' ? parts[0].path : null;

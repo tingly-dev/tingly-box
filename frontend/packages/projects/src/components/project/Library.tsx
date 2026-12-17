@@ -16,6 +16,10 @@ import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, so
 
 const mono = { fontFamily: fontMono } as const;
 
+// Library `focus` requests already acted on, by identity: a remounted Library
+// must not reveal and preview a file a message asked for earlier.
+const handledFocus = new WeakSet<object>();
+
 /**
  * Nothing on disk is left out: besides folders and files the server lists
  * symlinks ('link', with their target; never followed, so never opened) and
@@ -131,6 +135,8 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
     const listed = useRef(new Map<string, Node[]>());
     // A path asked for from outside, opened once the tree has revealed it.
     const pending = useRef<string | null>(null);
+    // The folders listed since that request: only these can say it is missing.
+    const fresh = useRef(new Set<string>());
     // A path asked for that a listed folder on the way down does not hold:
     // say so rather than wait for a row that never comes.
     const checkPending = () => {
@@ -138,8 +144,9 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
         if (!want) return;
         const parts = want.split('/');
         for (let i = 0; i < parts.length; i++) {
-            const entries = listed.current.get(parts.slice(0, i).join('/'));
-            if (!entries) return;
+            const dir = parts.slice(0, i).join('/');
+            const entries = listed.current.get(dir);
+            if (!entries || !fresh.current.has(dir)) return;
             if (!entries.some((n) => n.path === parts.slice(0, i + 1).join('/'))) {
                 pending.current = null;
                 setReveal(null);
@@ -158,6 +165,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
         // for display here in the browser.
         const entries = (tree.entries as Node[]).map((n) => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n);
         listed.current.set(path, entries);
+        fresh.current.add(path);
         checkPending();
         return entries;
     }, [projectId, notify, t]);
@@ -248,12 +256,18 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
         else revealPath(n.path, false);
     };
 
-    // A path from outside (a message): shown in the tree, then opened.
+    // A path from outside (a message): shown in the tree, then opened. A
+    // request is handled once, even if the Library is mounted again with it
+    // (another tab or band window and back). The folders on its way are
+    // listed again first: a thread may have just written the file, and a
+    // listing from before would call it missing.
     useEffect(() => {
-        if (!focus?.path) return;
+        if (!focus?.path || handledFocus.has(focus)) return;
+        handledFocus.add(focus);
         pending.current = focus.path;
+        fresh.current.clear();
         revealPath(focus.path, false);
-        checkPending();
+        if (listed.current.size) setTick((k) => k + 1);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
     }, [focus?.path, focus?.n]);
     const onRevealed = (path: string) => {

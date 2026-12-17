@@ -8,6 +8,8 @@ describe('libraryPathOf', () => {
         expect(libraryPathOf('~/.tingly-box/projects/p1/library/uploads/x.png', 'p1')).toBe('uploads/x.png');
         expect(libraryPathOf('library/outputs/run/', 'p1')).toBe('outputs/run');
         expect(libraryPathOf('library/src/main.go:12:3', 'p1')).toBe('src/main.go');
+        expect(libraryPathOf('/r/p1/library/notes.md#results', 'p1')).toBe('notes.md');
+        expect(libraryPathOf('library/c.png?v=2', 'p1')).toBe('c.png');
         expect(libraryPathOf('file:///root/p1/library/%E6%8A%A5%E5%91%8A.md', 'p1')).toBe('报告.md');
     });
     it('refuses text that is more than a path, or another project', () => {

@@ -138,7 +138,8 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
             if (expanded.includes(path)) onExpandedChange(expanded.filter((p) => p !== path));
         } else {
             if (closedHits.has(path)) setClosedHits((c) => { const n = new Set(c); n.delete(path); return n; });
-            onExpandedChange([...expanded, path]);
+            // Reopening a hit the filter showed open is not remembered either.
+            if (!(filter && closedHits.has(path) && dirHasMatch(path))) onExpandedChange([...expanded, path]);
         }
     };
 

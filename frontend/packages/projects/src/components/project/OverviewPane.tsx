@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Box, Tab, Tabs } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
@@ -47,6 +47,8 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     // the Needs you props there is no such tab.
     const wanted = picked ?? (waiting > 0 ? 'needs' : 'threads');
     const tab = wanted === 'needs' && !needs ? 'threads' : wanted;
+    // A path to show brings the Library tab up, even if another was picked in this pane.
+    useEffect(() => { if (libraryFocus) setPicked('library'); }, [libraryFocus]);
     const pick = (v: OverviewTab) => {
         setPicked(v);
         if (!initialTab) writeLocal(TAB_KEY, v);

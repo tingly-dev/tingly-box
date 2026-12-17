@@ -969,7 +969,7 @@ function ProjectPaneBody() {
             </FloatingWindow>
             <FloatingWindow
                 // The Library also opens here from a file a message names, with the Overview docked too.
-                open={bandWindow !== null && (overviewAt !== 'side' || bandWindow === 'library')}
+                open={bandWindow !== null && (overviewAt !== 'side' || (bandWindow === 'library' && libraryFocus !== null))}
                 title={bandWindow === 'links' ? t('links.title') : bandWindow === 'needs' ? t('needsYou.title') : t('overview.library')}
                 storageKey={`${sp}${bandWindow ?? 'library'}`}
                 defaultSize={{ w: 460, h: 480 }}
