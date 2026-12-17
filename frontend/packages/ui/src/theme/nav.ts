@@ -52,3 +52,30 @@ export const navRowTextSlotProps = (active: boolean) => ({
         },
     },
 });
+
+// ── The grouped sidebar: the Projects sidebar's look, shared with Tingly Box's
+// own grouped sidebars (Design) so a header, a row and a rule are the same
+// wherever they come from. ──
+
+/** A grouped row's left padding: room for the status dots before the icon. */
+export const SIDEBAR_ROW_PAD_LEFT = '10px';
+
+/** A grouped row's icon slot: the dots (two wide) and the 16px icon, so icons
+ *  and names line up in one column whether or not a row shows dots. */
+export const SIDEBAR_ICON_SLOT_SX = { minWidth: 36, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 0.5, '& svg': { fontSize: 16 } } as const;
+
+/** A grouped row's button (its box carries the `mx: 1` inset). */
+export const sidebarRowSx = (selected: boolean) => ({
+    ...NAV_ROW_COMPACT_SX,
+    mx: 0,
+    pl: SIDEBAR_ROW_PAD_LEFT,
+    color: 'text.secondary',
+    '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
+    ...(selected && navRowSelectedSx),
+});
+
+/** The box around a grouped row: the inset from the sidebar's edge. */
+export const SIDEBAR_ROW_BOX_SX = { position: 'relative', mx: 1 } as const;
+
+/** The rule between a grouped sidebar's sections, and inside a group between kinds of rows. */
+export const SIDEBAR_DIVIDER_SX = { mx: 2, my: 1 } as const;
