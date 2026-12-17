@@ -10279,6 +10279,398 @@
         }
       }
     },
+    "/api/v1/remote-hosts": {
+      "get": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "List every configured remote host with its connection state; never returns secrets",
+        "description": "List every configured remote host with its connection state; never returns secrets",
+        "operationId": "apiV1Remote-hostsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Add a remote host and start connecting",
+        "description": "Add a remote host and start connecting",
+        "operationId": "apiV1Remote-hostsPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/events": {
+      "get": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Server-sent events: host connection state changes",
+        "description": "Server-sent events: host connection state changes",
+        "operationId": "apiV1Remote-hostsEventsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/ssh-config": {
+      "get": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Choose from the local OpenSSH client config: the concrete Host aliases with their resolved host, user, port and jump host",
+        "description": "Choose from the local OpenSSH client config: the concrete Host aliases with their resolved host, user, port and jump host",
+        "operationId": "apiV1Remote-hostsSsh-configGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHConfigList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/test": {
+      "post": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Check a host that is not saved yet: host key fingerprint, then (when trusted) SSH auth, health and Projects",
+        "description": "Check a host that is not saved yet: host key fingerprint, then (when trusted) SSH auth, health and Projects",
+        "operationId": "apiV1Remote-hostsTestPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestHostRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/{id}": {
+      "delete": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Remove a remote host and its secret",
+        "description": "Remove a remote host and its secret",
+        "operationId": "apiV1Remote-hostsIdDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostsOKResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Update a remote host and reconnect; empty secret fields keep the stored values",
+        "description": "Update a remote host and reconnect; empty secret fields keep the stored values",
+        "operationId": "apiV1Remote-hostsIdPatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/{id}/connect": {
+      "post": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Connect now",
+        "description": "Connect now",
+        "operationId": "apiV1Remote-hostsIdConnectPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Disconnect and stop reconnecting",
+        "description": "Disconnect and stop reconnecting",
+        "operationId": "apiV1Remote-hostsIdDisconnectPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/{id}/projects": {
+      "put": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Choose which of a host's remote projects appear in this Workspace (a local subscription list; the remote is not written)",
+        "description": "Choose which of a host's remote projects appear in this Workspace (a local subscription list; the remote is not written)",
+        "operationId": "apiV1Remote-hostsIdProjectsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/{id}/test": {
+      "post": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Check a saved host: host key fingerprint and, when trusted, SSH auth, health and Projects",
+        "description": "Check a saved host: host key fingerprint and, when trusted, SSH auth, health and Projects",
+        "operationId": "apiV1Remote-hostsIdTestPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote-hosts/{id}/trust": {
+      "post": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Pin the host key fingerprint the user confirmed and connect",
+        "description": "Pin the host key fingerprint the user confirmed and connect",
+        "operationId": "apiV1Remote-hostsIdTrustPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/requests": {
       "get": {
         "tags": [
@@ -18018,6 +18410,19 @@
           "effort"
         ]
       },
+      "Endpoint": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "description": "Field endpoint"
+          },
+          "scheme": {
+            "type": "string",
+            "description": "Field scheme"
+          }
+        }
+      },
       "Entry": {
         "type": "object",
         "properties": {
@@ -18923,6 +19328,61 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "HostListResponse": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "description": "Field hosts",
+            "items": {
+              "$ref": "#/components/schemas/RemoteHostStatus"
+            }
+          }
+        },
+        "required": [
+          "hosts"
+        ]
+      },
+      "HostRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "key_passphrase": {
+            "type": "string",
+            "description": "Field key_passphrase"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "password": {
+            "type": "string",
+            "description": "Field password"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/Endpoint"
+          },
+          "ssh": {
+            "$ref": "#/components/schemas/SSHAuth"
+          },
+          "token": {
+            "type": "string",
+            "description": "Field token"
+          }
+        },
+        "required": [
+          "name",
+          "enabled",
+          "ssh",
+          "remote",
+          "token",
+          "key_passphrase",
+          "password"
         ]
       },
       "ImBotSettingsCreateRequest": {
@@ -23269,6 +23729,31 @@
           "models"
         ]
       },
+      "ProjectRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "ProjectRuntimeResponse": {
         "type": "object",
         "properties": {
@@ -23529,6 +24014,21 @@
           "updated_at",
           "threads",
           "decisions"
+        ]
+      },
+      "ProjectsRequest": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "description": "Field projects",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRef"
+            }
+          }
+        },
+        "required": [
+          "projects"
         ]
       },
       "ProviderCatalog": {
@@ -24316,6 +24816,193 @@
           "message"
         ]
       },
+      "RemoteHostStatus": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Field endpoint"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "Field fingerprint"
+          },
+          "has_passphrase": {
+            "type": "boolean",
+            "description": "Field has_passphrase"
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "Field has_password"
+          },
+          "has_token": {
+            "type": "boolean",
+            "description": "Field has_token"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "identity_file": {
+            "type": "string",
+            "description": "Field identity_file"
+          },
+          "jump": {
+            "type": "string",
+            "description": "Field jump"
+          },
+          "known_hosts_file": {
+            "type": "string",
+            "description": "Field known_hosts_file"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "projects": {
+            "type": "array",
+            "description": "Field projects",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRef"
+            }
+          },
+          "remote": {
+            "type": "string",
+            "description": "Field remote"
+          },
+          "resolved": {
+            "type": "string",
+            "description": "Field resolved"
+          },
+          "ssh": {
+            "type": "string",
+            "description": "Field ssh"
+          },
+          "ssh_auth": {
+            "type": "string",
+            "description": "Field ssh_auth"
+          },
+          "ssh_config_file": {
+            "type": "string",
+            "description": "Field ssh_config_file"
+          },
+          "ssh_config_host": {
+            "type": "string",
+            "description": "Field ssh_config_host"
+          },
+          "ssh_host": {
+            "type": "string",
+            "description": "Field ssh_host"
+          },
+          "ssh_port": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field ssh_port"
+          },
+          "ssh_user": {
+            "type": "string",
+            "description": "Field ssh_user"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          },
+          "trusted_fingerprint": {
+            "type": "string",
+            "description": "Field trusted_fingerprint"
+          },
+          "version": {
+            "type": "string",
+            "description": "Field version"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "state",
+          "ssh",
+          "remote",
+          "ssh_host",
+          "ssh_port",
+          "ssh_user",
+          "ssh_auth",
+          "endpoint",
+          "has_token",
+          "has_password",
+          "has_passphrase",
+          "projects"
+        ]
+      },
+      "RemoteHostStatusResponse": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "$ref": "#/components/schemas/RemoteHostStatus"
+          }
+        },
+        "required": [
+          "host"
+        ]
+      },
+      "RemoteHostTestResult": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "Field fingerprint"
+          },
+          "fingerprint_matches": {
+            "type": "boolean",
+            "description": "Field fingerprint_matches"
+          },
+          "project_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field project_count"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          },
+          "trusted_fingerprint": {
+            "type": "string",
+            "description": "Field trusted_fingerprint"
+          },
+          "version": {
+            "type": "string",
+            "description": "Field version"
+          }
+        },
+        "required": [
+          "state",
+          "fingerprint_matches"
+        ]
+      },
+      "RemoteHostsOKResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
       "RemoveSkillLocationResponse": {
         "type": "object",
         "properties": {
@@ -25074,6 +25761,77 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "SSHAuth": {
+        "type": "object",
+        "properties": {
+          "auth": {
+            "type": "string",
+            "description": "Field auth"
+          },
+          "host": {
+            "type": "string",
+            "description": "Field host"
+          },
+          "identity_file": {
+            "type": "string",
+            "description": "Field identity_file"
+          },
+          "known_hosts_file": {
+            "type": "string",
+            "description": "Field known_hosts_file"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field port"
+          },
+          "ssh_config_file": {
+            "type": "string",
+            "description": "Field ssh_config_file"
+          },
+          "ssh_config_host": {
+            "type": "string",
+            "description": "Field ssh_config_host"
+          },
+          "user": {
+            "type": "string",
+            "description": "Field user"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "user",
+          "auth"
+        ]
+      },
+      "SSHConfigList": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "description": "Field hosts",
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            }
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Field warnings",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "hosts"
         ]
       },
       "SandboxRuntime": {
@@ -26715,6 +27473,41 @@
           "updated_at"
         ]
       },
+      "TestHostRequest": {
+        "type": "object",
+        "properties": {
+          "key_passphrase": {
+            "type": "string",
+            "description": "Field key_passphrase"
+          },
+          "password": {
+            "type": "string",
+            "description": "Field password"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/Endpoint"
+          },
+          "ssh": {
+            "$ref": "#/components/schemas/SSHAuth"
+          },
+          "token": {
+            "type": "string",
+            "description": "Field token"
+          },
+          "trusted_fingerprint": {
+            "type": "string",
+            "description": "Field trusted_fingerprint"
+          }
+        },
+        "required": [
+          "ssh",
+          "remote",
+          "token",
+          "key_passphrase",
+          "password",
+          "trusted_fingerprint"
+        ]
+      },
       "Thread": {
         "type": "object",
         "properties": {
@@ -27899,6 +28692,18 @@
         "required": [
           "trace_id",
           "spans"
+        ]
+      },
+      "TrustRequest": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "Field fingerprint"
+          }
+        },
+        "required": [
+          "fingerprint"
         ]
       },
       "UIPrefsResponse": {
@@ -30172,6 +30977,10 @@
     {
       "name": "providers",
       "description": "Operations related to providers"
+    },
+    {
+      "name": "remote-hosts",
+      "description": "Operations related to remote-hosts"
     },
     {
       "name": "requests",

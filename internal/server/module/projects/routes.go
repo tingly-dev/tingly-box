@@ -21,7 +21,15 @@ type Handler struct {
 	// start runs when a request first finds the flag on; it starts the
 	// Projects runtime (once).
 	start func()
+	// gateway, when set, runs before Projects' own handlers: Remote's, which
+	// sends a request naming a remote host's id to that host
+	// (.design/remote-hosts.md D14).
+	gateway gin.HandlerFunc
 }
+
+// SetGateway puts a handler in front of Projects' routes (Remote's gateway).
+// Call it before the routes are registered.
+func (h *Handler) SetGateway(g gin.HandlerFunc) { h.gateway = g }
 
 var _ module.Module = (*Handler)(nil)
 
@@ -41,6 +49,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		})
 	}
 	group.Router.Use(h.gate)
+	if h.gateway != nil {
+		group.Router.Use(h.gateway)
+	}
 	h.app.Register(group)
 }
 

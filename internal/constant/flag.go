@@ -44,6 +44,7 @@ const (
 	ExtensionGuardrails         = "guardrails"
 	ExtensionSkillIDE           = "skill_ide"
 	ExtensionProjects           = "projects"
+	ExtensionRemoteHosts        = "remote_hosts"
 	ExtensionDesign             = "design"
 )
 
@@ -70,8 +71,9 @@ const (
 // object (provider/model selection), not a bool, and is read directly off
 // ScenarioConfig.Extensions rather than through Get/SetScenarioFlag.
 var KnownExtensionBoolFlags = map[string]bool{
-	ExtensionGuardrails: true,
-	ExtensionSkillIDE:   true,
-	ExtensionProjects:   true,
-	ExtensionDesign:     true,
+	ExtensionGuardrails:  true,
+	ExtensionSkillIDE:    true,
+	ExtensionProjects:    true,
+	ExtensionRemoteHosts: true,
+	ExtensionDesign:      true,
 }
