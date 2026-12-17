@@ -1,4 +1,5 @@
 import type { FlagSpec, RuleFlags, RuleFlagsApi, VisionProxyServiceRef } from '@/components/RoutingGraphTypes';
+import type { Translate } from '@tingly/ui/utils/translate';
 
 // FLAG_I18N_KEYS maps a registry key to its translated label/description. The
 // backend registry is the single source of the flag list, but its copy is
@@ -23,7 +24,7 @@ const FLAG_I18N_KEYS: Record<string, { label: string; description: string }> = {
  * translated copy when the app ships keys for that flag key. */
 export function localizeFlagSpec<T extends FlagSpec>(
     spec: T,
-    t: (key: string, options?: { defaultValue?: string }) => string,
+    t: Translate,
 ): T {
     const keys = FLAG_I18N_KEYS[spec.key];
     if (!keys) return spec;
