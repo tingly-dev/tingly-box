@@ -143,7 +143,7 @@ TMPL
   # The SDKs are replaced with the libs/ submodules, so the scanner cannot
   # infer a URL: link the copy that is actually built.
   url_of[github.com/openai/openai-go/v4]="libs/openai-go/LICENSE"
-  url_of[github.com/anthropics/anthropic-sdk-go]="libs/anthropic-sdk-go/LICENSE"
+  url_of[github.com/anthropics/anthropic-sdk-go/v2]="libs/anthropic-sdk-go/LICENSE"
   url_of[google.golang.org/genai]="libs/go-genai/LICENSE"
 
   # Order the module/package keys before emitting rows below, so both --update
