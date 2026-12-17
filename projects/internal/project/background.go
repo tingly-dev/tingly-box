@@ -21,8 +21,8 @@ const (
 
 // RunningTasks is how many background tasks the thread's process runs now.
 func (m *Threads) RunningTasks(threadID string) int {
-	if m.backgroundCount != nil {
-		return m.backgroundCount(threadID)
+	if m.backgroundList != nil {
+		return len(m.backgroundList(threadID))
 	}
 	return len(m.engine.BackgroundTasks(m.sessionOf(threadID)))
 }
@@ -55,17 +55,12 @@ func (m *Threads) live(t *db.Thread) (insertable bool, count int, tasks []db.Liv
 	if t.Agent == db.AgentLLM {
 		insertable = m.coordinatorInsertable != nil && m.coordinatorInsertable(t)
 		var live []engine.TaskBrief
-		if m.engine != nil {
-			live = m.engine.BackgroundTasks(t.SessionID)
-		}
 		if m.backgroundList != nil {
 			live = m.backgroundList(t.ID)
+		} else if m.engine != nil {
+			live = m.engine.BackgroundTasks(t.SessionID)
 		}
-		count = len(live)
-		if m.backgroundCount != nil {
-			count = m.backgroundCount(t.ID)
-		}
-		return insertable, count, liveTasks(live)
+		return insertable, len(live), liveTasks(live)
 	}
 	m.mu.Lock()
 	sid, ok := m.sessionOfThread[t.ID]
@@ -81,11 +76,7 @@ func (m *Threads) live(t *db.Thread) (insertable bool, count int, tasks []db.Liv
 	if m.backgroundList != nil {
 		list = m.backgroundList(t.ID)
 	}
-	count = len(list)
-	if m.backgroundCount != nil {
-		count = m.backgroundCount(t.ID)
-	}
-	return st.Injectable, count, liveTasks(list)
+	return st.Injectable, len(list), liveTasks(list)
 }
 
 // liveTasks is the engine's task list as a thread carries it; nil when empty.

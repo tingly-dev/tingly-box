@@ -20,7 +20,7 @@ import (
 func backgroundFixture(t *testing.T, script func(turn *enginetest.Turn) error) (*testFixture, *atomic.Int64) {
 	f := newFixture(t, script)
 	var tasks atomic.Int64
-	f.threads.backgroundCount = func(string) int { return int(tasks.Load()) }
+	f.threads.backgroundList = func(string) []engine.TaskBrief { return make([]engine.TaskBrief, tasks.Load()) }
 	f.threads.HoldGrace = 50 * time.Millisecond
 	return f, &tasks
 }
@@ -127,11 +127,11 @@ func TestHeldReportIsReleasedSoonWhenTheTasksEndedBeforeItWasHeld(t *testing.T) 
 	})
 	// settle sees a task; by the time the report is held the task is gone and
 	// its end event has already come and found nothing to release.
-	f.threads.backgroundCount = func(string) int {
+	f.threads.backgroundList = func(string) []engine.TaskBrief {
 		if looks.Add(1) == 1 {
-			return 1
+			return make([]engine.TaskBrief, 1)
 		}
-		return 0
+		return nil
 	}
 	f.threads.HoldMax = time.Hour
 	_, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "review it"})
@@ -191,6 +191,13 @@ func TestWorkerThreadEventCarriesRunningTasks(t *testing.T) {
 		return nil
 	})
 	f.threads.HoldMax = time.Hour
+	var briefs atomic.Pointer[[]engine.TaskBrief]
+	f.threads.backgroundList = func(string) []engine.TaskBrief {
+		if p := briefs.Load(); p != nil {
+			return *p
+		}
+		return make([]engine.TaskBrief, tasks.Load())
+	}
 	tasks.Store(1)
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "review it"})
 	require.NoError(t, err)
@@ -198,15 +205,7 @@ func TestWorkerThreadEventCarriesRunningTasks(t *testing.T) {
 
 	ch, cancel := f.threads.hub.Subscribe(AllProjects)
 	defer cancel()
-	var briefs atomic.Pointer[[]engine.TaskBrief]
-	f.threads.backgroundList = func(string) []engine.TaskBrief {
-		if p := briefs.Load(); p != nil {
-			return *p
-		}
-		return nil
-	}
 	briefs.Store(&[]engine.TaskBrief{{TaskID: "b1", TaskType: "local_bash", Description: "pnpm test"}, {TaskID: "a1", TaskType: "local_agent", Description: "reviewer"}})
-	tasks.Store(2)
 	threadStore{f.threads}.Append(f.threads.sessionOf(th.ID), tasksChanged(
 		map[string]string{"task_id": "b1", "task_type": "local_bash", "description": "pnpm test"},
 		map[string]string{"task_id": "a1", "task_type": "local_agent", "description": "reviewer"},

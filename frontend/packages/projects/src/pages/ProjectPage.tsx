@@ -114,8 +114,6 @@ function ProjectPane() {
     return <MachineProvider host={hostOf(id)}><ProjectPaneBody /></MachineProvider>;
 }
 
-// Its project and URL parameters come from its pane (paneScope): the
-// router's alone or on top, the `split.` keys below.
 /** The last read of the projects visited on this page, newest last: going back to one shows it at once. */
 const keptDetails = new Map<string, ProjectDetail>();
 const KEPT_MAX = 10;
@@ -129,6 +127,9 @@ export const forgetProjectDetails = () => keptDetails.clear();
 
 /** Working, or waiting on the user mid-turn: the Library may still change under it. */
 const isWorking = (status: string) => status === 'working' || status === 'waiting';
+
+// Its project and URL parameters come from its pane (paneScope): the
+// router's alone or on top, the `split.` keys below.
 
 function ProjectPaneBody() {
     const { id, params, setParams, scope } = usePaneRoute();
@@ -367,7 +368,6 @@ function ProjectPaneBody() {
                     }
                 } else if (e.thread_id === threadId) {
                     if (openFeed.current?.threadId === threadId) openFeed.current.apply(e);
-                    // The live tasks come with the thread, not its transcript.
                 }
                 break;
             }

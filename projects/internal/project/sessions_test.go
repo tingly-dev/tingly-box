@@ -556,7 +556,7 @@ func TestSessionWithBackgroundTasksIsNotDone(t *testing.T) {
 	sid := f.threads.sessionOf(s.ID)
 	// The engine updates its live set before the event reaches the store; stand in for it.
 	var running atomic.Int64
-	f.threads.backgroundCount = func(string) int { return int(running.Load()) }
+	f.threads.backgroundList = func(string) []engine.TaskBrief { return make([]engine.TaskBrief, running.Load()) }
 
 	running.Store(1)
 	store.Append(sid, changed(map[string]string{"task_id": "b1", "task_type": "local_bash", "description": "dev server"}))
