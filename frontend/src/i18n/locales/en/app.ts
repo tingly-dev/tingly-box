@@ -154,10 +154,10 @@ export default {
     "unavailable": "This action is not available on this server."
   },
   "layout": {
-    "workspace": "Workspace",
-    "workspaceRail": "Workspace",
-    "workspaceTip": { "title": "Meet Workspace", "text": "Organize projects, work in directories and connect IM chats in one place." },
-    "workspaceGate": { "title": "Enable Workspace", "text": "Enable the Workspace power-up to use projects, workdirs and IM chats.", "enable": "Enable Workspace", "error": "Could not enable Workspace. Please try again." },
+    "workspace": "Projects",
+    "workspaceRail": "Projects",
+    "workspaceTip": { "title": "Meet Projects", "text": "Organize projects, work in directories and connect IM chats in one place." },
+    "workspaceGate": { "title": "Enable Projects", "text": "Enable the Projects power-up to use projects, workdirs and IM chats.", "enable": "Enable Projects", "error": "Could not enable Projects. Please try again." },
     "projects": "Projects",
     "projectsWaiting": "Claude is waiting on you",
     "slogan": "Your Intelligence, Orchestrated.",
@@ -213,7 +213,7 @@ export default {
       },
       "powerUps": {
         "title": "Power-ups moved here",
-        "text": "VModel, Workspace, Guardrails and the other optional items are now switched on and off from this menu, under Power-ups."
+        "text": "VModel, Projects, Guardrails and the other optional items are now switched on and off from this menu, under Power-ups."
       }
     },
     "activityBar": {

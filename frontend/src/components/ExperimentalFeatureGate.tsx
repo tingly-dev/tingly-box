@@ -71,9 +71,9 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
             } catch { setError(true); } finally { setBusy(false); }
         };
         return <Dialog open onClose={() => navigate('/agent')}>
-            <DialogTitle>{t('layout.workspaceGate.title', { defaultValue: 'Enable Workspace' })}</DialogTitle>
-            <DialogContent><DialogContentText>{t('layout.workspaceGate.text', { defaultValue: 'Enable the Workspace power-up to use projects, workdirs and IM chats.' })}</DialogContentText>{error && <DialogContentText color="error">{t('layout.workspaceGate.error', { defaultValue: 'Could not enable Workspace. Please try again.' })}</DialogContentText>}</DialogContent>
-            <DialogActions><Button disabled={busy} onClick={() => navigate('/agent')}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button><Button disabled={busy} variant="contained" onClick={enable}>{t('layout.workspaceGate.enable', { defaultValue: 'Enable Workspace' })}</Button></DialogActions>
+            <DialogTitle>{t('layout.workspaceGate.title', { defaultValue: 'Enable Projects' })}</DialogTitle>
+            <DialogContent><DialogContentText>{t('layout.workspaceGate.text', { defaultValue: 'Enable the Projects power-up to use projects, workdirs and IM chats.' })}</DialogContentText>{error && <DialogContentText color="error">{t('layout.workspaceGate.error', { defaultValue: 'Could not enable Projects. Please try again.' })}</DialogContentText>}</DialogContent>
+            <DialogActions><Button disabled={busy} onClick={() => navigate('/agent')}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button><Button disabled={busy} variant="contained" onClick={enable}>{t('layout.workspaceGate.enable', { defaultValue: 'Enable Projects' })}</Button></DialogActions>
         </Dialog>;
     }
     if (!enabled) {
