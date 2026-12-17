@@ -23,6 +23,17 @@ leaves the user on the old page with a profile that cannot answer yet.
 
 ## Decisions (proposed, option B)
 
+0. **Info icon beside "New profile" (user-requested, cold start).** An always-visible info icon on the
+   sidebar's "New profile" row (the row's own secondary action, `text.secondary`, like the pin button)
+   opens a short popover in the create popover's style: *Claude Code profiles* — one lead line (run
+   Claude Code with other models next to Default; Default stays as it is), three numbered steps
+   (create → choose its models → start with `tingly-box profile <name>` or pick it in a Projects
+   thread / a bot's chats), a note that `~/.claude/settings.json` is not changed, and a *New profile*
+   button that opens the create popover. It replaces the row's hover tooltip ("Create a new Claude Code
+   profile with custom settings"), so the row has one explanation, not two. Why: before the first
+   profile exists the word means nothing, and the sidebar row is where users meet it; a hover
+   tooltip is too small for "how to use". Always shown (not only with zero profiles), so users can
+   come back to it (#10).
 1. **Definition at creation.** The "New profile" popover gets one line: *Another Claude Code setup with
    its own models and plugins, next to Default. Start it from a terminal, a Projects thread or a bot chat.*
 2. **Start with Default's models, on by default.** A checkbox in the popover; checked = the existing
