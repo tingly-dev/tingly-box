@@ -232,6 +232,9 @@ func TestCoordinatorToolOutputsGolden(t *testing.T) {
 	call("resolve_thread", map[string]any{"thread_id": "zzzz"})
 	call("message_thread", map[string]any{"thread_id": second[:8], "message": "one more thing"})
 	call("get_thread", map[string]any{"thread_id": second[:8]})
+	call("view", map[string]any{"thread_id": second[:8]})
+	call("view", map[string]any{"commit": "HEAD"})
+	call("view", map[string]any{})
 	call("list_threads", map[string]any{"status": "resolved"})
 
 	// Conversation history and shared files.

@@ -401,6 +401,8 @@ type errString string
 
 func (e errString) Error() string { return string(e) }
 
+// The tools that write are the thread's; view is both sides' read, the
+// coordinator's with inputs of its own (coordinator-view.md).
 func TestGitHubToolsBelongToThreadsNotTheCoordinator(t *testing.T) {
 	f := newLinksFixture(t)
 	for _, c := range []struct {
@@ -409,9 +411,10 @@ func TestGitHubToolsBelongToThreadsNotTheCoordinator(t *testing.T) {
 	}{{f.worker.ID, true}, {f.folder.ID, true}, {f.p.MainThreadID, false}} {
 		cs, _ := f.client(t, c.id)
 		names := toolNames(listTools(t, cs))
-		for _, tool := range []string{toolCreateIssue, toolCreatePR, toolUpdate, toolComment, toolClose, toolView, toolMerge} {
+		for _, tool := range []string{toolCreateIssue, toolCreatePR, toolUpdate, toolComment, toolClose, toolMerge} {
 			assert.Equal(t, c.want, slices.Contains(names, tool), "%s for %s", tool, c.id)
 		}
+		assert.Contains(t, names, toolView)
 	}
 }
 

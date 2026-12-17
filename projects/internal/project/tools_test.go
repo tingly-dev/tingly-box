@@ -101,9 +101,10 @@ func TestToolsOfEachScope(t *testing.T) {
 	f := newToolsFixture(t)
 	coordinator := []string{"close_decision", "forget", "get_thread", "list_shared_files", "list_threads", "message_thread", "no_update", "propose_threads",
 		"read_conversation", "read_shared_file", "remember", "rename_thread", "request_decision", "resolve_thread",
-		"schedule_create", "schedule_list", "schedule_update", "send_file", "start_thread", "stop_thread", "update_instructions"}
-	// The GitHub tools are the thread's own: they act on its checkout, which the
-	// coordinator does not have.
+		"schedule_create", "schedule_list", "schedule_update", "send_file", "start_thread", "stop_thread", "update_instructions", "view"}
+	// The GitHub tools that write are the thread's own: they act on its
+	// checkout, which the coordinator does not have. view is both sides' read,
+	// with inputs of its own on the coordinator's (coordinator-view.md).
 	// notify_coordinator is how a thread reaches the coordinator mid-turn.
 	// request_permission is how a thread asks the user for a permission on purpose.
 	thread := []string{"close", "comment", "create_issue", "create_pr", "merge", "notify_coordinator", "request_permission", "send_file", "update", "view"}
@@ -147,9 +148,10 @@ func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	// Raised to 12500 when start_thread gained an output schema for its seq;
 	// raised to 15000 when the three schedule tools (list/create/update) were
 	// added at the user's request; raised to 15500 when start_thread and
-	// propose_threads took cite (the user's words in a new thread's task).
-	// Raise again on purpose, not by accident.
-	assert.Less(t, len(b), 15500)
+	// propose_threads took cite (the user's words in a new thread's task);
+	// raised to 16500 for the coordinator's view (one read that replaces
+	// waking a thread to ask where its branch or PR stands). Raise again on purpose, not by accident.
+	assert.Less(t, len(b), 16500)
 }
 
 // A settings change refuses the coordinator's next tool call once; the retry

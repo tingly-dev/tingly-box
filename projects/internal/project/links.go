@@ -1145,6 +1145,7 @@ func (l *Links) ownItem(t *db.Thread, repo string, number int, mustOpen bool) (*
 type viewed struct {
 	at   time.Time
 	text string
+	item GitHubItem
 }
 
 func viewKey(t *db.Thread, number int) string { return t.ID + "#" + strconv.Itoa(number) }
@@ -1163,31 +1164,37 @@ const viewBodyMax = 2000
 // also has its record brought up to date; any other is only read, never
 // recorded. The text is third-party content and comes wrapped as such.
 func (l *Links) View(ctx context.Context, t *db.Thread, number int) (string, error) {
-	if text, ok := l.viewedRecently(t, number); ok {
-		return text, nil
+	text, _, err := l.viewItem(ctx, t, number)
+	return text, err
+}
+
+// viewItem is View that also hands back the item it read (or reused).
+func (l *Links) viewItem(ctx context.Context, t *db.Thread, number int) (string, GitHubItem, error) {
+	if v, ok := l.viewedRecently(t, number); ok {
+		return v.text, v.item, nil
 	}
 	lc, err := l.resolve(ctx, t)
 	if err != nil {
-		return "", err
+		return "", GitHubItem{}, err
 	}
 	slug := lc.repo.Slug()
 	var link *db.ThreadLink
 	if number <= 0 {
 		if link, err = l.ownItem(t, slug, 0, false); err != nil {
-			return "", err
+			return "", GitHubItem{}, err
 		}
 		number = link.Number
-		if text, ok := l.viewedRecently(t, number); ok {
-			return text, nil
+		if v, ok := l.viewedRecently(t, number); ok {
+			return v.text, v.item, nil
 		}
 	} else if link, err = l.store.FindThreadLink(t.ID, slug, number); errors.Is(err, db.ErrNotFound) {
 		link = nil // an item the thread has not touched: read, never recorded
 	} else if err != nil {
-		return "", err
+		return "", GitHubItem{}, err
 	}
 	kind, it, err := l.read(ctx, lc.repo, number)
 	if err != nil {
-		return "", err
+		return "", GitHubItem{}, err
 	}
 	if link != nil {
 		ch, err := l.applyReading(t.ID, link, it)
@@ -1201,22 +1208,22 @@ func (l *Links) View(ctx context.Context, t *db.Thread, number int) (string, err
 	if len(l.views) > 200 {
 		l.views = map[string]viewed{}
 	}
-	l.views[viewKey(t, number)] = viewed{at: l.now(), text: text}
+	l.views[viewKey(t, number)] = viewed{at: l.now(), text: text, item: it}
 	l.viewMu.Unlock()
-	return text, nil
+	return text, it, nil
 }
 
 // viewedRecently is View's last answer for the item when it is under linkMinGap
 // old. It is asked before anything is resolved, so a polling model costs no
 // process at all.
-func (l *Links) viewedRecently(t *db.Thread, number int) (string, bool) {
+func (l *Links) viewedRecently(t *db.Thread, number int) (viewed, bool) {
 	if number <= 0 {
-		return "", false
+		return viewed{}, false
 	}
 	l.viewMu.Lock()
 	defer l.viewMu.Unlock()
 	c, ok := l.views[viewKey(t, number)]
-	return c.text, ok && l.now().Sub(c.at) < linkMinGap
+	return c, ok && l.now().Sub(c.at) < linkMinGap
 }
 
 // read is an issue or PR in full, and which it is: one request to GitHub
@@ -1246,6 +1253,9 @@ func describeItem(kind string, it GitHubItem) string {
 	}
 	if kind == db.LinkPR && it.State == db.LinkStateOpen {
 		fmt.Fprintf(&b, "\nchecks: %s\nmergeable: %s", orUnread(it.CI), orUnread(it.MergeState))
+		if c := it.Checks; c != nil && len(c.Failed) > 0 {
+			b.WriteString("\nfailing checks: " + failedChecks(c))
+		}
 	}
 	if body := strings.TrimSpace(it.Body); body != "" {
 		b.WriteString("\n\n" + clip(body, viewBodyMax))
