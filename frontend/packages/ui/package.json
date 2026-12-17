@@ -16,8 +16,8 @@
   "types": "./src/index.ts",
   "sideEffects": false,
   "peerDependencies": {
-    "@mui/material": "^9.5.0",
-    "@tabler/icons-react": "^3.49.0",
-    "react": "^19.3.0"
+    "@mui/material": "^9.6.0",
+    "@tabler/icons-react": "^3.59.0",
+    "react": "^19.3.1"
   }
 }

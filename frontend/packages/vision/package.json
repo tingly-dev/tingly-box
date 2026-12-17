@@ -10,6 +10,6 @@
   "types": "./src/index.ts",
   "sideEffects": false,
   "dependencies": {
-    "mediabunny": "^1.61.3"
+    "mediabunny": "^1.66.8"
   }
 }

@@ -30,10 +30,11 @@ import { radius } from '@tingly/ui/theme/radius';
 import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from './usageRanges';
 import { identityQuery, teamScopeId, teamScopeValue } from '@/features/dashboard/identityScope';
+import type { Translate } from '@tingly/ui/utils/translate';
 
 // Owner label is rendered through t() so a live language switch updates it;
 // sharing-key labels carry their own display name instead.
-const identityLabel = (t: (key: string, options?: Record<string, unknown>) => string, identity: UsageIdentity): string =>
+const identityLabel = (t: Translate, identity: UsageIdentity): string =>
     identity.type === 'owner'
         ? t('dashboard.overview.mainAccount', { defaultValue: 'Main account' })
         : identity.label;

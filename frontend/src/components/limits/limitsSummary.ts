@@ -1,7 +1,6 @@
 import {shortCount} from './amount';
+import type {Translate as T} from '@tingly/ui/utils/translate';
 import type {Limits} from './LimitsEditor';
-
-type T = (key: string, options?: Record<string, unknown>) => string;
 
 
 /** 3600 -> "1h", 18000 -> "5h", 604800 -> "7d"; anything odd falls back to seconds. */
