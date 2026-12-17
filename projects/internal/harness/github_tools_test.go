@@ -75,6 +75,9 @@ func (g *stubGitHub) MergePR(_ context.Context, _ project.GitHubRepo, n int, met
 func (g *stubGitHub) UpdatePR(context.Context, project.GitHubRepo, int, *string, *string, *string) (project.GitHubItem, error) {
 	return project.GitHubItem{}, nil
 }
+func (g *stubGitHub) SetDraft(_ context.Context, _ project.GitHubRepo, n int, draft bool) (project.GitHubItem, error) {
+	return project.GitHubItem{Number: n, IsPR: true, State: "open", Draft: draft}, nil
+}
 func (g *stubGitHub) UpdateIssue(context.Context, project.GitHubRepo, int, *string, *string) (project.GitHubItem, error) {
 	return project.GitHubItem{}, nil
 }
@@ -326,6 +329,55 @@ func TestJourneyThreadOpensAStackOfPRs(t *testing.T) {
 		assert.Equal(t, git(t, w.Repo, "rev-parse", b), git(t, bare, "rev-parse", b))
 	}
 	assert.Equal(t, git(t, w.Repo, "rev-parse", "main"), git(t, bare, "rev-parse", "main"), "main is untouched")
+}
+
+// G-fetch: what others merged reaches a thread's worktree through the fetch
+// tool (no git fetch in its shell): only origin/main moves, in the shared
+// repository's refs, and the answer says how far behind the thread is.
+func TestJourneyThreadFetchesWhatOthersMerged(t *testing.T) {
+	gh := &stubGitHub{}
+	var out, merged string
+	var isErr bool
+	var bare string
+	var w *World
+	w = New(t, Options{
+		Files: projectsRepo,
+		Actor: func(a *ActorCtx) error {
+			a.Commit("change.txt", a.Prompt+"\n")
+			// Someone else's PR lands on main meanwhile.
+			other := t.TempDir()
+			git(t, other, "clone", "-q", "-b", "main", bare, ".")
+			git(t, other, "-c", "user.name=o", "-c", "user.email=o@x", "commit", "-q", "--allow-empty", "-m", "merged elsewhere")
+			git(t, other, "push", "-q", "origin", "main")
+			merged = git(t, bare, "rev-parse", "main")
+			out, isErr = callTool(a, "fetch", map[string]any{})
+			a.Say("Fetched: " + out)
+			return nil
+		},
+		Brain: func(c *coordtest.Turn) error {
+			if c.CheckIn() || !c.FromUser() {
+				c.Reply(NoUpdate)
+				return nil
+			}
+			c.Call("start_thread", map[string]string{"title": endTool, "task": "Add the tool."})
+			c.Reply("Started.")
+			return nil
+		},
+	})
+	bare = pointOriginAtGitHub(t, w.Repo)
+	gh.bare = bare
+	w.Service.SetGitHub(gh)
+	localMain := git(t, w.Repo, "rev-parse", "main")
+
+	w.Say("Add the tool.")
+	w.ThreadIs(endTool, db.ThreadReady)
+	w.Quiet()
+
+	require.False(t, isErr, out)
+	assert.Contains(t, out, "1 behind")
+	assert.Equal(t, merged, git(t, w.Repo, "rev-parse", "refs/remotes/origin/main"), "origin/main is GitHub's, for every worktree")
+	assert.Equal(t, localMain, git(t, w.Repo, "rev-parse", "main"), "the user's main does not move")
+	assert.Empty(t, gh.calls, "a fetch writes nothing to GitHub")
 }
 
 // mergeGitHub is stackGitHub that also merges: a merged PR is merged when
