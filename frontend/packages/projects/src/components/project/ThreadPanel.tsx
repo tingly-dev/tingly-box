@@ -14,7 +14,7 @@ import { ControlTooltip } from '../ControlTooltip';
 import { userInputHistory } from './inputHistory';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
-import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
+import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
 import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
@@ -259,6 +259,9 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
     const composer = useRef<ThreadComposerHandle>(null);
+    // A sent file's menu can put it in the message box again, while there is a box (a closed thread shows none).
+    const hasComposer = !!thread && !thread.archived_at && thread.status !== 'resolved';
+    const fileActions = useMemo<AttachmentActions>(() => (hasComposer ? { attachToDraft: (a) => composer.current?.addAttachments([a]) } : {}), [hasComposer]);
     // The composer's usable width decides which controls stay inline. 0 means
     // "no layout yet" (or jsdom): keep them all, then measure before paint.
     const composerBox = useElementWidth<HTMLDivElement>();
@@ -866,7 +869,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 <Box sx={{ ...transcriptScaleSx(phone ? 1 : fontScale, column), mx: 'auto', width: '100%' }}>
                 {!focused && events !== null && more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                 {focused && focusSteps?.loaded && focusSteps.more && host && <LoadEarlier scrollRef={scrollRef} label={t('subagents.earlier')} onLoad={() => host.load(focused, true)} />}
-                <AttachmentGallery owner={owner} files={galleryFiles}>
+                <AttachmentGallery owner={owner} files={galleryFiles} actions={fileActions}>
                 {events === null || (focused && !focusBlock)
                     ? <Skeleton variant="rounded" height={120} />
                     : focused && focusBlock

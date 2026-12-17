@@ -589,4 +589,17 @@ describe('Composer input history keeps the box steady', () => {
         expect(layout()).toBe('row');
         expect(input.style.minHeight).toBe('');
     });
+
+    it('adds files already stored to the message once, and sends them with it', async () => {
+        const onSend = vi.fn();
+        const stored = { name: 'report.pdf', path: 'uploads/ab12-report.pdf', type: 'application/pdf', size: 12 };
+        const { rerender } = render(<Composer placeholder="Reply" attach={vi.fn()} onSend={onSend} attachSeed={[stored]} />);
+        expect(screen.getByText('report.pdf')).toBeInTheDocument();
+        // The same file again is not added twice.
+        rerender(<Composer placeholder="Reply" attach={vi.fn()} onSend={onSend} attachSeed={[{ ...stored }]} />);
+        expect(screen.getAllByText('report.pdf')).toHaveLength(1);
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
+        expect(onSend).toHaveBeenCalledExactlyOnceWith('', [stored]);
+    });
 });
+

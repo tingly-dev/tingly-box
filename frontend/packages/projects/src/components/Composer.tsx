@@ -126,6 +126,11 @@ export interface ComposerProps {
     /** Text to place in the box when it changes (e.g. a refused first message). */
     seed?: string;
     /**
+     * Files already stored to add to the message when it changes (a sent
+     * file attached again from its menu). One already in the box is not added twice.
+     */
+    attachSeed?: Attachment[];
+    /**
      * Keep the text in the box until onSend accepts it, instead of clearing
      * it at once. For a send that is a quick request (a page reload while it
      * is in flight keeps the text); a streamed reply clears at once instead.
@@ -236,7 +241,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion, history: historyEntries, historyKey,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, attachSeed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion, history: historyEntries, historyKey,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -306,6 +311,15 @@ export function Composer({
             setAttachError((e as Error).message || t('composer.attachFailed'));
         }
     };
+    useEffect(() => {
+        if (!attachSeed?.length || !attach || attachBlocked) return;
+        setFiles((cur) => {
+            const have = new Set(cur.flatMap((f) => (f.done ? [f.done.path] : [])));
+            const add = attachSeed.filter((a) => !have.has(a.path));
+            return add.length === 0 ? cur : [...cur, ...add.map((a) => ({ key: nextKey.current++, name: a.name, done: a }))];
+        });
+        // Only a new seed adds files.
+    }, [attachSeed]);
     const removeFile = (key: number) => setFiles((cur) => cur.filter((f) => {
         if (f.key === key && f.preview) URL.revokeObjectURL(f.preview);
         return f.key !== key;

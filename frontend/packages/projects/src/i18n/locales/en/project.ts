@@ -209,7 +209,7 @@ export const project = {
             status: { added: 'Added', modified: 'Modified', deleted: 'Deleted', renamed: 'Renamed', copied: 'Copied', typechange: 'Type changed' },
         },
     },
-    attachments: { removed: '{{name}} (removed)', fromThread: 'From {{name}}' },
+    attachments: { removedShort: 'Removed', removed: '{{name}} (removed)', fromThread: 'From {{name}}', actionsFor: 'Actions for {{name}}', open: 'Open', download: 'Download', attachToDraft: 'Attach to message', showInLibrary: 'Show in Library', copyName: 'Copy name', copyPath: 'Copy path', copyCaption: 'Copy caption', copyFailed: 'Could not copy' },
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues & PRs',
