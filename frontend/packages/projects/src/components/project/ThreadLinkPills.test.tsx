@@ -7,7 +7,7 @@ import { ThreadBadges } from './threadStatus';
 import { ThreadCard } from '../workspace/StatusColumns';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('../../client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../client')>()), api: { GET: get, POST: vi.fn() } }));
+vi.mock('../../client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../client')>()), api: { GET: get, POST: vi.fn(() => new Promise(() => undefined)) } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(cleanup);
 
