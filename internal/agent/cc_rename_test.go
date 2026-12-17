@@ -96,6 +96,20 @@ func TestCCRename_ProfileFixedNames(t *testing.T) {
 	assert.Equal(t, ccUUID, matchUUID(cfg, "cc", scenario))
 	assert.Equal(t, ccUUID, matchUUID(cfg, "tingly/cc", scenario))
 	assert.Equal(t, serverconfig.RuleUUIDCC, matchUUID(cfg, "cc", typ.ScenarioClaudeCode), "the main scenario keeps its own rule")
+
+	// A split slot's names are reserved inside the profile too, and the
+	// profile's launch env names its rules as they are called now.
+	_, err = cfg.SetClaudeCodeSlot(scenario, "opus", true)
+	require.NoError(t, err)
+	opusUUID := cfg.ClaudeCodeRuleUUID(scenario, "opus")
+	require.NoError(t, renameRule(t, cfg, opusUUID, "kimi"))
+	assert.ErrorContains(t, renameRule(t, cfg, ccUUID, "opus"), "reserved")
+	assert.Equal(t, opusUUID, matchUUID(cfg, "opus", scenario))
+	assert.Equal(t, opusUUID, matchUUID(cfg, "tingly/cc-opus", scenario))
+
+	env, _ := ClaudeCodeSlotModels(cfg, string(scenario), true)
+	assert.Equal(t, "glm", env["ANTHROPIC_MODEL"])
+	assert.Equal(t, "kimi", env["ANTHROPIC_DEFAULT_OPUS_MODEL"])
 }
 
 // Provider apply (`agent apply claude-code`, the TUI) updates the built-in
