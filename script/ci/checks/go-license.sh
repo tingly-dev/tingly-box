@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate the Go dependency licences: every module the workspace's packages pull in (linux, windows, darwin) must be MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense or MPL-2.0; unknown or missing fails. --update rewrites the notices table.
+# Gate the Go dependency licences: every module the workspace's packages pull in (linux, windows, darwin) must be MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense, MPL-2.0 or LicenseRef-MIT-Lucent; unknown or missing fails. --update rewrites the notices table.
 # --update emits rows in module/package-path order inside the generator,
 # using the C locale; no sorting of the generated file is needed.
 # CI: verify-ci.yml (go-license).
@@ -18,7 +18,9 @@ GOLICENCES_VERSION=v2.0.1
 # (LICENSE.txt): only the MPL-covered files stay MPL, so an MPL dependency adds
 # no obligation the project does not already carry. It is listed explicitly so
 # that a new MPL dependency is a deliberate allowlist change, not an accident.
-ALLOWED_LICENSES=MIT,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,Unlicense,MPL-2.0
+# LicenseRef-MIT-Lucent is the Lucent dtoa notice (goja/ftoa): permissive like
+# MIT (use, copy, modify, distribute; keep the notice; no endorsement).
+ALLOWED_LICENSES=MIT,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,Unlicense,MPL-2.0,LicenseRef-MIT-Lucent
 
 # The build targets that ship: the CLI builds all three, the desktop app ships
 # linux, windows and darwin. A Windows- or macOS-only module is only reachable
