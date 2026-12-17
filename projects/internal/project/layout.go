@@ -75,9 +75,9 @@ func (l Layout) TmpDir(projectID, threadID string) string {
 // "scratch" — so scratch files are not invisible; uploads into it are refused.
 const ScratchDir = ".tmp"
 
-// CacheDir is the library's dot directory the threads point their tool caches
-// at (GOMODCACHE, npm_config_cache, …). Listed with origin "cache"; uploads
-// into it are refused.
+// CacheDir is the library's dot directory for the project's shared tool caches
+// (the thread prompt names it; threads use the configured caches and never make
+// their own). Listed with origin "cache"; uploads into it are refused.
 const CacheDir = ".cache"
 
 // ThreadDir is a project thread's working directory: its worktree, or a

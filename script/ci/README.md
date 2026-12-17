@@ -148,6 +148,9 @@ workflow installs what the check needs.
 - **Symlinked `frontend/node_modules`**: warned about (vitest fails with
   “Denied ID”); run `script/ci/setup/frontend.sh` to install in the tree.
 - **Go version**: a warning when the local Go differs from the go.work version CI uses.
+- **Go cache inside the checkout**: a warning when `GOCACHE` or `GOMODCACHE`
+  points into the worktree (a per-worktree copy nobody shares); use the host's
+  shared cache instead (`go env -w`, or a shared `CI_CACHE_DIR`).
 
 `case-collisions` matches every path, so `run changed` always runs it (one
 `git ls-files`, ~0.15s on the whole repo); `verify-repo.yml` runs it with

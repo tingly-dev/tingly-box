@@ -172,6 +172,15 @@ go_workspace() {
   want="$(awk '$1 == "go" {print $2; exit}' "$ROOT/go.work")"
   have="$(go env GOVERSION)"
   case "$have" in go"${want%.*}"*) ;; *) warn "go.work asks for go $want, using $have (CI uses ${want%.*})" ;; esac
+  # A Go cache inside the checkout is a per-worktree copy that nothing else
+  # shares; it only fills the disk. Locally, point out it should be the host's.
+  if ! is_ci; then
+    local v p
+    for v in GOCACHE GOMODCACHE; do
+      p="$(go env "$v")"
+      case "$p/" in "$ROOT"/*) warn "$v=$p is inside this checkout: point it at the host's shared Go cache (unset the variable, or fix it with go env -w)" ;; esac
+    done
+  fi
 
   local missing=0 dir
   for dir in "$ROOT"/libs/*/; do

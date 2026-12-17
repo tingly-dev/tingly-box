@@ -126,7 +126,8 @@ script/ci/run frontend-lint go-projects --dry-run
   生成一个外置 go.work 用 `replace` 指过去（不改工作树；仓库 go.work 里指向 `./libs/<name>` 的 replace
   原地改写成锁定副本，每个模块只留一条，否则 Go 报 “conflicting replacements”；由 `go-workspace` 检查兜底）；跑 Go 测试、catalog、swagger 时 HOME 指向临时目录
   （保留 Go 的缓存和 env 文件），不碰真实的 `~/.tingly-box`；vitest 本地限 4 个 worker；`node_modules`
-  是软链时提示 “Denied ID”；本地 Go 版本与 go.work 不同时提示。
+  是软链时提示 “Denied ID”；本地 Go 版本与 go.work 不同时提示；本地 `GOCACHE`/`GOMODCACHE` 落在检出目录里时提示
+  （那是每个 worktree 一份的重复缓存，应使用主机共享的缓存）。
 - actionlint / shellcheck 按固定版本下载（本地和 CI 同一版本），PATH 上版本一致时直接用。
 
 ### 清单

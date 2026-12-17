@@ -18,7 +18,7 @@ Design decisions and architecture notes are in `.design/`. Before changing a sub
 
 # CI
 
-The CI checks live in `script/ci/` and can be run locally; when you change code, `script/ci/run changed` runs the ones your branch touches (Go checks don't run on PRs). Usage and adding a check: `script/ci/README.md`; what runs when: `.design/ci.md`; editing workflows: `.github/workflows/AGENTS.md`.
+The CI checks live in `script/ci/` and can be run locally; when you change code, `script/ci/run changed` runs the ones your branch touches (Go checks don't run on PRs). Usage and adding a check: `script/ci/README.md`; what runs when: `.design/ci.md`; editing workflows: `.github/workflows/AGENTS.md`. Run it with the host's existing Go and pnpm caches; don't point `GOCACHE`, `GOMODCACHE` or the pnpm store at new directories.
 
 # Pull Requests
 
