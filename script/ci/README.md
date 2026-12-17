@@ -135,7 +135,10 @@ workflow installs what the check needs.
 - **Empty `libs/*` submodules** (a fresh worktree): the Go checks fetch the
   pinned SDK commits into `CI_CACHE_DIR/libs` and point `GOWORK` at a generated
   go.work that replaces the SDKs with them. The worktree is not touched. In CI
-  the checkout fetches the submodules instead.
+  the checkout fetches the submodules instead. The generated go.work is the
+  repo's with absolute paths and each `replace … => ./libs/<name>` rewritten
+  to the pinned copy (one replace per module; a `./libs` replace with no pinned
+  copy is an error). `go-workspace` tests this, also in `verify-ci.yml`.
 - **`~/.tingly-box`**: the Go test checks, `catalog-check` and `openapi-diff`
   run with `HOME` set to a scratch dir (Go's caches and env file are kept), so
   nothing boots against your real data.
