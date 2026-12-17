@@ -907,8 +907,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         </TranscriptHostProvider>
                     </Box>
                 )}
-                {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
-                {!phone && <ComposerStrip thread={thread} />}
+                {/* The message-detail switch and the thread's issues and PRs share the row above the message box where it is wide enough. */}
+                {!phone && <ComposerStrip thread={thread} trailing={(view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />} />}
                 <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
                 {closed ? (
                     <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'action.hover' }}>
