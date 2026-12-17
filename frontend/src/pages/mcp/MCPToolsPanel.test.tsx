@@ -114,17 +114,13 @@ describe('tool list', () => {
         expect(screen.getByRole('switch', { name: 'Connection on' })).toBeInTheDocument();
         expect(screen.getAllByRole('switch')).toHaveLength(2);
     });
-    it('lists Advisor with its model action and blocks a standalone test', () => {
-        const advisor = { ...source, id: 'advisor', transport: 'advisor' as const };
-        const advisorRoute = {
-            ...route,
-            id: 'advisor',
-            tools: [{ ...tool, source_id: 'advisor', implementation: 'virtual', usage: { client: false, gateway: true } }],
-        };
+    it('lists the built-in Advisor as an ordinary MCP tool', () => {
+        const advisor = { ...source, id: 'advisor', origin: 'builtin', transport: 'inprocess' };
+        const advisorRoute = { ...route, id: 'advisor', tools: [{ ...tool, source_id: 'advisor', name: 'advisor' }] };
         render(<MCPToolsPanel {...props} sources={[advisor]} routes={[advisorRoute]} />);
-        expect(screen.getByRole('button', { name: 'Test tool' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Configure Advisor model' })).toBeInTheDocument();
-        expect(screen.getByText('Server Tool')).toBeInTheDocument();
+        expect(screen.getByText('Runs inside Tingly Box.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Advisor model/ })).toBeNull();
+        expect(screen.queryByText('Server Tool')).toBeNull();
     });
 
     it('expands a tool to plain JSON schemas and folds long lists', () => {
@@ -200,14 +196,14 @@ describe('tool list', () => {
         expect(screen.getByText('Not exposed by any MCP profile yet')).toBeInTheDocument();
     });
     it('labels the Server Tools global scope', () => {
-        const advisor: MCPSourceConfig = { id: 'advisor', name: 'Advisor', transport: 'advisor', enabled: true };
-        const advisorRoute: MCPRouteSource = {
+        const web: MCPSourceConfig = { id: 'server-webtools', name: 'Server Web Tools', transport: 'stdio', enabled: true };
+        const webRoute: MCPRouteSource = {
             ...route,
-            id: 'advisor',
-            name: 'Advisor',
-            tools: [{ ...tool, source_id: 'advisor', name: 'advisor', normalized_name: 'a1', usage: { client: false, gateway: true } }],
+            id: 'server-webtools',
+            name: 'Server Web Tools',
+            tools: [{ ...tool, source_id: 'server-webtools', name: 'mcp_web_fetch', normalized_name: 'w1', usage: { client: false, gateway: true } }],
         };
-        render(<MCPToolsPanel {...props} sources={[advisor]} routes={[advisorRoute]} />);
+        render(<MCPToolsPanel {...props} sources={[web]} routes={[webRoute]} />);
         expect(screen.getByText('Enabled · Global')).toBeInTheDocument();
     });
 });

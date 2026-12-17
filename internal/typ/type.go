@@ -316,12 +316,6 @@ type RuleFlags struct {
 	// narrower in scope; when both are set the rule-level service wins.
 	VisionProxyService *VisionProxyService `json:"vision_proxy_service,omitempty" yaml:"vision_proxy_service,omitempty"`
 
-	// AdvisorService selects the built-in Advisor for this rule's requests and
-	// names the model it consults. The Advisor has no user-facing
-	// configuration: no UI writes this flag yet, so in practice no request
-	// selects it until the rule-flag UI ships. The request path is wired.
-	AdvisorService *AdvisorService `json:"advisor,omitempty" yaml:"advisor,omitempty"`
-
 	// Context1M enables Anthropic's 1M token context window for supported models
 	// (Sonnet 4.6+, Opus 4.6+). When enabled, the gateway injects the
 	// context-1m-2025-08-07 beta flag into the upstream request's
@@ -439,12 +433,6 @@ func (f RuleFlags) SelectsWebTool(toolName string) bool {
 	return false
 }
 
-// SelectsAdvisor reports whether the resolved flags turn the built-in Advisor
-// on: a {provider, model} is set. No UI writes it yet.
-func (f RuleFlags) SelectsAdvisor() bool {
-	return f.AdvisorService.Configured()
-}
-
 // Values of the claude_code_version flag.
 const (
 	ClaudeCodeVersionDefault = ""        // follows ClaudeCodeVersionLatest
@@ -486,19 +474,6 @@ func (f RuleFlags) IsZero() bool {
 type VisionProxyService struct {
 	Provider string `json:"provider" yaml:"provider"`
 	Model    string `json:"model" yaml:"model"`
-}
-
-// AdvisorService is the rule flag that selects the built-in Advisor: a provider
-// UUID plus the consultation model. It is the only Advisor configuration the
-// backend reads; the retired source and its settings are gone.
-type AdvisorService struct {
-	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
-	Model    string `json:"model,omitempty" yaml:"model,omitempty"`
-}
-
-// Configured reports whether this value names a usable {provider, model}.
-func (a *AdvisorService) Configured() bool {
-	return a != nil && a.Provider != "" && a.Model != ""
 }
 
 // ProfileMeta stores metadata for a scenario profile.
@@ -701,23 +676,6 @@ type MCPSourceConfig struct {
 	ToolsAutoExec       []string          `json:"tools_to_auto_execute,omitempty"` // auto-execute tools (agent mode)
 	IsPingAvailable     *bool             `json:"is_ping_available,omitempty"`     // health check method
 	AutoRegistered      bool              `json:"auto_registered,omitempty"`       // true if auto-registered on first connect
-}
-
-// AdvisorConfig configures the in-process advisor tool source.
-type AdvisorConfig struct {
-	// ProviderUUID references a configured provider by UUID.
-	ProviderUUID string `json:"provider_uuid,omitempty" yaml:"provider_uuid,omitempty"`
-	Model        string `json:"model,omitempty" yaml:"model,omitempty"`
-
-	// ProviderResolver is a function that resolves a provider by UUID at call time.
-	// It is not persisted to JSON/YAML and must be set by the server before use.
-	ProviderResolver func(string) (*Provider, error) `json:"-" yaml:"-"`
-
-	MaxUsesPerRequest int `json:"max_uses_per_request,omitempty" yaml:"max_uses_per_request,omitempty"`
-	// The max token output by adviser. Too much explodes worker's context. 4k is enough for pure suggestions.
-	MaxTokens int `json:"max_tokens,omitempty" yaml:"max_tokens,omitempty"`
-	// TimeoutSeconds overrides the default 60s per-call timeout. Set higher for slow/large models.
-	TimeoutSeconds int `json:"timeout_seconds,omitempty" yaml:"timeout_seconds,omitempty"`
 }
 
 // MCPStdioConfig STDIO connection configuration

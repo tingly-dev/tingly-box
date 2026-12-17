@@ -8,12 +8,7 @@ import {
 
 export type MCPToolPatch = { enabled?: boolean };
 
-export const isAdvisorTool = (tool: MCPCatalogTool, source?: MCPSourceConfig) =>
-    source?.transport === 'advisor' ||
-    !!source?.advisor ||
-    (tool.source_id === 'advisor' && tool.implementation === 'virtual');
-
-// Tingly Box's own sources (Advisor, web tools) have no connection to fix: their
+// Tingly Box's own sources (web tools, Images, Advisor) have no connection to fix: their
 // tools are switched on right here, which also turns the source on.
 export const isBuiltinSource = (source?: MCPSourceConfig) =>
     source?.origin === 'builtin' || BUILTIN_IDS.some((id) => id === source?.id);
@@ -24,8 +19,7 @@ export const needsSearchKey = (source?: MCPSourceConfig, tool?: MCPCatalogTool) 
     isServerWebtoolsSource(source) && tool?.ready === false;
 
 // Server Tools have their own configuration and do not belong to MCP profiles.
-export const isServerToolSource = (source?: MCPSourceConfig) =>
-    source?.transport === 'advisor' || !!source?.advisor || source?.id === 'advisor' || isServerWebtoolsSource(source);
+export const isServerToolSource = (source?: MCPSourceConfig) => isServerWebtoolsSource(source);
 
 export const isToolRestricted = (tool: MCPCatalogTool, source?: MCPSourceConfig) => {
     const allowed = source?.tools || [];
@@ -62,12 +56,12 @@ export const toolsPolicyPatch = (
 });
 
 export type ConnectionSummary = {
-    // Where the tools come from: URL, command line or Advisor's model.
+    // Where the tools come from: URL, command line or the Web Tool backends.
     target: string;
     // Short facts about what is configured, e.g. "2 env vars".
     details: Array<{ key: 'headers' | 'env' | 'proxy'; count: number }>;
     // What the user still has to fill in before the connection can work.
-    missing: Array<'endpoint' | 'command' | 'advisorModel' | 'searchKey' | 'envValue' | 'headerValue'>;
+    missing: Array<'endpoint' | 'command' | 'searchKey' | 'envValue' | 'headerValue'>;
 };
 
 const emptyValues = (map?: Record<string, string>) => Object.values(map || {}).filter((v) => !v.trim()).length;
@@ -83,9 +77,6 @@ export const connectionSummary = (source: MCPSourceConfig, tools: MCPCatalogTool
         const names: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
         target = `Search → ${names[search?.backend || ''] || '—'} / Fetch → ${names[fetch?.backend || ''] || '—'}`;
         if (needsSearchKey(source, search)) missing.push('searchKey');
-    } else if (source.transport === 'advisor' || source.advisor) {
-        target = source.advisor?.model || '';
-        if (!target) missing.push('advisorModel');
     } else if (source.transport === 'stdio') {
         target = [source.command, ...(source.args || [])].filter(Boolean).join(' ');
         if (!source.command?.trim()) missing.push('command');

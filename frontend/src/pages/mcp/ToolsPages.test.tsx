@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import MCPServerToolsPage from './MCPServerToolsPage';
 import MCPToolsPage from './MCPToolsPage';
 
 const mocks = vi.hoisted(() => ({
@@ -35,7 +34,6 @@ beforeEach(() => {
 });
 
 describe.each([
-    { title: 'Server Tools', Page: MCPServerToolsPage },
     { title: 'MCP Tools', Page: MCPToolsPage },
 ])('$title page layout', ({ title, Page }) => {
     it('uses the shared page heading and keeps refresh wired to the workspace', () => {
@@ -65,12 +63,3 @@ it('still opens and validates the MCP connection dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 });
 
-it('leaves Web Tool off the Server Tools page: it is set in the rule flag', () => {
-    mocks.sources = [
-        { id: 'server-webtools', name: 'Server Web Tools', transport: 'stdio', enabled: true },
-        { id: 'advisor', name: 'Advisor', transport: 'advisor', enabled: true },
-    ];
-    render(<MemoryRouter><MCPServerToolsPage /></MemoryRouter>);
-    expect(screen.getAllByText(/Advisor/).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/Web Tools/)).not.toBeInTheDocument();
-});

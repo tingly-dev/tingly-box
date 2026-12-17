@@ -128,8 +128,8 @@ type Server struct {
 	// servertool pipeline — owns virtual tool providers and hook list
 	servertoolPipeline *servertool.Pipeline
 	// servertoolProviders are extra in-process server tools supplied through
-	// WithServertoolProviders; registerAdviserFromConfig re-registers them on
-	// every pipeline rebuild (startup and config hot reload).
+	// WithServertoolProviders; registerServertoolPipeline registers them at
+	// startup.
 	servertoolProviders []servertool.ToolProvider
 
 	// guardrails runtime state (owned by protocolserver; constructed in
@@ -436,9 +436,9 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	server.mcpRuntime = mcpruntime.NewRuntime(cfg.GetMCPRuntimeConfig)
 	server.mcpRuntime.SetClientPool(server.clientPool)
 	server.registerImageMCP()
+	server.registerAdvisorMCP()
 
-	// Register adviser as virtual tool if configured
-	server.registerAdviserFromConfig()
+	server.registerServertoolPipeline()
 
 	// E2E probe service handles /api/v2/probe end-to-end without touching *Server.
 	server.probeE2e = probe.NewE2EProber(cfg, server.clientPool)
@@ -610,18 +610,10 @@ func (s *Server) Cancel() context.CancelFunc {
 	return s.cancel
 }
 
-// registerAdviserFromConfig registers the adviser virtual tool. The Advisor has
-// no user configuration: the rule's advisor flag names the consultation model
-// per request, and the code defaults below fill the rest.
-func (s *Server) registerAdviserFromConfig() {
+// registerServertoolPipeline registers the in-process server tools supplied
+// through WithServertoolProviders into the runtime's virtual registry.
+func (s *Server) registerServertoolPipeline() {
 	pipeline := servertool.NewPipeline()
-	advisorCfg := typ.AdvisorConfig{
-		MaxUsesPerRequest: mcpruntime.DefaultAdvisorMaxUses,
-		MaxTokens:         4096,
-		ProviderResolver:  s.config.GetProviderByUUID,
-	}
-	pipeline.Register(servertool.NewProvider(advisorCfg, s.clientPool, s.mcpRuntime.SessionStore()))
-	logrus.Info("mcp: registered adviser via servertool pipeline")
 	for _, provider := range s.servertoolProviders {
 		if provider != nil {
 			pipeline.Register(provider)
@@ -665,9 +657,6 @@ func (s *Server) setupConfigWatcher() {
 
 		// Re-sync guardrails based on updated config flags.
 		s.syncGuardrailsFromConfig()
-
-		// Re-register adviser with expanded env vars in case advisor config changed.
-		s.registerAdviserFromConfig()
 	})
 }
 

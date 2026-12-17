@@ -6,7 +6,6 @@ import type { MCPRouteSource, MCPSourceConfig } from '../../features/mcp/types';
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_: string, o: { defaultValue: string }) => o.defaultValue }),
 }));
-vi.mock('./AdvisorSettings', () => ({ default: () => <div>Consultation model settings</div> }));
 const save = vi.fn();
 const source: MCPSourceConfig = {
     id: 'docs',
@@ -54,10 +53,12 @@ describe('configuration workspace', () => {
         expect(screen.getByText(/edits configuration only/i)).toBeInTheDocument();
         expect(screen.queryAllByRole('switch')).toHaveLength(0);
     });
-    it('shows Advisor model settings without an enablement switch', () => {
-        const advisor = { ...source, id: 'advisor', transport: 'advisor' as const };
+    it('keeps the built-in Advisor without a remove action or enablement switch', () => {
+        const advisor = { ...source, id: 'advisor', origin: 'builtin', transport: 'inprocess' };
         open(advisor, { ...route, id: 'advisor' });
-        expect(screen.getByText('Consultation model settings')).toBeInTheDocument();
+        expect(screen.queryByText(/Consultation model/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Connection settings' })).toBeNull();
+        expect(screen.getByText('Runs inside Tingly Box.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();
         expect(screen.queryAllByRole('switch')).toHaveLength(0);
     });

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/tingly-dev/tingly-box/internal/mcp/inproctools"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/vision/imagegen"
@@ -140,7 +141,7 @@ func (t *Tools) call(ctx context.Context, op Operation, args callArgs) coretool.
 		return errorResult("image request failed: %v", err)
 	}
 	if status != http.StatusOK {
-		return errorResult("image request for model %q failed (HTTP %d): %s", model, status, upstreamMessage(respBody))
+		return errorResult("image request for model %q failed (HTTP %d): %s", model, status, inproctools.UpstreamMessage(respBody))
 	}
 	return buildResult(model, respBody, saved, args)
 }
@@ -169,7 +170,7 @@ func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolR
 			// A pattern rule is not a model name; sending it would fail upstream.
 			lead = fmt.Sprintf("model is required: the image rule %q is a pattern, so name a model that matches it.", models[0].Name)
 		}
-		r := modelListError(lead, models)
+		r := inproctools.ModelListError(lead, models)
 		return "", &r
 	}
 	for _, m := range models {
@@ -182,49 +183,11 @@ func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolR
 			}
 		}
 	}
-	r := modelListError(fmt.Sprintf("unknown model %q.", name), models)
+	r := inproctools.ModelListError(fmt.Sprintf("unknown model %q.", name), models)
 	return "", &r
 }
 
 func isPattern(name string) bool { return strings.ContainsAny(name, "*?[") }
-
-func modelListError(lead string, models []Model) coretool.ToolResult {
-	var b strings.Builder
-	b.WriteString(lead)
-	b.WriteString(" Call again with one of these models:\n")
-	for _, m := range models {
-		b.WriteString("- ")
-		b.WriteString(m.Name)
-		if len(m.Providers) > 0 {
-			b.WriteString(" (")
-			b.WriteString(strings.Join(m.Providers, ", "))
-			b.WriteString(")")
-		}
-		b.WriteString("\n")
-	}
-	r := coretool.ErrorToolResult(strings.TrimRight(b.String(), "\n"))
-	r.StructuredContent = map[string]any{"models": models}
-	return r
-}
-
-func upstreamMessage(body []byte) string {
-	var e struct {
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(body, &e) == nil && e.Error.Message != "" {
-		return e.Error.Message
-	}
-	msg := strings.TrimSpace(string(body))
-	if len(msg) > 500 {
-		msg = msg[:500] + "…"
-	}
-	if msg == "" {
-		msg = "no details"
-	}
-	return msg
-}
 
 // checkOutput requires an explicit absolute file path whose folder exists.
 func checkOutput(p string) error {

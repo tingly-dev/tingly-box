@@ -4,11 +4,6 @@ import "strings"
 
 const normalizedPrefix = "tingly_box_mcp__"
 
-const (
-	BuiltinAdvisorSourceID = "advisor"
-	BuiltinAdvisorToolName = "advisor"
-)
-
 // IsNormalizedToolName checks whether a tool name is a normalized server tool name.
 func IsNormalizedToolName(name string) bool {
 	return strings.HasPrefix(name, normalizedPrefix) && strings.Count(name, "__") >= 2

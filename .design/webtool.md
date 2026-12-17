@@ -86,7 +86,7 @@ Agent 的 Web Tool 只有一个入口：点 Plugins 行里的 Web Tool chip（�
 - chip 一眼看出状态：关 = `Web Tool: Off`；开 = `Web Tool: DuckDuckGo / Jina Reader`（已存
   的来源）；开但来源缺 key = 黄色 `Web Tool: Needs key`。
 
-Server Tools 页只剩 Advisor。下面 PR #2885 的截图是旧的 Off/On + 齿轮版本。
+Server Tools 页当时只剩 Advisor，后来随 Advisor 改为 MCP source 一起删除（`advisor-mcp.md`）。下面 PR #2885 的截图是旧的 Off/On + 齿轮版本。
 
 ![Agent 的 Web Tool 行](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-8-agent-toggle.png)
 
@@ -101,8 +101,8 @@ Server Tools 页只剩 Advisor。下面 PR #2885 的截图是旧的 Off/On + 齿
 - `serverWebtoolEligible`：rule 选中且后端就绪才提供；不再读 `server-webtools` 的 `enabled`
   和工具 policy。没选（含 `none`）就不注入、不执行；没有 rule 的调用（`POST /mcp/tools/call`）
   被拒绝。
-- `HasBuiltinServerTools` 不再计入网页工具（只 Advisor）。一次请求是否进入 Server Tool 流程
-  （加入工具定义、由网关执行调用）由 `ProtocolHandler.serverToolsActive` 按 rule 的选择（或已就绪的 Advisor）决定；`none`
+- `HasBuiltinServerTools` 不再计入网页工具。一次请求是否进入 Server Tool 流程
+  （加入工具定义、由网关执行调用）由 `ProtocolHandler.serverToolsActive` 按 rule 的选择决定；`none`
   不进入。MCP 已不存在任何功能开关，代码沿用 MCP 模块的命名只是实现细节。
 - `IsBuiltinServerToolAvailable` = 已配置（直连 `/v1/tools/*` 的门槛）。
 - `typ.WebToolNone`（`none`，只能单独出现）：改动只在 `ValidateWebTool`。
@@ -195,6 +195,5 @@ Claude Code 的 “Did N searches”（2.1.259 实测，读其二进制）不看
 ## 6. 以后
 
 - 按 rule / team 分账号：具名 key + rule 引用 key 名，rule 上仍只存引用。
-- Advisor 是否也收进 rule flag。
 - `none` 不在 registry 的 Options 里，Probe 的 flag overlay 不接受它。
 - 所有 MCP source env 的脱敏、MCP runtime 配置的静态加密。

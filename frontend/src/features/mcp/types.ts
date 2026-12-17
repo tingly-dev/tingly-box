@@ -1,17 +1,6 @@
 import type { components } from '@/client';
 
-// The backend retired the Advisor's stored configuration (migration
-// 20261203-remove-advisor-config). The Server Tools page that edits it is parked
-// for removal in the staged frontend, so keep the legacy field on the type until
-// then; it is never returned by the API and the migration deletes old sources.
-type RetiredAdvisorConfig = {
-    provider_uuid?: string;
-    model?: string;
-    max_uses_per_request?: number;
-    max_tokens?: number;
-    timeout_seconds?: number;
-};
-export type MCPSourceConfig = components['schemas']['MCPSourceConfig'] & { advisor?: RetiredAdvisorConfig };
+export type MCPSourceConfig = components['schemas']['MCPSourceConfig'];
 export type MCPRuntimeConfig = components['schemas']['MCPRuntimeConfig'];
 export type MCPConfigResponse = components['schemas']['MCPRuntimeConfigResponse'];
 export type MCPCatalogTool = components['schemas']['CatalogTool'];
@@ -124,18 +113,12 @@ export const sourceToFormValue = (source?: MCPSourceConfig): MCPSourceFormValue 
             ? source.transport
             : 'stdio';
 
-    // advisor is an in-process backend transport; keep frontend UX on stdio editor.
-    if (source.transport === 'advisor' && !command) {
-        command = 'builtin';
-        args = [];
-    }
-
     return {
         original: source,
         headers: Object.entries(source.headers || {}).map(([key, value]) => ({ key, value })),
         usage: source.usage ?? {
-            client: source.visibility !== 'server' && source.transport !== 'advisor',
-            gateway: source.visibility === 'server' || source.transport === 'advisor',
+            client: source.visibility !== 'server',
+            gateway: source.visibility === 'server',
         },
         preset: source.preset,
         id: source.id || '',

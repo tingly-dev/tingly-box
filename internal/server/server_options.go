@@ -114,8 +114,7 @@ func WithGuardrails(runtime *guardrails.Guardrails) ServerOption {
 }
 
 // WithServertoolProviders registers additional in-process server tools. They
-// join the servertool pipeline alongside the configured advisor and survive
-// config hot reload. Used by the protocol harness to exercise server-owned
+// make up the servertool pipeline. Used by the protocol harness to exercise server-owned
 // tool loops without an external MCP source.
 func WithServertoolProviders(providers ...servertool.ToolProvider) ServerOption {
 	return func(s *Server) {

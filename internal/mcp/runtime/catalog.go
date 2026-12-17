@@ -70,19 +70,6 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 			schema, _ := json.Marshal(tool.InputSchema)
 			definitions = append(definitions, ToolDefinition{Name: tool.Name, Description: tool.Description, InputSchema: schema})
 		}
-	} else if SourceImplementation(*source) == typ.ToolImplementationVirtual {
-		if r.virtualRegistry != nil {
-			for _, vt := range r.virtualRegistry.ListVirtualTools() {
-				if source.ID == "advisor" && vt.Name == "advisor" {
-					schema, _ := json.Marshal(vt.InputSchema)
-					definitions = append(definitions, ToolDefinition{Name: vt.Name, Description: vt.Description, InputSchema: schema})
-				}
-			}
-		}
-		if len(definitions) == 0 {
-			status.State = "unconfigured"
-			return status, nil
-		}
 	} else {
 		ts, err := r.getOrCreateSource(ctx, id)
 		if err == nil && !ts.IsConfigured() {
@@ -111,9 +98,6 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 		}
 		enabled, usage := EffectiveToolPolicy(*source, def.Name)
 		normalized := NormalizeToolName(id, def.Name)
-		if SourceImplementation(*source) == typ.ToolImplementationVirtual {
-			normalized = NormalizeToolName("builtin", def.Name)
-		}
 
 		var backend string
 		var ready *bool
@@ -127,7 +111,7 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 			}
 		}
 		status.Tools = append(status.Tools, CatalogTool{Backend: backend, Ready: ready, SourceID: id, Name: def.Name, NormalizedName: normalized, Description: def.Description,
-			InputSchema: def.InputSchema, OutputSchema: def.OutputSchema, Annotations: def.Annotations, Enabled: enabled, Usage: usage, Implementation: SourceImplementation(*source)})
+			InputSchema: def.InputSchema, OutputSchema: def.OutputSchema, Annotations: def.Annotations, Enabled: enabled, Usage: usage, Implementation: typ.ToolImplementationMCP})
 	}
 	sort.Slice(status.Tools, func(i, j int) bool { return status.Tools[i].Name < status.Tools[j].Name })
 	return status, nil

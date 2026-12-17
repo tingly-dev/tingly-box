@@ -45,10 +45,6 @@ func (f *ToolSourceFactory) CreateToolSource(sourceConfig typ.MCPSourceConfig) (
 		return NewSSEToolSource(sourceConfig, f.sessionCache)
 	case string(TransportInProcess):
 		return newInProcessToolSource(sourceConfig, f.inProcess), nil
-	case "advisor":
-		// Virtual in-process tool — should never reach the factory.
-		// getOrCreateSource guards against this, but handle defensively here too.
-		return nil, &UnsupportedTransportError{Transport: transport}
 	default:
 		return nil, &UnsupportedTransportError{Transport: transport}
 	}
