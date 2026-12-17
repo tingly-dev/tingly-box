@@ -310,7 +310,7 @@ func TestACommentReadingUnknownDoesNotEnterConflictsAgain(t *testing.T) {
 
 	// The comment tool records its own reading of the PR.
 	f.setMerge(l.Number, "unknown")
-	_, err := f.links.Comment(context.Background(), f.thread(t), l.Number, "Rebasing on main.")
+	_, err := f.links.Comment(context.Background(), f.thread(t), "", l.Number, "Rebasing on main.")
 	require.NoError(t, err)
 	assert.Equal(t, "conflicts", f.link(t, l.Number).MergeState)
 
