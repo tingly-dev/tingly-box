@@ -83,28 +83,16 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
 });
 
 /** The sections of an expanded rail item (Gateway → Agent, Team, MCP,
- *  Power-ups): a neutral tint holds them together under their parent, so the
- *  hierarchy reads without an indent the narrow rail has no room for. */
+ *  Power-ups): ordinary rail items, held together by a thin guide line at the
+ *  left, so the hierarchy reads without a box or a smaller "sub-nav" style.
+ *  The line sits close to the edge to leave the items their width. */
 export const activitySectionsSx: SxProps<Theme> = {
-    mx: 0.75,
-    mt: 0.25,
-    mb: 0.5,
-    py: 0.25,
+    ml: 0.75,
+    borderLeft: '1px solid',
+    borderColor: 'divider',
     display: 'flex',
     flexDirection: 'column',
-    gap: 0.25,
-    bgcolor: 'action.hover',
-    borderRadius: activityItemRadius,
 };
-
-/** A section entry: an activity item one step smaller (20px icon, 44px tall). */
-export const activitySectionItemSx = (extra?: Record<string, unknown>) => activityItemSx({
-    minHeight: 44,
-    mx: 0.25,
-    py: 0.75,
-    gap: 0.25,
-    ...extra,
-});
 
 /** Keyboard focus on a rail entry: a ring in the text colour, not an accent. */
 export const railFocusSx = {

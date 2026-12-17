@@ -16,7 +16,6 @@ import {
     activityExpandHandleSx,
     activityIconsScrollSx,
     activityItemSx,
-    activitySectionItemSx,
     activitySectionsSx,
     railFocusSx,
     navRowSelectedSx,
@@ -178,16 +177,16 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                                                     title={section.label}
                                                     aria-current={active ? 'page' : undefined}
                                                     onClick={() => onSectionClick?.(item, section)}
-                                                    sx={activitySectionItemSx({
+                                                    sx={activityItemSx({
                                                         ...railFocusSx,
-                                                        '&:hover': { bgcolor: 'action.selected', color: 'primary.main' },
+                                                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
                                                         ...(active && navRowSelectedSx),
                                                     })}
                                                 >
                                                     <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
                                                         {section.icon}
                                                     </ListItemIcon>
-                                                    <Typography variant="caption" sx={{ fontWeight: active ? 600 : 400, color: 'inherit', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                    <Typography variant="caption" sx={{ fontWeight: active ? 600 : 400, color: 'inherit', textAlign: 'center', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                         {section.label}
                                                     </Typography>
                                                 </ListItemButton>
