@@ -38,7 +38,7 @@ require (
 )
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.18.1
 	github.com/openai/openai-go/v4 v4.2.0
 	google.golang.org/genai v1.63.0
 )

@@ -22,7 +22,7 @@ NOTICE.
 | github.com/Azure/azure-sdk-for-go/sdk/azcore | v1.24.0 | MIT | [LICENSE.txt](https://github.com/Azure/azure-sdk-for-go/blob/sdk/azcore/v1.24.0/sdk/azcore/LICENSE.txt) | - |
 | github.com/Azure/azure-sdk-for-go/sdk/internal | v1.13.0 | MIT | [LICENSE.txt](https://github.com/Azure/azure-sdk-for-go/blob/sdk/internal/v1.13.0/sdk/internal/LICENSE.txt) | - |
 | github.com/alecthomas/kong | v1.15.0 | MIT | [COPYING](https://github.com/alecthomas/kong/blob/v1.15.0/COPYING) | - |
-| github.com/anthropics/anthropic-sdk-go/v2 | v2.18.0 | Apache-2.0 | [libs/anthropic-sdk-go/LICENSE](libs/anthropic-sdk-go/LICENSE) | - |
+| github.com/anthropics/anthropic-sdk-go/v2 | v2.18.1 | Apache-2.0 | [libs/anthropic-sdk-go/LICENSE](libs/anthropic-sdk-go/LICENSE) | - |
 | github.com/atotto/clipboard | v0.1.4 | BSD-3-Clause | [LICENSE](https://github.com/atotto/clipboard/blob/v0.1.4/LICENSE) | - |
 | github.com/aws/aws-sdk-go-v2 | v1.47.8 | Apache-2.0 | [LICENSE.txt](https://github.com/aws/aws-sdk-go-v2/blob/v1.47.8/LICENSE.txt) | [NOTICE.txt](https://github.com/aws/aws-sdk-go-v2/blob/v1.47.8/NOTICE.txt) |
 | github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream | v1.6.3 | Apache-2.0 | [LICENSE.txt](https://github.com/aws/aws-sdk-go-v2/blob/aws/protocol/eventstream/v1.6.3/aws/protocol/eventstream/LICENSE.txt) | - |

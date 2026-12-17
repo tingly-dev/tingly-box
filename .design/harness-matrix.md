@@ -234,18 +234,19 @@ go test ./internal/protocoltest/...
 executor (`ExecuteAll*`) so the CLI can run it directly — including idempotence
 and the rule-flag suite, which would otherwise be go-test-only.
 
-| `--mode` | single (A→B) | transitive (A→B→C) | idempotent (`g(f(A))==A`) | flags (per-rule) | content_shapes (§10.1) | cache_controls (§10.2) | vendor (§10.3) | cache_prefix (§10.4) |
-|----------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| `default` *(no flag)* | ✅ | — | ✅ | — | — | — | — | — |
-| `all` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `single` | ✅ | — | — | — | — | — | — | — |
-| `transitive` | — | ✅ | — | — | — | — | — | — |
-| `idempotent` | — | — | ✅ | — | — | — | — | — |
-| `flags` | — | — | — | ✅ | — | — | — | — |
-| `content_shapes` | — | — | — | — | ✅ | — | — | — |
-| `cache_controls` | — | — | — | — | — | ✅ | — | — |
-| `vendor` | — | — | — | — | — | — | ✅ | — |
-| `cache_prefix` | — | — | — | — | — | — | — | ✅ |
+| `--mode` | single (A→B) | transitive (A→B→C) | idempotent (`g(f(A))==A`) | flags (per-rule) | content_shapes (§10.1) | cache_controls (§10.2) | vendor (§10.3) | cache_prefix (§10.4) | claude_passthrough (§10.7) |
+|----------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `default` *(no flag)* | ✅ | — | ✅ | — | — | — | — | — | — |
+| `all` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `single` | ✅ | — | — | — | — | — | — | — | — |
+| `transitive` | — | ✅ | — | — | — | — | — | — | — |
+| `idempotent` | — | — | ✅ | — | — | — | — | — | — |
+| `flags` | — | — | — | ✅ | — | — | — | — | — |
+| `content_shapes` | — | — | — | — | ✅ | — | — | — | — |
+| `cache_controls` | — | — | — | — | — | ✅ | — | — | — |
+| `vendor` | — | — | — | — | — | — | ✅ | — | — |
+| `cache_prefix` | — | — | — | — | — | — | — | ✅ | — |
+| `claude_passthrough` | — | — | — | — | — | — | — | — | ✅ |
 
 `servertool`, `webtools`, `thinking_limits` (§10.5) and `flag_paths` (§10.6) are
 further sections with their own `--mode` value; all are included in `all`.
@@ -918,6 +919,34 @@ provider) is still registered at the bottom of `flag_paths.go`. Run it with:
 ```bash
 go test ./internal/protocoltest -run TestFlagPaths -count=1
 go run ./cli/harness matrix --mode=flag_paths
+```
+
+### 10.7 Claude Code body pass-through suite (`claude_passthrough.go`)
+
+v2 SDK 的 typed params 不再保留未声明的 body 成员：解码后的 params 会丢掉
+它们，代理只从原始字节恢复采样参数，其余成员必须由 body extras 按配对的
+`anthropic-beta` 回放；`tags`/`safeguards` 是网关自己的字段，永远不能发给
+上游。这层契约在 `internal/client` 有单测，但单测停在 client 接缝，证明不了
+完整 HTTP 链路（解码 wrapper → 规则 dispatch → client → transport）。
+
+本 suite 每个 case 起一个完整 gateway + VirtualServer，把带脏字段的
+Claude Code 请求发到 `/tingly/claude_code/v1/messages?beta=true`（native、
+OAuth provider）或 `/tingly/anthropic/v1/messages?beta=true`（generic、
+普通 provider），然后直接断言 mock 上游收到的 body：
+
+| 契约 | case |
+|---|---|
+| 采样参数被解码恢复并转发 | `sampling/native`、`sampling/api-key` |
+| `resumption` / `program_use_case_id` 跟随各自的 beta | `…/with-beta`、`…/without-beta` |
+| typed `thread` / `fallback_credit_token` / `fallbacks` 无 beta 时清空 | 同上的 with/without |
+| `cache_control.evict_on_complete` 跟随 `prompt-caching-evict`；`scope` 跟随 native baseline 的 `prompt-caching-scope` | `cache_control/…` |
+| `tags`/`safeguards` 及其 beta 永不出现 | `gateway_only/…`（native + api-key） |
+| generic 链路只发 pinned/transport beta，inbound beta 不足以放行成员（#3201 边界） | `resumption/api-key/without-transport-beta` |
+| typed `output_config.task_budget` / `diagnostics` 保留 | `typed_members/native` |
+
+```bash
+go test ./internal/protocoltest -run TestClaudePassthrough -count=1
+go run ./cli/harness matrix --mode=claude_passthrough
 ```
 
 ## Response retention acceptance

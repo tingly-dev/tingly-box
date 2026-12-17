@@ -11,6 +11,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 	"github.com/sirupsen/logrus"
 	"github.com/tidwall/gjson"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 )
 
 // ConvertAnthropicV1ToBetaRequest projects an Anthropic v1 MessageNewParams onto
@@ -50,6 +51,8 @@ func ConvertAnthropicV1ToBetaRequestWithError(req *anthropic.MessageNewParams) (
 	if err := json.Unmarshal(data, &beta); err != nil {
 		return nil, fmt.Errorf("unmarshal Anthropic v1 request as Beta: %w", err)
 	}
+	// The SDK no longer models the sampling fields; keep them from the wire.
+	protocol.RestoreSamplingExtras(&beta, data)
 	// The SDK models budget_tokens as required, so decoding an intentionally
 	// omitted budget would otherwise marshal it again as zero.
 	if req.Thinking.OfEnabled != nil && beta.Thinking.OfEnabled != nil && budgetExplicitlyOmitted(req.Thinking.OfEnabled.ExtraFields()) {
@@ -84,6 +87,8 @@ func ConvertAnthropicBetaToV1Request(req *anthropic.BetaMessageNewParams) (*anth
 	if err := json.Unmarshal(data, &v1); err != nil {
 		return nil, fmt.Errorf("unmarshal Anthropic Beta request as v1: %w", err)
 	}
+	// The SDK no longer models the sampling fields; keep them from the wire.
+	protocol.RestoreSamplingExtras(&v1, data)
 	if req.Thinking.OfEnabled != nil && v1.Thinking.OfEnabled != nil && budgetExplicitlyOmitted(req.Thinking.OfEnabled.ExtraFields()) {
 		extra := v1.Thinking.OfEnabled.ExtraFields()
 		if extra == nil {

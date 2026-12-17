@@ -209,3 +209,20 @@ func TestBuildCurl_RawRequest_ThroughTB(t *testing.T) {
 		assert.Len(t, body["messages"], 5)
 	})
 }
+
+// A raw Anthropic probe request keeps its sampling parameters: the v2 params
+// no longer model them, so parseRawRequest restores them like the handler.
+func TestParseRawRequest_AnthropicKeepsSampling(t *testing.T) {
+	req := rawReq(ProtocolAnthropic, `{"model":"m","max_tokens":8,
+		"messages":[{"role":"user","content":"hi"}],
+		"temperature":0.4,"top_p":0.6,"top_k":12}`)
+	parsed, err := req.parseRawRequest()
+	require.NoError(t, err)
+	out, err := json.Marshal(parsed)
+	require.NoError(t, err)
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(out, &m))
+	assert.Equal(t, 0.4, m["temperature"])
+	assert.Equal(t, 0.6, m["top_p"])
+	assert.Equal(t, float64(12), m["top_k"])
+}

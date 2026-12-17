@@ -36,3 +36,5 @@ require (
 	golang.org/x/term v0.49.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
+
+replace github.com/anthropics/anthropic-sdk-go/v2 => ../libs/anthropic-sdk-go

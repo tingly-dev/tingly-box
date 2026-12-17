@@ -6,6 +6,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 )
 
 // Anthropic Beta is planned to become the only internal Anthropic protocol,
@@ -73,8 +74,11 @@ func canonicalWire(t *testing.T, v any) string {
 func TestAnthropicV1BetaWireEquivalence(t *testing.T) {
 	for name, raw := range v1WireCorpus {
 		t.Run(name, func(t *testing.T) {
-			var v1 anthropic.MessageNewParams
-			require.NoError(t, json.Unmarshal([]byte(raw), &v1))
+			// Decode through the production wrapper: it restores the sampling
+			// fields the v2 SDK drops (temperature/top_p/top_k).
+			var wrapped protocol.AnthropicMessagesRequest
+			require.NoError(t, json.Unmarshal([]byte(raw), &wrapped))
+			v1 := *wrapped.MessageNewParams
 			v1Wire := canonicalWire(t, &v1)
 
 			// Every corpus field must survive V1 decoding itself, or the case
