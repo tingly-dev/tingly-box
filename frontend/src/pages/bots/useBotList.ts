@@ -7,8 +7,10 @@ import {useTranslation} from 'react-i18next';
 // useBotList is the single owner of the "load the ImBot list" operation plus
 // the restart / delete actions shared by the bot pages (PlatformBotPage,
 // BotOverviewPage, RemoteAgentPage). It owns the bots state, the
-// loading flag, the in-flight restart UUID, and the success/error toasts, then
-// reloads so the caller's view stays in sync.
+// loading flag, the in-flight restart UUID, and the success/error toasts. Only
+// the first load shows `loading`; later loads (after a restart, toggle or save,
+// whose runtime status the server decides) replace the list in place, and a
+// delete just drops its row, so a page never swaps its table for a spinner.
 //
 // Previously load/restart/delete were copy-pasted across the three pages —
 // identical toast strings, identical refresh timing, three silent copies (see
@@ -19,13 +21,9 @@ export interface UseBotListOptions {
     /** Notification adapter (message first, severity second) — typically the
      *  page's showNotification wrapper over useNotify. */
     notify: (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
-    /** Re-show the loading spinner on every load, not just the initial one.
-     *  The Bots pages did this; RemoteAgentPage only spins on first
-     *  load (default). */
-    spinnerOnRefresh?: boolean;
 }
 
-export function useBotList({notify, spinnerOnRefresh = false}: UseBotListOptions) {
+export function useBotList({notify}: UseBotListOptions) {
     const {t} = useTranslation();
     const entities = useEntityLabels();
     // Starts true (not false) so the very first render doesn't see an empty
@@ -44,7 +42,6 @@ export function useBotList({notify, spinnerOnRefresh = false}: UseBotListOptions
 
     const load = useCallback(async () => {
         try {
-            if (spinnerOnRefresh) setLoading(true);
             const data = await api.getImBotSettingsList();
             if (data?.success && Array.isArray(data.settings)) {
                 const statuses: Record<string, BotRuntimeStatus> = data.statuses ?? {};
@@ -59,7 +56,7 @@ export function useBotList({notify, spinnerOnRefresh = false}: UseBotListOptions
         } finally {
             setLoading(false);
         }
-    }, [notify, spinnerOnRefresh, t]);
+    }, [notify, t]);
 
     const restart = useCallback(async (uuid: string) => {
         setRestartingUuid(uuid);
@@ -85,14 +82,15 @@ export function useBotList({notify, spinnerOnRefresh = false}: UseBotListOptions
             const result = await api.deleteImBotSetting(uuid);
             if (result?.success) {
                 notify(t('remoteControl.notify.botDeleted', {defaultValue: 'Deleted {{bot}}', bot: name}), 'success');
-                await load();
+                // The row just goes; nothing else in the list changed.
+                setBots((list) => list.filter((b) => b.uuid !== uuid));
             } else {
                 notify(t('remoteControl.notify.deleteFailed', {defaultValue: 'Failed to delete bot: {{error}}', error: result?.error}), 'error');
             }
         } catch (err) {
             notify(t('remoteControl.notify.deleteFailedGeneric', {defaultValue: 'Failed to delete bot'}), 'error');
         }
-    }, [load, notify, t, botName]);
+    }, [notify, t, botName]);
 
     const isRestarting = useCallback((uuid: string) => restartingUuid === uuid, [restartingUuid]);
 
