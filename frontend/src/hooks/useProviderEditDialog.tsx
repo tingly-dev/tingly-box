@@ -19,7 +19,8 @@ interface OAuthEditFormData {
 }
 
 interface UseProviderEditDialogOptions {
-    onUpdated?: (providerUuid: string) => void | Promise<void>;
+    /** Called after a save with the server's copy of the provider, when it sent one. */
+    onUpdated?: (providerUuid: string, updated?: Provider) => void | Promise<void>;
     showNotification?: (message: string, severity: 'success' | 'error') => void;
 }
 
@@ -133,7 +134,7 @@ export function useProviderEditDialog({ onUpdated, showNotification }: UseProvid
         if (result.success) {
             showNotification?.('Provider updated successfully!', 'success');
             closeApiKeyDialog();
-            try { await onUpdated?.(providerFormData.uuid); } catch (error) {
+            try { await onUpdated?.(providerFormData.uuid, result.data); } catch (error) {
                 showNotification?.(`Refresh failed: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
             }
         } else {
@@ -158,7 +159,7 @@ export function useProviderEditDialog({ onUpdated, showNotification }: UseProvid
         });
         if (!result.success) throw new Error(result.error || 'Failed to update provider');
         showNotification?.('Provider updated successfully!', 'success');
-        try { await onUpdated?.(oauthDetailProvider.uuid); } catch (error) {
+        try { await onUpdated?.(oauthDetailProvider.uuid, result.data); } catch (error) {
             showNotification?.(`Refresh failed: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
         }
     }, [oauthDetailProvider, onUpdated, showNotification]);
