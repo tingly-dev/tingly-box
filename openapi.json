@@ -1973,72 +1973,6 @@
         }
       }
     },
-    "/api/v1/config/amp": {
-      "get": {
-        "tags": [
-          "config"
-        ],
-        "summary": "Get the currently applied Amp settings (amp.url and whether its credential is present)",
-        "description": "Get the currently applied Amp settings (amp.url and whether its credential is present)",
-        "operationId": "apiV1ConfigAmpGet",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AmpConfigResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/config/amp/status": {
-      "get": {
-        "tags": [
-          "config"
-        ],
-        "summary": "Whether ~/.config/amp/settings.json points Amp at this gateway with the credential Auto Config would write now",
-        "description": "Whether ~/.config/amp/settings.json points Amp at this gateway with the credential Auto Config would write now",
-        "operationId": "apiV1ConfigAmpStatusGet",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClientConfigStatusResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/config/apply/amp": {
-      "post": {
-        "tags": [
-          "config"
-        ],
-        "summary": "Point Amp at this gateway: amp.url in ~/.config/amp/settings.json and the Amp API key in ~/.local/share/amp/secrets.json",
-        "description": "Point Amp at this gateway: amp.url in ~/.config/amp/settings.json and the Amp API key in ~/.local/share/amp/secrets.json",
-        "operationId": "apiV1ConfigApplyAmpPost",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApplyAmpConfigResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/config/apply/claude": {
       "post": {
         "tags": [
@@ -2369,39 +2303,6 @@
         }
       }
     },
-    "/api/v1/config/preview/amp": {
-      "post": {
-        "tags": [
-          "config"
-        ],
-        "summary": "Generate the Amp settings.json and secrets.json documents for the address the page reached tb at",
-        "description": "Generate the Amp settings.json and secrets.json documents for the address the page reached tb at",
-        "operationId": "apiV1ConfigPreviewAmpPost",
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PreviewAmpConfigRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AmpConfigPreviewResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/config/preview/codex": {
       "post": {
         "tags": [
@@ -2516,28 +2417,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkBuddyConfigPreviewResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/config/restore/amp": {
-      "post": {
-        "tags": [
-          "config"
-        ],
-        "summary": "Restore Amp's settings.json and secrets.json from their most recent backups",
-        "description": "Restore Amp's settings.json and secrets.json from their most recent backups",
-        "operationId": "apiV1ConfigRestoreAmpPost",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RestoreConfigResponse"
                 }
               }
             }
@@ -14873,98 +14752,6 @@
           "alias"
         ]
       },
-      "AmpConfigPreviewResponse": {
-        "type": "object",
-        "properties": {
-          "hasKey": {
-            "type": "boolean",
-            "description": "Field hasKey"
-          },
-          "message": {
-            "type": "string",
-            "description": "Field message"
-          },
-          "secretsJson": {
-            "type": "string",
-            "description": "Field secretsJson"
-          },
-          "settingsJson": {
-            "type": "string",
-            "description": "Field settingsJson"
-          },
-          "success": {
-            "type": "boolean",
-            "description": "Field success"
-          },
-          "url": {
-            "type": "string",
-            "description": "Field url"
-          }
-        },
-        "required": [
-          "success",
-          "settingsJson",
-          "secretsJson",
-          "url",
-          "hasKey"
-        ]
-      },
-      "AmpConfigResponse": {
-        "type": "object",
-        "properties": {
-          "exists": {
-            "type": "boolean",
-            "description": "Field exists"
-          },
-          "hasKey": {
-            "type": "boolean",
-            "description": "Field hasKey"
-          },
-          "success": {
-            "type": "boolean",
-            "description": "Field success"
-          },
-          "url": {
-            "type": "string",
-            "description": "Field url"
-          }
-        },
-        "required": [
-          "success",
-          "exists",
-          "url",
-          "hasKey"
-        ]
-      },
-      "ApplyAmpConfigResponse": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string",
-            "description": "Field message"
-          },
-          "secretsResult": {
-            "$ref": "#/components/schemas/ApplyResult"
-          },
-          "settingsResult": {
-            "$ref": "#/components/schemas/ApplyResult"
-          },
-          "success": {
-            "type": "boolean",
-            "description": "Field success"
-          },
-          "url": {
-            "type": "string",
-            "description": "Field url"
-          }
-        },
-        "required": [
-          "success",
-          "settingsResult",
-          "secretsResult",
-          "url"
-        ]
-      },
       "ApplyClaudeConfigRequest": {
         "type": "object",
         "properties": {
@@ -22843,15 +22630,6 @@
           "policy_type",
           "verdict"
         ]
-      },
-      "PreviewAmpConfigRequest": {
-        "type": "object",
-        "properties": {
-          "baseUrl": {
-            "type": "string",
-            "description": "Field baseUrl"
-          }
-        }
       },
       "PreviewClaudeConfigRequest": {
         "type": "object",

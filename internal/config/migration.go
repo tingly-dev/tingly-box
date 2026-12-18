@@ -558,8 +558,7 @@ func ensureCurrentBuiltinRules(c *Config) bool {
 
 	// Amp's wildcard rule. Seeded for existing configs too so the amp scenario
 	// always has the "*" rule to point at a provider, like the other scenario
-	// defaults it starts with no services until the user (or `agent apply
-	// amp`) attaches one.
+	// defaults it starts with no services until the user attaches one.
 	if _, ok := c.seedBuiltinRuleIfMissing(RuleUUIDAmp, nil); ok {
 		needsSave = true
 		logrus.Info("Added Amp wildcard built-in rule")

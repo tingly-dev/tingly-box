@@ -31,15 +31,6 @@ var CodexRequestModels = []string{
 	"tingly-codex",
 }
 
-// AmpRequestModels seeds the default Amp rule. Amp chooses its model ids
-// (bare provider ids such as "claude-opus-4-6", sometimes with an
-// "-api-preview" suffix) and changes them between releases, so the wildcard
-// is the only request model guaranteed to match; exact-id rules can be added
-// alongside it, bare or "provider/"-prefixed (config.NormalizeAmpModelID).
-var AmpRequestModels = []string{
-	"*",
-}
-
 // DshRequestModels defines the default request models for the dsh scenario.
 // Users typically add additional rules with their own request_model names;
 // this list only seeds the default rule when none exists yet.
@@ -94,11 +85,6 @@ func (aa *AgentApply) createOrUpdateCodexRules(providerUUID, model string) (int,
 // needs *some* active rule to seed the generated settings.yaml.
 func (aa *AgentApply) createOrUpdateDshRules(providerUUID, model string) (int, int, error) {
 	return aa.createOrUpdateRulesForScenario(typ.ScenarioDsh, "DeepSeek Harness", DshRequestModels, providerUUID, model)
-}
-
-// createOrUpdateAmpRules creates or updates the wildcard Amp rule.
-func (aa *AgentApply) createOrUpdateAmpRules(providerUUID, model string) (int, int, error) {
-	return aa.createOrUpdateRulesForScenario(typ.ScenarioAmp, "Amp", AmpRequestModels, providerUUID, model)
 }
 
 // createOrUpdateRulesForScenario applies a single provider+model to every request

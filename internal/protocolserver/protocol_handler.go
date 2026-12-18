@@ -82,10 +82,6 @@ type ProtocolHandlerDeps struct {
 	// directly and has no *server.Server dependency.
 	VisionProxyService *visionproxy.Service
 
-	// AmpUpstreamURL overrides Amp's backend origin for the amp.url proxy
-	// (tests point it at a local server; empty means https://ampcode.com).
-	AmpUpstreamURL string
-
 	// MCPRuntime holds the virtual tool registry and the MCP tools invoked
 	// during a live model request.
 	MCPRuntime *mcpruntime.Runtime

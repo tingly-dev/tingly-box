@@ -131,7 +131,7 @@ export default {
       "claude_desktop": "Направьте стороннюю инференцию Claude Desktop через ваших провайдеров",
       "codex": "Ассистент программирования OpenAI Codex через прокси Tingly Box",
       "opencode": "Среда разработки OpenCode с поддержкой собственных ключей",
-      "amp": "Агент программирования Amp через Tingly Box с локальным переопределением amp.url",
+      "amp": "Агент программирования Amp через Tingly Box с помощью Model Routing → Custom URL в Amp. Amp обращается к этому адресу со своих серверов, поэтому он должен быть публично доступным HTTPS-адресом, а не localhost.",
       "xcode": "Ассистент программирования в Xcode через прокси Tingly Box для разработки под iOS/macOS",
       "vscode": "Свои ключи: используйте собственные API-ключи в VS Code Copilot через прокси Tingly Box",
       "cursor": "Редактор кода Cursor через прокси Tingly Box с включённой по умолчанию совместимостью с Cursor. Cursor обращается к этому адресу со своих облачных серверов, поэтому он должен быть публично доступен по HTTPS, а не localhost.",
@@ -190,10 +190,6 @@ export default {
       "configTitle": "Настройка DSH",
       "modalDescription": "Укажите в плагине провайдера моделей dsh base URL и API-ключ, показанные на этой странице, а параметры плагина смотрите в репозитории ниже.",
       "applyFailed": "Не удалось применить конфигурацию"
-    },
-    "amp": {
-      "installDescription": "Установите Amp CLI командой `curl -fsSL https://ampcode.com/install.sh | bash` (macOS/Linux), через PowerShell в Windows или `brew install ampcode/tap/ampcode`. Затем один раз войдите: `amp login`.",
-      "viewDocs": "Документация Amp"
     }
   },
   "scenarioOverview": {
@@ -221,7 +217,7 @@ export default {
       "claude_desktop": "Используйте своих провайдеров как шлюз сторонней инференции для Claude Desktop.",
       "codex": "Настройте Codex CLI на работу с вашими ключами провайдеров.",
       "opencode": "Открытый агент программирования, работающий на вашем провайдере.",
-      "amp": "Направьте агент программирования Amp через вашего провайдера с помощью локального amp.url.",
+      "amp": "Направьте модели Amp через вашего провайдера с помощью подключения Custom URL в Amp.",
       "xcode": "Подключите свою модель к интеллектуальным подсказкам Xcode.",
       "vscode": "Работа VS Code Copilot Chat через Tingly Box.",
       "cursor": "Подключите свою модель к Cursor со встроенной совместимостью.",
@@ -382,23 +378,22 @@ export default {
   },
   "ampConfig": {
     "title": "Настроить Amp",
-    "subtitle": "Направьте Amp CLI на Tingly Box через локальное переопределение amp.url",
-    "tabQuick": "Быстрая настройка",
-    "tabManual": "Вручную",
-    "localNote": "Amp обращается к этому шлюзу локально. Tingly Box обслуживает запросы к моделям по /api/provider/... с правилами Amp с этой страницы и пересылает запросы аккаунта и тредов Amp на ampcode.com.",
-    "loginNote": "Сначала выполните amp login: автонастройка скопирует сохранённый на этой машине Amp API key в локальную запись.",
-    "noKeyWarning": "В ~/.local/share/amp/secrets.json не найден Amp API key. Выполните amp login и примените снова.",
-    "filesTitle": "Записываемые файлы",
-    "keyValueMasked": "<ваш Amp API key>",
-    "modelsNote": "Запросы к моделям маршрутизируются правилами с этой страницы: правило * покрывает все ID моделей Amp, либо используйте точные канонические ID (например, anthropic/claude-opus-5-5).",
-    "accountNote": "Маршруты аккаунта и тредов Amp пересылаются на ampcode.com с тем же Amp API key; Tingly Box не хранит его отдельно.",
-    "settingsHeading": "Шаг 1 · Создайте или обновите `~/.config/amp/settings.json`",
-    "settingsDesc": "amp.url заменяет бэкенд Amp. Сохраните остальные настройки, которые уже есть в файле.",
-    "secretsHeading": "Шаг 2 · Создайте или обновите `~/.local/share/amp/secrets.json`",
-    "secretsDesc": "Ключ должен точно совпадать с amp.url. Значение — ваш Amp API key (существующая запись `apiKey@https://ampcode.com/`), а не токен модели Tingly Box.",
-    "keyNote": "Вкладка быстрой настройки копирует Amp API key автоматически; в ручном режиме показан заполнитель, чтобы не выводить учётные данные.",
-    "applySuccess": "Конфигурация Amp применена",
-    "applyFailed": "Не удалось применить конфигурацию Amp"
+    "subtitle": "Добавьте Tingly Box как подключение Custom URL в Model Routing Amp",
+    "cloudNote": "Amp запускает модель на <strong>своих серверах</strong>, а не в amp CLI на вашей машине, поэтому Tingly Box не может перехватить её локально. Этот Base URL вызывают серверы Amp, поэтому он должен быть доступен из интернета по <strong>HTTPS</strong>.",
+    "unreachable": "Этот адрес похож на локальный или частный, поэтому <strong>в таком виде он не сработает</strong>: сначала откройте этот сервер в интернет (например, Cloudflare Tunnel или ngrok) или используйте публично развёрнутый Tingly Box.",
+    "reachable": "Перед добавлением в Amp убедитесь, что адрес действительно доступен из интернета. Если он принимает только известные IP, разрешите исходящие IP Amp.",
+    "step1": "Откройте <strong>ampcode.com</strong> → <strong>Settings</strong> → <strong>Model Routing</strong> (администраторы: <strong>Workspace Model Routing</strong>)",
+    "step2": "Нажмите <strong>Add Provider</strong> и выберите <strong>Custom URL</strong>",
+    "step3": "Введите:",
+    "baseUrl": "Base URL",
+    "format": "Формат API",
+    "formatValue": "anthropic-messages (Claude) · chat-completions или responses (OpenAI)",
+    "apiKey": "API key",
+    "step4": "В <strong>Model mapping</strong> добавьте модели для маршрутизации (<code>provider/model</code>) или используйте <strong>Refresh Models List</strong>. Затем нажмите <strong>Check Access</strong>",
+    "modelsNote": "Запросы маршрутизируются правилами Amp с этой страницы: правило * покрывает все ID моделей, а правила с точными ID также видны в Refresh Models List. Amp предлагает только модели с известными лимитами токенов; для остальных задайте их в Model Metadata Overrides.",
+    "migrateNote": "Раньше использовали автонастройку Amp? Удалите amp.url из ~/.config/amp/settings.json и запись apiKey@<этот шлюз> из ~/.local/share/amp/secrets.json: текущие версии Amp CLI через неё не работают.",
+    "viewDocs": "Документация Model Routing Amp",
+    "done": "Готово"
   },
   "prompt": {
     "menu": "Промпт",

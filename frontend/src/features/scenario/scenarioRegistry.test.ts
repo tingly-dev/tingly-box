@@ -13,7 +13,7 @@ describe('hidden scenarios', () => {
 
     it('ignores legacy Team visibility without rewriting stored preferences', () => {
         localStorage.setItem('scenario.hiddenScenarios', '["team","pi"]');
-        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '6');
         expect(SCENARIOS.find(s => s.id === 'team')?.hideable).toBe(false);
         expect([...getHiddenScenarios()]).toEqual(['pi']);
         expect(localStorage.getItem('scenario.hiddenScenarios')).toBe('["team","pi"]');
@@ -21,15 +21,21 @@ describe('hidden scenarios', () => {
 
     it('ignores legacy imagegen visibility while leaving image-api hideable', () => {
         localStorage.setItem('scenario.hiddenScenarios', '["imagegen","image-api"]');
-        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '6');
         expect([...getHiddenScenarios()]).toEqual(['image-api']);
         expect(localStorage.getItem('scenario.hiddenScenarios')).toBe('["imagegen","image-api"]');
     });
 
-    it('hides cursor and vmodel by default when nothing is stored', () => {
-        expect([...getHiddenScenarios()]).toEqual(['cursor', 'vmodel']);
+    it('hides cursor, vmodel and amp by default when nothing is stored', () => {
+        expect([...getHiddenScenarios()]).toEqual(['cursor', 'vmodel', 'amp']);
         const { result } = renderHook(() => useHiddenScenarios());
-        expect(SCENARIOS.filter((s) => s.id !== 'cursor' && s.id !== 'vmodel').some((s) => result.current.isHidden(s.id))).toBe(false);
+        expect(SCENARIOS.filter((s) => !['cursor', 'vmodel', 'amp'].includes(s.id)).some((s) => result.current.isHidden(s.id))).toBe(false);
+    });
+
+    it('hides amp for an install that stored its choices before version 6', () => {
+        localStorage.setItem('scenario.hiddenScenarios', '["pi"]');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        expect([...getHiddenScenarios()]).toEqual(['pi', 'cursor', 'vmodel', 'amp']);
     });
 
     it('persists a hidden agent across remounts and leaves the rest visible', () => {
@@ -39,7 +45,7 @@ describe('hidden scenarios', () => {
 
         const { result } = renderHook(() => useHiddenScenarios());
         expect(result.current.isHidden('codex')).toBe(true);
-        expect(SCENARIOS.filter((s) => s.id !== 'codex' && s.id !== 'cursor' && s.id !== 'vmodel').some((s) => result.current.isHidden(s.id))).toBe(false);
+        expect(SCENARIOS.filter((s) => !['codex', 'cursor', 'vmodel', 'amp'].includes(s.id)).some((s) => result.current.isHidden(s.id))).toBe(false);
     });
 
     it('persists showing a default-hidden agent', () => {
@@ -48,7 +54,7 @@ describe('hidden scenarios', () => {
         first.unmount();
 
         expect(getHiddenScenarios().has('cursor')).toBe(false);
-        expect(localStorage.getItem('scenario.hiddenScenarios')).toBe('["vmodel"]');
+        expect(localStorage.getItem('scenario.hiddenScenarios')).toBe('["vmodel","amp"]');
     });
 
     it('uses the VModel power-up visibility for its scenario', () => {
@@ -62,7 +68,7 @@ describe('hidden scenarios', () => {
 
     it('keeps a stored choice over the defaults', () => {
         localStorage.setItem('scenario.hiddenScenarios', '["pi"]');
-        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '6');
         expect([...getHiddenScenarios()]).toEqual(['pi']);
     });
 });

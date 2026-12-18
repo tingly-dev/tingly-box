@@ -42,9 +42,6 @@ const (
 
 	// AgentTypeDsh represents the DeepSeek Harness CLI
 	AgentTypeDsh = aiagent.AgentTypeDsh
-
-	// AgentTypeAmp represents the Amp coding agent
-	AgentTypeAmp = aiagent.AgentTypeAmp
 )
 
 // Re-export functions for backward compatibility
@@ -157,12 +154,6 @@ func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, err
 			return nil, err
 		}
 		return fileAgentResult(AgentTypeDsh, fileWrite{"$DSH_HOME/settings.yaml", r.Settings}, fileWrite{"$DSH_HOME/.credentials.yaml", r.Credentials}), nil
-	case AgentTypeAmp:
-		r, err := ApplyAmp(aa.config, aa.baseURL)
-		if err != nil {
-			return nil, err
-		}
-		return fileAgentResult(AgentTypeAmp, fileWrite{"~/.config/amp/settings.json", r.Settings}, fileWrite{"~/.local/share/amp/secrets.json", r.Secrets}), nil
 	}
 	return nil, fmt.Errorf("unknown agent type: %s", req.AgentType)
 }
@@ -203,8 +194,6 @@ func (aa *AgentApply) createOrUpdateRules(agentType AgentType, providerUUID, mod
 		return aa.createOrUpdateCodexRules(providerUUID, model)
 	case AgentTypeDsh:
 		return aa.createOrUpdateDshRules(providerUUID, model)
-	case AgentTypeAmp:
-		return aa.createOrUpdateAmpRules(providerUUID, model)
 	default:
 		return 0, 0, fmt.Errorf("agent type %s not implemented", agentType)
 	}
@@ -227,6 +216,11 @@ func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *ApplyAgentResult {
 // buildResultMessage builds a human-readable result message
 func (aa *AgentApply) buildResultMessage(result *ApplyAgentResult) string {
 	if !result.Success {
+		// Keep the reason the file apply gave: the CLI prints only this
+		// message.
+		if result.Message != "" {
+			return result.Message
+		}
 		return "Configuration application failed"
 	}
 

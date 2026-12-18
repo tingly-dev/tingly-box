@@ -13,7 +13,6 @@ import (
 //   - "codex" -> AgentTypeCodex (no shorthand — unlike @cc/@oc, there's no
 //     established "@codex"-style abbreviation for it)
 //   - "dsh" -> AgentTypeDsh
-//   - "amp" -> AgentTypeAmp
 func ParseAgentType(input string) (AgentType, error) {
 	if input == "" {
 		return "", fmt.Errorf("agent type cannot be empty")
@@ -30,9 +29,7 @@ func ParseAgentType(input string) (AgentType, error) {
 		return AgentTypeCodex, nil
 	case "dsh":
 		return AgentTypeDsh, nil
-	case "amp":
-		return AgentTypeAmp, nil
 	default:
-		return "", fmt.Errorf("unknown agent type: %s (supported: cc/claude-code, oc/opencode, codex, dsh, amp)", input)
+		return "", fmt.Errorf("unknown agent type: %s (supported: cc/claude-code, oc/opencode, codex, dsh)", input)
 	}
 }

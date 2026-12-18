@@ -127,7 +127,7 @@ export default {
       "claude_desktop": "Route Claude Desktop's third-party inference through your configured providers",
       "codex": "OpenAI Codex AI coding assistant with Tingly Box proxy",
       "opencode": "OpenCode AI development environment with BYOK support",
-      "amp": "Amp coding agent through Tingly Box, via its local amp.url backend override",
+      "amp": "Amp coding agent through Tingly Box, via Amp's Model Routing → Custom URL. Amp calls this URL from its own servers, so it must be a publicly reachable HTTPS address — not localhost.",
       "xcode": "Xcode AI coding assistant through Tingly Box proxy for iOS/macOS development",
       "vscode": "Bring Your Own Key: Use your own API keys with VS Code Copilot through Tingly Box proxy",
       "cursor": "Cursor AI code editor through Tingly Box proxy, with Cursor compatibility handling enabled by default. Cursor calls this URL from its own cloud, so it must be a publicly reachable HTTPS address — not localhost.",
@@ -186,10 +186,6 @@ export default {
       "configTitle": "Configure DSH",
       "modalDescription": "Point dsh's model provider plugin at the base URL and API key shown on this page, then check the repo below for dsh's plugin configuration options.",
       "applyFailed": "Failed to apply configuration"
-    },
-    "amp": {
-      "installDescription": "Install the Amp CLI with `curl -fsSL https://ampcode.com/install.sh | bash` (macOS/Linux), PowerShell on Windows, or `brew install ampcode/tap/ampcode`. Then sign in with `amp login` once.",
-      "viewDocs": "Amp docs"
     }
   },
   "scenarioOverview": {
@@ -217,7 +213,7 @@ export default {
       "claude_desktop": "Use your own providers as Claude Desktop's third-party inference gateway.",
       "codex": "Configure Codex CLI through your provider keys.",
       "opencode": "Open-source coding agent powered by your provider.",
-      "amp": "Route the Amp coding agent through your provider via its local amp.url backend override.",
+      "amp": "Route Amp's models through your provider with Amp's Custom URL connection.",
       "xcode": "Bring your model into Xcode's coding intelligence.",
       "vscode": "Power VS Code Copilot Chat through Tingly Box.",
       "cursor": "Bring your model into Cursor with compatibility handling built in.",
@@ -376,23 +372,22 @@ export default {
   },
   "ampConfig": {
     "title": "Configure Amp",
-    "subtitle": "Point the Amp CLI at Tingly Box through its local amp.url override",
-    "tabQuick": "Quick Config",
-    "tabManual": "Manual",
-    "localNote": "Amp talks to this gateway locally. Tingly Box serves model requests under /api/provider/... with the Amp rules on this page, and forwards Amp's account and thread calls to ampcode.com.",
-    "loginNote": "Run amp login first: Auto Config copies the Amp API key already stored on this machine into the local entry.",
-    "noKeyWarning": "No Amp API key found in ~/.local/share/amp/secrets.json. Run amp login, then apply again.",
-    "filesTitle": "Files written",
-    "keyValueMasked": "<your Amp API key>",
-    "modelsNote": "Model requests are routed by the rules on this page: a * rule routes every Amp model id, or use exact canonical ids (for example anthropic/claude-opus-5-5).",
-    "accountNote": "Amp's account and thread routes are proxied to ampcode.com with the same Amp API key; Tingly Box does not store it elsewhere.",
-    "settingsHeading": "Step 1 · Create or update `~/.config/amp/settings.json`",
-    "settingsDesc": "amp.url replaces Amp's backend. Keep any other settings you already have in this file.",
-    "secretsHeading": "Step 2 · Create or update `~/.local/share/amp/secrets.json`",
-    "secretsDesc": "The key must match amp.url exactly. Its value is your Amp API key (the existing `apiKey@https://ampcode.com/` entry), not the Tingly Box model token.",
-    "keyNote": "The Auto Config tab copies the Amp API key automatically; the manual tab shows a placeholder so the credential is not echoed.",
-    "applySuccess": "Amp configuration applied",
-    "applyFailed": "Failed to apply Amp configuration"
+    "subtitle": "Add Tingly Box as a Custom URL connection in Amp's Model Routing",
+    "cloudNote": "Amp runs the model on <strong>its own servers</strong>, not in the amp CLI on your machine, so Tingly Box cannot route it locally. Amp's servers call this Base URL, so it must be reachable over the public internet via <strong>HTTPS</strong>.",
+    "unreachable": "This URL looks local or private, so it <strong>won't work as-is</strong>: expose this server publicly first (e.g. a Cloudflare Tunnel or ngrok), or use a publicly deployed Tingly Box instance.",
+    "reachable": "Double-check this address is reachable from the internet before adding it in Amp. If it only accepts known IPs, allow Amp's egress IPs.",
+    "step1": "Open <strong>ampcode.com</strong> → <strong>Settings</strong> → <strong>Model Routing</strong> (workspace admins: <strong>Workspace Model Routing</strong>)",
+    "step2": "Click <strong>Add Provider</strong> and choose <strong>Custom URL</strong>",
+    "step3": "Enter:",
+    "baseUrl": "Base URL",
+    "format": "API format",
+    "formatValue": "anthropic-messages (Claude) · chat-completions or responses (OpenAI)",
+    "apiKey": "API key",
+    "step4": "Under <strong>Model mapping</strong>, add the models to route (<code>provider/model</code>), or use <strong>Refresh Models List</strong>. Then click <strong>Check Access</strong>",
+    "modelsNote": "Requests are routed by the Amp rules on this page; the * rule catches every model id, and exact-id rules also appear in Refresh Models List. Amp only offers a model whose token limits it knows; for others, set them under Model Metadata Overrides.",
+    "migrateNote": "Used Auto Config for Amp before? Remove amp.url from ~/.config/amp/settings.json and the apiKey@<this gateway> entry from ~/.local/share/amp/secrets.json: current Amp CLIs don't work through it.",
+    "viewDocs": "Amp Model Routing docs",
+    "done": "Done"
   },
   "prompt": {
     "menu": "Prompt",
