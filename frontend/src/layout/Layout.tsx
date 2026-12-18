@@ -146,7 +146,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     useEffect(() => {
         if (!canEditAgents) setEditingAgents(false);
     }, [canEditAgents]);
-    const rail = useRailOpen(activeActivity, activityItems);
+    const rail = useRailOpen();
 
     const sidebarItems = useMemo(() => {
         const children = activeItem && activeSection ? sectionChildren(activeItem, activeSection) : activeItem?.children || [];

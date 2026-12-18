@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { ActivityItem, NavItem, RailSection } from './types';
 
 const rowMatches = (row: NavItem, pathname: string) =>
@@ -35,44 +35,35 @@ export function sectionChildren(item: ActivityItem, section: RailSection): NavIt
     return out;
 }
 
-// Which expandable rail item is open: one at a time, saved per browser.
-// No saved value means the Gateway is open, so the second level is visible
-// on first use.
-const OPEN_KEY = 'layout.railOpen';
-const DEFAULT_OPEN = 'scenario';
+// Each rail group (Gateway, Workspace) folds on its own, remembered per
+// browser like a grouped sidebar's headers (GroupedNav): open until folded.
+const FOLD_PREFIX = 'nav.group.rail.';
+const FOLD_EVENT = 'layout.railFold';
 const subscribe = (notify: () => void) => {
     window.addEventListener('storage', notify);
-    window.addEventListener(OPEN_KEY, notify);
+    window.addEventListener(FOLD_EVENT, notify);
     return () => {
         window.removeEventListener('storage', notify);
-        window.removeEventListener(OPEN_KEY, notify);
+        window.removeEventListener(FOLD_EVENT, notify);
     };
 };
-const readOpen = () => localStorage.getItem(OPEN_KEY) ?? DEFAULT_OPEN;
-const writeOpen = (key: string) => {
-    localStorage.setItem(OPEN_KEY, key);
-    // The desktop rail and the drawer's copy follow each other.
-    window.dispatchEvent(new Event(OPEN_KEY));
+const readFolded = () => {
+    const folded: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(FOLD_PREFIX) && localStorage.getItem(key) === 'folded') folded.push(key.slice(FOLD_PREFIX.length));
+    }
+    return folded.sort().join(',');
 };
 
-/**
- * The accordion state of the rail. The URL leads: moving to a page of an
- * expandable item opens it (closing any other); after that the user may
- * fold it, and the fold is kept until the next move into it.
- */
-export function useRailOpen(activeActivity: string, activityItems: ActivityItem[]) {
-    const open = useSyncExternalStore(subscribe, readOpen);
-    const expandable = activityItems.some(item => item.key === activeActivity && item.sections?.length);
-    // Starts at the current item: a reload keeps the saved fold.
-    const previous = useRef(activeActivity);
-    useEffect(() => {
-        if (previous.current !== activeActivity && expandable && readOpen() !== activeActivity) writeOpen(activeActivity);
-        previous.current = activeActivity;
-    }, [activeActivity, expandable]);
-    const isOpen = useCallback((key: string) => open === key, [open]);
-    const setOpen = useCallback((key: string, next: boolean) => {
-        if (next) writeOpen(key);
-        else if (readOpen() === key) writeOpen('');
+/** The fold state of the rail's groups. */
+export function useRailOpen() {
+    const folded = useSyncExternalStore(subscribe, readFolded);
+    const isOpen = useCallback((key: string) => !folded.split(',').includes(key), [folded]);
+    const setOpen = useCallback((key: string, open: boolean) => {
+        localStorage.setItem(FOLD_PREFIX + key, open ? 'open' : 'folded');
+        // The desktop rail and the drawer's copy follow each other.
+        window.dispatchEvent(new Event(FOLD_EVENT));
     }, []);
     return { isOpen, setOpen };
 }

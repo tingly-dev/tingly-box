@@ -246,6 +246,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         // Dashboard leads, but it is not the landing page — OnboardingGate still
         // opens /agent, and Layout falls back to the 'scenario' activity,
         // independent of this order.
+        const workspaceGroup = { key: 'workspace', label: t('layout.nav.workspaceGroup', { defaultValue: 'Workspace' }) };
         const items: ActivityItem[] = [
             {
                 key: 'dashboard',
@@ -280,10 +281,13 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { key: 'tools', label: t('layout.tools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
                 ],
             },
+            // ── Workspace: Design and Projects fold under one rail entry
+            // (.design/ui-redesign.md, 工作区); each keeps its own sidebar. ──
             {
                 key: 'design',
                 icon: <IconPalette sx={{ fontSize: 22 }} />,
                 label: t('designWorkspace.title', { defaultValue: 'Design' }),
+                railGroup: workspaceGroup,
                 defaultPath: '/image/playground',
                 children: [
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
@@ -332,6 +336,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 label: t('layout.workspace', { defaultValue: 'Projects' }),
                 railLabel: t('layout.workspaceRail', { defaultValue: 'Projects' }),
                 defaultPath: '/workspace',
+                railGroup: workspaceGroup,
                 attention: projectsWaiting ? t('layout.projectsWaiting') : undefined,
                 sidebar: enableProjects ? (onNavigate: () => void) => (
                     <Suspense fallback={null}>
@@ -347,6 +352,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 key: 'credential',
                 icon: <IconLock sx={{ fontSize: 22 }} />,
                 label: t('layout.nav.credential', { defaultValue: 'Credentials' }),
+                railDivider: true,
                 defaultPath: '/credentials',
                 children: [
                     // With the VModel power-up off the page stays reachable by URL
