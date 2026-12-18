@@ -81,6 +81,7 @@
 | [codex.md](./codex.md) | Codex as a Client | 设计说明；局部实施状态见正文 |
 | [codex-auth.md](./codex-auth.md) | Codex Auth Modes: gateway, direct ChatGPT, and hybrid | 设计说明；局部实施状态见正文 |
 | [codex-config.md](./codex-config.md) | Codex Quick Config: Design and Decisions | 设计说明；局部实施状态见正文 |
+| [codex-system-proxy.md](./codex-system-proxy.md) | Codex: use the system proxy (`features.respect_system_proxy`) | 提案，待决定 |
 | [claude-code.md](./claude-code.md) | Claude Code — design index | 入口索引；会话与 OAuth 兼容层独立 |
 | [claude-code-config.md](./claude-code-config.md) | Claude Code Quick Config: Design and Decisions | 设计说明；局部实施状态见正文 |
 | [claude-code-slots.md](./claude-code-slots.md) | Claude Code: per-slot rules (no modes) | 已实现（TEP #2197）；取代 unified/separate 模式 |
