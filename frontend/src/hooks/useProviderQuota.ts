@@ -198,13 +198,17 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
     }
   }, [providers, batchFetchQuota, notify]);
 
-  // Lazy load: fetch quotas when hook is initialized with providers
+  // Lazy load: fetch quotas for providers this hook hasn't asked about yet, so
+  // a provider added later costs a batch of one and a removed one costs nothing.
+  const requestedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!fetchOnMount || providers.length === 0) return;
+    if (!fetchOnMount) return;
 
-    const providerUuids = providers.map(p => p.uuid);
+    const providerUuids = providers.map(p => p.uuid).filter(uuid => !requestedRef.current.has(uuid));
+    if (providerUuids.length === 0) return;
+    for (const uuid of providerUuids) requestedRef.current.add(uuid);
     batchFetchQuota(providerUuids);
-  }, [providers.length, fetchOnMount, batchFetchQuota]);
+  }, [providers, fetchOnMount, batchFetchQuota]);
 
   return {
     quotaData,
