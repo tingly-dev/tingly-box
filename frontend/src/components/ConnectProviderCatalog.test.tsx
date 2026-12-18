@@ -17,6 +17,7 @@ describe('self-hosted catalog in Connect AI', () => {
         ['sglang', 'SGLang', 'sglang', 30000],
         ['llama.cpp', 'llama.cpp', 'llamacpp', 9931],
         ['omlx', 'oMLX', 'omlx', 8000],
+        ['rapid-mlx', 'Rapid-MLX', 'rapid-mlx', 8000],
     ] as const)('finds %s and opens its local connection preset', async (query, label, id, port) => {
         const onSelect = vi.fn();
         render(<ProviderListContent query={query} onQueryChange={vi.fn()} onSelect={onSelect} />);

@@ -59,6 +59,7 @@ import {
     CloudGPU,
     LlamaCpp,
     Omlx,
+    RapidMlx,
 } from './BrandIcons';
 import type {SxProps, Theme} from '@mui/material';
 import {Box} from '@mui/material';
@@ -110,6 +111,7 @@ const iconMap: Record<string, React.FC<BrandIconProps>> = {
     'llama.cpp': LlamaCpp,
     'llama-cpp': LlamaCpp,
     'omlx': Omlx,
+    'rapid-mlx': RapidMlx,
 
     // Additional providers
     'vercel': Vercel,
