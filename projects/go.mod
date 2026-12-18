@@ -15,12 +15,12 @@ replace github.com/tingly-dev/tingly-box/remote => ../remote
 replace github.com/tingly-dev/tingly-box/sandbox => ../sandbox
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.18.1
+	github.com/anthropics/anthropic-sdk-go/v2 v2.24.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/openai/openai-go/v4 v4.2.0
+	github.com/openai/openai-go/v4 v4.13.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/sirupsen/logrus v1.10.2
 	github.com/spf13/cobra v1.10.2
@@ -85,10 +85,10 @@ require (
 	github.com/slack-go/slack v0.36.0 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
-	github.com/tidwall/gjson v1.20.6 // indirect
+	github.com/tidwall/gjson v1.20.7 // indirect
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.3.0 // indirect
-	github.com/tidwall/sjson v1.2.5 // indirect
+	github.com/tidwall/sjson v1.2.7 // indirect
 	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/weixin/v2 v2.4.13 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
