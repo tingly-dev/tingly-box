@@ -71,8 +71,8 @@ func init() {
 }
 
 // ampRule builds the built-in Amp wildcard rule. Amp picks its model ids on
-// its side (bare provider ids such as "claude-opus-4-6"), so the only request
-// model tb can rely on is "*"; exact-id rules (bare or "provider/"-prefixed,
+// its side (from the Custom URL connection's model mapping), so the only
+// request model tb can rely on is "*"; exact-id rules (bare or "provider/"-prefixed,
 // see NormalizeAmpModelID) can be added alongside it when a specific Amp
 // model should route to its own provider/model.
 func ampRule() typ.Rule {

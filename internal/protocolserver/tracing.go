@@ -49,9 +49,8 @@ func (ph *ProtocolHandler) tracingMiddleware(c *gin.Context) {
 		return
 	}
 
-	// The route's :scenario param is authoritative (the Amp routes inject one
-	// on a path that would otherwise extract as anthropic/openai); the path
-	// extraction covers routes without the param.
+	// The route's :scenario param is authoritative; the path extraction
+	// covers routes without the param.
 	scenario := c.Param("scenario")
 	if scenario == "" {
 		scenario = ExtractScenarioFromPath(c.Request.URL.Path)

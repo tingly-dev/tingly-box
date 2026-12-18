@@ -150,7 +150,7 @@ describe('Gateway navigation', () => {
 
     it('ignores the old global switch and hidden list, including in edit mode', () => {
         localStorage.setItem('feature.teamEnabled', 'false');
-        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '6');
         localStorage.setItem('scenario.hiddenScenarios', '["team","pi"]');
         localStorage.setItem('scenario.gatewayGroups', '["Team","API"]');
         const sheet = openSheet('/agent/team/keys');

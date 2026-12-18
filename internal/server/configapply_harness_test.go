@@ -176,7 +176,6 @@ func (h *applyHarness) cliApply(agentType agent.AgentType) {
 var (
 	codexFiles = []string{".codex/config.toml", ".codex/tingly-model-catalog.json", ".codex/auth.json"}
 	dshFiles   = []string{".dsh/settings.yaml", ".dsh/.credentials.yaml"}
-	ampFiles   = []string{".config/amp/settings.json", ".local/share/amp/secrets.json"}
 )
 
 func (h *applyHarness) settings() map[string]any {
@@ -702,26 +701,6 @@ var configApplyCases = []struct {
 
 			h.cliApply(agent.AgentTypeOpenCode)
 			assert.Equal(t, web, h.files(".config/opencode/opencode.json"))
-		},
-	},
-	{
-		name: "CLI agent apply amp writes exactly what the Web UI apply wrote",
-		opts: harnessOptions{port: 23118},
-		run: func(t *testing.T, h *applyHarness) {
-			secretsPath := filepath.Join(h.home, ".local", "share", "amp", "secrets.json")
-			require.NoError(t, os.MkdirAll(filepath.Dir(secretsPath), 0700))
-			require.NoError(t, os.WriteFile(secretsPath, []byte(`{"apiKey@https://ampcode.com/":"sgamp_harness"}`), 0600))
-
-			h.mustOK(http.MethodPost, "/api/v1/config/apply/amp", nil, "")
-			web := h.files(ampFiles...)
-			require.Contains(t, web[".config/amp/settings.json"], "http://localhost:23118")
-			require.Contains(t, web[".local/share/amp/secrets.json"], "apiKey@http://localhost:23118")
-			require.Contains(t, web[".local/share/amp/secrets.json"], "sgamp_harness")
-			status := h.mustOK(http.MethodGet, "/api/v1/config/amp/status", nil, "")
-			require.Equal(t, "applied", status["state"], status["differences"])
-
-			h.cliApply(agent.AgentTypeAmp)
-			assert.Equal(t, web, h.files(ampFiles...), "re-applying must be a no-op")
 		},
 	},
 	{

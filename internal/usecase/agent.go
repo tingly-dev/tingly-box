@@ -63,8 +63,6 @@ func (uc *AgentUseCase) RoutingKey(agentType agent.AgentType) (requestModel stri
 		return "tingly-codex", typ.ScenarioCodex, nil
 	case agent.AgentTypeDsh:
 		return "tingly-dsh", typ.ScenarioDsh, nil
-	case agent.AgentTypeAmp:
-		return "*", typ.ScenarioAmp, nil
 	default:
 		return "", "", ErrUnsupportedAgentType{AgentType: agentType}
 	}

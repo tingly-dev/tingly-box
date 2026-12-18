@@ -221,10 +221,14 @@ const VISIBILITY_EVENT = 'scenario-visibility-change';
 // synthetic providers are for onboarding/demos/dry-runs and expose the
 // VModel scenario and Credentials sidebar row together. There is no defaults
 // version bump, so installs keep their existing visibility choice.
-const DEFAULT_HIDDEN = ['cursor', 'vmodel'];
+//
+// "amp" has the same constraint as Cursor: Amp's model calls come from Amp's
+// servers via Model Routing → Custom URL, so it only works with a public HTTPS
+// gateway (.design/amp.md). Hidden from version 6.
+const DEFAULT_HIDDEN = ['cursor', 'vmodel', 'amp'];
 // Bump this whenever DEFAULT_HIDDEN gains a genuinely new entry, so existing
 // users pick up the new default without losing their own customisations.
-const DEFAULTS_VERSION = 5;
+const DEFAULTS_VERSION = 6;
 
 // Scenario ids renamed in place (old -> new). A user's existing hidden/shown
 // choice for the old id carries over to the new one below, instead of being

@@ -143,46 +143,6 @@ func ApplyOpenCode(cfg *serverconfig.Config, baseURL string) (*serverconfig.Appl
 	return serverconfig.ApplyOpenCodeConfig(payload)
 }
 
-// ---- Amp ----
-
-// AmpApplyResult reports what an Amp apply wrote.
-type AmpApplyResult struct {
-	Settings serverconfig.ApplyResult
-	Secrets  serverconfig.ApplyResult
-	// URL is the amp.url both files were keyed on.
-	URL string
-}
-
-// ApplyAmp points Amp's backend (amp.url) at this gateway and copies the
-// user's existing Amp API key (from `amp login`) into the secrets entry for
-// that URL. The key is what the Amp CLI sends; Tingly Box forwards it to
-// ampcode.com for account/thread calls. No Amp key on the machine means the
-// apply refuses: without it the CLI cannot authenticate.
-func ApplyAmp(cfg *serverconfig.Config, baseURL string) (*AmpApplyResult, error) {
-	ampURL := strings.TrimRight(baseURL, "/")
-	ampKey, err := serverconfig.ReadAmpApiKey()
-	if err != nil {
-		return nil, err
-	}
-	if ampKey == "" {
-		return &AmpApplyResult{
-			URL: ampURL,
-			Secrets: serverconfig.ApplyResult{
-				Message: "No Amp API key found in ~/.local/share/amp/secrets.json. Run `amp login` first, then apply again.",
-			},
-		}, nil
-	}
-	settings, err := serverconfig.ApplyAmpSettings(ampURL)
-	if err != nil {
-		return nil, err
-	}
-	secrets, err := serverconfig.ApplyAmpSecrets(ampURL, ampKey)
-	if err != nil {
-		return nil, err
-	}
-	return &AmpApplyResult{Settings: *settings, Secrets: *secrets, URL: ampURL}, nil
-}
-
 // ---- dsh ----
 
 // DshApplyResult reports what a dsh apply wrote.
