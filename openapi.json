@@ -14798,6 +14798,10 @@
           "preferences": {
             "$ref": "#/components/schemas/CodexPrefs"
           },
+          "respectSystemProxy": {
+            "type": "boolean",
+            "description": "Field respectSystemProxy"
+          },
           "writeCatalog": {
             "type": "boolean",
             "description": "Field writeCatalog"
@@ -16580,6 +16584,10 @@
           "preferences": {
             "$ref": "#/components/schemas/CodexPrefs"
           },
+          "respectSystemProxy": {
+            "type": "boolean",
+            "description": "Field respectSystemProxy"
+          },
           "success": {
             "type": "boolean",
             "description": "Field success"
@@ -16593,7 +16601,8 @@
           "success",
           "exists",
           "preferences",
-          "writeCatalog"
+          "writeCatalog",
+          "respectSystemProxy"
         ]
       },
       "CodexPrefs": {
@@ -22664,6 +22673,10 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/CodexPrefs"
+          },
+          "respectSystemProxy": {
+            "type": "boolean",
+            "description": "Field respectSystemProxy"
           },
           "writeCatalog": {
             "type": "boolean",

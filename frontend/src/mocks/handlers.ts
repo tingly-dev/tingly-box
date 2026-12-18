@@ -4691,6 +4691,7 @@ export const handlers = [
             exists: true,
             preferences: { model_reasoning_effort: 'high' },
             writeCatalog: true,
+            respectSystemProxy: false,
         })
     }),
 
@@ -4893,6 +4894,11 @@ export const handlers = [
             if (v) lines.push(`${k} = "${v}"`)
         }
         lines.push('')
+        if (body?.respectSystemProxy === true) {
+            lines.push('[features]')
+            lines.push('respect_system_proxy = true')
+            lines.push('')
+        }
         lines.push('[model_providers.tingly-box]')
         lines.push('name = "OpenAI using Tingly Box"')
         lines.push(`base_url = "${baseUrl}"`)

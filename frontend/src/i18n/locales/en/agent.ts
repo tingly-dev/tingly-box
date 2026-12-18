@@ -352,6 +352,12 @@ export default {
       "noProvider": "No Codex OAuth provider — log in first",
       "selectProvider": "Select a Codex OAuth provider",
       "keepExisting": "Keep existing auth.json (don\u2019t modify)"
+    },
+    "network": {
+      "title": "Network",
+      "systemProxy": "Use system proxy",
+      "systemProxyPurpose": "Lets Codex use your system proxy for its own connections",
+      "systemProxyTooltip": "Codex reaches OpenAI over a WebSocket that ignores the proxy unless this is on. With it, Codex follows the macOS / Windows proxy settings (PAC included), then HTTPS_PROXY. Turn it on if OpenAI is only reachable through a proxy. Experimental in Codex; off is Codex's default. Other [features] keys in config.toml are kept."
     }
   },
   "openCodeConfig": {
