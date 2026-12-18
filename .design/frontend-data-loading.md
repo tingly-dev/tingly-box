@@ -235,6 +235,22 @@ the row the action works on is scrolled to mid-viewport first):
 There was no "test" action or manual reordering on the page; sorting is
 client-side.
 
+The same pattern (an action's reload flipping the state a page is gated on)
+was on other pages too, fixed the same way:
+
+| page | actions | before | after |
+|---|---|---|---|
+| Virtual Models | toggle | write + list, page remount | write only (`useCredentialList`), rollback on failure |
+| Bots › platform page | toggle, restart, delete, save | write + list + capabilities, table → spinner | same reads in place; delete drops the row with no reads |
+| Team, Team keys, Usage (`TeamContext`) | save, toggle, duplicate, add from the sidebar | write + teams list, page → skeleton | same reads in place (`loading` = no list yet) |
+| Skills | add, edit, delete, refresh, import a location | write + locations, page remount | same reads in place |
+| Guardrails overview | import | write + config + history, page remount | same reads in place |
+| Access control | reset user / model / MCP token | user: write + info, page remount; model/MCP: write + token read | user: same reads in place; model/MCP: write only |
+
+Already in place, left alone: MCP profiles and tools, Guardrails rules and
+groups, the bots overview, team keys and the Agent pages' rules re-read
+quietly or update the row; Projects settings never flip their loading state.
+
 ## Boot chain (2026-12)
 
 A page behind a power-up (Workspace, Skills, Guardrails) can only render once

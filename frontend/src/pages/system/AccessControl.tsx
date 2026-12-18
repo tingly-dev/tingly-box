@@ -188,8 +188,9 @@ const AccessControl = () => {
     const [showModelToken, setShowModelToken] = useState(false);
     const [showMCPToken, setShowMCPToken] = useState(false);
 
+    // Only the first read shows the page's loading state (it starts true); the
+    // read after a reset updates the card in place.
     const loadTokenInfo = useCallback(async () => {
-        setLoading(true);
         const result = await api.getUserAuthTokenInfo();
         if (result.success && result.data) {
             setUserTokenInfo(result.data);
@@ -249,8 +250,7 @@ const AccessControl = () => {
         const result = await api.resetModelToken();
         if (result.success && result.data?.token) {
             setModelSuccessToken(result.data.token);
-            // Reload model token
-            await loadModelToken();
+            setModelToken(result.data.token);
         }
 
         setResettingModel(false);
@@ -263,7 +263,7 @@ const AccessControl = () => {
         const result = await api.resetMCPToken();
         if (result.success && result.data?.token) {
             setMCPSuccessToken(result.data.token);
-            await loadMCPToken();
+            setMCPToken(result.data.token);
         }
 
         setResettingMCP(false);
