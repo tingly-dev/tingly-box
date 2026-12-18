@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	tomlpkg "github.com/pelletier/go-toml/v2"
 	yamlpkg "gopkg.in/yaml.v3"
 )
 
@@ -100,17 +99,9 @@ func CompareCodexConfig(applied CodexAppliedState, models []string, contextWindo
 // one, the tingly model catalog. A missing or unparseable file is simply
 // "not managed".
 func ReadCodexAppliedState() (CodexAppliedState, error) {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return CodexAppliedState{}, fmt.Errorf("failed to get home directory: %w", err)
-	}
-	data, err := os.ReadFile(filepath.Join(homeDir, ".codex", "config.toml"))
-	if err != nil {
-		return CodexAppliedState{}, nil
-	}
-	cfg := map[string]interface{}{}
-	if err := tomlpkg.Unmarshal(data, &cfg); err != nil {
-		return CodexAppliedState{}, nil
+	cfg, ok, err := readCodexConfigTOML()
+	if err != nil || !ok {
+		return CodexAppliedState{}, err
 	}
 	state := CodexAppliedState{Managed: isTinglyManagedCodexConfig(cfg)}
 	state.Model, _ = cfg["model"].(string)

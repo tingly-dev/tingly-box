@@ -356,16 +356,8 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                         <Typography variant="subtitle2">{t('codexConfig.network.title')}</Typography>
                         <CodexSwitchRow
                             label={t('codexConfig.network.systemProxy')}
-                            tooltip={
-                                <Box sx={{ maxWidth: 300 }}>
-                                    <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>
-                                        {t('codexConfig.network.systemProxyPurpose')}
-                                    </Typography>
-                                    <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>
-                                        {t('codexConfig.network.systemProxyTooltip')}
-                                    </Typography>
-                                </Box>
-                            }
+                            purpose={t('codexConfig.network.systemProxyPurpose')}
+                            tooltip={t('codexConfig.network.systemProxyTooltip')}
                             badge="[features] respect_system_proxy"
                             checked={respectSystemProxy === true}
                             onChange={setRespectSystemProxy}

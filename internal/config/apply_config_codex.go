@@ -237,22 +237,13 @@ func isTinglyManagedCodexConfig(cfg map[string]interface{}) bool {
 // never-configured machine reads as "not applied" and the form falls back to
 // defaults.
 func ReadCodexConfig() (prefs *CodexPrefs, writeCatalog bool, exists bool, err error) {
-	homeDir, err := os.UserHomeDir()
+	cfg, ok, err := readCodexConfigTOML()
 	if err != nil {
-		return nil, false, false, fmt.Errorf("failed to get home directory: %w", err)
+		return nil, false, false, err
 	}
-	targetPath := filepath.Join(homeDir, ".codex", "config.toml")
-
-	data, readErr := os.ReadFile(targetPath)
-	if readErr != nil {
-		// Missing file is not an error — first-time setup, no applied state.
-		return DefaultCodexPrefs(), false, false, nil
-	}
-
-	cfg := map[string]interface{}{}
-	if err := tomlpkg.Unmarshal(data, &cfg); err != nil {
-		// Unparseable file: surface the error but still report non-existence so
-		// the form falls back to defaults rather than showing a blank state.
+	if !ok {
+		// Missing or unparseable file: no applied state, so the form falls
+		// back to defaults rather than showing a blank state.
 		return DefaultCodexPrefs(), false, false, nil
 	}
 

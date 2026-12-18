@@ -54,20 +54,30 @@ func setCodexRespectSystemProxy(cfg map[string]interface{}, on bool) bool {
 	return true
 }
 
-// ReadCodexRespectSystemProxy reports whether ~/.codex/config.toml turns the
-// flag on, whoever wrote it. A missing or unparseable file reads as off.
-func ReadCodexRespectSystemProxy() (bool, error) {
+// readCodexConfigTOML parses ~/.codex/config.toml. A missing or unparseable
+// file is not an error: ok is false and the caller falls back to its defaults.
+func readCodexConfigTOML() (cfg map[string]interface{}, ok bool, err error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
-		return false, fmt.Errorf("failed to get home directory: %w", err)
+		return nil, false, fmt.Errorf("failed to get home directory: %w", err)
 	}
 	data, err := os.ReadFile(filepath.Join(homeDir, ".codex", "config.toml"))
 	if err != nil {
-		return false, nil
+		return nil, false, nil
 	}
-	cfg := map[string]interface{}{}
+	cfg = map[string]interface{}{}
 	if err := tomlpkg.Unmarshal(data, &cfg); err != nil {
-		return false, nil
+		return nil, false, nil
+	}
+	return cfg, true, nil
+}
+
+// ReadCodexRespectSystemProxy reports whether ~/.codex/config.toml turns the
+// flag on, whoever wrote it. A missing or unparseable file reads as off.
+func ReadCodexRespectSystemProxy() (bool, error) {
+	cfg, _, err := readCodexConfigTOML()
+	if err != nil {
+		return false, err
 	}
 	return codexRespectsSystemProxy(cfg), nil
 }

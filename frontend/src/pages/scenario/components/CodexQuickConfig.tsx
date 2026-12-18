@@ -413,19 +413,26 @@ const CATALOG_TEXT: Record<AppLanguage, { sectionTitle: string; label: string; p
 
 interface CodexSwitchRowProps {
     label: string;
-    tooltip: React.ReactNode;
+    /** Tooltip: a one-line purpose, then the details. */
+    purpose: string;
+    tooltip: string;
     badge: string;
     checked: boolean;
     onChange: (checked: boolean) => void;
 }
 
-export const CodexSwitchRow: React.FC<CodexSwitchRowProps> = ({ label, tooltip, badge, checked, onChange }) => (
+export const CodexSwitchRow: React.FC<CodexSwitchRowProps> = ({ label, purpose, tooltip, badge, checked, onChange }) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1, minHeight: 44 }}>
         <Box sx={{ flex: '0 0 180px', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             <Typography variant="body2" noWrap sx={{
                 fontWeight: 500
             }}>{label}</Typography>
-            <Tooltip placement="top" arrow title={tooltip}>
+            <Tooltip placement="top" arrow title={
+                <Box sx={{ maxWidth: 300 }}>
+                    <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>{purpose}</Typography>
+                    <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>{tooltip}</Typography>
+                </Box>
+            }>
                 <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
             </Tooltip>
         </Box>
@@ -467,13 +474,6 @@ const CodexQuickConfig: React.FC<CodexQuickConfigProps> = ({ prefs, setPrefs, wr
     const fieldsText = FIELDS_TEXT[lang];
     const catalogText = CATALOG_TEXT[lang];
 
-    const catalogTooltip = (
-        <Box sx={{ maxWidth: 300 }}>
-            <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>{catalogText.purpose}</Typography>
-            <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>{catalogText.tooltip}</Typography>
-        </Box>
-    );
-
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             <Typography variant="body2" sx={{
@@ -488,7 +488,8 @@ const CodexQuickConfig: React.FC<CodexQuickConfigProps> = ({ prefs, setPrefs, wr
                 <Divider />
                 <CodexSwitchRow
                     label={catalogText.label}
-                    tooltip={catalogTooltip}
+                    purpose={catalogText.purpose}
+                    tooltip={catalogText.tooltip}
                     badge="~/.codex/tingly-model-catalog.json"
                     checked={writeCatalog}
                     onChange={setWriteCatalog}
