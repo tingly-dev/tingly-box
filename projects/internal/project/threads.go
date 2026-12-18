@@ -973,12 +973,7 @@ func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
 // whatever each thread's cwd is.
 func (m *Threads) threadConfig(p *db.Project, t *db.Thread, base string) agentboot.SessionConfig {
 	library := m.layout.LibraryDir(p.ID)
-	dirs := []string{library, m.layout.MemoryDir(p.ID)}
-	for _, r := range p.Repos {
-		if r.Path != t.RepoPath {
-			dirs = append(dirs, r.Path)
-		}
-	}
+	dirs := append([]string{library, m.layout.MemoryDir(p.ID)}, otherRepoDirs(p, t)...)
 	allow, ask := autoGitRules(p, t)
 	return agentboot.SessionConfig{
 		Base:        base,
@@ -991,6 +986,18 @@ func (m *Threads) threadConfig(p *db.Project, t *db.Thread, base string) agentbo
 		HostTools:   []string{builtinToolsServer},
 		Granted:     liveGrants(t, time.Now()),
 	}
+}
+
+// otherRepoDirs are the project's directories other than the one thread t
+// works in.
+func otherRepoDirs(p *db.Project, t *db.Thread) []string {
+	var dirs []string
+	for _, r := range p.Repos {
+		if r.Path != t.RepoPath {
+			dirs = append(dirs, r.Path)
+		}
+	}
+	return dirs
 }
 
 // Send gives a Claude Code thread a message; src says who sent it. A busy
@@ -1198,6 +1205,9 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 	if !folder {
 		opts.AppendSystemPrompt = threadSystemPrompt(m.layout, p, t)
 		opts.OutputStyle = OutputStyleFor(p, OutputStyleForThreads)
+		// The settings already grant these directories, but Claude Code loads
+		// their skills only when it is launched with them (--add-dir).
+		opts.AddDirs = otherRepoDirs(p, t)
 		if settings == "" {
 			// The permission mode may have changed since Start wrote the file.
 			if err := m.writeSettings(p, t); err != nil {

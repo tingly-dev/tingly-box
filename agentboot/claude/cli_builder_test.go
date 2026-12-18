@@ -294,6 +294,17 @@ func TestMCPConfigPathsAreAddedAlongsideConfiguredServers(t *testing.T) {
 	assert.Equal(t, []string{"/private/projects-mcp.json", "/private/profile-mcp.json", "--settings", "/private/settings.json"}, args[index+2:index+6])
 }
 
+func TestAddDirsBecomeOneAddDirFlagEach(t *testing.T) {
+	driver := &Driver{}
+	built, err := driver.buildArgs(agentboot.OutputFormatText, "hi", agentboot.ExecutionOptions{AddDirs: []string{"/repo/b", "/repo/c"}}, Config{}, false)
+	require.NoError(t, err)
+	i := slices.Index(built, "--add-dir")
+	require.GreaterOrEqual(t, i, 0, "Claude Code loads skills of extra directories only from --add-dir")
+	require.GreaterOrEqual(t, len(built), i+4)
+	assert.Equal(t, []string{"--add-dir", "/repo/b", "--add-dir", "/repo/c"}, built[i:i+4])
+	assert.NotContains(t, BuildCommonArgs(Config{}, CommonOptions{}), "--add-dir")
+}
+
 func TestBuildCommonArgsEffort(t *testing.T) {
 	driver := &Driver{}
 	built, err := driver.buildArgs(agentboot.OutputFormatText, "hi", agentboot.ExecutionOptions{Effort: "high"}, Config{}, false)

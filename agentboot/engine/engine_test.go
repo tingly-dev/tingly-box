@@ -143,6 +143,17 @@ func TestLaunchSignatureChangesWhenTheSandboxChanges(t *testing.T) {
 	}
 }
 
+func TestLaunchSignatureChangesWhenTheAddedDirectoriesChange(t *testing.T) {
+	one := agentboot.ExecutionOptions{AddDirs: []string{"/a"}}
+	two := agentboot.ExecutionOptions{AddDirs: []string{"/a", "/b"}}
+	if launchSignature(one) == launchSignature(two) {
+		t.Fatal("extra directories (and their skills) are read at launch: a new one must restart the resident process")
+	}
+	if launchSignature(agentboot.ExecutionOptions{}) != launchSignature(agentboot.ExecutionOptions{AddDirs: []string{}}) {
+		t.Fatal("none must keep the signature a process had before")
+	}
+}
+
 func TestLaunchSignatureChangesWhenMCPChanges(t *testing.T) {
 	a := agentboot.ExecutionOptions{MCPServers: map[string]interface{}{"projects": map[string]interface{}{"url": "http://localhost/one"}}}
 	b := agentboot.ExecutionOptions{MCPServers: map[string]interface{}{"projects": map[string]interface{}{"url": "http://localhost/two"}}}
