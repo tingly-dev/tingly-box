@@ -1,8 +1,8 @@
-import { Box, ClickAwayListener, Drawer, GlobalStyles, IconButton, Tooltip, Stack } from '@mui/material';
+import { Box, ClickAwayListener, Divider, Drawer, GlobalStyles, IconButton, Tooltip, Stack } from '@mui/material';
 import { fullViewportHeight } from '@tingly/ui/theme/viewport';
 import { Menu as IconMenu, Visibility as IconVisibility, Check as IconCheck, tablerMui } from '@/components/icons';
 import { IconLayoutSidebarLeftCollapse, IconPower } from '@tabler/icons-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
@@ -10,6 +10,8 @@ import { activityBarWidth, sidebarWidth } from './constants';
 import { mobileContentSx, mobileMenuButtonSx, mobileNavigationBarSx } from './styles';
 import { ActivityBar } from './ActivityBar.tsx';
 import { Sidebar } from './Sidebar';
+import { GroupedNav } from './GroupedNav';
+import { SIDEBAR_DIVIDER_SX } from '@tingly/ui/theme/nav';
 import { useActivityItems } from './useActivityItems.tsx';
 import { resolveActiveActivity } from './activeActivity';
 import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
@@ -153,10 +155,27 @@ const LayoutInner = ({ children }: LayoutProps) => {
         return editingAgents ? children : withoutHidden(children);
     }, [activeItem, activeSection, editingAgents]);
 
-    const activeSidebar = activityItems.find(item => item.key === activeActivity)?.sidebar;
+    // A rail group (Workspace) has one sidebar: its members' sidebars one
+    // under another, each under its own foldable group headers.
+    const group = activeItem?.railGroup;
+    const groupSidebar = useMemo(() => {
+        if (!group) return undefined;
+        const members = activityItems.filter(item => item.railGroup?.key === group.key);
+        return (onNavigate: () => void) => members.map((member, i) => {
+            const rows = member.children ?? [];
+            const current = rows.find(row => row.type !== 'divider' && !row.path.startsWith('#') && (row.match ? row.match(location.pathname) : row.path === location.pathname));
+            return (
+                <Fragment key={member.key}>
+                    {i > 0 && <Divider sx={SIDEBAR_DIVIDER_SX} />}
+                    {member.sidebar ? member.sidebar(onNavigate) : <GroupedNav items={rows} current={current} onClose={onNavigate} />}
+                </Fragment>
+            );
+        });
+    }, [group, activityItems, location.pathname]);
+    const activeSidebar = groupSidebar ?? activeItem?.sidebar;
     const hasSidebar = !!activeSidebar || sidebarItems.filter(item => item.type !== 'divider').length > 1;
 
-    const activeActivityLabel = activeSection?.label ?? activeItem?.label ?? '';
+    const activeActivityLabel = activeSection?.label ?? group?.label ?? activeItem?.label ?? '';
 
     // Navigation itself now happens via ActivityBar's own <RouterLink> (so
     // right-click "copy link"/"open in new tab" work on level-1 items), so

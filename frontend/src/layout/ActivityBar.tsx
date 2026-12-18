@@ -57,7 +57,7 @@ type RailBlock =
     | { type: 'item'; item: ActivityItem }
     | { type: 'group'; group: NonNullable<ActivityItem['railGroup']>; items: ActivityItem[] };
 
-/** The rail's entries in order: adjacent items of one `railGroup` become one group. */
+/** The rail's entries in order: adjacent items of one `railGroup` become one entry. */
 export function railBlocks(items: ActivityItem[]): RailBlock[] {
     const blocks: RailBlock[] = [];
     for (const item of items) {
@@ -114,18 +114,17 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         if (el && el.offsetParent !== null) setUserButtonEl(el);
     }, []);
 
-    // The header of an entry that expands in place (Gateway, Workspace): the
+    // The header of an entry that expands in place (Gateway): the
     // arrow is its icon and its fold state at once (right: folded, down:
     // open). Other surfaces (phone tabs, More) keep the items' own icons.
-    const foldHeader = ({ key, label, title = label, open, active, attention, ref, children }: {
+    const foldHeader = ({ key, label, title = label, open, active, attention, children }: {
         key: string; label: string; title?: string; open: boolean; active: boolean;
-        attention?: string; ref?: React.Ref<HTMLDivElement>; children: React.ReactNode;
+        attention?: string; children: React.ReactNode;
     }) => {
         const groupId = `rail-sections-${key}`;
         return (
             <>
                 <ListItemButton
-                    ref={ref}
                     data-rail-item
                     data-rail-parent={key}
                     aria-expanded={open}
@@ -157,9 +156,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         );
     };
 
-    // A rail entry that opens an activity; `childOf` when it sits in a group.
-    const itemButton = (item: ActivityItem, { childOf }: { childOf?: string } = {}) => {
-        const isActiveItem = activeActivity === item.key;
+    // A rail entry that opens an activity (or a group, with its own active
+    // state, ref and click).
+    const itemButton = (item: ActivityItem, over: { active?: boolean; ref?: React.Ref<HTMLDivElement>; onClick?: () => void } = {}) => {
+        const isActiveItem = over.active ?? activeActivity === item.key;
         // Mirrors Layout.handleActivityClick's own targetPath logic, so the
         // rendered href always matches where a click would actually navigate —
         // even for activities that own a level-2 sidebar (item.children).
@@ -169,12 +169,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <ListItemButton
                 key={item.key}
                 data-rail-item
-                data-rail-child={childOf}
-                ref={item.key === 'projects' ? workspaceRef : undefined}
+                ref={over.ref ?? (item.key === 'projects' ? workspaceRef : undefined)}
                 component={targetPath ? RouterLink : 'div'}
                 to={targetPath}
-                aria-current={childOf && isActiveItem ? 'page' : undefined}
-                onClick={() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); }}
+                onClick={over.onClick ?? (() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); })}
                 sx={activityItemSx({
                     ...railFocusSx,
                     '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
@@ -241,23 +239,21 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown(setOpen)}>
                 {railBlocks(activityItems.filter((item) => !item.railHidden)).map((block) => {
                     if (block.type === 'group') {
-                        // A group (Workspace) folds like Gateway's sections, but
-                        // each member is a whole activity with its own sidebar.
+                        // A group (Workspace) is one rail entry; its members'
+                        // sidebars stack in one sidebar under group headers.
                         const { group, items } = block;
-                        const open = isOpen(group.key);
                         const active = items.some((item) => item.key === activeActivity);
-                        // Folded, the group carries its members' dots.
-                        const attention = open ? undefined : items.find((item) => item.attention)?.attention;
+                        const attention = items.find((item) => item.attention)?.attention;
+                        const hasProjects = items.some((item) => item.key === 'projects');
                         return (
-                            <Box key={`group-${group.key}`}>
+                            <React.Fragment key={`group-${group.key}`}>
                                 {items[0].railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
-                                {foldHeader({
-                                    key: group.key, label: group.label, open, active, attention,
-                                    // The Projects tip points at the group while it is folded.
-                                    ref: !open && items.some((item) => item.key === 'projects') ? workspaceRef : undefined,
-                                    children: items.map((item) => itemButton(item, { childOf: group.key })),
+                                {itemButton({ ...items[0], key: group.key, icon: group.icon, label: group.label, railLabel: undefined, attention }, {
+                                    active,
+                                    ref: hasProjects ? workspaceRef : undefined,
+                                    onClick: () => { if (hasProjects) dismissWorkspaceTip(); onActivityClick(items[0]); },
                                 })}
-                            </Box>
+                            </React.Fragment>
                         );
                     }
                     const item = block.item;

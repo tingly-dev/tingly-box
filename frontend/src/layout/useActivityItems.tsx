@@ -35,7 +35,7 @@ import {
     Router as IconRouter,
     tablerMui,
 } from '@/components/icons';
-import { IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
+import { IconBriefcase as TablerBriefcase, IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
@@ -59,6 +59,7 @@ const ProjectsNav = lazy(() => import('@/pages/projects/ProjectsNav'));
 
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
 const IconWriting = tablerMui(TablerWriting);
+const IconWorkspace = tablerMui(TablerBriefcase);
 
 const VMODEL_PATH = '/credentials/virtual-models';
 
@@ -246,7 +247,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         // Dashboard leads, but it is not the landing page — OnboardingGate still
         // opens /agent, and Layout falls back to the 'scenario' activity,
         // independent of this order.
-        const workspaceGroup = { key: 'workspace', label: t('layout.nav.workspaceGroup', { defaultValue: 'Workspace' }) };
+        const workspaceGroup = { key: 'workspace', label: t('layout.nav.workspaceGroup', { defaultValue: 'Workspace' }), icon: <IconWorkspace sx={{ fontSize: 22 }} /> };
         const items: ActivityItem[] = [
             {
                 key: 'dashboard',
@@ -281,8 +282,30 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { key: 'tools', label: t('layout.tools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
                 ],
             },
-            // ── Workspace: Design and Projects fold under one rail entry
-            // (.design/ui-redesign.md, 工作区); each keeps its own sidebar. ──
+            // ── Workspace: Projects and Design share one rail entry and one
+            // sidebar, each under its own group headers (.design/ui-redesign.md, 工作区). ──
+            // Projects — every place Claude Code works from the browser:
+            // projects, where a coordinator runs each task as a thread, and
+            // plain working folders (.design/projects.md). Its sidebar lists
+            // the projects and folders themselves (ProjectsNav), not pages.
+            // The dot says a thread waits on you.
+            ...([{
+                key: 'projects',
+                icon: <IconFolder sx={{ fontSize: 22 }} />,
+                label: t('layout.workspace', { defaultValue: 'Projects' }),
+                railLabel: t('layout.workspaceRail', { defaultValue: 'Projects' }),
+                defaultPath: '/workspace',
+                railGroup: workspaceGroup,
+                attention: projectsWaiting ? t('layout.projectsWaiting') : undefined,
+                sidebar: enableProjects ? (onNavigate: () => void) => (
+                    <Suspense fallback={null}>
+                        <ProjectsNav onNavigate={onNavigate} />
+                    </Suspense>
+                ) : undefined,
+                children: [
+                    { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || p.startsWith('/remote-hosts/') || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
+                ],
+            }] as ActivityItem[]),
             {
                 key: 'design',
                 icon: <IconPalette sx={{ fontSize: 22 }} />,
@@ -325,28 +348,6 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     ] satisfies NavItem[])),
                 ],
             },
-            // Projects — every place Claude Code works from the browser:
-            // projects, where a coordinator runs each task as a thread, and
-            // plain working folders (.design/projects.md). Its sidebar lists
-            // the projects and folders themselves (ProjectsNav), not pages.
-            // The dot says a thread waits on you.
-            ...([{
-                key: 'projects',
-                icon: <IconFolder sx={{ fontSize: 22 }} />,
-                label: t('layout.workspace', { defaultValue: 'Projects' }),
-                railLabel: t('layout.workspaceRail', { defaultValue: 'Projects' }),
-                defaultPath: '/workspace',
-                railGroup: workspaceGroup,
-                attention: projectsWaiting ? t('layout.projectsWaiting') : undefined,
-                sidebar: enableProjects ? (onNavigate: () => void) => (
-                    <Suspense fallback={null}>
-                        <ProjectsNav onNavigate={onNavigate} />
-                    </Suspense>
-                ) : undefined,
-                children: [
-                    { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || p.startsWith('/remote-hosts/') || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
-                ],
-            }] as ActivityItem[]),
             // ── Configuration: set once, rarely revisited ──
             {
                 key: 'credential',

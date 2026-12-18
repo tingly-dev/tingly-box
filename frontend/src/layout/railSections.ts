@@ -35,8 +35,7 @@ export function sectionChildren(item: ActivityItem, section: RailSection): NavIt
     return out;
 }
 
-// Which expandable rail entry (an item with sections, or a group such as
-// Workspace) is open: one at a time, saved per browser.
+// Which expandable rail item is open: one at a time, saved per browser.
 // No saved value means the Gateway is open, so the second level is visible
 // on first use.
 const OPEN_KEY = 'layout.railOpen';
@@ -56,11 +55,9 @@ const writeOpen = (key: string) => {
     window.dispatchEvent(new Event(OPEN_KEY));
 };
 
-/** The expandable rail entry an item opens: its group's, else its own when it has sections. */
+/** The expandable rail entry an item opens: its own, when it has sections. */
 export function railOpenKey(item: ActivityItem | undefined): string | undefined {
-    if (!item) return undefined;
-    if (item.railGroup) return item.railGroup.key;
-    return item.sections?.length ? item.key : undefined;
+    return item?.sections?.length ? item.key : undefined;
 }
 
 /**
@@ -71,8 +68,7 @@ export function railOpenKey(item: ActivityItem | undefined): string | undefined 
 export function useRailOpen(activeActivity: string, activityItems: ActivityItem[]) {
     const open = useSyncExternalStore(subscribe, readOpen);
     const target = railOpenKey(activityItems.find(item => item.key === activeActivity));
-    // Starts at the current entry: a reload keeps the saved fold, and moving
-    // between two items of one group (Design → Projects) is not a move into it.
+    // Starts at the current item: a reload keeps the saved fold.
     const previous = useRef(target);
     useEffect(() => {
         if (previous.current !== target && target && readOpen() !== target) writeOpen(target);

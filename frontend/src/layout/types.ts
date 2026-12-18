@@ -114,12 +114,13 @@ export interface ActivityItem {
      */
     sections?: RailSection[];
     /**
-     * Folds this item into a rail group (Workspace → Design, Projects): the
-     * adjacent items with the same group key sit under one entry that expands
-     * in place like `sections`, and each stays its own activity with its own
-     * sidebar. Only the rail reads it; phone tabs and More list the items.
+     * Joins this item to a rail group (Workspace → Projects, Design): the
+     * adjacent items with the same group key show as one rail entry, and
+     * their sidebars stack in one sidebar titled with the group, each under
+     * its own foldable group headers. Each stays its own activity (routes,
+     * dot); phone tabs and More list the items.
      */
-    railGroup?: { key: string; label: string };
+    railGroup?: { key: string; label: string; icon: ReactNode };
     /** A rule above this item in the rail, starting a new block (Credentials). */
     railDivider?: boolean;
 }
