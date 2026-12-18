@@ -13,14 +13,14 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-func readCodexFeatures(t *testing.T, home string) (map[string]interface{}, bool) {
+func readCodexFeatures(t *testing.T, home string) map[string]interface{} {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
 	require.NoError(t, err)
 	cfg := map[string]interface{}{}
 	require.NoError(t, toml.Unmarshal(data, &cfg))
-	features, ok := cfg["features"].(map[string]interface{})
-	return features, ok
+	features, _ := cfg["features"].(map[string]interface{})
+	return features
 }
 
 func codexBackups(t *testing.T, home string) []string {
@@ -29,11 +29,13 @@ func codexBackups(t *testing.T, home string) []string {
 	return matches
 }
 
-// The switch works in every auth mode, nil leaves the flag alone, and one
-// apply backs the file up at most once.
+// The on/off rules themselves are tested in internal/config. Here: the flag is
+// applied after the mode's own step, both when that step merged config.toml
+// (gateway) and when it had nothing to write (Direct); one apply makes at
+// most one backup; nil leaves the flag alone.
 func TestApplyCodex_RespectSystemProxy(t *testing.T) {
-	on, off := true, false
-	for _, mode := range []serverconfig.CodexAuthMode{serverconfig.CodexAuthAPIKey, serverconfig.CodexAuthHybrid, serverconfig.CodexAuthChatGPT} {
+	on := true
+	for _, mode := range []serverconfig.CodexAuthMode{serverconfig.CodexAuthAPIKey, serverconfig.CodexAuthChatGPT} {
 		t.Run(string(mode), func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
@@ -41,39 +43,27 @@ func TestApplyCodex_RespectSystemProxy(t *testing.T) {
 			cfg, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
 			require.NoError(t, err)
 			cfg.Rules = []typ.Rule{{UUID: "a", Scenario: typ.ScenarioCodex, RequestModel: "gpt-5.6-luna", Active: true}}
-			var tokens *serverconfig.CodexChatGPTTokens
+			req := CodexApply{WriteCatalog: true, AuthMode: mode}
 			if mode == serverconfig.CodexAuthChatGPT {
-				tokens = &serverconfig.CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
+				req.ChatGPTTokens = &serverconfig.CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
 			}
 			dir := filepath.Join(home, ".codex")
 			require.NoError(t, os.MkdirAll(dir, 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "config.toml"),
 				[]byte("[features]\nweb_search_request = true\n"), 0o644))
 
-			res, err := ApplyCodex(cfg, cfg.LocalBaseURL(), CodexApply{
-				WriteCatalog: true, AuthMode: mode, ChatGPTTokens: tokens, RespectSystemProxy: &on,
-			})
+			req.RespectSystemProxy = &on
+			res, err := ApplyCodex(cfg, cfg.LocalBaseURL(), req)
 			require.NoError(t, err)
 			require.True(t, res.Config.Success, res.Config.Message)
-			features, _ := readCodexFeatures(t, home)
-			assert.Equal(t, map[string]interface{}{"web_search_request": true, "respect_system_proxy": true}, features)
-			assert.LessOrEqual(t, len(codexBackups(t, home)), 1, "one apply, at most one backup: %v", codexBackups(t, home))
+			assert.Equal(t, map[string]interface{}{"web_search_request": true, "respect_system_proxy": true}, readCodexFeatures(t, home))
+			assert.Len(t, codexBackups(t, home), 1, "one apply, one backup")
 
-			// nil keeps it.
-			res, err = ApplyCodex(cfg, cfg.LocalBaseURL(), CodexApply{WriteCatalog: true, AuthMode: mode, ChatGPTTokens: tokens})
+			req.RespectSystemProxy = nil
+			res, err = ApplyCodex(cfg, cfg.LocalBaseURL(), req)
 			require.NoError(t, err)
 			require.True(t, res.Config.Success, res.Config.Message)
-			features, _ = readCodexFeatures(t, home)
-			assert.Equal(t, true, features["respect_system_proxy"])
-
-			// Off removes only the flag.
-			res, err = ApplyCodex(cfg, cfg.LocalBaseURL(), CodexApply{
-				WriteCatalog: true, AuthMode: mode, ChatGPTTokens: tokens, RespectSystemProxy: &off,
-			})
-			require.NoError(t, err)
-			require.True(t, res.Config.Success, res.Config.Message)
-			features, _ = readCodexFeatures(t, home)
-			assert.Equal(t, map[string]interface{}{"web_search_request": true}, features)
+			assert.Equal(t, true, readCodexFeatures(t, home)["respect_system_proxy"], "nil keeps the flag")
 		})
 	}
 }
