@@ -52,9 +52,10 @@ const GuardrailsPage = () => {
     const [selectedExportPaths, setSelectedExportPaths] = useState<string[]>([]);
     const [exporting, setExporting] = useState(false);
 
+    // `loading` starts true; only the first read clears it, so the re-read after
+    // an import updates the page in place instead of unmounting it.
     const loadGuardrails = useCallback(async () => {
         try {
-            setLoading(true);
             const [guardrailsConfig, guardrailsHistory] = await Promise.all([
                 api.getGuardrailsConfig(),
                 api.getGuardrailsHistory(),
