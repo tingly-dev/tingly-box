@@ -200,3 +200,69 @@ describe('a section\'s sidebar', () => {
         expect(screen.getAllByRole('separator')).toHaveLength(2);
     });
 });
+
+describe('the Workspace group', () => {
+    const workspace = { key: 'workspace', label: 'Workspace' };
+    const grouped: ActivityItem = { ...design, railGroup: workspace };
+    const projects: ActivityItem = { key: 'projects', icon: null, label: 'Projects', defaultPath: '/workspace', railGroup: workspace, attention: 'A thread waits on you', children: [{ path: '/workspace', label: 'Projects' }] };
+    const credential: ActivityItem = { key: 'credential', icon: null, label: 'Credentials', defaultPath: '/credentials', railDivider: true, children: [{ path: '/credentials', label: 'Credentials' }] };
+    const items = [gateway, grouped, projects, credential];
+    const activityOf = (path: string) => path.startsWith('/image') ? 'design' : path.startsWith('/workspace') ? 'projects' : path.startsWith('/credentials') ? 'credential' : 'scenario';
+
+    function GroupRail() {
+        const { pathname } = useLocation();
+        const active = activityOf(pathname);
+        const rail = useRailOpen(active, items);
+        return <ActivityBar activityItems={items} activeActivity={active} onActivityClick={() => {}} isOpen={rail.isOpen} setOpen={rail.setOpen} />;
+    }
+    const renderGroup = (path: string) => render(
+        <MemoryRouter initialEntries={[path]}>
+            <Routes><Route path="*" element={<GroupRail />} /></Routes>
+        </MemoryRouter>,
+    );
+    const header = () => screen.getByRole('button', { name: /Workspace/ });
+
+    it('folds Design and Projects under one entry, opened by moving into either', async () => {
+        renderGroup('/agent');
+        expect(header()).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('link', { name: /Design/ })).toBeNull();
+        // Folded, the group carries the Projects dot.
+        expect(screen.getByLabelText('A thread waits on you')).toBeInTheDocument();
+        fireEvent.click(header());
+        expect(header()).toHaveAttribute('aria-expanded', 'true');
+        // One open entry at a time: the Gateway folds.
+        expect(parent()).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(screen.getByRole('link', { name: /Projects/ }));
+        expect(screen.getByRole('link', { name: /Projects/ })).toHaveAttribute('aria-current', 'page');
+        expect(localStorage.getItem('layout.railOpen')).toBe('workspace');
+    });
+
+    it('keeps a fold while moving between its own items, and the URL reopens it from outside', () => {
+        localStorage.setItem('layout.railOpen', '');
+        const { result, rerender } = renderHook(({ active }) => useRailOpen(active, items), { initialProps: { active: 'design' } });
+        rerender({ active: 'projects' });
+        expect(result.current.isOpen('workspace')).toBe(false);
+        rerender({ active: 'credential' });
+        rerender({ active: 'design' });
+        expect(result.current.isOpen('workspace')).toBe(true);
+    });
+
+    it('steps into and out of the group with the arrow keys', () => {
+        renderGroup('/image/playground');
+        // A first visit keeps the default (Gateway open): the folded group is the selected entry.
+        expect(header()).toHaveAttribute('aria-expanded', 'false');
+        header().focus();
+        fireEvent.keyDown(header(), { key: 'ArrowRight' });
+        fireEvent.keyDown(header(), { key: 'ArrowDown' });
+        expect(screen.getByRole('link', { name: /Design/ })).toHaveFocus();
+        fireEvent.keyDown(screen.getByRole('link', { name: /Design/ }), { key: 'Escape' });
+        expect(header()).toHaveFocus();
+        expect(header()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('sets Credentials off with a rule above it', () => {
+        renderGroup('/credentials');
+        const credentials = screen.getByRole('link', { name: /Credentials/ });
+        expect(credentials.previousElementSibling).toHaveProperty('tagName', 'HR');
+    });
+});

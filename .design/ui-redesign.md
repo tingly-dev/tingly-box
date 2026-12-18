@@ -10,18 +10,18 @@
 
 ## 智能网关导航
 
-**现行契约**。桌面保留 88px rail + 200px sidebar。一级「智能网关 / Gateway」在 rail 里**原位展开**为三个二级入口 **Agent · Team · Tools（工具）**（2026-12-17，取代 #3160 起"一个侧栏装下全部分组"的做法；恢复 #3160 之前 Agent / Team / 扩展各有侧栏的心智，但层级放在一级做，不再各占一个 rail 图标）。点二级入口打开该页，sidebar 只列这一段的行，标题即段名。组头采用 12px 轻标题与右对齐箭头。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵完整的树（不分段）。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
+**现行契约**。桌面保留 88px rail + 200px sidebar。一级「智能网关 / Gateway」在 rail 里**原位展开**为三个二级入口 **Agent · Team · Tools（工具）**（2026-12-17，取代 #3160 起"一个侧栏装下全部分组"的做法；恢复 #3160 之前 Agent / Team / 扩展各有侧栏的心智，但层级放在一级做，不再各占一个 rail 图标）。点二级入口打开该页，sidebar 只列这一段的行，标题即段名。组头采用 12px 轻标题与右对齐箭头。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。rail 一级自上而下：Dashboard、Gateway、Workspace（工作区：Design、Projects）、分隔线、Credentials；分隔线把常用的目的地和设一次就少回来的配置分开（用户 2026-12-18）。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵完整的树（不分段）。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
 
 **rail 原位展开（手风琴）。**
 
 | 问题 | 决定 |
 | --- | --- |
-| 哪些一级项可展开 | 只有 Gateway（`ActivityItem.sections`）。Dashboard、Design、Projects、Credentials、System 的二级本来就是一张页面列表，没有"各自带侧栏的子段"，保持原样；机制是通用的，以后别的项加 `sections` 即可。 |
+| 哪些一级项可展开 | Gateway 与 Workspace（用户 2026-12-18）。Gateway 是一个 activity 分成几段（`ActivityItem.sections`，各段切同一棵侧栏树）。Workspace 是 rail 上的分组（`ActivityItem.railGroup`）：Design、Projects 仍是各自独立的 activity，各带自己的侧栏、路由、提醒 dot，只是在 rail 上收在「工作区 / Workspace」下；手机底栏、更多页不看分组，照旧列 Projects、Design。两者的父项、箭头、子项样式、记忆和键盘完全相同（同一段 rail 代码）。Dashboard、Credentials、System 保持单项。命名：「工作区」只用于这个分组；#3243 之后 `layout.workspace*`、`workspaceTip`、`workspaceGate`、`workspaceHome.*` 这些 key 的文案都是「项目 / Projects」，分组用新 key `layout.nav.workspaceGroup`，不复用它们。 |
 | 子项样式 | 纯展开，与其他一级项完全一致（用户 2026-12-17）：三个子项就是普通 rail 项（22px 图标、52px 高、同一标签、悬停和选中样式），排在 Gateway 下方，不加底色框、引导线或缩进，唯一的区别是 Gateway 的箭头可以把它们折叠起来。子项宽 80px，「Tools / 工具 / Утилиты」都不截断，长俄文标签悬停 title 显示全名。试过的底色框、引导线、2×2 图标、图标行、纯文字原型都不用。图标：rail 上 Gateway 的图标就是箭头（右 = 折叠，下 = 展开，150ms 旋转），图标兼作开合提示，不再另加小箭头；手机底栏、更多页等其他位置用 `Router`。Agent 接过 Gateway 原来的 `AiAgents`，Team 用 `Users`，Tools 用 `Handyman`（扳手与螺丝刀；`Terminal` 留给段内的 MCP Tools 行）。当前子项用同一个实色选中块（`navRowSelectedSx`）；展开时父项只加粗，不再重复选中块；折叠时若当前页在其中，父项接过选中块，位置仍可见。不加强调色，不在 rail 放数量（数字在侧栏行里，rail 太窄）；需要提醒时沿用 rail 的 dot。 |
 | 原有分组 | 没有单独的 tab 条；原来的二级就是侧栏里的分组。展开放到 rail 后，侧栏不再做二级折叠（用户 2026-12-17）：Agent 段摊平为置顶区 ─ Claude Code（默认与 profile）─ 其他 Agents ─ API，各块之间只用分隔线，无组头；Team 同样无组头；Tools 段是 MCP ─ 工具页两块，中间一条分隔线，也无组头，侧栏标题已说明。置顶、眼睛（显隐编辑，只在 Agent 段）等其他功能不变。`scenario.gatewayGroups` 折叠偏好只剩手机切页面板在用。 |
 | MCP 与工具页合为 Tools | 原来 MCP 和 Power-ups 各占一个子项；合为一个「Tools / 工具」（用户 2026-12-17）。MCP 在上，分隔线下是测试台、护栏、技能。理由：护栏和技能关闭时 Power-ups 段只剩测试台一页，却占一个 rail 子项；而且它与齿轮菜单的 Power-ups（功能开关：VModel、项目、Remote、Tingly-Design、护栏、技能）同名、内容却不同。比较过 Extensions/扩展（与齿轮「扩展」撞名）、Integrations/集成、Capabilities/能力、Connections/连接、Plugins/插件（只贴合 MCP，或与现有用词冲突），选 Tools：四类都是工具页，与 MCP Tools 的用词一致；段内首行仍叫「MCP Tools」（用户确认保留）。齿轮菜单仍叫 Power-ups / 扩展，只放开关，不放页面（[power-ups.md](./power-ups.md)）。代价：测试台、护栏比以前多一次点击。以后加入的类别在段内另起一块；只有类别变多或某类成为高频核心时，才拆成单独子项。 |
-| 同时展开几个 | 一次一个（`layout.railOpen` 存当前展开的一级 key）。目前只有 Gateway 可展开，规则先定好。 |
-| 记忆与折叠 | 本机记忆（localStorage，不随 `uiPrefs` 同步：和侧栏折叠一样是窗口布局偏好）。无记录时展开。用户折叠后刷新仍折叠；URL 从别的一级进入 Gateway 时自动重新展开。sidebar 收起（rail 浮层模式）时子项照常在 rail 里，点有多页的子项弹出该段浮层。 |
+| 同时展开几个 | 一次一个（`layout.railOpen` 存当前展开的一级 key：`scenario` 或 `workspace`）。展开 Workspace 会收起 Gateway，反之亦然。 |
+| 记忆与折叠 | 本机记忆（localStorage，不随 `uiPrefs` 同步：和侧栏折叠一样是窗口布局偏好）。无记录时展开。用户折叠后刷新仍折叠；URL 从别的一级进入 Gateway 或 Workspace 时自动重新展开，在 Design 与 Projects 之间移动不算进入。Workspace 折叠时，Projects 的 dot 和「认识项目」引导气泡挂在 Workspace 父项上。sidebar 收起（rail 浮层模式）时子项照常在 rail 里，点有多页的子项弹出该段浮层。 |
 | URL 与前进后退 | URL 仍是页面地址，展开状态和当前段都由 URL 推出（`resolveActiveSection`）：先找匹配的侧栏行所属的组，再看段的 `claims`（Team：`/agent/team/*`；Tools：`/mcp/*`、`/bench`、`/guardrails/*`、`/prompt/skill`），都不中则保持上次的段。子项是普通链接（可右键新标签打开）：Agent → `/agent`（仍按最近配置落点）、Team → `/agent/team`、Tools → `/mcp/tools`。父项是按钮，只开合，不导航。 |
 | 键盘 | 上下 / Home / End 在 rail 可见项间移动；父项上 → 展开或进入第一个子项，← 折叠；子项上 ← 回到父项，Esc 折叠并把焦点还给父项；Enter / Space 原生（跟随链接、开合）。焦点环用正文色描边，不用强调色。父项 `aria-expanded` + `aria-controls`，子项在 `role="group"` 里，当前项 `aria-current="page"`。 |
 | 窄屏与抽屉 | 900–1200px 自动收起 sidebar 的逻辑不变，rail 仍显示子项。md 以下的抽屉复用同一个 rail，点有多页的子项保留抽屉并显示该段侧栏，单页子项关闭抽屉。手机壳（`?ui=mobile`）不变。 |

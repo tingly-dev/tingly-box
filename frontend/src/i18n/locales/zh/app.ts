@@ -163,6 +163,7 @@ export default {
       "home": "智能网关",
       "gatewayRail": "智能网关",
       "railAgent": "Agent",
+      "workspaceGroup": "工作区",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.
       "useOpenAI": "OpenAI SDK",

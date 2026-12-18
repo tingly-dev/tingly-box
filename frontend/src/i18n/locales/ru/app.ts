@@ -175,6 +175,7 @@ export default {
       "home": "ИИ-шлюз",
       "gatewayRail": "ИИ-шлюз",
       "railAgent": "Агенты",
+      "workspaceGroup": "Рабочая область",
       "settings": "Настройки",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",

@@ -167,6 +167,7 @@ export default {
       "home": "AI Gateway",
       "gatewayRail": "Gateway",
       "railAgent": "Agent",
+      "workspaceGroup": "Workspace",
       "settings": "Settings",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",
