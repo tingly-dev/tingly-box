@@ -193,9 +193,47 @@ team, the dashboard once it has provider rows) keep it.
   entry for nothing.
 - A hook that re-reads when its inputs change should not read before its
   inputs have loaded: take an `enabled` flag (see `useClientConfigStatus`).
+- After a write, change the row it touched (from the write's answer, or at
+  once with a rollback on failure); don't set the page's `loading` again.
+  `PageLayout` unmounts its children while `loading` is true, so a reload
+  through it drops scroll position, open menus and every row's local state.
+  See "Credentials: one row per action" below.
 - A page that needs several scenario flags reads them with
   `api.getScenarioFlags(scenario)` in one call, not one `getScenarioFlag` /
   `getScenarioStringFlag` per key.
+
+## Credentials: one row per action (2026-12)
+
+Every write on `/credentials` used to end in `loadProviders()`, which set the
+page's `loading` flag: `PageLayout` unmounted the whole page (blank for
+<200 ms, its spinner after that), the list was read again, the edit dialogs
+remounted (another `GET /config`), the quota hook re-read every provider when
+the count changed, and the scroll position went back to the top.
+
+`pages/credential/useCredentialList.ts` now owns the list. Only the first read
+shows the loading state. Toggle and delete change the row at once and put it
+back (in its old place) if the server refuses; edit applies the provider the
+`PUT` answers with (`useProviderEditDialog`'s `onUpdated` gets it); a token
+refresh applies the tokens `POST /oauth/refresh` answers with; reauthorize
+re-reads that one provider. Add still re-reads the list, quietly, because the
+add flows (form, import, OAuth, cloud) can create several providers.
+`useProviderQuota` asks only about providers it hasn't asked about yet.
+
+Measured with `frontend/scripts/measure-credential-actions.mjs` (mock build;
+the row the action works on is scrolled to mid-viewport first):
+
+| action | requests before | after | page remounts / scroll reset |
+|---|---|---|---|
+| toggle enabled | 2 (`toggle`, list) | 1 | yes → no |
+| edit (save unchanged) | 4 (`GET` one, `PUT`, list, `/config`) | 2 | yes → no |
+| delete | 4 (`DELETE`, list, quota batch of all, `/config`) | 1 | yes → no |
+| refresh OAuth token | 3 (`refresh`, list, `/config`) | 1 | yes → no |
+| reauthorize (OAuth) | list + remount (by code; needs a real sign-in) | 1 `GET` of that provider | yes → no |
+| add (Connect AI form) | 4 (`POST`, list, quota batch of all, `/config`) | 3 (`POST`, list, quota batch of the new one) | yes → no |
+| proxy on/off, quota refresh, sort | unchanged: already row-level | | no |
+
+There was no "test" action or manual reordering on the page; sorting is
+client-side.
 
 ## Boot chain (2026-12)
 

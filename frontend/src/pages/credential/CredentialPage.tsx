@@ -13,6 +13,7 @@ import { MenuChoiceItem } from '@tingly/ui';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
 import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
 import { useProviderProxy } from '@/pages/credential/useProviderProxy';
+import { useCredentialList } from '@/pages/credential/useCredentialList';
 import { useProviderDialog } from '@/hooks/useProviderDialog';
 import { IconArrowsSort, IconLayoutGrid, IconList, IconTable } from '@tabler/icons-react';
 import { Add, VpnKey } from '@/components/icons';
@@ -64,7 +65,6 @@ const SectionTitle = ({ label, count }: { label: string; count: number }) => (
 
 const CredentialPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
-    const [providers, setProviders] = useState<any[]>([]);
     const [view, setView] = useState<CredentialView>(readCredentialView);
     const changeView = (next: CredentialView | null) => {
         if (!next) return;
@@ -81,7 +81,6 @@ const CredentialPage = () => {
     useProviderCatalogLoaded();
     const providerCatalog = getServiceProvidersSync();
     const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
-    const [loading, setLoading] = useState(true);
     const notify = useNotify();
     const { t, i18n } = useTranslation();
 
@@ -97,58 +96,29 @@ const CredentialPage = () => {
         reason: string;
     }>({ open: false, providerUuid: '', providerName: '', reason: '' });
 
-    const { quotaData, refreshing, refreshQuota, redeemReward } = useProviderQuota(providers, { fetchOnMount: true });
-
     const showNotification = useCallback((message: string, severity: 'success' | 'error') => {
         notify[severity](message);
     }, [notify]);
 
-    const applyProviders = (result: Awaited<ReturnType<typeof api.getProviders>>) => {
-        if (result.success) { setProviders(result.data); }
-        else { showNotification(t('credentialPage.loadFailed', { error: result.error }), 'error'); }
-        setLoading(false);
-    };
+    // After the first read, actions change only their row (useCredentialList).
+    const { providers, setProviders, loading, reload, reloadOne, replace, toggle: handleToggleProvider, remove: handleDeleteProvider, applyRefreshedTokens } = useCredentialList(showNotification);
 
-    const loadProviders = async () => {
-        setLoading(true);
-        applyProviders(await api.getProviders());
-    };
-
-    const applyInitialProviders = useEffectEvent(applyProviders);
-    useEffect(() => {
-        let active = true;
-        void api.getProviders().then((result) => {
-            if (active) applyInitialProviders(result);
-        });
-        return () => { active = false; };
-    }, []);
+    const { quotaData, refreshing, refreshQuota, redeemReward } = useProviderQuota(providers, { fetchOnMount: true });
 
     // Standard "Connect AI" add flow: picker + every downstream dialog
     // (form / OAuth / paste / import) via the shared hook + ConnectAIDialogs.
     const connectAI = useProviderDialog(showNotification, {
-        onProviderAdded: () => loadProviders(),
+        // The add flows can create one provider or several: re-read the list quietly.
+        onProviderAdded: () => { void reload(); },
     });
     const { handleConnectAIClick } = connectAI;
 
     const { editProvider: handleEditProvider, providerEditDialogs } = useProviderEditDialog({
         showNotification,
-        onUpdated: loadProviders,
+        onUpdated: (uuid, updated) => (replace(uuid, updated) ? undefined : reloadOne(uuid)),
     });
 
-    const handleDeleteProvider = async (uuid: string) => {
-        const result = await api.deleteProvider(uuid);
-        if (result.success) { showNotification(t('credentialPage.deleted'), 'success'); loadProviders(); }
-        else { showNotification(t('credentialPage.deleteFailed', { error: result.error }), 'error'); }
-    };
-
     const { proxyControl, proxyDialog } = useProviderProxy(providers, { setProviders, notify: showNotification });
-
-    const handleToggleProvider = async (uuid: string) => {
-        const result = await api.toggleProvider(uuid);
-        if (result.success) { showNotification(result.message, 'success'); loadProviders(); }
-        else { showNotification(t('credentialPage.toggleFailed', { error: result.error }), 'error'); }
-    };
-
 
     const openRequestedProvider = useEffectEvent(handleEditProvider);
     const openRequestedPicker = useEffectEvent(handleConnectAIClick);
@@ -177,8 +147,8 @@ const CredentialPage = () => {
     // Reauthorize handlers (add-flow OAuth success is handled by the shared hook)
     const handleReauthSuccess = () => {
         showNotification(t('credentialPage.reauthorized'), 'success');
+        if (oauthReauthUuid) void reloadOne(oauthReauthUuid);
         setOAuthReauthUuid(null);
-        loadProviders();
     };
 
     const handleReauthorize = (providerUuid: string) => {
@@ -198,7 +168,7 @@ const CredentialPage = () => {
     const handleRefreshToken = async (providerUuid: string) => {
         try {
             const response = await api.oauthRefresh({ provider_uuid: providerUuid });
-            if (response?.success) { showNotification(t('credentialPage.tokenRefreshed'), 'success'); await loadProviders(); }
+            if (response?.success) { showNotification(t('credentialPage.tokenRefreshed'), 'success'); await applyRefreshedTokens(providerUuid, response.data); }
             else { promptReauthAfterRefreshFailure(providerUuid, response?.data?.error || response?.error || response?.message || t('credentialPage.unknownError')); }
         } catch (error: any) {
             promptReauthAfterRefreshFailure(providerUuid, error?.response?.data?.error || error?.message || t('credentialPage.unknownError'));
