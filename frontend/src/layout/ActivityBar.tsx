@@ -40,7 +40,7 @@ const MockProfileSwitch = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK =
     ? lazy(() => import('./MockProfileSwitch').then((module) => ({ default: module.MockProfileSwitch })))
     : null;
 
-const neverOpen = () => false;
+const alwaysOpen = () => true;
 
 const railLabelSx = (active: boolean) => ({
     fontWeight: active ? 600 : 400,
@@ -76,7 +76,7 @@ interface ActivityBarProps {
     /** The open page's section of an expandable item (Gateway → Agent, Team, …). */
     activeSection?: string;
     onSectionClick?: (item: ActivityItem, section: RailSection) => void;
-    /** Which expandable item is open (one at a time; railSections.useRailOpen). */
+    /** Which rail groups are unfolded (each on its own; railSections.useRailOpen). */
     isOpen?: (key: string) => boolean;
     setOpen?: (key: string, open: boolean) => void;
     onStandaloneNavigate?: () => void;
@@ -90,7 +90,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     onActivityClick,
     activeSection,
     onSectionClick,
-    isOpen = neverOpen,
+    isOpen = alwaysOpen,
     setOpen,
     onStandaloneNavigate,
     tipsBlocked = false,
@@ -114,9 +114,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         if (el && el.offsetParent !== null) setUserButtonEl(el);
     }, []);
 
-    // The header of an entry that expands in place (Gateway, Workspace): the
-    // arrow is its icon and its fold state at once (right: folded, down:
-    // open). Other surfaces (phone tabs, More) keep the items' own icons.
+    // A group's header in the rail (Gateway, Workspace), drawn like a
+    // grouped sidebar's header (SidebarGroupHeader, as in Design → Image): a
+    // small caret and a quiet title, a label rather than a destination. The
+    // whole line folds the rows below; each group's fold is its own.
     const foldHeader = ({ key, label, title = label, open, active, attention, ref, children }: {
         key: string; label: string; title?: string; open: boolean; active: boolean;
         attention?: string; ref?: React.Ref<HTMLDivElement>; children: React.ReactNode;
@@ -132,19 +133,19 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     aria-controls={groupId}
                     title={title}
                     onClick={() => setOpen?.(key, !open)}
-                    sx={activityItemSx({
+                    sx={{
                         ...railFocusSx,
-                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
-                        ...(active && !open && navRowSelectedSx),
-                        ...(active && open && { color: 'text.primary' }),
-                    })}
+                        mx: 0.25, px: 0, minHeight: 32, justifyContent: 'center', gap: 0.25,
+                        color: active ? 'text.primary' : 'text.secondary',
+                        '&:hover': { bgcolor: 'action.hover', color: 'text.primary', '& .rail-caret': { color: 'text.primary' } },
+                    }}
                 >
-                    <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                        <Badge color="warning" variant="dot" invisible={!attention} title={attention} aria-label={attention}>
-                            <IconExpandMore aria-hidden sx={{ fontSize: 22, transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
-                        </Badge>
-                    </ListItemIcon>
-                    <Typography variant="caption" sx={railLabelSx(active)}>
+                    <Badge color="warning" variant="dot" invisible={!attention} title={attention} aria-label={attention}>
+                        {open
+                            ? <IconExpandMore className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />
+                            : <IconChevronRight className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />}
+                    </Badge>
+                    <Typography noWrap sx={{ fontSize: fontSizes.micro, fontWeight: 600, color: 'inherit', minWidth: 0 }}>
                         {label}
                     </Typography>
                 </ListItemButton>
@@ -241,8 +242,8 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown(setOpen)}>
                 {railBlocks(activityItems.filter((item) => !item.railHidden)).map((block) => {
                     if (block.type === 'group') {
-                        // A group (Workspace) folds like Gateway's sections, but
-                        // each member is a whole activity with its own sidebar.
+                        // A group (Workspace) folds like Gateway, but each
+                        // member is a whole activity with its own sidebar.
                         const { group, items } = block;
                         const open = isOpen(group.key);
                         const active = items.some((item) => item.key === activeActivity);
@@ -263,9 +264,8 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     const item = block.item;
                     const isActiveItem = activeActivity === item.key;
                     if (item.sections?.length) {
-                        // Expands in place: the item toggles its sections, and
-                        // each section opens a page. While folded over the open
-                        // page, the item itself takes the selected look.
+                        // A group of sections: the header folds them, and each
+                        // section opens a page.
                         return (
                             <Box key={item.key}>
                                 {item.railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
