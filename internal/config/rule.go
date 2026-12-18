@@ -165,9 +165,11 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 		rule.UUID = uid
 	}
 
+	prev := c.findRuleByUUID(uid)
+
 	// Incremental validation: references the persisted rule already carries
 	// stay editable even if their provider was disabled/deleted since.
-	if err := c.validateRuleServices(rule, c.findRuleByUUID(uid)); err != nil {
+	if err := c.validateRuleServices(rule, prev); err != nil {
 		return err
 	}
 	if err := validateSmartRoutingRules(rule); err != nil {
@@ -207,7 +209,7 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 
 	// A rename onto another Claude Code slot's fixed name is refused; a rule
 	// that already has one (an older config) stays editable.
-	if prev := c.findRuleByUUID(uid); prev == nil || prev.RequestModel != rule.RequestModel {
+	if prev == nil || prev.RequestModel != rule.RequestModel {
 		if err := c.checkCCFixedNameLocked(rule); err != nil {
 			return err
 		}
@@ -385,30 +387,30 @@ var ccFixedRequestNames = map[string]string{
 	"tingly/cc-fable":    "fable",
 }
 
-// ccFixedNameOwnerLocked returns the slot rule a fixed Claude Code name
-// belongs to in scenario, or nil when the name is not fixed or the slot has no
-// rule.
-func (c *Config) ccFixedNameOwnerLocked(scenario typ.RuleScenario, name string) *typ.Rule {
+// ccFixedNameOwnerLocked returns the slot a fixed Claude Code name belongs to
+// in scenario and that slot's rule; the rule is nil when the name is not fixed
+// or the slot has no rule.
+func (c *Config) ccFixedNameOwnerLocked(scenario typ.RuleScenario, name string) (string, *typ.Rule) {
 	if !scenario.Is(typ.ScenarioClaudeCode) {
-		return nil
+		return "", nil
 	}
 	slot, ok := ccFixedRequestNames[TrimContext1M(name)]
 	if !ok {
-		return nil
+		return "", nil
 	}
-	return c.ccRuleLocked(scenario, slot)
+	return slot, c.ccRuleLocked(scenario, slot)
 }
 
 // checkCCFixedNameLocked rejects giving rule a name that is fixed to another
 // slot's rule of its Claude Code scenario: a settings file naming it would
 // reach the wrong rule.
 func (c *Config) checkCCFixedNameLocked(rule typ.Rule) error {
-	owner := c.ccFixedNameOwnerLocked(rule.GetScenario(), rule.RequestModel)
+	slot, owner := c.ccFixedNameOwnerLocked(rule.GetScenario(), rule.RequestModel)
 	if owner == nil || owner.UUID == rule.UUID {
 		return nil
 	}
 	return fmt.Errorf("request model %q is reserved for the Claude Code %s rule (now %q); pick another name",
-		rule.RequestModel, ccFixedRequestNames[TrimContext1M(rule.RequestModel)], owner.RequestModel)
+		rule.RequestModel, slot, owner.RequestModel)
 }
 
 // warnCCFixedNameConflicts logs rules that already answer to a name fixed to
@@ -458,7 +460,7 @@ func (c *Config) MatchRuleByModelAndScenario(requestModel string, scenario typ.R
 	// A fixed slot name ("cc", "tingly/cc-sonnet", ...) reaches that slot's
 	// rule by UUID, whatever it is called now: settings written before a
 	// rename or before the short names (TEP-2197) keep routing.
-	if owner := c.ccFixedNameOwnerLocked(scenario, requestModel); owner != nil {
+	if _, owner := c.ccFixedNameOwnerLocked(scenario, requestModel); owner != nil {
 		rule := *owner
 		return &rule
 	}

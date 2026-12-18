@@ -60,12 +60,13 @@ export const reapplyClaudeConfig = async (
     }
 };
 
-// A slot rule's rename re-applies once the rule is saved, so the settings file
-// names the rule as it is called now; nothing applied, nothing to update.
-export const applyRuleRename = (
+// A rule saved with a change the settings file carries (a rename, the 1M
+// toggle) re-applies, so the file names and sizes the rules as they are now;
+// nothing applied, nothing to update.
+export const reapplyIfApplied = (
     t: TFunction,
     ctx: AgentApplyContext,
-): Promise<AgentApplyResult> => reapplyClaudeConfig(t, ctx, { onlyIfApplied: true });
+): Promise<AgentApplyResult> => reapplyIfApplied(t, ctx);
 
 // A rule's 1M toggle re-applies once the rule is saved (the rule card waits
 // for the save), so the backend reads the toggled flag from the rule.

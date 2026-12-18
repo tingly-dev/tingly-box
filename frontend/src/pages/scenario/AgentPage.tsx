@@ -205,8 +205,9 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     const handleSlotRulesChange = (updated: Rule[]) => {
         const renamed = hasRenamedRule(rules, updated);
         slots.setRules(updated);
-        if (!renamed || setup.kind !== 'auto' || !setup.applyRuleRename) return;
-        void runApply(() => setup.applyRuleRename!(t, { rules: updated, slots: slotList })).then((result) => {
+        const reapply = setup.kind === 'auto' ? setup.applyRuleRename : undefined;
+        if (!renamed || !reapply) return;
+        void runApply(() => reapply(t, { rules: updated, slots: slotList })).then((result) => {
             if (result.success) {
                 showNotification(t('ruleRename.applied', { client: agent.title }), 'success');
             } else if (result.error) {

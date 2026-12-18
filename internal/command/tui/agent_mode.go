@@ -68,7 +68,7 @@ func agentStatusLabel(cfg *serverconfig.Config, info agent.AgentInfo) string {
 	if cfg == nil {
 		return info.Description
 	}
-	rule, _, err := usecase.NewAgentUseCase(cfg, "localhost").RoutingRule(info.Type)
+	rule, err := usecase.NewAgentUseCase(cfg, "localhost").RoutingRule(info.Type)
 	if err != nil {
 		if info.Description != "" {
 			return "not configured · " + info.Description

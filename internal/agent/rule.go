@@ -46,19 +46,16 @@ var claudeCodeSlotRules = []string{"haiku", "sonnet", "opus", "subagent", "fable
 // with a rule of its own) is left alone, and every other slot rule gets the
 // provider while staying off, so splitting that slot later still routes.
 func (aa *AgentApply) createOrUpdateClaudeCodeRules(providerUUID, model string) (int, int, error) {
-	created, updated := 0, 0
 	// The main rule is found by its UUID: a renamed rule is still the one.
+	created, updated := 0, 0
 	if main := aa.config.GetRuleByUUID(aa.config.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, "cc")); main != nil {
-		main.Services = []*loadbalance.Service{{Active: true, Provider: providerUUID, Model: model}}
-		main.Active = true
-		if err := aa.config.UpdateRule(main.UUID, *main); err != nil {
-			return created, updated, fmt.Errorf("failed to update rule %s: %w", main.RequestModel, err)
+		if err := aa.routeRuleTo(main, &loadbalance.Service{Active: true, Provider: providerUUID, Model: model}); err != nil {
+			return 0, 0, fmt.Errorf("failed to update rule %s: %w", main.RequestModel, err)
 		}
-		updated++
+		updated = 1
 	} else {
 		var err error
-		created, updated, err = aa.createOrUpdateRulesForScenario(typ.ScenarioClaudeCode, "Claude Code", ClaudeCodeRequestModels[:1], providerUUID, model)
-		if err != nil {
+		if created, updated, err = aa.createOrUpdateRulesForScenario(typ.ScenarioClaudeCode, "Claude Code", ClaudeCodeRequestModels[:1], providerUUID, model); err != nil {
 			return created, updated, err
 		}
 	}
@@ -149,12 +146,7 @@ func (aa *AgentApply) createOrUpdateRule(
 	existingRule := aa.config.GetRuleByRequestModelAndScenario(requestModel, scenario)
 
 	if existingRule != nil {
-		// Update existing rule
-		// Replace services with the new one
-		existingRule.Services = []*loadbalance.Service{service}
-		existingRule.Active = true
-
-		if err := aa.config.UpdateRule(existingRule.UUID, *existingRule); err != nil {
+		if err := aa.routeRuleTo(existingRule, service); err != nil {
 			return false, false, fmt.Errorf("failed to update rule: %w", err)
 		}
 		return false, true, nil
@@ -180,4 +172,11 @@ func (aa *AgentApply) createOrUpdateRule(
 	}
 
 	return true, false, nil
+}
+
+// routeRuleTo switches rule on with service as its only service.
+func (aa *AgentApply) routeRuleTo(rule *typ.Rule, service *loadbalance.Service) error {
+	rule.Services = []*loadbalance.Service{service}
+	rule.Active = true
+	return aa.config.UpdateRule(rule.UUID, *rule)
 }
