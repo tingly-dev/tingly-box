@@ -812,6 +812,11 @@ func launchSignature(opts agentboot.ExecutionOptions) string {
 	if opts.EagerHostTools {
 		suggest += "\x00eager-host-tools"
 	}
+	// Extra directories are read at launch (their skills load then). None
+	// keeps the signature a process started before they existed.
+	if len(opts.AddDirs) > 0 {
+		suggest += "\x00add-dirs\x00" + strings.Join(opts.AddDirs, "\x00")
+	}
 	// A replaced system prompt is read once, at launch. Only a host that sets
 	// one on purpose (the Projects coordinator, edited by the user) has one,
 	// and it stays the same from turn to turn.

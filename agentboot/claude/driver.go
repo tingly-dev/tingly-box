@@ -255,6 +255,7 @@ func (d *Driver) buildArgs(
 		StrictMcpConfig:      opts.StrictMcpConfig,
 		PermissionMode:       opts.PermissionMode,
 		SettingsPath:         opts.SettingsPath,
+		AddDirs:              opts.AddDirs,
 		PermissionPromptTool: opts.PermissionPromptTool,
 
 		AdditionalMCPConfigPaths: opts.AdditionalMCPConfigPaths,

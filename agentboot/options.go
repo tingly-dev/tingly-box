@@ -141,6 +141,13 @@ type ExecutionOptions struct {
 	// Settings path (per-execution override)
 	SettingsPath string
 
+	// AddDirs are directories the agent works in besides its working
+	// directory, read at launch (Claude Code's --add-dir). Unlike
+	// permissions.additionalDirectories in the settings file, which only
+	// widens the file tools' reach, Claude Code also loads the skills in
+	// each one's .claude/skills.
+	AddDirs []string
+
 	// PermissionPromptTool specifies the tool for permission prompts (e.g., "stdio")
 	// When set to "stdio", permission requests are sent via stdin/stdout for callback handling
 	PermissionPromptTool string
