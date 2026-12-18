@@ -15,6 +15,7 @@ The following collected assets fill gaps in that package. Brand names and artwor
 | `amd.svg` | [Upstream asset](https://raw.githubusercontent.com/simple-icons/simple-icons/521c96fd04b0ea93034db8715eda5a4de27a58bb/icons/amd.svg) | CC0-1.0 (Simple Icons) |
 | `llamacpp.svg` | [Official llama.cpp icon](https://raw.githubusercontent.com/ggml-org/llama.cpp/2cfef4d117d67ab1dec002915b48a15d11ee1973/media/llama1-icon-transparent.svg) | MIT |
 | `omlx.svg`, `omlx-dark.svg` | [Official light](https://raw.githubusercontent.com/jundot/omlx/4cee64cad10c83a783200700e3d49e1a244fd7c0/docs/images/icon-rounded-light.svg) / [dark](https://raw.githubusercontent.com/jundot/omlx/4cee64cad10c83a783200700e3d49e1a244fd7c0/docs/images/icon-rounded-dark.svg) | Apache-2.0 |
+| `rapid-mlx.png` | [Official app logo](https://raw.githubusercontent.com/raullenchai/Rapid-MLX/70460495835d0b5ea67097c8c833a478ebc5a4d3/apps/rapid-mac/Sources/Rapid/Resources/Assets.xcassets/RapidLogo.imageset/RapidLogo@3x.png) | Apache-2.0 |
 
 Collected project license texts are retained in `licenses/`.
 
