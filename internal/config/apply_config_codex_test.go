@@ -725,7 +725,7 @@ func TestReadCodexConfig_MissingFile(t *testing.T) {
 // (with requires_openai_auth=true) rather than in auth.json.
 
 func TestRenderCodexConfigTOML_HybridEmbedsBearerToken(t *testing.T) {
-	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "tingly-box-secret")
+	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "tingly-box-secret", false)
 	if err != nil {
 		t.Fatalf("RenderCodexConfigTOML: %v", err)
 	}
@@ -752,7 +752,7 @@ func TestRenderCodexConfigTOML_GatewayProviderShape(t *testing.T) {
 	// is sourced from auth.json (requires_openai_auth=true), and the removed
 	// `preferred_auth_method` field must not reappear (config-schema.json is
 	// additionalProperties:false and rejects it).
-	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "")
+	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "", false)
 	if err != nil {
 		t.Fatalf("RenderCodexConfigTOML: %v", err)
 	}

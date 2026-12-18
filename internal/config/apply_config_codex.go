@@ -243,22 +243,13 @@ func isTinglyManagedCodexConfig(cfg map[string]interface{}) bool {
 // never-configured machine reads as "not applied" and the form falls back to
 // defaults.
 func ReadCodexConfig() (prefs *CodexPrefs, writeCatalog bool, exists bool, err error) {
-	homeDir, err := os.UserHomeDir()
+	cfg, ok, err := readCodexConfigTOML()
 	if err != nil {
-		return nil, false, false, fmt.Errorf("failed to get home directory: %w", err)
+		return nil, false, false, err
 	}
-	targetPath := filepath.Join(homeDir, ".codex", "config.toml")
-
-	data, readErr := os.ReadFile(targetPath)
-	if readErr != nil {
-		// Missing file is not an error — first-time setup, no applied state.
-		return DefaultCodexPrefs(), false, false, nil
-	}
-
-	cfg := map[string]interface{}{}
-	if err := tomlpkg.Unmarshal(data, &cfg); err != nil {
-		// Unparseable file: surface the error but still report non-existence so
-		// the form falls back to defaults rather than showing a blank state.
+	if !ok {
+		// Missing or unparseable file: no applied state, so the form falls
+		// back to defaults rather than showing a blank state.
 		return DefaultCodexPrefs(), false, false, nil
 	}
 
@@ -405,7 +396,8 @@ func ApplyCodexConfigWithContextWindows(baseURL string, models []string, prefs *
 // RenderCodexConfigTOML returns the TOML that would be written to a fresh
 // ~/.codex/config.toml — i.e. the merge applied to an empty starting point.
 // Used by the preview endpoint so the UI can show exactly what's pending.
-func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, writeCatalog bool, bearerToken string) ([]byte, error) {
+// respectSystemProxy adds `[features] respect_system_proxy = true`.
+func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, writeCatalog bool, bearerToken string, respectSystemProxy bool) ([]byte, error) {
 	catalogPathForConfig := ""
 	if len(models) > 0 && writeCatalog {
 		// Guard against environments where UserHomeDir returns "" with no
@@ -418,6 +410,9 @@ func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, w
 	}
 	cfg := map[string]interface{}{}
 	mergeCodexConfig(cfg, baseURL, models, catalogPathForConfig, prefs, bearerToken)
+	if respectSystemProxy {
+		setCodexRespectSystemProxy(cfg, true)
+	}
 	return tomlpkg.Marshal(cfg)
 }
 

@@ -30,6 +30,8 @@ tabs, the Quick tab is a typed form of model/reasoning knobs, and the
 Manual tab previews the real, server-rendered files. Scope is deliberately
 limited to **model / reasoning / profile** keys — no `approval_policy` /
 `sandbox_mode` safety toggles, no network-retry tuning.
+The one network key tb writes, `[features] respect_system_proxy`, sits outside
+the Quick prefs, next to Authentication: see `codex-system-proxy.md`.
 
 ---
 

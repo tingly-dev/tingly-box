@@ -223,7 +223,7 @@ func executeClaudeWithEnv(env *protocoltest.AgentTestEnv, prompt string, timeout
 // config.ApplyCodexAuth writes; that function targets the real ~/.codex, so
 // the payload is built here instead.
 func codexHomeFiles(gatewayURL, model, apiKey string) (configTOML, authJSON []byte, err error) {
-	configTOML, err = config.RenderCodexConfigTOML(gatewayURL, []string{model}, config.DefaultCodexPrefs(), false, "")
+	configTOML, err = config.RenderCodexConfigTOML(gatewayURL, []string{model}, config.DefaultCodexPrefs(), false, "", false)
 	if err != nil {
 		return nil, nil, fmt.Errorf("render codex config: %w", err)
 	}

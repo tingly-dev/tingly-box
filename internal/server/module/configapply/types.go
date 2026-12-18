@@ -95,6 +95,9 @@ type CodexConfigResponse struct {
 	Exists       bool              `json:"exists"`
 	Preferences  config.CodexPrefs `json:"preferences"`
 	WriteCatalog bool              `json:"writeCatalog"`
+	// RespectSystemProxy is `[features] respect_system_proxy` in config.toml,
+	// whoever wrote it (see .design/codex-system-proxy.md).
+	RespectSystemProxy bool `json:"respectSystemProxy"`
 }
 
 // ApplyOpenCodeConfigResponse is the response for ApplyOpenCodeConfigFromState
@@ -119,6 +122,11 @@ type OpenCodeConfigPreviewResponse struct {
 type ApplyCodexConfigRequest struct {
 	Preferences  *config.CodexPrefs `json:"preferences"`
 	WriteCatalog *bool              `json:"writeCatalog"`
+
+	// RespectSystemProxy sets (true) or removes (false) `[features]
+	// respect_system_proxy` in config.toml, in every auth mode. nil leaves the
+	// file's current value alone. Other [features] keys are never touched.
+	RespectSystemProxy *bool `json:"respectSystemProxy,omitempty"`
 
 	// AuthMode selects how ~/.codex/auth.json and the gateway credential are
 	// wired:
