@@ -66,7 +66,7 @@ export const reapplyClaudeConfig = async (
 export const reapplyIfApplied = (
     t: TFunction,
     ctx: AgentApplyContext,
-): Promise<AgentApplyResult> => reapplyIfApplied(t, ctx);
+): Promise<AgentApplyResult> => reapplyClaudeConfig(t, ctx, { onlyIfApplied: true });
 
 // A rule's 1M toggle re-applies once the rule is saved (the rule card waits
 // for the save), so the backend reads the toggled flag from the rule.
@@ -74,4 +74,4 @@ export const applyContext1M = (
     t: TFunction,
     ctx: AgentApplyContext,
     _change: { enabled: boolean; ruleUuid?: string },
-): Promise<AgentApplyResult> => reapplyClaudeConfig(t, ctx, { onlyIfApplied: true });
+): Promise<AgentApplyResult> => reapplyIfApplied(t, ctx);
