@@ -399,7 +399,8 @@ func ApplyCodexConfigWithContextWindows(baseURL string, models []string, prefs *
 // RenderCodexConfigTOML returns the TOML that would be written to a fresh
 // ~/.codex/config.toml — i.e. the merge applied to an empty starting point.
 // Used by the preview endpoint so the UI can show exactly what's pending.
-func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, writeCatalog bool, bearerToken string) ([]byte, error) {
+// respectSystemProxy adds `[features] respect_system_proxy = true`.
+func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, writeCatalog bool, bearerToken string, respectSystemProxy bool) ([]byte, error) {
 	catalogPathForConfig := ""
 	if len(models) > 0 && writeCatalog {
 		// Guard against environments where UserHomeDir returns "" with no
@@ -412,6 +413,9 @@ func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, w
 	}
 	cfg := map[string]interface{}{}
 	mergeCodexConfig(cfg, baseURL, models, catalogPathForConfig, prefs, bearerToken)
+	if respectSystemProxy {
+		setCodexRespectSystemProxy(cfg, true)
+	}
 	return tomlpkg.Marshal(cfg)
 }
 

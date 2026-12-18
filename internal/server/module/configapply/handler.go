@@ -135,11 +135,17 @@ func (h *Handler) GetCodexConfig(c *gin.Context) {
 	if prefs == nil {
 		prefs = config.DefaultCodexPrefs()
 	}
+	respectProxy, err := config.ReadCodexRespectSystemProxy()
+	if err != nil {
+		apierr.Failure(c, http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(http.StatusOK, CodexConfigResponse{
-		Success:      true,
-		Exists:       exists,
-		Preferences:  *prefs,
-		WriteCatalog: writeCatalog,
+		Success:            true,
+		Exists:             exists,
+		Preferences:        *prefs,
+		WriteCatalog:       writeCatalog,
+		RespectSystemProxy: respectProxy,
 	})
 }
 
@@ -564,10 +570,11 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 
 	// The same apply as the CLI's `agent apply codex`.
 	result, err := agent.ApplyCodex(cfg, cfg.LocalBaseURL(), agent.CodexApply{
-		Prefs:         req.Preferences,
-		WriteCatalog:  req.WriteCatalog == nil || *req.WriteCatalog,
-		AuthMode:      authMode,
-		ChatGPTTokens: chatgptTokens,
+		Prefs:              req.Preferences,
+		WriteCatalog:       req.WriteCatalog == nil || *req.WriteCatalog,
+		AuthMode:           authMode,
+		ChatGPTTokens:      chatgptTokens,
+		RespectSystemProxy: req.RespectSystemProxy,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyCodexConfigResponse{
@@ -649,7 +656,7 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 	if config.CodexAuthMode(req.AuthMode) == config.CodexAuthHybrid {
 		configBearerToken = apiKey
 	}
-	tomlBytes, err := config.RenderCodexConfigTOML(codexBaseURL, models, prefs, writeCatalog, configBearerToken)
+	tomlBytes, err := config.RenderCodexConfigTOML(codexBaseURL, models, prefs, writeCatalog, configBearerToken, req.RespectSystemProxy != nil && *req.RespectSystemProxy)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{
 			Success: false,

@@ -68,6 +68,8 @@ export const configApplyApi = {
         writeCatalog?: boolean,
         authMode?: 'apikey' | 'chatgpt' | 'hybrid',
         oauthProviderUuid?: string,
+        // undefined leaves `[features] respect_system_proxy` as it is.
+        respectSystemProxy?: boolean,
     ): Promise<any> =>
         rawControlCall(
             (client, headers) => client.POST('/api/v1/config/apply/codex', {
@@ -77,6 +79,7 @@ export const configApplyApi = {
                     writeCatalog: writeCatalog ?? true,
                     authMode: authMode ?? 'apikey',
                     oauthProviderUuid: oauthProviderUuid ?? '',
+                    respectSystemProxy,
                 },
             }),
             // Callers read `message` (not `error`) on this endpoint — keep the
@@ -90,6 +93,8 @@ export const configApplyApi = {
         writeCatalog?: boolean,
         authMode?: 'apikey' | 'chatgpt' | 'hybrid',
         oauthProviderUuid?: string,
+        // undefined leaves `[features] respect_system_proxy` as it is.
+        respectSystemProxy?: boolean,
     ): Promise<any> =>
         rawControlCall(
             async (client, headers) => client.POST('/api/v1/config/preview/codex', {
@@ -99,6 +104,7 @@ export const configApplyApi = {
                     writeCatalog: writeCatalog ?? true,
                     authMode: authMode ?? 'apikey',
                     oauthProviderUuid: oauthProviderUuid ?? '',
+                    respectSystemProxy,
                     baseUrl: await getApiBaseUrl(),
                 },
             }),

@@ -362,6 +362,12 @@ export default {
       "noProvider": "Нет OAuth-провайдера Codex — сначала войдите",
       "selectProvider": "Выберите OAuth-провайдера Codex",
       "keepExisting": "Оставить текущий auth.json (не изменять)"
+    },
+    "network": {
+      "title": "Сеть",
+      "systemProxy": "Системный прокси",
+      "systemProxyPurpose": "Codex использует системный прокси для своих соединений",
+      "systemProxyTooltip": "Codex подключается к OpenAI по WebSocket, который без этой опции игнорирует прокси. С ней Codex следует настройкам прокси macOS / Windows (включая PAC), затем HTTPS_PROXY. Включите, если OpenAI доступен только через прокси. В Codex функция экспериментальная; выключено — поведение Codex по умолчанию. Остальные ключи [features] в config.toml сохраняются."
     }
   },
   "openCodeConfig": {

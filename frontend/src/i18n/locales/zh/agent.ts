@@ -331,6 +331,12 @@ export default {
       "noProvider": "暂无 Codex OAuth 账号——请先登录",
       "selectProvider": "选择一个 Codex OAuth 账号",
       "keepExisting": "保留现有 auth.json（不修改）"
+    },
+    "network": {
+      "title": "网络",
+      "systemProxy": "使用系统代理",
+      "systemProxyPurpose": "让 Codex 自身的连接走系统代理",
+      "systemProxyTooltip": "Codex 连接 OpenAI 的 WebSocket 默认不走代理，打开此项后才会使用。开启后 Codex 依次使用 macOS / Windows 的代理设置（含 PAC）和 HTTPS_PROXY。如果只能通过代理访问 OpenAI，请打开。此功能在 Codex 中仍属实验性；关闭即 Codex 默认行为。config.toml 中 [features] 的其他键保持不变。"
     }
   },
   "openCodeConfig": {
