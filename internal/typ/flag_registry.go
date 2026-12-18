@@ -2,8 +2,11 @@ package typ
 
 import (
 	"fmt"
+	"strings"
+
 
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 )
 
 // FlagValueType describes how a rule flag is represented in storage and UI.
@@ -155,6 +158,21 @@ func (f RuleFlags) ValidateWebTool() error {
 	return nil
 }
 
+// ValidateThinkingLevels rejects a thinking_levels value naming a level that
+// is not on the thinking ladder. Empty (fall back to the catalog) is valid.
+func (f RuleFlags) ValidateThinkingLevels() error {
+	if strings.TrimSpace(f.ThinkingLevels) == "" {
+		return nil
+	}
+	for _, raw := range strings.Split(f.ThinkingLevels, ",") {
+		level := strings.ToLower(strings.TrimSpace(raw))
+		if !thinking.IsLadderLevel(level) {
+			return fmt.Errorf("thinking_levels: %q is not a thinking level (want %s)", raw, strings.Join(thinking.Ladder, ", "))
+		}
+	}
+	return nil
+}
+
 // RuleFlagRegistry returns the catalog of supported rule flags. The order is
 // the recommended display order in the UI — categories are grouped implicitly
 // by adjacent entries sharing the same Category value.
@@ -251,6 +269,22 @@ func RuleFlagRegistry() []FlagSpec {
 			Options: []FlagOption{
 				{Value: ThinkingEffortDefault, Label: "By Client"},
 				{Value: ThinkingEffortOff, Label: "Off"},
+				{Value: ThinkingEffortLow, Label: "Low"},
+				{Value: ThinkingEffortMedium, Label: "Medium"},
+				{Value: ThinkingEffortHigh, Label: "High"},
+				{Value: ThinkingEffortXHigh, Label: "XHigh"},
+				{Value: ThinkingEffortMax, Label: "Max"},
+			},
+		},
+		{
+			Key:         "thinking_levels",
+			Label:       "Thinking levels",
+			Description: "Thinking levels this route's model accepts. Requests asking for another level are moved to the nearest allowed one (at or below, else above); Off missing means thinking cannot be turned off. Also listed in /v1/models and in the Codex model catalog. None selected uses the model catalog when it knows the model.",
+			Type:        FlagTypeMultiEnum,
+			Category:    FlagCategoryReasoning,
+			Options: []FlagOption{
+				{Value: ThinkingEffortOff, Label: "Off"},
+				{Value: ThinkingEffortMinimal, Label: "Minimal"},
 				{Value: ThinkingEffortLow, Label: "Low"},
 				{Value: ThinkingEffortMedium, Label: "Medium"},
 				{Value: ThinkingEffortHigh, Label: "High"},

@@ -155,3 +155,12 @@ export function toggleMultiEnumValue(current: string | undefined, option: string
     else values.push(option);
     return values.join(',');
 }
+
+// thinkingEffortOptionAllowed reports whether a thinking_effort option fits the
+// rule's own thinking_levels set. "By Client" ('') always fits; with no set
+// every level does (the server clamps by the model catalog instead).
+export function thinkingEffortOptionAllowed(flags: RuleFlags | undefined, value: string): boolean {
+    if (value === '') return true;
+    const levels = multiEnumValues(flags, 'thinking_levels');
+    return levels.length === 0 || levels.includes(value);
+}

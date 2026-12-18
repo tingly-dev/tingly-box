@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 )
 
 // CatalogKind identifies which catalog a JSON document is.
@@ -113,6 +115,11 @@ func CheckProviderCatalogJSON(data []byte) []CheckIssue {
 				add(key, "duplicate model id %q", m.ID)
 			}
 			seen[m.ID] = true
+			for _, l := range m.ThinkingLevels {
+				if !thinking.IsLadderLevel(l) {
+					add(key, "model %q: unknown thinking level %q (want off|minimal|low|medium|high|xhigh|max)", m.ID, l)
+				}
+			}
 		}
 	}
 	return issues

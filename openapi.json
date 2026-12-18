@@ -21197,6 +21197,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "thinking_levels": {
+            "type": "array",
+            "description": "Field thinking_levels",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -25318,6 +25325,10 @@
           "thinking_effort": {
             "type": "string",
             "description": "Field thinking_effort"
+          },
+          "thinking_levels": {
+            "type": "string",
+            "description": "Field thinking_levels"
           },
           "use_max_completion_tokens": {
             "type": "boolean",

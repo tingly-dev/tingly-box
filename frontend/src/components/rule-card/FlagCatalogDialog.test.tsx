@@ -83,3 +83,25 @@ describe('server web tools rule flag', () => {
         expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ web_tool: 'mcp_web_fetch' });
     });
 });
+
+describe('thinking levels rule flag', () => {
+    it('saves the selected levels and disables Thinking options outside them', async () => {
+        const response = await getResponse(handlers, new Request(`${window.location.origin}/api/v1/rule/flags/registry`));
+        const { data } = await response!.json();
+        expect(data).toContainEqual(expect.objectContaining({
+            key: 'thinking_levels', type: 'multi_enum', category: 'reasoning',
+        }));
+        const onSave = vi.fn();
+        render(<FlagCatalogDialog open registry={data} flags={{ thinkingLevels: 'low,high' }} onClose={() => {}} onSave={onSave} />);
+        fireEvent.click(screen.getByText('Reasoning'));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Max' }));
+        fireEvent.mouseDown(screen.getAllByRole('combobox').find((el) => el.getAttribute('aria-labelledby')?.includes('flag-enum-thinking_effort'))!);
+        expect(screen.getByRole('option', { name: 'Medium (not in Thinking levels)' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('option', { name: 'High' })).not.toHaveAttribute('aria-disabled');
+        expect(screen.getByRole('option', { name: 'Max' })).not.toHaveAttribute('aria-disabled');
+        expect(screen.getByRole('option', { name: 'By Client' })).not.toHaveAttribute('aria-disabled');
+        fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ thinking_levels: 'low,high,max' });
+    });
+});

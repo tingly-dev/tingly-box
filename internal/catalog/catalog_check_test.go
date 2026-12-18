@@ -39,6 +39,10 @@ func TestCheckProviderCatalogJSONFindsProblems(t *testing.T) {
 	require.Contains(t, all, `a: model with empty id`)
 	require.Contains(t, all, `c: at least one base URL is required`)
 
+	issues = CheckProviderCatalogJSON([]byte(`{"providers":{"a":{"id":"a","name":"A","base_url_openai":"x","models":[{"id":"m","thinking_levels":["off","high","ultra"]}]}}}`))
+	require.Len(t, issues, 1)
+	require.Contains(t, issues[0].String(), `model "m": unknown thinking level "ultra"`)
+
 	// Reference-only metadata is tolerated; type errors are not.
 	require.Empty(t, CheckProviderCatalogJSON([]byte(`{"providers":{"a":{"id":"a","name":"A","base_url_openai":"x","sources":["s"]}}}`)))
 	issues = CheckProviderCatalogJSON([]byte(`{"providers":{"a":{"id":"a","name":["A"]}}}`))

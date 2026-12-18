@@ -56,7 +56,8 @@ type CodexApplyResult struct {
 }
 
 // CodexRuleInputs are the model list and per-model context windows the Codex
-// rules give now, with prefs' per-rule compact percents filled in. prefs nil
+// rules give now, with prefs' per-rule compact percents and thinking levels
+// filled in. prefs nil
 // means the defaults; the returned prefs is a copy.
 func CodexRuleInputs(cfg *serverconfig.Config, prefs *serverconfig.CodexPrefs) (models []string, contextWindows map[string]int, out *serverconfig.CodexPrefs) {
 	if prefs == nil {
@@ -66,6 +67,7 @@ func CodexRuleInputs(cfg *serverconfig.Config, prefs *serverconfig.CodexPrefs) (
 		out = &cp
 	}
 	out.ModelAutoCompactPercent = serverconfig.BuildCompactPercentsFromRules(cfg)
+	out.ModelThinkingLevels = serverconfig.BuildThinkingLevelsFromRules(cfg)
 	return ScenarioRuleModels(cfg, typ.ScenarioCodex), serverconfig.BuildContextWindowsFromRules(cfg), out
 }
 

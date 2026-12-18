@@ -38,7 +38,7 @@ import type { FlagSpec, RuleFlags } from '@/components/RoutingGraphTypes';
 import type { Provider } from '@/types/provider';
 import type { ProviderSelectTabOption } from '@/components/ModelSelectDialog';
 import ModelSelectDialog from '@/components/ModelSelectDialog';
-import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, localizeFlagSpec, normalizeEnumForStorage, headersValue, multiEnumValues, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
+import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, localizeFlagSpec, normalizeEnumForStorage, headersValue, multiEnumValues, thinkingEffortOptionAllowed, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
 import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
 import HeadersEditor from '@/components/flags/HeadersEditor';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -516,11 +516,16 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                             value={enumValue}
                                                             onChange={(e) => handleStringChange(spec.key, String(e.target.value))}
                                                         >
-                                                            {(spec.options || []).map((opt) => (
-                                                                <MenuItem key={opt.value} value={opt.value}>
-                                                                    {opt.label}
-                                                                </MenuItem>
-                                                            ))}
+                                                            {(spec.options || []).map((opt) => {
+                                                                // A Thinking level outside the rule's own
+                                                                // Thinking levels would be clamped by the server.
+                                                                const outside = spec.key === 'thinking_effort' && !thinkingEffortOptionAllowed(draft, opt.value);
+                                                                return (
+                                                                    <MenuItem key={opt.value} value={opt.value} disabled={outside}>
+                                                                        {outside ? `${opt.label} (not in Thinking levels)` : opt.label}
+                                                                    </MenuItem>
+                                                                );
+                                                            })}
                                                             {/* A rule can carry a value the registry stopped
                                                                 offering (e.g. a legacy thinking_effort level) —
                                                                 surface it verbatim instead of letting Select fall

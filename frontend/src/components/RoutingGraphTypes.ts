@@ -75,6 +75,8 @@ export interface RuleFlags {
     anthropicEndpointOverride?: string;
     blockTools?: string;
     thinkingEffort?: string;
+    /** Comma-separated thinking levels this rule's model accepts. */
+    thinkingLevels?: string;
     disableThinkingBudget?: boolean;
     sessionAffinity?: number;
     visionProxyService?: VisionProxyServiceRef;
@@ -100,6 +102,7 @@ export interface RuleFlagsApi {
     anthropic_endpoint_override?: string;
     block_tools?: string;
     thinking_effort?: string;
+    thinking_levels?: string;
     disable_thinking_budget?: boolean;
     session_affinity?: number;
     vision_proxy_service?: VisionProxyServiceRef;

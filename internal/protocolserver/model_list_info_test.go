@@ -16,6 +16,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -80,7 +81,7 @@ func TestModelListMeta(t *testing.T) {
 		{RequestModel: "gpt-6.2-sol", Active: true, Services: []*loadbalance.Service{
 			{Provider: p.UUID, Model: "uncatalogued", Active: true},
 		}},
-		{RequestModel: "forced", Active: true, Flags: typ.RuleFlags{OpenAIEndpointOverride: "chat", MaxOutputTokens: 8192},
+		{RequestModel: "forced", Active: true, Flags: typ.RuleFlags{OpenAIEndpointOverride: "chat", MaxOutputTokens: 8192, ThinkingLevels: "high,low"},
 			Services: []*loadbalance.Service{{Provider: p.UUID, Model: "gpt-6.2-astra", Active: true}}},
 	}))
 	ph := &ProtocolHandler{deps: ProtocolHandlerDeps{Config: cfg}}
@@ -104,6 +105,7 @@ func TestModelListMeta(t *testing.T) {
 				"prefer_endpoint":     "chat/completions",
 				"context_window":      float64(1050000),
 				"max_output_tokens":   float64(8192),
+				"thinking_levels":     []any{"low", "high"},
 			}, forced["meta"])
 			if name == "openai" {
 				assert.Equal(t, float64(8192), forced["max_output"])
@@ -157,4 +159,31 @@ func TestPreferredEndpoint(t *testing.T) {
 	assert.Equal(t, "messages", preferredEndpoint(dual, ai.APIStyleOpenAI, chat))
 	assert.Equal(t, "generateContent", preferredEndpoint([]string{"generateContent", "streamGenerateContent"}, ai.APIStyleGoogle, typ.RuleFlags{}))
 	assert.Empty(t, preferredEndpoint(nil, ai.APIStyleOpenAI, chat))
+}
+
+// Each attempt clamps into the level set of the model it actually sends to:
+// the rule flag first, else that model's catalog entry; nothing when unknown.
+func TestPreVendorTransforms_ThinkingLevels(t *testing.T) {
+	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
+	require.NoError(t, tm.Initialize(context.Background()))
+	ph := &ProtocolHandler{deps: ProtocolHandlerDeps{TemplateManager: tm}}
+	p := &typ.Provider{APIStyle: ai.APIStyleAnthropic, APIBase: "https://claude.example/v1"}
+
+	last := func(flags typ.RuleFlags, model string) *transform.ThinkingLevelsTransform {
+		list := ph.preVendorTransforms(flags, p, model)
+		if len(list) == 0 {
+			return nil
+		}
+		tl, _ := list[len(list)-1].(*transform.ThinkingLevelsTransform)
+		return tl
+	}
+	tl := last(typ.RuleFlags{ThinkingLevels: "max,low", ThinkingEffort: "high"}, "mystery")
+	require.NotNil(t, tl, "rule flag adds the clamp, after the rule thinking step")
+	assert.Equal(t, []string{"low", "max"}, tl.Levels)
+
+	tl = last(typ.RuleFlags{}, "claude-opus-5-5")
+	require.NotNil(t, tl, "catalog fallback")
+	assert.Equal(t, []string{"low", "medium", "high", "xhigh", "max"}, tl.Levels)
+
+	assert.Nil(t, last(typ.RuleFlags{}, "mystery"), "unknown model: no clamp")
 }

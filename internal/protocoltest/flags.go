@@ -613,6 +613,20 @@ func baseRuleFlagCases() []flagCase {
 			}
 		}},
 
+		// ── thinking_levels ──────────────────────────────────────────────────
+		{key: "thinking_levels", run: func(t flagTB, env *TestEnv) {
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(), typ.RuleFlags{ThinkingLevels: "low,high"})
+			// medium is not allowed: the clamp picks the nearest allowed level
+			// at or below it.
+			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, model, false, func(m map[string]any) {
+				m["reasoning_effort"] = "medium"
+			}, nil)
+			body := env.virtual.LastRequest(EndpointChat).JSON()
+			if body["reasoning_effort"] != "low" {
+				t.Errorf("reasoning_effort = %v, want low (clamped into low,high)", body["reasoning_effort"])
+			}
+		}},
+
 		// ── claude_code_compat ───────────────────────────────────────────────
 		{key: "claude_code_compat", run: func(t flagTB, env *TestEnv) {
 			model := env.SetupRouteWithFlags(protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, flagScenario(), typ.RuleFlags{ClaudeCodeCompat: true})

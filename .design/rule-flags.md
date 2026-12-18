@@ -114,7 +114,7 @@ func RuleFlagRegistry() []FlagSpec { … }
 
 ---
 
-## 4. 当前已注册 flag（21 个）
+## 4. 当前已注册 flag（22 个）
 
 以 `internal/typ/flag_registry.go::RuleFlagRegistry` 为权威清单；新增项同步本表和
 [`rule-flag-testing.md`](./rule-flag-testing.md) 的覆盖矩阵。
@@ -131,6 +131,7 @@ func RuleFlagRegistry() []FlagSpec { … }
 | `block_tools` | string (逗号分隔) | request | — | — | 按名字从请求 tool list 中剔除指定工具（发出前），跨 OpenAI Chat / Responses / Anthropic / Google 入站形态生效 | `transform.ToolBlockTransform` → `ops.ApplyToolBlock*`（Type 1b-pre）|
 | `skip_usage` | bool | response | **yes** | or | 剥离回给 **OpenAI Chat 客户端**的 `usage`（流式 + 非流式；Chat / Responses / Anthropic provider，Google provider 暂未接）；为处理不了 usage chunk 的 Chat 客户端准备，Responses / Anthropic 客户端保留 usage | `shouldStripChatUsage` → `ShouldStripUsage(ctx.Extra)`（Type 3）|
 | `thinking_effort` | enum `""` / `off` / `low` / `medium` / `high` / `xhigh` / `max` | reasoning | **yes** | override | 控制上游 thinking effort。预算型模型使用约 4K / 10K / 20K / 24K / 32K token，受模型和请求限额约束。原生 effort 由 vendor 阶段按实际模型、协议映射。空值优先继承 Scenario 默认值，其次使用客户端设置。 | `RuleThinkingTransform` → `ApplyThinkingEffort` → `VendorTransform` |
+| `thinking_levels` | multi_enum（档位多选） | reasoning | — | — | 该 rule 模型接受的 thinking 档位（`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`，逗号分隔）。非空时**替换**模型 catalog 的档位集；请求档位被钳到最近的允许档（向下优先，其次向上），集合里没有 `off` 即 thinking 不可关闭。同一集合出现在 `/v1/models` 的 `meta.thinking_levels` 和 Codex 模型目录的 `supported_reasoning_levels`。空 = 用 catalog（`providers.json` 的 `thinking_levels`，其次 `claude.models.json`），catalog 也不知道则不钳。见 [`thinking-levels.md`](./thinking-levels.md)。 | `planAttempt` → `ProviderCatalogManager.EffectiveThinkingLevels`（按本次 attempt 的 provider + 模型）→ `ThinkingLevelsTransform`（Type 1b-post，preVendor 最后一个）|
 | `vision_proxy_service` | service_ref | vision | — | — | 通过视觉代理模型描述图片，让纯文本下游模型能处理图片输入。rule 级优先于 scenario 级。| VisionProxy 中间件（Type 1b-pre）|
 | `web_tool` | multi_enum（网页工具多选） | tools | — | — | 按需为单条 rule 开启 Tingly Box 的**内置网页工具**（`mcp_web_search` / `mcp_web_fetch`）——本质是网络搜索/抓取的**代理**（对应 `vision_proxy_service` 对图像的代理），所以按它实际做的事命名。**唯一的启用入口**（没有全局开关，TEP #2889）：非空 = 本 rule 的请求提供所选且就绪的工具；空 = 继承 scenario 快捷开关；`none` = 不提供（见 §4.1）。 | `ProtocolHandler.serverToolsActive` 让本请求进入 Server Tool 流程（加入工具定义、由网关执行调用；MCP 已无功能开关，见 `mcp.md` §3）；`Runtime.ListServerToolsForInjectionForFlags` 注入；`serverWebtoolEligible` / `serverWebtoolAvailable` 统一注入与执行授权（Type 2 + 注入点）；`getOrCreateSourceAllow` 按需连接 source |
 | `recording` | multi_enum（采集点多选） | observability | **yes** | override | 按选中的采集点录制该 rule 的流量：`client_request`（入站请求）/ `upstream_request`（出站请求）。响应侧点位（`upstream_response` 服务返回、`final_response` 最终返回）在值域内但**暂停**——无采集实现 / 质量不达标，选项与 emit 已注释（见 `.design/recording.md` §3.5）。逗号分隔存储；旧三档枚举值解析层兼容。rule 值覆盖 scenario 级 `recording_v2` 默认。| handler prologue 读 `typ.EffectiveRecording(rule, scenario)` 建 recorder；chain 的 StagePre/StagePost 按点位挂载；emit 按 `Has(point)` 过滤（详见 `.design/recording.md`）|
