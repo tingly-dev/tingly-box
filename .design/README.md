@@ -58,6 +58,7 @@
 | [tier-routing.md](./tier-routing.md) | Tier-Based Service Routing | 设计说明；局部实施状态见正文 |
 | [smart-routing.md](./smart-routing.md) | Smart Routing 位置目录与 `first_user`/`latest_user` 语义 | 已实现；实现见 [package README](../internal/routing/smartrouting/README.md) |
 | [rule-flags.md](./rule-flags.md) | Rule Flags 设计与实操 | 设计说明；局部实施状态见正文 |
+| [thinking-levels.md](./thinking-levels.md) | Per-model thinking levels (rule flag, model meta, Codex catalog) | 提案（#3288），未实施 |
 | [provider-flags.md](./provider-flags.md) | Provider Extensions & Provider/Model/Rule Flags | rule headers 已实现；provider/model 提案 |
 | [user-agent.md](./user-agent.md) | User-Agent 处理与优先级 | 设计说明；局部实施状态见正文 |
 | [vision-proxy.md](./vision-proxy.md) | Vision Proxy | 设计说明；局部实施状态见正文 |
