@@ -32,10 +32,10 @@ func textTool[T any](fn func(ctx context.Context, p *db.Project, in T) (string, 
 // call it, and the method that runs it.
 func (c *Coordinator) coordinatorTools() []Tool {
 	threadSpec := map[string]any{
-		"title":  strProp("Thread card title: starts with a verb that names the goal, three to six words, no ids or paths (for example \"Fix Safari export button\")."),
+		"title":  strProp("Card title: verb first, naming the goal, three to six words, no ids or paths (e.g. \"Fix Safari export button\")."),
 		"task":   strProp("Self-contained instructions for the thread: goal, context, acceptance criteria, how to verify."),
 		"repo":   strProp("Optional. Full path of a project directory; omitted uses the primary directory, \"none\" uses scratch."),
-		"base":   strProp("Optional. Existing local branch the thread's branch starts from, and that its work is merged back into. Default: the directory's base branch. Worktree-mode Git directories only. Use it for work that builds on a release or feature branch."),
+		"base":   strProp("Optional. Existing local branch to start from and merge back into, e.g. a release or feature branch. Default: the directory's base branch. Worktree-mode Git directories only."),
 		"branch": strProp("Optional. Name for the thread's new branch; it must not exist yet. Default: generated from the title."),
 		"cite":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Msg ids of the user's messages that ask for or approve this work; quoted to the thread verbatim."},
 	}
@@ -43,7 +43,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Output: startThreadOutput, Handle: c.startThreadTool},
 		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first, or when a thread asked for another thread.",
 			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}},
-				"requested_by": strProp("Optional. The thread (#3 or id) whose notify asked for these threads; omit for your own plan. The card names it, and when the project turned auto-start on, the system may start them within its limits.")},
+				"requested_by": strProp("Optional. The thread (#3 or id) whose notify asked for these threads; omit for your own plan. The card names it; with auto-start on, the system may start them within its limits.")},
 			Required: []string{"threads"}, Handle: textTool(c.proposeThreads)},
 		{Name: "request_decision", CoordinatorOnly: true, Description: "Ask the user to pick one option on a card, when a choice changes their goal or a step cannot be undone. Ask once: two to four options, one recommended; do not repeat the question in text. Meanwhile keep working on the recommended option unless that step cannot be undone.",
 			Properties: map[string]any{
@@ -59,39 +59,39 @@ func (c *Coordinator) coordinatorTools() []Tool {
 				"number":      map[string]any{"type": "integer", "description": "The PR or issue number."},
 			},
 			Required: []string{"question", "options", "recommended"}, Handle: textTool(c.requestDecision)},
-		{Name: "close_decision", CoordinatorOnly: true, Description: "Withdraw a decision card you asked that no longer needs an answer: the user answered it in their own words in the chat, the thread already acted, or what it asked about settled. The card stays in the conversation, closed with your reason; it is not an answer.",
+		{Name: "close_decision", CoordinatorOnly: true, Description: "Withdraw a decision card of yours that no longer needs an answer: the user answered in the chat, the thread already acted, or the question settled. The card stays, closed with your reason; it is not an answer.",
 			Properties: map[string]any{
 				"card":   strProp("The card's id, as your history and answers name it (card=\"ef56ab78\")."),
 				"reason": strProp("Why it no longer needs an answer, one short sentence the user reads on the card."),
 			},
 			Required: []string{"card", "reason"}, Handle: textTool(c.closeDecisionTool)},
 		{Name: "message_thread", CoordinatorOnly: true, Description: "Send a message to an existing thread (follow-up work, an answer to its question). While the thread works, it is added to the running turn and read at the thread's next step (so it can change course); an idle thread starts a turn on it.",
-			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3) or its id (the 8-character prefix is enough)."), "message": strProp("What to tell the thread."),
-				"cite": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ids (the msg attribute of the user's event) of the user's own messages that approve or decide what you are telling the thread. The system quotes them to the thread word for word; without a citation the thread treats your message as not approved."}},
+			Properties: map[string]any{"thread_id": strProp(threadIDDesc), "message": strProp("What to tell the thread."),
+				"cite": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Msg ids of the user's messages that approve or decide what you tell the thread; quoted to it verbatim. Without one, the thread treats your message as not approved."}},
 			Required: []string{"thread_id", "message"}, Handle: textTool(c.messageThread)},
 		{Name: "stop_thread", CoordinatorOnly: true, Strict: true, Description: "Stop a thread's running turn and drop its queued messages, only because the user asked. Its session and history stay; message_thread continues it. A pending approval or question of the thread expires.",
-			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."),
-				"cite": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}, "description": "Ids (the msg attribute of the user's event) of the user's own messages that ask to stop this thread."}},
+			Properties: map[string]any{"thread_id": strProp(threadIDDesc),
+				"cite": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}, "description": "Msg ids of the user's messages that ask to stop this thread."}},
 			Required: []string{"thread_id", "cite"}, Handle: textTool(c.stopThread)},
-		{Name: "get_thread", CoordinatorOnly: true, ReadOnly: true, Description: "Read a thread's status, branch, last report and recent transcript. Entries are cut and the result capped like read_conversation; page back with before, read entries whole with full.",
-			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."),
+		{Name: "get_thread", CoordinatorOnly: true, ReadOnly: true, Description: "Read a thread's status, branch, last report and recent transcript, cut and capped like read_conversation; page back with before, read entries whole with full.",
+			Properties: map[string]any{"thread_id": strProp(threadIDDesc),
 				"before": strProp("Optional. 8-character id of a transcript entry to read back from."),
 				"limit":  map[string]any{"type": "integer", "description": "How many entries, up to 40. Default 15."},
 				"full":   map[string]any{"type": "boolean", "description": "Show each entry up to 4000 characters instead of 300."}}, Required: []string{"thread_id"}, Handle: textTool(c.getThread)},
-		{Name: "read_conversation", CoordinatorOnly: true, ReadOnly: true, Description: "Read earlier messages of this conversation that are no longer shown to you: the user's words, your replies and thread reports. Newest first, back from the window you see or from a message id; or search by text. Results are capped like grep output: long messages are cut, and when the result is too big the oldest entries are hidden and you are told how to reach them. Use it when the user refers to something you cannot see; do not ask them to repeat.",
-			Properties: map[string]any{"before": strProp("Optional. 8-character id of a message (shown in the results) to read back from; default is the oldest message you can see."),
+		{Name: "read_conversation", CoordinatorOnly: true, ReadOnly: true, Description: "Read earlier messages of this conversation no longer shown to you: the user's words, your replies, thread reports. Newest first, back from the window you see or a message id; or search by text. Capped like grep output: long messages are cut; if too many, the oldest are hidden and you are told how to reach them. Use it when the user refers to something you cannot see; do not ask them to repeat.",
+			Properties: map[string]any{"before": strProp("Optional. 8-character id of a message to read back from; default: the oldest you can see."),
 				"contains": strProp("Optional. Only messages containing this text (case-insensitive)."),
-				"id":       strProp("Optional. Read this one message whole instead (use the id of a cut-short entry)."),
+				"id":       strProp("Optional. Read this one (cut-short) message whole instead."),
 				"limit":    map[string]any{"type": "integer", "description": "How many messages, up to 40. Default 20."},
-				"full":     map[string]any{"type": "boolean", "description": "Show each message up to 4000 characters instead of 600 (fewer fit in one result)."}}, Handle: textTool(c.readConversationTool)},
+				"full":     map[string]any{"type": "boolean", "description": "Show each message up to 4000 characters instead of 600."}}, Handle: textTool(c.readConversationTool)},
 		{Name: "list_threads", CoordinatorOnly: true, ReadOnly: true, Description: "List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.",
-			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, queued (waiting for the thread concurrency limit), waiting, ready, resolved."),
+			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, queued (at the concurrency limit), waiting, ready, resolved."),
 				"contains": strProp("Optional. Only threads whose title, task or last report contains this text."),
 				"limit":    map[string]any{"type": "integer", "description": "How many threads, up to 40. Default 20."}}, Handle: textTool(c.listThreadsTool)},
 		{Name: "resolve_thread", CoordinatorOnly: true, Description: "Mark a thread resolved (done). Only when the user asks for it: a merged PR alone does not mean the thread is done.",
-			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or prefix.")}, Required: []string{"thread_id"}, Handle: textTool(c.resolveThread)},
-		{Name: "rename_thread", CoordinatorOnly: true, Description: "Change a thread's card title when its goal has changed. Does not touch its branch or history. Same title rules as start_thread.",
-			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."), "title": strProp("New title: starts with a verb that names the goal, three to six words, no ids or paths.")}, Required: []string{"thread_id", "title"}, Handle: textTool(c.renameThread)},
+			Properties: map[string]any{"thread_id": strProp(threadIDDesc)}, Required: []string{"thread_id"}, Handle: textTool(c.resolveThread)},
+		{Name: "rename_thread", CoordinatorOnly: true, Description: "Change a thread's card title when its goal has changed. Does not touch its branch or history.",
+			Properties: map[string]any{"thread_id": strProp(threadIDDesc), "title": strProp("New title, same rules as start_thread's.")}, Required: []string{"thread_id", "title"}, Handle: textTool(c.renameThread)},
 		{Name: "no_update", CoordinatorOnly: true, Description: "End this turn without posting anything to the user. Use it when a thread update or settings change needs no message. Call it instead of replying with text.",
 			Properties: map[string]any{"reason": strProp("Optional. Why nothing needs saying.")}, Handle: textTool(c.noUpdate)},
 		{Name: "remember", CoordinatorOnly: true, Description: "Save a requirement, decision, pitfall or coordination preference to project memory. Every new thread and coordinator turn sees the memory index. Reuse the topic of an existing file to update it instead of adding a duplicate; one fact per file; skip what the repository already shows.",
@@ -107,6 +107,9 @@ func (c *Coordinator) coordinatorTools() []Tool {
 
 // sharedFileTool is read_shared_file or list_shared_files: they answer with
 // content blocks (text or an image) rather than a line of text.
+// threadIDDesc describes every coordinator tool's thread_id.
+const threadIDDesc = "The thread: #3, or its id or 8-character prefix."
+
 func (c *Coordinator) sharedFileTool(name, description string, list bool) Tool {
 	props := map[string]any{"path": strProp("Path in the project's library or memory")}
 	if list {
