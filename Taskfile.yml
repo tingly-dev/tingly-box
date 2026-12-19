@@ -87,8 +87,24 @@ tasks:
       - openapi
     cmds:
       - |
-        # Generate OpenAPI v3 schema directly without starting the server
-        go run ./cli/tingly-box swagger
+        # Generate OpenAPI v3 schema directly without starting the server.
+        #
+        # Run it with an isolated HOME. The current command reads no config
+        # (TestSwagger_IsSideEffectFree), but a worktree branched before the
+        # 2026-12-14 fix still runs the old command, which builds AppConfig
+        # (migrating the real tingly.db) and starts every enabled bot from the
+        # real ~/.tingly-box. Isolating HOME keeps that accident impossible
+        # for anyone whose branch predates the fix. The Go caches are passed
+        # through so the build still starts warm.
+        iso="$(mktemp -d)"
+        trap 'rm -rf "$iso"' EXIT
+        mkdir -p "$iso/home" "$iso/tmp"
+        GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)" \
+          HOME="$iso/home" TMPDIR="$iso/tmp" \
+          XDG_CONFIG_HOME="$iso/home/.config" XDG_DATA_HOME="$iso/home/.local/share" \
+          XDG_CACHE_HOME="$iso/home/.cache" XDG_STATE_HOME="$iso/home/.local/state" \
+          TINGLY_PROJECT_HOME="$iso/home/projects" \
+          go run ./cli/tingly-box swagger
 
   codegen:
     cmds:
