@@ -5,7 +5,7 @@ go 1.26.0
 replace github.com/tingly-dev/tingly-box/sandbox => ../sandbox
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.18.1
+	github.com/anthropics/anthropic-sdk-go/v2 v2.24.0
 	github.com/google/uuid v1.6.0
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
