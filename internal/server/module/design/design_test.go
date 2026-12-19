@@ -12,7 +12,7 @@ import (
 func TestWorkspace(t *testing.T) {
 	root := t.TempDir()
 	token := "test-admin"
-	h, err := New(root, func() string { return token }, nil)
+	h, err := New(root, func() string { return token }, nil, Render{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +70,14 @@ func TestWorkspace(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(outside, "canvas.json"), []byte(`{}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// A link in the projects folder opens as a project, one hop only: a link
+	// to a link is not followed (tingly-design #928, #929).
 	if err := os.Symlink(outside, filepath.Join(root, "linked")); err == nil {
-		request("GET", projects+"/linked/files", "", "", "same-origin", 404)
+		request("GET", projects+"/linked/files", "", "", "same-origin", 200)
+		if err := os.Symlink(filepath.Join(root, "linked"), filepath.Join(root, "chain")); err != nil {
+			t.Fatal(err)
+		}
+		request("GET", projects+"/chain/files", "", "", "same-origin", 404)
 	}
 	token = "rotated"
 	request("GET", projects, "", "", "same-origin", 401)

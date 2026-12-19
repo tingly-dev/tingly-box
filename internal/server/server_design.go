@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +16,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	assets "github.com/tingly-dev/tingly-box/internal"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/server/module/design"
 	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
@@ -54,12 +58,34 @@ func (s *Server) openDesign(ctx context.Context) (*design.Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, err := design.New(root, s.config.GetUserToken, agent)
+	h, err := design.New(root, s.config.GetUserToken, agent, s.designRender())
 	if err != nil {
 		return nil, err
 	}
 	context.AfterFunc(ctx, func() { h.Close() })
 	return h, nil
+}
+
+// designRender is what linked pages draw with: this machine's Chrome opening
+// the web UI's render page (frontend pages/design/RenderPage.tsx) on this
+// server's loopback address. Without a Chrome or a built web UI, linked pages
+// stay off (health leaves linkedPages false).
+func (s *Server) designRender() design.Render {
+	if s.listenPort == 0 {
+		return design.Render{}
+	}
+	if _, err := fs.Stat(assets.WebDistAssets, "web/dist/index.html"); err != nil {
+		return design.Render{}
+	}
+	chrome := design.FindChrome()
+	if chrome == "" {
+		return design.Render{}
+	}
+	host := s.host
+	if ip := net.ParseIP(host); host == "" || host == "localhost" || (ip != nil && ip.IsUnspecified()) {
+		host = "127.0.0.1"
+	}
+	return design.Render{Chrome: chrome, Editor: "http://" + net.JoinHostPort(host, strconv.Itoa(s.listenPort)) + "/design-render"}
 }
 
 func (s *Server) mountDesign(ctx context.Context) {

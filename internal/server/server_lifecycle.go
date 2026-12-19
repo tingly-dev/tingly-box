@@ -65,6 +65,7 @@ func (s *Server) Start(port int) error {
 		logrus.Info("Remote-coder auto-start initiated")
 	}
 
+	s.listenPort = port
 	addr := fmt.Sprintf("%s:%d", s.host, port)
 	s.httpServer = &http.Server{
 		Addr:              addr,

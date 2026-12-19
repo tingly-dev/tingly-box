@@ -26,16 +26,36 @@ type Workspace struct {
 	userToken func() string
 }
 
+// Render is what linked pages need to draw a page (pages.go): a Chrome binary
+// and the address of a page that mounts the editor with features.headless.
+// Either one empty leaves linked pages off.
+type Render struct {
+	Chrome string
+	Editor string
+}
+
 // New serves the projects under root. agent runs the editor's built-in agent
-// (see Agent); nil leaves it off.
-func New(root string, token func() string, agent sdk.AgentRunner) (*Workspace, error) {
-	handler, err := sdk.NewHandler(sdk.Options{ProjectsDir: root, BasePath: Prefix, Agent: agent})
+// (see Agent); nil leaves it off. render turns on linked pages.
+func New(root string, token func() string, agent sdk.AgentRunner, render Render) (*Workspace, error) {
+	h := &Workspace{key: rand.Text(), userToken: token}
+	opts := sdk.Options{ProjectsDir: root, BasePath: Prefix, Agent: agent}
+	if render.Chrome != "" && render.Editor != "" {
+		opts.Pages = &Pages{chrome: render.Chrome, editor: render.Editor, w: h, slots: make(chan struct{}, 1)}
+	}
+	handler, err := sdk.NewHandler(opts)
 	if err != nil {
 		return nil, err
 	}
-	return &Workspace{handler: handler, key: rand.Text(), userToken: token}, nil
+	h.handler = handler
+	return h, nil
 }
 func (h *Workspace) Close() error { return h.handler.Close() }
+
+// mint is a fresh session cookie for the current admin token.
+func (h *Workspace) mint(secure bool) *http.Cookie {
+	expires := strconv.FormatInt(time.Now().Add(lifetime).Unix(), 10)
+	return &http.Cookie{Name: sessionName, Value: expires + "." + h.sign(expires, h.userToken()), Path: Prefix + "/api/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, MaxAge: int(lifetime.Seconds())}
+}
 
 // Bind the short-lived credential to this process, workspace and current admin
 // token. Never send that token through EventSource queries or asset URLs.
@@ -57,8 +77,7 @@ func (h *Workspace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		expires := strconv.FormatInt(time.Now().Add(lifetime).Unix(), 10)
-		http.SetCookie(w, &http.Cookie{Name: sessionName, Value: expires + "." + h.sign(expires, token), Path: Prefix + "/api/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: int(lifetime.Seconds())})
+		http.SetCookie(w, h.mint(r.TLS != nil))
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"ok":true}`))
 		return
