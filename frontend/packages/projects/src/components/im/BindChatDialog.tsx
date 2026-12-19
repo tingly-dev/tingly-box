@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Box, Button, Dialog, DialogActions, DialogContent, Skeleton, Typography } from '@mui/material';
+import { Box, Button, Dialog, DialogActions, DialogContent, IconButton, List, ListItem, ListItemText, Skeleton, Tooltip, Typography } from '@mui/material';
 import { DialogHeader, EmptyState } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useTranslation } from 'react-i18next';
@@ -7,9 +7,10 @@ import type { ChannelBinding } from '../../client/channelBindings';
 import { isFolder, type ProjectSummary } from '../../client';
 import { folderName } from '../../utils/format';
 import type { ImBot, ImChat } from '../../host/ProjectsHost';
-import { Info } from '../icons';
+import { Close, Info } from '../icons';
+import { radius } from '@tingly/ui/theme/radius';
 import { ChoiceList, type Choice } from './ChoiceList';
-import { ImChatLabel } from './ImChatLabel';
+import { ImChatLabel, useImChatText } from './ImChatLabel';
 import { PlatformMark } from './PlatformMark';
 import { chatKey } from './useImBindings';
 
@@ -32,20 +33,41 @@ interface Props {
     /** Resolves when bound; rejects (after reporting) to keep the dialog open. */
     onBind: (chat: ImChat, movedFrom: boolean) => Promise<void>;
     onOpenSettings?: () => void;
+    /** The chats bound here now, each with × to unbind. */
+    bound: ChannelBinding[];
+    /** A binding to mark: the pill the dialog was opened from. */
+    highlightId?: string;
+    onUnbind: (b: ChannelBinding) => Promise<void>;
 }
 
-/** Bind a known IM chat to this thread (the project side of "bind from either side"). */
-export function BindChatDialog({ open, threadId, folderId, projectId, targetName, chats, hasBots, bots = [], byChat, directory, onClose, onBind, onOpenSettings }: Props) {
+/**
+ * The one IM dialog of a project, folder or session header (the project side
+ * of "bind from either side"): the chats bound here, each with × to unbind,
+ * then the known chats to bind one more. Every header entry opens it: a bound
+ * chat's pill, "+N" and the dashed "+".
+ */
+export function BindChatDialog({ open, threadId, folderId, projectId, targetName, chats, hasBots, bots = [], byChat, directory, onClose, onBind, onOpenSettings, bound, highlightId, onUnbind }: Props) {
     const { t } = useTranslation('projects');
+    const chatText = useImChatText();
     const [picked, setPicked] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [unbinding, setUnbinding] = useState<string | null>(null);
+
+    const unbind = async (b: ChannelBinding) => {
+        setUnbinding(b.id);
+        try {
+            await onUnbind(b);
+        } finally {
+            setUnbinding(null);
+        }
+    };
 
     const close = () => {
         setPicked(null);
         onClose();
     };
 
-    // Chats already bound here are in the header; the rest are candidates, free ones first.
+    // Chats already bound here are listed above; the rest are candidates, free ones first.
     const candidates = useMemo(() => {
         const rest = (chats ?? []).filter((c) => {
             const binding = byChat.get(chatKey(c.platform, c.chatId));
@@ -86,10 +108,46 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
     };
 
     const loading = chats === null;
+    const sectionSx = { fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary', mb: 0.75 } as const;
     return (
         <Dialog open={open} onClose={busy ? undefined : close} maxWidth="sm" fullWidth aria-labelledby="bind-chat-title">
-            <DialogHeader titleId="bind-chat-title" title={t('im.bind.title', { project: targetName })} closeLabel={t('common.close')} onClose={close} closeDisabled={busy} />
+            <DialogHeader titleId="bind-chat-title" title={t('im.bind.manageTitle', { project: targetName })} closeLabel={t('common.close')} onClose={close} closeDisabled={busy} />
             <DialogContent sx={{ pt: 0.5 }}>
+                <Typography component="h3" id="bind-chat-bound" sx={sectionSx}>{t('im.bind.boundHere')}</Typography>
+                {bound.length === 0 ? (
+                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mb: 2 }}>{t('im.bind.noneBound')}</Typography>
+                ) : (
+                    <List dense disablePadding aria-labelledby="bind-chat-bound" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 2 }}>
+                        {bound.map((b) => {
+                            const label = t('im.tags.unbind', { chat: chatText({ platform: b.platform, chatId: b.chat_id, alias: b.chat_title, botUuid: b.bot_uuid }) });
+                            const marked = b.id === highlightId;
+                            return (
+                                <ListItem
+                                    key={b.id}
+                                    aria-current={marked || undefined}
+                                    secondaryAction={(
+                                        <Tooltip title={label}>
+                                            <span>
+                                                <IconButton edge="end" size="small" aria-label={label} disabled={unbinding !== null} onClick={() => void unbind(b)}>
+                                                    <Close sx={{ fontSize: 16 }} />
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
+                                    )}
+                                    sx={{ gap: 1.25, px: 1.25, py: 1, borderRadius: radius.row, border: 1, borderColor: marked ? 'text.disabled' : 'divider', bgcolor: marked ? 'action.selected' : 'transparent' }}
+                                >
+                                    <PlatformMark platform={b.platform} size={28} colored />
+                                    <ListItemText
+                                        primary={<ImChatLabel platform={b.platform} chatId={b.chat_id} alias={b.chat_title} botUuid={b.bot_uuid} platformAs="text" />}
+                                        secondary={bots.find((bot) => bot.uuid === b.bot_uuid)?.name}
+                                        slotProps={{ primary: { component: 'div', noWrap: true, sx: { fontWeight: 600, fontSize: fontSizes.base } }, secondary: { noWrap: true, sx: { fontSize: fontSizes.sm } } }}
+                                    />
+                                </ListItem>
+                            );
+                        })}
+                    </List>
+                )}
+                <Typography component="h3" sx={sectionSx}>{t('im.bind.addSection')}</Typography>
                 {loading ? (
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
                         {[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={56} />)}
@@ -110,7 +168,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
                 </Box>
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={close} color="inherit" disabled={busy}>{t('common.cancel')}</Button>
+                <Button onClick={close} color="inherit" disabled={busy}>{t('common.close')}</Button>
                 <Button variant="contained" onClick={() => void submit()} disabled={!picked || busy}>{t('im.bind.submit')}</Button>
             </DialogActions>
         </Dialog>

@@ -1,14 +1,14 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { Box, Button, ButtonBase, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, Tooltip, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { ChannelBinding } from '../../client/channelBindings';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost, type ImChat } from '../../host/ProjectsHost';
-import { Add, Close } from '../icons';
+import { Add } from '../icons';
 import { BindChatDialog } from './BindChatDialog';
-import { ImChatLabel, useImChatText } from './ImChatLabel';
+import { useImChatText } from './ImChatLabel';
 import { PlatformMark } from './PlatformMark';
 import { useChannelBindings, useImChats, useProjectDirectory } from './useImBindings';
 import { radius } from '@tingly/ui/theme/radius';
@@ -31,9 +31,9 @@ export interface ImTarget {
 export interface ProjectIm {
     /** The chats bound to this thread; null until the first answer. */
     mine: ChannelBinding[] | null;
-    open: () => void;
-    unbind: (b: ChannelBinding) => Promise<void>;
-    /** The bind dialog; render it once, anywhere. */
+    /** Opens the one IM dialog; `highlightId` marks the binding it was opened from. */
+    open: (highlightId?: string) => void;
+    /** The IM dialog (bound chats with unbind, and binding one more); render it once, anywhere. */
     dialog: ReactNode;
 }
 
@@ -50,6 +50,7 @@ export function useProjectIm(target: ImTarget | null): ProjectIm | null {
     const navigate = useNavigate();
     const chatText = useImChatText();
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [highlightId, setHighlightId] = useState<string | undefined>();
     const { bindings, byChat, bind, unbind } = useChannelBindings(!!im);
     // The dialog's data is only needed while it is open.
     const { bots, chats } = useImChats(!!im && dialogOpen);
@@ -79,10 +80,13 @@ export function useProjectIm(target: ImTarget | null): ProjectIm | null {
     }, [notify, t, unbind, chatText]);
 
     if (!im || !target) return null;
+    const mine = bindings && bindings.filter((b) => projectId ? b.project_id === projectId : b.target_thread_id === threadId || (!b.target_project_id && b.thread_id === threadId && !b.folder));
     return {
-        mine: bindings && bindings.filter((b) => projectId ? b.project_id === projectId : b.target_thread_id === threadId || (!b.target_project_id && b.thread_id === threadId && !b.folder)),
-        open: () => setDialogOpen(true),
-        unbind: onUnbind,
+        mine,
+        open: (id) => {
+            setHighlightId(id);
+            setDialogOpen(true);
+        },
         dialog: (
             <BindChatDialog
                 open={dialogOpen}
@@ -98,6 +102,9 @@ export function useProjectIm(target: ImTarget | null): ProjectIm | null {
                 onClose={() => setDialogOpen(false)}
                 onBind={onBind}
                 onOpenSettings={paths.im ? () => { setDialogOpen(false); navigate(paths.im!); } : undefined}
+                bound={mine ?? []}
+                highlightId={highlightId}
+                onUnbind={onUnbind}
             />
         ),
     };
@@ -112,59 +119,24 @@ const pillSx = {
 /**
  * One bound chat as a pill with only its platform mark: every binding reads
  * the same, however long its name. The name is the tooltip; a click opens
- * the same dropdown "+N" opens, with its × to unbind.
+ * the IM dialog with this chat marked, where × unbinds it.
  */
-function Tag({ binding, onUnbind }: { binding: ChannelBinding; onUnbind: (b: ChannelBinding) => void }) {
+function Tag({ binding, onOpen }: { binding: ChannelBinding; onOpen: (id: string) => void }) {
     const chatText = useImChatText();
-    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const title = chatText({ platform: binding.platform, chatId: binding.chat_id, alias: binding.chat_title, botUuid: binding.bot_uuid });
     return (
-        <>
-            <Tooltip title={title}>
-                <ButtonBase onClick={(e) => setAnchor(e.currentTarget)} aria-label={title} aria-haspopup="menu" aria-expanded={!!anchor} sx={pillSx}>
-                    <PlatformMark platform={binding.platform} size={14} colored />
-                </ButtonBase>
-            </Tooltip>
-            <BindingsMenu bindings={[binding]} anchor={anchor} onClose={() => setAnchor(null)} onUnbind={onUnbind} />
-        </>
-    );
-}
-
-/** The bound chats as a list, each with × to unbind: "+N" and every pill open it. */
-function BindingsMenu({ bindings, anchor, onClose, onUnbind }: { bindings: ChannelBinding[]; anchor: HTMLElement | null; onClose: () => void; onUnbind: (b: ChannelBinding) => void }) {
-    const { t } = useTranslation('projects');
-    const chatText = useImChatText();
-    const bindingText = (b: ChannelBinding) => chatText({ platform: b.platform, chatId: b.chat_id, alias: b.chat_title, botUuid: b.bot_uuid });
-    return (
-        <Menu anchorEl={anchor} open={!!anchor} onClose={onClose}>
-            {bindings.map((b) => (
-                <MenuItem key={b.id} onClick={() => { onClose(); onUnbind(b); }} aria-label={t('im.tags.unbind', { chat: bindingText(b) })}>
-                    <ListItemText primary={<ImChatLabel platform={b.platform} chatId={b.chat_id} alias={b.chat_title} botUuid={b.bot_uuid} />} slotProps={{ primary: { noWrap: true, sx: { maxWidth: 260 } } }} />
-                    <Close sx={{ fontSize: 14, ml: 1.5, color: 'text.secondary' }} />
-                </MenuItem>
-            ))}
-        </Menu>
-    );
-}
-
-/** "+N" for the tags that did not fit: opens them in the same list. */
-function MoreTags({ bindings, onUnbind }: { bindings: ChannelBinding[]; onUnbind: (b: ChannelBinding) => void }) {
-    const { t } = useTranslation('projects');
-    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    return (
-        <>
-            <Button size="small" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="menu" aria-label={t('im.tags.label')}
-                sx={{ ...pillSx, fontSize: fontSizes.sm }}>
-                {t('im.tags.more', { count: bindings.length })}
-            </Button>
-            <BindingsMenu bindings={bindings} anchor={anchor} onClose={() => setAnchor(null)} onUnbind={onUnbind} />
-        </>
+        <Tooltip title={title}>
+            <ButtonBase onClick={() => onOpen(binding.id)} aria-label={title} aria-haspopup="dialog" sx={pillSx}>
+                <PlatformMark platform={binding.platform} size={14} colored />
+            </ButtonBase>
+        </Tooltip>
     );
 }
 
 /**
  * "Bound IM chats" as icon pills plus a dashed "+" pill to bind one.
  * `maxVisible` keeps a tight header on one line; the rest fold into "+N".
+ * Every pill, "+N" and "+" open the same IM dialog.
  */
 export function ProjectImTags({ im, maxVisible = 5, showLabel = false }: { im: ProjectIm; maxVisible?: number; showLabel?: boolean }) {
     const { t } = useTranslation('projects');
@@ -174,11 +146,16 @@ export function ProjectImTags({ im, maxVisible = 5, showLabel = false }: { im: P
     return (
         <Box role="group" aria-label={t('im.tags.label')} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
             {showLabel && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mr: 0.25 }}>{t('im.tags.label')}</Typography>}
-            {shown.map((b) => <Tag key={b.id} binding={b} onUnbind={(x) => void im.unbind(x)} />)}
-            {rest.length > 0 && <MoreTags bindings={rest} onUnbind={(b) => void im.unbind(b)} />}
+            {shown.map((b) => <Tag key={b.id} binding={b} onOpen={im.open} />)}
+            {rest.length > 0 && (
+                <Button size="small" color="inherit" onClick={() => im.open()} aria-haspopup="dialog" aria-label={t('im.tags.label')}
+                    sx={{ ...pillSx, fontSize: fontSizes.sm }}>
+                    {t('im.tags.more', { count: rest.length })}
+                </Button>
+            )}
             {/* Binding adds one more pill: the button is a pill too, a dashed "+" with its words in the tooltip. */}
             <Tooltip title={t('im.tags.bind')}>
-                <ButtonBase onClick={im.open} aria-label={t('im.tags.bind')} sx={{ ...pillSx, bgcolor: 'transparent', borderStyle: 'dashed', borderColor: 'text.disabled' }}>
+                <ButtonBase onClick={() => im.open()} aria-haspopup="dialog" aria-label={t('im.tags.bind')} sx={{ ...pillSx, bgcolor: 'transparent', borderStyle: 'dashed', borderColor: 'text.disabled' }}>
                     <Add sx={{ fontSize: 14 }} />
                 </ButtonBase>
             </Tooltip>

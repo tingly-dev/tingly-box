@@ -240,18 +240,20 @@ chat transcript                     ──▶ the normal session view, with a pl
 ```
 Project / folder header                         IM settings
 ┌──────────────────────────────────────────┐    ┌───────────────────────────────────────┐
-│ tingly-box              [✈ Telegram ×]   │    │ Telegram bot            ● connected    │
-│                         [🐦 Feishu team ×]│    │  chats                                 │
-│                         [+ Bind chat]     │    │  ┌───────────────────────────────────┐ │
-└───────────────┬──────────────────────────┘    │  │ @yz (DM)      → tingly-box   [Change]│ │
-                │ [+ Bind chat]                 │  │ Team group    → docs         [Change]│ │
-                ▼                               │  │ new chat      → (not bound)  [Bind]  │ │
-   ┌───────────────────────────────┐            │  └───────────────────────────────────┘ │
-   │ Bind a chat to tingly-box      │            │  who can control: paired · whitelist   │
-   │  ( ) @yz (DM)                  │            └───────────────────────────────────────┘
-   │  ( ) Team group                │
-   │  ( ) a chat not yet seen       │   both write the same ChannelBinding rows
-   │  [Cancel]            [Bind]    │
+│ tingly-box          [✈] [🐦] [+2] [+]     │    │ Telegram bot            ● connected    │
+└───────────────┬──────────────────────────┘    │  chats                                 │
+                │ any pill, "+N" or "+"         │  ┌───────────────────────────────────┐ │
+                ▼  (same dialog; a pill         │  │ @yz (DM)      → tingly-box   [Change]│ │
+                    marks its row)              │  │ Team group    → docs         [Change]│ │
+   ┌───────────────────────────────┐            │  │ new chat      → (not bound)  [Bind]  │ │
+   │ IM chats for tingly-box    ×  │            │  └───────────────────────────────────┘ │
+   │ Bound here                    │            │  who can control: paired · whitelist   │
+   │  ✈ @yz (DM)               ×   │            └───────────────────────────────────────┘
+   │  🐦 Feishu team           ×   │
+   │ Bind another chat             │   both write the same ChannelBinding rows
+   │  ( ) Team group   Will move   │
+   │  ( ) a chat not yet seen      │
+   │  [Close]             [Bind]   │
    └───────────────────────────────┘
 
 session view, message from IM:
