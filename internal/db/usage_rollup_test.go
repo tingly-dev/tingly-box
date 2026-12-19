@@ -132,7 +132,7 @@ func hourWindows(now time.Time) map[string][2]time.Time {
 // window shape, equals a raw scan.
 func TestHourRollupStatsMatchRaw(t *testing.T) {
 	store := seededUsageStore(t, 8000)
-	now := time.Now()
+	now := store.now()
 	for wname, w := range hourWindows(now) {
 		for _, q := range []UsageStatsQuery{
 			{GroupBy: "model"},
@@ -171,7 +171,7 @@ func TestHourRollupStatsMatchRaw(t *testing.T) {
 // each bucket must equal the raw scan, for every window shape and filter.
 func TestHourRollupSeriesMatchRaw(t *testing.T) {
 	store := seededUsageStore(t, 8000)
-	now := time.Now()
+	now := store.now()
 	for wname, w := range hourWindows(now) {
 		for _, interval := range []string{"hour", "day"} {
 			for _, filters := range []map[string]string{nil, {"provider_uuid": "prov-0"}, {"scenario": "codex"}, {"user_id": "user-2", "model": "model-1"}} {
@@ -206,7 +206,7 @@ func TestHourRollupSeriesMatchRaw(t *testing.T) {
 // and the scenario tables alike.
 func TestDayRollupIsSumOfHours(t *testing.T) {
 	store := seededUsageStore(t, 6000)
-	start, end := dayRange(40)
+	start, end := dayRangeAt(store.now(), 40)
 	if _, err := store.GetAggregatedStats(UsageStatsQuery{GroupBy: "model", StartTime: start, EndTime: end, Limit: 10}); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestCurrentHourIsNeverAggregated(t *testing.T) {
 // an hour and a day, both tiers are rebuilt from what is left.
 func TestRetentionRebuildsBoundaryHour(t *testing.T) {
 	store := seededUsageStore(t, 8000)
-	start, end := dayRange(60)
+	start, end := dayRangeAt(store.now(), 60)
 	query := func(groupBy string) []AggregatedStat {
 		t.Helper()
 		got, err := store.GetAggregatedStats(UsageStatsQuery{GroupBy: groupBy, StartTime: start, EndTime: end, Limit: 1000})
@@ -273,7 +273,7 @@ func TestRetentionRebuildsBoundaryHour(t *testing.T) {
 	query("hourly")
 	query("daily")
 
-	cutoff := time.Now().Add(-20*24*time.Hour - 37*time.Minute) // mid-hour, mid-day
+	cutoff := store.now().Add(-20*24*time.Hour - 37*time.Minute) // mid-hour, mid-day
 	if _, err := store.DeleteOlderThan(cutoff); err != nil {
 		t.Fatal(err)
 	}
@@ -322,45 +322,90 @@ func TestAggregateToDailyRebuilds(t *testing.T) {
 
 // TestUpgradeKeepsDailyRowsAndFillsHours: a database upgraded from the
 // day-only rollup has usage_daily rows and no hour rows. Answers stay equal to
-// raw, and the hour tier fills in lazily.
+// raw, the day rows are kept, and only the hours the plan reads outside whole
+// days are rebuilt. Which hours those are depends on the time of day (just
+// after UTC midnight a dashboard window has none), so the clock is pinned.
 func TestUpgradeKeepsDailyRowsAndFillsHours(t *testing.T) {
-	store := seededUsageStore(t, 6000)
-	start, end := dayRange(30)
-	q := UsageStatsQuery{GroupBy: "model", StartTime: start, EndTime: end, Limit: 1000}
-	if _, err := store.GetAggregatedStats(q); err != nil {
-		t.Fatal(err)
-	}
-	for _, table := range []string{"usage_hourly", "usage_hourly_scenario"} {
-		if err := store.db.Exec("DELETE FROM " + table).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	var days int64
-	store.db.Model(&UsageDailyRecord{}).Count(&days)
-	if days == 0 {
-		t.Fatal("setup: no usage_daily rows")
-	}
+	sawEdges := false
+	for _, clock := range []string{"00:05", "00:40", "01:30", "12:30", "23:55"} {
+		t.Run(clock, func(t *testing.T) {
+			tod, err := time.Parse("15:04", clock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Date(2026, 11, 14, tod.Hour(), tod.Minute(), 0, 0, time.Local)
+			store := seededUsageStoreAt(t, 6000, now)
+			start, end := dayRangeAt(now, 30)
+			q := UsageStatsQuery{GroupBy: "model", StartTime: start, EndTime: end, Limit: 1000}
+			if _, err := store.GetAggregatedStats(q); err != nil {
+				t.Fatal(err)
+			}
+			for _, table := range []string{"usage_hourly", "usage_hourly_scenario"} {
+				if err := store.db.Exec("DELETE FROM " + table).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			var daysBefore int64
+			store.db.Model(&UsageDailyRecord{}).Count(&daysBefore)
+			if daysBefore == 0 {
+				t.Fatal("setup: no usage_daily rows")
+			}
 
-	got, err := store.GetAggregatedStats(q)
-	if err != nil {
-		t.Fatal(err)
+			got, err := store.GetAggregatedStats(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := rawStats(t, store, q)
+			sortStats(got)
+			sortStats(want)
+			if len(got) != len(want) {
+				t.Fatalf("%d buckets, raw has %d", len(got), len(want))
+			}
+			for i := range got {
+				if !statsEqual(got[i], want[i]) {
+					t.Fatalf("bucket %q:\n got  %+v\n want %+v", got[i].Key, got[i], want[i])
+				}
+			}
+
+			var daysAfter int64
+			store.db.Model(&UsageDailyRecord{}).Count(&daysAfter)
+			if daysAfter != daysBefore {
+				t.Fatalf("usage_daily rows went from %d to %d; the days must be kept", daysBefore, daysAfter)
+			}
+			// The rebuilt hours are exactly the busy hours of the plan's hour
+			// segments.
+			wantHours := map[string]bool{}
+			var stamps []time.Time
+			if err := store.db.Model(&UsageRecord{}).Pluck("timestamp", &stamps).Error; err != nil {
+				t.Fatal(err)
+			}
+			for _, seg := range planRollupSegments(start, end, now, false) {
+				if seg.tier != hourTier {
+					continue
+				}
+				for _, ts := range stamps {
+					if !ts.Before(seg.from) && ts.Before(seg.to) {
+						wantHours[hourTier.key(ts)] = true
+					}
+				}
+			}
+			var gotHours []string
+			if err := store.db.Model(&UsageHourlyRecord{}).Where("request_count > 0").Distinct().Pluck("hour", &gotHours).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(gotHours) != len(wantHours) {
+				t.Fatalf("rebuilt %d busy hours, the plan's edge hours hold %d", len(gotHours), len(wantHours))
+			}
+			for _, h := range gotHours {
+				if !wantHours[h] {
+					t.Fatalf("hour %s was rebuilt but is not an edge hour of the plan", h)
+				}
+			}
+			sawEdges = sawEdges || len(wantHours) > 0
+		})
 	}
-	want := rawStats(t, store, q)
-	sortStats(got)
-	sortStats(want)
-	if len(got) != len(want) {
-		t.Fatalf("%d buckets, raw has %d", len(got), len(want))
-	}
-	for i := range got {
-		if !statsEqual(got[i], want[i]) {
-			t.Fatalf("bucket %q:\n got  %+v\n want %+v", got[i].Key, got[i], want[i])
-		}
-	}
-	// Only the edge hours were rebuilt; the days kept their rows.
-	var hours int64
-	store.db.Model(&UsageHourlyRecord{}).Count(&hours)
-	if hours == 0 || hours > 2*24*60 {
-		t.Fatalf("hour rows after the first post-upgrade query = %d, want only the edge hours", hours)
+	if !sawEdges {
+		t.Fatal("no clock produced edge hours; the test no longer exercises the lazy hour fill")
 	}
 }
 
