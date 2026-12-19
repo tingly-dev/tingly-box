@@ -6,7 +6,9 @@ package weixin
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -340,7 +342,7 @@ func (b *Bot) sendMedia(ctx context.Context, target string, opts *core.SendMessa
 		tempDir := filepath.Join(os.TempDir(), "tingly-box-weixin")
 		downloadedPath, err := media.DownloadRemoteMediaToTemp(ctx, filePath, tempDir)
 		if err != nil {
-			return nil, core.WrapError(err, core.PlatformWeixin, core.ErrMediaNotSupported)
+			return nil, sendMediaError(err)
 		}
 		localPath = downloadedPath
 		cleanupNeeded = true
@@ -384,7 +386,7 @@ func (b *Bot) sendMedia(ctx context.Context, target string, opts *core.SendMessa
 		if cleanupNeeded {
 			_ = os.Remove(localPath)
 		}
-		return nil, core.WrapError(err, core.PlatformWeixin, core.ErrMediaNotSupported)
+		return nil, sendMediaError(err)
 	}
 
 	// Clean up temp file
@@ -417,6 +419,28 @@ func (b *Bot) sendMedia(ctx context.Context, target string, opts *core.SendMessa
 // Helper functions to detect media type from file extension.
 
 // isImageFile reports whether the file is an image based on extension.
+// sendMediaError classifies a failed media send. Everything past local
+// validation is a network or server failure, never an unsupported media type:
+// a deadline or a network timeout (a slow or stalled CDN upload) is a
+// recoverable TIMEOUT, a transport failure CONNECTION_FAILED, the rest a
+// PLATFORM_ERROR. The cause stays wrapped for errors.Is.
+func sendMediaError(err error) *core.BotError {
+	var netErr net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		be := core.WrapError(err, core.PlatformWeixin, core.ErrTimeout)
+		be.Recoverable = true
+		return be
+	case errors.Is(err, context.Canceled):
+		return core.WrapError(err, core.PlatformWeixin, core.ErrPlatformError)
+	case errors.As(err, &netErr):
+		be := core.WrapError(err, core.PlatformWeixin, core.ErrConnectionFailed)
+		be.Recoverable = true
+		return be
+	}
+	return core.WrapError(err, core.PlatformWeixin, core.ErrPlatformError)
+}
+
 func isImageFile(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
 	return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".gif" || ext == ".webp"

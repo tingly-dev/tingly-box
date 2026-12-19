@@ -146,7 +146,7 @@ NOTICE.
 | github.com/tingly-dev/spii | v0.0.0-20261217074100-553e2e395fa6 | MPL-2.0 | [LICENSE.txt](https://github.com/tingly-dev/spii/blob/553e2e395fa6/LICENSE.txt) | - |
 | github.com/tingly-dev/tingly-design/go | v0.4.0 | Apache-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-design/blob/go/v0.4.0/go/LICENSE) | - |
 | github.com/tingly-dev/tingly-ssh/pkg | v0.1.1-0.20261216061619-02e9b5a593ab | MPL-2.0 | [LICENSE](https://github.com/tingly-dev/tingly-ssh/blob/02e9b5a593ab/LICENSE) | - |
-| github.com/tingly-dev/weixin/v2 | v2.4.13 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.13/LICENSE) | - |
+| github.com/tingly-dev/weixin/v2 | v2.4.14 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.14/LICENSE) | - |
 | github.com/ugorji/go/codec | v1.3.1 | MIT | [LICENSE](https://github.com/ugorji/go/blob/codec/v1.3.1/codec/LICENSE) | - |
 | github.com/xo/terminfo | v0.0.0-20220910002029-abceb7e1c41e | MIT | [LICENSE](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) | - |
 | github.com/yosida95/uritemplate/v3 | v3.0.2 | BSD-3-Clause | [LICENSE](https://github.com/yosida95/uritemplate/blob/v3.0.2/LICENSE) | - |

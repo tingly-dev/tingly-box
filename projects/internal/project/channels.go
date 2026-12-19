@@ -29,4 +29,9 @@ const (
 	// relayLineMax caps a folded thread report, which is one line in a chat.
 	relayLineMax     = 240
 	relaySendTimeout = 30 * time.Second
+	// relayFileSendTimeout bounds one file delivery. A file is uploaded before
+	// it is sent (WeChat: getuploadurl, an encrypted CDN POST retried up to
+	// three times, then the message and its caption), so a slow CDN overran
+	// relaySendTimeout on an ordinary PNG.
+	relayFileSendTimeout = 3 * time.Minute
 )

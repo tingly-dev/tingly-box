@@ -33,6 +33,8 @@ type fakeSink struct {
 	// files are the files it was asked to deliver, kept apart from ch so
 	// tests that read the text messages are not disturbed by them.
 	files []sentText
+	// fileBudget is the time left on the context of the last file delivery.
+	fileBudget time.Duration
 }
 
 // sentFiles are the files delivered so far, as chat and file name.
@@ -56,8 +58,11 @@ func (f *fakeSink) Text(_ context.Context, to agent.ChatRef, text string) error 
 	return f.err
 }
 
-func (f *fakeSink) File(_ context.Context, to agent.ChatRef, file agent.OutFile) error {
+func (f *fakeSink) File(ctx context.Context, to agent.ChatRef, file agent.OutFile) error {
 	f.mu.Lock()
+	if d, ok := ctx.Deadline(); ok {
+		f.fileBudget = time.Until(d)
+	}
 	f.files = append(f.files, sentText{to.Platform, to.ChatID, file.Name})
 	f.mu.Unlock()
 	return nil
