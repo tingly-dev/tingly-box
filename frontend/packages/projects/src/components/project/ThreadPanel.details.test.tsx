@@ -87,3 +87,18 @@ describe('the Back button', () => {
         expect(screen.getByRole('button', { name: 'thread.back' })).not.toHaveTextContent('Coordinator');
     });
 });
+
+describe('the header', () => {
+    it('says how full the context is, as the folded status card does', () => {
+        panelWidth(1000);
+        render(<ThreadPanel {...props} thread={{ ...thread, status: 'ready', context_tokens: 125_000, context_window: 1_000_000 }} />);
+        // Once in the header's line and once in the status card's folded summary.
+        expect(screen.getByText('13% · 1M')).toBeInTheDocument();
+        expect(screen.getByText(/thread\.status\.ready · 13% · 1M/)).toBeInTheDocument();
+    });
+
+    it('says nothing of the context before the window is known', () => {
+        render(<ThreadPanel {...props} thread={{ ...thread, context_tokens: 125_000 }} />);
+        expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    });
+});

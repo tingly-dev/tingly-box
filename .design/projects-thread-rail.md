@@ -23,7 +23,9 @@ behind a popover.
   - Status, Environment and Usage start folded. Each header says the gist,
     with no hover: Status shows "Working · 43% · 200k" (state · context share ·
     window), Environment shows the branch (else the model, else the folder's
-    name), Usage shows the tokens spent.
+    name), Usage shows the tokens spent. The thread's own header line says
+    the same after its state ("Working · 43% · 200k"); both read one helper
+    (`contextGlance`), so they cannot drift apart.
   - List cards (Pull requests, Issues, Files, Subagents) start open, show
     their latest 5 rows and then "Show all N" (`useRailList` / `RailShowAll`).
     This keeps a long history from rendering, or for Files fetching

@@ -21,6 +21,7 @@ import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
 import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
+import { contextGlance } from '../../utils/usage';
 import { ComposerStrip } from './ComposerStrip';
 import { AutoAnswerSelect } from './AutoAnswerSelect';
 import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment, usePublishedFiles } from './PublishedFiles';
@@ -56,6 +57,18 @@ const mono = { fontFamily: fontMono } as const;
 
 /** Facts about a thread on one line, separated by dots; empty ones drop out,
  * including a component that renders nothing (its slot is empty, so no dot). */
+/** How full the thread's context is ("12% · 1M"), as the status card's folded header says it; nothing until the window is known. */
+function ContextGlance({ thread }: { thread: Thread }) {
+    const { t } = useTranslation('projects');
+    const glance = contextGlance(thread);
+    if (glance.length === 0) return null;
+    return (
+        <Tooltip title={t('rail.contextTitle')}>
+            <Box component="span">{glance.join(' · ')}</Box>
+        </Tooltip>
+    );
+}
+
 function MetaLine({ items }: { items: React.ReactNode[] }) {
     const shown = items.filter(Boolean);
     if (shown.length === 0) return null;
@@ -768,12 +781,15 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     {phone ? (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
+                            <ContextGlance thread={thread} />,
                             thread.seq > 0 && <Box component="span">#{thread.seq}</Box>,
                             liveTasks.length > 0 && <Box component="span">{t('session.tasksRunning', { count: liveTasks.length })}</Box>,
                         ]} />
                     ) : (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
+                            // How full the context is, as the status card's folded header says it.
+                            <ContextGlance thread={thread} />,
                             // The model of the last turn is the details rail's (Environment);
                             // the next turn's is under the message box.
                             // The folder and branch are the details rail's.
