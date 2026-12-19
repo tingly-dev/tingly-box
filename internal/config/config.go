@@ -423,6 +423,7 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 
 	// Log proxy environment at startup so operators can diagnose unexpected proxy usage.
 	cfg.logProxyEnvironment()
+	cfg.warnCCFixedNameConflicts()
 
 	return cfg, nil
 }

@@ -440,5 +440,8 @@ export default {
     "appliedOn": "1M context on. {{client}}'s config is updated; restart {{client}} to take effect.",
     "appliedOff": "1M context off. {{client}}'s config is updated; restart {{client}} to take effect.",
     "restartOnlyHint": "Please restart {{client}} and re-select the model for changes to take effect."
+  },
+  "ruleRename": {
+    "applied": "Rule renamed. {{client}}'s config is updated; restart {{client}} to take effect."
   }
 };

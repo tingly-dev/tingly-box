@@ -438,5 +438,8 @@ export default {
     "appliedOn": "已开启 1M 上下文，{{client}} 配置已自动更新，重启 {{client}} 后生效。",
     "appliedOff": "已关闭 1M 上下文，{{client}} 配置已自动更新，重启 {{client}} 后生效。",
     "restartOnlyHint": "请重启 {{client}} 并重新选择模型以使更改生效。"
+  },
+  "ruleRename": {
+    "applied": "已重命名规则，{{client}} 配置已自动更新，重启 {{client}} 后生效。"
   }
 };
