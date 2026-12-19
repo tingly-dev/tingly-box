@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handlers } from '@/mocks/handlers';
-import { flagsToApi } from './flagHelpers';
+import { flagsToApi, thinkingEffortOptionAllowed } from './flagHelpers';
 import FlagCatalogDialog from './FlagCatalogDialog';
 
 afterEach(cleanup);
@@ -94,7 +94,8 @@ describe('thinking levels rule flag', () => {
         const onSave = vi.fn();
         render(<FlagCatalogDialog open registry={data} flags={{ thinkingLevels: 'low,high' }} onClose={() => {}} onSave={onSave} />);
         fireEvent.click(screen.getByText('Reasoning'));
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Max' }));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Max (Anthropic, OpenAI)' }));
+        fireEvent.change(screen.getByLabelText('Other values'), { target: { value: 'Turbo, deep-2,' } });
         fireEvent.mouseDown(screen.getAllByRole('combobox').find((el) => el.getAttribute('aria-labelledby')?.includes('flag-enum-thinking_effort'))!);
         expect(screen.getByRole('option', { name: 'Medium (not in Thinking levels)' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('option', { name: 'High' })).not.toHaveAttribute('aria-disabled');
@@ -102,6 +103,18 @@ describe('thinking levels rule flag', () => {
         expect(screen.getByRole('option', { name: 'By Client' })).not.toHaveAttribute('aria-disabled');
         fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-        expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ thinking_levels: 'low,high,max' });
+        expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ thinking_levels: 'low,high,max,turbo,deep-2' });
+    });
+});
+
+describe('thinkingEffortOptionAllowed', () => {
+    it('follows the server clamp', () => {
+        expect(thinkingEffortOptionAllowed({}, 'max')).toBe(true);
+        expect(thinkingEffortOptionAllowed({ thinkingLevels: 'low,high' }, '')).toBe(true);
+        expect(thinkingEffortOptionAllowed({ thinkingLevels: 'low,high' }, 'medium')).toBe(false);
+        expect(thinkingEffortOptionAllowed({ thinkingLevels: 'none,low' }, 'off')).toBe(true);
+        expect(thinkingEffortOptionAllowed({ thinkingLevels: 'low' }, 'off')).toBe(false);
+        // Only custom levels: nothing is clamped.
+        expect(thinkingEffortOptionAllowed({ thinkingLevels: 'turbo' }, 'high')).toBe(true);
     });
 });

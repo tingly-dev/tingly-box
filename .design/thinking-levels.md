@@ -24,13 +24,29 @@ list theirs in `claude.models.json`, and gpt-5.1+ also takes `none`. Before this
 
 ## Decisions
 
-### D1. One value set: the canonical ladder
+### D1. Values: the vendors' own level names, plus custom ones
 
-Levels are values of `internal/protocol/thinking` (`thinking.Ladder`): `off`,
-`minimal`, `low`, `medium`, `high`, `xhigh`, `max`. `off` in a set means "this model
-can run with thinking disabled"; a set without `off` marks thinking as mandatory for
-that route. No vendor spellings are stored; dialect mapping stays where it was
-(Codex `none` ⇄ `off`, Anthropic has no `minimal`, and so on).
+The user picks the levels, so the value space follows the vendors rather than one
+gateway ladder (user, 2026-12-19: "这里本来就是用户可选的，所以不如更自由一些").
+`thinking.Ladder` orders every level the gateway knows, lowest first:
+
+| Level | Vendors (SDK enums) | Meaning |
+|---|---|---|
+| `off` | all | strip the thinking parameters (works everywhere) |
+| `none` | OpenAI (gpt-5.1+) | the literal `reasoning_effort: "none"`; Anthropic: disabled |
+| `minimal` | OpenAI, Gemini | |
+| `low` / `medium` / `high` | all | |
+| `xhigh` | OpenAI, Anthropic, Gemini | |
+| `max` | OpenAI, Anthropic | |
+| `ultra` | Codex | the level above max Codex models advertise |
+
+`off` and `none` are the two "no thinking" levels: a set with either means
+thinking can be turned off; a set with neither marks thinking as mandatory.
+
+**Custom levels**: any other token (lowercase letters, digits, `-`, `_`, at most 32
+characters; `thinking.IsLevelToken`) is a valid member. It is listed and sent as
+written, used only when a request asks for it by name, and never a clamp target.
+This keeps the gateway out of the way when a vendor ships a level before we name it.
 
 ### D2. Where the set comes from (precedence)
 
@@ -65,11 +81,13 @@ level values.
 
 - `RuleFlags.ThinkingLevels string` (`json:"thinking_levels,omitempty"`),
   comma-separated like `recording`/`web_tool`.
-- In `RuleFlagRegistry`: `multi_enum`, category `reasoning`, options = the seven
-  ladder values, **rule-only** (a level set is a property of the model behind a
-  rule, not of a scenario).
-- Empty = fall back to D2 step 2. `config.AddRule/UpdateRule` reject unknown values
-  (`RuleFlags.ValidateThinkingLevels`).
+- In `RuleFlagRegistry`: `multi_enum`, category `reasoning`, options = the nine
+  ladder levels labelled with their vendors, `AllowCustom` for typed-in values,
+  **rule-only** (a level set is a property of the model behind a rule, not of a
+  scenario).
+- Empty = fall back to D2 step 2. `config.AddRule/UpdateRule` reject malformed
+  tokens (`RuleFlags.ValidateThinkingLevels`); `catalog check` applies the same rule
+  to `providers.json`.
 - It complements `thinking_effort`, which still picks the level; `thinking_levels`
   bounds what may be sent.
 
@@ -82,12 +100,21 @@ level values.
 whether it came from the client, the scenario or the rule.
 
 - Read the request's level: Chat `reasoning_effort` (or the effort a conversion left
-  in `OpenAIConfig`), Responses `reasoning.effort`, Anthropic `output_config.effort`
-  or `budget_tokens` → `EffortFromBudget`, disabled thinking → `off`.
-- `thinking.Clamp(level, set)`: nearest allowed level at or below, else the nearest
-  above. `off` stays when allowed, else becomes the lowest allowed level; any level on
-  an `off`-only set turns thinking off. `clampAnthropicEffort` now uses the same
-  function.
+  in `OpenAIConfig`; `none` stays `none`), Responses `reasoning.effort`, Anthropic
+  `output_config.effort` or `budget_tokens` → `EffortFromBudget`, disabled → `off`.
+- `thinking.Clamp(level, set)`: a level in the set is kept (custom ones included).
+  Otherwise a ladder level goes to the nearest allowed ladder level at or below, else
+  above, else an allowed no-thinking level; `off`/`none` swap for each other when only
+  the other is allowed, else become the lowest allowed thinking level. A custom level
+  not in the set is left alone. `clampAnthropicEffort` uses the same function
+  (`ultra` lands on the model's top level, `none`/custom count as `medium`).
+- Writing: `off` and the budgeted levels (`minimal`..`max`) go through
+  `RuleThinkingTransform`. `none`, `ultra` and custom levels are written verbatim:
+  OpenAI Chat/Responses get the literal effort (`none` also marks thinking off for the
+  vendor stage, whose tier maps pass unknown values through); Anthropic gets thinking
+  disabled for `none`, else thinking enabled like `max` (`ultra`) or `medium` (custom)
+  with the literal `output_config.effort`, which the vendor stage still reconciles for
+  cataloged Claude models.
 - A request without a thinking level is left alone: the set never turns thinking on.
 - A changed level is written through `RuleThinkingTransform`, so dialect mapping,
   budget fitting and the config sync stay in one place.
@@ -112,11 +139,13 @@ formats agree. Anthropic-format `capabilities.effort` is unchanged.
   rules, same resolution via `PrimaryRuleService`.
 - Carried as `CodexPrefs.ModelThinkingLevels` (`json:"-"`), filled in
   `agent.CodexRuleInputs`, so the UI Auto Config and the agent/CLI apply both get it.
-- Per catalog entry: `supported_reasoning_levels` = the set mapped to Codex values
-  (`off` → `none`), each with a fixed description (`codexReasoningDescriptions`);
-  models with no set keep the four default presets. `default_reasoning_level` = the
-  Quick form's `model_reasoning_effort` (`medium` when unset) clamped into the list,
-  so it is always a listed level.
+- Per catalog entry: `supported_reasoning_levels` = the set as Codex values (`off`
+  → `none`, merged with a listed `none`; `ultra` and custom levels as written), each
+  with a description from `codexReasoningDescriptions` ("Custom reasoning level" for
+  custom ones); models with no set keep the four default presets.
+  `default_reasoning_level` = the Quick form's `model_reasoning_effort` (`medium` when
+  unset) clamped into the list, else medium's place, else the first listed level, so
+  it is always a listed level.
 - Top-level `model_reasoning_effort` in `config.toml` is unchanged; the gateway clamp
   covers any leftover mismatch.
 - Not read back and not part of the config status diff (same as per-model compact):
@@ -125,11 +154,15 @@ formats agree. Anthropic-format `capabilities.effort` is unchanged.
 ### D7. UI: reuse what exists
 
 - **Rule Plugins dialog**: `thinking_levels` renders through the generic `multi_enum`
-  checkbox group in `FlagCatalogDialog`.
-- In the same dialog, the rule's **Thinking** select disables levels outside the
-  rule's own `thinking_levels` ("Medium (not in Thinking levels)"). It uses only the
-  rule flag: the catalog set is not fetched into the dialog, and requests are clamped
-  on the server either way.
+  checkbox group in `FlagCatalogDialog`. A registry spec with `allow_custom` adds an
+  "Other values" text field (comma-separated) under the checkboxes for values outside
+  the options; it is the generic `multi_enum` renderer, not a thinking-specific one.
+- In the same dialog, the rule's **Thinking** select disables levels the server would
+  change under the rule's own `thinking_levels` ("Medium (not in Thinking levels)";
+  Off stays enabled when `none` is allowed; a set of only custom levels disables
+  nothing). It uses only the rule flag: the catalog set is not fetched into the
+  dialog, and requests are clamped on the server either way. `thinking_effort` itself
+  keeps its options; `none`/`ultra`/custom are reached through the clamp.
 - The scenario-level Thinking menu (`ThinkingEffortControl`) and the Codex Quick form
   are unchanged; the Codex Manual tab preview already shows the rendered catalog.
 - Frontend `ModelMeta` type gains `thinking_levels`.

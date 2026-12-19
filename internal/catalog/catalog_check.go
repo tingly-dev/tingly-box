@@ -116,8 +116,8 @@ func CheckProviderCatalogJSON(data []byte) []CheckIssue {
 			}
 			seen[m.ID] = true
 			for _, l := range m.ThinkingLevels {
-				if !thinking.IsLadderLevel(l) {
-					add(key, "model %q: unknown thinking level %q (want off|minimal|low|medium|high|xhigh|max)", m.ID, l)
+				if !thinking.IsLevelToken(l) {
+					add(key, "model %q: invalid thinking level %q (lowercase letters, digits, - and _)", m.ID, l)
 				}
 			}
 		}

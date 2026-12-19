@@ -124,6 +124,10 @@ func TestClampAnthropicEffort(t *testing.T) {
 		"Opus 4.5 has no max, steps down to high")
 	assert.Equal(t, anthropic.OutputConfigEffortLow, clampAnthropicEffort("minimal", caps46),
 		"minimal enters the ladder at low")
+	assert.Equal(t, anthropic.OutputConfigEffortMax, clampAnthropicEffort("ultra", caps47),
+		"ultra (Codex) lands on the top Anthropic level")
+	assert.Equal(t, anthropic.OutputConfigEffortMedium, clampAnthropicEffort("turbo", caps47),
+		"a custom level is treated as medium")
 	assert.Equal(t, anthropic.OutputConfigEffort(""), clampAnthropicEffort(anthropic.OutputConfigEffortHigh, capsOld),
 		"models without effort support get the field stripped")
 }

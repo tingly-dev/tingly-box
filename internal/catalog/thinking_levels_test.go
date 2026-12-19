@@ -24,7 +24,7 @@ func TestEffectiveThinkingLevels(t *testing.T) {
 	}
 	cp := *orig
 	cp.Models = append(slices.Clone(orig.Models),
-		ModelInfo{ID: "levels-model", ThinkingLevels: []string{"high", "low", "bogus", "low"}},
+		ModelInfo{ID: "levels-model", ThinkingLevels: []string{"high", "low", "Bad Value", "low"}},
 		ModelInfo{ID: "claude-opus-4-7-proxy", ThinkingLevels: []string{"off", "medium"}},
 	)
 	tm.mu.Lock()
@@ -49,7 +49,8 @@ func TestEffectiveThinkingLevels(t *testing.T) {
 		{"Claude without effort support says nothing", "", custom, "claude-3-5-haiku", nil},
 		{"unknown model", "", custom, "some-model", nil},
 		{"rule flag on an unknown model", "low,high", custom, "some-model", []string{"low", "high"}},
-		{"invalid-only flag falls back", "ultra", custom, "some-model", nil},
+		{"invalid-only flag falls back", "two words", custom, "some-model", nil},
+		{"vendor and custom levels in the flag", "turbo,ultra,none", custom, "some-model", []string{"none", "ultra", "turbo"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

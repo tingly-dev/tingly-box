@@ -1027,7 +1027,7 @@ func TestRenderCodexModelCatalog_PerModelThinkingLevels(t *testing.T) {
 		Levels  []string
 		Default string
 	} {
-		raw, err := RenderCodexModelCatalogWithPrefs([]string{"plain", "lhm", "withOff", "mandatory"}, nil, prefs)
+		raw, err := RenderCodexModelCatalogWithPrefs([]string{"plain", "lhm", "withOff", "mandatory", "vendor", "customOnly"}, nil, prefs)
 		require.NoError(t, err)
 		var c struct {
 			Models []struct {
@@ -1061,6 +1061,10 @@ func TestRenderCodexModelCatalog_PerModelThinkingLevels(t *testing.T) {
 		"lhm":       {"max", "low", "high"},
 		"withOff":   {"off", "medium", "xhigh"},
 		"mandatory": {"high", "max"},
+		// OpenAI none and Codex ultra, off folded into the same none entry,
+		// and a custom level sent as written.
+		"vendor":     {"off", "none", "low", "ultra", "turbo"},
+		"customOnly": {"turbo"},
 	}
 
 	got := render(&CodexPrefs{ModelReasoningEffort: "medium", ModelThinkingLevels: levels})
@@ -1077,8 +1081,18 @@ func TestRenderCodexModelCatalog_PerModelThinkingLevels(t *testing.T) {
 	assert.Equal(t, "high", got["mandatory"].Default, "none on mandatory thinking: lowest level")
 	assert.Equal(t, "minimal", got["plain"].Default, "none is not offered by the default presets")
 
+	assert.Equal(t, []string{"none", "low", "ultra", "turbo"}, got["vendor"].Levels)
+	assert.Equal(t, "none", got["vendor"].Default, "none is listed")
+	assert.Equal(t, []string{"turbo"}, got["customOnly"].Levels)
+	assert.Equal(t, "turbo", got["customOnly"].Default, "only custom levels: the first one")
+
 	got = render(&CodexPrefs{ModelReasoningEffort: "ultra", ModelThinkingLevels: levels})
-	assert.Equal(t, "low", got["lhm"].Default, "an off-ladder effort falls back to medium's place")
+	assert.Equal(t, "max", got["lhm"].Default, "ultra clamps down to max")
+	assert.Equal(t, "ultra", got["vendor"].Default)
+
+	got = render(&CodexPrefs{ModelReasoningEffort: "turbo", ModelThinkingLevels: levels})
+	assert.Equal(t, "turbo", got["vendor"].Default, "a custom effort the model lists")
+	assert.Equal(t, "low", got["lhm"].Default, "a custom effort the model doesn't list falls back to medium's place")
 
 	got = render(nil)
 	assert.Equal(t, "medium", got["plain"].Default)

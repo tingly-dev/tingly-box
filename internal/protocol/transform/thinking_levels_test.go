@@ -21,7 +21,13 @@ func TestThinkingLevelsTransform_OpenAIChat(t *testing.T) {
 		{"clamped down", "medium", []string{"low", "high", "max"}, "low"},
 		{"stepped up", "minimal", []string{"low", "high"}, "low"},
 		{"none on mandatory thinking", "none", []string{"low", "high"}, "low"},
-		{"none allowed", "none", []string{"off", "low"}, "none"},
+		{"none allowed", "none", []string{"none", "low"}, "none"},
+		{"none becomes off when only off is allowed", "none", []string{"off", "low"}, ""},
+		{"off becomes none when only none is allowed", "", []string{"none"}, ""},
+		{"ultra clamps down", "ultra", []string{"low", "max"}, "max"},
+		{"max steps up to ultra verbatim", "max", []string{"ultra"}, "ultra"},
+		{"custom level kept", "turbo", []string{"low", "turbo"}, "turbo"},
+		{"high clamps to an allowed ladder level, never a custom one", "high", []string{"low", "turbo"}, "low"},
 		{"no level left alone", "", []string{"low"}, ""},
 		{"empty set is a no-op", "xhigh", nil, "xhigh"},
 	}
@@ -126,5 +132,41 @@ func TestThinkingLevelsTransform_NoThinkingNotEnabled(t *testing.T) {
 	}
 	if req.Thinking.OfEnabled != nil || req.Thinking.OfAdaptive != nil || req.OutputConfig.Effort != "" {
 		t.Errorf("a request without thinking must stay without it, got %#v / %q", req.Thinking, req.OutputConfig.Effort)
+	}
+}
+
+func TestThinkingLevelsTransform_NoneWrittenVerbatim(t *testing.T) {
+	// Only OpenAI's "none" is allowed: a disabled request (cleared effort,
+	// HasThinking=false) has no level, so it stays as is; an explicit high
+	// becomes the literal "none".
+	req := &openai.ChatCompletionNewParams{ReasoningEffort: "high"}
+	ctx := &TransformContext{Request: req}
+	if err := NewThinkingLevelsTransform([]string{"none"}).Apply(ctx); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if req.ReasoningEffort != "none" || ctx.Config.OpenAIConfig.HasThinking {
+		t.Errorf("reasoning_effort=%q hasThinking=%v, want none/false", req.ReasoningEffort, ctx.Config.OpenAIConfig.HasThinking)
+	}
+}
+
+func TestThinkingLevelsTransform_AnthropicVerbatim(t *testing.T) {
+	for _, c := range []struct {
+		levels []string
+		want   anthropic.OutputConfigEffort
+	}{
+		{[]string{"ultra"}, "ultra"},
+		{[]string{"max", "turbo"}, "max"},
+	} {
+		req := &anthropic.MessageNewParams{
+			MaxTokens:    64000,
+			Thinking:     anthropic.ThinkingConfigParamUnion{OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{}},
+			OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortXhigh},
+		}
+		if err := NewThinkingLevelsTransform(c.levels).Apply(&TransformContext{Request: req}); err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+		if req.Thinking.OfAdaptive == nil || req.OutputConfig.Effort != c.want {
+			t.Errorf("levels %v: thinking=%#v effort=%q, want adaptive/%q", c.levels, req.Thinking, req.OutputConfig.Effort, c.want)
+		}
 	}
 }

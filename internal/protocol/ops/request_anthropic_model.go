@@ -36,14 +36,14 @@ func anthropicModelThinkingCaps(model string) catalog.ClaudeThinkingCaps {
 // clampAnthropicEffort clamps an effort value to the model's supported set
 // with thinking.Clamp: the nearest supported level at or below the requested
 // one wins, stepping up only when nothing at or below is supported. "minimal"
-// (not an Anthropic level) enters the ladder at its minimum; unknown values
-// are treated as "medium". Returns "" when the model has no effort support.
+// (not an Anthropic level) enters the ladder at its minimum, "ultra" lands on
+// the top; custom and "no thinking" values are treated as "medium". Returns "" when the model has no effort support.
 func clampAnthropicEffort(effort anthropic.OutputConfigEffort, caps catalog.ClaudeThinkingCaps) anthropic.OutputConfigEffort {
 	if effort == "" || !caps.SupportsEffort() {
 		return ""
 	}
 	level := string(effort)
-	if level == thinking.LevelOff || !thinking.IsLadderLevel(level) {
+	if level == thinking.LevelOff || level == thinking.LevelNone || !thinking.IsLadderLevel(level) {
 		level = thinking.LevelMedium
 	}
 	set := make([]string, 0, len(caps.EffortLevels))

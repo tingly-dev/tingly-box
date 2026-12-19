@@ -18524,6 +18524,10 @@
       "FlagSpec": {
         "type": "object",
         "properties": {
+          "allow_custom": {
+            "type": "boolean",
+            "description": "Field allow_custom"
+          },
           "category": {
             "type": "string",
             "description": "Field category"

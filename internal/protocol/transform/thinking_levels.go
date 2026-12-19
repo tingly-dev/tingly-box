@@ -4,6 +4,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/responses"
+	"github.com/openai/openai-go/v4/shared"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 )
@@ -16,8 +17,9 @@ import (
 // left alone: the set bounds what is sent, it never turns thinking on.
 //
 // Covered shapes: Anthropic (v1 + beta), OpenAI Chat, OpenAI Responses.
-// The level is rewritten through RuleThinkingTransform, so dialect mapping
-// and the metadata sync stay in one place.
+// Effort-ladder levels are rewritten through RuleThinkingTransform, so dialect
+// mapping and the metadata sync stay in one place; levels without a budget
+// (none, ultra, custom) are written verbatim (writeVerbatimLevel).
 type ThinkingLevelsTransform struct {
 	Levels []string
 }
@@ -42,7 +44,53 @@ func (t *ThinkingLevelsTransform) Apply(ctx *TransformContext) error {
 	if clamped == level {
 		return nil
 	}
-	return NewRuleThinkingTransform(clamped).Apply(ctx)
+	if _, budgeted := thinking.BudgetMapping[clamped]; budgeted || clamped == thinking.LevelOff {
+		return NewRuleThinkingTransform(clamped).Apply(ctx)
+	}
+	return writeVerbatimLevel(ctx, clamped)
+}
+
+// writeVerbatimLevel writes a level with no budget (OpenAI "none", Codex
+// "ultra", a custom level) as the literal effort value. On Anthropic, "none"
+// disables thinking; other values enable thinking like "max" (ultra) or
+// "medium" (custom) would, then carry the literal output_config.effort, which
+// the vendor stage still reconciles for cataloged Claude models.
+func writeVerbatimLevel(ctx *TransformContext, level string) error {
+	thinkingOn := level != thinking.LevelNone
+	switch r := ctx.Request.(type) {
+	case *openai.ChatCompletionNewParams:
+		r.ReasoningEffort = shared.ReasoningEffort(level)
+		if ctx.Config.OpenAIConfig == nil {
+			ctx.Config.OpenAIConfig = &protocol.OpenAIConfig{}
+		}
+		ctx.Config.OpenAIConfig.HasThinking = thinkingOn
+		ctx.Config.OpenAIConfig.ReasoningEffort = r.ReasoningEffort
+	case *responses.ResponseNewParams:
+		r.Reasoning.Effort = shared.ReasoningEffort(level)
+		if ctx.Config.ResponsesConfig == nil {
+			ctx.Config.ResponsesConfig = &protocol.OpenAIConfig{}
+		}
+		ctx.Config.ResponsesConfig.HasThinking = thinkingOn
+		ctx.Config.ResponsesConfig.ReasoningEffort = r.Reasoning.Effort
+	case *anthropic.MessageNewParams, *anthropic.BetaMessageNewParams:
+		if !thinkingOn {
+			return NewRuleThinkingTransform(thinking.LevelOff).Apply(ctx)
+		}
+		base := thinking.LevelMedium
+		if level == thinking.LevelUltra {
+			base = thinking.LevelMax
+		}
+		if err := NewRuleThinkingTransform(base).Apply(ctx); err != nil {
+			return err
+		}
+		switch r := r.(type) {
+		case *anthropic.MessageNewParams:
+			r.OutputConfig.Effort = anthropic.OutputConfigEffort(level)
+		case *anthropic.BetaMessageNewParams:
+			r.OutputConfig.Effort = anthropic.BetaOutputConfigEffort(level)
+		}
+	}
+	return nil
 }
 
 // requestThinkingLevel reads the request's thinking level on the ladder:
@@ -79,13 +127,11 @@ func requestThinkingLevel(ctx *TransformContext) string {
 }
 
 // openAILevel mirrors the vendor stage's resolution order: the request field
-// first, then the effort a protocol conversion left in the config.
+// first, then the effort a protocol conversion left in the config. "none" is
+// kept as OpenAI's own level, not folded into "off".
 func openAILevel(effort string, cfg *protocol.OpenAIConfig) string {
 	if effort == "" && cfg != nil && cfg.HasThinking {
 		effort = string(cfg.ReasoningEffort)
-	}
-	if effort == "none" {
-		return thinking.LevelOff
 	}
 	return effort
 }

@@ -137,6 +137,9 @@ export interface FlagSpec {
     // User-Agent presets). Rendered as quick-pick chips; free-form input is still
     // allowed. Populated from the backend registry (typ.DefaultUserAgents()).
     suggestions?: FlagOption[];
+    // multi_enum only: values outside `options` may be typed in (raw registry
+    // field name, like the rest of the registry JSON).
+    allow_custom?: boolean;
     shared?: boolean;
     inheritanceMode?: string;
 }

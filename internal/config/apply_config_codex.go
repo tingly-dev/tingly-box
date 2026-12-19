@@ -581,28 +581,31 @@ var codexDefaultReasoningLevels = []string{thinking.LevelMinimal, thinking.Level
 // keyed by ladder level.
 var codexReasoningDescriptions = map[string]string{
 	thinking.LevelOff:     "No reasoning, for the fastest responses",
+	thinking.LevelNone:    "No reasoning, for the fastest responses",
 	thinking.LevelMinimal: "Minimal reasoning for the fastest responses",
 	thinking.LevelLow:     "Fast responses with lighter reasoning",
 	thinking.LevelMedium:  "Balances speed and reasoning depth for everyday tasks",
 	thinking.LevelHigh:    "Greater reasoning depth for complex problems",
 	thinking.LevelXHigh:   "Extra reasoning depth for the hardest problems",
 	thinking.LevelMax:     "Maximum reasoning depth",
+	thinking.LevelUltra:   "Beyond maximum reasoning depth",
 }
 
-// codexEffort spells a ladder level the way Codex's ReasoningEffort does
-// ("off" is Codex's "none").
+// codexEffort spells a level the way Codex's ReasoningEffort does: "off" is
+// Codex's "none"; every other level (custom ones included) is sent as is.
 func codexEffort(level string) string {
 	if level == thinking.LevelOff {
-		return "none"
+		return thinking.LevelNone
 	}
 	return level
 }
 
 // codexReasoningLevels builds one catalog entry's supported_reasoning_levels
 // and default_reasoning_level. The levels are the model's own set from the
-// rules (ModelThinkingLevels), else the default presets. The default is the
-// Quick form's model_reasoning_effort ("medium" when unset) clamped into the
-// list, so it is always one of the listed levels.
+// rules (ModelThinkingLevels), else the default presets; "off" and "none"
+// become one "none" entry, and custom levels get a generic description. The
+// default is the Quick form's model_reasoning_effort ("medium" when unset)
+// clamped into the list, so it is always one of the listed levels.
 //
 // supported_reasoning_levels is Vec<ReasoningEffortPreset>, not a bare string
 // list — each element is an {effort, description} object.
@@ -614,20 +617,31 @@ func codexReasoningLevels(prefs *CodexPrefs, model string) ([]map[string]interfa
 		}
 	}
 	presets := make([]map[string]interface{}, 0, len(levels))
+	listed := map[string]bool{}
 	for _, l := range levels {
-		presets = append(presets, map[string]interface{}{"effort": codexEffort(l), "description": codexReasoningDescriptions[l]})
+		effort := codexEffort(l)
+		if listed[effort] {
+			continue
+		}
+		listed[effort] = true
+		desc, ok := codexReasoningDescriptions[l]
+		if !ok {
+			desc = "Custom reasoning level"
+		}
+		presets = append(presets, map[string]interface{}{"effort": effort, "description": desc})
 	}
 	want := thinking.LevelMedium
 	if prefs != nil && prefs.ModelReasoningEffort != "" {
 		want = prefs.ModelReasoningEffort
-		if want == "none" {
-			want = thinking.LevelOff
-		}
 	}
 	def := thinking.Clamp(want, levels)
 	if !slices.Contains(levels, def) {
-		// A level off the ladder (e.g. "ultra"): fall back to medium's place.
+		// A custom effort the model doesn't list: take medium's place instead.
 		def = thinking.Clamp(thinking.LevelMedium, levels)
+	}
+	if !slices.Contains(levels, def) {
+		// Only custom levels: nothing to clamp to, take the first.
+		def = levels[0]
 	}
 	return presets, codexEffort(def)
 }
