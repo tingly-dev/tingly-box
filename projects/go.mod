@@ -90,7 +90,7 @@ require (
 	github.com/tidwall/pretty v1.3.0 // indirect
 	github.com/tidwall/sjson v1.2.7 // indirect
 	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000 // indirect
-	github.com/tingly-dev/weixin/v2 v2.4.13 // indirect
+	github.com/tingly-dev/weixin/v2 v2.4.14-0.20261219094416-0c0325d53d74 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect

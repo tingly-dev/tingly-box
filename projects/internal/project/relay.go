@@ -601,7 +601,11 @@ func (r *Relay) deliver(job relayJob) {
 	}
 	for _, b := range bindings {
 		text := job.text + msgcat.Text(msgcat.KeyRelayTagSuffix, tag)
-		ctx, cancel := context.WithTimeout(context.Background(), relaySendTimeout)
+		timeout := relaySendTimeout
+		if job.file != nil {
+			timeout = relayFileSendTimeout
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		to := agent.ChatRef{Platform: b.Platform, ChatID: b.ChatID, BotUUID: b.BotUUID}
 		if job.file != nil {
 			err := r.sink.File(ctx, to, agent.OutFile{Path: job.file.path, Name: job.file.name, MediaType: job.file.mediaType, Caption: text})
