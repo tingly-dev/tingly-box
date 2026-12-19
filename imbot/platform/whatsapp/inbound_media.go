@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -39,10 +40,14 @@ func (b *Bot) DownloadMedia(ctx context.Context, att core.MediaAttachment) (*cor
 	if err != nil {
 		return nil, err
 	}
-	err = json.NewDecoder(resp.Body).Decode(&info)
+	err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&info)
 	resp.Body.Close()
 	if err != nil || info.URL == "" {
 		return nil, fmt.Errorf("WhatsApp media %s: no download URL", id)
+	}
+	// The token goes only to an https URL, never to a plain-http one.
+	if !strings.HasPrefix(info.URL, "https://") && !strings.HasPrefix(info.URL, strings.TrimRight(b.apiURL, "/")+"/") {
+		return nil, fmt.Errorf("WhatsApp media %s: refusing a non-https download URL", id)
 	}
 	file, err := b.authedGet(ctx, info.URL)
 	if err != nil {

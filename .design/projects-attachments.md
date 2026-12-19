@@ -119,7 +119,9 @@ no downloader is a clear "cannot be downloaded" error, not an HTTP one. The
 type is the one declared (parameters dropped), else the file name's, else the
 download's, else the bytes'; the allowed types and size limits
 (`AllowedMIMETypes`, 25 MB images / 50 MB documents) are checked against
-announced sizes and against the bytes read. Any failure is told to the chat
+announced sizes and against the bytes read. A downloader that must hold a
+file whole (to decrypt it) reads at most `core.MaxInboundMedia` (64 MB) via
+`core.FetchBounded`; Feishu's SDK still buffers a resource before returning it. Any failure is told to the chat
 and nothing is delivered. The name rules (`remote/chat/file_name.go`):
 
 1. the name the platform's message carried (`MediaAttachment.Filename`);

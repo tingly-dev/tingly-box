@@ -3,7 +3,9 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
 )
 
 // ErrMediaUseURL is what DownloadMedia returns for an attachment that is a
@@ -37,4 +39,47 @@ type MediaDownload struct {
 	// Size is the length the platform announced, or 0 when unknown. The
 	// caller enforces its own limit on the bytes it reads either way.
 	Size int64
+}
+
+// MaxInboundMedia bounds what a downloader reads into memory for one
+// attachment whose bytes must be whole before they are usable (decryption),
+// so a huge file fails fast instead of being buffered before the receiver's
+// own, smaller limit can refuse it.
+const MaxInboundMedia int64 = 64 << 20
+
+// ErrMediaTooLarge is a download that exceeded MaxInboundMedia.
+var ErrMediaTooLarge = fmt.Errorf("file too large (over %d MB)", MaxInboundMedia>>20)
+
+// FetchBounded GETs url (with header, if any) and returns at most
+// MaxInboundMedia bytes: a larger body, announced or read, is ErrMediaTooLarge.
+func FetchBounded(ctx context.Context, client *http.Client, url string, header http.Header) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download failed: status %d", resp.StatusCode)
+	}
+	if resp.ContentLength > MaxInboundMedia {
+		return nil, ErrMediaTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxInboundMedia+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > MaxInboundMedia {
+		return nil, ErrMediaTooLarge
+	}
+	return data, nil
 }

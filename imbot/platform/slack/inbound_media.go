@@ -13,6 +13,9 @@ import (
 // answers only a request with the bot token, so it is fetched through the
 // client, streamed as it arrives.
 func (b *Bot) DownloadMedia(ctx context.Context, att core.MediaAttachment) (*core.MediaDownload, error) {
+	if b.client == nil {
+		return nil, fmt.Errorf("Slack bot is not connected")
+	}
 	if !strings.HasPrefix(att.URL, "https://") {
 		return nil, fmt.Errorf("Slack sent no download link for this file")
 	}

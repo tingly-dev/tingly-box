@@ -22,9 +22,15 @@ func (b *Bot) DownloadMedia(ctx context.Context, att core.MediaAttachment) (*cor
 	if att.URL == "" {
 		return nil, fmt.Errorf("WeCom sent no download link for this file")
 	}
-	got, err := sdk.NewDownloader().DownloadFile(ctx, att.URL, key)
+	// Fetched here, bounded, rather than with the SDK's Downloader, which
+	// reads any size into memory before the receiver's limit could refuse it.
+	enc, err := core.FetchBounded(ctx, nil, att.URL, nil)
 	if err != nil {
 		return nil, err
 	}
-	return &core.MediaDownload{Body: io.NopCloser(bytes.NewReader(got.Buffer)), Filename: got.FileName, Size: int64(len(got.Buffer))}, nil
+	data, err := sdk.DecryptFile(enc, key)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt: %w", err)
+	}
+	return &core.MediaDownload{Body: io.NopCloser(bytes.NewReader(data)), Size: int64(len(data))}, nil
 }
