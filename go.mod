@@ -72,7 +72,7 @@ require (
 	github.com/tiktoken-go/tokenizer v0.8.0
 	github.com/tingly-dev/spii v0.0.0-20261217074100-553e2e395fa6
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab
-	github.com/tingly-dev/weixin/v2 v2.4.14-0.20261219094416-0c0325d53d74
+	github.com/tingly-dev/weixin/v2 v2.4.14
 	go.opentelemetry.io/otel v1.44.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.44.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.44.0
