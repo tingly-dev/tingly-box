@@ -147,6 +147,14 @@ function preflightLinux(releasesUrl) {
 // is killed by SIGPIPE: the app logs there all the time, so it used to die on
 // its first log line after the shim let go of the pipe. The file also tells
 // the user where to look when the app misbehaves later.
+// Whether the app carries a Developer ID signature (the notarized release
+// build) rather than an ad-hoc one. `codesign -dv` prints the signing details,
+// including one `Authority=` line per certificate, on stderr.
+function isDeveloperIdSigned(appPath) {
+	const r = spawnSync("codesign", ["-dv", appPath], { encoding: "utf8" });
+	return /^Authority=Developer ID Application:/m.test(r.stderr || "");
+}
+
 function launchLinux(appPath, cacheRoot) {
 	console.log(`🚀 Launching ${appPath}...`);
 	mkdirSync(cacheRoot, { recursive: true });
@@ -304,15 +312,21 @@ export async function launchGui(ctx) {
 
 	console.log(`🔍 Launching app: ${appPath}`);
 
-	// macOS: the app is Developer ID signed + notarized when the release was
-	// built with the APPLE_* secrets, else ad-hoc signed (.design/macos-signing.md).
-	// Extraction can invalidate the bundle seal, so verify and re-sign ad hoc
-	// only when needed (a valid Developer ID signature is left alone). Neither
-	// npm nor this shim sets the quarantine flag, so Gatekeeper never prompts
-	// on this path.
+	// macOS: a release built with the signing secrets ships a Developer ID
+	// signed, notarized app; otherwise it is ad-hoc signed
+	// (.design/macos-signing.md). Only the ad-hoc build gets the old fallback,
+	// re-signing ad hoc when extraction broke the seal. A notarized app is
+	// never touched: a re-sign would replace its Developer ID signature and
+	// drop its entitlements, so a broken seal there means clear the cache.
+	const notarized = isDeveloperIdSigned(appPath);
 	try {
 		execFileSync("codesign", ["--verify", "--deep", appPath], { stdio: "ignore" });
 	} catch {
+		if (notarized) {
+			console.error(`\n❌ The app's code signature is invalid: ${appPath}`);
+			console.error(`   Clear the cache and retry: rm -rf "${cacheRoot}" && ${ctx.retryCmd}`);
+			process.exit(1);
+		}
 		try {
 			console.log(`🔐 Signing app with ad-hoc signature...`);
 			execFileSync("codesign", ["--force", "--deep", "--sign", "-", appPath], { stdio: "inherit" });
@@ -352,8 +366,10 @@ export async function launchGui(ctx) {
 		// Provide help
 		console.error(`\n💡 Troubleshooting:`);
 		console.error(`   • Try opening manually: open "${appPath}"`);
-		console.error(`   • Check if the app is quarantined: xattr -l "${appPath}"`);
-		console.error(`   • Remove quarantine if needed: xattr -cr "${appPath}"`);
+		if (!notarized) {
+			console.error(`   • Check if the app is quarantined: xattr -l "${appPath}"`);
+			console.error(`   • Remove quarantine if needed: xattr -cr "${appPath}"`);
+		}
 
 		// Suggest retry
 		console.error(`\n🔄 To retry, run: ${ctx.retryCmd}`);

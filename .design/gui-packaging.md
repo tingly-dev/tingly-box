@@ -38,8 +38,11 @@ mismatch, `--transport-version`).
 
 - **macOS**: the app is Developer ID signed and notarized in CI when the
   `APPLE_*` secrets are set, ad-hoc signed otherwise (`macos-signing.md`).
-  Extraction can break the bundle seal, so the shim runs `codesign --verify`
-  and re-signs ad hoc only if that fails. npm and the shim never set the quarantine flag, so Gatekeeper does
+  The shim runs `codesign --verify`. For the ad-hoc build it re-signs ad hoc
+  if extraction broke the seal, as before. A Developer ID (notarized) app is
+  never re-signed, which would replace its signature and drop its
+  entitlements: a failed check stops with "clear the cache and retry", and
+  the `xattr -cr` troubleshooting hint is shown for the ad-hoc build only. npm and the shim never set the quarantine flag, so Gatekeeper does
   not prompt on this path (a browser download still needs "Open Anyway").
 - **Windows**: the shim extracts `tingly-box-gui.exe` and starts it detached.
   Unsigned: SmartScreen may still warn on first run.
