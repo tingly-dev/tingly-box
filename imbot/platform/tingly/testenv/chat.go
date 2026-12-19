@@ -250,3 +250,11 @@ func (c *Chat) tryReceive(d time.Duration, match func(tingly.Event) bool) (tingl
 		}
 	}
 }
+
+// HostMedia puts a file on this chat's transport under key and returns the
+// attachment that names it (tingly.MediaScheme+key): a platform key, not a
+// link, so the receiver must download it through the bot.
+func (c *Chat) HostMedia(key string, body []byte, kind, mimeType, name string) core.MediaAttachment {
+	c.transport.HostMedia(key, body, mimeType, name)
+	return core.MediaAttachment{Type: kind, URL: tingly.MediaScheme + key}
+}

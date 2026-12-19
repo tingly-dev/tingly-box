@@ -73,6 +73,18 @@ type whatsappInboundMessage struct {
 	Context *struct {
 		ID string `json:"id"`
 	} `json:"context,omitempty"`
+	// Image and Document are set on an image or document message. The file
+	// itself is a media id the Graph API turns into bytes (Bot.DownloadMedia).
+	Image    *whatsappInboundMedia `json:"image,omitempty"`
+	Document *whatsappInboundMedia `json:"document,omitempty"`
+}
+
+// whatsappInboundMedia is the media object of an inbound image or document.
+type whatsappInboundMedia struct {
+	ID       string `json:"id"`
+	MimeType string `json:"mime_type"`
+	Filename string `json:"filename,omitempty"`
+	Caption  string `json:"caption,omitempty"`
 }
 
 // MessageEvent represents an incoming webhook event from WhatsApp
@@ -511,9 +523,21 @@ func (b *Bot) HandleWebhook(body []byte) error {
 // handleWhatsAppMessages handles incoming WhatsApp messages
 func (b *Bot) handleWhatsAppMessages(messages []whatsappInboundMessage) {
 	for _, msg := range messages {
-		// Only handle text messages for now
-		if msg.Type != "text" {
-			continue
+		// Text, images and documents are read; any other type (audio,
+		// video, sticker, location, ...) arrives as unsupported so the chat
+		// is told, rather than silently dropped.
+		var content core.Content
+		switch {
+		case msg.Type == "reaction":
+			continue // a reaction to a message is not a message
+		case msg.Type == "text":
+			content = core.NewTextContent(msg.Text.Body)
+		case msg.Type == "image" && msg.Image != nil:
+			content = core.NewMediaContent([]core.MediaAttachment{mediaAttachment("image", msg.Image)}, msg.Image.Caption)
+		case msg.Type == "document" && msg.Document != nil:
+			content = core.NewMediaContent([]core.MediaAttachment{mediaAttachment("document", msg.Document)}, msg.Document.Caption)
+		default:
+			content = core.NewSystemContent("unsupported", map[string]interface{}{"message_type": msg.Type})
 		}
 
 		// Create sender
@@ -545,9 +569,6 @@ func (b *Bot) handleWhatsAppMessages(messages []whatsappInboundMessage) {
 			ID:   target,
 			Type: string(chatType),
 		}
-
-		// Create content
-		content := core.NewTextContent(msg.Text.Body)
 
 		// Parse timestamp
 		timestamp := parseWhatsAppTimestamp(msg.Timestamp)

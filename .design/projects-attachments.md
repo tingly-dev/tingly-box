@@ -103,10 +103,24 @@ name, and a zip entry has to stay unique.
 
 ## Files from IM chats keep their names
 
-A chat's file reaches Projects through `remoteagent` (`routeMediaToProject` →
-`FileStore.DownloadFile`) and is then stored like any upload, so the name it is
+A chat's file reaches Projects through `remote/chat` (`routeMediaToProject` →
+`FileStore.SaveAttachment`) and is then stored like any upload, so the name it is
 given there is the name the person sees in the thread, in Library and in a
-download. The rules (`remote/control/remoteagent/file_name.go`):
+download.
+
+How the bytes are fetched is the platform's business, not the store's. Most
+platforms give an inbound attachment a key, a token-guarded link or encrypted
+bytes, not a link anyone can GET, so a bot whose attachments need its API
+implements `core.MediaDownloader` (`DownloadMedia`); what the call needs
+travels in `MediaAttachment.URL` / `Raw`, set by the adapter that built the
+attachment. The store GETs the URL itself only for a bot without one, or when
+`DownloadMedia` answers `core.ErrMediaUseURL` (a plain link). A bare key with
+no downloader is a clear "cannot be downloaded" error, not an HTTP one. The
+type is the one declared (parameters dropped), else the file name's, else the
+download's, else the bytes'; the allowed types and size limits
+(`AllowedMIMETypes`, 25 MB images / 50 MB documents) are checked against
+announced sizes and against the bytes read. Any failure is told to the chat
+and nothing is delivered. The name rules (`remote/chat/file_name.go`):
 
 1. the name the platform's message carried (`MediaAttachment.Filename`);
 2. else the download's `Content-Disposition` filename;
@@ -128,12 +142,14 @@ each adapter uses it for the upload (DingTalk multipart name and `sampleFile`
 
 | Platform | Inbound name | Inbound delivery | Outbound name |
 | --- | --- | --- | --- |
-| DingTalk | file: payload `fileName`; picture: none, so generated | files, pictures and rich-text pictures arrive; video and audio do not (download code → `robot/messageFiles/download` link) | multipart name + `sampleFile` `fileName` (images are `sampleImageMsg`, which shows no name) |
-| Feishu / Lark | file: payload `file_name` kept; image: none, so generated | not downloadable yet: the adapter has only the `file_key`, and the resource API needs a tenant token | upload `FileName` |
-| WeChat / WeCom | file: SDK `FileName`; image/video: none, so generated | no URL (encrypted CDN), so the store cannot fetch it yet | upload `FileName` |
-| Telegram | document: `file_name`; photo: none, so generated (was the `file_id`) | yes (`getFile` link) | `InputFileUpload.Filename` (photos sent as images show no name) |
-| Slack | `file.name` | the private URL needs a bearer token the store does not send | not supported (URL placeholder) |
-| Discord | `attachment.filename` | yes | not supported (URL placeholder) |
+| DingTalk | file: payload `fileName`; picture: none, so generated | files, pictures and rich-text pictures arrive; video and audio do not (download code → `robot/messageFiles/download` link, resolved in the adapter) | multipart name + `sampleFile` `fileName` (images are `sampleImageMsg`, which shows no name) |
+| Feishu / Lark | file: payload `file_name` kept; image: none, so generated | images, files and rich-text (post) pictures: `DownloadMedia` → `GET /im/v1/messages/:id/resources/:key` with the tenant token. Until 2026-12 the live path turned every non-text message into its raw JSON as text | upload `FileName` |
+| WeChat | file: SDK `FileName`; image/video: none, so generated | images and files: the adapter keeps the CDN reference and AES key, `DownloadMedia` fetches and decrypts (SDK `cdn.DownloadAndDecryptBuffer`) | upload `FileName` |
+| WeCom | as WeChat | a single image or file: decrypted with the key the SDK keeps in the message metadata; images inside a mixed message carry no key in SDK v2.4.13 and are refused with a message | upload `FileName` |
+| Telegram | document: `file_name`; photo: none, so generated (was the `file_id`) | yes (`getFile` link); one photo is its largest size, not one file per size, and a caption no longer turns a photo or document into text | `InputFileUpload.Filename` (photos sent as images show no name) |
+| Slack | `file.name` | `DownloadMedia` fetches `url_private` with the bot token; a comment sent with files is their caption | not supported (URL placeholder) |
+| Discord | `attachment.filename` | yes (public CDN link); text sent with files is their caption | not supported (URL placeholder) |
+| WhatsApp | document: `filename`; image: none, so generated | images and documents: `DownloadMedia` trades the media id for its URL (Graph API, bearer token); other types arrive as unsupported instead of being dropped | not changed |
 
 ## What the model gets
 
