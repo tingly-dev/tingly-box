@@ -2,8 +2,10 @@ package typ
 
 import (
 	"fmt"
+	"strings"
 
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 )
 
 // FlagValueType describes how a rule flag is represented in storage and UI.
@@ -89,6 +91,10 @@ type FlagSpec struct {
 	// allowing free-form input. Used by custom_user_agent to expose the common
 	// CLI/agent User-Agent strings (see DefaultUserAgents).
 	Suggestions []FlagOption `json:"suggestions,omitempty"`
+	// AllowCustom lets a FlagTypeMultiEnum flag hold values outside Options:
+	// the UI adds a free-text field for them next to the checkboxes. The
+	// flag's own validator decides which custom values are legal.
+	AllowCustom bool `json:"allow_custom,omitempty"`
 	// Shared indicates this flag also exists at the scenario level
 	// (ScenarioFlags) and participates in scenario→rule inheritance.
 	Shared bool `json:"shared,omitempty"`
@@ -150,6 +156,22 @@ func (f RuleFlags) ValidateWebTool() error {
 		if _, ok := allowed[name]; !ok {
 			return fmt.Errorf("web_tool: %q is not a supported Web Tool (currently: builtin web tools %s, %s)",
 				name, mcptools.BuiltinWebSearchToolName, mcptools.BuiltinWebFetchToolName)
+		}
+	}
+	return nil
+}
+
+// ValidateThinkingLevels rejects a thinking_levels value with a malformed
+// level. Ladder levels and custom ones (thinking.IsLevelToken: lowercase
+// letters, digits, "-", "_", at most 32 characters) are valid; empty (fall
+// back to the catalog) is valid.
+func (f RuleFlags) ValidateThinkingLevels() error {
+	if strings.TrimSpace(f.ThinkingLevels) == "" {
+		return nil
+	}
+	for _, raw := range strings.Split(f.ThinkingLevels, ",") {
+		if level := strings.ToLower(strings.TrimSpace(raw)); !thinking.IsLevelToken(level) {
+			return fmt.Errorf("thinking_levels: %q is not a valid level (letters, digits, - and _, at most 32 characters; e.g. %s)", raw, strings.Join(thinking.Ladder, ", "))
 		}
 	}
 	return nil
@@ -256,6 +278,25 @@ func RuleFlagRegistry() []FlagSpec {
 				{Value: ThinkingEffortHigh, Label: "High"},
 				{Value: ThinkingEffortXHigh, Label: "XHigh"},
 				{Value: ThinkingEffortMax, Label: "Max"},
+			},
+		},
+		{
+			Key:         "thinking_levels",
+			Label:       "Thinking levels",
+			Description: "Thinking levels this route's model accepts, using the vendors' own names (Anthropic: low to max; OpenAI: none to max; Gemini: minimal to xhigh; Codex: ultra). Requests asking for another level are moved to the nearest allowed one (at or below, else above); with neither Off nor None the model always thinks. Other levels can be typed in: they are sent as written and only used when asked for by name. Also listed in /v1/models and in the Codex model catalog. Nothing selected uses the model catalog when it knows the model.",
+			Type:        FlagTypeMultiEnum,
+			Category:    FlagCategoryReasoning,
+			AllowCustom: true,
+			Options: []FlagOption{
+				{Value: ThinkingEffortOff, Label: "Off (no thinking parameters)"},
+				{Value: thinking.LevelNone, Label: "None (OpenAI)"},
+				{Value: ThinkingEffortMinimal, Label: "Minimal (OpenAI, Gemini)"},
+				{Value: ThinkingEffortLow, Label: "Low"},
+				{Value: ThinkingEffortMedium, Label: "Medium"},
+				{Value: ThinkingEffortHigh, Label: "High"},
+				{Value: ThinkingEffortXHigh, Label: "XHigh"},
+				{Value: ThinkingEffortMax, Label: "Max (Anthropic, OpenAI)"},
+				{Value: thinking.LevelUltra, Label: "Ultra (Codex)"},
 			},
 		},
 		// ── Vision ─────────────────────────────────────────────────────────

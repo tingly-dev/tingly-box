@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -12,6 +11,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/protocol/metaid"
 	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -33,42 +33,28 @@ func anthropicModelThinkingCaps(model string) catalog.ClaudeThinkingCaps {
 	return catalog.ClaudeThinkingCaps{ThinkingEnabled: true}
 }
 
-// anthropicEffortLadder orders Anthropic effort levels ascending, for clamping
-// a requested level onto a model's supported set.
-var anthropicEffortLadder = []anthropic.OutputConfigEffort{
-	anthropic.OutputConfigEffortLow,
-	anthropic.OutputConfigEffortMedium,
-	anthropic.OutputConfigEffortHigh,
-	anthropic.OutputConfigEffortXhigh,
-	anthropic.OutputConfigEffortMax,
-}
-
-// clampAnthropicEffort clamps an effort value to the model's supported set:
-// the nearest supported level at or below the requested one wins, stepping up
-// only when nothing at or below is supported. Returns "" when the model has no
-// effort support at all.
+// clampAnthropicEffort clamps an effort value to the model's supported set
+// with thinking.Clamp: the nearest supported level at or below the requested
+// one wins, stepping up only when nothing at or below is supported. "minimal"
+// (not an Anthropic level) enters the ladder at its minimum, "ultra" lands on
+// the top; custom and "no thinking" values are treated as "medium". Returns "" when the model has no effort support.
 func clampAnthropicEffort(effort anthropic.OutputConfigEffort, caps catalog.ClaudeThinkingCaps) anthropic.OutputConfigEffort {
 	if effort == "" || !caps.SupportsEffort() {
 		return ""
 	}
-	if effort == "minimal" { // not an Anthropic level; enters the ladder at its minimum
-		effort = anthropic.OutputConfigEffortLow
+	level := string(effort)
+	if level == thinking.LevelOff || level == thinking.LevelNone || !thinking.IsLadderLevel(level) {
+		level = thinking.LevelMedium
 	}
-	idx := slices.Index(anthropicEffortLadder, effort)
-	if idx < 0 {
-		idx = slices.Index(anthropicEffortLadder, anthropic.OutputConfigEffortMedium)
+	set := make([]string, 0, len(caps.EffortLevels))
+	for l := range caps.EffortLevels {
+		set = append(set, l)
 	}
-	for i := idx; i >= 0; i-- {
-		if caps.EffortLevels[string(anthropicEffortLadder[i])] {
-			return anthropicEffortLadder[i]
-		}
+	got := thinking.Clamp(level, set)
+	if !caps.EffortLevels[got] {
+		return ""
 	}
-	for i := idx + 1; i < len(anthropicEffortLadder); i++ {
-		if caps.EffortLevels[string(anthropicEffortLadder[i])] {
-			return anthropicEffortLadder[i]
-		}
-	}
-	return ""
+	return anthropic.OutputConfigEffort(got)
 }
 
 // ApplyAnthropicV1ModelTransform reconciles the request's thinking config with

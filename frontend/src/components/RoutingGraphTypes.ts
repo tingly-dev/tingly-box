@@ -75,6 +75,8 @@ export interface RuleFlags {
     anthropicEndpointOverride?: string;
     blockTools?: string;
     thinkingEffort?: string;
+    /** Comma-separated thinking levels this rule's model accepts. */
+    thinkingLevels?: string;
     disableThinkingBudget?: boolean;
     sessionAffinity?: number;
     visionProxyService?: VisionProxyServiceRef;
@@ -100,6 +102,7 @@ export interface RuleFlagsApi {
     anthropic_endpoint_override?: string;
     block_tools?: string;
     thinking_effort?: string;
+    thinking_levels?: string;
     disable_thinking_budget?: boolean;
     session_affinity?: number;
     vision_proxy_service?: VisionProxyServiceRef;
@@ -134,6 +137,9 @@ export interface FlagSpec {
     // User-Agent presets). Rendered as quick-pick chips; free-form input is still
     // allowed. Populated from the backend registry (typ.DefaultUserAgents()).
     suggestions?: FlagOption[];
+    // multi_enum only: values outside `options` may be typed in (raw registry
+    // field name, like the rest of the registry JSON).
+    allow_custom?: boolean;
     shared?: boolean;
     inheritanceMode?: string;
 }

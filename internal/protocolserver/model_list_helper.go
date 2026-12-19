@@ -67,6 +67,9 @@ type ModelMeta struct {
 	PreferEndpoint     string   `json:"prefer_endpoint,omitempty"`
 	MaxOutputTokens    int      `json:"max_output_tokens,omitempty"`
 	ContextWindow      int      `json:"context_window,omitempty"`
+	// ThinkingLevels is the route's thinking level set in ladder order (rule
+	// thinking_levels flag, else the model catalog); omitted when unknown.
+	ThinkingLevels []string `json:"thinking_levels,omitempty"`
 }
 
 func upstreamEndpoints(p *typ.Provider, mode ai.OpenAIEndpointMode) []string {
@@ -123,32 +126,23 @@ func preferredEndpoint(endpoints []string, style ai.APIStyle, flags typ.RuleFlag
 // Resolve the limits and endpoints together so they always describe the same
 // service. Only use the public alias for catalog lookup if no target is set.
 func ruleModelInfo(cfg *config.Config, rule typ.Rule) (catalog.ModelInfo, *ModelMeta) {
-	tm := cfg.GetTemplateManager()
-	for _, svc := range rule.GetServices() {
-		if svc == nil || !svc.Active {
-			continue
-		}
-		provider, err := cfg.GetProviderByUUID(svc.Provider)
-		if err != nil || provider == nil {
-			continue
-		}
-		model := svc.Model
-		if model == "" {
-			model = rule.RequestModel
-		}
-		info, _ := tm.GetModelInfoForProvider(provider, model)
-		// Match resolveMaxAllowed for explicit route budgets. Update the copy
-		// so both native response fields and meta expose the same limit.
-		if rule.Flags.MaxOutputTokens > 0 {
-			info.MaxOutput = rule.Flags.MaxOutputTokens
-		}
-		endpoints := upstreamEndpoints(provider, info.OpenAIEndpointMode())
-		return info, &ModelMeta{
-			SupportedEndpoints: endpoints,
-			PreferEndpoint:     preferredEndpoint(endpoints, provider.APIStyle, rule.Flags),
-			MaxOutputTokens:    info.MaxOutput,
-			ContextWindow:      info.Context,
-		}
+	provider, model := cfg.PrimaryRuleService(rule)
+	if provider == nil {
+		return catalog.ModelInfo{}, nil
 	}
-	return catalog.ModelInfo{}, nil
+	tm := cfg.GetTemplateManager()
+	info, _ := tm.GetModelInfoForProvider(provider, model)
+	// Match resolveMaxAllowed for explicit route budgets. Update the copy
+	// so both native response fields and meta expose the same limit.
+	if rule.Flags.MaxOutputTokens > 0 {
+		info.MaxOutput = rule.Flags.MaxOutputTokens
+	}
+	endpoints := upstreamEndpoints(provider, info.OpenAIEndpointMode())
+	return info, &ModelMeta{
+		SupportedEndpoints: endpoints,
+		PreferEndpoint:     preferredEndpoint(endpoints, provider.APIStyle, rule.Flags),
+		MaxOutputTokens:    info.MaxOutput,
+		ContextWindow:      info.Context,
+		ThinkingLevels:     tm.EffectiveThinkingLevels(rule.Flags.ThinkingLevels, provider, model),
+	}
 }

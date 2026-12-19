@@ -17,6 +17,7 @@ import (
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -52,6 +53,13 @@ type ModelInfo struct {
 	// any subset of "chat", "responses"; unrecognized entries are ignored so
 	// a typo degrades to "no declaration" rather than a wrong route.
 	OpenAIEndpoints []string `json:"openai_endpoints,omitempty"`
+
+	// ThinkingLevels lists the thinking levels this model accepts: values of
+	// thinking.Ladder (off, none, minimal … max, ultra) or custom tokens
+	// (thinking.IsLevelToken). "off" / "none" mean thinking can be turned off.
+	// Empty = unknown: requests are not clamped and nothing is advertised.
+	// A rule's thinking_levels flag replaces it (.design/thinking-levels.md).
+	ThinkingLevels []string `json:"thinking_levels,omitempty"`
 }
 
 // NamingRules defines the naming conventions for provider IDs
@@ -886,6 +894,36 @@ func (tm *ProviderCatalogManager) GetModelInfoForProvider(provider *typ.Provider
 		}
 	}
 	return ModelInfo{}, false
+}
+
+// ThinkingLevelsForModel is the catalog's thinking level set for model on
+// provider, in ladder order: the template's ModelInfo.ThinkingLevels first,
+// then the Claude capability catalog (matched by model name, like the vendor
+// stage does). nil when the catalog knows nothing.
+func (tm *ProviderCatalogManager) ThinkingLevelsForModel(provider *typ.Provider, model string) []string {
+	if info, ok := tm.GetModelInfoForProvider(provider, model); ok {
+		if levels := thinking.NormalizeLevels(info.ThinkingLevels); len(levels) > 0 {
+			return levels
+		}
+	}
+	if caps, ok := LookupClaudeThinkingCaps(model); ok {
+		return caps.ThinkingLevels()
+	}
+	return nil
+}
+
+// EffectiveThinkingLevels is the level set a route enforces and advertises:
+// the rule's thinking_levels flag when set (it replaces the catalog, the user
+// knows their upstream), else ThinkingLevelsForModel. nil = no restriction.
+// tm may be nil (rule flag only).
+func (tm *ProviderCatalogManager) EffectiveThinkingLevels(ruleLevels string, provider *typ.Provider, model string) []string {
+	if levels := thinking.ParseLevels(ruleLevels); len(levels) > 0 {
+		return levels
+	}
+	if tm == nil {
+		return nil
+	}
+	return tm.ThinkingLevelsForModel(provider, model)
 }
 
 // GetOpenAIEndpointOverrideForModel looks up ModelInfo.OpenAIEndpoints for

@@ -18524,6 +18524,10 @@
       "FlagSpec": {
         "type": "object",
         "properties": {
+          "allow_custom": {
+            "type": "boolean",
+            "description": "Field allow_custom"
+          },
           "category": {
             "type": "string",
             "description": "Field category"
@@ -21203,6 +21207,13 @@
           "openai_endpoints": {
             "type": "array",
             "description": "Field openai_endpoints",
+            "items": {
+              "type": "string"
+            }
+          },
+          "thinking_levels": {
+            "type": "array",
+            "description": "Field thinking_levels",
             "items": {
               "type": "string"
             }
@@ -25331,6 +25342,10 @@
           "thinking_effort": {
             "type": "string",
             "description": "Field thinking_effort"
+          },
+          "thinking_levels": {
+            "type": "string",
+            "description": "Field thinking_levels"
           },
           "use_max_completion_tokens": {
             "type": "boolean",

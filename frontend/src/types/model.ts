@@ -8,6 +8,8 @@ export interface ModelMeta {
   prefer_endpoint?: string;
   max_output_tokens?: number;
   context_window?: number;
+  // Thinking levels the route accepts (off, minimal, low, medium, high, xhigh, max).
+  thinking_levels?: string[];
 }
 
 // OpenAI format models

@@ -271,6 +271,13 @@ type RuleFlags struct {
 	// budget_tokens for Anthropic (budget as fallback for budget-only models).
 	ThinkingEffort ThinkingEffortLevel `json:"thinking_effort,omitempty" yaml:"thinking_effort,omitempty"`
 
+	// ThinkingLevels is the comma-separated set of thinking levels this rule's
+	// model accepts (values of thinking.Ladder; "off" = thinking may be turned
+	// off). Requests are clamped into it, /v1/models advertises it and the
+	// Codex catalog lists it. Empty = fall back to the model catalog
+	// (.design/thinking-levels.md). Rule-only.
+	ThinkingLevels string `json:"thinking_levels,omitempty" yaml:"thinking_levels,omitempty"`
+
 	// DisableThinkingBudget removes thinking.budget_tokens on Anthropic-compatible requests.
 	DisableThinkingBudget bool `json:"disable_thinking_budget,omitempty" yaml:"disable_thinking_budget,omitempty"`
 

@@ -122,6 +122,9 @@ func (c *Config) AddRule(rule typ.Rule) error {
 	if err := validateRuleWebTool(&rule); err != nil {
 		return err
 	}
+	if err := rule.Flags.ValidateThinkingLevels(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
+	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
 		return err
 	}
@@ -176,6 +179,9 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 	}
 	if err := validateRuleWebTool(&rule); err != nil {
 		return err
+	}
+	if err := rule.Flags.ValidateThinkingLevels(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
 		return err
