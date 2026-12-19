@@ -118,10 +118,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     // grouped sidebar's header (SidebarGroupHeader, as in Design → Image): a
     // quiet title and a small caret at the right edge, a label rather than a
     // destination. The whole line folds the rows below; each group's fold is
-    // its own.
-    const foldHeader = ({ key, label, title = label, open, active, attention, ref, children }: {
+    // its own. A header never carries its members' dots, folded or not: the
+    // dot belongs to the item it is about (user, 2026-12-19).
+    const foldHeader = ({ key, label, title = label, open, active, ref, children }: {
         key: string; label: string; title?: string; open: boolean; active: boolean;
-        attention?: string; ref?: React.Ref<HTMLDivElement>; children: React.ReactNode;
+        ref?: React.Ref<HTMLDivElement>; children: React.ReactNode;
     }) => {
         const groupId = `rail-sections-${key}`;
         return (
@@ -136,21 +137,24 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     onClick={() => setOpen?.(key, !open)}
                     sx={{
                         ...railFocusSx,
-                        // Fixed layout: the title starts at the same place in
-                        // every group and the caret keeps to the right edge.
-                        mx: 0.25, pl: 0.75, pr: 0.25, minHeight: 32, justifyContent: 'space-between', gap: 0,
+                        // Fixed layout: the title is centred on the rail's
+                        // axis like the items below it, and the caret is pinned
+                        // to the right edge, out of the flow, so it never
+                        // pushes the title off-centre. The equal side padding
+                        // keeps a title clear of the caret's glyph.
+                        mx: 0.25, px: '12px', minHeight: 32, justifyContent: 'center', gap: 0,
                         color: active ? 'text.primary' : 'text.secondary',
                         '&:hover': { bgcolor: 'action.hover', color: 'text.primary', '& .rail-caret': { color: 'text.primary' } },
                     }}
                 >
-                    <Typography noWrap sx={{ flex: 1, fontSize: fontSizes.micro, fontWeight: 600, color: 'inherit', minWidth: 0 }}>
+                    <Typography noWrap sx={{ flex: 1, textAlign: 'center', fontSize: fontSizes.micro, fontWeight: 600, color: 'inherit', minWidth: 0 }}>
                         {label}
                     </Typography>
-                    <Badge color="warning" variant="dot" invisible={!attention} title={attention} aria-label={attention} sx={{ flexShrink: 0 }}>
+                    <Box component="span" sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex' }}>
                         {open
                             ? <IconExpandMore className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />
                             : <IconChevronRight className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />}
-                    </Badge>
+                    </Box>
                 </ListItemButton>
                 <Collapse in={open} timeout={150} unmountOnExit>
                     <Box id={groupId} role="group" aria-label={title} sx={activitySectionsSx}>
@@ -250,13 +254,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         const { group, items } = block;
                         const open = isOpen(group.key);
                         const active = items.some((item) => item.key === activeActivity);
-                        // Folded, the group carries its members' dots.
-                        const attention = open ? undefined : items.find((item) => item.attention)?.attention;
                         return (
                             <Box key={`group-${group.key}`}>
                                 {items[0].railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
                                 {foldHeader({
-                                    key: group.key, label: group.label, open, active, attention,
+                                    key: group.key, label: group.label, open, active,
                                     // The Projects tip points at the group while it is folded.
                                     ref: !open && items.some((item) => item.key === 'projects') ? workspaceRef : undefined,
                                     children: items.map((item) => itemButton(item, { childOf: group.key })),
@@ -274,7 +276,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                                 {item.railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
                                 {foldHeader({
                                     key: item.key, label: item.railLabel ?? item.label, title: item.label,
-                                    open: isOpen(item.key), active: isActiveItem, attention: item.attention,
+                                    open: isOpen(item.key), active: isActiveItem,
                                     children: item.sections.map((section) => {
                                         const active = isActiveItem && activeSection === section.key;
                                         return (

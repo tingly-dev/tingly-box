@@ -220,14 +220,14 @@ describe('the Workspace group', () => {
         expect(screen.getByRole('link', { name: /Projects/ })).toHaveAttribute('aria-current', 'page');
     });
 
-    it('folds on its own and carries the Projects dot while folded', async () => {
+    it('folds on its own and does not carry the Projects dot on its header', async () => {
         renderGroup('/agent');
         expect(screen.getAllByLabelText('A thread waits on you')).toHaveLength(1);
         fireEvent.click(header());
         expect(header()).toHaveAttribute('aria-expanded', 'false');
         expect(parent()).toHaveAttribute('aria-expanded', 'true');
         await waitFor(() => expect(screen.queryByRole('link', { name: /Design/ })).toBeNull());
-        expect(screen.getAllByLabelText('A thread waits on you')).toHaveLength(1);
+        expect(screen.queryAllByLabelText('A thread waits on you')).toHaveLength(0);
         expect(localStorage.getItem('nav.group.rail.workspace')).toBe('folded');
     });
 
