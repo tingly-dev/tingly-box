@@ -339,7 +339,9 @@ func NewGormStore(dbPath string, logger *logrus.Logger) (*GormStore, error) {
 		return nil, fmt.Errorf("failed to create db directory: %w", err)
 	}
 
-	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1"
+	// _txlock=immediate: see internal/db.OpenSQLite — a read-then-write
+	// transaction on the shared file must wait for other writers, not fail.
+	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate"
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
