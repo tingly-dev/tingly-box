@@ -605,7 +605,7 @@ func (m *Manager) Start(parentCtx context.Context, uuid string) error {
 	// Create cancellable context for this bot
 	ctx, cancel := context.WithCancel(parentCtx)
 	doneChan := make(chan struct{})
-	rb := &runningBot{cancel: cancel, doneChan: doneChan}
+	rb := &runningBot{cancel: cancel, doneChan: doneChan, mounts: mountKey(mounted)}
 	m.running[uuid] = rb
 
 	// Start bot in goroutine
@@ -784,8 +784,56 @@ func (m *Manager) StopAll() {
 	}
 }
 
+// mountKey names a list of consumers, in dispatch order.
+func mountKey(consumers []Consumer) string {
+	names := make([]string, len(consumers))
+	for i, c := range consumers {
+		names[i] = c.Name()
+	}
+	return strings.Join(names, ",")
+}
+
+// Remount restarts a running bot whose mounted consumers are no longer the
+// ones it was started with — Remote Control or Notify switched on or off while
+// it ran — and reports whether it did. Consumers are attached once when a bot
+// starts, so without this a bot running for Notify never got the remote_agent
+// consumer when Remote Control was turned on: its chats passed the gate and
+// then reached no handler. A bot that is not running, is stopping, or has no
+// mount left (Sync stops that one) is left alone.
+func (m *Manager) Remount(ctx context.Context, uuid string) (bool, error) {
+	m.mu.RLock()
+	rb, running := m.running[uuid]
+	var was string
+	stopping := false
+	if running {
+		was, stopping = rb.mounts, rb.stopped
+	}
+	m.mu.RUnlock()
+	if !running || stopping {
+		return false, nil
+	}
+	s, err := m.store.GetSettingsByUUID(uuid)
+	if err != nil {
+		return false, err
+	}
+	now := m.mountedConsumers(s)
+	if len(now) == 0 || mountKey(now) == was {
+		return false, nil
+	}
+	logrus.WithFields(logrus.Fields{"uuid": uuid, "was": was, "now": mountKey(now)}).Info("Restarting bot: its mounts changed")
+	m.Stop(uuid)
+	if !m.WaitForStop(uuid, 5*time.Second) {
+		return false, fmt.Errorf("bot %s did not stop for its remount", uuid)
+	}
+	if err := m.Start(ctx, uuid); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // Sync ensures the running bots match the enabled settings in the store.
-// It starts bots that are enabled but not running, and stops bots that are running but disabled.
+// It starts bots that are enabled but not running, stops bots that are
+// running but disabled, and restarts running bots whose mounts changed.
 func (m *Manager) Sync(ctx context.Context) error {
 	settings, err := m.store.ListEnabledSettings()
 	if err != nil {
@@ -804,12 +852,17 @@ func (m *Manager) Sync(ctx context.Context) error {
 		}
 	}
 
-	// Start bots that should run but aren't (Start re-checks the mount gate).
+	// Start bots that should run but aren't (Start re-checks the mount gate),
+	// and restart running ones whose consumers changed (see Remount).
 	for uuid := range shouldRun {
-		if !m.IsRunning(uuid) {
-			if err := m.Start(ctx, uuid); err != nil {
-				logrus.WithError(err).WithField("uuid", uuid).Warn("Failed to start bot during sync")
+		if m.IsRunning(uuid) {
+			if _, err := m.Remount(ctx, uuid); err != nil {
+				logrus.WithError(err).WithField("uuid", uuid).Warn("Failed to remount bot during sync")
 			}
+			continue
+		}
+		if err := m.Start(ctx, uuid); err != nil {
+			logrus.WithError(err).WithField("uuid", uuid).Warn("Failed to start bot during sync")
 		}
 	}
 

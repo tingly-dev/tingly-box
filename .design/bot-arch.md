@@ -162,6 +162,15 @@ matters if the one above is true.
            unregistered on stop; it has no mount of its own
 ```
 
+Consumers are attached once, when the bot starts, so a mount that changes
+while the bot runs needs a restart. `Manager.Remount` restarts a running bot
+whose mounted set differs from the one it started with; `Sync` calls it for
+every running bot, and the capability switch (`PUT
+/bots/:bot/capabilities/:capability`) calls it at once. Before this, turning
+Remote Control on for a bot already running for Notify left its chats with no
+handler until the server restarted: messages passed the gate and nothing
+answered.
+
 A running bot can also be **paused**: still connected, but holding off its
 platform until a set time. Today only WeChat does this — on errcode -14
 (session expired) it stops polling and sending for `sessionPauseSeconds`

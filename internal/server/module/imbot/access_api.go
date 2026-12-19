@@ -290,6 +290,13 @@ func (h *Handler) PutCapability(c *gin.Context) {
 	if h.botMgr != nil {
 		if shouldRun && !h.botMgr.IsRunning(capability.BotUUID) {
 			_ = h.botMgr.StartBot(context.Background(), capability.BotUUID)
+		} else if shouldRun {
+			// Already running for the other capability: its consumers were
+			// attached at start, so restart it with the new set — otherwise
+			// turning Remote Control on leaves chats with no handler.
+			if err := h.botMgr.RemountBot(context.Background(), capability.BotUUID); err != nil {
+				logrus.WithError(err).WithField("uuid", capability.BotUUID).Warn("Failed to remount bot after capability change")
+			}
 		} else if !shouldRun && h.botMgr.IsRunning(capability.BotUUID) {
 			_ = h.botMgr.StopBot(capability.BotUUID)
 		}

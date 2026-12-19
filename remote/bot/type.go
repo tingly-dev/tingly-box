@@ -22,4 +22,8 @@ type runningBot struct {
 	stopped  bool          // marker to indicate if the bot is being stopped
 	doneChan chan struct{} // closed when the goroutine finishes
 	bot      imbot.Bot     // the platform bot once connected; guarded by Manager.mu
+	// mounts names the consumers the bot was started with, in dispatch
+	// order. Consumers are attached once at start, so Sync compares this with
+	// the current mounts and restarts the bot when they differ.
+	mounts string
 }
