@@ -69,7 +69,7 @@ type ClaudeThinkingCaps struct {
 // SupportsEffort reports whether the model accepts output_config.effort at all.
 func (c ClaudeThinkingCaps) SupportsEffort() bool { return len(c.EffortLevels) > 0 }
 
-// ThinkingLevels is the model's level set on the canonical thinking ladder:
+// ThinkingLevels is the model's level set on the thinking ladder:
 // its effort levels, plus "off" unless thinking is mandatory. nil when the
 // model has no effort support (budget-only or no thinking): the catalog then
 // says nothing about levels and requests are not clamped by it.

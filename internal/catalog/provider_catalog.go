@@ -54,9 +54,9 @@ type ModelInfo struct {
 	// a typo degrades to "no declaration" rather than a wrong route.
 	OpenAIEndpoints []string `json:"openai_endpoints,omitempty"`
 
-	// ThinkingLevels lists the thinking levels this model accepts, as values
-	// of the canonical ladder (internal/protocol/thinking: off, minimal, low,
-	// medium, high, xhigh, max). "off" means thinking can be turned off.
+	// ThinkingLevels lists the thinking levels this model accepts: values of
+	// thinking.Ladder (off, none, minimal … max, ultra) or custom tokens
+	// (thinking.IsLevelToken). "off" / "none" mean thinking can be turned off.
 	// Empty = unknown: requests are not clamped and nothing is advertised.
 	// A rule's thinking_levels flag replaces it (.design/thinking-levels.md).
 	ThinkingLevels []string `json:"thinking_levels,omitempty"`

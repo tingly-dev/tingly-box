@@ -69,7 +69,7 @@ type CodexPrefs struct {
 	// codex_compact_percent flag. Never read from a request.
 	ModelAutoCompactPercent map[string]int `json:"-"`
 	// ModelThinkingLevels carries each model's thinking level set (catalog
-	// slug -> ladder levels), filled by the server from the rules
+	// slug -> levels), filled by the server from the rules
 	// (BuildThinkingLevelsFromRules). Models absent keep the default presets.
 	// json:"-" so a request can never set it.
 	ModelThinkingLevels map[string][]string `json:"-"`

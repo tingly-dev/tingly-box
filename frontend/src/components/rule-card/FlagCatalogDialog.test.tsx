@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handlers } from '@/mocks/handlers';
-import { flagsToApi, thinkingEffortOptionAllowed } from './flagHelpers';
+import { flagsToApi, thinkingEffortOptionAllowed, withCustomMultiEnumValues } from './flagHelpers';
 import FlagCatalogDialog from './FlagCatalogDialog';
 
 afterEach(cleanup);
@@ -116,5 +116,13 @@ describe('thinkingEffortOptionAllowed', () => {
         expect(thinkingEffortOptionAllowed({ thinkingLevels: 'low' }, 'off')).toBe(false);
         // Only custom levels: nothing is clamped.
         expect(thinkingEffortOptionAllowed({ thinkingLevels: 'turbo' }, 'high')).toBe(true);
+    });
+});
+
+describe('withCustomMultiEnumValues', () => {
+    it('keeps checked options, adds typed values once, and checks typed options', () => {
+        const spec = { key: 'thinking_levels', label: '', description: '', type: 'multi_enum' as const, category: 'reasoning', options: [{ value: 'low', label: 'Low' }, { value: 'high', label: 'High' }], allow_custom: true };
+        expect(withCustomMultiEnumValues({ thinkingLevels: 'low,old' }, spec, 'Turbo, turbo, high,')).toBe('low,turbo,high');
+        expect(withCustomMultiEnumValues({ thinkingLevels: 'low,old' }, spec, '')).toBe('low');
     });
 });

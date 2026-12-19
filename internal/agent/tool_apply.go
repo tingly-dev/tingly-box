@@ -60,8 +60,7 @@ type CodexApplyResult struct {
 
 // CodexRuleInputs are the model list and per-model context windows the Codex
 // rules give now, with prefs' per-rule compact percents and thinking levels
-// filled in. prefs nil
-// means the defaults; the returned prefs is a copy.
+// filled in. prefs nil means the defaults; the returned prefs is a copy.
 func CodexRuleInputs(cfg *serverconfig.Config, prefs *serverconfig.CodexPrefs) (models []string, contextWindows map[string]int, out *serverconfig.CodexPrefs) {
 	if prefs == nil {
 		out = serverconfig.DefaultCodexPrefs()

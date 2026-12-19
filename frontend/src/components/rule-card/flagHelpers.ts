@@ -180,10 +180,11 @@ export function customMultiEnumValues(flags: RuleFlags | undefined, spec: FlagSp
 }
 
 // withCustomMultiEnumValues replaces the custom part of a multi_enum value with
-// the comma-separated text typed in, keeping the checked options.
+// the comma-separated text typed in, keeping the checked options. A typed
+// value that is one of the options checks it instead of being dropped.
 export function withCustomMultiEnumValues(flags: RuleFlags | undefined, spec: FlagSpec, text: string): string {
     const known = new Set((spec.options || []).map((o) => o.value));
     const checked = multiEnumValues(flags, spec.key).filter((v) => known.has(v));
-    const typed = text.split(',').map((s) => s.trim().toLowerCase()).filter((s) => s !== '' && !known.has(s));
-    return [...checked, ...typed.filter((v, i) => typed.indexOf(v) === i)].join(',');
+    const typed = text.split(',').map((s) => s.trim().toLowerCase()).filter((s) => s !== '');
+    return [...new Set([...checked, ...typed])].join(',');
 }
