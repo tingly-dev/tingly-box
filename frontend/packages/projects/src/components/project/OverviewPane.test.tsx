@@ -3,13 +3,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadEvent } from '../../client';
 import { OverviewPane } from './OverviewPane';
 
-const m = vi.hoisted(() => ({ finish: vi.fn(), archiveSession: vi.fn() }));
+const m = vi.hoisted(() => ({ finish: vi.fn(), archiveSession: vi.fn(), post: vi.fn() }));
 vi.mock('./threadOps', () => ({ threadOps: () => ({ finish: m.finish, archiveSession: m.archiveSession }) }));
+// Pins are the thread's, saved on the backend; the toggle POSTs.
+vi.mock('../../client', async (actual) => ({
+    ...(await actual<typeof import('../../client')>()),
+    api: { POST: m.post },
+    unwrap: (r: unknown) => Promise.resolve(r),
+}));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(() => {
     cleanup();
     localStorage.clear();
+    m.post.mockClear();
 });
 
 const th = (id: string, title: string, status: string, over: Partial<Thread> = {}) => ({ id, title, status, updated_at: '2026-10-22T00:00:00Z', ...over }) as Thread;
@@ -22,7 +29,7 @@ const threads = [
     th('d1', 'Old tracing', 'resolved'),
 ];
 
-const show = (onOpen = vi.fn(), selectedId?: string) => render(<OverviewPane projectId="p" threads={threads} onOpen={onOpen} libraryKey={0} selectedId={selectedId} />);
+const show = (onOpen = vi.fn(), selectedId?: string, list: Thread[] = threads) => render(<OverviewPane projectId="p" threads={list} onOpen={onOpen} libraryKey={0} selectedId={selectedId} />);
 const lane = (status: string) => screen.getByRole('group', { name: `overview.group.${status}` });
 // The card's own button carries no aria-label; the pin star on it does. Folded lanes (Resolved) still hold their cards.
 const cards = (status: string) => within(lane(status)).getAllByRole('button', { hidden: true }).filter((b) => b.getAttribute('aria-label') == null);
@@ -97,34 +104,34 @@ describe('OverviewPane view', () => {
         // The second waiting card's star: pin it.
         fireEvent.click(within(lane('waiting')).getAllByRole('button', { name: 'overview.pin' })[1]);
         expect(onOpen).not.toHaveBeenCalled();
-        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.p') ?? '[]')).toEqual(['w2']);
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'w2' } } });
         // It leaves its status for the pinned section, which sits above every group.
         const pinnedLane = () => screen.getByRole('group', { name: 'overview.pinned' });
         expect(within(pinnedLane()).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Approve the plan')]);
         expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.by.label', 'overview.view.label', 'overview.pinned', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
         // A second pin, from another status, joins above it: newest pin first.
         fireEvent.click(within(lane('failed')).getByRole('button', { name: 'overview.pin' }));
-        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.p') ?? '[]')).toEqual(['f1', 'w2']);
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'f1' } } });
         expect(within(pinnedLane()).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Broken build'), expect.stringContaining('Approve the plan')]);
         // The status the pinned card left, now empty, disappears; the rest keep their order.
         expect(cards('waiting').map((b) => b.textContent)).toEqual([expect.stringContaining('Pick a backoff')]);
         expect(screen.queryByRole('group', { name: 'overview.group.failed' })).not.toBeInTheDocument();
-        // A fresh mount, as a browser reload, reads the stored pins back.
+        // A fresh mount, as a browser reload, reads the stored pins back from the server (newest first).
         cleanup();
-        show();
-        expect(within(pinnedLane()).getByText('Broken build')).toBeInTheDocument();
+        const saved = threads.map((t) => (t.id === 'w2' ? { ...t, pinned_at: '2026-11-01T00:00:00Z' } : t.id === 'f1' ? { ...t, pinned_at: '2026-11-02T00:00:00Z' } : t));
+        show(vi.fn(), undefined, saved);
+        expect(within(pinnedLane()).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Broken build'), expect.stringContaining('Approve the plan')]);
         expect(within(pinnedLane()).getAllByRole('button', { name: 'overview.unpin' })).toHaveLength(2);
     });
 
     it('unpins and the cards return to their statuses and order', () => {
         localStorage.setItem('tingly-project.overview.view', 'board');
-        localStorage.setItem('tingly-project.overview.pinned.p', JSON.stringify(['w2']));
-        show();
+        show(vi.fn(), undefined, threads.map((t) => (t.id === 'w2' ? { ...t, pinned_at: '2026-11-01T00:00:00Z' } : t)));
         const pinnedLane = screen.getByRole('group', { name: 'overview.pinned' });
         expect(within(pinnedLane).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Approve the plan')]);
         expect(cards('waiting').map((b) => b.textContent)).toEqual([expect.stringContaining('Pick a backoff')]);
         fireEvent.click(within(pinnedLane).getByRole('button', { name: 'overview.unpin' }));
-        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.p') ?? '[]')).toEqual([]);
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/unpin', { params: { path: { id: 'w2' } } });
         expect(screen.queryByRole('group', { name: 'overview.pinned' })).not.toBeInTheDocument();
         expect(cards('waiting').map((b) => b.textContent)).toEqual([expect.stringContaining('Pick a backoff'), expect.stringContaining('Approve the plan')]);
     });

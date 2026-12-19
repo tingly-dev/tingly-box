@@ -7128,6 +7128,39 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/pin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "description": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "operationId": "apiV1ProjectsThreadsIdPinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/threads/{id}/profile": {
       "put": {
         "tags": [
@@ -7960,6 +7993,39 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/unpin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Unpin the thread; idempotent",
+        "description": "Unpin the thread; idempotent",
+        "operationId": "apiV1ProjectsThreadsIdUnpinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -27296,6 +27362,11 @@
           "permission_mode": {
             "type": "string",
             "description": "Field permission_mode"
+          },
+          "pinned_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field pinned_at"
           },
           "profile": {
             "type": "string",

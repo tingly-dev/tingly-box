@@ -75,6 +75,9 @@ type File struct {
 type ProjectChoice struct {
 	ID   string
 	Name string
+	// Starred is the project's star, set in the Web and stored by Projects:
+	// the project list marks it with a star but keeps its own order.
+	Starred bool
 }
 
 // Chat is how Remote hands a chat to an agent.
