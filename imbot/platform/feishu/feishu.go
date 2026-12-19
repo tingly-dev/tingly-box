@@ -393,27 +393,28 @@ func (b *Bot) convertLarkMessageToCore(event *larkim.P2MessageReceiveV1) *core.M
 		replyTarget = chatID
 	}
 
-	// Extract message content - Lark Content is JSON string like {"text":"hello"}
-	var textContent string
-	if event.Event != nil && event.Event.Message != nil && event.Event.Message.Content != nil {
-		contentStr := *event.Event.Message.Content
-		b.Logger().Debug("Raw content: %s", contentStr)
-
-		// Parse the JSON content to extract actual text
-		// Format: {"text":"actual message content"} or more complex for rich text
-		var contentMap map[string]interface{}
-		if err := json.Unmarshal([]byte(contentStr), &contentMap); err == nil {
-			if text, ok := contentMap["text"].(string); ok {
-				textContent = text
-			} else {
-				textContent = contentStr // Fallback to raw string
-			}
-		} else {
-			b.Logger().Warn("Failed to parse content JSON: %v, using raw string", err)
-			textContent = contentStr // Fallback to raw string
+	// Extract message content. Lark Content is a JSON string whose shape
+	// depends on the message type: {"text":"hello"}, {"image_key":"..."},
+	// {"file_key":"...","file_name":"..."}, a rich-text post, ...
+	var msgType, contentStr string
+	if event.Event != nil && event.Event.Message != nil {
+		if event.Event.Message.MessageType != nil {
+			msgType = *event.Event.Message.MessageType
+		}
+		if event.Event.Message.Content != nil {
+			contentStr = *event.Event.Message.Content
 		}
 	}
-	b.Logger().Debug("Parsed text content: %s", textContent)
+	b.Logger().Debug("Raw content (%s): %s", msgType, contentStr)
+	if msgType == "" {
+		msgType = "text"
+	}
+	content := inboundContent(msgType, contentStr, messageID)
+	var textContent string
+	if tc, ok := content.(*core.TextContent); ok {
+		textContent = tc.Text
+	}
+	b.Logger().Debug("Parsed content: %s", content.ContentType())
 
 	// Build core.Message using the builder
 	// For direct messages, Recipient.ID should be the user_id (not chat_id) for sending replies
@@ -422,7 +423,7 @@ func (b *Bot) convertLarkMessageToCore(event *larkim.P2MessageReceiveV1) *core.M
 		WithTimestamp(time.Now().Unix()).
 		WithSender(senderID, "", "").
 		WithRecipient(replyTarget, string(chatType), "").
-		WithContent(core.NewTextContent(textContent))
+		WithContent(content)
 
 	// Add metadata for raw event access and original chat_id
 	messageBuilder.WithMetadata("raw_lark_event", event)

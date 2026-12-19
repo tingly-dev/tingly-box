@@ -59,6 +59,8 @@ type (
 	SendMessageOptions   = core.SendMessageOptions
 	SendResult           = core.SendResult
 	PlatformCapabilities = core.PlatformCapabilities
+	MediaDownloader      = core.MediaDownloader
+	MediaDownload        = core.MediaDownload
 
 	// Config types
 	Config        = core.Config
