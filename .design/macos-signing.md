@@ -150,6 +150,7 @@ spctl --assess --type execute -vv bin/TinglyBox.app   # 应显示 source=Notariz
 - **证书有效期 5 年**。到期前在 4.2 重新签发，按 4.3 更新两个证书 secrets。已发布版本有时间戳，不受影响。
 - 证书或私钥泄露：在开发者后台吊销证书，并联系 Apple 吊销对应公证票据。
 - API Key 泄露或人员变动：在 App Store Connect 吊销该 Key，生成新 Key 更新三个 secrets。
-- npm 路径（`npx tingly-box-gui`）：shim 只在 `codesign --verify` 失败时才 ad-hoc 重签（`build/npx/shared/gui.js`），
-  正常解压的 Developer ID 签名不会被覆盖。
+- npm 路径（`npx tingly-box-gui`，`build/npx/shared/gui.js`）：shim 先用 `codesign -dv` 看签名。
+  **已公证（Developer ID）**：只校验，失败就报错并提示清缓存重试；不重签（会覆盖 Developer ID 签名、丢掉 entitlements），
+  也不提示 `xattr -cr`（会去掉隔离标记、绕过 Gatekeeper）。**未公证（ad-hoc）**：保持原来的兜底，校验失败时 ad-hoc 重签。
 - 未做：DMG / pkg、Windows Authenticode 签名。release 资产名是 npm shim 的契约，仍为 zip。
