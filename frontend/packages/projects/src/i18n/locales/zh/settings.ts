@@ -12,6 +12,7 @@ export const settings: Dict<typeof settingsEn> = {
         place: { none: '现在没有绑定', at: '现在绑定在 {{place}}', atFolder: '现在绑定在目录 {{place}}', elsewhere: '另一个项目' },
         focus: { project: '项目', folder: '目录', coordinator: '当前与协调者对话', nextSession: '等待新会话', thread: '当前对话：#{{number}} · {{title}}', boundSession: '绑定会话：#{{number}} · {{title}}' },
         bind: {
+            manageTitle: '{{project}} 的 IM 聊天', boundHere: '已绑定到这里', addSection: '再绑定一个聊天', noneBound: '这里还没有绑定聊天。',
             title: '把聊天绑定到 {{project}}', rebind: '将改绑', blocked: '已在访问控制中停用',
             note: '一个聊天同一时间只绑定一个地方；改绑后旧线程会保留，不会删除。',
             submit: '绑定', done: '{{chat}} 已绑定到 {{project}}', moved: '{{chat}} 已改绑到 {{project}}', failed: '绑定失败',

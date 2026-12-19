@@ -11,6 +11,7 @@ export const settings: PluralDict<typeof en> = {
         place: { none: 'Сейчас не привязан', at: 'Привязан к: {{place}}', atFolder: 'Привязан к папке {{place}}', elsewhere: 'другому проекту' },
         focus: { project: 'Проект', folder: 'Папка', coordinator: 'Разговор с координатором', nextSession: 'Ждёт нового сеанса', thread: 'Разговор с потоком №{{number}} · {{title}}', boundSession: 'Привязан к сеансу №{{number}} · {{title}}' },
         bind: {
+            manageTitle: 'IM-чаты «{{project}}»', boundHere: 'Привязаны здесь', addSection: 'Привязать ещё один чат', noneBound: 'Здесь пока нет привязанных чатов.',
             title: 'Привязать чат к «{{project}}»', rebind: 'Будет перенесён', blocked: 'Отключён в контроле доступа',
             note: 'Чат привязан только к одному месту. При переносе прежние потоки сохраняются; ничего не удаляется.',
             submit: 'Привязать', done: '{{chat}} теперь привязан к «{{project}}»', moved: '{{chat}} перенесён в «{{project}}»', failed: 'Не удалось привязать чат',

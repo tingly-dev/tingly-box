@@ -9,6 +9,7 @@ export const settings = {
         place: { none: 'Not bound right now', at: 'Bound to {{place}}', atFolder: 'Bound to folder {{place}}', elsewhere: 'another project' },
         focus: { project: 'Project', folder: 'Folder', coordinator: 'Talking to coordinator', nextSession: 'Waiting for a new session', thread: 'Talking to #{{number}} · {{title}}', boundSession: 'Bound to session #{{number}} · {{title}}' },
         bind: {
+            manageTitle: 'IM chats for {{project}}', boundHere: 'Bound here', addSection: 'Bind another chat', noneBound: 'No chat is bound here yet.',
             title: 'Bind a chat to {{project}}', rebind: 'Will move', blocked: 'Disabled in access control',
             note: 'A chat is bound to one place at a time. Moving it keeps the old threads; nothing is deleted.',
             submit: 'Bind', done: '{{chat}} is now bound to {{project}}', moved: '{{chat}} moved to {{project}}', failed: 'Could not bind the chat',
