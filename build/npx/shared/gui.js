@@ -138,6 +138,14 @@ function preflightLinux(releasesUrl) {
 	}
 }
 
+// Whether the app carries a Developer ID signature (the notarized release
+// build) rather than an ad-hoc one. `codesign -dv` prints the signing details,
+// including one `Authority=` line per certificate, on stderr.
+function isDeveloperIdSigned(appPath) {
+	const r = spawnSync("codesign", ["-dv", appPath], { encoding: "utf8" });
+	return /^Authority=Developer ID Application:/m.test(r.stderr || "");
+}
+
 // Start the app detached so the shell prompt returns, but watch the first
 // moments: a binary that dies at startup (a library the preflight could not
 // see, a display it cannot open) would otherwise vanish silently.
@@ -147,14 +155,6 @@ function preflightLinux(releasesUrl) {
 // is killed by SIGPIPE: the app logs there all the time, so it used to die on
 // its first log line after the shim let go of the pipe. The file also tells
 // the user where to look when the app misbehaves later.
-// Whether the app carries a Developer ID signature (the notarized release
-// build) rather than an ad-hoc one. `codesign -dv` prints the signing details,
-// including one `Authority=` line per certificate, on stderr.
-function isDeveloperIdSigned(appPath) {
-	const r = spawnSync("codesign", ["-dv", appPath], { encoding: "utf8" });
-	return /^Authority=Developer ID Application:/m.test(r.stderr || "");
-}
-
 function launchLinux(appPath, cacheRoot) {
 	console.log(`🚀 Launching ${appPath}...`);
 	mkdirSync(cacheRoot, { recursive: true });
