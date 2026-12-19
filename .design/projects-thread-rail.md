@@ -141,7 +141,11 @@ with head and base, and the thread known). Refresh goes through the thread
 that recorded the item. Details is a hover preview, or a popover when
 pressed. **The details card offers the row's actions too**: Files changed
 (where the row has it), Resolve conflicts, refresh, Open on GitHub, Copy
-link. Resolve conflicts is a shortcut to the thread card's Conflicts mark
+link. They sit on one line whichever of them show: Files changed and
+Resolve conflicts as labelled buttons on the left, refresh, Open on GitHub
+and Copy link as the rows' quiet icon buttons with tooltips on the right
+(they drop to their own line, still on the right, where the card is too
+narrow). Resolve conflicts is a shortcut to the thread card's Conflicts mark
 (`useResolveConflicts`, shared). It shows for the PRs that mark shows for
 (the thread's own open PR that GitHub says conflicts, of a thread that is not
 resolved, and only where the thread is known). It opens the same
