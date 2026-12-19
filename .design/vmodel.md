@@ -21,7 +21,7 @@ interfaces, registration discipline, how to add a model).
 | [`vmodel-transport.md`](./vmodel-transport.md) | Dispatching `vmodel` providers over real HTTP (private in-memory listener, optional unix socket) through the standard SDK + transport chain, instead of the in-memory `vmodel/client` short-circuit. Covers listener choice, the `vmodel://openai|anthropic` base-URL scheme, and the migration plan. |
 | [`vmodel-capture.md`](./vmodel-capture.md) | **Proposal.** `tb vmodel --capture <dir>`: record the rawest possible request a real client (e.g. Claude Code) sends — verbatim TCP bytes per connection plus a small index — and answer any model id so the client finishes a round. |
 | [`vmodel-script.md`](./vmodel-script.md) | **Proposal.** `kind: script`: predefined per-conversation tracks (matched by the ids we emitted, not arrival order) that drive real agent CLIs and the real Projects process through whole journeys, with request assertions, sync points and a trace. |
-
+| [`vmodel-sdk-modes.md`](./vmodel-sdk-modes.md) | **Proposal.** fuse / advisor as Python-SDK plugin providers: an HTTP provider fans out to or escalates against other tb models and returns one action, wired in with the existing Custom/Dual endpoint + rule flow. |
 | [`decision-protocol.md`](./decision-protocol.md) | Decisions as an OpenAI-native endpoint (`{APIBase}/decisions`), and the `decision-*` virtual models that serve it. |
 
 ## Related design notes
