@@ -4,9 +4,11 @@
 
 ## Tingly-Design 项目目录
 
-TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/projects/`，不读取 `DC_PROJECTS`，不跟随 TB 配置目录。相同系统用户的 TB 实例与独立版共享这些项目；不访问外链项目或独立版配置，不自动迁移旧测试目录。两端可交替编辑，Go v0.2.0 仍不提供跨进程写锁，避免并发写入。
+TB 固定使用独立发行版的默认受管项目目录 `~/.tingly-design/projects/`，不读取 `DC_PROJECTS`，不跟随 TB 配置目录。相同系统用户的 TB 实例与独立版共享这些项目；不访问独立版配置与外链项目列表，不自动迁移旧测试目录。自 Go v0.4.0 起，项目目录第一层的符号链接（只解析一跳，目标须是真实文件夹）与独立版一样作为项目打开；内建 Agent 仍不在符号链接项目里运行。两端可交替编辑，Go 模块仍不提供跨进程写锁，避免并发写入。
 
-全部设计、新建与回收站使用 SDK `react/portal` 的列表、回收站、新建菜单（紧凑 chips）和归档助手，TB 负责页面、路由、权限、确认框、文案和下载。按后端能力提供每个项目 ⋯ 菜单中的「Download ZIP」（不含日志和设计系统，文件名取标题，排在移入回收站之前）和「Import ZIP or PowerPoint」（还需写入与新建权限；PPTX 在浏览器转换后上传项目 ZIP，Claude Design 包在页内拒绝、不上传）；「Full ZIP」v0.2.0 未开放，不显示。导入跳过的内容以提示列出。编辑器开启 SDK 的浏览器导出和内建 Agent，Git 保持关闭。
+全部设计、新建与回收站使用 SDK `react/portal` 的列表、回收站、新建菜单（紧凑 chips）和归档助手，TB 负责页面、路由、权限、确认框、文案和下载。按后端能力提供每个项目 ⋯ 菜单中的「Download ZIP」（不含日志和设计系统，文件名取标题，排在移入回收站之前）和「Import ZIP or PowerPoint」（还需写入与新建权限；PPTX 在浏览器转换后上传项目 ZIP，Claude Design 包在页内拒绝、不上传）；后端声明 `archiveFull` 时（Go v0.4.0 起）另有「Download full ZIP」，带上变更日志与已安装的设计系统；声明 `claudeDesign` 时，画布、幻灯片、设计系统和 dashboard 还有「Download for Claude Design」，带不过去的内容以提示说明。导入跳过的内容以提示列出。编辑器开启 SDK 的浏览器导出和内建 Agent，Git 保持关闭，界面语言跟随 TB（`language`）。版本历史、dashboard 查询（需 cgo 版 SQLite，TB 发行版本来就是 `CGO_ENABLED=1`）、设计系统与 Theme、模板、Convert to Motion、Claude Design 包、音频与 `content.json` 都由 Go 模块实现并在 health 的 `backendCapabilities` 里声明，TB 不另传能力表，编辑器与新建弹窗按它显示。
+
+**关联页面（Go v0.4.0 `Options.Pages`）。** 「A page from another project…」要把另一个项目的一页画成 PNG。TB 的渲染器 `internal/server/module/design/pages.go` 照 TD 的参考实现：每画一页启动一个新的无头 Chrome（同一时间一个），经 `--remote-debugging-pipe` 驱动、不开端口，profile 放在短临时目录里，用完即删。它打开 Web UI 里的 `/design-render?p=&lang=`（`pages/design/RenderPage.tsx`）：在登录与导航之外挂载 SDK 编辑器，`features.headless` 提供 `window.tinglyDesign`；渲染器给这个浏览器写入自己签发的 Design 会话 cookie（只作用于 `/api/v1/design/api/`，不经请求头、不进 localStorage），页面不需要也拿不到 TB 管理员令牌。Chrome 自己的沙箱始终开着，没有关闭开关；在 PATH 上找不到 Chrome/Chromium（或 macOS 的应用）、或二进制里没有嵌入 Web UI 时，`linkedPages` 为 false，编辑器不提供这一项。Windows 没有 fd 3/4 管道，关联页面关闭。
 
 **Agent（#3241）。** 用的是编辑器自带的请求栏与对话栏，TB 不另做对话 UI、不建 Projects 线程。Go 模块 v0.3.0（`Options.Agent`）负责 delegate、停止、插话、transcript、conversation 路由与 SSE `delegate` 事件，以及提示词、`.claude-session.json` 和 `.transcript.jsonl`，格式与独立版相同，两边可接着同一会话。TB 只提供执行器 `internal/server/module/design/agent.go`：在 Agent Boot 上跑一轮 Claude Code，经 TB 网关（与 Projects 线程同一套 env 与默认模型）；cwd 只接受项目根目录下直接的项目文件夹（拒绝根目录本身、符号链接、`.` 开头如 `.trash`、根外路径），以 `acceptEdits` 运行，额外目录以只读写进本轮的临时 settings；审批与提问自动拒绝（编辑器没有回答它们的地方）；一轮启动后不接收插话，由 Go 模块排到下一轮；停止只结束这一轮。路由沿用上面的 Design 会话 cookie 与 `_global.design` 开关；测试用 `WithDesignAgents` 注入 enginetest 模拟执行器。
 

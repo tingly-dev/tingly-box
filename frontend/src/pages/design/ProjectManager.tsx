@@ -14,6 +14,8 @@ import { type Kind, type Project } from '@/features/design/projects';
 
 const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
 
+// The kinds a Claude Design package can hold (tingly-design core's CLAUDE_DESIGN_KINDS).
+const CLAUDE_DESIGN_KINDS: string[] = ['design', 'slides', 'design-system', 'dashboard'];
 const CreateDialog = lazy(async () => {
     const [sdk] = await Promise.all([
         import('@tingly-dev/tingly-design/react/create'),
@@ -88,18 +90,34 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         const status = (err as { status?: number }).status;
         setError(key ?? (status === 400 ? 'importInvalid' : status === 409 ? 'conflict' : 'actionError'));
     };
-    const download = async (project: Project) => {
-        if (busy || !archive.can.exportZip) return;
+    const download = async (project: Project, full = false) => {
+        if (busy || !(full ? archive.can.exportFull : archive.can.exportZip)) return;
         setBusy(true);
         setError('');
         try {
             // The helper names the file after the title, and only falls back to the folder (a UUID in TB) when there is none.
-            const { blob, filename } = await archive.exportZip(project.name, { title: project.title });
+            const { blob, filename } = await archive.exportZip(project.name, { title: project.title, full });
             downloadBlob(blob, filename);
         } catch (err) { failed(err as PortalError); } finally { if (active.current) setBusy(false); }
     };
-    const extraActions = (project: Project): PortalExtraAction[] => archive.can.exportZip
-        ? [{ id: 'zip', label: label('archive'), disabled: busy, onSelect: () => void download(project) }] : [];
+    // A package Claude Design opens; what does not carry over is listed after the save.
+    const downloadClaudeDesign = async (project: Project) => {
+        if (busy || !archive.can.exportClaudeDesign) return;
+        setBusy(true);
+        setError('');
+        try {
+            const { blob, filename, notes } = await archive.exportClaudeDesign(project.name, { title: project.title });
+            downloadBlob(blob, filename);
+            if (notes.length && active.current) notify.warning(label('claudeDesignNotes'));
+        } catch (err) { failed(err as PortalError); } finally { if (active.current) setBusy(false); }
+    };
+    // The full ZIP adds the project's local state (change log, installed design systems).
+    const extraActions = (project: Project): PortalExtraAction[] => [
+        ...(archive.can.exportZip ? [{ id: 'zip', label: label('archive'), disabled: busy, onSelect: () => void download(project) }] : []),
+        ...(archive.can.exportFull ? [{ id: 'zip-full', label: label('archiveFull'), disabled: busy, onSelect: () => void download(project, true) }] : []),
+        ...(archive.can.exportClaudeDesign && CLAUDE_DESIGN_KINDS.includes(project.kind)
+            ? [{ id: 'claude-design', label: label('claudeDesign'), disabled: busy, onSelect: () => void downloadClaudeDesign(project) }] : []),
+    ];
     const importFile = async (file: File) => {
         if (busy || !archive.can.import) return;
         setBusy(true);

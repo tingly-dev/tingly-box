@@ -126,6 +126,9 @@ export default {
   "designWorkspace": {
     "importArchive": "导入 ZIP 或 PowerPoint",
     "archive": "下载 ZIP",
+    "archiveFull": "下载完整 ZIP",
+    "claudeDesign": "下载 Claude Design 包",
+    "claudeDesignNotes": "已保存为 Claude Design 包。部分内容无法带过去（实时数据、本机设计系统或缺失的文件），分享前请检查。",
     "pptxRefused": "无法转换这个 PowerPoint 文件，请检查文件后重试。",
     "claudeDesignUnsupported": "此服务器不支持 Claude Design 包，请改用项目 ZIP 或 PowerPoint 文件。",
     "importInvalid": "这个文件不是此服务器可导入的项目 ZIP。",

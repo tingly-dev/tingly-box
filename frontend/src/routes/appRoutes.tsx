@@ -42,6 +42,7 @@ const UseCursorPage = lazy(() => import('@/pages/scenario/UseCursorPage'));
 const UseEmbedPage = lazy(() => import('@/pages/scenario/UseEmbedPage'));
 const UseDecisionsPage = lazy(() => import('@/pages/scenario/UseDecisionsPage'));
 const DesignPage = lazy(() => import('@/pages/design/DesignPage'));
+const DesignRenderPage = lazy(() => import('@/pages/design/RenderPage'));
 const ImageApiPage = lazy(() => import('@/pages/image/ImageApiPage'));
 const ImagePlaygroundPage = lazy(() => import('@/pages/image/ImagePlaygroundPage'));
 const ImageProfilePage = lazy(() => import('@/pages/image/ImageProfilePage'));
@@ -104,6 +105,9 @@ export const appRoutes = (
     <>
         <Route path="/login" element={<Login />} />
         <Route path="/login/:token" element={<Login />} />
+        {/* Opened only by the server's headless Chrome to draw linked pages; its
+            Design session cookie is its only credential (pages/design/RenderPage). */}
+        <Route path="/design-render" element={<DesignRenderPage />} />
         {/* Protected routes with Layout */}
         <Route
             element={

@@ -177,6 +177,8 @@ type Server struct {
 	openBrowser bool
 	host        string
 	debug       bool
+	// listenPort is the port Start listens on; 0 before Start.
+	listenPort int
 
 	// httpTimeouts overrides the http.Server ReadHeaderTimeout/ReadTimeout/
 	// WriteTimeout/IdleTimeout values Start() otherwise hardcodes. Zero

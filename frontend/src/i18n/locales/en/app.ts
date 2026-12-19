@@ -130,6 +130,9 @@ export default {
   "designWorkspace": {
     "importArchive": "Import ZIP or PowerPoint",
     "archive": "Download ZIP",
+    "archiveFull": "Download full ZIP",
+    "claudeDesign": "Download for Claude Design",
+    "claudeDesignNotes": "Saved for Claude Design. Some parts do not carry over (live data, local design systems or missing files); check the package before you share it.",
     "pptxRefused": "This PowerPoint file could not be converted. Check the file and try again.",
     "claudeDesignUnsupported": "Claude Design packages are not supported here. Export a project ZIP or a PowerPoint deck instead.",
     "importInvalid": "This file is not a project ZIP this server can import.",

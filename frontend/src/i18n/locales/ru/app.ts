@@ -138,6 +138,9 @@ export default {
   "designWorkspace": {
     "importArchive": "Импорт ZIP или PowerPoint",
     "archive": "Скачать ZIP",
+    "archiveFull": "Скачать полный ZIP",
+    "claudeDesign": "Скачать для Claude Design",
+    "claudeDesignNotes": "Сохранено для Claude Design. Часть не переносится (живые данные, локальные дизайн-системы или отсутствующие файлы); проверьте пакет, прежде чем делиться.",
     "pptxRefused": "Не удалось преобразовать файл PowerPoint. Проверьте файл и повторите попытку.",
     "claudeDesignUnsupported": "Пакеты Claude Design здесь не поддерживаются. Используйте ZIP-проект или презентацию PowerPoint.",
     "importInvalid": "Этот файл не является ZIP-проектом, который может импортировать сервер.",

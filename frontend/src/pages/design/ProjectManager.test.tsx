@@ -37,6 +37,7 @@ function setupApi() {
         trash: vi.fn().mockResolvedValue([{ ...source, id: 'item', deletedAt: '2026-12-15T00:00:00Z' }]),
         restoreTrashed: vi.fn().mockResolvedValue({ name: 'a-2' }),
         archive: vi.fn().mockResolvedValue(new Blob(['PK'])),
+        claudeDesign: vi.fn().mockResolvedValue({ blob: new Blob(['PK']), notes: [{ key: 'sqlite' }] }),
         importArchive: vi.fn().mockResolvedValue({ name: 'imported', notes: [{ key: 'archiveJournalSkipped' }, { key: 'archiveFilesSkipped', params: { count: 2 } }], systems: [] }),
     };
 }
@@ -208,11 +209,30 @@ it('puts Download ZIP in the row menu only with the archive grant and saves what
     expect(within(await screen.findByRole('menu')).queryByText('archive')).toBeNull();
     plain.unmount();
     const { api, container } = setup({ caps: { ...grants, archive: true } });
-    fireEvent.click(within(await menu(container)).getByText('archive'));
+    const rowMenu = await menu(container);
+    expect(within(rowMenu).queryByText('archiveFull')).toBeNull();
+    fireEvent.click(within(rowMenu).getByText('archive'));
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
     expect(api.archive).toHaveBeenCalledExactlyOnceWith('a', false);
     expect(saved.mock.calls[0][0]).toBeInstanceOf(Blob);
     expect(saved.mock.calls[0][1]).toBe('Same-files.zip');
+});
+
+it('offers the Claude Design package with the claudeDesign grant and says what did not carry over', async () => {
+    const { api, container } = setup({ caps: { ...grants, archive: true, claudeDesign: true } });
+    fireEvent.click(within(await menu(container)).getByText('claudeDesign'));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(api.claudeDesign).toHaveBeenCalledExactlyOnceWith('a');
+    expect(saved.mock.calls[0][1]).toBe('Same-claude-design.zip');
+    expect(warning).toHaveBeenCalledExactlyOnceWith('claudeDesignNotes');
+});
+
+it('adds Download full ZIP with the archiveFull grant', async () => {
+    const { api, container } = setup({ caps: { ...grants, archive: true, archiveFull: true } });
+    fireEvent.click(within(await menu(container)).getByText('archiveFull'));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(api.archive).toHaveBeenCalledExactlyOnceWith('a', true);
+    expect(saved.mock.calls[0][1]).toBe('Same.zip');
 });
 
 // A stored ZIP holding `project/canvas.json`: the shape that marks a Claude Design package.
