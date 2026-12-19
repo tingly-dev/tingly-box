@@ -13,7 +13,15 @@ import (
 // over the dashboard seed's 100 days (several agents, providers, users).
 func seededUsageStore(t *testing.T, n int) *UsageStore {
 	t.Helper()
+	return seededUsageStoreAt(t, n, time.Now())
+}
+
+// seededUsageStoreAt seeds n records relative to now and pins the store's
+// clock there, so the rollup plan does not shift while the test runs.
+func seededUsageStoreAt(t *testing.T, n int, now time.Time) *UsageStore {
+	t.Helper()
 	store := newUsageStoreForTest(t)
+	store.clock = func() time.Time { return now }
 	seedDashboardUsage(t, store, n)
 	return store
 }
@@ -54,7 +62,7 @@ func sortStats(s []AggregatedStat) {
 func TestScenarioStatsFromDailyMatchRaw(t *testing.T) {
 	store := seededUsageStore(t, 6000)
 	for _, days := range []int{3, 30, 90} {
-		start, end := dayRange(days)
+		start, end := dayRangeAt(store.now(), days)
 		for name, q := range map[string]UsageStatsQuery{
 			"group scenario":          {GroupBy: "scenario"},
 			"group daily + scenario":  {GroupBy: "daily", Scenario: "codex"},
@@ -100,7 +108,7 @@ func TestScenarioStatsFromDailyMatchRaw(t *testing.T) {
 // the rollup path must report only the dimension that was grouped.
 func TestScenarioStatsDropProviderNoise(t *testing.T) {
 	store := seededUsageStore(t, 3000)
-	start, end := dayRange(30)
+	start, end := dayRangeAt(store.now(), 30)
 	stats, err := store.GetAggregatedStats(UsageStatsQuery{GroupBy: "scenario", StartTime: start, EndTime: end, Limit: 100})
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +126,7 @@ func TestScenarioStatsDropProviderNoise(t *testing.T) {
 func TestScenarioTimeSeriesFromDailyMatchesRaw(t *testing.T) {
 	store := seededUsageStore(t, 6000)
 	for _, days := range []int{3, 30, 90, 365} {
-		start, end := dayRange(days)
+		start, end := dayRangeAt(store.now(), days)
 		for _, filters := range []map[string]string{
 			{"scenario": "codex"},
 			{"scenario": "nope"},
@@ -158,7 +166,7 @@ func TestQuietDaysAreAggregatedOnce(t *testing.T) {
 	store := seededUsageStore(t, 600) // 100 days, ~6/day: many quiet days
 	counter := &queryCounter{}
 	store.db.Config.Logger = counter
-	start, end := dayRange(365)
+	start, end := dayRangeAt(store.now(), 365)
 
 	first, err := store.GetTimeSeries("day", start, end, nil)
 	if err != nil {
@@ -235,7 +243,7 @@ func referencePerformanceSummary(t *testing.T, us *UsageStore, start, end time.T
 func TestPerformanceSummaryMatchesReference(t *testing.T) {
 	store := seededUsageStore(t, 5000)
 	store.perfCacheTTL = 0
-	start, end := dayRange(30)
+	start, end := dayRangeAt(store.now(), 30)
 	for _, filters := range []map[string]string{
 		nil,
 		{"provider_uuid": "prov-0"},
@@ -311,7 +319,7 @@ func TestPerfCacheKeyIgnoresSubTTLEnd(t *testing.T) {
 // days, so neither keeps days the other would never rebuild.
 func TestDeleteOlderThanClearsBothDailyTables(t *testing.T) {
 	store := seededUsageStore(t, 3000)
-	start, end := dayRange(90)
+	start, end := dayRangeAt(store.now(), 90)
 	if _, err := store.GetAggregatedStats(UsageStatsQuery{GroupBy: "model", StartTime: start, EndTime: end, Limit: 10}); err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +340,7 @@ func TestDeleteOlderThanClearsBothDailyTables(t *testing.T) {
 // aggregated days would never get scenario rows.
 func TestUsageDailyRebuiltForScenarioTable(t *testing.T) {
 	store := seededUsageStore(t, 1500)
-	start, end := dayRange(30)
+	start, end := dayRangeAt(store.now(), 30)
 	if _, err := store.GetAggregatedStats(UsageStatsQuery{GroupBy: "model", StartTime: start, EndTime: end, Limit: 10}); err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +403,7 @@ func TestUnusedUsageIndexesDropped(t *testing.T) {
 // than O(history): with filters present, SQLite must still walk idx_timestamp.
 func TestRangeQueriesUseTimestampIndex(t *testing.T) {
 	store := seededUsageStore(t, 2000)
-	start, end := dayRange(30)
+	start, end := dayRangeAt(store.now(), 30)
 	q := store.db.Model(&UsageRecord{}).
 		Where("+status = ?", "success").
 		Scopes(withinTimeRange(start, end), withPinnedRangeFilters(map[string]string{"scenario": "codex", "provider_uuid": "prov-0", "user_id": "user-0"}))

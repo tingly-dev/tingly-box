@@ -188,6 +188,17 @@ type UsageStore struct {
 	perfCacheTTL time.Duration
 	// Bound concurrent full-range percentile scans and sorts.
 	performanceQuery chan struct{}
+	// clock tells the rollup planner what time it is; nil means time.Now.
+	// Tests pin it so plans do not depend on the time of day.
+	clock func() time.Time
+}
+
+// now is the store's current time: the injected clock, or time.Now.
+func (us *UsageStore) now() time.Time {
+	if us.clock != nil {
+		return us.clock()
+	}
+	return time.Now()
 }
 
 // PerformanceMetricSummary describes the typical and tail values for one
@@ -645,6 +656,10 @@ func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]a
 		if query.GroupBy == "team_user" {
 			// Stable tie-breakers keep equal totals on separate pages.
 			db = db.Order("team_id, user_id").Offset(query.Offset)
+		} else {
+			// Same tie-breakers as sortAggBuckets, so the raw and rollup
+			// paths keep the same buckets when equal totals straddle the limit.
+			db = db.Order(`"key", provider_uuid`)
 		}
 	}
 	if err := db.Scan(&results).Error; err != nil {
