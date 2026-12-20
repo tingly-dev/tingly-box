@@ -42,6 +42,9 @@ const (
 var downloadRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/projects/threads/[^/]+/attachments/file$`),
 	regexp.MustCompile(`^/api/v1/projects/[^/]+/library/(file|archive)$`),
+	// A file of the project's covered directories (the Project files tab); the
+	// route keeps its own checks: the project's switch, closed entries, os.Root.
+	regexp.MustCompile(`^/api/v1/projects/[^/]+/dirs/file$`),
 }
 
 func isDownloadRoute(p string) bool {

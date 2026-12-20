@@ -122,7 +122,7 @@ export const project = {
     overview: {
         by: { label: 'Show', threads: 'Threads · {{count}}', links: 'Issues & PRs · {{count}}' },
         view: { label: 'View', list: 'List', board: 'Board' },
-        threads: 'Threads', threadsWaiting: 'Threads · {{count}} waiting', library: 'Library', pin: 'Pin to top', unpin: 'Unpin', pinned: 'Pinned', pinnedWorking: 'Pinned · running',
+        threads: 'Threads', threadsWaiting: 'Threads · {{count}} waiting', library: 'Library', projectFiles: 'Project files', pin: 'Pin to top', unpin: 'Unpin', pinned: 'Pinned', pinnedWorking: 'Pinned · running',
         threadCount_one: '{{count}} thread', threadCount_other: '{{count}} threads',
         noThreads: 'No threads yet. Send work in the conversation and they will appear here.',
         collapseAll: 'Collapse all groups', expandAll: 'Expand all groups',
@@ -247,6 +247,13 @@ export const project = {
         search: 'Search files', noResults: 'No files match your search.',
         searchScope: 'Search range', searchWholeTree: 'Whole tree', searchThisFolder: 'This folder',
         searching: 'Searching…', showInTree: 'Show in tree', notFound: 'Not in the Library: {{path}}', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
+    },
+    projectFiles: {
+        intro: 'The folders and repositories this project covers. Click a file to preview it.',
+        empty: 'This project has no folders or repositories yet.', tree: 'Project files', filter: 'Filter open folders',
+        sensitive: 'May hold secrets · not opened', appData: 'Tingly Box data · not opened',
+        blockedSensitive: 'This file may hold secrets (keys, tokens, .env), so it isn’t opened or downloaded here. Open it on the machine itself.',
+        blockedAppData: 'This is Tingly Box’s own data (config, credentials, database), so it isn’t opened or downloaded here.',
     },
     projectDefaults: {
         resetTab: 'Reset tab to defaults', saveTabAs: 'Save tab as defaults', sameAsDefaults: 'Same as your project defaults',
@@ -439,6 +446,8 @@ export const project = {
         memoryHelp: 'Notes Claude keeps about the project — requirements, decisions, pitfalls, how you want it to run. Ask in the conversation to remember or forget something, or edit the files here. MEMORY.md is the index every thread reads.',
         newMemory: 'New memory file', memoryFileName: 'File name (e.g. release-plan)',
         workingDir: 'Working directory',
+        projectFiles: "Show these directories' files in Overview",
+        projectFilesHelp: "Adds a Project files tab to Overview that lets this app read and preview the files in the project's directories, read-only. App data and likely secrets (.env, keys, .git) stay closed. Off by default.",
         refreshRemotes: 'Read the repository links again',
         reposHelp: 'New threads work in these. Existing threads keep their working directories.',
         runtimeDiagnostics: 'Runtime diagnostics (read-only)',

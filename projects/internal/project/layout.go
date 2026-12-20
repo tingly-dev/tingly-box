@@ -23,6 +23,10 @@ import (
 //	<root>/<project>/threads/<thread>.settings.json
 type Layout struct {
 	Root string
+	// Protected are folders the project files tab never opens or serves, even
+	// when a project's directory contains them: the host's config (its
+	// credentials and database) and Projects' own data folder.
+	Protected []string
 }
 
 // Dir is a project's directory.
@@ -357,4 +361,13 @@ type LibraryEntry struct {
 	Origin string `json:"origin"`
 	// Target is where a link points, as written; it is only shown.
 	Target string `json:"target,omitempty"`
+	// Dir is a covered directory's absolute path, on the top level of the
+	// project files tree only (each entry there is one of the project's
+	// directories).
+	Dir string `json:"dir,omitempty"`
+	// Blocked says why the project files tree neither opens nor serves this
+	// entry: "app-data" (Tingly Box's or Projects' own data folder) or
+	// "sensitive" (keys, tokens, .env files, .git and the like). Library
+	// entries never carry it.
+	Blocked string `json:"blocked,omitempty" enum:"app-data,sensitive"`
 }

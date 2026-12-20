@@ -5,13 +5,14 @@ import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
-import { Delete, Description, Download, FileUnknown, Folder, FolderOpen, Link, Search, UploadFile } from '../icons';
+import { Delete, Description, Download, FileUnknown, Folder, FolderOpen, Link, Lock, Search, UploadFile } from '../icons';
+import { PreviewMenu } from '../attachments';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { formatBytes, timeAgo } from '../../utils/format';
 import { precheckUploads, uploadLimitLabel } from '../../utils/uploadLimit';
 import { LazyTree } from '../common/LazyTree';
-import { LibraryPreview, previewKind, type PreviewFile } from './LibraryPreview';
+import { LibraryPreview, previewKind, throwIfNotOk, type PreviewFile } from './LibraryPreview';
 import { saveFile } from '../../utils/download';
 import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
 
@@ -25,19 +26,30 @@ const handledFocus = new WeakSet<object>();
  * Nothing on disk is left out: besides folders and files the server lists
  * symlinks ('link', with their target; never followed, so never opened) and
  * FIFOs, sockets or devices ('other'). Only folders open and only files have
- * actions.
+ * actions. In the project files a folder the server keeps closed (`blocked`:
+ * app data, .git, .ssh…) is 'blocked' here, a leaf that never opens.
  */
-type Node = LibraryEntry & { kind: 'dir' | 'file' | 'link' | 'other' };
+type Node = LibraryEntry & { kind: 'dir' | 'file' | 'link' | 'other' | 'blocked' };
+
+/**
+ * What the tree browses: the project's library (uploads, outputs, scratch),
+ * or the directories the project covers (its folder, repositories and
+ * directories), read-only (.design/project-files-tab.md).
+ */
+export type LibrarySource = 'library' | 'dirs';
+
+const NO_ACTIONS = {};
 
 /** Hits asked for at once from the server-side whole-tree search. */
 const SEARCH_LIMIT = 200;
 
 interface SearchResponse { entries: Node[]; truncated: boolean; next_cursor?: string }
 
-/** A link or special file's icon; files and folders keep the tree's own. */
+/** A link, special or closed entry's icon; files and folders keep the tree's own. */
 const leafIcon = (n: Node) => n.kind === 'link'
     ? <Link sx={{ fontSize: 18, color: 'text.secondary' }} />
-    : n.kind === 'other' ? <FileUnknown sx={{ fontSize: 18, color: 'text.disabled' }} /> : undefined;
+    : n.blocked ? <Lock sx={{ fontSize: 18, color: 'text.disabled' }} />
+        : n.kind === 'other' ? <FileUnknown sx={{ fontSize: 18, color: 'text.disabled' }} /> : undefined;
 
 /** The search box looks either across the whole library (server) or in the loaded folders (browser). */
 type SearchScope = 'tree' | 'here';
@@ -45,7 +57,7 @@ type SearchScope = 'tree' | 'here';
 // The API returns stored names; show an upload's readable name.
 const searchName = (n: Node): Node => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n;
 
-const toPreview = (n: Node): PreviewFile => ({ path: n.path, name: n.name, size: n.size });
+const toPreview = (n: Node): PreviewFile => ({ path: n.path, name: n.name, size: n.size, ...(n.blocked && { blocked: n.blocked }) });
 
 /** A browser remembers the last order picked; time, newest first, is the default. */
 const readSort = (): LibrarySort => {
@@ -54,8 +66,8 @@ const readSort = (): LibrarySort => {
 };
 
 /** The folders left open in a project's library, kept in this browser. */
-function useExpanded(projectId: string): [string[], (paths: string[]) => void] {
-    const key = `library.expanded.${projectId}`;
+function useExpanded(projectId: string, source: LibrarySource): [string[], (paths: string[]) => void] {
+    const key = `${source}.expanded.${projectId}`;
     const read = () => {
         try {
             const v: unknown = JSON.parse(readLocal(key) ?? '[]');
@@ -67,10 +79,11 @@ function useExpanded(projectId: string): [string[], (paths: string[]) => void] {
     const [state, setState] = useState(() => ({ key, paths: read() }));
     // A different project has its own open folders.
     const paths = state.key === key ? state.paths : read();
-    return [paths, (next) => {
+    const set = useCallback((next: string[]) => {
         writeLocal(key, JSON.stringify(next));
         setState({ key, paths: next });
-    }];
+    }, [key]);
+    return [paths, set];
 }
 
 /** How long a burst of refresh asks (several threads finishing together) is gathered into one. */
@@ -102,10 +115,16 @@ export function useSettledKey(key: number): number {
 
 /**
  * The project library as a tree of its folders and files. A folder's
- * contents are fetched when it is opened; files can be previewed (images, Markdown and text), downloaded or deleted, and a folder downloaded as a zip.
+ * contents are fetched when it is opened; a file opens in the preview (what
+ * it cannot show offers Download there, so a click never downloads by
+ * itself), and can be downloaded or deleted, and a folder downloaded as a zip.
+ * With `source="dirs"` the same tree browses the directories the project
+ * covers instead, read-only: no upload, delete, zip or whole-tree search, and
+ * secrets stay closed (the server's `blocked`).
  */
-export function Library({ projectId, refreshKey: askedKey, focus }: {
+export function Library({ projectId, source = 'library', refreshKey: askedKey, focus }: {
     projectId: string;
+    source?: LibrarySource;
     refreshKey: number;
     /** A file or folder to show (a path in a message, say): revealed in the tree, and a previewable file opened. `n` repeats a request for the same path. */
     focus?: { path: string; n: number } | null;
@@ -119,7 +138,11 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
     const [tick, setTick] = useState(0);
     const [sort, setSort] = useState<LibrarySort>(readSort);
     const [query, setQuery] = useState('');
-    const [scope, setScope] = useState<SearchScope>('tree');
+    const dirs = source === 'dirs';
+    const base = `/api/v1/projects/${projectId}/${dirs ? 'dirs' : 'library'}`;
+    // The project files have no server-side search: the box filters the loaded folders.
+    const [pickedScope, setScope] = useState<SearchScope>('tree');
+    const scope: SearchScope = dirs ? 'here' : pickedScope;
     // Whole-tree search runs on the server; results is null until one has run.
     const [results, setResults] = useState<Node[] | null>(null);
     const [truncated, setTruncated] = useState(false);
@@ -129,7 +152,14 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
     const [loadingMore, setLoadingMore] = useState(false);
     // A node a search result asked to reveal (its ancestors are expanded first).
     const [reveal, setReveal] = useState<string | null>(null);
-    const [expanded, setExpanded] = useExpanded(projectId);
+    const [expanded, setExpanded] = useExpanded(projectId, source);
+    const forgetIfMoved = useCallback((roots: string) => {
+        const key = `dirs.roots.${projectId}`;
+        const saved = readLocal(key);
+        if (saved === roots) return;
+        writeLocal(key, roots);
+        if (saved !== null) setExpanded([]);
+    }, [projectId, setExpanded]);
     const [preview, setPreview] = useState<PreviewFile | null>(null);
     // The images of the previewed file's folder, in the order the tree lists them.
     const [images, setImages] = useState<PreviewFile[]>([]);
@@ -158,18 +188,22 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
     };
 
     const load = useCallback(async (path: string): Promise<Node[]> => {
-        const res = await apiFetch(`/api/v1/projects/${projectId}/library/tree?path=${encodeURIComponent(path)}`);
-        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+        const res = await apiFetch(`${base}/tree?path=${encodeURIComponent(path)}`);
+        await throwIfNotOk(res);
         const tree = (await res.json()) as LibraryTree;
-        if (path === '') setDir(tree.dir);
+        if (path === '' && !dirs) setDir(tree.dir);
         // The API returns stored names; an upload's stored id is smoothed out
-        // for display here in the browser.
-        const entries = (tree.entries as Node[]).map((n) => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n);
+        // for display here in the browser. A closed folder never opens.
+        const entries = (tree.entries as Node[]).map((n): Node => n.blocked && n.kind === 'dir' ? { ...n, kind: 'blocked' }
+            : n.kind === 'file' && !dirs ? { ...n, name: displayName(n.path) } : n);
+        // A tab path starts with the covered directory's index, so folders left
+        // open under another list of directories would open the wrong ones.
+        if (path === '' && dirs) forgetIfMoved(entries.map((n) => n.dir ?? '').join('\n'));
         listed.current.set(path, entries);
         fresh.current.add(path);
         checkPending();
         return entries;
-    }, [projectId, notify, t]);
+    }, [base, dirs, notify, t, forgetIfMoved]);
 
     // Ordering is a browser preference and happens over what is loaded, so
     // changing it neither reloads nor re-requests anything.
@@ -199,7 +233,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
         const timer = setTimeout(() => {
             apiFetch(`/api/v1/projects/${projectId}/library/search?q=${encodeURIComponent(trimmed)}&limit=${SEARCH_LIMIT}`, { signal: ctrl.signal })
                 .then(async (res) => {
-                    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+                    await throwIfNotOk(res);
                     const body = (await res.json()) as SearchResponse;
                     // The API returns stored names; show an upload's readable name.
                     setResults((body.entries ?? []).map(searchName));
@@ -218,7 +252,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
         setLoadingMore(true);
         apiFetch(`/api/v1/projects/${projectId}/library/search?q=${encodeURIComponent(trimmed)}&limit=${SEARCH_LIMIT}&cursor=${encodeURIComponent(cursor)}`)
             .then(async (res) => {
-                if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+                await throwIfNotOk(res);
                 const body = (await res.json()) as SearchResponse;
                 const more = (body.entries ?? []).map(searchName);
                 setResults((r) => [...(r ?? []), ...more]);
@@ -230,10 +264,10 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
             .finally(() => setLoadingMore(false));
     };
 
+    // Every file opens the preview; one it cannot show says so there, beside Download.
     const openPreview = (n: Node) => {
         if (n.kind !== 'file') return;
         const kind = previewKind(n.name);
-        if (!kind) return;
         const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
         setImages(kind === 'image' ? (listed.current.get(folder) ?? []).filter((e) => e.kind === 'file' && previewKind(e.name) === 'image').map(toPreview) : []);
         setPreview(toPreview(n));
@@ -253,7 +287,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
     // the next one is a click away; a folder is shown open in the tree.
     const openHit = (n: Node) => {
         if (n.kind === 'dir') revealPath(n.path, true);
-        else if (n.kind === 'file' && previewKind(n.name)) openPreview(n);
+        else if (n.kind === 'file') openPreview(n);
         else revealPath(n.path, false);
     };
 
@@ -322,14 +356,24 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
     // the zip limits, say) is shown as the server's own message.
     const save = (url: string, filename: string) => saveFile(url, filename, (m) => notify(m, 'error'));
     // A row already shows the readable name; path-only callers derive it.
-    const download = (path: string, name?: string) => save(`/api/v1/projects/${projectId}/library/file?path=${encodeURIComponent(path)}`, name ?? displayName(path));
+    const fileSrc = useCallback((path: string) => `${base}/file?path=${encodeURIComponent(path)}`, [base]);
+    const download = (path: string, name?: string) => save(fileSrc(path), name ?? (dirs ? path.split('/').pop() ?? path : displayName(path)));
+    // The absolute path a preview's "Copy path" copies: the library's folder,
+    // or the covered directory the entry is under.
+    const absolute = (path: string) => {
+        if (!dirs) return dir ? `${dir}/${path}` : path;
+        const [head, ...rest] = path.split('/');
+        const root = listed.current.get('')?.find((n) => n.path === head)?.dir;
+        return root ? [root, ...rest].join('/') : path;
+    };
+    const previewMenu = (f: PreviewFile) => <PreviewMenu srcOf={fileSrc} item={{ path: absolute(f.path), name: f.name, size: f.size, type: '' }} actions={NO_ACTIONS} onClosePreview={() => setPreview(null)} />;
     const downloadZip = (n: Node) => save(`/api/v1/projects/${projectId}/library/archive?path=${encodeURIComponent(n.path)}`, `${n.name}.zip`);
 
     return (
         <Box sx={{ p: 1.5 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{t('library.intro')}</Typography>
-                <ToggleButtonGroup
+                <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{t(dirs ? 'projectFiles.intro' : 'library.intro')}</Typography>
+                {!dirs && <ToggleButtonGroup
                     size="small"
                     exclusive
                     value={scope}
@@ -339,7 +383,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
                 >
                     <ToggleButton value="tree" sx={{ py: 0.25, px: 1, fontSize: fontSizes.sm, textTransform: 'none' }}>{t('library.searchWholeTree')}</ToggleButton>
                     <ToggleButton value="here" sx={{ py: 0.25, px: 1, fontSize: fontSizes.sm, textTransform: 'none' }}>{t('library.searchThisFolder')}</ToggleButton>
-                </ToggleButtonGroup>
+                </ToggleButtonGroup>}
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <TextField
@@ -347,9 +391,9 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
                     variant="standard"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t('library.search')}
+                    placeholder={t(dirs ? 'projectFiles.filter' : 'library.search')}
                     slotProps={{
-                        htmlInput: { 'aria-label': t('library.search') },
+                        htmlInput: { 'aria-label': t(dirs ? 'projectFiles.filter' : 'library.search') },
                         input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> },
                     }}
                     sx={{ flex: 1, minWidth: 0 }}
@@ -367,9 +411,11 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
                     <MenuItem value="name-asc">{t('library.sortNameAsc')}</MenuItem>
                     <MenuItem value="name-desc">{t('library.sortNameDesc')}</MenuItem>
                 </Select>
-                <Tooltip title={t('library.addHint', { limit: uploadLimitLabel() })}>
-                    <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()}>{t('library.add')}</Button>
-                </Tooltip>
+                {!dirs && (
+                    <Tooltip title={t('library.addHint', { limit: uploadLimitLabel() })}>
+                        <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()}>{t('library.add')}</Button>
+                    </Tooltip>
+                )}
             </Box>
             {dir && (
                 // One line, clipped at the start so the project's own folder stays in view.
@@ -383,7 +429,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
                 </Box>
             )}
             {uploading && <LinearProgress sx={{ mb: 1 }} />}
-            <input ref={input} type="file" multiple hidden data-testid="library-file-input" onChange={(e) => e.target.files && void upload(e.target.files)} />
+            {!dirs && <input ref={input} type="file" multiple hidden data-testid="library-file-input" onChange={(e) => e.target.files && void upload(e.target.files)} />}
             {showResults ? (
                 <Box aria-live="polite">
                     {searching && (
@@ -446,7 +492,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
             {/* Kept mounted under the hits, so revealing one needs no reload and the tree stays as it was. */}
             <Box sx={{ display: showResults ? 'none' : 'block' }}>
             <LazyTree<Node>
-                ariaLabel={t('library.tree')}
+                ariaLabel={t(dirs ? 'projectFiles.tree' : 'library.tree')}
                 load={load}
                 expanded={expanded}
                 onExpandedChange={setExpanded}
@@ -456,15 +502,18 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
                 sortItems={sortItems}
                 filter={filter}
                 renderIcon={leafIcon}
-                muted={(n) => isHiddenPath(n.path)}
+                muted={(n) => isHiddenPath(n.path) || !!n.blocked}
                 onActivate={openPreview}
-                empty={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.empty')}</Typography>}
+                empty={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t(dirs ? 'projectFiles.empty' : 'library.empty')}</Typography>}
                 noResults={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.noResults')}</Typography>}
                 renderMeta={(n) => {
                     // Scratch (a thread's TMPDIR under .tmp/) and the shared tool cache
                     // (.cache/) are labelled, but only down to the thread folder: everything
                     // below it is the same anyway, and repeating the label on every level is noise.
                     const depth = n.path.split('/').length;
+                    // A covered directory shows where it is; a closed entry says why it stays closed.
+                    if (n.dir) return <Box component="span" title={n.dir} sx={{ display: 'inline-block', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom', fontFamily: fontMono, direction: 'rtl' }}><bdi>{n.dir}</bdi></Box>;
+                    if (n.blocked) return t(n.blocked === 'app-data' ? 'projectFiles.appData' : 'projectFiles.sensitive');
                     const scratch = n.origin === 'scratch' && depth <= 2 ? t('library.scratch')
                         : n.origin === 'cache' && depth === 1 ? t('library.cache') : null;
                     // A link shows where it points; it is never followed.
@@ -476,7 +525,15 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
                     }
                     return scratch;
                 }}
-                renderActions={(n, { tabIndex }) => n.kind === 'link' || n.kind === 'other' ? null : n.kind === 'dir' ? (
+                renderActions={(n, { tabIndex }) => n.dir ? (
+                    <CopyIconButton value={n.dir} label={t('library.copyPath')} copiedLabel={t('common.copied')} iconSize={14} />
+                ) : n.kind === 'link' || n.kind === 'other' || n.blocked ? null : dirs ? (
+                    n.kind === 'file' ? (
+                        <Tooltip title={t('library.download')}>
+                            <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.download')} onClick={() => void download(n.path, n.name)}><Download fontSize="small" /></IconButton>
+                        </Tooltip>
+                    ) : null
+                ) : n.kind === 'dir' ? (
                     <Tooltip title={t('library.downloadZip')}>
                         <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.downloadZip')} onClick={() => void downloadZip(n)}><Download fontSize="small" /></IconButton>
                     </Tooltip>
@@ -496,7 +553,7 @@ export function Library({ projectId, refreshKey: askedKey, focus }: {
                 )}
             />
             </Box>
-            <LibraryPreview projectId={projectId} file={preview} siblings={images} onNavigate={setPreview} onClose={() => setPreview(null)} onDownload={(p) => void download(p)} />
+            <LibraryPreview srcOf={fileSrc} file={preview} siblings={images} onNavigate={setPreview} onClose={() => setPreview(null)} onDownload={(p) => void download(p, p === preview?.path ? preview.name : undefined)} actions={previewMenu} />
         </Box>
     );
 }

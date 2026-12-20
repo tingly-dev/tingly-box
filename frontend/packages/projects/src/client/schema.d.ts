@@ -1540,6 +1540,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/dirs/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)
+         * @description Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)
+         */
+        get: operations["apiV1ProjectsIdDirsFileGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/dirs/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)
+         * @description List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)
+         */
+        get: operations["apiV1ProjectsIdDirsTreeGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/events": {
         parameters: {
             query?: never;
@@ -2295,6 +2335,8 @@ export interface components {
         };
         ConfigPatch: {
             notifications?: components["schemas"]["NotificationPatch"];
+            /** @description Field project_files */
+            project_files?: boolean;
         };
         ConnectionDraft: {
             /** @description Field api_key */
@@ -2634,6 +2676,13 @@ export interface components {
             root?: string;
         };
         LibraryEntry: {
+            /**
+             * @description Field blocked
+             * @enum {string}
+             */
+            blocked?: "app-data" | "sensitive";
+            /** @description Field dir */
+            dir?: string;
             /** @description Field kind */
             kind: string;
             /** @description Field name */
@@ -3069,6 +3118,8 @@ export interface components {
         };
         ProjectConfig: {
             notifications: components["schemas"]["Notifications"];
+            /** @description Field project_files */
+            project_files: boolean;
         };
         ProjectDefaultsResponse: {
             builtin: components["schemas"]["Project"];
@@ -6486,6 +6537,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdDirsFileGet: {
+        parameters: {
+            query?: {
+                /** @description "<index>/<relative path>" from /projects/{id}/dirs/tree */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdDirsTreeGet: {
+        parameters: {
+            query?: {
+                /** @description "<index>/<relative path>"; empty lists the covered directories */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTreeResponse"];
                 };
             };
         };

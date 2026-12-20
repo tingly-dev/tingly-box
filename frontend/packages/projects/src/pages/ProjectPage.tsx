@@ -745,6 +745,7 @@ function ProjectPaneBody() {
     const docked = !pane.narrow && overviewAt === 'side';
     const overviewEl = (initialTab?: OverviewOpen, libraryFocus?: { path: string; n: number } | null) => (
         <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} libraryFocus={libraryFocus} selectedId={threadId} initialTab={initialTab}
+            projectFiles={!!project?.config?.project_files}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';

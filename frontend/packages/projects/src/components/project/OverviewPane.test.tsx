@@ -167,6 +167,17 @@ describe('OverviewPane tabs', () => {
         expect(screen.queryByRole('tab', { name: 'overview.status' })).not.toBeInTheDocument();
     });
 
+    it('has a Project files tab only when the project turned it on, and a remembered pick of it falls back to Threads', () => {
+        localStorage.setItem('tingly-project.overview.tab', 'files');
+        const { unmount } = show();
+        expect(screen.queryByRole('tab', { name: 'overview.projectFiles' })).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', { selected: true }).textContent).toBe('overview.threads3');
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} projectFiles />);
+        expect(screen.getByRole('tab', { name: 'overview.projectFiles', selected: true })).toBeInTheDocument();
+        localStorage.clear();
+    });
+
     it('opens on the tab asked for, as a window does', () => {
         render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} initialTab="library" />);
         expect(screen.getByRole('tab', { name: 'overview.library', selected: true })).toBeInTheDocument();

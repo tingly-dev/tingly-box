@@ -33,6 +33,7 @@ func downloadLinkEngine(t *testing.T, s *downloadSigner) *gin.Engine {
 	echo := func(c *gin.Context) { c.String(http.StatusOK, c.Request.URL.RawQuery) }
 	g.GET("/projects/:id/library/file", echo)
 	g.GET("/projects/:id/library/archive", echo)
+	g.GET("/projects/:id/dirs/file", echo)
 	g.GET("/projects/threads/:id/attachments/file", echo)
 	g.DELETE("/projects/:id/library/file", echo)
 	g.GET("/projects/:id/library/tree", echo)
@@ -131,12 +132,14 @@ func TestDownloadLinkIsOnlyIssuedForDownloads(t *testing.T) {
 		"/api/v1/projects/p1/library/archive?path=outputs",
 		"/api/v1/projects/h1~p1/library/archive",
 		"/api/v1/projects/threads/t1/attachments/file?path=uploads%2Fx",
+		"/api/v1/projects/p1/dirs/file?path=0%2FREADME.md",
 	} {
 		issue(t, e, ok)
 	}
 	for _, bad := range []string{
 		"",
 		"/api/v1/projects/p1/library/tree?path=a",
+		"/api/v1/projects/p1/dirs/tree?path=0",
 		"/api/v1/projects/p1",
 		"/api/v1/settings",
 		"https://evil.example/api/v1/projects/p1/library/file?path=a",

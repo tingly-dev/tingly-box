@@ -138,7 +138,8 @@ func (s *Server) projectsConfigChanged() {
 func newProjectsApp(cfg *config.Config, dataDir string, schema bool, chats *projectsmodule.ChatBridge, routes *statusline.Handler) *projectsapp.App {
 	host := projectsmodule.NewHost(cfg).WithRoutePreview(routes)
 	host.SetChatBridge(chats)
-	opts := projectsapp.Options{Host: host}
+	// The project files tab never opens Tingly Box's own config (credentials, database).
+	opts := projectsapp.Options{Host: host, ProtectedDirs: []string{cfg.ConfigDir}}
 	if !schema {
 		if dataDir == "" {
 			dataDir = config.DefaultProjectsDir(cfg.ConfigDir)

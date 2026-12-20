@@ -84,6 +84,10 @@ type Options struct {
 	// thread worktrees. Empty keeps everything in memory and a temporary
 	// directory, which is what OpenAPI generation needs.
 	DataDir string
+	// ProtectedDirs are folders of the host's (its config, credentials and
+	// database) that the project files tab never opens or serves, even inside
+	// a project's directory. Projects' own DataDir is always protected.
+	ProtectedDirs []string
 	// Host provides the models and the Claude Code environment. Required.
 	Host Host
 	// Agents runs coordinator and thread turns; nil uses the Claude Code
@@ -113,6 +117,7 @@ func New(opts Options) (*App, error) {
 		return nil, errors.New("projects: Options.Host is required")
 	}
 	dbPath, root := ":memory:", os.TempDir()
+	protected := append([]string{}, opts.ProtectedDirs...)
 	if opts.DataDir != "" {
 		dataDir, err := filepath.Abs(opts.DataDir)
 		if err != nil {
@@ -120,12 +125,13 @@ func New(opts Options) (*App, error) {
 		}
 		cfg := config.Config{DataDir: dataDir}
 		dbPath, root = cfg.DBPath(), cfg.ProjectsDir()
+		protected = append(protected, dataDir)
 	}
 	store, err := db.Open(dbPath, db.WithProjectsDir(root))
 	if err != nil {
 		return nil, err
 	}
-	deps := server.Deps{Store: store, Layout: project.Layout{Root: root}, Sessions: opts.Sessions}
+	deps := server.Deps{Store: store, Layout: project.Layout{Root: root, Protected: protected}, Sessions: opts.Sessions}
 	if opts.Agents != nil {
 		deps.Agents = &project.Agents{Service: opts.Agents}
 	}

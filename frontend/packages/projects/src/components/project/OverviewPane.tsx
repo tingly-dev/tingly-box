@@ -16,7 +16,7 @@ import { useThreadRequestsContext } from '../../hooks/threadRequests';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type OverviewTab = 'needs' | 'threads' | 'library';
+export type OverviewTab = 'needs' | 'threads' | 'library' | 'files';
 /** What a band window opens on: a tab, or the Threads tab's issues and PRs. */
 export type OverviewOpen = OverviewTab | 'links';
 
@@ -24,7 +24,7 @@ export type OverviewOpen = OverviewTab | 'links';
 export type NeedsYouProps = Omit<ComponentProps<typeof NeedsYouView>, 'threads' | 'onOpen'>;
 
 const TAB_KEY = 'overview.tab';
-const TABS: OverviewTab[] = ['needs', 'threads', 'library'];
+const TABS: OverviewTab[] = ['needs', 'threads', 'library', 'files'];
 
 /** The tab the user last picked, per browser. Issues & PRs was a tab of its
  * own: that choice reads as the Threads tab (`useThreadsBy` reads it as its
@@ -35,7 +35,7 @@ function storedTab(): OverviewTab | null {
     return v && (TABS as string[]).includes(v) ? (v as OverviewTab) : null;
 }
 
-export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, libraryFocus, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; /** A path to show in the Library (Library's `focus`). */ libraryFocus?: { path: string; n: number } | null; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
+export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, libraryFocus, selectedId, initialTab, needs, projectFiles }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; /** A path to show in the Library (Library's `focus`). */ libraryFocus?: { path: string; n: number } | null; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps; /** The project's Project files setting: without it there is no such tab. */ projectFiles?: boolean }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const requests = useThreadRequestsContext();
@@ -46,7 +46,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     // (the count can arrive after the first render), else Threads. Without
     // the Needs you props there is no such tab.
     const wanted = picked ?? (waiting > 0 ? 'needs' : 'threads');
-    const tab = wanted === 'needs' && !needs ? 'threads' : wanted;
+    const tab = (wanted === 'needs' && !needs) || (wanted === 'files' && !projectFiles) ? 'threads' : wanted;
     // A path to show brings the Library tab up, even if another was picked in this pane.
     useEffect(() => { if (libraryFocus) setPicked('library'); }, [libraryFocus]);
     const pick = (v: OverviewTab) => {
@@ -87,7 +87,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             {/* Tabs only: a control of one view does not live in this row, where a narrow pane would squeeze it or a tab out. */}
-            <Box sx={{ borderBottom: docked || tab === 'library' ? 1 : 0, borderColor: 'divider' }}>
+            <Box sx={{ borderBottom: docked || tab === 'library' || tab === 'files' ? 1 : 0, borderColor: 'divider' }}>
                 <Tabs value={tab} onChange={(_, v) => pick(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1, minHeight: tabHeight, '& .MuiTab-root': { minHeight: tabHeight, minWidth: 0 } }}>
                     {needs && (
                         <Tab value="needs" aria-label={waiting > 0 ? t('needsYou.tabCount', { count: waiting }) : undefined}
@@ -97,9 +97,10 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                     <Tab value="threads" aria-label={!needs && waiting > 0 ? t('overview.threadsWaiting', { count: waiting }) : undefined}
                         label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{t('overview.threads')}{!needs && countBadge}</Box>} />
                     <Tab value="library" label={t('overview.library')} />
+                    {projectFiles && <Tab value="files" label={t('overview.projectFiles')} />}
                 </Tabs>
             </Box>
-            <Box sx={{ flex: 1, minHeight: 0, ...(tab === 'library' && { overflowY: 'auto', overflowX: 'hidden' }) }}>
+            <Box sx={{ flex: 1, minHeight: 0, ...((tab === 'library' || tab === 'files') && { overflowY: 'auto', overflowX: 'hidden' }) }}>
                 {tab === 'needs' && needs ? (
                     <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />
                 ) : tab === 'threads' && by === 'links' ? (
@@ -111,6 +112,9 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                             resolve: (ids) => setBulk({ action: 'resolve', ids }),
                             archive: (ids) => setBulk({ action: 'archive', ids }),
                         }} />
+                ) : tab === 'files' ? (
+                    // The directories the project covers, read-only, in the Library's own tree and preview.
+                    <Library key={`${projectId}:dirs`} projectId={projectId} source="dirs" refreshKey={libraryKey} />
                 ) : <Library key={projectId} projectId={projectId} refreshKey={libraryKey} focus={libraryFocus} />}
             </Box>
             <ConfirmDialog

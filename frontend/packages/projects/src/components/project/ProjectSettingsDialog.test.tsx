@@ -132,6 +132,27 @@ it('leaves the directories out of a save that did not change them', async () => 
     expect(sent).not.toHaveProperty('primary_repo_path');
 });
 
+it('has Project files off by default and saves turning it on as config.project_files only', async () => {
+    open();
+    const files = screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement;
+    expect(files.checked).toBe(false);
+    fireEvent.click(files);
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalled());
+    const sent = m.patch.mock.calls[0][1].body;
+    expect(sent.config).toEqual({ project_files: true });
+    expect(sent).not.toHaveProperty('directories');
+});
+
+it('leaves config out of a save that did not touch Project files', async () => {
+    const field = open({ ...project, config: { project_files: true } });
+    expect((screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(field, { target: { value: '2' } });
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalled());
+    expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('config');
+});
+
 const sw = (g: string) => screen.getByRole('switch', { name: `projectSettings.githubGroups.${g}` });
 const body = (b: Record<string, unknown>) => ({ params: { path: { id: 'p' } }, body: expect.objectContaining(b) });
 

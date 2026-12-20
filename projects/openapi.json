@@ -3398,6 +3398,90 @@
         }
       }
     },
+    "/api/v1/projects/{id}/dirs/file": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)",
+        "description": "Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)",
+        "operationId": "apiV1ProjectsIdDirsFileGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "\"\u003cindex\u003e/\u003crelative path\u003e\" from /projects/{id}/dirs/tree",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/dirs/tree": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"\u003cindex\u003e\", dir their absolute path); \"\u003cindex\u003e/\u003crelative path\u003e\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)",
+        "description": "List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"\u003cindex\u003e\", dir their absolute path); \"\u003cindex\u003e/\u003crelative path\u003e\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)",
+        "operationId": "apiV1ProjectsIdDirsTreeGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "\"\u003cindex\u003e/\u003crelative path\u003e\"; empty lists the covered directories",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTreeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/events": {
       "get": {
         "tags": [
@@ -5251,6 +5335,10 @@
         "properties": {
           "notifications": {
             "$ref": "#/components/schemas/NotificationPatch"
+          },
+          "project_files": {
+            "type": "boolean",
+            "description": "Field project_files"
           }
         }
       },
@@ -6053,6 +6141,18 @@
       "LibraryEntry": {
         "type": "object",
         "properties": {
+          "blocked": {
+            "type": "string",
+            "description": "Field blocked",
+            "enum": [
+              "app-data",
+              "sensitive"
+            ]
+          },
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
           "kind": {
             "type": "string",
             "description": "Field kind"
@@ -7024,10 +7124,15 @@
         "properties": {
           "notifications": {
             "$ref": "#/components/schemas/Notifications"
+          },
+          "project_files": {
+            "type": "boolean",
+            "description": "Field project_files"
           }
         },
         "required": [
-          "notifications"
+          "notifications",
+          "project_files"
         ]
       },
       "ProjectDefaultsResponse": {

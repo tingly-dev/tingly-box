@@ -125,7 +125,7 @@ export const project: Dict<typeof projectEn> = {
     overview: {
         by: { label: '显示', threads: '线程 · {{count}}', links: 'Issue 与 PR · {{count}}' },
         view: { label: '视图', list: '列表', board: '看板' },
-        threads: '线程', threadsWaiting: '线程 · {{count}} 个等你处理', library: '文件库', pin: '置顶', unpin: '取消置顶', pinned: '已置顶', pinnedWorking: '已置顶 · 运行中',
+        threads: '线程', threadsWaiting: '线程 · {{count}} 个等你处理', library: '文件库', projectFiles: '项目库', pin: '置顶', unpin: '取消置顶', pinned: '已置顶', pinnedWorking: '已置顶 · 运行中',
         threadCount_one: '{{count}} 个线程', threadCount_other: '{{count}} 个线程',
         noThreads: '还没有线程。在对话里发送工作，线程会出现在这里。',
         collapseAll: '全部折叠', expandAll: '全部展开',
@@ -250,6 +250,13 @@ export const project: Dict<typeof projectEn> = {
         search: '搜索文件', noResults: '没有匹配的文件。',
         searchScope: '搜索范围', searchWholeTree: '整棵树', searchThisFolder: '当前目录',
         searching: '搜索中…', showInTree: '在目录树中定位', notFound: '资料库中没有该文件：{{path}}', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
+    },
+    projectFiles: {
+        intro: '本项目覆盖的文件夹和仓库。点击文件即可预览。',
+        empty: '本项目还没有文件夹或仓库。', tree: '项目文件', filter: '筛选已展开的文件夹',
+        sensitive: '可能含密钥 · 不打开', appData: 'Tingly Box 数据 · 不打开',
+        blockedSensitive: '此文件可能含有密钥（私钥、令牌、.env），因此不在此处打开或下载。请在本机上直接打开。',
+        blockedAppData: '这是 Tingly Box 自身的数据（配置、凭据、数据库），因此不在此处打开或下载。',
     },
     projectDefaults: {
         resetTab: '本页恢复为默认设置', saveTabAs: '本页存为默认设置', sameAsDefaults: '与项目默认设置相同',
@@ -442,6 +449,8 @@ export const project: Dict<typeof projectEn> = {
         memoryHelp: 'Claude 记下的项目笔记——需求、决策、踩过的坑、你希望它怎么运作。在对话里让它记住或忘掉某件事，或直接在这里编辑。MEMORY.md 是每个线程都会读的索引。',
         newMemory: '新建记忆文件', memoryFileName: '文件名（例如 release-plan）',
         workingDir: '工作目录',
+        projectFiles: '在概览中显示这些目录的文件',
+        projectFilesHelp: '在概览中增加「项目库」标签页，让本应用以只读方式读取并预览项目目录中的文件。应用数据和可能含密钥的文件（.env、密钥、.git）始终不打开。默认关闭。',
         refreshRemotes: '重新读取仓库链接',
         reposHelp: '新线程会在这些仓库里工作。已有线程保留原工作目录。',
         runtimeDiagnostics: '运行时诊断（只读）',

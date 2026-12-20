@@ -119,11 +119,10 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
     }, [byPath]);
     const images = useMemo<PreviewFile[]>(() => filtered.filter((f) => !f.missing && previewKind(f.name) === 'image').map(({ path, name, size }) => ({ path, name, size })), [filtered]);
     const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
-    // A file the preview does not know is saved too: a blob URL opened in a page would be saved under a random id.
     const open = (f: PublishedFile) => {
         if (f.missing) return;
-        if (previewKind(f.name)) setPreview(f);
-        else download(f);
+        // Every kind opens the preview; one it cannot show offers Download there.
+        setPreview(f);
     };
 
     if (files.length === 0) {

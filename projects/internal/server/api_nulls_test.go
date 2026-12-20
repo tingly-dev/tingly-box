@@ -47,6 +47,7 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 	store, c := newServer(t, quietAgents())
 	var p, f db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "P"}, &p))
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"config": map[string]any{"project_files": true}}, nil))
 	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &f))
 	th := &db.Thread{ProjectID: p.ID, ParentID: p.MainThreadID, Agent: db.AgentClaudeCode, Status: db.ThreadIdle}
 	require.NoError(t, store.CreateThread(th))
@@ -72,7 +73,7 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 	for _, path := range []string{
 		"/projects", "/projects?archived=true", "/projects/channel-bindings", "/projects/runtime", "/projects/models", "/projects/defaults",
 		"/projects/" + p.ID, "/projects/" + f.ID, "/projects/" + p.ID + "/threads", "/projects/" + f.ID + "/threads", "/projects/" + f.ID + "/requests",
-		"/projects/" + p.ID + "/memory", "/projects/" + p.ID + "/library", "/projects/" + p.ID + "/library/tree", "/projects/" + p.ID + "/library/search?q=x", "/projects/" + p.ID + "/usage",
+		"/projects/" + p.ID + "/memory", "/projects/" + p.ID + "/library", "/projects/" + p.ID + "/library/tree", "/projects/" + p.ID + "/dirs/tree", "/projects/" + p.ID + "/library/search?q=x", "/projects/" + p.ID + "/usage",
 		"/projects/" + p.ID + "/schedules", "/projects/" + p.ID + "/coordinator-prompt", "/projects/" + p.ID + "/output-style",
 		"/projects/" + p.ID + "/leftovers", "/projects/deleted",
 		"/projects/threads/permission-modes", "/conversations", "/settings",
