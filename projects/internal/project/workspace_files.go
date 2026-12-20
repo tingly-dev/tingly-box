@@ -112,20 +112,54 @@ type workspaceRoot struct {
 	root      *os.Root
 	real      string
 	protected []string
+	// protectedIDs are the protected folders as files, compared by identity
+	// (os.SameFile) besides their paths: on a case-insensitive file system
+	// ".Tingly-Box" names the same folder as ".tingly-box" but not the same path.
+	protectedIDs []fs.FileInfo
+	// rootInside says the covered directory itself is a protected folder or
+	// inside one, by identity.
+	rootInside bool
+}
+
+// isProtected reports whether fi is one of the protected folders.
+func (w workspaceRoot) isProtected(fi fs.FileInfo) bool {
+	for _, p := range w.protectedIDs {
+		if os.SameFile(fi, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // blocked says why rel (clean, relative to the covered directory) is kept
 // closed, or "". Every segment counts, so nothing below a closed folder opens.
 // Paths inside the root never go through a symlink (noLibrarySymlinks), so the
-// root's real path joined with rel is the entry's real path.
+// root's real path joined with rel is the entry's real path; each segment is
+// also compared with the protected folders by identity, whatever its case.
 func (w workspaceRoot) blocked(rel string) string {
 	abs := w.real
 	if rel != "" {
 		abs = filepath.Join(w.real, filepath.FromSlash(rel))
 	}
+	if w.rootInside {
+		return "app-data"
+	}
 	for _, p := range w.protected {
 		if within(abs, p) {
 			return "app-data"
+		}
+	}
+	if rel != "" && len(w.protectedIDs) > 0 {
+		prefix := ""
+		for _, part := range strings.Split(rel, "/") {
+			prefix = filepath.Join(prefix, part)
+			fi, err := w.root.Lstat(prefix)
+			if err != nil {
+				break
+			}
+			if w.isProtected(fi) {
+				return "app-data"
+			}
 		}
 	}
 	if rel != "" {
@@ -154,13 +188,28 @@ func (l Layout) openWorkspace(dirs []string, p string) (workspaceRoot, string, s
 	if err != nil {
 		return workspaceRoot{}, "", "", err
 	}
-	protected := make([]string, 0, len(l.Protected))
+	w := workspaceRoot{root: root, real: realDir(dirs[i])}
 	for _, d := range l.Protected {
-		if strings.TrimSpace(d) != "" {
-			protected = append(protected, realDir(d))
+		if strings.TrimSpace(d) == "" {
+			continue
+		}
+		real := realDir(d)
+		w.protected = append(w.protected, real)
+		if fi, err := os.Stat(real); err == nil {
+			w.protectedIDs = append(w.protectedIDs, fi)
 		}
 	}
-	return workspaceRoot{root: root, real: realDir(dirs[i]), protected: protected}, head, rel, nil
+	// The covered directory or any folder above it may be a protected one.
+	for dir := w.real; len(w.protectedIDs) > 0; dir = filepath.Dir(dir) {
+		if fi, err := os.Stat(dir); err == nil && w.isProtected(fi) {
+			w.rootInside = true
+			break
+		}
+		if filepath.Dir(dir) == dir {
+			break
+		}
+	}
+	return w, head, rel, nil
 }
 
 // ListWorkspaceDir lists one level of the project files tree. "" lists the

@@ -225,7 +225,7 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
                 <Typography id="library-preview-title" component="h2" noWrap title={shown?.path} sx={{ flex: 1, minWidth: 0, fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600 }}>
                     {shown?.name}
                 </Typography>
-                {shown && <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, mr: 0.5 }}>{formatBytes(shown.size)}</Typography>}
+                {shown && !blocked && <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, mr: 0.5 }}>{formatBytes(shown.size)}</Typography>}
                 {nav && (
                     <>
                         <Tooltip title={`${t('library.previousImage')} (←)`}>
