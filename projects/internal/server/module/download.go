@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 )
@@ -53,7 +54,7 @@ func cleanDownloadName(name string) string {
 	var b strings.Builder
 	for _, r := range name {
 		switch {
-		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == 0x2028 || r == 0x2029:
+		case unicode.IsControl(r) || r == 0x2028 || r == 0x2029:
 		case r == '/' || r == '\\':
 			b.WriteRune('_')
 		default:

@@ -11,7 +11,8 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { formatBytes, timeAgo } from '../../utils/format';
 import { precheckUploads, uploadLimitLabel } from '../../utils/uploadLimit';
 import { LazyTree } from '../common/LazyTree';
-import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
+import { LibraryPreview, previewKind, type PreviewFile } from './LibraryPreview';
+import { saveFile } from '../../utils/download';
 import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
 
 const mono = { fontFamily: fontMono } as const;

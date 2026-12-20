@@ -53,9 +53,6 @@ const NO_SIBLINGS: PreviewFile[] = [];
 
 type Body = { state: 'loading' } | { state: 'error'; message: string } | { state: 'image'; url: string } | { state: 'text'; text: string; markdown: boolean } | { state: 'large' };
 
-/** Saving a file: a streamed download under its own name (utils/download). */
-export { saveFile } from '../../utils/download';
-
 /**
  * The shared preview of one file: an image, a Markdown file rendered
  * like a conversation reply (safe mode: no HTML, no remote images, only

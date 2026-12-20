@@ -71,21 +71,11 @@ func newDownloadSigner() *downloadSigner {
 	return &downloadSigner{key: key, now: time.Now}
 }
 
-// canonical is what a signature covers: the path and the query without the
-// link's own parameters, in a fixed order.
-func canonical(path string, q url.Values, exp string) string {
-	rest := url.Values{}
-	for k, v := range q {
-		if k != dlExpParam && k != dlSigParam {
-			rest[k] = v
-		}
-	}
-	return path + "\n" + rest.Encode() + "\n" + exp
-}
-
-func (s *downloadSigner) mac(msg string) []byte {
+// mac is the signature over the path, the query without the link's own
+// parameters (Encode sorts it) and the expiry.
+func (s *downloadSigner) mac(path string, q url.Values, exp string) []byte {
 	m := hmac.New(sha256.New, s.key)
-	m.Write([]byte(msg))
+	m.Write([]byte(path + "\n" + q.Encode() + "\n" + exp))
 	return m.Sum(nil)
 }
 
@@ -93,14 +83,14 @@ func (s *downloadSigner) mac(msg string) []byte {
 // would fetch it), or false when target is not a download route.
 func (s *downloadSigner) sign(target string) (string, bool) {
 	u, err := url.Parse(target)
-	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Fragment != "" || !strings.HasPrefix(u.Path, "/") || !isDownloadRoute(u.Path) {
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Fragment != "" || !isDownloadRoute(u.Path) {
 		return "", false
 	}
 	q := u.Query()
 	exp := strconv.FormatInt(s.now().Add(downloadLinkTTL).Unix(), 10)
 	q.Del(dlExpParam)
 	q.Del(dlSigParam)
-	sig := base64.RawURLEncoding.EncodeToString(s.mac(canonical(u.Path, q, exp)))
+	sig := base64.RawURLEncoding.EncodeToString(s.mac(u.Path, q, exp))
 	q.Set(dlExpParam, exp)
 	q.Set(dlSigParam, sig)
 	return u.Path + "?" + q.Encode(), true
@@ -114,20 +104,20 @@ func (s *downloadSigner) verify(r *http.Request) bool {
 		return false
 	}
 	q := r.URL.Query()
-	exp, sig := q.Get(dlExpParam), q.Get(dlSigParam)
-	if exp == "" || sig == "" || len(q[dlExpParam]) != 1 || len(q[dlSigParam]) != 1 || !isDownloadRoute(r.URL.Path) {
-		return false
-	}
-	expAt, err := strconv.ParseInt(exp, 10, 64)
-	if err != nil || s.now().Unix() > expAt {
-		return false
-	}
-	got, err := base64.RawURLEncoding.DecodeString(sig)
-	if err != nil || !hmac.Equal(got, s.mac(canonical(r.URL.Path, q, exp))) {
+	exps, sigs := q[dlExpParam], q[dlSigParam]
+	if len(exps) != 1 || len(sigs) != 1 || !isDownloadRoute(r.URL.Path) {
 		return false
 	}
 	q.Del(dlExpParam)
 	q.Del(dlSigParam)
+	expAt, err := strconv.ParseInt(exps[0], 10, 64)
+	if err != nil || s.now().Unix() > expAt {
+		return false
+	}
+	got, err := base64.RawURLEncoding.DecodeString(sigs[0])
+	if err != nil || !hmac.Equal(got, s.mac(r.URL.Path, q, exps[0])) {
+		return false
+	}
 	r.URL.RawQuery = q.Encode()
 	return true
 }

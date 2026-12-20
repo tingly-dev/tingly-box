@@ -169,6 +169,5 @@ export async function projectsDownloadLink(url: string): Promise<string | null> 
     });
     const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
     if (!res.ok || !body.url) throw new Error(body.error ?? res.statusText);
-    const base = await getApiBaseUrl();
-    return base === window.location.origin ? body.url : `${base}${body.url}`;
+    return `${await getApiBaseUrl()}${body.url}`;
 }
