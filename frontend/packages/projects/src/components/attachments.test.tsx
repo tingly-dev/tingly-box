@@ -81,11 +81,16 @@ describe('conversation attachments', () => {
         expect(within(dialog).getByText('2 / 2')).toBeInTheDocument();
     });
 
-    it('still hands a non-previewable attachment to the browser instead of a preview', async () => {
+    it('saves a non-previewable attachment under its own name through a link, not a blob URL in a new page', async () => {
         const open = vi.spyOn(window, 'open').mockReturnValue(null);
-        render(<AttachmentChips owner={{ threadId: 't1' }} items={[file('spec.pdf', 'application/pdf')]} />);
-        fireEvent.click(await screen.findByRole('button', { name: /spec\.pdf/ }));
-        await waitFor(() => expect(open).toHaveBeenCalledWith('blob:1', '_blank', 'noopener'));
+        const saved: { href: string; download: string }[] = [];
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push({ href: this.getAttribute('href') ?? '', download: this.download }); });
+        render(<AttachmentChips owner={{ threadId: 't1' }} items={[{ name: '季度报告.pdf', path: 'uploads/0123456789ab-季度报告.pdf', type: 'application/pdf', size: 12 }]} />);
+        fireEvent.click(await screen.findByRole('button', { name: /季度报告\.pdf/ }));
+        const src = `/api/v1/projects/threads/t1/attachments/file?path=${encodeURIComponent('uploads/0123456789ab-季度报告.pdf')}`;
+        await waitFor(() => expect(saved).toEqual([{ href: src, download: '季度报告.pdf' }]));
+        expect(open).not.toHaveBeenCalled();
+        expect(URL.createObjectURL).not.toHaveBeenCalled();
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
@@ -98,7 +103,7 @@ describe('conversation attachments', () => {
         expect(calls()).toEqual([]);
         fireEvent.click(within(dialog).getAllByRole('button', { name: 'library.download' })[0]);
         await waitFor(() => expect(click).toHaveBeenCalled());
-        expect(m.fetch).toHaveBeenCalledWith('/api/v1/projects/p1/library/file?path=big.txt');
+        expect(calls()).toEqual(['/api/v1/projects/p1/library/file?path=big.txt']);
         click.mockRestore();
     });
 

@@ -3,6 +3,7 @@ import { setApiFetch, type ProjectSummary, type Thread, type ThreadEvent } from 
 import { HostNotifyProvider, type Notify } from '../hooks/useNotify';
 import { setAllEventsSource, setProjectListSource } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
+import { setDownloadHost, type DownloadHost } from '../utils/download';
 
 /**
  * What the Projects pages need from the app they run in. The standalone app
@@ -16,6 +17,13 @@ export interface ProjectsHost {
      * Defaults to the browser's fetch.
      */
     fetch?: typeof fetch;
+    /**
+     * How files are saved (utils/download). A host whose `fetch` adds an
+     * Authorization header gives `link`, a URL the browser can follow
+     * without it, so a download streams to disk under its own name; without
+     * it the file's own URL is followed.
+     */
+    download?: DownloadHost;
     /** Where the Projects pages live in the host's router. */
     paths: {
         list: string;
@@ -165,6 +173,7 @@ export function ProjectsHostProvider({ host, children }: { host: ProjectsHost; c
     // The API client is module-level, so it learns the host's fetch here,
     // before any page below renders and requests anything.
     setApiFetch(host.fetch);
+    setDownloadHost(host.download);
     setAllEventsSource(host.allEvents);
     setProjectListSource(host.readProjects);
     const content = <Ctx.Provider value={host}>{children}</Ctx.Provider>;

@@ -5,9 +5,10 @@ import { DialogHeader } from '@tingly/ui';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type PublishedFile } from '../../client';
-import { formatSize, openStored, useStoredFile } from '../attachments';
+import { formatSize, useStoredFile } from '../attachments';
 import { ArrowForward, Description, Download, FileMissing, Search } from '../icons';
-import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
+import { LibraryPreview, previewKind, type PreviewFile } from './LibraryPreview';
+import { saveFile } from '../../utils/download';
 import { useNotify } from '../../hooks/useNotify';
 import { timeAgo } from '../../utils/format';
 
@@ -117,12 +118,13 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
         return f ? fileSrc(f) : '';
     }, [byPath]);
     const images = useMemo<PreviewFile[]>(() => filtered.filter((f) => !f.missing && previewKind(f.name) === 'image').map(({ path, name, size }) => ({ path, name, size })), [filtered]);
+    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
+    // A file the preview does not know is saved too: a blob URL opened in a page would be saved under a random id.
     const open = (f: PublishedFile) => {
         if (f.missing) return;
         if (previewKind(f.name)) setPreview(f);
-        else void openStored(fileSrc(f));
+        else download(f);
     };
-    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
 
     if (files.length === 0) {
         return (
