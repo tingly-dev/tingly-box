@@ -16,7 +16,7 @@ import { useThreadRequestsContext } from '../../hooks/threadRequests';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type OverviewTab = 'needs' | 'threads' | 'library';
+export type OverviewTab = 'needs' | 'threads' | 'library' | 'files';
 /** What a band window opens on: a tab, or the Threads tab's issues and PRs. */
 export type OverviewOpen = OverviewTab | 'links';
 
@@ -24,7 +24,7 @@ export type OverviewOpen = OverviewTab | 'links';
 export type NeedsYouProps = Omit<ComponentProps<typeof NeedsYouView>, 'threads' | 'onOpen'>;
 
 const TAB_KEY = 'overview.tab';
-const TABS: OverviewTab[] = ['needs', 'threads', 'library'];
+const TABS: OverviewTab[] = ['needs', 'threads', 'library', 'files'];
 
 /** The tab the user last picked, per browser. Issues & PRs was a tab of its
  * own: that choice reads as the Threads tab (`useThreadsBy` reads it as its
@@ -87,7 +87,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             {/* Tabs only: a control of one view does not live in this row, where a narrow pane would squeeze it or a tab out. */}
-            <Box sx={{ borderBottom: docked || tab === 'library' ? 1 : 0, borderColor: 'divider' }}>
+            <Box sx={{ borderBottom: docked || tab === 'library' || tab === 'files' ? 1 : 0, borderColor: 'divider' }}>
                 <Tabs value={tab} onChange={(_, v) => pick(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1, minHeight: tabHeight, '& .MuiTab-root': { minHeight: tabHeight, minWidth: 0 } }}>
                     {needs && (
                         <Tab value="needs" aria-label={waiting > 0 ? t('needsYou.tabCount', { count: waiting }) : undefined}
@@ -97,9 +97,10 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                     <Tab value="threads" aria-label={!needs && waiting > 0 ? t('overview.threadsWaiting', { count: waiting }) : undefined}
                         label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{t('overview.threads')}{!needs && countBadge}</Box>} />
                     <Tab value="library" label={t('overview.library')} />
+                    <Tab value="files" label={t('overview.projectFiles')} />
                 </Tabs>
             </Box>
-            <Box sx={{ flex: 1, minHeight: 0, ...(tab === 'library' && { overflowY: 'auto', overflowX: 'hidden' }) }}>
+            <Box sx={{ flex: 1, minHeight: 0, ...((tab === 'library' || tab === 'files') && { overflowY: 'auto', overflowX: 'hidden' }) }}>
                 {tab === 'needs' && needs ? (
                     <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />
                 ) : tab === 'threads' && by === 'links' ? (
@@ -111,6 +112,9 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                             resolve: (ids) => setBulk({ action: 'resolve', ids }),
                             archive: (ids) => setBulk({ action: 'archive', ids }),
                         }} />
+                ) : tab === 'files' ? (
+                    // The directories the project covers, read-only, in the Library's own tree and preview.
+                    <Library key={`${projectId}:dirs`} projectId={projectId} source="dirs" refreshKey={libraryKey} />
                 ) : <Library key={projectId} projectId={projectId} refreshKey={libraryKey} focus={libraryFocus} />}
             </Box>
             <ConfirmDialog

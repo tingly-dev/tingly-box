@@ -5,21 +5,43 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { apiFetch } from '../../client';
 import { ChevronLeft, ChevronRight, Close, Download } from '../icons';
-import { Markdown } from '../Markdown';
+import { CodeBlock, Markdown } from '../Markdown';
 import { formatBytes } from '../../utils/format';
 
-export interface PreviewFile { path: string; name: string; size: number }
+export interface PreviewFile {
+    path: string;
+    name: string;
+    size: number;
+    /** Why the server does not serve this file (project files: a secret or app data); the preview says so instead of fetching it. */
+    blocked?: string;
+}
 
 /** Largest file fetched for a preview; above it only the download is offered. */
-export const PREVIEW_LIMIT = { image: 25 * 1024 * 1024, text: 512 * 1024 };
+export const PREVIEW_LIMIT = { image: 25 * 1024 * 1024, pdf: 25 * 1024 * 1024, text: 512 * 1024, code: 512 * 1024 };
+
+/** Above this a code file is shown as plain text: highlighting it would stall the page. */
+export const HIGHLIGHT_LIMIT = 200 * 1024;
 
 // The previewable types are an allowlist. Raster images only: SVG is a
-// document that can carry script and external references, so it stays
-// download-only. Text is limited to formats that are plain text by nature.
+// document that can carry script and external references, so it is shown as
+// its source, like HTML. Text is limited to formats that are plain text by
+// nature; code is highlighted as React text (prism), never as markup.
 const IMAGE_TYPES: Record<string, string> = {
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
 };
-const TEXT = new Set(['md', 'markdown', 'txt', 'log', 'json', 'csv', 'yaml', 'yml', 'toml', 'ini']);
+const TEXT = new Set(['md', 'markdown', 'txt', 'log', 'csv', 'tsv', 'rst', 'adoc', 'example', 'sample']);
+/** A code file's extension and the highlighter's name for its language. */
+const CODE: Record<string, string> = {
+    go: 'go', mod: 'go', ts: 'tsx', tsx: 'tsx', js: 'jsx', jsx: 'jsx', mjs: 'jsx', cjs: 'jsx', json: 'json', jsonc: 'json',
+    py: 'python', rb: 'ruby', rs: 'rust', java: 'java', kt: 'kotlin', kts: 'kotlin', swift: 'swift', c: 'c', h: 'c',
+    cc: 'cpp', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', php: 'php', sh: 'bash', bash: 'bash', zsh: 'bash', sql: 'sql',
+    html: 'markup', htm: 'markup', xml: 'markup', svg: 'markup', vue: 'markup', css: 'css', scss: 'scss', less: 'less',
+    yaml: 'yaml', yml: 'yaml', toml: 'toml', ini: 'ini', graphql: 'graphql', proto: 'protobuf', diff: 'diff', patch: 'diff',
+    lua: 'lua', dart: 'dart', r: 'r', scala: 'scala', ex: 'elixir', exs: 'elixir', zig: 'zig',
+};
+/** Files without an extension that are text by name. */
+const TEXT_NAMES = new Set(['readme', 'license', 'licence', 'notice', 'authors', 'changelog', 'codeowners', '.gitignore', '.gitattributes', '.dockerignore', '.editorconfig', '.prettierrc', '.nvmrc', 'go.sum']);
+const CODE_NAMES: Record<string, string> = { dockerfile: 'docker', makefile: 'makefile', taskfile: 'yaml', jenkinsfile: 'groovy' };
 
 const extOf = (name: string) => {
     const i = name.lastIndexOf('.');
@@ -29,11 +51,18 @@ const extOf = (name: string) => {
 /** Whether a text file is shown rendered; the other text types stay plain text. */
 export const isMarkdown = (name: string) => ['md', 'markdown'].includes(extOf(name));
 
-/** What a library file previews as, or null when it is download-only. */
-export function previewKind(name: string): 'image' | 'text' | null {
+/** The highlighter's language for a code file, '' for any other. */
+export const codeLanguage = (name: string): string => CODE[extOf(name)] ?? CODE_NAMES[name.toLowerCase()] ?? '';
+
+export type PreviewKind = 'image' | 'pdf' | 'text' | 'code';
+
+/** What a file previews as, or null when the preview can only offer the download. */
+export function previewKind(name: string): PreviewKind | null {
     const ext = extOf(name);
     if (ext in IMAGE_TYPES) return 'image';
-    return TEXT.has(ext) ? 'text' : null;
+    if (ext === 'pdf') return 'pdf';
+    if (codeLanguage(name)) return 'code';
+    return TEXT.has(ext) || TEXT_NAMES.has(name.toLowerCase()) ? 'text' : null;
 }
 
 const ascii = (b: Uint8Array, at: number, s: string) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
@@ -51,7 +80,12 @@ export function sniffImage(head: Uint8Array, ext: string): boolean {
 
 const NO_SIBLINGS: PreviewFile[] = [];
 
-type Body = { state: 'loading' } | { state: 'error'; message: string } | { state: 'image'; url: string } | { state: 'text'; text: string; markdown: boolean } | { state: 'large' };
+type Body = { state: 'loading' } | { state: 'error'; message: string } | { state: 'image'; url: string } | { state: 'pdf'; url: string }
+    | { state: 'text'; text: string; markdown: boolean } | { state: 'code'; text: string; language: string }
+    | { state: 'large' } | { state: 'unsupported' } | { state: 'blocked' };
+
+/** Thrown when the bytes are not what the name says (binary "text", an image that is not one). */
+class NotPreviewable extends Error {}
 
 /** Fetches a file through the host's authentication and saves it under `filename`; a refusal (the server's own message) reaches `onError`. */
 export async function saveFile(url: string, filename: string, onError?: (message: string) => void) {
@@ -70,19 +104,24 @@ export async function saveFile(url: string, filename: string, onError?: (message
 }
 
 /**
- * The shared preview of one file: an image, a Markdown file rendered
+ * The shared preview of one file. Every file opens here, previewable or not,
+ * so a click never downloads by itself: an image, a PDF (the browser's own
+ * viewer, from a blob checked to start as a PDF), a Markdown file rendered
  * like a conversation reply (safe mode: no HTML, no remote images, only
- * http/https/mailto links), or another text file as plain text. The
- * library and chat attachments both open it, so a kind previewable here
- * previews the same way everywhere. With `siblings` (the images among the
- * file's neighbours, in order) an image preview steps
- * through them with Left/Right/Up/Down or the header buttons, stopping at
- * the first and last. The bytes come through `apiFetch` from `srcOf`
- * (by default the library file endpoint, so
- * the host's authentication and the endpoint's path checks apply). An image
- * is shown through `<img>` from a blob typed by its extension, after its
- * first bytes are checked to be that format, so a file that only has an image
- * name is never handed to the browser; text is set as a React text node.
+ * http/https/mailto links), a code file highlighted as React text (HTML and
+ * SVG included: they are shown as their source, never as markup), or another
+ * text file as plain text. A file of any other kind, too large, or not what
+ * its name says shows a short note with Download beside the same buttons as
+ * the header (Download, the caller's ⋯ menu). The library, the project files
+ * and chat attachments all open it, so a kind previewable here previews the
+ * same way everywhere. With `siblings` (the images among the file's
+ * neighbours, in order) an image preview steps through them with
+ * Left/Right/Up/Down or the header buttons, stopping at the first and last.
+ * The bytes come through `apiFetch` from `srcOf` (by default the library file
+ * endpoint, so the host's authentication and the endpoint's path checks
+ * apply). An image is shown through `<img>` from a blob typed by its
+ * extension, after its first bytes are checked to be that format, so a file
+ * that only has an image name is never handed to the browser.
  */
 export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS, onClose, onDownload, onNavigate, actions }: {
     /** The library the default `srcOf` reads from; omitted when `srcOf` brings its own source. */
@@ -103,6 +142,7 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
     if (file && file.path !== shown?.path) setShown(file);
     const kind = shown ? previewKind(shown.name) : null;
     const tooLarge = !!shown && !!kind && shown.size > PREVIEW_LIMIT[kind];
+    const blocked = !!shown?.blocked;
     const [body, setBody] = useState<Body>({ state: 'loading' });
     const paper = useRef<HTMLDivElement>(null);
     const index = shown && kind === 'image' ? siblings.findIndex((x) => x.path === shown.path) : -1;
@@ -128,33 +168,55 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
     const src = useCallback((path: string) => (srcOf ?? ((p: string) => `/api/v1/projects/${projectId ?? ''}/library/file?path=${encodeURIComponent(p)}`))(path), [projectId, srcOf]);
 
     useEffect(() => {
-        if (!shown || !kind) return;
+        if (!shown) return;
+        if (blocked) { setBody({ state: 'blocked' }); return; }
+        if (!kind) { setBody({ state: 'unsupported' }); return; }
         if (tooLarge) { setBody({ state: 'large' }); return; }
         setBody({ state: 'loading' });
         let live = true;
         let url = '';
-        (async () => {
+        (async (): Promise<Body> => {
             const res = await apiFetch(src(shown.path));
             if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
-            if (kind === 'text') {
+            if (kind === 'text' || kind === 'code') {
                 const text = await res.text();
-                if (text.includes('\u0000')) throw new Error('');
-                return { state: 'text', text, markdown: isMarkdown(shown.name) } as const;
+                if (text.includes('\u0000')) throw new NotPreviewable();
+                if (kind === 'code') return { state: 'code', text, language: codeLanguage(shown.name) };
+                return { state: 'text', text, markdown: isMarkdown(shown.name) };
             }
             const blob = await res.blob();
+            const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+            if (kind === 'pdf') {
+                if (!ascii(head, 0, '%PDF-')) throw new NotPreviewable();
+                url = URL.createObjectURL(blob.slice(0, blob.size, 'application/pdf'));
+                return { state: 'pdf', url };
+            }
             const ext = extOf(shown.name);
-            if (!sniffImage(new Uint8Array(await blob.slice(0, 16).arrayBuffer()), ext)) throw new Error('');
+            if (!sniffImage(head, ext)) throw new NotPreviewable();
             url = URL.createObjectURL(blob.slice(0, blob.size, IMAGE_TYPES[ext]));
-            return { state: 'image', url } as const;
+            return { state: 'image', url };
         })().then(
             (b) => { if (live) setBody(b); else if (url) URL.revokeObjectURL(url); },
-            (e: Error) => { if (live) setBody({ state: 'error', message: e.message }); },
+            (e: Error) => { if (live) setBody(e instanceof NotPreviewable ? { state: 'unsupported' } : { state: 'error', message: e.message }); },
         );
         return () => {
             live = false;
             if (url) URL.revokeObjectURL(url);
         };
-    }, [src, shown, kind, tooLarge]);
+    }, [src, shown, kind, tooLarge, blocked]);
+
+    // A note in place of the file, with the header's own buttons under it (less Close).
+    const note = (text: string, offerDownload = true) => shown && (
+        <Box sx={{ textAlign: 'center', color: 'text.secondary' }}>
+            <Typography variant="body2" sx={{ mb: offerDownload ? 1.5 : 0 }}>{text}</Typography>
+            {offerDownload && (
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                    <Button variant="outlined" size="small" startIcon={<Download />} onClick={() => onDownload(shown.path)}>{t('library.download')}</Button>
+                    {actions?.(shown)}
+                </Box>
+            )}
+        </Box>
+    );
 
     return (
         <Dialog open={!!file} onClose={onClose} maxWidth="lg" fullWidth aria-labelledby="library-preview-title" onKeyDown={onKeyDown}
@@ -175,9 +237,11 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
                         </Tooltip>
                     </>
                 )}
-                <Tooltip title={t('library.download')}>
-                    <IconButton size="small" aria-label={t('library.download')} onClick={() => shown && onDownload(shown.path)}><Download fontSize="small" /></IconButton>
-                </Tooltip>
+                {!blocked && (
+                    <Tooltip title={t('library.download')}>
+                        <IconButton size="small" aria-label={t('library.download')} onClick={() => shown && onDownload(shown.path)}><Download fontSize="small" /></IconButton>
+                    </Tooltip>
+                )}
                 {shown && actions?.(shown)}
                 <Tooltip title={t('common.close')}>
                     <IconButton size="small" aria-label={t('common.close')} onClick={onClose}><Close fontSize="small" /></IconButton>
@@ -186,10 +250,18 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
             <DialogContent sx={{ pt: 0.5, display: 'flex', justifyContent: 'center', alignItems: body.state === 'text' ? 'flex-start' : 'center', minHeight: 160 }}>
                 {body.state === 'loading' && <CircularProgress size={28} aria-label={t('tree.loading')} />}
                 {body.state === 'error' && <Alert severity="error" sx={{ width: '100%' }}>{body.message || t('library.notPreviewable')}</Alert>}
-                {body.state === 'large' && shown && (
-                    <Box sx={{ textAlign: 'center', color: 'text.secondary' }}>
-                        <Typography variant="body2" sx={{ mb: 1.5 }}>{t('library.tooLarge')}</Typography>
-                        <Button variant="outlined" size="small" startIcon={<Download />} onClick={() => onDownload(shown.path)}>{t('library.download')}</Button>
+                {body.state === 'large' && note(t('library.tooLarge'))}
+                {body.state === 'unsupported' && note(t('library.notPreviewable'))}
+                {body.state === 'blocked' && note(t(shown?.blocked === 'app-data' ? 'projectFiles.blockedAppData' : 'projectFiles.blockedSensitive'), false)}
+                {body.state === 'pdf' && shown && (
+                    // The browser's PDF viewer, in its own frame: the blob is typed application/pdf and checked to be one.
+                    <Box component="iframe" src={body.url} title={shown.name} sx={{ width: '100%', height: '72vh', border: 0, borderRadius: radius.card, bgcolor: 'action.hover' }} />
+                )}
+                {body.state === 'code' && (
+                    <Box sx={{ width: '100%', maxHeight: '72vh', overflow: 'auto', '& > div': { my: 0 } }}>
+                        {body.text.length <= HIGHLIGHT_LIMIT
+                            ? <CodeBlock code={body.text} language={body.language} />
+                            : <Box component="pre" sx={{ m: 0, p: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: 1.55, bgcolor: 'action.hover', borderRadius: radius.card }}>{body.text}</Box>}
                     </Box>
                 )}
                 {body.state === 'image' && shown && (

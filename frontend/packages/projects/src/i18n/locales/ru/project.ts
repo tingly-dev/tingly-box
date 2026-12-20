@@ -125,7 +125,7 @@ export const project: PluralDict<typeof en> = {
     overview: {
         by: { label: 'Показать', threads: 'Потоки · {{count}}', links: 'Issues и PR · {{count}}' },
         view: { label: 'Вид', list: 'Список', board: 'Доска' },
-        threads: 'Потоки', threadsWaiting: 'Потоки · ждут: {{count}}', library: 'Библиотека', pin: 'Закрепить сверху', unpin: 'Открепить', pinned: 'Закреплено', pinnedWorking: 'Закреплено · выполняется',
+        threads: 'Потоки', threadsWaiting: 'Потоки · ждут: {{count}}', library: 'Библиотека', projectFiles: 'Файлы проекта', pin: 'Закрепить сверху', unpin: 'Открепить', pinned: 'Закреплено', pinnedWorking: 'Закреплено · выполняется',
         threadCount_one: '{{count}} поток', threadCount_few: '{{count}} потока', threadCount_many: '{{count}} потоков', threadCount_other: '{{count}} потока',
         noThreads: 'Потоков пока нет. Отправьте работу в разговоре, и они появятся здесь.',
         collapseAll: 'Свернуть все группы', expandAll: 'Развернуть все группы',
@@ -250,6 +250,13 @@ export const project: PluralDict<typeof en> = {
         search: 'Поиск файлов', noResults: 'Нет файлов, подходящих под запрос.',
         searchScope: 'Область поиска', searchWholeTree: 'Всё дерево', searchThisFolder: 'Эта папка',
         searching: 'Поиск…', showInTree: 'Показать в дереве', notFound: 'Нет в библиотеке: {{path}}', searchResults: 'Результаты поиска', searchTruncated: 'Показаны первые {{count}} совпадений. Уточните запрос, чтобы сузить поиск.',
+    },
+    projectFiles: {
+        intro: 'Папки и репозитории этого проекта. Нажмите на файл, чтобы просмотреть его.',
+        empty: 'У проекта пока нет папок и репозиториев.', tree: 'Файлы проекта', filter: 'Фильтр по открытым папкам',
+        sensitive: 'Может содержать секреты · не открывается', appData: 'Данные Tingly Box · не открываются',
+        blockedSensitive: 'Этот файл может содержать секреты (ключи, токены, .env), поэтому здесь он не открывается и не скачивается. Откройте его на самой машине.',
+        blockedAppData: 'Это собственные данные Tingly Box (настройки, учётные данные, база данных), поэтому здесь они не открываются и не скачиваются.',
     },
     projectDefaults: {
         resetTab: 'Вернуть вкладку к умолчаниям', saveTabAs: 'Сделать вкладку умолчанием', sameAsDefaults: 'Совпадает с настройками по умолчанию',

@@ -44,13 +44,6 @@ export async function uploadAttachments(owner: AttachOwner, files: File[]): Prom
     return body.attachments ?? [];
 }
 
-/** Hands a file the preview does not know to the browser, as before: it opens or downloads as the browser decides. */
-export const openStored = async (url: string) => {
-    const res = await apiFetch(url).catch(() => null);
-    if (!res?.ok) return;
-    window.open(URL.createObjectURL(await res.blob()), '_blank', 'noopener');
-};
-
 /** Loads a stored file through the host's fetch (so its auth applies); null once it is gone. */
 export function useStoredFile(srcOf: (path: string) => string, path: string, enabled: boolean): string | null | undefined {
     const [url, setUrl] = useState<string | null | undefined>(undefined);
@@ -97,7 +90,8 @@ function AttachmentChip({ srcOf, item, caption, onOpen }: { srcOf: (path: string
                 : <Description sx={{ color: 'text.secondary' }} />;
     return withCaption(
         <ButtonBase
-            onClick={() => (kind ? onOpen(item) : void openStored(srcOf(item.path)))}
+            // Every kind opens the preview: one it cannot show says so there, beside Download.
+            onClick={() => onOpen(item)}
             disabled={gone}
             aria-label={gone ? t('attachments.removed', { name: item.name }) : item.name}
             sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', width: TILE_W, borderRadius: radius.row, border: 1, borderColor: 'divider', overflow: 'hidden', textAlign: 'left', bgcolor: 'background.paper', '&:hover': { borderColor: 'text.disabled' } }}
@@ -170,8 +164,8 @@ function AttachmentMenu({ srcOf, item, caption, open, anchor, onClose, actions }
     );
 }
 
-/** The ⋯ menu in a sent file's preview: the same actions, less Open and Download, which the preview already is and has. */
-function PreviewMenu({ srcOf, item, caption, actions, onClosePreview }: { srcOf: (path: string) => string; item: Attachment; caption?: string; actions: AttachmentActions; onClosePreview: () => void }) {
+/** The ⋯ menu in a sent file's preview: the same actions, less Open and Download, which the preview already is and has. The Library and the project files tab put it in their previews too, with no actions: copy name and path. */
+export function PreviewMenu({ srcOf, item, caption, actions, onClosePreview }: { srcOf: (path: string) => string; item: Attachment; caption?: string; actions: AttachmentActions; onClosePreview: () => void }) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<{ el?: HTMLElement } | null>(null);
     // Attaching closes the preview, so the box with the file in it is in view.
@@ -195,7 +189,7 @@ function PreviewMenu({ srcOf, item, caption, actions, onClosePreview }: { srcOf:
 function AttachmentItem({ srcOf, item, caption, onOpen, actions }: { srcOf: (path: string) => string; item: Attachment; caption?: string; onOpen: (item: Attachment) => void; actions: AttachmentActions }) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<{ el?: HTMLElement; x?: number; y?: number } | null>(null);
-    const open = () => (previewKind(item.name) ? onOpen(item) : void openStored(srcOf(item.path)));
+    const open = () => onOpen(item);
     const onContextMenu = (e: MouseEvent) => {
         e.preventDefault();
         setAnchor({ x: e.clientX, y: e.clientY });

@@ -81,12 +81,41 @@ describe('conversation attachments', () => {
         expect(within(dialog).getByText('2 / 2')).toBeInTheDocument();
     });
 
-    it('still hands a non-previewable attachment to the browser instead of a preview', async () => {
+    it('opens a file it cannot preview in the preview with Download, never a page or a download', async () => {
+        // A blob page would run an HTML file's script with the app's origin.
         const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        render(<AttachmentChips owner={{ threadId: 't1' }} items={[file('page.xhtml', 'application/xhtml+xml'), file('a.bin', 'application/octet-stream')]} />);
+        for (const name of ['page.xhtml', 'a.bin']) {
+            fireEvent.click(await screen.findByRole('button', { name }));
+            const dialog = await screen.findByRole('dialog', { name });
+            expect(within(dialog).getByText('library.notPreviewable')).toBeInTheDocument();
+            expect(within(dialog).getAllByRole('button', { name: 'library.download' }).length).toBeGreaterThan(0);
+            fireEvent.click(within(dialog).getByRole('button', { name: 'common.close' }));
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        }
+        expect(open).not.toHaveBeenCalled();
+        expect(click).not.toHaveBeenCalled();
+        expect(calls()).toEqual([]);
+    });
+
+    it('previews a PDF in a frame from a blob typed and checked as PDF', async () => {
+        m.fetch.mockImplementation(() => Promise.resolve(new Response('%PDF-1.7\n...', { headers: { 'Content-Type': 'text/html' } })));
         render(<AttachmentChips owner={{ threadId: 't1' }} items={[file('spec.pdf', 'application/pdf')]} />);
         fireEvent.click(await screen.findByRole('button', { name: /spec\.pdf/ }));
-        await waitFor(() => expect(open).toHaveBeenCalledWith('blob:1', '_blank', 'noopener'));
-        expect(screen.queryByRole('dialog')).toBeNull();
+        const dialog = await screen.findByRole('dialog', { name: 'spec.pdf' });
+        await waitFor(() => expect(dialog.querySelector('iframe')).toHaveAttribute('src', 'blob:1'));
+        expect(blobs[0].type).toBe('application/pdf');
+    });
+
+    it('refuses a .pdf that is not a PDF', async () => {
+        m.fetch.mockImplementation(() => Promise.resolve(new Response('<html><script>alert(1)</script></html>')));
+        render(<AttachmentChips owner={{ threadId: 't1' }} items={[file('spec.pdf', 'application/pdf')]} />);
+        fireEvent.click(await screen.findByRole('button', { name: /spec\.pdf/ }));
+        const dialog = await screen.findByRole('dialog', { name: 'spec.pdf' });
+        expect(await within(dialog).findByText('library.notPreviewable')).toBeInTheDocument();
+        expect(dialog.querySelector('iframe, script')).toBeNull();
+        expect(URL.createObjectURL).not.toHaveBeenCalled();
     });
 
     it('offers the download for an attachment over the preview size cap', async () => {

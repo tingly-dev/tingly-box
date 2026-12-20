@@ -163,7 +163,7 @@ describe('OverviewPane toolbar', () => {
 describe('OverviewPane tabs', () => {
     it('has Threads and Library, and no Status tab: the coordinator\'s status is atop its conversation', () => {
         show();
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['overview.threads3', 'overview.library']);
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['overview.threads3', 'overview.library', 'overview.projectFiles']);
         expect(screen.queryByRole('tab', { name: 'overview.status' })).not.toBeInTheDocument();
     });
 

@@ -47,21 +47,23 @@ Overview 的 Library 页把项目资料库显示成可展开的目录树，而�
 
 ## 文件预览
 
-点击（或在行上按 Enter）可预览的文件，打开一个模态预览（`components/project/LibraryPreview.tsx`）；其余类型只有下载。`LazyTree` 因此给文件行加了点击 → `onActivate`（此前只有键盘 Enter 触发）；行内的下载/删除按钮不会触发预览。
+点击（或在行上按 Enter）**任何文件**都打开模态预览（`components/project/LibraryPreview.tsx`）；**点击从不直接下载**（2026-12-20，用户：“不能预览的，弹出预览框，内容写下载等按钮……避免直接就下载”）。不能预览的类型、超过大小上限、或内容与扩展名不符的文件，在预览框里显示一句“无法预览”，下面是与标题栏同一组按钮：下载 + 会话里文件的 ⋯ 菜单（`attachments.tsx` 的 `PreviewMenu`，复制名称/路径；会话里另有附加到草稿、在资料库中显示）。资料库、项目库（`project-files-tab.md`）、会话附件和已发送文件列表（`PublishedFiles`）都走这一个组件和这一组按钮。`LazyTree` 给文件行加了点击 → `onActivate`；行内的下载/删除按钮不会触发预览。
 
-### 可预览的类型（白名单，按扩展名，不区分大小写）
+会话附件和已发送文件列表以前对不可预览的文件调用 `openStored`：`window.open(blob:)`。blob URL 继承应用的源，一个 `.html` 附件会以应用的源运行脚本（能读本地存储）。`openStored` 已删除，这些入口同样只打开预览框。
+
+### 可预览的类型（白名单，按扩展名或文件名，不区分大小写）
 
 | 类别 | 扩展名 | 怎么展示 |
 |---|---|---|
-| 位图 | png、jpg、jpeg、gif、webp | `<img src=blob:>` |
+| 位图 | png、jpg、jpeg、gif、webp | `<img src=blob:>`（魔数校验） |
+| PDF | pdf | 浏览器自带的 PDF 查看器，`<iframe src=blob:>`；blob 类型固定为 `application/pdf`，且文件头须是 `%PDF-` |
 | Markdown | md、markdown | 渲染（见下一节“Markdown 预览”） |
-| 纯文本 | txt、log、json、csv、yaml、yml、toml、ini | `<pre>` 里的 React 文本节点 |
+| 代码 | go、ts/tsx、js/jsx、json、yaml、toml、ini、py、rs、java、c/cpp、sh、sql、css、**html、xml、svg** 等；Dockerfile、Makefile | 与对话代码块同一个高亮组件（`Markdown.tsx` 的 `CodeBlock`，prism 输出 React 文本节点）；超过 200 KB 不高亮，改为 `<pre>` |
+| 纯文本 | txt、log、csv、tsv、rst；README、LICENSE、.gitignore 等无扩展名文件 | `<pre>` 里的 React 文本节点 |
 
-**其余一律只能下载**，包括：
+**HTML 和 SVG 只显示源码**，作为高亮的文本，从不作为标记插入页面，也不放进 `<img>` 或 iframe：SVG 可含脚本、`<foreignObject>`、外部引用，依赖宿主（Web、桌面 webview）的 `<img>` 行为无法证明安全。svgz、xhtml、压缩包、其他二进制：显示“无法预览”和下载。
 
-- **SVG（svg、svgz）**：它是文档，可含脚本、`<foreignObject>`、外部引用。放进 `<img>` 时浏览器通常会禁用脚本和外部加载，但这依赖宿主（Web、桌面 webview）各自的实现，无法在每个宿主证明安全，所以不预览。
-- **HTML / XML / CSS / JS / Shell 等标记或可执行文本**：虽然放进 `<pre>` 也是安全的，仍不列入，避免白名单随“看起来像文本”扩张。
-- PDF、压缩包、其他二进制：照旧下载。
+**PDF 的取舍**：iframe 不加 `sandbox`——加了以后 Chrome 不再加载 PDF 查看器。文档由浏览器的 PDF 查看器渲染（独立进程、自己的源），不进入应用的 DOM；PDF 内的脚本只能用查看器有限的 API。魔数不符的 `.pdf` 不会交给 iframe。
 
 ### 为什么这样是安全的
 
@@ -69,8 +71,8 @@ Overview 的 Library 页把项目资料库显示成可展开的目录树，而�
 2. **类型由我们决定，不信服务器。** 图片的 blob 类型取自白名单里扩展名对应的 MIME（`image/png` 等），不用响应头的 `Content-Type`。
 3. **魔数校验（`sniffImage`）。** 在创建 object URL 之前，检查文件头是否真是扩展名声称的格式（PNG 8 字节签名、JPEG `FF D8 FF`、GIF87a/89a、`RIFF…WEBP`）。名为 `.png` 实则是 HTML/SVG 的文件不会交给浏览器，只显示“无法预览，请下载”。
 4. **`<img>` 解码失败时安全降级。** `onError` 时去掉图片并显示同样的提示（例如宿主 CSP 不允许 `blob:` 图片时）。关闭后释放 object URL。
-5. **文本只作为文本。** 除 md/markdown 外，内容以 React 文本节点放入 `<pre>`：不解析 HTML、不渲染 Markdown、没有链接，远程图片和链接也不会被加载。含 NUL 字节的“文本”按二进制处理，不预览。
-6. **大小上限**：图片 25 MB，文本 512 KB（按树里的 `size` 判断，超过时不发请求），改为提示“文件太大”并给出下载按钮。加载中显示转圈，失败显示服务器返回的错误。
+5. **文本只作为文本。** 除 md/markdown 外，内容以 React 文本节点放入 `<pre>` 或高亮组件：不解析 HTML、不渲染 Markdown、没有链接，远程图片和链接也不会被加载。含 NUL 字节的“文本”按二进制处理，显示“无法预览”。
+6. **大小上限**：图片和 PDF 25 MB，文本和代码 512 KB（按树里的 `size` 判断，超过时不发请求），改为提示“文件太大”并给出下载按钮。服务器用 `http.ServeContent` 从已打开的文件句柄流式发送，内存不随文件大小增长。加载中显示转圈，失败显示服务器返回的错误。
 7. **键盘与焦点**：MUI Dialog——Esc 关闭、焦点进入对话框并被限制在其中、关闭后回到触发它的行；头部有下载和关闭按钮。
 
 ### Markdown 预览
@@ -218,7 +220,7 @@ HTML 标签（`<script>`、`<iframe>`、`<img onerror>`、`<style>`、`<form>`�
 
 ## 没做
 
-- 预览 SVG、PDF、视频及其他类型；图片缩放；Markdown 的源码/渲染切换；预加载相邻图片。
+- 把 SVG 渲染成图片；预览视频、音频、Office 文档；图片缩放；Markdown 的源码/渲染切换；预加载相邻图片。
 - 在某个文件夹里上传（上传仍进资料库根）。
 - 删除文件夹（后端 `DELETE` 只删文件，文件夹行不提供删除）。
 - 索引方案（C）与外部工具（D）未实现，见上节推荐与触发条件。

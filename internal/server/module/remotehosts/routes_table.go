@@ -107,6 +107,8 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/{id}/coordinator/stop":                       routeRewrite,
 	"POST /api/v1/projects/{id}/directories/remotes":                    routeRewrite,
 	"GET /api/v1/projects/{id}/events":                                  routeRewrite,
+	"GET /api/v1/projects/{id}/dirs/file":                               routeRewrite,
+	"GET /api/v1/projects/{id}/dirs/tree":                               routeRewrite,
 	"GET /api/v1/projects/{id}/files":                                   routeRewrite,
 	"POST /api/v1/projects/{id}/fork":                                   routeRewrite,
 	"GET /api/v1/projects/{id}/leftovers":                               routeRewrite,

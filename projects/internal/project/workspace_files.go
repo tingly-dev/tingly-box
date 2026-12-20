@@ -1,0 +1,228 @@
+package project
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/tingly-dev/tingly-box/projects/internal/db"
+)
+
+// The project files tab (.design/project-files-tab.md) browses the
+// directories a project covers: a folder's own path, a project's repositories
+// and directories. It goes by the library's policy (library_root.go): every
+// read goes through an os.Root on the covered directory, so ".." and symlinks
+// cannot lead out, symlinks are listed and never followed, and only regular
+// files are served. The client never names a directory: a path is
+// "<index>/<relative path>", the index picking one of the project's own
+// directories, so nothing outside them can be asked for. On top of that two
+// kinds of entry are listed but never opened or served (Blocked): Tingly
+// Box's and Projects' data folders (Layout.Protected), and names that usually
+// hold secrets (sensitiveName).
+
+// ErrBlockedPath is returned for a project file the tab does not open or serve.
+var ErrBlockedPath = errors.New("this file is not shown here")
+
+// WorkspaceDirs are the directories a project covers, in the order the tab
+// lists them: a folder's own path, then its repositories and directories.
+// The same path is listed once.
+func WorkspaceDirs(p *db.Project) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	add := func(dir string) {
+		dir = strings.TrimSpace(dir)
+		if dir == "" || !filepath.IsAbs(dir) {
+			return
+		}
+		dir = filepath.Clean(dir)
+		if !seen[dir] {
+			seen[dir] = true
+			out = append(out, dir)
+		}
+	}
+	add(p.Path)
+	for _, r := range p.Repos {
+		add(r.Path)
+	}
+	return out
+}
+
+// sensitiveDirs are folder names whose contents are not opened: credentials,
+// keys and git internals (a remote URL in .git/config may carry a token).
+var sensitiveDirs = map[string]bool{
+	".git": true, ".ssh": true, ".gnupg": true, ".aws": true, ".azure": true,
+	".kube": true, ".docker": true, ".password-store": true,
+}
+
+// sensitiveFiles are file names that usually hold a secret.
+var sensitiveFiles = map[string]bool{
+	".env": true, ".netrc": true, "_netrc": true, ".npmrc": true, ".pypirc": true,
+	".git-credentials": true, ".htpasswd": true, ".pgpass": true, "credentials": true,
+	"credentials.json": true, "id_rsa": true, "id_dsa": true, "id_ecdsa": true, "id_ed25519": true,
+}
+
+// sensitiveExts are extensions of key stores and private keys.
+var sensitiveExts = map[string]bool{
+	".pem": true, ".key": true, ".p12": true, ".pfx": true, ".jks": true,
+	".keystore": true, ".kdbx": true, ".ppk": true,
+}
+
+// envTemplates are .env.* files meant to be committed (no values in them).
+var envTemplates = map[string]bool{".env.example": true, ".env.sample": true, ".env.template": true, ".env.dist": true}
+
+// sensitiveName reports whether one path segment names something the tab
+// keeps closed: a folder in sensitiveDirs (and so all below it), a known
+// secret file, a .env.* file other than a template, or a key file by its
+// extension. Names compare case-insensitively.
+func sensitiveName(name string) bool {
+	n := strings.ToLower(name)
+	if sensitiveDirs[n] || sensitiveFiles[n] || sensitiveExts[filepath.Ext(n)] {
+		return true
+	}
+	return strings.HasPrefix(n, ".env.") && !envTemplates[n]
+}
+
+// within reports whether path is dir or inside it; both are clean and absolute.
+func within(path, dir string) bool {
+	if path == dir {
+		return true
+	}
+	r, err := filepath.Rel(dir, path)
+	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
+}
+
+// realDir is dir with its symlinks resolved, or dir cleaned when it does not
+// resolve (a protected folder that does not exist yet).
+func realDir(dir string) string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		return r
+	}
+	return filepath.Clean(dir)
+}
+
+// workspaceRoot is one covered directory opened for a request.
+type workspaceRoot struct {
+	root      *os.Root
+	real      string
+	protected []string
+}
+
+// blocked says why rel (clean, relative to the covered directory) is kept
+// closed, or "". Every segment counts, so nothing below a closed folder opens.
+// Paths inside the root never go through a symlink (noLibrarySymlinks), so the
+// root's real path joined with rel is the entry's real path.
+func (w workspaceRoot) blocked(rel string) string {
+	abs := w.real
+	if rel != "" {
+		abs = filepath.Join(w.real, filepath.FromSlash(rel))
+	}
+	for _, p := range w.protected {
+		if within(abs, p) {
+			return "app-data"
+		}
+	}
+	if rel != "" {
+		for _, part := range strings.Split(rel, "/") {
+			if sensitiveName(part) {
+				return "sensitive"
+			}
+		}
+	}
+	return ""
+}
+
+// openWorkspace splits a tab path into its covered directory and the path
+// inside it, and opens that directory as a Root. The caller closes it.
+func (l Layout) openWorkspace(dirs []string, p string) (workspaceRoot, string, string, error) {
+	p, err := cleanLibraryRel(p)
+	if err != nil {
+		return workspaceRoot{}, "", "", err
+	}
+	head, rel, _ := strings.Cut(p, "/")
+	i, err := strconv.Atoi(head)
+	if err != nil || i < 0 || i >= len(dirs) || strconv.Itoa(i) != head {
+		return workspaceRoot{}, "", "", fmt.Errorf("%w %q", ErrInvalidLibraryPath, p)
+	}
+	root, err := os.OpenRoot(dirs[i])
+	if err != nil {
+		return workspaceRoot{}, "", "", err
+	}
+	protected := make([]string, 0, len(l.Protected))
+	for _, d := range l.Protected {
+		if strings.TrimSpace(d) != "" {
+			protected = append(protected, realDir(d))
+		}
+	}
+	return workspaceRoot{root: root, real: realDir(dirs[i]), protected: protected}, head, rel, nil
+}
+
+// ListWorkspaceDir lists one level of the project files tree. "" lists the
+// covered directories themselves (path "<index>", Dir their absolute path);
+// "<index>/<rel>" lists a folder inside one, like ListLibraryDir. A blocked
+// folder (or one inside it) is refused with ErrBlockedPath; blocked entries
+// are listed with Blocked set.
+func (l Layout) ListWorkspaceDir(dirs []string, p string) ([]LibraryEntry, error) {
+	if strings.Trim(p, "/") == "" {
+		out := make([]LibraryEntry, 0, len(dirs))
+		for i, dir := range dirs {
+			e := LibraryEntry{Name: filepath.Base(dir), Path: strconv.Itoa(i), Kind: "dir", Dir: dir}
+			if fi, err := os.Stat(dir); err == nil {
+				e.UpdatedAt = fi.ModTime()
+			}
+			if w, _, _, err := l.openWorkspace(dirs, e.Path); err == nil {
+				e.Blocked = w.blocked("")
+				w.root.Close()
+			}
+			out = append(out, e)
+		}
+		return out, nil
+	}
+	w, head, rel, err := l.openWorkspace(dirs, p)
+	if err != nil {
+		return nil, err
+	}
+	defer w.root.Close()
+	if w.blocked(rel) != "" {
+		return nil, ErrBlockedPath
+	}
+	entries, err := listRootDir(w.root, rel)
+	if err != nil {
+		return nil, err
+	}
+	for i := range entries {
+		e := &entries[i]
+		e.Origin = ""
+		e.Blocked = w.blocked(e.Path)
+		e.Path = head + "/" + e.Path
+		if e.Blocked != "" {
+			// Not even the size of a key file or where a link in .git points.
+			e.Size, e.Target = 0, ""
+		}
+	}
+	return entries, nil
+}
+
+// OpenWorkspaceFile opens a project file ("<index>/<rel>") for reading, under
+// the same checks as OpenLibraryFile, and refuses a blocked one with
+// ErrBlockedPath. The caller closes the file.
+func (l Layout) OpenWorkspaceFile(dirs []string, p string) (*os.File, fs.FileInfo, error) {
+	w, _, rel, err := l.openWorkspace(dirs, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer w.root.Close()
+	if rel == "" {
+		return nil, nil, fmt.Errorf("%w %q", ErrInvalidLibraryPath, p)
+	}
+	if w.blocked(rel) != "" {
+		return nil, nil, ErrBlockedPath
+	}
+	return openRootFile(w.root, rel)
+}
