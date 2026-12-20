@@ -47,7 +47,8 @@ tasks:
     # when its inputs are unchanged and one link (~15 s) instead of two in
     # the common cases: openapi.json comes from the binary itself, built
     # first with the last frontend build, so after a Go-only or a
-    # frontend-only change the second go:build finds nothing to relink.
+    # frontend-only change the second go:build finds nothing to relink
+    # (Go's cache skips it: go:build's ldflags are fixed per checkout).
     cmds:
       - task: web:stage
       - task: build:codegen
@@ -220,10 +221,18 @@ tasks:
       OS:
     cmds:
       - |
-        # Get build info
+        # Get build info. Everything here is fixed for a given checkout, so an
+        # unchanged tree gives the same ldflags and Go's cache skips the link
+        # (~15 s): buildTime is the commit's time (UTC), not the wall clock,
+        # and uncommitted changes show as a "-dirty" commit, like the web UI's
+        # dev version (frontend/src/utils/devVersion.ts).
         VERSION="dev"
         GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo 'unknown')"
-        BUILD_TIME="$(date -u '+%Y-%m-%d-%H-%M-%S' 2>/dev/null || echo 'unknown')"
+        if [ "$GIT_COMMIT" != "unknown" ] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+          GIT_COMMIT="${GIT_COMMIT}-dirty"
+        fi
+        BUILD_TIME="$(TZ=UTC git log -1 --date=format-local:'%Y-%m-%d-%H-%M-%S' --format=%cd 2>/dev/null || true)"
+        BUILD_TIME="${BUILD_TIME:-unknown}"
         GO_VERSION="$(go env GOVERSION 2>/dev/null || echo 'unknown')"
         PLATFORM="${OS}/${ARCH}"
 
@@ -239,35 +248,8 @@ tasks:
 
         # Build with ldflags
         mkdir -p build
-        OUT="./build/{{.CLI_BIN_NAME}}${BINARY_EXT}"
-        STABLE_LDFLAGS="-X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.goVersion=${GO_VERSION} -X main.platform=${PLATFORM}"
         LDFLAGS="-X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.buildTime=${BUILD_TIME} -X main.goVersion=${GO_VERSION} -X main.platform=${PLATFORM}"
-
-        # The link takes ~15 s and buildTime makes Go redo it every time, so
-        # skip it when the binary would differ only in buildTime. The key is
-        # everything the link reads: the compiled packages (go list -export
-        # names each archive by its content hash, the embedded web UI
-        # included), the toolchain settings and the other ldflags. It is empty
-        # (always build) when go list fails, e.g. on a compile error; a binary
-        # changed after the key was written is rebuilt too.
-        export CGO_ENABLED GOOS={{.OS}} GOARCH={{.ARCH}}
-        KEY_FILE=".task/go-build/$(printf '%s' "$OUT" | tr '/.' '__')"
-        PKGS="$(go list -deps -export -json=ImportPath,Export ./cli/tingly-box 2>/dev/null)" || PKGS=""
-        KEY=""
-        if [ -n "$PKGS" ]; then
-          KEY="$({ printf '%s\n' "$PKGS"; go env GOVERSION GOROOT GOOS GOARCH CGO_ENABLED CC CXX CGO_LDFLAGS GOFLAGS GOEXPERIMENT GOAMD64 GOARM64; echo "$STABLE_LDFLAGS $OUT"; } | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)"
-        fi
-        if [ -n "$KEY" ] && [ -f "$OUT" ] && [ "$(cat "$KEY_FILE" 2>/dev/null)" = "$KEY" ] \
-          && [ -z "$(find "$OUT" -newer "$KEY_FILE")" ]; then
-          echo "$OUT is up to date (only buildTime would change); delete it to force a rebuild"
-          exit 0
-        fi
-        rm -f "$KEY_FILE"
-        go build -ldflags="${LDFLAGS}" -o "$OUT" ./cli/tingly-box
-        if [ -n "$KEY" ]; then
-          mkdir -p .task/go-build
-          echo "$KEY" > "$KEY_FILE"
-        fi
+        CGO_ENABLED=${CGO_ENABLED} GOOS={{.OS}} GOARCH={{.ARCH}} go build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}}${BINARY_EXT} ./cli/tingly-box
 
   go:test:
     cmds:

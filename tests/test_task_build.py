@@ -133,6 +133,9 @@ class TaskBuildTest(unittest.TestCase):
     def test_custom_binary_name(self):
         commands = self.run_task("build", "CLI_BIN_NAME=custom-cli")
         self.assertIn("bin swagger\n", commands)
+        # Not a git checkout: no commit time to stamp, and no wall clock
+        # (it would make every link differ).
+        self.assertIn("-X main.buildTime=unknown ", commands)
         self.assert_built(commands, "custom-cli")
 
     def test_cross_compile_takes_openapi_from_go_run(self):
