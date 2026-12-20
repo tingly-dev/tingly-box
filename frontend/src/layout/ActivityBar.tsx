@@ -1,6 +1,6 @@
-import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
+import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar, ExpandMore as IconExpandMore } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
-import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, Collapse, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -66,6 +66,8 @@ export function railBlocks(items: ActivityItem[]): RailBlock[] {
     return blocks;
 }
 
+const alwaysOpen = () => true;
+
 interface ActivityBarProps {
     activityItems: ActivityItem[];
     activeActivity: string;
@@ -73,6 +75,9 @@ interface ActivityBarProps {
     /** The open page's section of an expandable item (Gateway → Agent, Team, …). */
     activeSection?: string;
     onSectionClick?: (item: ActivityItem, section: RailSection) => void;
+    /** Which rail groups are unfolded (each on its own; railSections.useRailOpen). */
+    isOpen?: (key: string) => boolean;
+    setOpen?: (key: string, open: boolean) => void;
     onStandaloneNavigate?: () => void;
     /** Another callout is showing; hold this one back until it closes. */
     tipsBlocked?: boolean;
@@ -84,6 +89,8 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     onActivityClick,
     activeSection,
     onSectionClick,
+    isOpen = alwaysOpen,
+    setOpen,
     onStandaloneNavigate,
     tipsBlocked = false,
 }) => {
@@ -107,16 +114,83 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     }, []);
 
     // A group of the rail (Gateway → Agent, Team, Tools; Workspace → Design,
-    // Projects) is its rows set off by dividers, with no header and no fold
-    // (user, 2026-12-20): a narrow rail stays one level, as in Material's
-    // navigation rail and VS Code's activity bar. The group's name is only
-    // the accessible name of its `role="group"`.
-    const railGroup = (key: string, label: string, rows: React.ReactNode) => (
-        <Box key={`group-${key}`} role="group" aria-label={label} sx={{ display: 'flex', flexDirection: 'column' }}>
-            {rows}
-        </Box>
-    );
+    // Projects), set off by dividers. Its header is a rail item like any
+    // other, the group's icon over its name, with a small caret at the right
+    // edge, and folds the group (each on its own, remembered). The members
+    // are text-only rows, so an icon means "a top-level entry" and plain text
+    // "one of its pages" (comparison build, 2026-12-20). A header never
+    // carries its members' dots, folded or not (user, 2026-12-19).
+    const railGroup = ({ key, label, title = label, icon, active, ref, rows }: {
+        key: string; label: string; title?: string; icon: React.ReactNode; active: boolean;
+        ref?: React.Ref<HTMLDivElement>; rows: React.ReactNode;
+    }) => {
+        const open = isOpen(key);
+        const groupId = `rail-sections-${key}`;
+        const Caret = open ? IconExpandMore : IconChevronRight;
+        return (
+            <Box key={`group-${key}`}>
+                <ListItemButton
+                    ref={ref}
+                    data-rail-item
+                    data-rail-parent={key}
+                    aria-expanded={open}
+                    aria-controls={groupId}
+                    title={title}
+                    onClick={() => setOpen?.(key, !open)}
+                    sx={activityItemSx({
+                        ...railFocusSx,
+                        color: active ? 'text.primary' : 'text.secondary',
+                        '&:hover': { bgcolor: 'action.hover', color: 'text.primary', '& .rail-caret': { color: 'text.primary' } },
+                    })}
+                >
+                    <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>{icon}</ListItemIcon>
+                    <Typography variant="caption" sx={railLabelSx(true)}>{label}</Typography>
+                    {/* The caret sits beside the icon, at the top-right corner, so
+                        the name keeps the row's full width ("Workspace"). */}
+                    <Caret className="rail-caret" aria-hidden sx={{ position: 'absolute', right: 6, top: 8, fontSize: 14, color: 'text.disabled' }} />
+                </ListItemButton>
+                <Collapse in={open} timeout={150} unmountOnExit>
+                    <Box id={groupId} role="group" aria-label={title} sx={{ display: 'flex', flexDirection: 'column' }}>
+                        {rows}
+                    </Box>
+                </Collapse>
+            </Box>
+        );
+    };
     const railDivider = (key: string) => <Divider key={key} sx={{ mx: 2, my: 0.75 }} />;
+
+    // A member of a group: a text-only row, shorter than an item.
+    const memberRow = ({ key, label, title = label, to, active, attention, childOf, ref, onClick }: {
+        key: string; label: string; title?: string; to?: string; active: boolean; attention?: string;
+        childOf: string; ref?: React.Ref<HTMLDivElement>; onClick: () => void;
+    }) => (
+        <ListItemButton
+            key={key}
+            ref={ref}
+            data-rail-item
+            data-rail-child={childOf}
+            component={to ? RouterLink : 'div'}
+            to={to}
+            title={title}
+            aria-current={active ? 'page' : undefined}
+            onClick={onClick}
+            sx={activityItemSx({
+                ...railFocusSx,
+                // Touch rows in the drawer stay at least 44px.
+                minHeight: { xs: 44, md: 32 }, py: 0.25,
+                '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                ...(active && navRowSelectedSx),
+            })}
+        >
+            <Box component="span" sx={{ position: 'relative', maxWidth: '100%', display: 'flex' }}>
+                <Typography variant="caption" sx={railLabelSx(active)}>{label}</Typography>
+                {/* The item's own dot, beside its label (there is no icon to carry it). */}
+                <Badge color="warning" variant="dot" invisible={!attention} title={attention} aria-label={attention} sx={{ position: 'absolute', top: 2, right: -4 }}>
+                    <span />
+                </Badge>
+            </Box>
+        </ListItemButton>
+    );
 
     // A rail entry that opens an activity.
     const itemButton = (item: ActivityItem) => {
@@ -198,7 +272,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             </Box>
 
             {/* Activity Icons */}
-            <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown}>
+            <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown(setOpen)}>
                 {railBlocks(activityItems.filter((item) => !item.railHidden)).flatMap((block, index, blocks) => {
                     // A group is set off by a divider on each side; a plain
                     // item only when it asks for one (Credentials). Never two
@@ -209,38 +283,37 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     const rule = ruled ? [railDivider(`rule-${first.key}`)] : [];
                     if (block.type === 'group') {
                         // Workspace: each member is a whole activity with its own sidebar.
-                        return [...rule, railGroup(block.group.key, block.group.label, block.items.map((item) => itemButton(item)))];
+                        const { group, items } = block;
+                        const open = isOpen(group.key);
+                        const hasProjects = items.some((item) => item.key === 'projects');
+                        return [...rule, railGroup({
+                            key: group.key, label: group.label, icon: group.icon, active: items.some((item) => item.key === activeActivity),
+                            // The Projects tip points at the group while it is folded.
+                            ref: !open && hasProjects ? workspaceRef : undefined,
+                            rows: items.map((item) => {
+                                const firstNavChild = item.children?.find((c) => c.type !== 'divider');
+                                return memberRow({
+                                    key: item.key, label: item.railLabel ?? item.label, title: item.label, childOf: group.key,
+                                    to: item.defaultPath || item.path || firstNavChild?.path,
+                                    active: activeActivity === item.key, attention: item.attention,
+                                    ref: item.key === 'projects' ? workspaceRef : undefined,
+                                    onClick: () => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); },
+                                });
+                            }),
+                        })];
                     }
                     const item = block.item;
                     const isActiveItem = activeActivity === item.key;
                     if (item.sections?.length) {
                         // Gateway: one activity whose sections each open a page.
-                        return [...rule, railGroup(item.key, item.label, item.sections.map((section) => {
-                            const active = isActiveItem && activeSection === section.key;
-                            return (
-                                <ListItemButton
-                                    key={section.key}
-                                    data-rail-item
-                                    component={RouterLink}
-                                    to={section.defaultPath}
-                                    title={section.label}
-                                    aria-current={active ? 'page' : undefined}
-                                    onClick={() => onSectionClick?.(item, section)}
-                                    sx={activityItemSx({
-                                        ...railFocusSx,
-                                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
-                                        ...(active && navRowSelectedSx),
-                                    })}
-                                >
-                                    <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                                        {section.icon}
-                                    </ListItemIcon>
-                                    <Typography variant="caption" sx={railLabelSx(active)}>
-                                        {section.label}
-                                    </Typography>
-                                </ListItemButton>
-                            );
-                        }))];
+                        return [...rule, railGroup({
+                            key: item.key, label: item.railLabel ?? item.label, title: item.label, icon: item.icon, active: isActiveItem,
+                            rows: item.sections.map((section) => memberRow({
+                                key: section.key, label: section.label, childOf: item.key, to: section.defaultPath,
+                                active: isActiveItem && activeSection === section.key,
+                                onClick: () => onSectionClick?.(item, section),
+                            })),
+                        })];
                     }
                     return [...rule, <React.Fragment key={item.key}>{itemButton(item)}</React.Fragment>];
                 })}

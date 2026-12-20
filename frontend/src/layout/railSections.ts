@@ -1,3 +1,4 @@
+import { useCallback, useSyncExternalStore } from 'react';
 import type { ActivityItem, NavItem, RailSection } from './types';
 
 const rowMatches = (row: NavItem, pathname: string) =>
@@ -32,4 +33,37 @@ export function sectionChildren(item: ActivityItem, section: RailSection): NavIt
     }
     if (out[out.length - 1]?.type === 'divider') out.pop();
     return out;
+}
+
+// Each rail group (Gateway, Workspace) folds on its own, remembered per
+// browser like a grouped sidebar's headers (GroupedNav): open until folded.
+const FOLD_PREFIX = 'nav.group.rail.';
+const FOLD_EVENT = 'layout.railFold';
+const subscribe = (notify: () => void) => {
+    window.addEventListener('storage', notify);
+    window.addEventListener(FOLD_EVENT, notify);
+    return () => {
+        window.removeEventListener('storage', notify);
+        window.removeEventListener(FOLD_EVENT, notify);
+    };
+};
+const readFolded = () => {
+    const folded: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(FOLD_PREFIX) && localStorage.getItem(key) === 'folded') folded.push(key.slice(FOLD_PREFIX.length));
+    }
+    return folded.sort().join(',');
+};
+
+/** The fold state of the rail's groups. */
+export function useRailOpen() {
+    const folded = useSyncExternalStore(subscribe, readFolded);
+    const isOpen = useCallback((key: string) => !folded.split(',').includes(key), [folded]);
+    const setOpen = useCallback((key: string, open: boolean) => {
+        localStorage.setItem(FOLD_PREFIX + key, open ? 'open' : 'folded');
+        // The desktop rail and the drawer's copy follow each other.
+        window.dispatchEvent(new Event(FOLD_EVENT));
+    }, []);
+    return { isOpen, setOpen };
 }
