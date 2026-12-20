@@ -39,6 +39,7 @@ export default {
         "left": "осталось {{value}}",
         "resetsIn": "сброс через {{duration}}",
         "updated": "обновлено {{duration}} назад",
+        "notCurrent": "Последние известные данные, не текущие",
         "clickToRefresh": "нажмите, чтобы обновить",
         "refreshing": "Обновление…",
         "refreshFailed": "Не удалось обновить — показаны последние данные"

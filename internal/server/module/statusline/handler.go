@@ -44,9 +44,10 @@ var statusLineQuotaBlacklist = map[quota.ProviderType]bool{
 // quotaForStatusLine returns the usage to show, or nil if the upstream is
 // blacklisted. Only the status line filters; a folder session's line still shows relayed quota.
 func quotaForStatusLine(usage *quota.ProviderUsage) *quota.ProviderUsage {
-	// A usage carrying LastError is the last good reading kept past a failed
-	// refresh; the status line has no way to say it is stale, so it shows none.
-	if usage == nil || usage.LastError != "" || statusLineQuotaBlacklist[usage.ProviderType] {
+	// A reading that is not current (the last good one kept past a failed
+	// refresh, or simply old) has no way to say so in the terminal, so the
+	// status line shows none (.design/quota-freshness.md).
+	if usage == nil || !usage.IsCurrent() || statusLineQuotaBlacklist[usage.ProviderType] {
 		return nil
 	}
 	return usage
@@ -477,6 +478,10 @@ type QuotaSegment struct {
 	UsedPercent  float64
 	ResetsAt     *time.Time
 	LimitReached bool
+	// Freshness of the reading the segment comes from; anything but fresh is
+	// last-known, for a person to see labelled as such, never current quota.
+	Freshness quota.Freshness
+	FetchedAt time.Time
 }
 
 // QuotaSegments lists a provider's windows that have something to show, in
@@ -486,16 +491,21 @@ func QuotaSegments(usage *quota.ProviderUsage) []QuotaSegment {
 	if usage == nil {
 		return nil
 	}
+	freshness := usage.Verdict()
 	var out []QuotaSegment
 	for _, window := range usage.Windows {
 		if window == nil {
 			continue
 		}
 		seg := QuotaSegment{
-			Type:         string(window.Type),
-			UsedPercent:  window.Percent(),
-			ResetsAt:     window.ResetsAt,
-			LimitReached: window.LimitReached != nil && *window.LimitReached,
+			Type:        string(window.Type),
+			UsedPercent: window.Percent(),
+			ResetsAt:    window.ResetsAt,
+			// "Exhausted" is a claim about now: a last-known one may have
+			// refilled since, so only a current reading makes it.
+			LimitReached: window.LimitReached != nil && *window.LimitReached && freshness == quota.FreshnessFresh,
+			Freshness:    freshness,
+			FetchedAt:    usage.FetchedAt,
 		}
 		// A balance may have no reported cap. An explicit available amount
 		// remains useful even when its usage percentage is unknown.

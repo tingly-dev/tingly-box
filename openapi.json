@@ -5873,6 +5873,49 @@
         }
       }
     },
+    "/api/v1/projects/download-links": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "A short-lived link to one Projects file or folder download (a library file or archive, a thread attachment), so the browser can fetch it with a plain link and stream it to disk. The link is the given path and query plus a signature that stands in for the user token on GET or HEAD of that exact URL for one minute.",
+        "description": "A short-lived link to one Projects file or folder download (a library file or archive, a thread attachment), so the browser can fetch it with a plain link and stream it to disk. The link is the given path and query plus a signature that stands in for the user token on GET or HEAD of that exact URL for one minute.",
+        "operationId": "apiV1ProjectsDownload-linksPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLinkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a Projects download",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/events": {
       "get": {
         "tags": [
@@ -17827,6 +17870,36 @@
           "ids"
         ]
       },
+      "DownloadLinkRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Field url"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "DownloadLinkResponse": {
+        "type": "object",
+        "properties": {
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field expires_in"
+          },
+          "url": {
+            "type": "string",
+            "description": "Field url"
+          }
+        },
+        "required": [
+          "url",
+          "expires_in"
+        ]
+      },
       "DshConfigPreviewResponse": {
         "type": "object",
         "properties": {
@@ -24070,6 +24143,14 @@
             "format": "date-time",
             "description": "Field fetched_at"
           },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness"
+          },
+          "freshness_reason": {
+            "type": "string",
+            "description": "Field freshness_reason"
+          },
           "last_error": {
             "type": "string",
             "description": "Field last_error"
@@ -24995,6 +25076,16 @@
           "balance": {
             "type": "boolean",
             "description": "Field balance"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field fetched_at"
+          },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness",
+            "example": "fresh"
           },
           "limit_reached": {
             "type": "boolean",

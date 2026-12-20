@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -752,8 +753,8 @@ func TestShortenPathWindows(t *testing.T) {
 
 func TestQuotaForStatusLineSkipsTinglyBoxUpstream(t *testing.T) {
 	windows := []*quota.UsageWindow{{Type: quota.WindowTypeSession, Used: 30, Limit: 100, Unit: quota.UsageUnitPercent}}
-	relayed := &quota.ProviderUsage{ProviderType: quota.ProviderTypeTinglyBox, Windows: windows}
-	direct := &quota.ProviderUsage{ProviderType: quota.ProviderTypeAnthropic, Windows: windows}
+	relayed := &quota.ProviderUsage{ProviderType: quota.ProviderTypeTinglyBox, FetchedAt: time.Now(), Windows: windows}
+	direct := &quota.ProviderUsage{ProviderType: quota.ProviderTypeAnthropic, FetchedAt: time.Now(), Windows: windows}
 
 	assert.Empty(t, formatQuotaInline(quotaForStatusLine(relayed)))
 	assert.Equal(t, " | Quota: 70% left", formatQuotaInline(quotaForStatusLine(direct)))
@@ -782,7 +783,7 @@ func TestHandlerQuotaBlacklistsTinglyBoxUpstream(t *testing.T) {
 		{"direct provider", quota.ProviderTypeAnthropic, " | Quota: 70% left", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := &Handler{quotaMgr: fakeQuotaMgr{&quota.ProviderUsage{ProviderType: tc.pt, Windows: windows}}}
+			h := &Handler{quotaMgr: fakeQuotaMgr{&quota.ProviderUsage{ProviderType: tc.pt, FetchedAt: time.Now(), Windows: windows}}}
 			assert.Equal(t, tc.wantInlne, h.buildQuotaInline(mapping))
 
 			resp := &CombinedStatusData{}
@@ -792,15 +793,40 @@ func TestHandlerQuotaBlacklistsTinglyBoxUpstream(t *testing.T) {
 	}
 }
 
-// A usage carrying LastError is the last good reading kept past a failed
-// refresh; the status line cannot say it is stale, so it shows none.
-func TestQuotaForStatusLine_DropsReadingKeptPastAFailure(t *testing.T) {
-	usage := &quota.ProviderUsage{ProviderType: quota.ProviderTypeAnthropic}
+// A reading that is not current — the last good one kept past a failed
+// refresh, or one older than a day — cannot say so in the terminal, so the
+// status line shows none (.design/quota-freshness.md).
+func TestQuotaForStatusLine_DropsReadingThatIsNotCurrent(t *testing.T) {
+	usage := &quota.ProviderUsage{ProviderType: quota.ProviderTypeAnthropic, FetchedAt: time.Now()}
 	if quotaForStatusLine(usage) == nil {
 		t.Fatal("a healthy usage must be shown")
 	}
 	usage.LastError = "unexpected status code: 403"
 	if quotaForStatusLine(usage) != nil {
 		t.Fatal("a usage whose latest refresh failed must not reach the status line")
+	}
+	old := &quota.ProviderUsage{ProviderType: quota.ProviderTypeAnthropic, FetchedAt: time.Now().Add(-25 * time.Hour)}
+	if quotaForStatusLine(old) != nil {
+		t.Fatal("a reading older than a day must not reach the status line")
+	}
+}
+
+// A folder session's line (ResolveRoute → /scenario/:scenario/route) shows a
+// last-known reading to a person, so its segments say it is not current.
+func TestQuotaSegmentsCarryFreshness(t *testing.T) {
+	reached := true
+	windows := []*quota.UsageWindow{{Type: quota.WindowTypeSession, Used: 30, Limit: 100, Unit: quota.UsageUnitPercent, LimitReached: &reached}}
+	failed := time.Now()
+	kept := &quota.ProviderUsage{FetchedAt: failed.Add(-3 * time.Hour), LastError: "unexpected status code: 403", LastErrorAt: &failed, Windows: windows}
+	segs := QuotaSegments(kept)
+	if len(segs) != 1 || segs[0].Freshness != quota.FreshnessUnauthorized || !segs[0].FetchedAt.Equal(kept.FetchedAt) {
+		t.Fatalf("segments = %+v, want one last-known (unauthorized) segment with its fetch time", segs)
+	}
+	if segs[0].LimitReached {
+		t.Error("a last-known segment must not claim the limit is reached now")
+	}
+	fresh := &quota.ProviderUsage{FetchedAt: time.Now(), Windows: windows}
+	if segs := QuotaSegments(fresh); len(segs) != 1 || segs[0].Freshness != quota.FreshnessFresh || !segs[0].LimitReached {
+		t.Fatalf("segments = %+v, want fresh", segs)
 	}
 }

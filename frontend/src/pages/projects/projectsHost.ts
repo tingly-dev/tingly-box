@@ -5,7 +5,8 @@
 import type { ProjectsHost } from '@tingly/projects';
 import i18n from '@/i18n';
 import { notify } from '@/utils/notify';
-import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
+import { notifyProjectsChanged, projectsDownloadLink, projectsFetch } from '@/services/projectsApi';
+import { host } from '@/host';
 import { subscribeProjectsEvents } from '@/services/projectsEvents';
 import { readProjectsList } from '@/services/projectsList';
 import { imHost } from './imHost';
@@ -24,6 +25,8 @@ void i18n.loadNamespaces('projects');
 
 export const projectsHost: ProjectsHost = {
     fetch: projectsFetch,
+    // Downloads stream through a signed link; the desktop window saves through the shell.
+    download: { link: projectsDownloadLink, saveBlob: (blob, name) => host.saveFile(blob, name) },
     paths: {
         list: '/projects',
         project: (id) => `/projects/${id}`,

@@ -39,6 +39,16 @@ describe('QuotaCard', () => {
         expect(getClaudeCodeRoute).toHaveBeenCalledWith({profile: 'work', tier: 'sonnet', model: 'sonnet'});
     });
 
+    it('dims a last-known window and says it is not current', async () => {
+        getClaudeCodeRoute.mockResolvedValue({...route, quota: [{...route.quota[0], freshness: 'unauthorized', fetched_at: hours(-3)}, route.quota[1]]});
+        render(<QuotaCard thread={thread()} launch={launch}/>);
+        const kept = await screen.findByText('14% left');
+        const dimmed = (el: HTMLElement | null): boolean => !!el && (getComputedStyle(el).opacity === '0.5' || dimmed(el.parentElement));
+        expect(dimmed(kept)).toBe(true);
+        expect(dimmed(screen.getByText('81% left'))).toBe(false);
+        expect(document.body.innerHTML).toContain('rule.service.quota.notCurrent');
+    });
+
     it('shows a balance as its amount, without a bar', async () => {
         getClaudeCodeRoute.mockResolvedValue({...route, quota: [{type: 'balance', balance: true, text: '$12.40', used_percent: 0, limit_reached: false}]});
         render(<QuotaCard thread={thread()} launch={launch}/>);

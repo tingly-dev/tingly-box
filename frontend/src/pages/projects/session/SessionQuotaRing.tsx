@@ -4,6 +4,7 @@ import {useTheme} from '@mui/material/styles';
 import {useTranslation} from 'react-i18next';
 import {ControlTooltip, type Thread, type ThreadEvent} from '@tingly/projects';
 import {QuotaRing, quotaRingColor, quotaRingSpinSx} from '@/components/credential/QuotaRing';
+import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
 import RouteStatusLine, {resetsIn, type RouteQuota} from '@/components/claudeCode/RouteStatusLine';
 import {sessionUsage} from '@/components/claudeCode/sessionUsage';
 import {profileApi, type ClaudeCodeRoute} from '@/services/profileApi';
@@ -61,6 +62,9 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
     const tightest = quotas.reduce<RouteQuota | undefined>((a, b) => (!a || b.used_percent > a.used_percent ? b : a), undefined);
     if (!tightest) return null;
     const remaining = remainingOf(tightest);
+    // A last-known reading (kept past a failed or refused fetch, or older than
+    // a day) is dimmed and labelled, as everywhere quota shows (.design/quota-freshness.md).
+    const notCurrent = quotas.some((q) => !isQuotaCurrent(q));
     const color = quotaRingColor(theme, remaining);
     const windowLabel = (q: RouteQuota) => t(`claudeSession.quotaWindow.${q.type}`, {defaultValue: q.type});
     const summary = t('claudeSession.statusRemaining', {defaultValue: '{{value}}% left', value: Math.round(remaining)});
@@ -77,6 +81,11 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                     </Box>
                 );
             })}
+            {notCurrent && (
+                <Box sx={{mt: 0.5, color: 'text.secondary', fontSize: fontSizes.sm}}>
+                    {t('rule.service.quota.notCurrent')}
+                </Box>
+            )}
             <Box sx={{mt: 0.5, color: 'text.secondary', fontSize: fontSizes.micro}}>
                 {t('claudeSession.statusClick', {defaultValue: 'Click for session status'})}
             </Box>
@@ -107,7 +116,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                     }}
                 >
                     {/* While refreshing, a fixed quarter arc spins; the real arc can be empty (used up). */}
-                    <Box component="span" sx={{display: 'inline-flex', ...(refreshing && quotaRingSpinSx)}}>
+                    <Box component="span" sx={{display: 'inline-flex', opacity: notCurrent && !refreshing ? NOT_CURRENT_OPACITY : 1, ...(refreshing && quotaRingSpinSx)}}>
                         <QuotaRing remaining={refreshing ? 25 : remaining} color={color}/>
                     </Box>
                 </Box>

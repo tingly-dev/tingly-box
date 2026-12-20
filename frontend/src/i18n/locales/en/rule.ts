@@ -39,6 +39,7 @@ export default {
         "left": "{{value}} left",
         "resetsIn": "resets in {{duration}}",
         "updated": "Updated {{duration}} ago",
+        "notCurrent": "Last known, not current",
         "clickToRefresh": "click to refresh",
         "refreshing": "Refreshing…",
         "refreshFailed": "Refresh failed — showing the last reading"

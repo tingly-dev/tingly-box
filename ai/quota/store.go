@@ -398,12 +398,12 @@ func (s *GormStore) Save(ctx context.Context, usage *ProviderUsage) error {
 		// so the latest state is plainly one or the other: LastErrorAt after
 		// FetchedAt means the newest attempt failed. History is a log of
 		// attempts, so it records the failure as it happened.
-		if usage.LastError != "" && !usage.hasReading() {
+		if usage.LastError != "" && !usage.HasReading() {
 			var prev ProviderUsageRecord
 			err := tx.Where("provider_uuid = ?", record.ProviderUUID).First(&prev).Error
 			switch {
 			case err == nil:
-				if prev.toProviderUsage().hasReading() {
+				if prev.toProviderUsage().HasReading() {
 					prev.ProviderName = record.ProviderName
 					prev.ProviderType = record.ProviderType
 					prev.LastError = record.LastError

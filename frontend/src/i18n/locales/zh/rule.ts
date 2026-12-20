@@ -39,6 +39,7 @@ export default {
         "left": "剩余 {{value}}",
         "resetsIn": "{{duration}} 后重置",
         "updated": "{{duration}} 前更新",
+        "notCurrent": "上次读数，非当前额度",
         "clickToRefresh": "点击刷新",
         "refreshing": "刷新中…",
         "refreshFailed": "刷新失败，显示的是上次读数"
