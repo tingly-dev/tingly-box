@@ -46,6 +46,16 @@ func TestProjectDirsTreeStaysInsideTheCoveredDirectories(t *testing.T) {
 	var p, q db.Project
 	require.Equal(t, http.StatusOK, c.do("POST", "/projects", map[string]any{"type": "folder", "path": work}, &p))
 	require.Equal(t, http.StatusOK, c.do("POST", "/projects", map[string]any{"type": "folder", "path": other}, &q))
+	// Off by default: nothing is read until the project turns it on.
+	var off map[string]any
+	require.Equal(t, http.StatusForbidden, c.do("GET", "/projects/"+p.ID+"/dirs/tree?path=", nil, &off))
+	require.Equal(t, http.StatusForbidden, c.do("GET", "/projects/"+p.ID+"/dirs/file?path=0%2FREADME.md", nil, &off))
+	for _, id := range []string{p.ID, q.ID} {
+		var got db.Project
+		require.Equal(t, http.StatusOK, c.do("PATCH", "/projects/"+id, map[string]any{"config": map[string]any{"project_files": true}}, &got))
+		require.NotNil(t, got.Config)
+		require.True(t, got.Config.ProjectFiles)
+	}
 	tree := func(id, path string, out any) int {
 		return c.do("GET", "/projects/"+id+"/dirs/tree?path="+url.QueryEscape(path), nil, out)
 	}

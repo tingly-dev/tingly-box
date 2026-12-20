@@ -1548,8 +1548,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403
-         * @description Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403
+         * Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)
+         * @description Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)
          */
         get: operations["apiV1ProjectsIdDirsFileGet"];
         put?: never;
@@ -1568,8 +1568,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403)
-         * @description List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403)
+         * List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)
+         * @description List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path "<index>", dir their absolute path); "<index>/<relative path>" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)
          */
         get: operations["apiV1ProjectsIdDirsTreeGet"];
         put?: never;
@@ -2335,6 +2335,8 @@ export interface components {
         };
         ConfigPatch: {
             notifications?: components["schemas"]["NotificationPatch"];
+            /** @description Field project_files */
+            project_files?: boolean;
         };
         ConnectionDraft: {
             /** @description Field api_key */
@@ -3116,6 +3118,8 @@ export interface components {
         };
         ProjectConfig: {
             notifications: components["schemas"]["Notifications"];
+            /** @description Field project_files */
+            project_files: boolean;
         };
         ProjectDefaultsResponse: {
             builtin: components["schemas"]["Project"];

@@ -161,6 +161,10 @@ func (n *Notifications) Set(kind NotificationKind, channel NotificationChannel, 
 // see Project.ConfigJSON.
 type ProjectConfig struct {
 	Notifications Notifications `json:"notifications"`
+	// ProjectFiles turns on the Project files tab: reading the project's
+	// directories from the app (.design/project-files-tab.md). Off by default,
+	// so nothing on disk is served until the user asks for it.
+	ProjectFiles bool `json:"project_files"`
 }
 
 // DefaultProjectConfig is the config of a project that never set one.
@@ -175,6 +179,7 @@ func ParseProjectConfig(raw string) ProjectConfig {
 	n := DefaultNotifications()
 	var stored struct {
 		Notifications map[string]map[string]bool `json:"notifications"`
+		ProjectFiles  *bool                      `json:"project_files"`
 	}
 	if strings.TrimSpace(raw) != "" {
 		_ = json.Unmarshal([]byte(raw), &stored)
@@ -184,7 +189,13 @@ func ParseProjectConfig(raw string) ProjectConfig {
 			n.Set(NotificationKind(kind), NotificationChannel(channel), on)
 		}
 	}
-	return ProjectConfig{Notifications: n}
+	return ProjectConfig{Notifications: n, ProjectFiles: stored.ProjectFiles != nil && *stored.ProjectFiles}
+}
+
+// ProjectFilesOn reports whether the project's directories may be read from
+// the app (the Project files tab).
+func (p *Project) ProjectFilesOn() bool {
+	return ParseProjectConfig(p.ConfigJSON).ProjectFiles
 }
 
 // Notify reports whether the project tells the user about kind on channel.
@@ -201,6 +212,7 @@ func (p *Project) Notify(kind NotificationKind, channel NotificationChannel) boo
 // no-op, so a typo in a setting's name is caught.
 type ConfigPatch struct {
 	Notifications *NotificationPatch `json:"notifications,omitempty"`
+	ProjectFiles  *bool              `json:"project_files,omitempty"`
 }
 
 // NotificationPatch changes the switches it names.
@@ -233,7 +245,7 @@ func (p *ConfigPatch) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("config must be an object")
 	}
 	for key := range top {
-		if key != "notifications" {
+		if key != "notifications" && key != "project_files" {
 			return fmt.Errorf("unknown config setting %q", key)
 		}
 	}
@@ -272,7 +284,11 @@ func (p *ConfigPatch) UnmarshalJSON(b []byte) error {
 // the defaults are written — and keeps every key this version does not know,
 // so a save never drops a newer version's settings.
 func ApplyConfig(raw string, patch ConfigPatch) (string, error) {
-	n := ParseProjectConfig(raw).Notifications
+	cfg := ParseProjectConfig(raw)
+	n := cfg.Notifications
+	if patch.ProjectFiles != nil {
+		cfg.ProjectFiles = *patch.ProjectFiles
+	}
 	if p := patch.Notifications; p != nil {
 		for _, item := range []struct {
 			kind     NotificationKind
@@ -295,13 +311,13 @@ func ApplyConfig(raw string, patch ConfigPatch) (string, error) {
 			}
 		}
 	}
-	return encodeConfig(raw, n)
+	return encodeConfig(raw, n, cfg.ProjectFiles)
 }
 
 // encodeConfig is ApplyConfig's writer: it keeps the stored object as it is
-// except for the notification switches it knows, which it writes only when they
-// differ from the default, and the version it stamps.
-func encodeConfig(raw string, n Notifications) (string, error) {
+// except for the settings it knows, which it writes only when they differ from
+// the default, and the version it stamps.
+func encodeConfig(raw string, n Notifications, projectFiles bool) (string, error) {
 	top := map[string]json.RawMessage{}
 	if strings.TrimSpace(raw) != "" {
 		if err := json.Unmarshal([]byte(raw), &top); err != nil {
@@ -354,6 +370,11 @@ func encodeConfig(raw string, n Notifications) (string, error) {
 			return "", err
 		}
 		top["notifications"] = b
+	}
+	if projectFiles {
+		top["project_files"] = json.RawMessage("true")
+	} else {
+		delete(top, "project_files")
 	}
 	top["v"] = json.RawMessage(strconv.Itoa(ProjectConfigVersion))
 	b, err := json.Marshal(top)

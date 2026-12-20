@@ -499,11 +499,11 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(OKResponse{}))
 
 	api.GET("/projects/:id/dirs/tree", h.dirsTree, tag,
-		swagger.WithDescription("List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"<index>\", dir their absolute path); \"<index>/<relative path>\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403)"),
+		swagger.WithDescription("List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"<index>\", dir their absolute path); \"<index>/<relative path>\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)"),
 		swagger.WithQuery("path", "string", "\"<index>/<relative path>\"; empty lists the covered directories"),
 		swagger.WithResponseModel(LibraryTreeResponse{}))
 	api.GET("/projects/:id/dirs/file", h.downloadDir, tag,
-		swagger.WithDescription("Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403"),
+		swagger.WithDescription("Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)"),
 		swagger.WithQuery("path", "string", "\"<index>/<relative path>\" from /projects/{id}/dirs/tree"))
 	api.GET("/projects/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
@@ -1805,6 +1805,10 @@ func (h *Handler) dirsTree(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if !p.ProjectFilesOn() {
+		apierr.Message(c, http.StatusForbidden, projectFilesOff)
+		return
+	}
 	rel := c.Query("path")
 	entries, err := h.svc.Layout.ListWorkspaceDir(rt.WorkspaceDirs(p), rel)
 	switch {
@@ -1824,11 +1828,19 @@ func (h *Handler) dirsTree(c *gin.Context) {
 	c.JSON(http.StatusOK, LibraryTreeResponse{Path: strings.Trim(rel, "/"), Entries: entries})
 }
 
+// projectFilesOff is the refusal while the project's Project files setting
+// (config.project_files) is off, its default.
+const projectFilesOff = "project files are turned off for this project (Settings → Project files)"
+
 // downloadDir serves a file of the project's covered directories from the
 // handle opened under their checks, as an attachment.
 func (h *Handler) downloadDir(c *gin.Context) {
 	p, ok := h.project(c)
 	if !ok {
+		return
+	}
+	if !p.ProjectFilesOn() {
+		apierr.Message(c, http.StatusForbidden, projectFilesOff)
 		return
 	}
 	f, info, err := h.svc.Layout.OpenWorkspaceFile(rt.WorkspaceDirs(p), c.Query("path"))

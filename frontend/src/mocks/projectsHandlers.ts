@@ -37,7 +37,7 @@ type Proj = {
     repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
     coordinator_effort: string; thread_effort: string; coordinator_auto_answer?: string
     thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string; deleted_at?: string
-    config?: { notifications: Notifications }
+    config?: { notifications: Notifications; project_files?: boolean }
 }
 
 // A project's notification switches (db.Notifications): every kind on both
@@ -49,13 +49,16 @@ const notificationConfig = (off: Partial<Notifications> = {}) => ({
     notifications: Object.fromEntries((['coordinator', 'threads', 'needs_you', 'permissions', 'failures'] as const).map((k) => [k, off[k] ?? allNotifications[k]])) as Notifications,
 })
 
+const projectFilesOff = () => HttpResponse.json({ error: 'project files are turned off for this project (Settings → Project files)' }, { status: 403 })
+
 const projects: Proj[] = [
     {
         id: 'p-latency', type: 'project', main_thread_id: 'main-p-latency', name: 'Payments API latency', goal: 'Get p99 of /charge under 300 ms without dropping retries.',
         instructions: 'Keep changes behind the existing feature flags.', paused: false, starred: true,
         repos: [repo('/Users/me/code/payments-api', 'https://github.com/acme/payments-api'), repo('/Users/me/code/payments-sdk', 'https://gitlab.acme.dev/payments/sdk')],
         coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_auto_answer: 'delay:30', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
-        config: notificationConfig({ failures: { browser: true, im: false }, permissions: { browser: true, im: false } }),
+        // The showcase project has Project files turned on (off by default).
+        config: { ...notificationConfig({ failures: { browser: true, im: false }, permissions: { browser: true, im: false } }), project_files: true },
         created_at: ago(60 * 26), updated_at: ago(4),
     },
     {
@@ -1095,7 +1098,9 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         if (!p) return notFound()
         const { archived, ...rest } = (await request.json()) as Partial<Proj> & { archived?: boolean }
-        Object.assign(p, rest)
+        // The server merges config: a save names only what it changes.
+        const config = rest.config && { ...p.config, ...rest.config } as Proj['config']
+        Object.assign(p, rest, config && { config })
         if (archived !== undefined) {
             if (archived) p.archived_at = ago(0)
             else delete p.archived_at
@@ -1184,13 +1189,15 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/:id/dirs/tree', ({ params, request }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
+        if (!p.config?.project_files) return projectFilesOff()
         const path = new URL(request.url).searchParams.get('path') ?? ''
         const dirs = [...(p.path ? [p.path] : []), ...(p.repos ?? []).map((r) => r.path)]
         if (path === '') return HttpResponse.json({ path, entries: dirs.map((dir, i) => ({ name: dir.split('/').pop()!, path: String(i), kind: 'dir', size: 0, updated_at: ago(30), origin: '', dir })) })
         const entries = dirsTree[path] ?? (/^\d+$/.test(path) && Number(path) < dirs.length ? [] : undefined)
         return entries ? HttpResponse.json({ path, entries }) : HttpResponse.json({ error: 'folder not found' }, { status: 404 })
     }),
-    http.get('/api/v1/projects/:id/dirs/file', ({ request }) => {
+    http.get('/api/v1/projects/:id/dirs/file', ({ params, request }) => {
+        if (!find(params.id as string)?.config?.project_files) return projectFilesOff()
         const path = new URL(request.url).searchParams.get('path') ?? ''
         if (Object.values(dirsTree).flat().some((e) => e.path === path && e.blocked)) return HttpResponse.json({ error: 'this file is not shown here' }, { status: 403 })
         if (path.endsWith('.png')) return new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })

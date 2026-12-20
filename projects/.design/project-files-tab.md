@@ -1,9 +1,10 @@
 # 项目库（Project files）标签
 
-2026-12-20。用户：“新增 projects tab，项目库，和文件库类似，但专门用于查看所覆盖目录的文件（尽可能预览，避免总是下载）”，并强调“注意安全性”。
+2026-12-20。用户：“新增 projects tab，项目库，和文件库类似，但专门用于查看所覆盖目录的文件（尽可能预览，避免总是下载）”，并强调“注意安全性”。之后：“最好是加个开关，可以关闭这个功能，避免对敏感性有要求的用户要面对数据风险？且默认可以关掉”。
 
 ## 决定
 
+0. **每个项目一个开关，默认关闭。** `config.project_files`（项目宽配置 `config_json` 的一个布尔，见 `notification-settings.md`；不加列）。关闭时 Overview 没有这个标签（记住的“项目库”选择回落到 Threads），两条路由整体 403，服务器什么都不读。在 项目设置 → 基础 → 工作目录 卡片里打开（开关就放在它读取的目录旁边）。和 `config` 的其他设置一样，不进项目默认值、不随 Fork 复制：每个项目都要单独决定是否让应用读它的目录。旧项目没有这个键，读作关闭。
 1. **复用资料库的树和预览，不建新组件。** Overview 多一个标签 `files`（en Project files / zh 项目库 / ru Файлы проекта），内容是 `<Library source="dirs">`：同一个 `LazyTree`、同一个 `LibraryPreview`、同一组预览按钮（下载 + 会话的 ⋯ 菜单）。`source="dirs"` 只读：没有上传、删除、文件夹 zip、整棵树搜索；搜索框只筛选已展开的文件夹（`library-tree.md` 的“当前目录”模式）。展开状态单独记忆（`dirs.expanded.<projectId>`）。
 2. **覆盖目录** = 文件夹项目的 `path` + 项目的 `repos[].path`（git 仓库和普通目录），按项目里的顺序，去重（`project.WorkspaceDirs`）。树的第一层就是这些目录，右侧显示绝对路径并可复制。
 3. **两条新路由，不改资料库的**：
@@ -30,12 +31,13 @@
 
 ## 测试
 
-- Go：`internal/server/project_dirs_test.go`——`..`、绝对路径、symlink（目录和文件，指向外部）、越界/非规范下标、另一个项目、`.env`/`.pem`/`.git` 403 且不泄露内容、HTML 以 `attachment` + `nosniff` 返回；受保护目录在覆盖目录（家目录）之内、经 symlink 别名、覆盖目录本身在受保护目录内。
-- 前端：`ProjectFiles.test.tsx`（只读、走 `/dirs/`、代码高亮、Markdown 无脚本、不可预览不下载、密钥不请求）；`LibraryPreview.test.tsx`（HTML/SVG 源码不成标记、不可预览打开对话框且点击不下载）；`attachments.test.tsx`（不再 `window.open(blob:)`、PDF 魔数）。
+- Go：`internal/db/project_config_test.go`（默认关闭、稀疏存储、保留其他设置）；`internal/server/project_dirs_test.go`——关闭时两条路由 403，打开后：`..`、绝对路径、symlink（目录和文件，指向外部）、越界/非规范下标、另一个项目、`.env`/`.pem`/`.git` 403 且不泄露内容、HTML 以 `attachment` + `nosniff` 返回；受保护目录在覆盖目录（家目录）之内、经 symlink 别名、覆盖目录本身在受保护目录内。
+- 前端：`OverviewPane.test.tsx`（关闭时无标签、记住的选择回落）；`ProjectSettingsDialog.test.tsx`（默认关、只发 `config.project_files`）；`ProjectFiles.test.tsx`（只读、走 `/dirs/`、代码高亮、Markdown 无脚本、不可预览不下载、密钥不请求）；`LibraryPreview.test.tsx`（HTML/SVG 源码不成标记、不可预览打开对话框且点击不下载）；`attachments.test.tsx`（不再 `window.open(blob:)`、PDF 魔数）。
 
 ## 没做
 
 - 整棵树搜索（仓库可能很大；资料库的服务端搜索可推广到覆盖目录，需要同样的 blocked 检查和遍历上限）。
 - 文件夹 zip 下载、写操作。
+- 全局开关或“项目默认值”里的开关：`config` 不进默认值；需要的话另议。
 - 文件夹项目（WorkdirPage）没有 Overview，不显示这个标签。
 - 线程 worktree 里的文件（只看覆盖目录本身）。

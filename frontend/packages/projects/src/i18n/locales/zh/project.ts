@@ -449,6 +449,8 @@ export const project: Dict<typeof projectEn> = {
         memoryHelp: 'Claude 记下的项目笔记——需求、决策、踩过的坑、你希望它怎么运作。在对话里让它记住或忘掉某件事，或直接在这里编辑。MEMORY.md 是每个线程都会读的索引。',
         newMemory: '新建记忆文件', memoryFileName: '文件名（例如 release-plan）',
         workingDir: '工作目录',
+        projectFiles: '在概览中显示这些目录的文件',
+        projectFilesHelp: '在概览中增加「项目库」标签页，让本应用以只读方式读取并预览项目目录中的文件。应用数据和可能含密钥的文件（.env、密钥、.git）始终不打开。默认关闭。',
         refreshRemotes: '重新读取仓库链接',
         reposHelp: '新线程会在这些仓库里工作。已有线程保留原工作目录。',
         runtimeDiagnostics: '运行时诊断（只读）',

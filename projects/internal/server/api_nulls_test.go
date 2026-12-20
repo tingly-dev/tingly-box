@@ -47,6 +47,7 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 	store, c := newServer(t, quietAgents())
 	var p, f db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "P"}, &p))
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"config": map[string]any{"project_files": true}}, nil))
 	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &f))
 	th := &db.Thread{ProjectID: p.ID, ParentID: p.MainThreadID, Agent: db.AgentClaudeCode, Status: db.ThreadIdle}
 	require.NoError(t, store.CreateThread(th))

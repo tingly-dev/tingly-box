@@ -35,7 +35,7 @@ function storedTab(): OverviewTab | null {
     return v && (TABS as string[]).includes(v) ? (v as OverviewTab) : null;
 }
 
-export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, libraryFocus, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; /** A path to show in the Library (Library's `focus`). */ libraryFocus?: { path: string; n: number } | null; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
+export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, libraryFocus, selectedId, initialTab, needs, projectFiles }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; /** A path to show in the Library (Library's `focus`). */ libraryFocus?: { path: string; n: number } | null; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps; /** The project's Project files setting: without it there is no such tab. */ projectFiles?: boolean }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const requests = useThreadRequestsContext();
@@ -46,7 +46,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     // (the count can arrive after the first render), else Threads. Without
     // the Needs you props there is no such tab.
     const wanted = picked ?? (waiting > 0 ? 'needs' : 'threads');
-    const tab = wanted === 'needs' && !needs ? 'threads' : wanted;
+    const tab = (wanted === 'needs' && !needs) || (wanted === 'files' && !projectFiles) ? 'threads' : wanted;
     // A path to show brings the Library tab up, even if another was picked in this pane.
     useEffect(() => { if (libraryFocus) setPicked('library'); }, [libraryFocus]);
     const pick = (v: OverviewTab) => {
@@ -97,7 +97,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                     <Tab value="threads" aria-label={!needs && waiting > 0 ? t('overview.threadsWaiting', { count: waiting }) : undefined}
                         label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{t('overview.threads')}{!needs && countBadge}</Box>} />
                     <Tab value="library" label={t('overview.library')} />
-                    <Tab value="files" label={t('overview.projectFiles')} />
+                    {projectFiles && <Tab value="files" label={t('overview.projectFiles')} />}
                 </Tabs>
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, ...((tab === 'library' || tab === 'files') && { overflowY: 'auto', overflowX: 'hidden' }) }}>

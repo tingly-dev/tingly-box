@@ -446,6 +446,8 @@ export const project = {
         memoryHelp: 'Notes Claude keeps about the project — requirements, decisions, pitfalls, how you want it to run. Ask in the conversation to remember or forget something, or edit the files here. MEMORY.md is the index every thread reads.',
         newMemory: 'New memory file', memoryFileName: 'File name (e.g. release-plan)',
         workingDir: 'Working directory',
+        projectFiles: "Show these directories' files in Overview",
+        projectFilesHelp: "Adds a Project files tab to Overview that lets this app read and preview the files in the project's directories, read-only. App data and likely secrets (.env, keys, .git) stay closed. Off by default.",
         refreshRemotes: 'Read the repository links again',
         reposHelp: 'New threads work in these. Existing threads keep their working directories.',
         runtimeDiagnostics: 'Runtime diagnostics (read-only)',

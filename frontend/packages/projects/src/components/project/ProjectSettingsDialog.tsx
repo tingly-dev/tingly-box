@@ -416,6 +416,10 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const initialRepos = projectDirectories(project);
     const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
     const [primary, setPrimary] = useState(primaryPath(project));
+    // The Project files tab reads these directories; off until turned on here.
+    const savedFiles = !!project.config?.project_files;
+    const [filesOn, setFilesOn] = useState(savedFiles);
+    const filesDirty = !defaults && filesOn !== savedFiles;
 
     useEffect(() => setName(project.name), [project.name]);
     useEffect(() => setGoal(project.goal), [project.goal]);
@@ -428,6 +432,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setMode((project.thread_permission_mode || 'auto') as Mode), [project.thread_permission_mode]);
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
     useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
+    useEffect(() => setFilesOn(savedFiles), [savedFiles]);
     // A directory's remote page is recorded when it is added; a remote changed
     // later (or a directory added before pages were recorded) is caught up here,
     // by hand. The rows keep any edit begun meanwhile.
@@ -447,7 +452,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || dirDirty || automation.dirty
+        || runningValue !== project.max_running_threads || dirDirty || filesDirty || automation.dirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
     const canSave = (defaults || !!name.trim()) && !runningInvalid && !automation.expiryInvalid;
 
@@ -472,7 +477,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const tabDefaults = useTabDefaults(project, basicDefaultsOf, fillDefaults);
     const discard = () => {
         setName(project.name); setGoal(project.goal); fillDefaults(project);
-        setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
+        setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); setFilesOn(savedFiles);
     };
 
     const save = () => {
@@ -486,6 +491,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
             // The directory list goes only when it changed: the server checks
             // the directories a save names, so a rename need not wait on them.
             ...(dirDirty && !defaults ? dirPayload : {}),
+            ...(filesDirty ? { config: { project_files: filesOn } } : {}),
         };
         if (session?.launchPickers) {
             body.coordinator_profile = coordProfile;
@@ -551,6 +557,9 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         </Tooltip>
                     )}>
                     <RepoField host={machine} value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
+                    <Divider />
+                    <SwitchRow label={t('projectSettings.projectFiles')} hint={t('projectSettings.projectFilesHelp')}
+                        checked={filesOn} onChange={setFilesOn} />
                 </Card>
 
                 <Card title={t('projectSettings.runtimeDiagnostics')} hint={t('projectSettings.runtimeDiagnosticsHelp')}>

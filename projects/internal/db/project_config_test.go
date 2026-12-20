@@ -144,3 +144,26 @@ func TestProjectsFromBeforeTheConfigColumnReadDefaults(t *testing.T) {
 	require.NoError(t, store.db.Raw("SELECT COUNT(*) FROM projects WHERE config_json IS NULL").Scan(&nulls).Error)
 	assert.Zero(t, nulls)
 }
+
+// Project files are off until a project turns them on; turning them off again
+// leaves nothing stored, and the switch keeps the other settings.
+func TestProjectFilesAreOffByDefault(t *testing.T) {
+	assert.False(t, ParseProjectConfig("").ProjectFiles)
+	assert.False(t, (&Project{}).ProjectFilesOn())
+
+	var patch ConfigPatch
+	require.NoError(t, json.Unmarshal([]byte(`{"project_files":true}`), &patch))
+	raw, err := ApplyConfig(`{"v":1,"notifications":{"failures":{"im":false}},"later":1}`, patch)
+	require.NoError(t, err)
+	got := ParseProjectConfig(raw)
+	assert.True(t, got.ProjectFiles)
+	assert.False(t, got.Notifications.Enabled(NotifyFailures, ChannelIM))
+	assert.True(t, (&Project{ConfigJSON: raw}).ProjectFilesOn())
+
+	require.NoError(t, json.Unmarshal([]byte(`{"project_files":false}`), &patch))
+	raw, err = ApplyConfig(raw, patch)
+	require.NoError(t, err)
+	assert.NotContains(t, raw, "project_files")
+	assert.Contains(t, raw, `"later":1`)
+	assert.Error(t, json.Unmarshal([]byte(`{"project_files":"yes"}`), &patch))
+}
