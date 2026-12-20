@@ -51,7 +51,7 @@ For Docker Compose, building your own image, or troubleshooting, see the [Docker
 
 ## Gateway navigation
 
-On desktop, the left rail lists **Agent**, **Team** and **Tools** under the **Gateway** heading. Choose one to open its page and its own sidebar; **Agent** opens your last visible client or API configuration, not a directory. Click the **Gateway** heading to fold the list (the arrow keys work too: Right opens, Left folds, Escape returns to the heading). **Design** and **Projects** sit under the **Workspace** heading, which folds the same way. Each heading folds on its own, and this browser remembers it. On a phone, opt in to the mobile interface in Preferences or with `?ui=mobile`. Tap **Gateway**, then the current page name above the content to open the page switcher. Use **More** to return to the desktop interface.
+On desktop, the left rail lists the Gateway's pages, **Agent**, **Team** and **Tools**, as one block between dividers. Choose one to open its page and its own sidebar; **Agent** opens your last visible client or API configuration, not a directory. **Design** and **Projects**, the Workspace, form the next block. Up, Down, Home and End move through the rail. On a phone, opt in to the mobile interface in Preferences or with `?ui=mobile`. Tap **Gateway**, then the current page name above the content to open the page switcher. Use **More** to return to the desktop interface.
 
 | To… | Open… |
 | --- | --- |
