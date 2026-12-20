@@ -19,7 +19,7 @@
 
 | 原因 | 规则 |
 |---|---|
-| `app-data` | 实际路径（覆盖目录先 `EvalSymlinks`）在受保护目录之内：宿主传入的 Tingly Box 配置目录（`cfg.ConfigDir`，含凭据和数据库）和 Projects 自己的数据目录（`DataDir`，含 tingly-project 数据库、各项目资料库）。覆盖目录本身在其中时整个目录都关闭。 |
+| `app-data` | 实际路径（覆盖目录先 `EvalSymlinks`）在受保护目录之内：宿主传入的 Tingly Box 配置目录（`cfg.ConfigDir`，含凭据和数据库）和 Projects 自己的数据目录（`DataDir`，含 tingly-project 数据库、各项目资料库）。覆盖目录本身在其中时整个目录都关闭。除路径比较外，还对路径每一段（以及覆盖目录的各级上级）用 `os.SameFile` 与受保护目录比身份，所以大小写不敏感的文件系统上 `.Tingly-Box` 也挡得住。 |
 | `sensitive` | 路径任一段是 `.git`、`.ssh`、`.gnupg`、`.aws`、`.azure`、`.kube`、`.docker`、`.password-store`；文件名是 `.env`、`.env.*`（`.env.example/.sample/.template/.dist` 除外）、`.netrc`、`.npmrc`、`.pypirc`、`.git-credentials`、`.htpasswd`、`.pgpass`、`credentials(.json)`、`id_rsa/id_dsa/id_ecdsa/id_ed25519`；扩展名 `.pem/.key/.p12/.pfx/.jks/.keystore/.kdbx/.ppk`。大小写不敏感。 |
 
 **为什么连下载也不给**：这个标签的用途是“看文件”，而这些文件的价值几乎都在机密本身；用户真要用，可以在本机直接打开。`.git` 关闭是因为 `.git/config` 的远程 URL 可能带令牌，且 git 内部文件对“看文件”没有用处。规则是名单，宁可少关也不误关普通文件；`id_rsa.pub` 不在名单内（公钥）。
