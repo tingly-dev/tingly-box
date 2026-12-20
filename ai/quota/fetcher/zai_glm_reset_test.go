@@ -229,6 +229,30 @@ func TestParseGLMResetCards_WindowBuckets(t *testing.T) {
 	}
 }
 
+// glmMeasuredFixture is a live api.z.ai answer as published by ai-taskbar
+// (docs/SDD-zai-quota-reset.md, measured 2026-11-21; customerId redacted
+// there): bucket arrays sit beside account fields and last*ResetTime.
+const glmMeasuredFixture = `{"code":200,"msg":"Operation successful","success":true,
+ "data":{"customerId":1,"targetType":"PERSONAL","organizationId":null,"projectId":null,
+         "lastFiveHourResetTime":null,"lastWeekResetTime":null,
+         "fiveHourResets":[],
+         "weekResets":[{"recordId":9,"grantType":"GLOBAL","expireTime":"2026-12-22 23:59:59","available":true}]}}`
+
+func TestParseGLMResetCards_MeasuredResponse(t *testing.T) {
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	cards, err := parseGLMResetCards([]byte(glmMeasuredFixture), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cards) != 1 {
+		t.Fatalf("cards = %+v", cards)
+	}
+	c := cards[0]
+	if c.ID != "9" || !c.idNumeric || c.ResetType != "WEEK" || c.Scope != "weekly" || c.GrantType != "GLOBAL" || !c.Available {
+		t.Errorf("card = %+v", c)
+	}
+}
+
 func TestParseGLMResetCards_EmptyBuckets(t *testing.T) {
 	for name, body := range map[string]string{
 		"empty lists": `{"code":200,"success":true,"data":{"fiveHourResets":[],"weekResets":[]}}`,

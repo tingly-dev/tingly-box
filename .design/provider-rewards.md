@@ -40,20 +40,26 @@ POST /api/biz/customer-package-reset/use
      {targetType:"PERSONAL", resetType, recordId, grantType, requestId:<fresh uuid>}
 ```
 
-The list's `data` is an object of per-window buckets (2026-12; matches
-openchamber, magpie and openusage, which read it on `api.z.ai` and
-`open.bigmodel.cn`). The first reader expected one array and failed with
-"unexpected data shape" on it:
+The list's `data` is an object of per-window buckets. The first reader
+expected one array and failed with "unexpected data shape" on it. The shape
+below is the live `api.z.ai` answer published by ai-taskbar
+(`docs/SDD-zai-quota-reset.md`, measured 2026-11-21 and read from the
+console's JS bundle; golden test `TestParseGLMResetCards_MeasuredResponse`);
+openchamber, magpie, openusage and OmniRoute read the same:
 
 ```
-{"fiveHourResets":[{"recordId":201,"available":true,"expireTime":"2026-12-31 23:59:59","grantType":"GLOBAL"}],
- "weekResets":[...]}
+{"code":200,"msg":"Operation successful","success":true,
+ "data":{"customerId":…,"targetType":"PERSONAL","organizationId":null,"projectId":null,
+         "lastFiveHourResetTime":null,"lastWeekResetTime":null,
+         "fiveHourResets":[],
+         "weekResets":[{"recordId":9,"grantType":"GLOBAL","expireTime":"2026-12-22 23:59:59","available":true}]}}
 ```
 
 A record has no `resetType`: the bucket gives it (`FIVE_HOUR` / `WEEK`, sent to
-`use`). `available:false` is not offered. `grantType` is sent back as the
-record gives it (z.ai made it required in late 2026); `DIRECT` only when a
-record has none.
+`use`). `available:false` marks a card that expired within the last 7 days
+(the console still lists those) and is not offered. `grantType` is sent back
+as the record gives it: without it `use` answers "The specified reset attempt
+is unavailable" (OmniRoute #18839); `DIRECT` only when a record has none.
 
 Both are sent with the plan key in `authorization` **without `Bearer`** (the monitor endpoint
 the quota fetch uses is sent with it). `api.z.ai` and team plans are
