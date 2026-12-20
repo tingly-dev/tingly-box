@@ -10,7 +10,7 @@
 3. **两条新路由，不改资料库的**：
    - `GET /api/v1/projects/{id}/dirs/tree?path=`：空 path 列出覆盖目录；`<index>/<相对路径>` 列一层。
    - `GET /api/v1/projects/{id}/dirs/file?path=`：下载/预览一个文件，`module.ServeDownload`（`attachment` + `nosniff`，`http.ServeContent` 流式发送）。
-   认证与资料库相同：挂在宿主的 `/api/v1` 组上，`h.project(c)` 校验项目存在。远程主机：路由带实体 id，`remotehosts/routes_table.go` 里登记为 `routeRewrite`，网关转发给远端，由远端自己的同一套检查把关；前端不需要 `onHost`。
+   认证与资料库相同：挂在宿主的 `/api/v1` 组上，`h.project(c)` 校验项目存在。远程主机：路由带实体 id，`remotehosts/routes_table.go` 里登记为 `routeRewrite`，网关转发给远端，由远端自己的同一套检查把关；前端不需要 `onHost`。下载走 #3305 的签名链接：`/dirs/file` 登记在宿主 `download_link.go` 的 `downloadRoutes` 里，签名只代替令牌，路由自己的检查（开关、`blocked`、`os.Root`）照常执行。
 4. **客户端从不指定目录。** path 的第一段是覆盖目录的下标（严格十进制，`00`、`-1`、越界都是 400），所以请求只能落在本项目自己的目录里；换一个项目 id，下标指向的是那个项目的目录。
 5. **路径边界沿用资料库的策略**（`library_root.go`，抽出 `listRootDir` / `openRootFile` 两边共用）：每次请求在覆盖目录上 `os.OpenRoot`，`..`、绝对路径、NUL、Windows 保留名在 `cleanLibraryRel` 拒绝；路径上任何一段是 symlink 都拒绝（链接只列出、显示目标，从不跟随）；只服务普通文件；打开后再 `Lstat` 比对，防止检查与打开之间被换成链接。
 

@@ -99,7 +99,42 @@ The `<id>-` prefix is a storage detail: both download routes (and the Library
 tab's download button) save an upload under the name it was given
 (`project.DownloadName`, `downloadName` in `Library.tsx`). Only direct children
 of `uploads/` are renamed; any other file keeps its stored name. Folder zips keep stored names: two uploads can share a
-name, and a zip entry has to stay unique.
+name, and a zip entry has to stay unique. `send_file` sends a file under the
+name it was asked by (a link keeps its own name, not its target's), and an
+upload sent again keeps its given name instead of gaining a second prefix.
+
+## Downloads stream through a signed link
+
+Every download (Library file or folder zip, attachment, sent file, a file the
+preview does not know) is saved through a plain `<a href download>`, so the
+browser streams it to disk from the first byte and names it from the
+server's `Content-Disposition`. Fetching it into a blob first held the whole
+file in memory and showed nothing until the last byte; `window.open` of a blob
+URL saved it under a random id.
+
+- **Header** (`module.ContentDisposition`): an ASCII-only `filename="…"`
+  (anything else, quotes and `%` become `_`) plus `filename*=UTF-8''…` when
+  the name needs it; control characters and path separators never reach it.
+  Files go out through `http.ServeContent` (length, ranges, `nosniff`),
+  folders as a zip written as it is read.
+- **Auth:** a link cannot carry the user token, so Tingly Box's Projects
+  module signs one (`POST /api/v1/projects/download-links`,
+  `internal/server/module/projects/download_link.go`): HMAC over the exact
+  path and query, a per-process key, one minute, GET/HEAD only, and only for
+  the download routes listed there (a new download route is added to that
+  list). The signature stands in for the token on that request and is
+  stripped before the handler and the remote-host gateway see it; the
+  route's own path and symlink checks still run. Signing in the host, not in
+  Projects, keeps it working for a remote host's file: the link is checked
+  here and the gateway forwards with the host's own token (Range included).
+- **Hosts:** `ProjectsHost.download.link` makes the link; without it (the
+  standalone app, no user token) the file's own URL is followed. The desktop
+  window cannot follow download links (gui-host-bridge.md), so it returns no
+  link and the fetched blob goes to the native Save dialog
+  (`download.saveBlob`).
+- **Errors:** before the link is followed, a `Range: bytes=0-0` request asks
+  for the first byte, so a refusal (missing file, folder over the zip limit)
+  is the server's message in a toast, not a failed download.
 
 ## Files from IM chats keep their names
 

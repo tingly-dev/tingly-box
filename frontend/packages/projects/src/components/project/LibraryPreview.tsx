@@ -92,22 +92,6 @@ export async function throwIfNotOk(res: Response) {
     if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
 }
 
-/** Fetches a file through the host's authentication and saves it under `filename`; a refusal (the server's own message) reaches `onError`. */
-export async function saveFile(url: string, filename: string, onError?: (message: string) => void) {
-    try {
-        const res = await apiFetch(url);
-        await throwIfNotOk(res);
-        const blobUrl = URL.createObjectURL(await res.blob());
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = filename;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
-    } catch (e) {
-        onError?.((e as Error).message);
-    }
-}
-
 /**
  * The shared preview of one file. Every file opens here, previewable or not,
  * so a click never downloads by itself: an image, a PDF (the browser's own

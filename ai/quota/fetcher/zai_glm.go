@@ -40,10 +40,10 @@ func (f *GLMFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.P
 
 	// Reset cards are extra: a list that cannot be read must never take the
 	// windows down with it, but it is logged so a changed contract is seen.
+	// A partly readable list still shows the cards it did read.
 	cards, cardsErr := f.listResetCards(ctx, provider)
 	if cardsErr != nil {
 		logrus.WithError(cardsErr).WithField("provider_uuid", provider.UUID).Warn("glm reset cards not read")
-		return usage, nil
 	}
 	addGLMResetCards(usage, cards)
 	return usage, nil

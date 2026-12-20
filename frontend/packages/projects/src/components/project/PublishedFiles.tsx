@@ -7,7 +7,8 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type PublishedFile } from '../../client';
 import { formatSize, useStoredFile } from '../attachments';
 import { ArrowForward, Description, Download, FileMissing, Search } from '../icons';
-import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
+import { LibraryPreview, previewKind, type PreviewFile } from './LibraryPreview';
+import { saveFile } from '../../utils/download';
 import { useNotify } from '../../hooks/useNotify';
 import { timeAgo } from '../../utils/format';
 
@@ -117,12 +118,12 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
         return f ? fileSrc(f) : '';
     }, [byPath]);
     const images = useMemo<PreviewFile[]>(() => filtered.filter((f) => !f.missing && previewKind(f.name) === 'image').map(({ path, name, size }) => ({ path, name, size })), [filtered]);
+    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
     const open = (f: PublishedFile) => {
         if (f.missing) return;
         // Every kind opens the preview; one it cannot show offers Download there.
         setPreview(f);
     };
-    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
 
     if (files.length === 0) {
         return (

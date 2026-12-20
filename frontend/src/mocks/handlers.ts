@@ -1207,6 +1207,8 @@ const mockQuotas: Record<string, any> = {
         expires_at: inOneHour,
         last_error: 'unexpected status code: 403: {"error":{"type":"permission_denied","message":"api key is disabled"}}',
         last_error_at: new Date(now.getTime() - 4 * 60 * 1000).toISOString(),
+        freshness: 'unauthorized',
+        freshness_reason: 'unexpected status code: 403: {"error":{"type":"permission_denied","message":"api key is disabled"}}',
         backoff: { failures: 3, next_attempt_at: new Date(now.getTime() + 36 * 60 * 1000).toISOString() },
         windows: [
             {
@@ -4735,6 +4737,11 @@ export const handlers = [
                 { type: 'session', balance: false, text: '14% left', used_percent: 86, resets_at: hours(2.2), limit_reached: false },
                 { type: 'weekly', balance: false, text: '81% left', used_percent: 19, resets_at: hours(80), limit_reached: false },
             ]
+        // ?mockQuota=lastKnown: the route's provider was refused after a good
+        // reading, so the segments are last-known (.design/quota-freshness.md).
+        if (new URLSearchParams(window.location.search).get('mockQuota') === 'lastKnown') {
+            for (const seg of quota) Object.assign(seg, { freshness: 'unauthorized', fetched_at: hours(-3) })
+        }
         return HttpResponse.json({
             scenario: profile ? `claude_code:${profile}` : 'claude_code',
             requested_model: tier.model, provider_name: tier.provider_name, provider_model: tier.provider_model, quota,

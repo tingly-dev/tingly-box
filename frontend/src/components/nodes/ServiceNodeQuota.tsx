@@ -15,10 +15,7 @@ import {
     tightestWindow,
 } from '@/types/quota';
 import NodeTooltip from './NodeTooltip.tsx';
-
-// Older than this, the figure is dimmed: the cache is refreshed in the
-// background, so a stale snapshot means the refresher could not reach upstream.
-const STALE_AFTER_MS = 60 * 60 * 1000;
+import { NOT_CURRENT_OPACITY, isQuotaCurrent } from '../credential/quotaFreshness';
 
 /**
  * The provider's binding quota on a service node: a ring showing the remaining
@@ -39,7 +36,9 @@ export const ServiceNodeQuota: React.FC<{ providerUuid: string }> = ({ providerU
     const color = quotaRingColor(theme, remaining);
     const now = Date.now();
     const fetchedAt = quota.fetched_at ? new Date(quota.fetched_at).getTime() : NaN;
-    const stale = Number.isFinite(fetchedAt) && now - fetchedAt > STALE_AFTER_MS;
+    // A reading kept past a failed or refused fetch, or older than a day, is
+    // last-known: dimmed and labelled, as in QuotaCell (.design/quota-freshness.md).
+    const notCurrent = !isQuotaCurrent(quota, now);
 
     const tooltip = (
         <Box sx={{ minWidth: 160 }}>
@@ -58,6 +57,9 @@ export const ServiceNodeQuota: React.FC<{ providerUuid: string }> = ({ providerU
                     </Box>
                 );
             })}
+            {notCurrent && (
+                <Box sx={{ mt: 0.5, opacity: 0.7 }}>{t('rule.service.quota.notCurrent')}</Box>
+            )}
             {failed && (
                 <Box sx={{ mt: 0.5, color: getStatusColor(theme, 'error') }}>{t('rule.service.quota.refreshFailed')}</Box>
             )}
@@ -93,7 +95,7 @@ export const ServiceNodeQuota: React.FC<{ providerUuid: string }> = ({ providerU
                 sx={{
                     display: 'inline-flex',
                     borderRadius: '50%',
-                    opacity: stale && !refreshing ? 0.5 : 1,
+                    opacity: notCurrent && !refreshing ? NOT_CURRENT_OPACITY : 1,
                     cursor: refreshing ? 'progress' : 'pointer',
                     ...(refreshing && quotaRingSpinSx),
                 }}

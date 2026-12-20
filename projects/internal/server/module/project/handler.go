@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -1882,7 +1881,7 @@ func (h *Handler) archiveLibrary(c *gin.Context) {
 		return
 	}
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": a.Filename()}))
+	c.Header("Content-Disposition", module.ContentDisposition(a.Filename()))
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Status(http.StatusOK)
 	// Headers are out by now. Ending the response normally would give the

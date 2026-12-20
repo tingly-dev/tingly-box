@@ -70,9 +70,10 @@ provider 变为不支持（无 fetcher）时丢弃其状态。
 - **历史表照旧记录这次失败**（无读数的失败行）：历史是尝试的日志，`QuotaHistoryView` 也靠它标出失败点；
   不能用带旧读数的行冒充一次新的采样。
 - `Manager.fetchProviderQuota` 失败时返回**落库后的那条记录**（旧读数 + 错误），所以手动刷新的响应与之后的读取一致。
-- **只展示，不用于决策**：带 `LastError` 的记录里的读数可能已是数小时前的，所以智能路由（`service_quota`）、状态栏、
-  `Summary` 的"接近用尽"计数都把它当作**未知**——与以前失败即无读数时的行为完全一致。展示面（Credentials 列表、
-  `QuotaCell`、`ProviderQuotaContext`）显示旧读数，并把它变暗（与过期快照同一种处理），tooltip 里仍显示"Updated N ago"
+- **只展示，不用于决策**：带 `LastError` 的记录里的读数可能已是数小时前的，决策路径（智能路由、`quota_percent` 限额、
+  中继、状态栏、`Summary`）一律当作**未知**。统一规则见 [quota-freshness.md](./quota-freshness.md)：每条读数有
+  `freshness`（fresh / stale / failed / unauthorized，成功后 1 天内且无更新的失败才算 fresh），决策只走
+  `Manager.CurrentQuota`。展示面显示旧读数，变暗并标"Last known, not current"，tooltip 里仍显示"Updated N ago"
   （取自上次成功时间）和错误原文。点击单元格 = 强制刷新，不变。
 - 前端 `ProviderQuotaContext.refresh`：响应里带 `last_error` 但仍有 windows 时，用它替换旧记录并标记 failed；
   只有"从未成功过"（无 windows）时才保留旧快照不动。

@@ -8,6 +8,7 @@ import { coalescedFetch, forgetInflight, noteMutation } from './coalescedFetch';
 import { reportResponse } from './authState';
 import { getControlApiHeaders } from './openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
+import { host } from '@/host';
 
 /** Fired when a project is created, changed or deleted, so nav that shows project state refreshes. */
 export const PROJECTS_CHANGED_EVENT = 'tingly:projects-changed';
@@ -150,3 +151,23 @@ interface ProjectSummaryLite {
 
 /** How many threads of a project wait on the user (waiting or failed): the rail dot's measure. */
 export const waitingOf = (threads: ProjectSummaryLite['threads']): number => (threads?.waiting ?? 0) + (threads?.failed ?? 0);
+
+/**
+ * A link the browser can follow to save a Projects file without the user
+ * token: the server signs the file's URL for one minute (POST
+ * /api/v1/projects/download-links), so the download is a plain `<a href>`
+ * that streams to disk under the server-given name. Null in the desktop
+ * window, whose WebView has no download handling; Projects then fetches the
+ * file and hands it to `host.saveFile` (the shell's Save dialog).
+ */
+export async function projectsDownloadLink(url: string): Promise<string | null> {
+    if (host.kind === 'desktop') return null;
+    const res = await projectsFetch('/api/v1/projects/download-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+    if (!res.ok || !body.url) throw new Error(body.error ?? res.statusText);
+    return `${await getApiBaseUrl()}${body.url}`;
+}

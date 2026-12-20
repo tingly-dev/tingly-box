@@ -5,7 +5,8 @@ import { apiFetch, type Attachment } from '../client';
 import { Attach, ContentCopy, Description, Download, FileMissing, FolderOpen, MoreHoriz, OpenInNew } from './icons';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './project/LibraryPreview';
+import { LibraryPreview, previewKind, type PreviewFile } from './project/LibraryPreview';
+import { saveFile } from '../utils/download';
 import { useNotify } from '../hooks/useNotify';
 
 /** A paste longer than this becomes a file instead of filling the box. */

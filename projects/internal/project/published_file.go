@@ -48,6 +48,10 @@ func (s *Service) publishFile(ctx context.Context, threadID, source, caption str
 		return nil, false, err
 	}
 	allowed := false
+	// The name the file is sent under is the one it was asked for by (a link
+	// keeps its own name, not its target's), and an upload sent again keeps
+	// the name a person gave it, not its stored id-prefixed one.
+	name := filepath.Base(source)
 	for _, root := range []string{t.Cwd, s.Layout.LibraryDir(t.ProjectID)} {
 		if root == "" {
 			continue
@@ -60,6 +64,11 @@ func (s *Service) publishFile(ctx context.Context, threadID, source, caption str
 		if e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
 			allowed = true
 			break
+		}
+	}
+	if lib, e := filepath.EvalSymlinks(s.Layout.LibraryDir(t.ProjectID)); e == nil {
+		if rel, e := filepath.Rel(lib, path); e == nil && DownloadName(rel) != filepath.Base(rel) {
+			name = DownloadName(rel)
 		}
 	}
 	if !allowed {
@@ -85,7 +94,7 @@ func (s *Service) publishFile(ctx context.Context, threadID, source, caption str
 			return nil, false, err
 		}
 	}
-	a, err := s.Layout.SaveAttachment(t.ProjectID, filepath.Base(path), f, 200<<20)
+	a, err := s.Layout.SaveAttachment(t.ProjectID, name, f, 200<<20)
 	if err != nil {
 		return nil, false, err
 	}

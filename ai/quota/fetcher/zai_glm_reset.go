@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +35,7 @@ type glmResetCard struct {
 	ID        string // record id, as sent back to the use endpoint
 	idNumeric bool   // the upstream id is a number and is sent as one
 	ResetType string // upstream's own value, sent back unchanged
+	GrantType string // upstream's own value, sent back unchanged
 	Scope     string // "weekly" or "5h", for display and confirmation
 	ExpiresAt time.Time
 	Available bool
@@ -72,42 +75,143 @@ func parseGLMResetCards(body []byte, now time.Time) ([]glmResetCard, error) {
 	if !env.ok() {
 		return nil, fmt.Errorf("reset cards: %s", env.text())
 	}
+	// rows may be partial with err set: one unreadable window bucket must not
+	// hide the cards read from the other.
 	rows, err := glmResetRows(env.Data)
-	if err != nil {
-		return nil, err
-	}
 	cards := make([]glmResetCard, 0, len(rows))
 	for _, row := range rows {
-		cards = append(cards, readGLMResetCard(row, now))
+		cards = append(cards, readGLMResetCard(row.fields, row.resetType, now))
 	}
-	return cards, nil
+	return cards, err
 }
 
-// glmResetRows finds the array of cards: data itself, or the first array
-// under a list-like key of data.
-func glmResetRows(data json.RawMessage) ([]map[string]any, error) {
-	if len(bytes.TrimSpace(data)) == 0 || string(bytes.TrimSpace(data)) == "null" {
+// glmResetBuckets are the per-window lists the console returns today
+// (2026-12, same on open.bigmodel.cn and api.z.ai):
+//
+//	data: {"fiveHourResets":[{recordId, available, expireTime, grantType}], "weekResets":[...]}
+//
+// A record there carries no resetType; the bucket's value is what the use
+// endpoint takes for it.
+var glmResetBuckets = []struct{ key, resetType string }{
+	{"fiveHourResets", "FIVE_HOUR"},
+	{"weekResets", "WEEK"},
+}
+
+// glmResetListKeys are the older single-list spellings, still accepted.
+var glmResetListKeys = []string{"list", "records", "rows", "items", "resets", "data"}
+
+type glmResetRow struct {
+	fields    map[string]any
+	resetType string // from the bucket; "" when the row must carry its own
+}
+
+// glmResetRows finds the cards: the window buckets of data, data itself as an
+// array, or an array under a list-like key of data. Empty or null lists are
+// no cards. Errors name the field and the JSON type found there.
+func glmResetRows(data json.RawMessage) ([]glmResetRow, error) {
+	switch jsonKind(data) {
+	case "null":
 		return nil, nil
-	}
-	var rows []map[string]any
-	if err := json.Unmarshal(data, &rows); err == nil {
-		return rows, nil
+	case "array":
+		rows, err := glmResetArray("data", data, "")
+		return rows, err
+	case "object":
+	default:
+		return nil, fmt.Errorf("reset cards: data is %s, want an object or an array", jsonKind(data))
 	}
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(data, &obj); err != nil {
-		return nil, fmt.Errorf("reset cards: unexpected data shape")
+		return nil, fmt.Errorf("reset cards: decode data: %w", err)
 	}
-	for _, key := range []string{"list", "records", "rows", "items", "resets", "data"} {
-		if raw, ok := obj[key]; ok {
-			if err := json.Unmarshal(raw, &rows); err == nil {
-				return rows, nil
-			}
+
+	var rows []glmResetRow
+	var errs []error
+	found := false
+	for _, b := range glmResetBuckets {
+		raw, ok := obj[b.key]
+		if !ok {
+			continue
+		}
+		found = true
+		got, err := glmResetArray("data."+b.key, raw, b.resetType)
+		rows = append(rows, got...)
+		if err != nil {
+			errs = append(errs, err)
 		}
 	}
-	return nil, fmt.Errorf("reset cards: unexpected data shape")
+	if found {
+		return rows, errors.Join(errs...)
+	}
+
+	for _, key := range glmResetListKeys {
+		if raw, ok := obj[key]; ok {
+			return glmResetArray("data."+key, raw, "")
+		}
+	}
+	if len(obj) == 0 {
+		return nil, nil
+	}
+	keys := make([]string, 0, len(obj))
+	for k := range obj {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return nil, fmt.Errorf("reset cards: no card list in data (keys: %s; want fiveHourResets/weekResets or list)", strings.Join(keys, ", "))
 }
 
-func readGLMResetCard(row map[string]any, now time.Time) glmResetCard {
+// glmResetArray reads one list of card objects; null is an empty list.
+func glmResetArray(field string, raw json.RawMessage, resetType string) ([]glmResetRow, error) {
+	switch kind := jsonKind(raw); kind {
+	case "null":
+		return nil, nil
+	case "array":
+	default:
+		return nil, fmt.Errorf("reset cards: %s is %s, want an array", field, kind)
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, fmt.Errorf("reset cards: decode %s: %w", field, err)
+	}
+	rows := make([]glmResetRow, 0, len(items))
+	var errs []error
+	for i, item := range items {
+		var fields map[string]any
+		if kind := jsonKind(item); kind != "object" {
+			errs = append(errs, fmt.Errorf("reset cards: %s[%d] is %s, want an object", field, i, kind))
+			continue
+		}
+		if err := json.Unmarshal(item, &fields); err != nil {
+			errs = append(errs, fmt.Errorf("reset cards: decode %s[%d]: %w", field, i, err))
+			continue
+		}
+		rows = append(rows, glmResetRow{fields: fields, resetType: resetType})
+	}
+	return rows, errors.Join(errs...)
+}
+
+// jsonKind names the JSON type of raw for error messages; empty is "null".
+func jsonKind(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return "null"
+	}
+	switch raw[0] {
+	case '{':
+		return "object"
+	case '[':
+		return "array"
+	case '"':
+		return "a string"
+	case 't', 'f':
+		return "a boolean"
+	case 'n':
+		return "null"
+	default:
+		return "a number"
+	}
+}
+
+func readGLMResetCard(row map[string]any, bucketType string, now time.Time) glmResetCard {
 	card := glmResetCard{}
 	for _, key := range []string{"recordId", "id", "record_id"} {
 		if v, ok := row[key]; ok && v != nil {
@@ -124,6 +228,10 @@ func readGLMResetCard(row map[string]any, now time.Time) glmResetCard {
 		}
 	}
 	card.ResetType = glmString(row, "resetType", "type", "reset_type")
+	if card.ResetType == "" {
+		card.ResetType = bucketType
+	}
+	card.GrantType = glmString(row, "grantType", "grant_type")
 	upper := strings.ToUpper(card.ResetType)
 	switch {
 	case strings.Contains(upper, "WEEK"):
@@ -139,6 +247,9 @@ func readGLMResetCard(row map[string]any, now time.Time) glmResetCard {
 	spent := false
 	switch status { // whole words: "UNUSED" is not "USED"
 	case "USED", "EXPIRED", "INVALID", "CONSUMED", "REVOKED":
+		spent = true
+	}
+	if avail, ok := row["available"].(bool); ok && !avail {
 		spent = true
 	}
 	card.Available = card.ID != "" && !spent && (card.ExpiresAt.IsZero() || card.ExpiresAt.After(now))
@@ -267,10 +378,8 @@ func (f *GLMFetcher) Redeem(ctx context.Context, provider *ai.Provider, rewardID
 	if err := f.Validate(provider); err != nil {
 		return "", err
 	}
-	cards, err := f.listResetCards(ctx, provider)
-	if err != nil {
-		return "", fmt.Errorf("read reset cards before spending: %w", err)
-	}
+	// A partly readable list still identifies a card read from a good bucket.
+	cards, listErr := f.listResetCards(ctx, provider)
 	var card *glmResetCard
 	for i := range cards {
 		if cards[i].ID == rewardID && cards[i].Available {
@@ -279,6 +388,9 @@ func (f *GLMFetcher) Redeem(ctx context.Context, provider *ai.Provider, rewardID
 		}
 	}
 	if card == nil {
+		if listErr != nil {
+			return "", fmt.Errorf("read reset cards before spending: %w", listErr)
+		}
 		return "", quota.ErrRewardNotFound
 	}
 
@@ -287,11 +399,17 @@ func (f *GLMFetcher) Redeem(ctx context.Context, provider *ai.Provider, rewardID
 		n, _ := strconv.ParseInt(card.ID, 10, 64)
 		recordID = n
 	}
+	// grantType is the record's own value (z.ai made it required in late
+	// 2026 and lists "GLOBAL"); "DIRECT" is the older community default.
+	grantType := card.GrantType
+	if grantType == "" {
+		grantType = "DIRECT"
+	}
 	status, body, err := f.glmResetRequest(ctx, provider, http.MethodPost, glmResetUsePath, map[string]any{
 		"targetType": "PERSONAL",
 		"resetType":  card.ResetType,
 		"recordId":   recordID,
-		"grantType":  "DIRECT",
+		"grantType":  grantType,
 		"requestId":  uuid.NewString(),
 	})
 	if err != nil {
