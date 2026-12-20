@@ -14,6 +14,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
+	sdk "github.com/tingly-dev/tingly-design/go"
 )
 
 // fixture is a projects root with two Design projects and a scripted agent:
@@ -191,31 +192,132 @@ func TestAgentStopEndsOnlyThatTurn(t *testing.T) {
 	first.Stop() // after the end: harmless
 }
 
-func TestAgentDeniesPromptsItCannotShow(t *testing.T) {
+// A tool it was not given and a question go to the module as neutral request
+// lines; the module's answers (Respond) reach Claude Code.
+func TestAgentHandsRequestsOnAndAnswersThem(t *testing.T) {
 	a, _, root := agentFixture(t, func(turn *enginetest.Turn) error {
-		r, err := turn.Approve("req-1", "Bash", map[string]any{"command": "rm -rf /"})
+		r, err := turn.Approve("req-1", "Bash", map[string]any{"command": "ls"})
 		if err != nil {
 			return err
 		}
-		if r.Approved {
-			return errors.New("approved without a person")
+		if !r.Approved {
+			return errors.New("the person's yes did not arrive")
 		}
 		ask, err := turn.Ask("req-2", "Which colour?")
 		if err != nil {
 			return err
 		}
-		if ask.Approved {
-			return errors.New("answered without a person")
+		if ask.Approved || ask.Reason != "The person declined this in the Design editor." {
+			return errors.New("the person's no did not arrive: " + ask.Reason)
 		}
 		return nil
 	})
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
+	run, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	drain(t, turn)
-	if err := turn.Wait(); err != nil {
+	answer := run.(interface {
+		Respond(string, sdk.AgentDecision) error
+	})
+	var requests []map[string]any
+	for raw := range run.Messages() {
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatalf("event is not JSON: %s", raw)
+		}
+		if m["td"] != float64(1) || m["type"] != "request" {
+			continue
+		}
+		req := m["request"].(map[string]any)
+		requests = append(requests, req)
+		switch req["id"] {
+		case "req-1":
+			if req["kind"] != "approval" || req["tool"] != "Bash" || req["input"].(map[string]any)["command"] != "ls" {
+				t.Fatalf("approval line: %v", m)
+			}
+			if err := answer.Respond("req-1", sdk.AgentDecision{Allow: true, By: "person"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := answer.Respond("req-1", sdk.AgentDecision{Allow: true}); !errors.Is(err, ErrNoRequest) {
+				t.Fatalf("a second answer: %v", err)
+			}
+		case "req-2":
+			if req["kind"] != "ask" || req["reason"] != "Which colour?" {
+				t.Fatalf("ask line: %v", m)
+			}
+			if err := answer.Respond("req-2", sdk.AgentDecision{By: "person"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := run.Wait(); err != nil {
 		t.Fatal(err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("requests: %v", requests)
+	}
+}
+
+// Through the module: a turn's request shows on the delegate event and the
+// person's answer over POST …/delegate/{id}/respond reaches Claude Code.
+func TestWorkspaceAgentRequestRoundTrip(t *testing.T) {
+	answered := make(chan agentboot.ApprovalResponse, 1)
+	a, _, root := agentFixture(t, func(turn *enginetest.Turn) error {
+		turn.Init("tb-model")
+		r, err := turn.Approve("req-9", "WebFetch", map[string]any{"url": "https://example.com"})
+		if err != nil {
+			return err
+		}
+		answered <- r
+		turn.Say("Fetched.", 1, 1)
+		return nil
+	})
+	w, err := New(root, func() string { return "admin" }, a, Render{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	cookie := w.mint(false)
+	call := func(method, path, body string) (int, string) {
+		t.Helper()
+		r := httptest.NewRequest(method, Prefix+path, strings.NewReader(body))
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		w.ServeHTTP(rec, r)
+		return rec.Code, rec.Body.String()
+	}
+	if code, body := call("POST", "/api/projects", `{"name":"demo","kind":"design","title":"Demo"}`); code != 200 {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	code, body := call("POST", "/api/projects/demo/delegate", `{"prompt":"fetch it","source":"editor"}`)
+	var started struct {
+		ID string `json:"id"`
+	}
+	json.Unmarshal([]byte(body), &started)
+	if code != 200 || started.ID == "" {
+		t.Fatalf("delegate: %d %s", code, body)
+	}
+	timeout := time.After(10 * time.Second)
+	// The request is open once the module takes an answer for it.
+	for {
+		code, body = call("POST", "/api/projects/demo/delegate/"+started.ID+"/respond", `{"requestId":"req-9","allow":true}`)
+		if code == 200 {
+			break
+		}
+		select {
+		case <-timeout:
+			t.Fatalf("respond: %d %s", code, body)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	select {
+	case r := <-answered:
+		if !r.Approved {
+			t.Fatalf("answer: %+v", r)
+		}
+	case <-timeout:
+		t.Fatal("the answer did not reach the agent")
 	}
 }
 
