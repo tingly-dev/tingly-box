@@ -73,14 +73,14 @@ tasks:
 
   web:stage:
     internal: true
-    # internal/web/dist = the committed placeholder + frontend/dist when that
-    # is a production build (see web:bundle's status), so a binary built from
-    # it embeds exactly what `task build` ships.
+    # The old `cleanup` + copy, with the copy only when frontend/dist is a
+    # production build (see web:bundle's status), so a binary built from it
+    # embeds exactly what `task build` ships.
     cmds:
+      - task: cleanup
       - |
-        mkdir -p internal/web/dist
-        find internal/web/dist -mindepth 1 -maxdepth 1 ! -name PLACEHOLDER.md -exec rm -rf {} +
         if [ -n "$(find frontend/dist/assets -name '*.br' -print -quit 2>/dev/null)" ]; then
+          mkdir -p internal/web/dist/
           cp -R frontend/dist/* internal/web/dist/
         fi
 
