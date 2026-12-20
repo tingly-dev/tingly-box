@@ -82,19 +82,37 @@ func (p *ProviderUsage) FreshnessAt(now time.Time, freshFor time.Duration) (Fres
 	return FreshnessFresh, ""
 }
 
-// IsCurrent reports whether the reading is fresh: the Manager's verdict when
-// it annotated the usage (GetQuota/ListQuota/CurrentQuota and refresh
-// results, which honour Config.FreshFor), judged here with DefaultFreshFor
-// otherwise.
-func (p *ProviderUsage) IsCurrent() bool {
+// Verdict is the reading's freshness: the Manager's verdict when it annotated
+// the usage (GetQuota/ListQuota/CurrentQuota and refresh results, which honour
+// Config.FreshFor), judged here with DefaultFreshFor otherwise — so a usage
+// built elsewhere is never current by accident.
+func (p *ProviderUsage) Verdict() Freshness {
 	if p == nil {
-		return false
+		return FreshnessFailed
 	}
 	if p.Freshness != "" {
-		return p.Freshness == FreshnessFresh
+		return p.Freshness
 	}
 	f, _ := p.FreshnessAt(time.Now(), 0)
-	return f == FreshnessFresh
+	return f
+}
+
+// IsCurrent reports whether the reading is fresh (see Verdict).
+func (p *ProviderUsage) IsCurrent() bool {
+	return p.Verdict() == FreshnessFresh
+}
+
+// RequireCurrent passes a current reading through and turns any other into a
+// *NotCurrentError: the gate every decision read goes through.
+func RequireCurrent(usage *ProviderUsage) (*ProviderUsage, error) {
+	if !usage.IsCurrent() {
+		reason := ""
+		if usage != nil {
+			reason = usage.FreshnessReason
+		}
+		return nil, &NotCurrentError{Freshness: usage.Verdict(), Reason: reason}
+	}
+	return usage, nil
 }
 
 // annotateFreshness fills in the derived Freshness fields. Never stored.

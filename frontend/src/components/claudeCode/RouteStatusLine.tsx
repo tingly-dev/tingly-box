@@ -7,20 +7,11 @@ import {formatTokens} from '@tingly/projects/transcript';
 import {cacheHitPct, type SessionUsage} from './sessionUsage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
+import type {components} from '@/client/schema';
 
 // Where a session's requests are routed and the quota they draw on: the
 // Tingly Box half of the line (GET /scenario/:scenario/route).
-export interface RouteQuota {
-    type: string;
-    balance: boolean;
-    text: string;
-    used_percent: number;
-    resets_at?: string;
-    limit_reached: boolean;
-    /** "fresh", or why the figure is only last-known (.design/quota-freshness.md). */
-    freshness?: string;
-    fetched_at?: string;
-}
+export type RouteQuota = components['schemas']['RouteQuotaSegment'];
 
 export interface RouteStatus {
     scenario: string;

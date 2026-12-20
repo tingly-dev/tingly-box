@@ -491,19 +491,16 @@ func QuotaSegments(usage *quota.ProviderUsage) []QuotaSegment {
 	if usage == nil {
 		return nil
 	}
-	freshness := usage.Freshness
-	if freshness == "" {
-		freshness, _ = usage.FreshnessAt(time.Now(), 0)
-	}
+	freshness := usage.Verdict()
 	var out []QuotaSegment
 	for _, window := range usage.Windows {
 		if window == nil {
 			continue
 		}
 		seg := QuotaSegment{
-			Type:         string(window.Type),
-			UsedPercent:  window.Percent(),
-			ResetsAt:     window.ResetsAt,
+			Type:        string(window.Type),
+			UsedPercent: window.Percent(),
+			ResetsAt:    window.ResetsAt,
 			// "Exhausted" is a claim about now: a last-known one may have
 			// refilled since, so only a current reading makes it.
 			LimitReached: window.LimitReached != nil && *window.LimitReached && freshness == quota.FreshnessFresh,

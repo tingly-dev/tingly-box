@@ -198,14 +198,14 @@ func (m *Manager) GetQuota(ctx context.Context, providerUUID string) (*ProviderU
 // for this. ErrUsageNotFound / ErrProviderUnsupported pass through as GetQuota
 // returns them.
 func (m *Manager) CurrentQuota(ctx context.Context, providerUUID string) (*ProviderUsage, error) {
-	usage, err := m.GetQuota(ctx, providerUUID)
+	// The routing hot path: judge freshness only, without the backoff
+	// annotation a decision never reads.
+	usage, err := m.store.Get(ctx, providerUUID)
 	if err != nil {
 		return nil, err
 	}
-	if !usage.IsCurrent() {
-		return nil, &NotCurrentError{Freshness: usage.Freshness, Reason: usage.FreshnessReason}
-	}
-	return usage, nil
+	usage.annotateFreshness(time.Now(), m.config.FreshFor)
+	return RequireCurrent(usage)
 }
 
 // ListQuota returns quota data for all providers.
@@ -426,7 +426,8 @@ func (m *Manager) saveUsage(ctx context.Context, log *logrus.Entry, uuid string,
 
 	if usage.LastError == "" {
 		m.backoff.succeeded(uuid)
-		m.annotate(usage)
+		usage.annotateFreshness(time.Now(), m.config.FreshFor)
+		usage.Backoff = nil // just cleared
 		return usage
 	}
 	// Only an automatic refresh widens the window, and a cancelled context is
@@ -434,8 +435,8 @@ func (m *Manager) saveUsage(ctx context.Context, log *logrus.Entry, uuid string,
 	if auto && ctx.Err() == nil {
 		m.backoff.failed(uuid, m.config.RefreshInterval, cmp.Or(m.config.MaxBackoff, defaultMaxBackoff))
 	}
-	if !usage.hasReading() {
-		if stored, err := m.store.Get(ctx, uuid); err == nil && stored.hasReading() {
+	if !usage.HasReading() {
+		if stored, err := m.store.Get(ctx, uuid); err == nil && stored.HasReading() {
 			usage = stored
 		}
 	}

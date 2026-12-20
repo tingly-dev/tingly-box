@@ -180,10 +180,7 @@ func (m *mockQuotaProvider) CurrentQuota(_ context.Context, providerUUID string)
 	if !ok {
 		return nil, quota.ErrUsageNotFound
 	}
-	if f, reason := usage.FreshnessAt(time.Now(), 0); f != quota.FreshnessFresh {
-		return nil, &quota.NotCurrentError{Freshness: f, Reason: reason}
-	}
-	return usage, nil
+	return quota.RequireCurrent(usage)
 }
 
 // mockConfig implements ProviderResolver for ServiceSelector tests.

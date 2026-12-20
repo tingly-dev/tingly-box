@@ -146,7 +146,7 @@ func (m *Manager) AutoRedeem(ctx context.Context, usages []*ProviderUsage) {
 		// A reading that is not current (the last good one kept past a failed
 		// refresh, or simply old) may list rewards already gone, and today's
 		// try is not for stale data to spend.
-		if f, _ := usage.FreshnessAt(time.Now(), m.config.FreshFor); f != FreshnessFresh {
+		if !usage.IsCurrent() { // refresh results come annotated by the Manager
 			continue
 		}
 		for _, bd := range usage.Breakdowns {

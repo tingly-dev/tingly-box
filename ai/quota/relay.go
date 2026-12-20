@@ -36,10 +36,7 @@ func RelayUsage(upstreams []*ProviderUsage) *ProviderUsage {
 		if len(windows) == 0 {
 			continue
 		}
-		freshness := up.Freshness
-		if freshness == "" { // not annotated by a Manager: judge it here
-			freshness, _ = up.FreshnessAt(time.Now(), 0)
-		}
+		freshness := up.Verdict()
 		if freshness != FreshnessFresh {
 			lastKnown = append(lastKnown, windows...)
 			if lastKnownFetched.IsZero() || up.FetchedAt.Before(lastKnownFetched) {

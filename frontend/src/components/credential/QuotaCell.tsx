@@ -198,7 +198,6 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
     // current (refused, failed, or older than a day). Such a figure is dimmed
     // and labelled last-known (.design/quota-freshness.md).
     const notCurrent = !!quota && !isQuotaCurrent(quota, now);
-    const dimmed = notCurrent;
     // While automatic refreshes are held back after repeated failures, say when
     // the next one comes; clicking the cell still refreshes right now.
     const retryAt = quota?.backoff ? new Date(quota.backoff.next_attempt_at).getTime() : NaN;
@@ -314,13 +313,13 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                             : quota ? t('providerTable.quota.noLimits') : t('providerTable.quota.none')}
                     </Typography>
                 )}
-                {/* A failed read stores no raw response, so the reason upstream
-                    gave is the only thing that says what to fix. */}
                 {notCurrent && described.length > 0 && (
                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {t('rule.service.quota.notCurrent')}
                     </Typography>
                 )}
+                {/* A failed read stores no raw response, so the reason upstream
+                    gave is the only thing that says what to fix. */}
                 {lastError && (
                     <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'monospace', wordBreak: 'break-word' }}>
                         {lastError}
@@ -458,7 +457,7 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                     py: 0.25,
                     mx: -0.75,
                     borderRadius: radius.row,
-                    opacity: dimmed && !refreshing ? NOT_CURRENT_OPACITY : 1,
+                    opacity: notCurrent && !refreshing ? NOT_CURRENT_OPACITY : 1,
                     cursor: refreshing ? 'progress' : 'pointer',
                     '&:hover': { bgcolor: 'action.hover' },
                     '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },

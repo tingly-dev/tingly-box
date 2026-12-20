@@ -299,15 +299,11 @@ func printQuotaDetails(usage *quota.ProviderUsage) {
 // notCurrentLine is the warning printed above figures that are not current
 // quota, or "" when they are (or when there are no figures to warn about).
 func notCurrentLine(usage *quota.ProviderUsage) string {
-	if usage == nil || usage.IsCurrent() || (len(usage.Windows) == 0 && len(usage.Breakdowns) == 0 && usage.Cost == nil) {
+	if usage == nil || usage.IsCurrent() || !usage.HasReading() {
 		return ""
 	}
-	freshness := usage.Freshness
-	if freshness == "" {
-		freshness, _ = usage.FreshnessAt(time.Now(), 0)
-	}
 	return fmt.Sprintf("Not current: last known figures from %s (%s), not current quota",
-		usage.FetchedAt.Format("2006-01-02 15:04:05"), freshness)
+		usage.FetchedAt.Format("2006-01-02 15:04:05"), usage.Verdict())
 }
 
 // displayWindowsWithProgress displays quota windows with visual progress bars
