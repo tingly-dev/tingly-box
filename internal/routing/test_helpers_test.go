@@ -157,6 +157,7 @@ func newMockQuotaProvider() *mockQuotaProvider {
 func (m *mockQuotaProvider) setPct(providerUUID string, pct float64) {
 	m.usage[providerUUID] = &quota.ProviderUsage{
 		ProviderUUID: providerUUID,
+		FetchedAt:    time.Now(),
 		Windows:      []*quota.UsageWindow{{Kind: quota.WindowKindLimit, Limit: 100, UsedPercent: pct}},
 	}
 }
@@ -167,16 +168,19 @@ func (m *mockQuotaProvider) setPct(providerUUID string, pct float64) {
 func (m *mockQuotaProvider) setResourcePct(providerUUID string, pct float64) {
 	m.usage[providerUUID] = &quota.ProviderUsage{
 		ProviderUUID: providerUUID,
+		FetchedAt:    time.Now(),
 		Windows:      []*quota.UsageWindow{{Kind: quota.WindowKindResource, Limit: 100, UsedPercent: pct}},
 	}
 }
 
-func (m *mockQuotaProvider) GetQuota(_ context.Context, providerUUID string) (*quota.ProviderUsage, error) {
+// CurrentQuota answers like quota.Manager.CurrentQuota: the reading only
+// while it is fresh.
+func (m *mockQuotaProvider) CurrentQuota(_ context.Context, providerUUID string) (*quota.ProviderUsage, error) {
 	usage, ok := m.usage[providerUUID]
 	if !ok {
 		return nil, quota.ErrUsageNotFound
 	}
-	return usage, nil
+	return quota.RequireCurrent(usage)
 }
 
 // mockConfig implements ProviderResolver for ServiceSelector tests.

@@ -24,9 +24,7 @@ import type { UsageRedeem } from '@/types/quota';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-// Older than this, the figure is dimmed: the cache is refreshed in the
-// background, so a stale snapshot means the refresher could not reach upstream.
-const STALE_AFTER_MS = 60 * 60 * 1000;
+import { NOT_CURRENT_OPACITY, isQuotaCurrent } from './quotaFreshness';
 
 // Lines shown in the cell: up to two allowances, plus one line kept for money
 // (a balance, a wallet, a spend) when there is any — a balance is exactly the
@@ -193,13 +191,13 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
 
     const now = Date.now();
     const fetchedAt = quota?.fetched_at ? new Date(quota.fetched_at).getTime() : NaN;
-    const stale = Number.isFinite(fetchedAt) && now - fetchedAt > STALE_AFTER_MS;
     const lastError = quota?.last_error;
     const hasRaw = quota?.raw_response != null;
     // The server keeps the last good reading past a failed refresh, with its
-    // own fetched_at and the error beside it: the figure is then old, which the
-    // dimming says the same way as a snapshot nobody has refreshed.
-    const dimmed = stale || !!lastError;
+    // own fetched_at and the error beside it, and says when a reading is not
+    // current (refused, failed, or older than a day). Such a figure is dimmed
+    // and labelled last-known (.design/quota-freshness.md).
+    const notCurrent = !!quota && !isQuotaCurrent(quota, now);
     // While automatic refreshes are held back after repeated failures, say when
     // the next one comes; clicking the cell still refreshes right now.
     const retryAt = quota?.backoff ? new Date(quota.backoff.next_attempt_at).getTime() : NaN;
@@ -275,7 +273,9 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                                     label={label}
                                     // A spendable entry offers the action where the status would
                                     // be: "available" is implied by being listed and spendable.
-                                    value={onRedeem && redeem
+                                    // A last-known reading may list a reward already spent:
+                                    // offer it only on a current one.
+                                    value={onRedeem && redeem && !notCurrent
                                         ? (
                                             <UseButton
                                                 label={t(redeem.scope === 'daily' ? 'providerTable.quota.redeem.checkin' : 'providerTable.quota.redeem.use')}
@@ -311,6 +311,11 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                         {lastError
                             ? t('providerTable.quota.readFailed')
                             : quota ? t('providerTable.quota.noLimits') : t('providerTable.quota.none')}
+                    </Typography>
+                )}
+                {notCurrent && described.length > 0 && (
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        {t('rule.service.quota.notCurrent')}
                     </Typography>
                 )}
                 {/* A failed read stores no raw response, so the reason upstream
@@ -452,7 +457,7 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                     py: 0.25,
                     mx: -0.75,
                     borderRadius: radius.row,
-                    opacity: dimmed && !refreshing ? 0.5 : 1,
+                    opacity: notCurrent && !refreshing ? NOT_CURRENT_OPACITY : 1,
                     cursor: refreshing ? 'progress' : 'pointer',
                     '&:hover': { bgcolor: 'action.hover' },
                     '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },

@@ -276,6 +276,12 @@ func printQuotaDetails(usage *quota.ProviderUsage) {
 	if usage.LastError != "" {
 		fmt.Printf("Status: Error: %s\n", usage.LastError)
 	}
+	// A reading that is not current is only the last one read: say so above
+	// the figures so no reader — a person or an agent running this command —
+	// takes them for current quota (.design/quota-freshness.md).
+	if line := notCurrentLine(usage); line != "" {
+		fmt.Println(line)
+	}
 
 	fmt.Println()
 
@@ -283,11 +289,21 @@ func printQuotaDetails(usage *quota.ProviderUsage) {
 	displayWindowsWithProgress(usage)
 
 	// Footer status
-	if usage.LastError == "" {
+	if usage.LastError == "" && usage.IsCurrent() {
 		fmt.Printf("\n✅ Status: OK\n")
 	}
 
 	fmt.Println("─────────────────────────────────────────────────────────────")
+}
+
+// notCurrentLine is the warning printed above figures that are not current
+// quota, or "" when they are (or when there are no figures to warn about).
+func notCurrentLine(usage *quota.ProviderUsage) string {
+	if usage == nil || usage.IsCurrent() || !usage.HasReading() {
+		return ""
+	}
+	return fmt.Sprintf("Not current: last known figures from %s (%s), not current quota",
+		usage.FetchedAt.Format("2006-01-02 15:04:05"), usage.Verdict())
 }
 
 // displayWindowsWithProgress displays quota windows with visual progress bars

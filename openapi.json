@@ -24070,6 +24070,14 @@
             "format": "date-time",
             "description": "Field fetched_at"
           },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness"
+          },
+          "freshness_reason": {
+            "type": "string",
+            "description": "Field freshness_reason"
+          },
           "last_error": {
             "type": "string",
             "description": "Field last_error"
@@ -24995,6 +25003,16 @@
           "balance": {
             "type": "boolean",
             "description": "Field balance"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field fetched_at"
+          },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness",
+            "example": "fresh"
           },
           "limit_reached": {
             "type": "boolean",
