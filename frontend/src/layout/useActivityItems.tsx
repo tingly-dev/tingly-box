@@ -33,6 +33,7 @@ import {
     TestPipe as IconTestPipe,
     Folder as IconFolder,
     Router as IconRouter,
+    ViewGallery as IconViewGallery,
     tablerMui,
 } from '@/components/icons';
 import { IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
@@ -246,7 +247,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         // Dashboard leads, but it is not the landing page — OnboardingGate still
         // opens /agent, and Layout falls back to the 'scenario' activity,
         // independent of this order.
-        const workspaceGroup = { key: 'workspace', label: t('layout.nav.workspaceGroup', { defaultValue: 'Workspace' }) };
+        const workspaceGroup = { key: 'workspace', label: t('layout.nav.workspaceGroup', { defaultValue: 'Workspace' }), icon: <IconViewGallery sx={{ fontSize: 22 }} /> };
         const items: ActivityItem[] = [
             {
                 key: 'dashboard',

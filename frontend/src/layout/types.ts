@@ -120,7 +120,7 @@ export interface ActivityItem {
      * stays its own activity with its own sidebar. Only the rail reads it;
      * phone tabs and More list the items.
      */
-    railGroup?: { key: string; label: string };
+    railGroup?: { key: string; label: string; icon?: ReactNode };
     /** A rule above this item in the rail, starting a new block (Credentials). */
     railDivider?: boolean;
 }
