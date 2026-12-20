@@ -44,7 +44,7 @@ reading and labels it.
 | `fresh` | No failure newer than `FetchedAt`, and `now − FetchedAt ≤ FreshFor` |
 | `stale` | No failure since, but older than `FreshFor` (or never read) |
 | `failed` | The newest attempt failed: `LastErrorAt ≥ FetchedAt`, or `LastErrorAt` unset |
-| `unauthorized` | As `failed`, but the error reads as a refused credential (401/403, unauthorized, forbidden, permission, no quota scope, "does not share quota") |
+| `unauthorized` | As `failed`, but the error reads as a refused credential: the fetchers' status phrasing for 401/403 (`status 403`, `status code: 401`), unauthorized, forbidden, `permission_denied`, no quota scope, "does not share quota", no API key. A bare number or "permission" (a path, a local I/O error) does not count |
 
 - **The window.** `Config.FreshFor`, default `DefaultFreshFor` = **1 day**.
   A failure ends freshness at once, whatever the reading's age. The fetchers'
@@ -82,11 +82,11 @@ with a number.
 | Smart routing `service_quota` | `internal/routing/stage_smart_routing.go` | `CurrentQuota` | unknown: the op passes |
 | Limits `quota_percent` | `internal/server/limits.go` `wireLimitsQuota` | `CurrentQuota` | unknown: never blocks |
 | Relay `GET /tingly/:scenario/quota` | `internal/protocolserver/quota.go` → `ai/quota/relay.go` `RelayUsage` | `GetQuota` (annotated) | the error and freshness are **kept**, see §2.4 |
-| Edge `tingly_box` fetcher | `ai/quota/fetcher/tinglybox.go`, `manager.go` | stores the relay, keeps its `fetched_at` | stored with the relayed error, so the edge judges it `failed` / `unauthorized`. A relayed error does not widen the edge's backoff: the central box answered fine. |
+| Edge `tingly_box` fetcher | `ai/quota/fetcher/tinglybox.go`, `manager.go` | stores the relay, keeps its `fetched_at` | stored with the relayed error, so the edge judges it `failed` / `unauthorized`. A relayed error neither widens the edge's backoff nor leaves it in one: the central box answered fine. |
 | Auto-claim rewards | `ai/quota/redeem.go` | `FreshnessAt` | skipped |
 | `Summary` warning count | `ai/quota/manager.go` | annotated | not counted |
 | Terminal status line | `internal/server/module/statusline/handler.go` `quotaForStatusLine` | `IsCurrent` | shows nothing: the terminal cannot label it |
-| Session route `GET /scenario/:scenario/route` | `statusline.QuotaSegments` → `scenario/models.go` | annotated | segments carry `freshness` + `fetched_at`, and the UI labels them |
+| Session route `GET /scenario/:scenario/route` | `statusline.QuotaSegments` → `scenario/models.go` | annotated | segments carry `freshness` + `fetched_at`, and the UI labels them. `limit_reached` is set only on a fresh segment: "exhausted" is a claim about now |
 | Provider quota API, provider models API, Python SDK | `providerquota/handler.go`, `provider/handler.go` | annotated | windows as before, plus `freshness` / `freshness_reason` |
 | CLI `tingly-box quota` | `internal/command/quota.go` | annotated | prints `Not current: last known figures from <time> (<freshness>), not current quota` above the figures, and no `✅ Status: OK` |
 | UI: credentials table, quota menu (`QuotaCell`) | `frontend/src/components/credential/QuotaCell.tsx` | `freshness` | dimmed, with a "Last known, not current" line. The "use" button on a reward is hidden: a last-known reading may list a card already spent |

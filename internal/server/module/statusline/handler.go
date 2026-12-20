@@ -504,7 +504,9 @@ func QuotaSegments(usage *quota.ProviderUsage) []QuotaSegment {
 			Type:         string(window.Type),
 			UsedPercent:  window.Percent(),
 			ResetsAt:     window.ResetsAt,
-			LimitReached: window.LimitReached != nil && *window.LimitReached,
+			// "Exhausted" is a claim about now: a last-known one may have
+			// refilled since, so only a current reading makes it.
+			LimitReached: window.LimitReached != nil && *window.LimitReached && freshness == quota.FreshnessFresh,
 			Freshness:    freshness,
 			FetchedAt:    usage.FetchedAt,
 		}

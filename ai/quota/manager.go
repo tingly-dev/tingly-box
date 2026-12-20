@@ -405,6 +405,7 @@ func (m *Manager) fetchProviderQuota(ctx context.Context, provider *typ.Provider
 		// backing off would only delay seeing it recover upstream.
 		if providerType == ProviderTypeTinglyBox && usage.LastError != "" {
 			auto = false
+			m.backoff.succeeded(provider.UUID) // the upstream box itself answered
 		}
 	}
 

@@ -54,8 +54,11 @@ func (e *NotCurrentError) Unwrap() error { return ErrQuotaNotCurrent }
 
 // unauthorizedPattern recognises a refused credential in a fetcher's error
 // text. Fetchers report failures as free text (.design/quota-backoff.md §6),
-// so the class is read from it rather than stored.
-var unauthorizedPattern = regexp.MustCompile(`(?i)\b(401|403)\b|unauthori[sz]ed|forbidden|permission|not share quota|quota scope|access denied`)
+// so the class is read from it rather than stored. It keys on the fetchers'
+// HTTP status phrasing ("status 403", "unexpected status code: 401") and
+// upstream refusal wording, not on a bare number or "permission", which a
+// path or a local I/O error can carry too.
+var unauthorizedPattern = regexp.MustCompile(`(?i)\bstatus(?: code)?:? 40[13]\b|unauthori[sz]ed|forbidden|permission_denied|does not share quota|quota scope|no api key available`)
 
 // FreshnessAt judges the reading at now. A failure newer than the last
 // success makes it not fresh at once; otherwise it is fresh for freshFor

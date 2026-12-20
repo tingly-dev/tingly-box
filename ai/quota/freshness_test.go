@@ -142,6 +142,8 @@ func TestFreshnessAt(t *testing.T) {
 		"refused after success":  {ProviderUsage{FetchedAt: now.Add(-time.Hour), LastError: "unexpected status code: 403", LastErrorAt: &after}, FreshnessUnauthorized},
 		"refused, other wording": {ProviderUsage{FetchedAt: now.Add(-time.Hour), LastError: "upstream tingly-box does not share quota with this key", LastErrorAt: &after}, FreshnessUnauthorized},
 		"error without time":     {ProviderUsage{FetchedAt: now.Add(-time.Minute), LastError: "boom"}, FreshnessFailed},
+		"refused, short status":  {ProviderUsage{FetchedAt: now.Add(-time.Hour), LastError: "status 401", LastErrorAt: &after}, FreshnessUnauthorized},
+		"local permission error": {ProviderUsage{FetchedAt: now.Add(-time.Hour), LastError: "open /var/db/403/cache: permission denied", LastErrorAt: &after}, FreshnessFailed},
 		"error older than read":  {ProviderUsage{FetchedAt: now.Add(-time.Minute), LastError: "boom", LastErrorAt: &before}, FreshnessFresh},
 	} {
 		if got, _ := tc.usage.FreshnessAt(now, 0); got != tc.want {

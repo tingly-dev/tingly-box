@@ -814,15 +814,19 @@ func TestQuotaForStatusLine_DropsReadingThatIsNotCurrent(t *testing.T) {
 // A folder session's line (ResolveRoute → /scenario/:scenario/route) shows a
 // last-known reading to a person, so its segments say it is not current.
 func TestQuotaSegmentsCarryFreshness(t *testing.T) {
-	windows := []*quota.UsageWindow{{Type: quota.WindowTypeSession, Used: 30, Limit: 100, Unit: quota.UsageUnitPercent}}
+	reached := true
+	windows := []*quota.UsageWindow{{Type: quota.WindowTypeSession, Used: 30, Limit: 100, Unit: quota.UsageUnitPercent, LimitReached: &reached}}
 	failed := time.Now()
 	kept := &quota.ProviderUsage{FetchedAt: failed.Add(-3 * time.Hour), LastError: "unexpected status code: 403", LastErrorAt: &failed, Windows: windows}
 	segs := QuotaSegments(kept)
 	if len(segs) != 1 || segs[0].Freshness != quota.FreshnessUnauthorized || !segs[0].FetchedAt.Equal(kept.FetchedAt) {
 		t.Fatalf("segments = %+v, want one last-known (unauthorized) segment with its fetch time", segs)
 	}
+	if segs[0].LimitReached {
+		t.Error("a last-known segment must not claim the limit is reached now")
+	}
 	fresh := &quota.ProviderUsage{FetchedAt: time.Now(), Windows: windows}
-	if segs := QuotaSegments(fresh); len(segs) != 1 || segs[0].Freshness != quota.FreshnessFresh {
+	if segs := QuotaSegments(fresh); len(segs) != 1 || segs[0].Freshness != quota.FreshnessFresh || !segs[0].LimitReached {
 		t.Fatalf("segments = %+v, want fresh", segs)
 	}
 }
