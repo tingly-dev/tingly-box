@@ -43,21 +43,57 @@ tasks:
   build:
     aliases:
       - cli:build
+    # Same result as cleanup + web:dist + go:build, with each step skipped
+    # when its inputs are unchanged and one link (~15 s) instead of two in
+    # the common cases: openapi.json comes from the binary itself, built
+    # first with the last frontend build, so after a Go-only or a
+    # frontend-only change the second go:build finds nothing to relink.
     cmds:
-      - task: cleanup
-      - task: web:dist
+      - task: web:stage
+      - task: build:codegen
+      - task: web:bundle
+      - task: web:stage
       - task: go:build
-  
+
+  build:codegen:
+    internal: true
+    deps:
+      - task: go:build
+      - task: web:deps
+    cmds:
+      # A cross-compiled (OS=/ARCH=) or Windows binary can't be run here as
+      # is; those take openapi.json from `go run`, like `task swagger`.
+      - task: '{{if and (not .OS) (not .ARCH) (ne OS "windows")}}build:swagger{{else}}swagger{{end}}'
+      - task: web:gen:api
+
+  build:swagger:
+    internal: true
+    cmds:
+      - ./build/{{.CLI_BIN_NAME}} swagger
+
+  web:stage:
+    internal: true
+    # internal/web/dist = the committed placeholder + frontend/dist when that
+    # is a production build (see web:bundle's status), so a binary built from
+    # it embeds exactly what `task build` ships.
+    cmds:
+      - |
+        mkdir -p internal/web/dist
+        find internal/web/dist -mindepth 1 -maxdepth 1 ! -name PLACEHOLDER.md -exec rm -rf {} +
+        if [ -n "$(find frontend/dist/assets -name '*.br' -print -quit 2>/dev/null)" ]; then
+          cp -R frontend/dist/* internal/web/dist/
+        fi
+
   test:build:
     desc: Test build task orchestration without compiling or installing dependencies
     cmds:
-      - python3 script/test_task_build.py -v
+      - python3 tests/test_task_build.py -v
 
   cleanup:
     cmds:
       - |
         rm -rf internal/web/dist/assets
-  
+
   dev:
     aliases:
       - cli:dev
@@ -91,11 +127,44 @@ tasks:
         go run ./cli/tingly-box swagger
 
   codegen:
-    cmds:
+    # openapi.json (Go) and node_modules (pnpm) don't depend on each other, so
+    # they are prepared in parallel; the client is generated from both.
+    deps:
       - task: swagger
+      - task: web:deps
+    cmds:
+      - task: web:gen:api
+
+  web:deps:
+    summary: pnpm install for frontend/, skipped while its manifests are unchanged
+    # run: once — reached through more than one task in a single run.
+    run: once
+    sources:
+      - frontend/package.json
+      - frontend/pnpm-lock.yaml
+      - frontend/pnpm-workspace.yaml
+      - frontend/packages/*/package.json
+    generates:
+      - frontend/node_modules/.modules.yaml
+    cmds:
       - |
-        cd frontend
-        pnpm install
+        cd frontend;
+        if [ "$CI" = "true" ]; then
+          pnpm install --no-frozen-lockfile;
+        else
+          pnpm install;
+        fi
+
+  web:gen:api:
+    summary: Generate frontend/src/client/schema.d.ts from openapi.json, skipped while both are unchanged
+    sources:
+      - openapi.json
+      - frontend/pnpm-lock.yaml
+    generates:
+      - frontend/src/client/schema.d.ts
+    cmds:
+      - |
+        cd frontend;
         pnpm gen:api
 
   gen:py:quota:
@@ -170,9 +239,35 @@ tasks:
 
         # Build with ldflags
         mkdir -p build
+        OUT="./build/{{.CLI_BIN_NAME}}${BINARY_EXT}"
+        STABLE_LDFLAGS="-X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.goVersion=${GO_VERSION} -X main.platform=${PLATFORM}"
         LDFLAGS="-X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.buildTime=${BUILD_TIME} -X main.goVersion=${GO_VERSION} -X main.platform=${PLATFORM}"
-        GOOS={{.OS}} GOARCH={{.ARCH}} go build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}} ./cli/tingly-box
-        CGO_ENABLED=${CGO_ENABLED} GOOS={{.OS}} GOARCH={{.ARCH}} go build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}}${BINARY_EXT} ./cli/tingly-box
+
+        # The link takes ~15 s and buildTime makes Go redo it every time, so
+        # skip it when the binary would differ only in buildTime. The key is
+        # everything the link reads: the compiled packages (go list -export
+        # names each archive by its content hash, the embedded web UI
+        # included), the toolchain settings and the other ldflags. It is empty
+        # (always build) when go list fails, e.g. on a compile error; a binary
+        # changed after the key was written is rebuilt too.
+        export CGO_ENABLED GOOS={{.OS}} GOARCH={{.ARCH}}
+        KEY_FILE=".task/go-build/$(printf '%s' "$OUT" | tr '/.' '__')"
+        PKGS="$(go list -deps -export -json=ImportPath,Export ./cli/tingly-box 2>/dev/null)" || PKGS=""
+        KEY=""
+        if [ -n "$PKGS" ]; then
+          KEY="$({ printf '%s\n' "$PKGS"; go env GOVERSION GOROOT GOOS GOARCH CGO_ENABLED CC CXX CGO_LDFLAGS GOFLAGS GOEXPERIMENT GOAMD64 GOARM64; echo "$STABLE_LDFLAGS $OUT"; } | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)"
+        fi
+        if [ -n "$KEY" ] && [ -f "$OUT" ] && [ "$(cat "$KEY_FILE" 2>/dev/null)" = "$KEY" ] \
+          && [ -z "$(find "$OUT" -newer "$KEY_FILE")" ]; then
+          echo "$OUT is up to date (only buildTime would change); delete it to force a rebuild"
+          exit 0
+        fi
+        rm -f "$KEY_FILE"
+        go build -ldflags="${LDFLAGS}" -o "$OUT" ./cli/tingly-box
+        if [ -n "$KEY" ]; then
+          mkdir -p .task/go-build
+          echo "$KEY" > "$KEY_FILE"
+        fi
 
   go:test:
     cmds:
@@ -220,28 +315,44 @@ tasks:
       - web:dist
     cmds:
       - task: codegen
-      - |
-        cd frontend;
-        if [ "$CI" = "true" ]; then
-          pnpm install --no-frozen-lockfile;
-        else
-          pnpm install;
-        fi;
-        pnpm build
+      - task: web:bundle
+      # The copy stays outside web:bundle: an up-to-date frontend/dist must
+      # still be copied after `task cleanup` removed internal/web/dist/assets.
       - |
         mkdir -p internal/web/dist/
         cp -R frontend/dist/* internal/web/dist/
 
+  web:bundle:
+    summary: pnpm build into frontend/dist, skipped while the frontend sources are unchanged (force with `task web:bundle --force`)
+    # Named trees rather than frontend/**/*: walking node_modules to exclude
+    # it costs seconds on every run.
+    sources:
+      - frontend/*
+      - frontend/src/**/*
+      - frontend/public/**/*
+      - frontend/scripts/**/*
+      - frontend/packages/*/*
+      - frontend/packages/*/src/**/*
+      - frontend/packages/*/public/**/*
+      - exclude: frontend/**/*.tsbuildinfo
+    generates:
+      - frontend/dist/index.html
+    # frontend/dist is shared with dev builds (web:build:dev, the Wails tasks,
+    # a manual `pnpm build:dev`); only a production build precompresses, so
+    # without .br files it is not this build's output.
+    status:
+      - test -n "$(find frontend/dist/assets -name '*.br' -print -quit 2>/dev/null)"
+    cmds:
+      - |
+        cd frontend;
+        pnpm build
+
   web:build:dev:
     cmds:
       - task: codegen
+      # A dev build stamps the commit into the bundle, so it always rebuilds.
       - |
         cd frontend;
-        if [ "$CI" = "true" ]; then
-          pnpm install --no-frozen-lockfile;
-        else
-          pnpm install;
-        fi;
         pnpm build:dev
       - |
         mkdir -p internal/web/dist/
