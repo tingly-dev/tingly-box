@@ -96,7 +96,7 @@
 | [routing-limits.md](./routing-limits.md) | 路由限额算子：账号/规则/模型并发上限 + 滑动窗口用量/额度，及按人员（Sharing Key）、Team 整体、Team 成员默认的限额（Team 友好） | 已实现；研究见 `.research/routing-concurrency-usage-operators.md` |
 | [quota-relay.md](./quota-relay.md) | Quota 中继：端侧看到中央的 quota | 设计说明；局部实施状态见正文 |
 | [quota-backoff.md](./quota-backoff.md) | Quota 请求失败退避 | 已实现 |
-| [quota-freshness.md](./quota-freshness.md) | Quota 新鲜度：保留的旧读数只给人看，不进路由/限额/中继/agent | 提议中，待选方案 |
+| [quota-freshness.md](./quota-freshness.md) | Quota 新鲜度：保留的旧读数只给人看，不进路由/限额/中继/agent | 已实现 |
 | [team.md](./team.md) | 智能网关内置 Team（始终可用，无需全局开关）、单个团队停用与删除、Team Key 授权边界 | 正式功能；入口见 §9 |
 | [security.md](./security.md) | Security: Design Decisions | 设计说明；局部实施状态见正文 |
 ## Agent、Bot 与会话

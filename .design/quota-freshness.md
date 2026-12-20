@@ -1,7 +1,7 @@
 # Quota freshness: a kept reading is for people, not for decisions
 
-> Status: **proposed** (2026-12-20), waiting for the user's choice of option.
-> Applies to: `ai/quota`, everything that calls `Manager.GetQuota` / `ListQuota`,
+> Status: **decided and implemented** (2026-12-20). Option A, with a 1-day freshness window (the user's pick).
+> Applies to: `ai/quota`, everything that calls `Manager.GetQuota` / `ListQuota` / `CurrentQuota`,
 > `internal/protocolserver/quota.go` (relay), `internal/server/limits.go`,
 > `internal/routing/stage_smart_routing.go`, `internal/server/module/{statusline,scenario,providerquota,provider}`,
 > `internal/command/quota.go`, and the frontend quota components.
@@ -11,185 +11,168 @@
 ## 1. Problem
 
 When a quota fetch fails (401/403, a key without quota scope, or any other
-failure), `GormStore.Save` keeps the last good reading and only swaps in
-`LastError` / `LastErrorAt` (`ai/quota/store.go` `Save`). People can still look
-at that reading. `quota-backoff.md` §5 already says such a reading is
-**display only, not for decisions**.
+failure), `GormStore.Save` keeps the last good reading. It only swaps in
+`LastError` / `LastErrorAt`, so people can still look at the old reading.
+`quota-backoff.md` §5 already said such a reading is *display only*.
 
-That rule is enforced **by each reader on its own**: every caller has to
-remember `usage.LastError == ""`. Two callers forgot, and an old reading is
-treated as current quota:
+That rule depended on every reader checking `LastError == ""` itself, and two
+readers did not:
 
-| Leak | Where | Effect |
-|---|---|---|
-| **Relay strips the error** | `internal/protocolserver/quota.go` `HandleScenarioQuota` → `ai/quota/relay.go` `RelayUsage` | The central box puts the kept windows into the relay with no `last_error`. The edge's `tingly_box` fetcher stores the result as a fresh, error-free snapshot. The edge's smart routing, `quota_percent` limits and status line then act on it as current. |
-| **`quota_percent` limits block on it** | `internal/server/limits.go` `wireLimitsQuota` | `usage.Pct(WindowKindLimit)` without a `LastError` check. A kept 95% reading can block an account for hours after the key lost quota scope, even though "unknown never blocks" is the stated rule. |
+- **The relay.** `HandleScenarioQuota` passed the kept reading to `RelayUsage`,
+  which dropped the error. The downstream box stored it as a fresh, error-free
+  snapshot and routed on it.
+- **`quota_percent` limits.** `wireLimitsQuota` read `Pct` with no check, so a
+  kept 95% reading could block an account for hours after its key lost quota
+  scope.
 
-A third gap is age. A row **without** an error can still be old. This happens
-when quota fetching is turned off for that provider
-(`Config.Providers[name].Enabled=false`), the provider is disabled, or the
-refresher is not running. `GetQuota` never fetches, and no decision path checks
-`FetchedAt` / `ExpiresAt`. So "no error" does not mean "current".
+A row with no error could also be old: quota fetching turned off for the
+provider, the provider disabled, or the refresher not running. Nothing on a
+decision path looked at its age.
 
-Both leaks are reproduced by tests that fail on main (skipped unless
-`TB_STALE_QUOTA_REPRO=1`):
+## 2. Decision
 
-- `ai/quota/stale_repro_test.go` `TestStaleQuotaRepro_RelayLaundersKeptReading`
-  (real `Manager` + `GormStore`: one good fetch at 95%, then a 403; `RelayUsage`
-  of what `GetQuota` returns reports 95% used with `last_error=""`).
-- `internal/server/limits_stale_quota_test.go`
-  `TestStaleQuotaRepro_LimitsQuotaPercentBlocksOnKeptReading` (verdict
-  `blocked/quota` on a 403 reading that is 3 h old).
+**One freshness verdict per reading, computed on read.** Decisions go through
+one accessor that returns only fresh readings. Display keeps the last-known
+reading and labels it.
 
-## 2. Consumer map
+### 2.1 The verdict (`ai/quota/freshness.go`)
 
-"Kept?" means the consumer can receive the last-known reading after a failed
-fetch. "Tells apart?" means it can tell that reading from a fresh one.
+`ProviderUsage.FreshnessAt(now, freshFor)` returns one of four values:
 
-| Consumer | Code | Audience | Kept? | Tells apart? | Today |
-|---|---|---|---|---|---|
-| Smart routing `service_quota` | `internal/routing/stage_smart_routing.go:415` | decision | yes | yes, `LastError==""` | OK on error; **no age check** |
-| Limits `quota_percent` | `internal/server/limits.go:36` (`wireLimitsQuota`) → `internal/limits/registry.go` | decision | yes | **no** | **leak** (repro) |
-| Relay `GET /tingly/:scenario/quota` | `internal/protocolserver/quota.go:55`, `ai/quota/relay.go` | another box's decisions and display | yes | **no, error dropped** | **leak** (repro) |
-| Edge `tingly_box` fetcher | `ai/quota/fetcher/tinglybox.go` | stores what the relay sent | n/a | **no**: an old central reading arrives looking fresh | inherits the leak |
-| Auto-claim rewards | `ai/quota/redeem.go:149` `AutoRedeem` | decision | yes | yes | OK |
-| `Summary` "warning" count | `ai/quota/manager.go:258` | display, aggregate | yes | yes | OK |
-| Terminal status line (Claude Code statusline script → `/statusline`) | `internal/server/module/statusline/handler.go:46` `quotaForStatusLine` (`populateQuotaData`, `buildQuotaInline`) | shown in the agent's terminal | yes | yes, hides it | OK on error; **no age check** |
-| Session route `GET /scenario/:scenario/route` (Projects session QuotaCard / SessionQuotaRing, `RouteStatusLine`) | `statusline/handler.go:534` `ResolveRoute` → `scenario/models.go:179` | person (web) | yes | **no**: `RouteQuotaSegment` has no error or age field | shows an old reading as current |
-| Provider quota API `/api/v1/provider-quota[/:uuid\|/batch\|/summary\|/history]` | `internal/server/module/providerquota/handler.go` | UI, Python SDK (`sdk/python/tingly/client.py`), any script holding the admin token | yes | only if the reader checks `last_error` / `last_error_at > fetched_at` | raw |
-| Provider models API (quota attached) | `internal/server/module/provider/handler.go:538,579` | UI (ModelsPanel) | yes | same, raw `ProviderUsage` | raw |
-| CLI `tingly-box quota` | `internal/command/quota.go:254` `printQuotaDetails` | person, or an agent running it through Bash | yes | partly: a `Status: Error:` header, but the windows below are printed like current ones | ambiguous |
-| UI credentials / quota menu (`QuotaCell` via `ProviderQuotaPanel`, `QuotaMenu`) | `frontend/src/components/credential/QuotaCell.tsx:195` | person | yes | yes: dims on `last_error` or age > 1 h, error in tooltip | OK |
-| UI routing graph | `frontend/src/components/nodes/ServiceNodeQuota.tsx:41` | person | yes | **only by age > 1 h**, ignores `last_error` | a 403 reading from 10 min ago looks current |
-| UI dashboard history | `frontend/src/components/dashboard/QuotaHistoryView.tsx:90` | person | history rows | yes, skips error rows | OK |
-| UI ModelsPanel | `frontend/src/components/model-select/ModelsPanel.tsx:140` | person | yes | partly (`last_error` hides the raw row only) | partial |
-| Projects prompts / thread tools / Projects MCP / other MCP tools | — (`grep quota` in `projects/`, `remote/`, `internal/mcp` finds no provider-quota reader) | agent | — | — | **no consumer today** |
-| `quotawindow` worker | `internal/worker/quotawindow` | sends hourly nudges, reads no snapshot | — | — | n/a |
+| Freshness | When |
+|---|---|
+| `fresh` | No failure newer than `FetchedAt`, and `now − FetchedAt ≤ FreshFor` |
+| `stale` | No failure since, but older than `FreshFor` (or never read) |
+| `failed` | The newest attempt failed: `LastErrorAt ≥ FetchedAt`, or `LastErrorAt` unset |
+| `unauthorized` | As `failed`, but the error reads as a refused credential (401/403, unauthorized, forbidden, permission, no quota scope, "does not share quota") |
 
-So **no agent prompt, tool or MCP server reads provider quota today**. The
-agent-facing exposure is indirect:
+- **The window.** `Config.FreshFor`, default `DefaultFreshFor` = **1 day**.
+  A failure ends freshness at once, whatever the reading's age. The fetchers'
+  `ExpiresAt` (5 min) is not used for this.
+- **Classifying failures.** The class is read from `LastError` text with a
+  regexp. Fetchers still report failures as free text (`quota-backoff.md` §6),
+  so no fetcher and no schema changed.
+- **Annotation.** The Manager fills the derived JSON fields `freshness` and
+  `freshness_reason` in `GetQuota`, `ListQuota`, refresh results and `Summary`.
+  They are never stored.
+- **`IsCurrent()`** uses the Manager's verdict when the usage carries one.
+  Otherwise it judges with the default window, so a usage built elsewhere is
+  not current by accident.
 
-- routing and limits decisions taken for the agent's requests;
-- the relay into another box;
-- the raw HTTP API and CLI that an agent with shell access can call.
+### 2.2 The decision read
 
-## 3. What a snapshot carries today
+`Manager.CurrentQuota(ctx, uuid)` returns the reading only when it is `fresh`.
+Otherwise it returns a `*NotCurrentError` (wraps `ErrQuotaNotCurrent`, carries
+the freshness and its reason). `ErrUsageNotFound` and `ErrProviderUnsupported`
+pass through unchanged.
 
-`ProviderUsage` (`ai/quota/types.go`):
+`routing.QuotaProvider` now declares **only** `CurrentQuota`. The smart-routing
+stage and the `quota_percent` limits wiring therefore cannot reach the display
+read. An answer that is not current means unknown: the `service_quota` op
+passes, and `quota_percent` never blocks.
 
-- `FetchedAt`: time of the last **successful** read. It stays unchanged on a failure.
-- `ExpiresAt`: set by each fetcher to fetch + 5 min. It stays unchanged on a failure.
-  Only `IsExpired()` reads it, and nothing in a decision path calls that.
-- `LastError` / `LastErrorAt`: the newest failure. `LastErrorAt > FetchedAt`
-  means "the latest attempt failed and the reading is old".
-- `Backoff`: runtime only.
+Any future agent-facing quota tool (Projects, MCP) must use `CurrentQuota`. When
+the reading is not current it answers `unavailable: <freshness reason>`, never
+with a number.
 
-There is **no freshness flag** and **no failure classification**. 401, 403,
-"no quota scope", 5xx, timeout and parse errors are all a free-text `LastError`
-(by design, `quota-backoff.md` §6). "Keep last" is the
-`usage.LastError != "" && !usage.hasReading()` branch in `GormStore.Save`.
-`Manager.saveUsage` re-reads the stored row so the refresh response matches it.
+### 2.3 What each consumer does
 
-## 4. Options
+| Consumer | Code | Reads | When not fresh |
+|---|---|---|---|
+| Smart routing `service_quota` | `internal/routing/stage_smart_routing.go` | `CurrentQuota` | unknown: the op passes |
+| Limits `quota_percent` | `internal/server/limits.go` `wireLimitsQuota` | `CurrentQuota` | unknown: never blocks |
+| Relay `GET /tingly/:scenario/quota` | `internal/protocolserver/quota.go` → `ai/quota/relay.go` `RelayUsage` | `GetQuota` (annotated) | the error and freshness are **kept**, see §2.4 |
+| Edge `tingly_box` fetcher | `ai/quota/fetcher/tinglybox.go`, `manager.go` | stores the relay, keeps its `fetched_at` | stored with the relayed error, so the edge judges it `failed` / `unauthorized`. A relayed error does not widen the edge's backoff: the central box answered fine. |
+| Auto-claim rewards | `ai/quota/redeem.go` | `FreshnessAt` | skipped |
+| `Summary` warning count | `ai/quota/manager.go` | annotated | not counted |
+| Terminal status line | `internal/server/module/statusline/handler.go` `quotaForStatusLine` | `IsCurrent` | shows nothing: the terminal cannot label it |
+| Session route `GET /scenario/:scenario/route` | `statusline.QuotaSegments` → `scenario/models.go` | annotated | segments carry `freshness` + `fetched_at`, and the UI labels them |
+| Provider quota API, provider models API, Python SDK | `providerquota/handler.go`, `provider/handler.go` | annotated | windows as before, plus `freshness` / `freshness_reason` |
+| CLI `tingly-box quota` | `internal/command/quota.go` | annotated | prints `Not current: last known figures from <time> (<freshness>), not current quota` above the figures, and no `✅ Status: OK` |
+| UI: credentials table, quota menu (`QuotaCell`) | `frontend/src/components/credential/QuotaCell.tsx` | `freshness` | dimmed, with a "Last known, not current" line. The "use" button on a reward is hidden: a last-known reading may list a card already spent |
+| UI: routing graph (`ServiceNodeQuota`) | `frontend/src/components/nodes/ServiceNodeQuota.tsx` | `freshness` | ring dimmed, same tooltip line |
+| UI: Projects quota ring, rail card, route status line | `SessionQuotaRing.tsx`, `QuotaCard.tsx`, `RouteStatusLine.tsx` | segment `freshness` | dimmed, same label. A last-known "limit reached" does not trigger the "quota exhausted" warning |
+| UI: dashboard history | `QuotaHistoryView.tsx` | history rows | unchanged: it already skips error rows |
 
-### A. One freshness verdict computed on read, and a decision-only accessor (recommended)
+**One frontend rule** lives in `frontend/src/components/credential/quotaFreshness.ts`
+(`isQuotaCurrent`, `NOT_CURRENT_OPACITY`):
 
-- `ai/quota` gets
-  `func (p *ProviderUsage) Freshness(now time.Time, ttl time.Duration) Freshness`
-  with these values:
-  - `fresh`: no error newer than `FetchedAt`, and `now - FetchedAt <= ttl`.
-  - `stale`: no error, but older than `ttl` (refresher off, provider disabled, server was down).
-  - `failed`: the newest attempt failed; the reading kept is last-known.
-  - `unauthorized`: same as `failed`, but the failure was 401/403 or "no quota scope".
-- `ttl` is `Config.CacheTTL`, 20 min by default. It already means "stored-data
-  validity period" and is above `RefreshInterval` (5 min), so a missed tick does
-  not flip a provider to stale. The fetchers' `ExpiresAt` (5 min) is not used:
-  it equals the tick interval and would flap.
-- `Manager.CurrentQuota(ctx, uuid) (*ProviderUsage, error)` returns the usage
-  only when `fresh`. Otherwise it returns `ErrQuotaNotCurrent`, wrapping the
-  freshness and reason. `routing.QuotaProvider`, `protocolserver.QuotaReader`
-  and the limits `QuotaFunc` switch to it. Their interfaces lose `GetQuota`, so
-  a new decision-side caller cannot reach the display read by accident.
-- `GetQuota` / `ListQuota` stay for display. The JSON gains a derived,
-  never-stored `freshness` field (and `freshness_reason` when not fresh).
-- **Classification of `unauthorized`**: a sentinel `quota.ErrUnauthorized`.
-  Fetchers wrap it on 401/403. The existing explicit cases (Fireworks, OpenRouter
-  credits, tinglybox 403, Kimi 403) are the first to change. A fallback matcher
-  on `status code: 401|403` covers the rest. It is stored as a short prefix on
-  `LastError` (`unauthorized: …`), so no schema change is needed.
-- Cost: one method plus small edits at each call site. No schema migration.
-  Existing API readers keep working. The safety relies on decision code using
-  `CurrentQuota`; narrowing the interfaces enforces that for the code that exists.
+- The server's `freshness` decides when present.
+- Against an older server, it falls back to `last_error`, or an age over 1 day.
+  This replaces the old client-side `STALE_AFTER_MS = 1 h`.
+- A route segment with no time stays current, as before.
 
-### B. Separate types for display and decision
+The label is plain `text.secondary` with no accent colour. It reuses QuotaCell's
+dim (opacity 0.5) and the existing tooltips, with no new component.
 
-- The same `Freshness`, plus a distinct `CurrentUsage` type that only
-  `Manager.CurrentQuota` can construct. Routing, limits and relay accept only
-  `CurrentUsage`, so the compiler rejects a display snapshot.
-- Stronger than A for future code. But `Pct` / `Tightest` / `RelayUsage` /
-  `QuotaSegments` get duplicated or wrapped, and the churn touches the GLM
-  reset-card thread's files. It is more machinery than one rule needs.
+### 2.4 The relay
 
-### C. Keep the last-known reading out of the main row
+The relay stays one `ProviderUsage` per box, so its rule is about the relay as
+a whole:
 
-- `provider_usage` always holds the latest attempt: a failure wipes the windows.
-  The last good reading moves to a `last_known` JSON column (in line with
-  "prefer a column over a new table"). Display endpoints merge the two.
-- Fails closed: any naive reader, including the relay, external scripts and the
-  Python SDK, sees no numbers after a failure.
-- Costs: a migration. The UI, CLI and SDK must learn to read `last_known` to keep
-  showing it. External readers lose the windows they have now (a behaviour change
-  for the API). It does nothing for the "old but no error" case.
+- **At least one upstream is fresh:** only fresh upstreams' windows go out, and
+  the relay is current. A non-fresh upstream beside them is left out, so it is
+  unknown on the edge, as it would be here.
+- **No upstream is fresh, but some have readings:** their last-known windows go
+  out with
+  - `last_error: "upstream quota not current (<freshness>)"`,
+  - `last_error_at` (the newest upstream failure, or now for a merely stale reading),
+  - `freshness`,
+  - `fetched_at` (the oldest reading).
 
-## 5. Recommendation: A
+  The edge shows them as last-known, and its routing and limits ignore them.
+- **The error names only the freshness class.** An upstream's own error text
+  can carry the owner's URLs or account names, which the relay never shares
+  (`quota-relay.md`).
 
-What each consumer does under A:
+### 2.5 Compatibility
 
-| Consumer | Change | What it sees when not fresh |
-|---|---|---|
-| Smart routing `service_quota` | `CurrentQuota` instead of `GetQuota` + `LastError` | unknown: the op passes, as today on error. Now also on age. |
-| Limits `quota_percent` | `CurrentQuota` | unknown: never blocks (fixes the repro) |
-| Relay | read `CurrentQuota` for each upstream. If upstreams had readings but none is current, set `last_error: "upstream quota not current"` on the relay, so the edge keeps its own last-known as `failed` instead of storing a fresh-looking empty or old one | the edge sees `failed` and its decision paths ignore it |
-| Edge `tingly_box` fetcher | none needed once the relay only sends current data. It already keeps the relay's `fetched_at` (the oldest upstream reading), so freshness ages correctly on the edge | — |
-| Terminal status line | `quotaForStatusLine` uses `Freshness == fresh` | nothing, as today, and now also on age |
-| Session route (`/scenario/:scenario/route`) | add `freshness` and `fetched_at` to `RouteQuotaSegment`. SessionQuotaRing / RouteStatusLine render a non-fresh segment dimmed with a tooltip "Last known · updated 3h ago · not current", like `QuotaCell` | for a person: labelled last-known |
-| Provider quota API, provider models API | add derived `freshness` (+ `freshness_reason`). Windows unchanged | windows plus an explicit `freshness: "unauthorized"` |
-| Python SDK | regenerate the model (`sdk/python/scripts/extract_quota_schema.py`). Add `is_current` | the field |
-| CLI | when not fresh, print `Last known (<freshness>: <reason>) — not current quota` above the windows instead of the bare `Status: Error:` header | an explicit line an agent cannot misread |
-| UI `QuotaCell` / `ServiceNodeQuota` / ModelsPanel | dim on `freshness !== 'fresh'` from the server, replacing the client-side `STALE_AFTER_MS = 1h` and the separate `last_error` checks. Tooltip text "Last known, not current" in `text.secondary`. No accent colour, no new component (reuse the `QuotaCell` dim + tooltip) | a person sees the label |
-| Auto-claim, `Summary` | switch the `LastError` checks to `Freshness` for one rule | — |
-| Projects / MCP | nothing reads quota today. Rule for later: an agent-facing quota tool must use `CurrentQuota` and answer `unavailable: <freshness reason>` (for example "no permission to read quota") rather than any number | — |
+- **Storage:** no schema change.
+- **JSON:** gains only optional fields: `freshness`, `freshness_reason`, and on
+  route segments `freshness` and `fetched_at`.
+- **Relay:** an older edge ignores `freshness` but still sees `last_error`, so
+  its existing `LastError` checks hold.
+- **Frontend:** falls back as in §2.3 when talking to an older server through
+  the remote-host gateway.
+- **Internal interfaces:** `routing.QuotaProvider` changed its method from
+  `GetQuota` to `CurrentQuota`.
 
-**How long counts as fresh**: `CacheTTL`, 20 min by default, per provider,
-measured from `FetchedAt`. A failure makes the reading non-fresh immediately,
-whatever its age.
+## 3. Options not taken
 
-**Compatibility**:
+- **B: separate display and decision types.** A `CurrentUsage` type that only
+  `CurrentQuota` can construct. The compiler would enforce the rule, but it
+  duplicates `Pct` / `Tightest` / `RelayUsage` / `QuotaSegments`. Narrowing
+  `routing.QuotaProvider` to `CurrentQuota` gives most of the safety for a
+  fraction of the churn.
+- **C: keep the last-known reading in a separate column.** Every naive reader
+  would fail safe, but it needs a migration, takes the windows away from
+  external API readers, and does nothing for the "old but no error" case.
 
-- The stored schema is unchanged.
-- JSON gains optional fields only.
-- The relay stays backward-compatible: an older edge ignores `freshness`, and the
-  relay now simply omits non-current upstreams.
-- The frontend falls back to today's `last_error` / age logic when `freshness` is
-  absent, so it can talk to an older server through the remote-host gateway.
-- `routing.QuotaProvider` and `protocolserver.QuotaReader` change their method
-  name. Both are internal.
-
-**Not doing**:
+## 4. Not doing
 
 - No per-error-class refresh policy (`quota-backoff.md` §6 stands).
   `unauthorized` is only a label for readers.
-- No change to the history table.
-- No change to what `GetQuota` returns for display.
+- No change to the history table, and no change to what `GetQuota` returns
+  beyond the derived fields.
 
-## 6. Interaction with the GLM reset-card thread
+## 5. Tests
 
-The "Fix GLM quota reset cards parsing" thread edits
-`ai/quota/fetcher/zai_glm_reset.go` (reset cards are `Breakdowns` with
-`Redeem`). Option A does not touch fetchers' parsing. The only shared files are
-the 401/403 wrapping lines in fetchers, and GLM's is not among the first ones.
-
-One design contact: a kept reading can still list a reset card that is already
-spent. `AutoRedeem` already skips kept readings. The manual "use" button
-(`POST /provider-quota/:uuid/rewards/:id/use`) should be disabled while
-`freshness !== 'fresh'`. That is a UI line in this change, not in theirs.
+- **`ai/quota/freshness_test.go`:**
+  - the `FreshnessAt` table, including the 1-day edge and the refused wordings;
+  - real `Manager` + `GormStore`: one good fetch, then a 403. `GetQuota` keeps
+    the reading as `unauthorized`, and `CurrentQuota` refuses it;
+  - the relay keeps the error and freshness, the edge judges the relayed result
+    `unauthorized`, and no upstream text leaks;
+  - a fresh upstream is relayed alone beside non-fresh ones.
+- **`internal/server/limits_stale_quota_test.go`:** `quota_percent` blocks on a
+  current 95% reading, and stops blocking once the same reading is kept past a
+  403.
+- **Elsewhere:**
+  - the routing mock implements `CurrentQuota` the way the Manager does;
+  - statusline: a not-current reading (error, or older than a day) is hidden,
+    and segments carry their freshness;
+  - CLI `notCurrentLine`;
+  - frontend `quotaFreshness.test.ts`, and `QuotaCard` dims a last-known window.
+- **Mock UI:**
+  - the Kimi provider is the refused-after-success case;
+  - `?mockQuota=lastKnown` makes the session route's segments last-known.

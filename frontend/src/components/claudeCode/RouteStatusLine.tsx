@@ -6,6 +6,7 @@ import {useTranslation} from 'react-i18next';
 import {formatTokens} from '@tingly/projects/transcript';
 import {cacheHitPct, type SessionUsage} from './sessionUsage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
 
 // Where a session's requests are routed and the quota they draw on: the
 // Tingly Box half of the line (GET /scenario/:scenario/route).
@@ -16,6 +17,9 @@ export interface RouteQuota {
     used_percent: number;
     resets_at?: string;
     limit_reached: boolean;
+    /** "fresh", or why the figure is only last-known (.design/quota-freshness.md). */
+    freshness?: string;
+    fetched_at?: string;
 }
 
 export interface RouteStatus {
@@ -48,9 +52,9 @@ export const quotaColor = (theme: Theme, q: RouteQuota): string | undefined => {
     return undefined;
 };
 
-const Segment = ({children, tip, color}: {children: ReactNode; tip?: ReactNode; color?: string}) => {
+const Segment = ({children, tip, color, dimmed}: {children: ReactNode; tip?: ReactNode; color?: string; dimmed?: boolean}) => {
     const body = (
-        <Box component="span" sx={{color: color ?? 'inherit', whiteSpace: 'nowrap', cursor: tip ? 'help' : undefined}}>
+        <Box component="span" sx={{color: color ?? 'inherit', whiteSpace: 'nowrap', cursor: tip ? 'help' : undefined, opacity: dimmed ? NOT_CURRENT_OPACITY : undefined}}>
             {children}
         </Box>
     );
@@ -105,18 +109,29 @@ const RouteStatusLine = ({status, usage, sx}: RouteStatusLineProps) => {
     const quotas = status?.quota.filter((q) => !q.balance) ?? [];
     for (const q of quotas) {
         const reset = resetsIn(q.resets_at);
+        const current = isQuotaCurrent(q);
         segments.push(
-            <Segment key={`q-${q.type}`} color={quotaColor(theme, q)}
-                tip={[`${q.type} ${t('claudeSession.statusQuota', {defaultValue: 'quota'})}`, reset && t('claudeSession.statusResets', {defaultValue: 'resets in {{reset}}', reset})].filter(Boolean).join(' · ')}>
+            <Segment key={`q-${q.type}`} color={current ? quotaColor(theme, q) : undefined} dimmed={!current}
+                tip={[
+                    `${q.type} ${t('claudeSession.statusQuota', {defaultValue: 'quota'})}`,
+                    !current && t('rule.service.quota.notCurrent'),
+                    reset && t('claudeSession.statusResets', {defaultValue: 'resets in {{reset}}', reset}),
+                ].filter(Boolean).join(' · ')}>
                 {q.type} {q.text}
             </Segment>,
         );
     }
     const balances = status?.quota.filter((q) => q.balance) ?? [];
     if (balances.length > 0) {
-        segments.push(<Segment key="balance">{t('claudeSession.statusBalance', {defaultValue: 'Balance'})} {balances.map((b) => b.text).join(' · ')}</Segment>);
+        const current = balances.every((b) => isQuotaCurrent(b));
+        segments.push(
+            <Segment key="balance" dimmed={!current} tip={current ? undefined : t('rule.service.quota.notCurrent')}>
+                {t('claudeSession.statusBalance', {defaultValue: 'Balance'})} {balances.map((b) => b.text).join(' · ')}
+            </Segment>,
+        );
     }
-    if (quotas.some((q) => q.limit_reached)) {
+    // A last-known "exhausted" may have refilled since: only a current one says so.
+    if (quotas.some((q) => q.limit_reached && isQuotaCurrent(q))) {
         segments.push(
             <Segment key="exhausted" color={getReadableAccent(theme, 'error')}>
                 {t('claudeSession.statusExhausted', {defaultValue: 'quota exhausted — pick another profile above'})}

@@ -1,0 +1,103 @@
+package quota
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"time"
+)
+
+// A failed fetch keeps the last good reading so people can still look at it
+// (see GormStore.Save). That reading is for display only: routing, limits,
+// the relay to another box and anything an agent reads must not take it as
+// current quota. Freshness is the one verdict every reader goes by.
+// See .design/quota-freshness.md.
+
+// Freshness says whether a stored reading describes the provider now.
+type Freshness string
+
+const (
+	// FreshnessFresh: the newest attempt succeeded and is at most FreshFor old.
+	FreshnessFresh Freshness = "fresh"
+	// FreshnessStale: no failure since, but the reading is older than FreshFor
+	// (quota fetching off for the provider, provider disabled, server down).
+	FreshnessStale Freshness = "stale"
+	// FreshnessFailed: the newest attempt failed; any reading is last-known.
+	FreshnessFailed Freshness = "failed"
+	// FreshnessUnauthorized: as failed, but the upstream refused the
+	// credential (401/403, or a key without quota scope).
+	FreshnessUnauthorized Freshness = "unauthorized"
+)
+
+// DefaultFreshFor is how long a successful reading counts as current. A
+// failure ends it at once, whatever the age.
+const DefaultFreshFor = 24 * time.Hour
+
+// ErrQuotaNotCurrent is returned by Manager.CurrentQuota when the stored
+// reading is not fresh: decision paths treat it as unknown.
+var ErrQuotaNotCurrent = errors.New("quota is not current")
+
+// NotCurrentError says why a stored reading is not current.
+type NotCurrentError struct {
+	Freshness Freshness
+	Reason    string
+}
+
+func (e *NotCurrentError) Error() string {
+	if e.Reason == "" {
+		return fmt.Sprintf("quota is not current (%s)", e.Freshness)
+	}
+	return fmt.Sprintf("quota is not current (%s): %s", e.Freshness, e.Reason)
+}
+
+func (e *NotCurrentError) Unwrap() error { return ErrQuotaNotCurrent }
+
+// unauthorizedPattern recognises a refused credential in a fetcher's error
+// text. Fetchers report failures as free text (.design/quota-backoff.md §6),
+// so the class is read from it rather than stored.
+var unauthorizedPattern = regexp.MustCompile(`(?i)\b(401|403)\b|unauthori[sz]ed|forbidden|permission|not share quota|quota scope|access denied`)
+
+// FreshnessAt judges the reading at now. A failure newer than the last
+// success makes it not fresh at once; otherwise it is fresh for freshFor
+// (DefaultFreshFor when zero) after FetchedAt.
+func (p *ProviderUsage) FreshnessAt(now time.Time, freshFor time.Duration) (Freshness, string) {
+	if p == nil {
+		return FreshnessFailed, "no reading"
+	}
+	if p.LastError != "" && (p.LastErrorAt == nil || !p.LastErrorAt.Before(p.FetchedAt)) {
+		if unauthorizedPattern.MatchString(p.LastError) {
+			return FreshnessUnauthorized, p.LastError
+		}
+		return FreshnessFailed, p.LastError
+	}
+	if freshFor <= 0 {
+		freshFor = DefaultFreshFor
+	}
+	if p.FetchedAt.IsZero() || now.Sub(p.FetchedAt) > freshFor {
+		return FreshnessStale, fmt.Sprintf("last read %s", p.FetchedAt.Format(time.RFC3339))
+	}
+	return FreshnessFresh, ""
+}
+
+// IsCurrent reports whether the reading is fresh: the Manager's verdict when
+// it annotated the usage (GetQuota/ListQuota/CurrentQuota and refresh
+// results, which honour Config.FreshFor), judged here with DefaultFreshFor
+// otherwise.
+func (p *ProviderUsage) IsCurrent() bool {
+	if p == nil {
+		return false
+	}
+	if p.Freshness != "" {
+		return p.Freshness == FreshnessFresh
+	}
+	f, _ := p.FreshnessAt(time.Now(), 0)
+	return f == FreshnessFresh
+}
+
+// annotateFreshness fills in the derived Freshness fields. Never stored.
+func (p *ProviderUsage) annotateFreshness(now time.Time, freshFor time.Duration) {
+	if p == nil {
+		return
+	}
+	p.Freshness, p.FreshnessReason = p.FreshnessAt(now, freshFor)
+}

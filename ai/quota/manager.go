@@ -185,9 +185,27 @@ func (m *Manager) RefreshProvider(ctx context.Context, providerUUID string) (*Pr
 func (m *Manager) GetQuota(ctx context.Context, providerUUID string) (*ProviderUsage, error) {
 	usage, err := m.store.Get(ctx, providerUUID)
 	if err == nil {
-		m.annotateBackoff(usage)
+		m.annotate(usage)
 	}
 	return usage, err
+}
+
+// CurrentQuota is the read for decisions — routing, limits, the relay to
+// another box, anything an agent reads. It returns the stored reading only
+// when it is fresh (FreshnessAt); otherwise a *NotCurrentError wrapping
+// ErrQuotaNotCurrent, which callers treat as unknown. A kept last-known
+// reading after a failed fetch is for people to look at through GetQuota, never
+// for this. ErrUsageNotFound / ErrProviderUnsupported pass through as GetQuota
+// returns them.
+func (m *Manager) CurrentQuota(ctx context.Context, providerUUID string) (*ProviderUsage, error) {
+	usage, err := m.GetQuota(ctx, providerUUID)
+	if err != nil {
+		return nil, err
+	}
+	if !usage.IsCurrent() {
+		return nil, &NotCurrentError{Freshness: usage.Freshness, Reason: usage.FreshnessReason}
+	}
+	return usage, nil
 }
 
 // ListQuota returns quota data for all providers.
@@ -195,19 +213,21 @@ func (m *Manager) ListQuota(ctx context.Context) ([]*ProviderUsage, error) {
 	usages, err := m.store.List(ctx)
 	if err == nil {
 		for _, usage := range usages {
-			m.annotateBackoff(usage)
+			m.annotate(usage)
 		}
 	}
 	return usages, err
 }
 
-// annotateBackoff tells a reader that automatic refreshes of this provider are
-// being held back, and until when. A window already past is not reported: the
-// next tick asks, so there is nothing left to wait for.
-func (m *Manager) annotateBackoff(usage *ProviderUsage) {
+// annotate fills in the derived, never-stored fields a reader needs: the
+// reading's freshness, and whether automatic refreshes of this provider are
+// being held back, and until when. A backoff window already past is not
+// reported: the next tick asks, so there is nothing left to wait for.
+func (m *Manager) annotate(usage *ProviderUsage) {
 	if usage == nil {
 		return
 	}
+	usage.annotateFreshness(time.Now(), m.config.FreshFor)
 	usage.Backoff = nil
 	if failures, next, ok := m.backoff.window(usage.ProviderUUID); ok && next.After(m.backoff.now()) {
 		usage.Backoff = &UsageBackoff{Failures: failures, NextAttemptAt: next}
@@ -238,7 +258,9 @@ func (m *Manager) Summary(ctx context.Context) (*Summary, error) {
 		ByType:         make(map[ProviderType]int),
 	}
 
+	now := time.Now()
 	for _, usage := range usages {
+		usage.annotateFreshness(now, m.config.FreshFor)
 		// Count providers by status.
 		if usage.LastError != "" {
 			summary.ErrorProviders++
@@ -255,7 +277,7 @@ func (m *Manager) Summary(ctx context.Context) (*Summary, error) {
 		// this catches the one that will run out first rather than whichever
 		// window happens to come first, and skips providers whose usage is
 		// unknown instead of reading them as unused.
-		if pct, ok := usage.Pct(); ok && usage.LastError == "" && pct >= warningUsedPercent {
+		if pct, ok := usage.Pct(); ok && usage.IsCurrent() && pct >= warningUsedPercent {
 			summary.WarningProviders++
 		}
 	}
@@ -378,6 +400,12 @@ func (m *Manager) fetchProviderQuota(ctx context.Context, provider *typ.Provider
 			fields["used_percent"] = pct
 		}
 		log.WithFields(fields).Debug("quota fetched")
+		// A tingly-box upstream that answered but relays a not-current reading
+		// (.design/quota-freshness.md) carries LastError while working fine:
+		// backing off would only delay seeing it recover upstream.
+		if providerType == ProviderTypeTinglyBox && usage.LastError != "" {
+			auto = false
+		}
 	}
 
 	return m.saveUsage(ctx, log, provider.UUID, usage, auto), nil
@@ -397,6 +425,7 @@ func (m *Manager) saveUsage(ctx context.Context, log *logrus.Entry, uuid string,
 
 	if usage.LastError == "" {
 		m.backoff.succeeded(uuid)
+		m.annotate(usage)
 		return usage
 	}
 	// Only an automatic refresh widens the window, and a cancelled context is
@@ -409,7 +438,7 @@ func (m *Manager) saveUsage(ctx context.Context, log *logrus.Entry, uuid string,
 			usage = stored
 		}
 	}
-	m.annotateBackoff(usage)
+	m.annotate(usage)
 	return usage
 }
 

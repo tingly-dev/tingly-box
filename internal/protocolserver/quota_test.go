@@ -52,7 +52,7 @@ func TestHandleScenarioQuota(t *testing.T) {
 	window := &quota.UsageWindow{Key: "5h", Label: "5h", Kind: quota.WindowKindLimit, Used: 300, Limit: 1000}
 	h := NewHandler(ProtocolHandlerDeps{Config: cfg, QuotaReader: fakeQuotaReader{
 		"anthropic": {ProviderName: "Acme Corp Max", ProviderType: quota.ProviderTypeAnthropic,
-			ProviderUUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Windows: []*quota.UsageWindow{window}},
+			ProviderUUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Freshness: quota.FreshnessFresh, Windows: []*quota.UsageWindow{window}},
 		"openrouter": {Windows: []*quota.UsageWindow{window}},
 	}, AccountPermissions: fakeAccountPermissions{
 		"account-granted":          {typ.PermissionQuotaRead},
@@ -91,6 +91,9 @@ func TestHandleScenarioQuota(t *testing.T) {
 	// (.design/quota-relay.md).
 	if len(u.Windows) != 1 || u.Windows[0].Label != "anthropic eeeeeeeeeeee · 5h" || u.Windows[0].Used != 30 {
 		t.Errorf("windows = %+v, want the shared account once, as a percentage", u.Windows)
+	}
+	if u.LastError != "" || u.Freshness != quota.FreshnessFresh {
+		t.Errorf("relay of a fresh reading: last_error=%q freshness=%q, want current", u.LastError, u.Freshness)
 	}
 	if body := rec.Body.String(); strings.Contains(body, "Acme Corp") {
 		t.Errorf("relay leaks the provider name: %s", body)
