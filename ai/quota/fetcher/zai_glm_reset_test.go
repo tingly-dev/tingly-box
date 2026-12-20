@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -190,5 +191,110 @@ func TestGLMRedeem_Outcomes(t *testing.T) {
 				t.Fatalf("sent %d times, want exactly once (never retried)", s.uses.Load())
 			}
 		})
+	}
+}
+
+// glmBucketsFixture is the list shape the console returns today (same on
+// open.bigmodel.cn and api.z.ai): data is an object of per-window buckets, a
+// record carries no resetType, and expireTime is UTC+8 "2006-01-02 15:04:05".
+const glmBucketsFixture = `{"code":200,"msg":"操作成功","success":true,"data":{
+ "fiveHourResets":[{"recordId":201,"available":true,"expireTime":"2099-01-02 03:04:05","grantType":"GLOBAL"}],
+ "weekResets":[{"recordId":301,"available":true,"expireTime":"2099-02-03 04:05:06","grantType":"GLOBAL"},
+               {"recordId":302,"available":false,"expireTime":"2099-02-03 04:05:06","grantType":"GLOBAL"}]}}`
+
+func TestParseGLMResetCards_WindowBuckets(t *testing.T) {
+	cards, err := parseGLMResetCards([]byte(glmBucketsFixture), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cards) != 3 {
+		t.Fatalf("cards = %+v", cards)
+	}
+	byID := map[string]glmResetCard{}
+	for _, c := range cards {
+		byID[c.ID] = c
+	}
+	five, week, spent := byID["201"], byID["301"], byID["302"]
+	if !five.Available || five.Scope != "5h" || five.ResetType != "FIVE_HOUR" || five.GrantType != "GLOBAL" || !five.idNumeric {
+		t.Errorf("5h card = %+v", five)
+	}
+	if want := time.Date(2099, 1, 2, 3, 4, 5, 0, time.FixedZone("CST", 8*3600)); !five.ExpiresAt.Equal(want) {
+		t.Errorf("5h expiry = %v, want %v", five.ExpiresAt, want)
+	}
+	if !week.Available || week.Scope != "weekly" || week.ResetType != "WEEK" {
+		t.Errorf("weekly card = %+v", week)
+	}
+	if spent.Available {
+		t.Errorf("available:false must not be offered: %+v", spent)
+	}
+}
+
+func TestParseGLMResetCards_EmptyBuckets(t *testing.T) {
+	for name, body := range map[string]string{
+		"empty lists": `{"code":200,"success":true,"data":{"fiveHourResets":[],"weekResets":[]}}`,
+		"null lists":  `{"code":200,"success":true,"data":{"fiveHourResets":null,"weekResets":null}}`,
+		"one missing": `{"code":200,"success":true,"data":{"weekResets":[]}}`,
+		"empty data":  `{"code":200,"success":true,"data":{}}`,
+		"no data":     `{"code":200,"success":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cards, err := parseGLMResetCards([]byte(body), time.Now())
+			if err != nil || len(cards) != 0 {
+				t.Fatalf("no cards is not an error: cards=%+v err=%v", cards, err)
+			}
+		})
+	}
+}
+
+// One broken bucket must not hide the cards in the other, and the error must
+// name the field and what was found there.
+func TestParseGLMResetCards_OneBadBucketKeepsTheOther(t *testing.T) {
+	body := `{"code":200,"success":true,"data":{"fiveHourResets":"oops","weekResets":[{"recordId":301,"available":true}]}}`
+	cards, err := parseGLMResetCards([]byte(body), time.Now())
+	if len(cards) != 1 || cards[0].ID != "301" || !cards[0].Available {
+		t.Fatalf("weekly card lost: %+v", cards)
+	}
+	if err == nil || !strings.Contains(err.Error(), "data.fiveHourResets") || !strings.Contains(err.Error(), "string") {
+		t.Fatalf("err = %v, want it to name data.fiveHourResets and the string it found", err)
+	}
+}
+
+func TestParseGLMResetCards_UnknownShapeSaysWhat(t *testing.T) {
+	_, err := parseGLMResetCards([]byte(`{"code":200,"success":true,"data":{"cards":{"x":1},"total":2}}`), time.Now())
+	if err == nil || !strings.Contains(err.Error(), "cards") || !strings.Contains(err.Error(), "total") {
+		t.Fatalf("err = %v, want the keys it saw", err)
+	}
+	_, err = parseGLMResetCards([]byte(`{"code":200,"success":true,"data":"surprise"}`), time.Now())
+	if err == nil || !strings.Contains(err.Error(), "string") {
+		t.Fatalf("err = %v, want the JSON type it saw", err)
+	}
+}
+
+func TestGLMFetch_ShowsBucketCards(t *testing.T) {
+	s := newGLMServer(t, glmBucketsFixture)
+	usage, err := (&GLMFetcher{baseURL: s.URL}).Fetch(context.Background(), glmProvider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, b := range usage.Breakdowns {
+		if b.Redeem != nil {
+			got[b.Redeem.ID] = b.Redeem.Scope
+		}
+	}
+	if len(got) != 2 || got["201"] != "5h" || got["301"] != "weekly" {
+		t.Fatalf("redeemable cards = %v", got)
+	}
+}
+
+func TestGLMRedeem_BucketCardSendsItsOwnTypes(t *testing.T) {
+	s := newGLMServer(t, glmBucketsFixture)
+	if _, err := (&GLMFetcher{baseURL: s.URL}).Redeem(context.Background(), glmProvider(), "201"); err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	_ = json.Unmarshal([]byte(s.lastBody.Load().(string)), &body)
+	if body["resetType"] != "FIVE_HOUR" || body["recordId"] != float64(201) || body["grantType"] != "GLOBAL" {
+		t.Fatalf("use body = %v", body)
 	}
 }

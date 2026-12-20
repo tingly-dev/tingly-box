@@ -19,10 +19,13 @@ real account. So:
 - every path, header spelling and host is in one place (`zai_glm_reset.go`);
 - the card list is read tolerantly (several spellings of id / type / expiry /
   status; timestamps as unix s, unix ms, RFC 3339 or the console's
-  `2006-01-02 15:04:05` in UTC+8; the array directly or under `list` /
-  `records` / `rows` / `items`);
+  `2006-01-02 15:04:05` in UTC+8; the per-window buckets below, or the array
+  directly or under `list` / `records` / `rows` / `items`);
 - an unrecognised list shape is an **error**, never "no cards" — showing
   nothing for a card the user holds is the failure this exists to prevent.
+  The error names the field and the JSON type found there (or the keys of
+  `data`). Empty or null lists are no cards. Each bucket is read on its own:
+  a broken one is logged and the other's cards are still shown and spendable.
 
 When a real capture disagrees, fix the reader and record it here.
 
@@ -34,10 +37,25 @@ this fetcher) additionally calls
 ```
 GET  /api/biz/customer-package-reset/list?targetType=PERSONAL
 POST /api/biz/customer-package-reset/use
-     {targetType:"PERSONAL", resetType, recordId, grantType:"DIRECT", requestId:<fresh uuid>}
+     {targetType:"PERSONAL", resetType, recordId, grantType, requestId:<fresh uuid>}
 ```
 
-with the plan key in `authorization` **without `Bearer`** (the monitor endpoint
+The list's `data` is an object of per-window buckets (2026-12; matches
+openchamber, magpie and openusage, which read it on `api.z.ai` and
+`open.bigmodel.cn`). The first reader expected one array and failed with
+"unexpected data shape" on it:
+
+```
+{"fiveHourResets":[{"recordId":201,"available":true,"expireTime":"2026-12-31 23:59:59","grantType":"GLOBAL"}],
+ "weekResets":[...]}
+```
+
+A record has no `resetType`: the bucket gives it (`FIVE_HOUR` / `WEEK`, sent to
+`use`). `available:false` is not offered. `grantType` is sent back as the
+record gives it (z.ai made it required in late 2026); `DIRECT` only when a
+record has none.
+
+Both are sent with the plan key in `authorization` **without `Bearer`** (the monitor endpoint
 the quota fetch uses is sent with it). `api.z.ai` and team plans are
 unverified and not covered.
 
