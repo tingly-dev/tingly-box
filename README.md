@@ -435,7 +435,7 @@ Builds the frontend, embeds it into the binary, then compiles Go:
 task build
 ```
 
-The output binary is written to `./build/tingly-box`.
+The output binary is written to `./build/tingly-box`. A rerun skips what didn't change: `pnpm install` (until `package.json` or the lockfile changes), the frontend bundle (until `frontend/` changes; `task web:bundle --force` rebuilds it) and the link (until the Go code, the bundle or the commit changes). A local build reports its commit's time as Build Time, and `-dirty` after the commit when the tree has uncommitted changes. `task go:build` rebuilds just the binary with the UI already in `internal/web/dist`.
 
 ### 5. GUI binary (Wails) *(optional)*
 
