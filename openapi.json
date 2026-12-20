@@ -8923,6 +8923,99 @@
         }
       }
     },
+    "/api/v1/projects/{id}/library/folder": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound",
+        "description": "Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound",
+        "operationId": "apiV1ProjectsIdLibraryFolderGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative folder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFolderSummary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: \"..\", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed",
+        "description": "Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: \"..\", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed",
+        "operationId": "apiV1ProjectsIdLibraryFolderDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative folder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteLibraryFolderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/library/search": {
       "get": {
         "tags": [
@@ -17524,6 +17617,18 @@
           "decisions"
         ]
       },
+      "DeleteLibraryFolderRequest": {
+        "type": "object",
+        "properties": {
+          "confirm_name": {
+            "type": "string",
+            "description": "Field confirm_name"
+          }
+        },
+        "required": [
+          "confirm_name"
+        ]
+      },
       "DeleteOldRecordsRequest": {
         "type": "object",
         "properties": {
@@ -19834,6 +19939,41 @@
           "size",
           "updated_at",
           "origin"
+        ]
+      },
+      "LibraryFolderSummary": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files"
+          },
+          "folders": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field folders"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Field truncated"
+          }
+        },
+        "required": [
+          "path",
+          "files",
+          "folders",
+          "bytes",
+          "truncated"
         ]
       },
       "LibraryResponse": {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -16,6 +16,20 @@ export interface TreeNode {
 interface Dir<N> { state: 'loading' | 'ok' | 'error'; items: N[]; error?: string }
 
 const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
+const within = (path: string, dir: string) => dir === '' || path === dir || path.startsWith(`${dir}/`);
+
+/** What a parent can ask of the tree besides its props. */
+export interface LazyTreeHandle {
+    /**
+     * Lists a folder ('' is the root) again, with every loaded folder below
+     * it, keeping the rows shown, what is open and the selection where they
+     * still exist. The folder's row shows a spinner meanwhile; resolves once
+     * every listing has answered.
+     */
+    refresh: (path?: string) => Promise<void>;
+    /** Takes a node, and everything loaded below it, out of the tree in place (after it was deleted). */
+    remove: (path: string) => void;
+}
 
 /**
  * A directory tree that loads one level at a time, as folders are opened.
@@ -24,7 +38,7 @@ const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'),
  * move, Right/Left to open and close, Enter or Space to toggle or activate.
  * `load('')` lists the root.
  */
-export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, renderIcon, muted, empty, sortItems, filter, noResults, revealPath, onRevealed }: {
+export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, renderIcon, muted, empty, sortItems, filter, noResults, revealPath, onRevealed, handle }: {
     ariaLabel: string;
     load: (dir: string) => Promise<N[]>;
     expanded: string[];
@@ -51,6 +65,8 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     revealPath?: string | null;
     /** Called after revealPath has been focused, so the caller can clear it. */
     onRevealed?: (path: string) => void;
+    /** Filled with the tree's LazyTreeHandle. */
+    handle?: MutableRefObject<LazyTreeHandle | null>;
 }) {
     const { t } = useTranslation('projects');
     const [dirs, setDirs] = useState<Record<string, Dir<N>>>({});
@@ -71,22 +87,24 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     const alive = useRef(true);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-    const fetchDir = useCallback((path: string) => {
+    const fetchDir = useCallback((path: string): Promise<N[] | null> => {
         const id = (seq.current.get(path) ?? 0) + 1;
         seq.current.set(path, id);
         // A reload keeps the rows it has; only a first load shows a spinner.
         setDirs((d) => ({ ...d, [path]: d[path]?.state === 'ok' ? d[path] : { state: 'loading', items: [] } }));
-        latest.current.load(path).then((items) => {
-            if (!alive.current || seq.current.get(path) !== id) return;
+        return latest.current.load(path).then((items) => {
+            if (!alive.current || seq.current.get(path) !== id) return null;
             setDirs((d) => ({ ...d, [path]: { state: 'ok', items } }));
             // A folder remembered as open that is no longer there is forgotten.
             const known = new Set(items.filter((n) => n.kind === 'dir').map((n) => n.path));
             const open = latest.current.expanded;
             const kept = open.filter((p) => parentOf(p) !== path || known.has(p));
             if (kept.length !== open.length) latest.current.onExpandedChange(kept);
+            return items;
         }, (e: unknown) => {
-            if (!alive.current || seq.current.get(path) !== id) return;
+            if (!alive.current || seq.current.get(path) !== id) return null;
             setDirs((d) => ({ ...d, [path]: { state: 'error', items: [], error: (e as Error).message || latest.current.failed } }));
+            return null;
         });
     }, []);
 
@@ -107,7 +125,48 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
         for (const p of requested.current) fetchDir(p);
     }, [refreshKey, fetchDir]);
 
-    const retry = (path: string) => fetchDir(path);
+    const retry = (path: string) => void fetchDir(path);
+
+    // Folders being listed again because someone asked (not a background refresh).
+    const [reloading, setReloading] = useState<ReadonlySet<string>>(() => new Set());
+    const remove = useCallback((path: string) => {
+        for (const p of [...requested.current]) if (within(p, path)) { requested.current.delete(p); seq.current.delete(p); }
+        setDirs((d) => {
+            const next: Record<string, Dir<N>> = {};
+            for (const [k, v] of Object.entries(d)) if (!within(k, path)) next[k] = v;
+            const parent = next[parentOf(path)];
+            if (parent) next[parentOf(path)] = { ...parent, items: parent.items.filter((n) => n.path !== path) };
+            return next;
+        });
+        const open = latest.current.expanded;
+        const kept = open.filter((p) => !within(p, path));
+        if (kept.length !== open.length) latest.current.onExpandedChange(kept);
+        setSelected((s) => (s !== null && within(s, path) ? null : s));
+    }, []);
+    // Top down: a folder is listed again, then the loaded folders it still
+    // holds; one that is gone is dropped rather than asked for (and failing).
+    const relist = useCallback(async (path: string): Promise<void> => {
+        requested.current.add(path);
+        const items = await fetchDir(path);
+        if (!items) return;
+        const kids = [...requested.current].filter((p) => p !== path && parentOf(p) === path);
+        const still = new Set(items.filter((n) => n.kind === 'dir').map((n) => n.path));
+        for (const p of kids) if (!still.has(p)) remove(p);
+        await Promise.all(kids.filter((p) => still.has(p)).map((p) => relist(p)));
+    }, [fetchDir, remove]);
+    const refresh = useCallback(async (path = '') => {
+        setReloading((r) => new Set(r).add(path));
+        try {
+            await relist(path);
+        } finally {
+            if (alive.current) setReloading((r) => { const n = new Set(r); n.delete(path); return n; });
+        }
+    }, [relist]);
+    useEffect(() => {
+        if (!handle) return;
+        handle.current = { refresh, remove };
+        return () => { handle.current = null; };
+    }, [handle, refresh, remove]);
 
     // A folder is shown while filtering when it matches or a loaded folder
     // below it does. Only loaded levels are known; expanding an unopened
@@ -264,7 +323,9 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                             '@media (hover: none)': { '& .act': { opacity: 1, pointerEvents: 'auto' }, '& .meta': { opacity: 0 } },
                         }}>
                         <ChevronRight sx={{ fontSize: 16, color: 'text.disabled', visibility: isDir ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }} />
-                        {isDir
+                        {isDir && reloading.has(node.path)
+                            ? <Box role="status" aria-label={t('tree.loading')} sx={{ display: 'inline-flex', width: 18, justifyContent: 'center' }}><CircularProgress size={14} /></Box>
+                            : isDir
                             ? (open ? <FolderOpen sx={{ fontSize: 18, color: 'primary.main' }} /> : <Folder sx={{ fontSize: 18, color: 'primary.main' }} />)
                             : (renderIcon?.(node) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
                         <Typography noWrap title={node.name} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, color: muted?.(node) ? 'text.secondary' : 'text.primary', fontFamily: fontMono }}>{node.name}</Typography>

@@ -247,6 +247,15 @@ export const project = {
         search: 'Search files', noResults: 'No files match your search.',
         searchScope: 'Search range', searchWholeTree: 'Whole tree', searchThisFolder: 'This folder',
         searching: 'Searching…', showInTree: 'Show in tree', notFound: 'Not in the Library: {{path}}', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
+        refresh: 'Refresh', refreshFolder: 'Refresh this folder', deleteFolder: 'Delete folder',
+        deleteDialog: {
+            title: 'Delete folder “{{name}}”?', counting: 'Counting what this folder holds…',
+            files_one: '{{count}} file', files_other: '{{count}} files', folders_one: '{{count}} folder', folders_other: '{{count}} folders',
+            holds: 'It holds {{files}} in {{folders}}, {{size}} in total.', holdsFlat: 'It holds {{files}}, {{size}} in total.', atLeast: 'Counting stopped early: it holds at least this much.',
+            permanent: 'The folder and everything in it are deleted from disk. This can’t be undone.',
+            links: 'Links inside are removed themselves; what they point to is left alone.',
+            typeName: 'Type the folder name to confirm', confirm: 'Delete folder', deleting: 'Deleting…', done: 'Deleted {{name}}',
+        },
     },
     projectFiles: {
         intro: 'The folders and repositories this project covers. Click a file to preview it.',

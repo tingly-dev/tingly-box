@@ -1204,6 +1204,30 @@ export const projectsHandlers = [
         const text = dirsText[path]
         return text !== undefined ? new HttpResponse(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }) : HttpResponse.json({ error: 'file not found' }, { status: 404 })
     }),
+    // What a folder holds (walked through the mock tree) and its delete, which
+    // drops it from the tree so the next listing agrees.
+    http.get('/api/v1/projects/:id/library/folder', ({ params, request }) => {
+        const path = new URL(request.url).searchParams.get('path') ?? ''
+        if (path === '' || path === '.tmp' || path.startsWith('/') || path.split('/').includes('..')) return HttpResponse.json({ error: `invalid library path "${path}": this folder cannot be deleted` }, { status: 400 })
+        if (params.id !== 'p-latency' || !libraryTree[path]) return HttpResponse.json({ error: 'folder not found' }, { status: 404 })
+        let files = 0, folders = 0, bytes = 0
+        const walk = (dir: string) => (libraryTree[dir] ?? []).forEach((e) => {
+            if (e.kind === 'dir') { folders++; walk(e.path) } else { files++; bytes += e.size }
+        })
+        walk(path)
+        return HttpResponse.json({ path, files, folders, bytes, truncated: false })
+    }),
+    http.delete('/api/v1/projects/:id/library/folder', async ({ params, request }) => {
+        const path = new URL(request.url).searchParams.get('path') ?? ''
+        const body = await request.json().catch(() => ({})) as { confirm_name?: string }
+        if (path === '' || path === '.tmp') return HttpResponse.json({ error: 'this folder cannot be deleted' }, { status: 400 })
+        if (params.id !== 'p-latency' || !libraryTree[path]) return HttpResponse.json({ error: 'folder not found' }, { status: 404 })
+        if (body.confirm_name !== path.split('/').pop()) return HttpResponse.json({ error: "type the folder's name to confirm" }, { status: 400 })
+        for (const k of Object.keys(libraryTree)) if (k === path || k.startsWith(`${path}/`)) delete libraryTree[k]
+        const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+        libraryTree[parent] = (libraryTree[parent] ?? []).filter((e) => e.path !== path)
+        return HttpResponse.json({ ok: true })
+    }),
     // A folder zip: `uploads` is "too big", to show the server's message as a toast; the rest is an empty zip.
     http.get('/api/v1/projects/:id/library/archive', ({ request }) => {
         const path = new URL(request.url).searchParams.get('path') ?? ''

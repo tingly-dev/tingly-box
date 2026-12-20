@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
@@ -312,6 +313,11 @@ type DeleteProjectRequest struct {
 	ConfirmName string `json:"confirm_name" binding:"required"`
 }
 
+// DeleteLibraryFolderRequest confirms a library folder delete.
+type DeleteLibraryFolderRequest struct {
+	ConfirmName string `json:"confirm_name" binding:"required"`
+}
+
 // DeletedProjectListResponse lists deleted projects, most recently deleted
 // first.
 type DeletedProjectListResponse struct {
@@ -495,6 +501,16 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.DELETE("/projects/:id/library/file", h.deleteLibrary, tag,
 		swagger.WithDescription("Delete a library file"),
 		swagger.WithQuery("path", "string", "Library-relative path"),
+		swagger.WithResponseModel(OKResponse{}))
+
+	api.GET("/projects/:id/library/folder", h.libraryFolder, tag,
+		swagger.WithDescription("Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound"),
+		swagger.WithQuery("path", "string", "Library-relative folder"),
+		swagger.WithResponseModel(rt.LibraryFolderSummary{}))
+	api.DELETE("/projects/:id/library/folder", h.deleteLibraryFolder, tag,
+		swagger.WithDescription("Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: \"..\", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed"),
+		swagger.WithQuery("path", "string", "Library-relative folder"),
+		swagger.WithRequestModel(DeleteLibraryFolderRequest{}),
 		swagger.WithResponseModel(OKResponse{}))
 
 	api.GET("/projects/:id/dirs/tree", h.dirsTree, tag,
@@ -1904,6 +1920,56 @@ func (h *Handler) deleteLibrary(c *gin.Context) {
 		libraryErr(c, err)
 		return
 	}
+	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+// libraryFolderErr answers an error of a library folder summary or delete.
+func libraryFolderErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, rt.ErrInvalidLibraryPath), errors.Is(err, rt.ErrNotDirectory), errors.Is(err, rt.ErrConfirmFolderName):
+		apierr.BadRequest(c, err.Error())
+	case errors.Is(err, fs.ErrNotExist):
+		apierr.Message(c, http.StatusNotFound, "folder not found")
+	default:
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+	}
+}
+
+// librarySummaryTimeout bounds one folder count, like a search's walk.
+const librarySummaryTimeout = 3 * time.Second
+
+func (h *Handler) libraryFolder(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), librarySummaryTimeout)
+	defer cancel()
+	sum, err := h.svc.Layout.SummarizeLibraryFolder(ctx, p.ID, c.Query("path"))
+	if err != nil {
+		libraryFolderErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, sum)
+}
+
+func (h *Handler) deleteLibraryFolder(c *gin.Context) {
+	var req DeleteLibraryFolderRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	rel := c.Query("path")
+	log := logrus.WithFields(logrus.Fields{"project": p.ID, "path": rel, "remote": c.ClientIP()})
+	if err := h.svc.Layout.RemoveLibraryFolder(p.ID, rel, req.ConfirmName); err != nil {
+		log.WithError(err).Warn("library folder delete refused or failed")
+		libraryFolderErr(c, err)
+		return
+	}
+	log.Info("library folder deleted")
 	c.JSON(http.StatusOK, OKResponse{OK: true})
 }
 

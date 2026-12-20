@@ -5,13 +5,14 @@ import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
-import { Delete, Description, Download, FileUnknown, Folder, FolderOpen, Link, Lock, Search, UploadFile } from '../icons';
+import { Delete, Description, Download, FileUnknown, Folder, FolderOpen, Link, Lock, Refresh, Search, UploadFile } from '../icons';
 import { PreviewMenu } from '../attachments';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { formatBytes, timeAgo } from '../../utils/format';
 import { precheckUploads, uploadLimitLabel } from '../../utils/uploadLimit';
-import { LazyTree } from '../common/LazyTree';
+import { LazyTree, type LazyTreeHandle } from '../common/LazyTree';
+import { DeleteFolderDialog } from './DeleteFolderDialog';
 import { LibraryPreview, previewKind, throwIfNotOk, type PreviewFile } from './LibraryPreview';
 import { saveFile } from '../../utils/download';
 import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
@@ -164,6 +165,12 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
     // The images of the previewed file's folder, in the order the tree lists them.
     const [images, setImages] = useState<PreviewFile[]>([]);
     const listed = useRef(new Map<string, Node[]>());
+    const tree = useRef<LazyTreeHandle | null>(null);
+    // The header's refresh: the whole tree, in place.
+    const [refreshing, setRefreshing] = useState(false);
+    // Bumped by a refresh so the shown search hits are asked for again too.
+    const [searchTick, setSearchTick] = useState(0);
+    const [deleting, setDeleting] = useState<{ path: string; name: string } | null>(null);
     // A path asked for from outside, opened once the tree has revealed it.
     const pending = useRef<string | null>(null);
     // The folders listed since that request: only these can say it is missing.
@@ -244,7 +251,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                 .finally(() => setSearching(false));
         }, 250);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [trimmed, showResults, projectId, refreshKey, tick, notify]);
+    }, [trimmed, showResults, projectId, refreshKey, tick, searchTick, notify]);
 
     // The next page of hits for the same query, appended below the ones shown.
     const loadMore = () => {
@@ -367,6 +374,30 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
         return root ? [root, ...rest].join('/') : path;
     };
     const previewMenu = (f: PreviewFile) => <PreviewMenu srcOf={fileSrc} item={{ path: absolute(f.path), name: f.name, size: f.size, type: '' }} actions={NO_ACTIONS} onClosePreview={() => setPreview(null)} />;
+    // Lists the tree again in place (open folders and the selection kept
+    // where they still exist), and the search hits if they are shown.
+    const refreshAll = () => {
+        if (refreshing) return;
+        setRefreshing(true);
+        if (showResults) setSearchTick((k) => k + 1);
+        void (tree.current?.refresh('') ?? Promise.resolve()).finally(() => setRefreshing(false));
+    };
+    const refreshFolder = (n: Node) => void tree.current?.refresh(n.path);
+    const folderRefresh = (n: Node, tabIndex: 0 | -1) => (
+        <Tooltip title={t('library.refreshFolder')}>
+            <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.refreshFolder')} onClick={() => refreshFolder(n)}><Refresh fontSize="small" /></IconButton>
+        </Tooltip>
+    );
+    // A deleted folder leaves the tree in place, without listing it again.
+    const onFolderDeleted = (path: string) => {
+        setDeleting(null);
+        for (const k of [...listed.current.keys()]) if (k === path || k.startsWith(`${path}/`)) listed.current.delete(k);
+        const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        const siblings = listed.current.get(parent);
+        if (siblings) listed.current.set(parent, siblings.filter((n) => n.path !== path));
+        tree.current?.remove(path);
+        if (showResults) setSearchTick((k) => k + 1);
+    };
     const downloadZip = (n: Node) => save(`/api/v1/projects/${projectId}/library/archive?path=${encodeURIComponent(n.path)}`, `${n.name}.zip`);
 
     return (
@@ -411,6 +442,13 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                     <MenuItem value="name-asc">{t('library.sortNameAsc')}</MenuItem>
                     <MenuItem value="name-desc">{t('library.sortNameDesc')}</MenuItem>
                 </Select>
+                <Tooltip title={t('library.refresh')}>
+                    <span>
+                        <IconButton size="small" aria-label={t('library.refresh')} onClick={refreshAll} disabled={refreshing}>
+                            {refreshing ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
+                        </IconButton>
+                    </span>
+                </Tooltip>
                 {!dirs && (
                     <Tooltip title={t('library.addHint', { limit: uploadLimitLabel() })}>
                         <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()}>{t('library.add')}</Button>
@@ -493,6 +531,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
             <Box sx={{ display: showResults ? 'none' : 'block' }}>
             <LazyTree<Node>
                 ariaLabel={t(dirs ? 'projectFiles.tree' : 'library.tree')}
+                handle={tree}
                 load={load}
                 expanded={expanded}
                 onExpandedChange={setExpanded}
@@ -526,17 +565,29 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                     return scratch;
                 }}
                 renderActions={(n, { tabIndex }) => n.dir ? (
-                    <CopyIconButton value={n.dir} label={t('library.copyPath')} copiedLabel={t('common.copied')} iconSize={14} />
+                    <>
+                        {folderRefresh(n, tabIndex)}
+                        <CopyIconButton value={n.dir} label={t('library.copyPath')} copiedLabel={t('common.copied')} iconSize={14} />
+                    </>
                 ) : n.kind === 'link' || n.kind === 'other' || n.blocked ? null : dirs ? (
-                    n.kind === 'file' ? (
+                    n.kind === 'dir' ? folderRefresh(n, tabIndex) : n.kind === 'file' ? (
                         <Tooltip title={t('library.download')}>
                             <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.download')} onClick={() => void download(n.path, n.name)}><Download fontSize="small" /></IconButton>
                         </Tooltip>
                     ) : null
                 ) : n.kind === 'dir' ? (
-                    <Tooltip title={t('library.downloadZip')}>
-                        <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.downloadZip')} onClick={() => void downloadZip(n)}><Download fontSize="small" /></IconButton>
-                    </Tooltip>
+                    <>
+                        {folderRefresh(n, tabIndex)}
+                        <Tooltip title={t('library.downloadZip')}>
+                            <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.downloadZip')} onClick={() => void downloadZip(n)}><Download fontSize="small" /></IconButton>
+                        </Tooltip>
+                        {/* The scratch root holds every thread's TMPDIR; the server refuses it too. */}
+                        {n.path !== '.tmp' && (
+                            <Tooltip title={t('library.deleteFolder')}>
+                                <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.deleteFolder')} onClick={() => setDeleting({ path: n.path, name: n.name })}><Delete fontSize="small" /></IconButton>
+                            </Tooltip>
+                        )}
+                    </>
                 ) : (
                     <>
                         <Tooltip title={t('library.download')}>
@@ -553,6 +604,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                 )}
             />
             </Box>
+            {!dirs && <DeleteFolderDialog projectId={projectId} folder={deleting} onClose={() => setDeleting(null)} onDeleted={onFolderDeleted} />}
             <LibraryPreview srcOf={fileSrc} file={preview} siblings={images} onNavigate={setPreview} onClose={() => setPreview(null)} onDownload={(p) => void download(p, p === preview?.path ? preview.name : undefined)} actions={previewMenu} />
         </Box>
     );
