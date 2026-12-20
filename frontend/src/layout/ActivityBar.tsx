@@ -8,8 +8,6 @@ import { useVersion as useAppVersion } from '../contexts/VersionContext';
 import { useHealth } from '../contexts/HealthContext';
 import {
     activityBarWidth,
-    activityGroupHeaderMinHeight,
-    activityItemRadius,
     footerHeight,
 } from './constants';
 import {
@@ -116,24 +114,17 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         if (el && el.offsetParent !== null) setUserButtonEl(el);
     }, []);
 
-    // A group's header in the rail (Gateway, Workspace): a rail row of its own
-    // whose icon is the fold caret (down = open, right = folded) with the
-    // group's name under it, like the first #3275 rail. It must not read as a
-    // page (user, 2026-12-20: the first version was "看不出来"), so it differs
-    // from the items in every quiet way and adds no line, box, indent or
-    // colour: a smaller caret in the disabled text colour instead of a 20px
-    // icon, an 11px semibold name instead of a 12px regular label, a shorter
-    // row, a small gap above it so its items hang under it, and on hover only
-    // a tint and darker text, never the items' primary-colour hover. The whole
-    // row folds the rows below; each group's fold is its own. A header never
-    // carries its members' dots, folded or not: the dot belongs to the item
-    // it is about (user, 2026-12-19).
+    // A group's header in the rail (Gateway, Workspace), drawn like a
+    // grouped sidebar's header (SidebarGroupHeader, as in Design → Image): a
+    // quiet title and a small caret at the right edge, a label rather than a
+    // destination. The whole line folds the rows below; each group's fold is
+    // its own. A header never carries its members' dots, folded or not: the
+    // dot belongs to the item it is about (user, 2026-12-19).
     const foldHeader = ({ key, label, title = label, open, active, ref, children }: {
         key: string; label: string; title?: string; open: boolean; active: boolean;
         ref?: React.Ref<HTMLDivElement>; children: React.ReactNode;
     }) => {
         const groupId = `rail-sections-${key}`;
-        const Caret = open ? IconExpandMore : IconChevronRight;
         return (
             <>
                 <ListItemButton
@@ -146,19 +137,24 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     onClick={() => setOpen?.(key, !open)}
                     sx={{
                         ...railFocusSx,
-                        mx: 0.5, mt: 0.75, px: 0.5, py: 0.5,
-                        // Touch rows in the drawer stay at least 44px.
-                        minHeight: { xs: 44, md: activityGroupHeaderMinHeight },
-                        flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 0,
-                        borderRadius: activityItemRadius,
+                        // Fixed layout: the title is centred on the rail's
+                        // axis like the items below it, and the caret is pinned
+                        // to the right edge, out of the flow, so it never
+                        // pushes the title off-centre. The equal side padding
+                        // keeps a title clear of the caret's glyph.
+                        mx: 0.25, px: '12px', minHeight: 32, justifyContent: 'center', gap: 0,
                         color: active ? 'text.primary' : 'text.secondary',
                         '&:hover': { bgcolor: 'action.hover', color: 'text.primary', '& .rail-caret': { color: 'text.primary' } },
                     }}
                 >
-                    <Caret className="rail-caret" aria-hidden sx={{ fontSize: 16, color: 'text.disabled' }} />
-                    <Typography noWrap sx={{ maxWidth: '100%', textAlign: 'center', fontSize: fontSizes.micro, fontWeight: 600, lineHeight: 1.2, color: 'inherit' }}>
+                    <Typography noWrap sx={{ flex: 1, textAlign: 'center', fontSize: fontSizes.micro, fontWeight: 600, color: 'inherit', minWidth: 0 }}>
                         {label}
                     </Typography>
+                    <Box component="span" sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex' }}>
+                        {open
+                            ? <IconExpandMore className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />
+                            : <IconChevronRight className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />}
+                    </Box>
                 </ListItemButton>
                 <Collapse in={open} timeout={150} unmountOnExit>
                     <Box id={groupId} role="group" aria-label={title} sx={activitySectionsSx}>

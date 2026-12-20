@@ -231,15 +231,14 @@ describe('the Workspace group', () => {
         expect(localStorage.getItem('nav.group.rail.workspace')).toBe('folded');
     });
 
-    it('draws the header as a rail row: the fold caret over the name, a button rather than a page', async () => {
+    it('draws the header as a light title with the fold caret after it, a button rather than a page', async () => {
         renderGroup('/agent');
-        const [caret, name] = Array.from(header().children);
-        expect(caret).toHaveClass('rail-caret');
-        expect(caret.tagName.toLowerCase()).toBe('svg');
-        expect(name).toHaveTextContent('Workspace');
+        expect(header().firstElementChild).toHaveTextContent('Workspace');
+        const caret = header().querySelector('.rail-caret');
+        expect(caret?.tagName.toLowerCase()).toBe('svg');
         expect(header()).toHaveAttribute('title', 'Workspace');
         expect(header()).not.toHaveAttribute('href');
-        const openCaret = caret.innerHTML;
+        const openCaret = caret?.innerHTML;
         fireEvent.click(header());
         await waitFor(() => expect(header().querySelector('.rail-caret')?.innerHTML).not.toBe(openCaret));
     });
