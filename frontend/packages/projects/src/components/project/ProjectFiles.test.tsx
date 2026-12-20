@@ -110,3 +110,30 @@ it('keeps secrets closed: a blocked folder never opens, a blocked file says why 
     expect(within(dialog).queryByRole('button', { name: 'library.download' })).toBeNull();
     expect(urls().some((u) => u.includes('.git') || u.includes('.env'))).toBe(false);
 });
+
+it('forgets the folders left open when the covered directories change, since paths start with their index', async () => {
+    localStorage.setItem('tingly-project.dirs.roots.p1', '/home/me/old-repo\n/home/me/src/payments-api');
+    localStorage.setItem('tingly-project.dirs.expanded.p1', JSON.stringify(['0']));
+    await show();
+    await waitFor(() => expect(localStorage.getItem('tingly-project.dirs.roots.p1')).toBe('/home/me/src/payments-api\n/home/me/docs'));
+    expect(JSON.parse(localStorage.getItem('tingly-project.dirs.expanded.p1') ?? '[]')).toEqual([]);
+    // The same directories keep them.
+    cleanup();
+    localStorage.setItem('tingly-project.dirs.expanded.p1', JSON.stringify(['0']));
+    await show();
+    await screen.findByText('main.go');
+});
+
+it('shows a code file that is not UTF-8 as one it cannot preview', async () => {
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        const path = u.searchParams.get('path') ?? '';
+        if (u.pathname.endsWith('/dirs/tree')) return Promise.resolve(json({ path, entries: path === '' ? roots : path === '0' ? level : [] }));
+        return Promise.resolve(new Response(new Uint8Array([0x47, 0xff, 0xfe, 0x10])));
+    });
+    await show();
+    await expandRoot();
+    fireEvent.click(screen.getByRole('treeitem', { name: 'main.go' }));
+    const dialog = await screen.findByRole('dialog', { name: 'main.go' });
+    await waitFor(() => expect(dialog.textContent).toContain('library.notPreviewable'));
+});

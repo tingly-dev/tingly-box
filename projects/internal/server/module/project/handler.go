@@ -1776,6 +1776,10 @@ func libraryErr(c *gin.Context, err error) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
+	if errors.Is(err, rt.ErrBlockedPath) {
+		apierr.Message(c, http.StatusForbidden, err.Error())
+		return
+	}
 	apierr.Message(c, http.StatusNotFound, "file not found")
 }
 
@@ -1828,16 +1832,12 @@ func (h *Handler) downloadDir(c *gin.Context) {
 		return
 	}
 	f, info, err := h.svc.Layout.OpenWorkspaceFile(rt.WorkspaceDirs(p), c.Query("path"))
-	if errors.Is(err, rt.ErrBlockedPath) {
-		apierr.Message(c, http.StatusForbidden, err.Error())
-		return
-	}
 	if err != nil {
 		libraryErr(c, err)
 		return
 	}
 	defer f.Close()
-	module.ServeDownload(c, f, info, filepath.Base(info.Name()))
+	module.ServeDownload(c, f, info, info.Name())
 }
 
 // archiveLibrary streams a library folder as a zip. The folder is counted

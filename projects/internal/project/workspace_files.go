@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -133,41 +134,48 @@ func (w workspaceRoot) isProtected(fi fs.FileInfo) bool {
 
 // blocked says why rel (clean, relative to the covered directory) is kept
 // closed, or "". Every segment counts, so nothing below a closed folder opens.
-// Paths inside the root never go through a symlink (noLibrarySymlinks), so the
-// root's real path joined with rel is the entry's real path; each segment is
-// also compared with the protected folders by identity, whatever its case.
 func (w workspaceRoot) blocked(rel string) string {
-	abs := w.real
-	if rel != "" {
-		abs = filepath.Join(w.real, filepath.FromSlash(rel))
-	}
 	if w.rootInside {
 		return "app-data"
 	}
+	if why := w.blockedPath(w.real); why != "" || rel == "" {
+		return why
+	}
+	prefix := ""
+	for _, part := range strings.Split(rel, "/") {
+		prefix = path.Join(prefix, part)
+		if why := w.blockedStep(prefix); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+// blockedPath says whether the real path abs is inside a protected folder.
+func (w workspaceRoot) blockedPath(abs string) string {
 	for _, p := range w.protected {
 		if within(abs, p) {
 			return "app-data"
 		}
 	}
-	if rel != "" && len(w.protectedIDs) > 0 {
-		prefix := ""
-		for _, part := range strings.Split(rel, "/") {
-			prefix = filepath.Join(prefix, part)
-			fi, err := w.root.Lstat(prefix)
-			if err != nil {
-				break
-			}
-			if w.isProtected(fi) {
-				return "app-data"
-			}
+	return ""
+}
+
+// blockedStep checks only the last segment of rel, its parent being known
+// open. Paths inside the root never go through a symlink (noLibrarySymlinks),
+// so the root's real path joined with rel is the entry's real path; the entry
+// is also compared with the protected folders by identity, whatever its case.
+func (w workspaceRoot) blockedStep(rel string) string {
+	if why := w.blockedPath(filepath.Join(w.real, filepath.FromSlash(rel))); why != "" {
+		return why
+	}
+	if len(w.protectedIDs) > 0 {
+		if fi, err := w.root.Lstat(rel); err == nil && w.isProtected(fi) {
+			return "app-data"
 		}
 	}
-	if rel != "" {
-		for _, part := range strings.Split(rel, "/") {
-			if sensitiveName(part) {
-				return "sensitive"
-			}
-		}
+	if sensitiveName(path.Base(rel)) {
+		return "sensitive"
 	}
 	return ""
 }
@@ -248,7 +256,8 @@ func (l Layout) ListWorkspaceDir(dirs []string, p string) ([]LibraryEntry, error
 	for i := range entries {
 		e := &entries[i]
 		e.Origin = ""
-		e.Blocked = w.blocked(e.Path)
+		// The folder itself is open (checked above), so only the entry's own name counts.
+		e.Blocked = w.blockedStep(e.Path)
 		e.Path = head + "/" + e.Path
 		if e.Blocked != "" {
 			// Not even the size of a key file or where a link in .git points.

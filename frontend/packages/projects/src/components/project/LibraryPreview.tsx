@@ -87,11 +87,16 @@ type Body = { state: 'loading' } | { state: 'error'; message: string } | { state
 /** Thrown when the bytes are not what the name says (binary "text", an image that is not one). */
 class NotPreviewable extends Error {}
 
+/** Throws the server's own message (`{"error": …}`) for a refused response. */
+export async function throwIfNotOk(res: Response) {
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+}
+
 /** Fetches a file through the host's authentication and saves it under `filename`; a refusal (the server's own message) reaches `onError`. */
 export async function saveFile(url: string, filename: string, onError?: (message: string) => void) {
     try {
         const res = await apiFetch(url);
-        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+        await throwIfNotOk(res);
         const blobUrl = URL.createObjectURL(await res.blob());
         const a = document.createElement('a');
         a.href = blobUrl;
@@ -177,9 +182,11 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
         let url = '';
         (async (): Promise<Body> => {
             const res = await apiFetch(src(shown.path));
-            if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+            await throwIfNotOk(res);
             if (kind === 'text' || kind === 'code') {
-                const text = await res.text();
+                // Not UTF-8 (a .ts video, a binary .mod) is not text to show.
+                let text: string;
+                try { text = new TextDecoder('utf-8', { fatal: true }).decode(await res.arrayBuffer()); } catch { throw new NotPreviewable(); }
                 if (text.includes('\u0000')) throw new NotPreviewable();
                 if (kind === 'code') return { state: 'code', text, language: codeLanguage(shown.name) };
                 return { state: 'text', text, markdown: isMarkdown(shown.name) };
@@ -247,7 +254,7 @@ export function LibraryPreview({ projectId, srcOf, file, siblings = NO_SIBLINGS,
                     <IconButton size="small" aria-label={t('common.close')} onClick={onClose}><Close fontSize="small" /></IconButton>
                 </Tooltip>
             </Box>
-            <DialogContent sx={{ pt: 0.5, display: 'flex', justifyContent: 'center', alignItems: body.state === 'text' ? 'flex-start' : 'center', minHeight: 160 }}>
+            <DialogContent sx={{ pt: 0.5, display: 'flex', justifyContent: 'center', alignItems: body.state === 'text' || body.state === 'code' ? 'flex-start' : 'center', minHeight: 160 }}>
                 {body.state === 'loading' && <CircularProgress size={28} aria-label={t('tree.loading')} />}
                 {body.state === 'error' && <Alert severity="error" sx={{ width: '100%' }}>{body.message || t('library.notPreviewable')}</Alert>}
                 {body.state === 'large' && note(t('library.tooLarge'))}
