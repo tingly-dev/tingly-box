@@ -120,7 +120,7 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
     const open = (f: PublishedFile) => {
         if (f.missing) return;
         if (previewKind(f.name)) setPreview(f);
-        else void openStored(fileSrc(f));
+        else void openStored(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
     };
     const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
 

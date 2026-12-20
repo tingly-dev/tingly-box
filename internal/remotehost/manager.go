@@ -714,7 +714,7 @@ func (h *host) proxy(w http.ResponseWriter, r *http.Request, remotePath string) 
 // CopyResponse writes a remote response to w: status, the headers a page
 // reads, and the body, an event stream flushed as it comes.
 func CopyResponse(w http.ResponseWriter, resp *http.Response) error {
-	for _, name := range []string{"Content-Type", "Content-Disposition", "Content-Length", "Cache-Control", "ETag", "Last-Modified"} {
+	for _, name := range []string{"Content-Type", "Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges", "X-Content-Type-Options", "Cache-Control", "ETag", "Last-Modified"} {
 		if v := resp.Header.Get(name); v != "" {
 			w.Header().Set(name, v)
 		}
@@ -790,7 +790,7 @@ func (h *host) roundTrip(ctx context.Context, method, remotePath, rawQuery strin
 	}
 	// Only what the Projects API reads; never the browser's cookies or this
 	// box's own Authorization.
-	for _, name := range []string{"Accept", "Content-Type", "Last-Event-ID", "If-None-Match", "If-Modified-Since"} {
+	for _, name := range []string{"Accept", "Content-Type", "Last-Event-ID", "If-None-Match", "If-Modified-Since", "Range", "If-Range"} {
 		if v := header.Get(name); v != "" {
 			req.Header.Set(name, v)
 		}

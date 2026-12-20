@@ -4,6 +4,7 @@
 // namespace `projects`: the host adds the bundles from
 // `@tingly/projects/locales/{en,zh,ru}` under that namespace before rendering.
 export { ProjectsHostProvider, type ImBot, type ImChat, type ImChatInfo, type ImHost, type ProjectsHost, type SessionLaunch, type SessionSlots } from './host/ProjectsHost';
+export type { DownloadHost } from './utils/download';
 export type { Thread, ThreadEvent } from './client';
 export { default as ProjectsPage } from './pages/ProjectsPage';
 export { default as ProjectPage } from './pages/ProjectPage';

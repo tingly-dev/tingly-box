@@ -53,21 +53,8 @@ const NO_SIBLINGS: PreviewFile[] = [];
 
 type Body = { state: 'loading' } | { state: 'error'; message: string } | { state: 'image'; url: string } | { state: 'text'; text: string; markdown: boolean } | { state: 'large' };
 
-/** Fetches a file through the host's authentication and saves it under `filename`; a refusal (the server's own message) reaches `onError`. */
-export async function saveFile(url: string, filename: string, onError?: (message: string) => void) {
-    try {
-        const res = await apiFetch(url);
-        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
-        const blobUrl = URL.createObjectURL(await res.blob());
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = filename;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
-    } catch (e) {
-        onError?.((e as Error).message);
-    }
-}
+/** Saving a file: a streamed download under its own name (utils/download). */
+export { saveFile } from '../../utils/download';
 
 /**
  * The shared preview of one file: an image, a Markdown file rendered
