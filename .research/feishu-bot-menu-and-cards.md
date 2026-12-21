@@ -1,7 +1,7 @@
 # Feishu/Lark bot features we do not use yet: bot menu, cards, streaming
 
 Research date: 2026-12-21. SDK checked: `github.com/larksuite/oapi-sdk-go/v3 v3.14.0`
-(the version `imbot/go.mod` pins). Decisions live in
+(the version `imbot/go.mod` pins). §1 and §4 describe the code as it was before the fixes; decisions live in
 [`../.design/im-feishu-menu-and-cards.md`](../.design/im-feishu-menu-and-cards.md).
 
 ## 1. What we have today (code facts)
