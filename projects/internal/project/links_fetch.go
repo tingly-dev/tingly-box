@@ -37,7 +37,10 @@ func (l *Links) lockRepo(ctx context.Context, common string) (unlock func(), err
 	case sem <- struct{}{}:
 		return func() { <-sem }, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("another fetch of this repository is still running: %w", ctx.Err())
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("another fetch of this repository was still running when this call's time ran out: %w", ctx.Err())
+		}
+		return nil, ctx.Err()
 	}
 }
 

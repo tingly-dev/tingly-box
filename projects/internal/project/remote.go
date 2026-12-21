@@ -336,8 +336,9 @@ func (g githubRemote) scratch(ctx context.Context, dir string, timeout time.Dura
 		return runIn(append(append([]string{"--git-dir=" + scratch}, pre...), args...)...)
 	})
 	if inPlace && shallow != nil {
-		if b, rerr := os.ReadFile(filepath.Join(scratch, "shallow")); rerr == nil && !bytes.Equal(b, shallow) {
-			_ = os.WriteFile(filepath.Join(common, "shallow"), b, 0o644)
+		if b, rerr := os.ReadFile(filepath.Join(scratch, "shallow")); rerr == nil {
+			// Swapped in whole: git in the checkout may be reading it.
+			_ = writeFileIfChanged(filepath.Join(common, "shallow"), b, 0o644)
 		}
 	}
 	return err

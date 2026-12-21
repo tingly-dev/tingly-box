@@ -97,3 +97,26 @@ func TestGhCLISetDraftUsesTheGraphQLMutations(t *testing.T) {
 	b, _ = os.ReadFile(logFile)
 	assert.Contains(t, string(b), "convertPullRequestToDraft")
 }
+
+// The PR is read before anything is sent: a title edit with a draft change on
+// a PR closed on GitHub changes nothing.
+func TestUpdateDraftOnAClosedPRSendsNoEdit(t *testing.T) {
+	f := newLinksFixture(t)
+	cs, _ := f.client(t, f.worker.ID)
+	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a", "draft": true})
+	require.False(t, isErr)
+	f.gh.mu.Lock()
+	it := f.gh.items[11]
+	it.State = "closed"
+	f.gh.items[11] = it
+	f.gh.mu.Unlock()
+
+	n := len(f.gh.called())
+	out, isErr := f.call(t, cs, "update", map[string]any{"draft": false, "title": "Renamed"})
+	require.True(t, isErr, out)
+	assert.Contains(t, out, "only an open PR")
+	for _, c := range f.gh.called()[n:] {
+		assert.NotContains(t, c, "update-pr")
+		assert.NotContains(t, c, "set-draft")
+	}
+}

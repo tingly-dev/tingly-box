@@ -947,13 +947,10 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 // record may be behind: the user can flip it on GitHub). A zero item means
 // nothing was sent.
 func (l *Links) updatePR(ctx context.Context, repo GitHubRepo, link *db.ThreadLink, title, body, base *string, draft *bool) (GitHubItem, error) {
-	var it GitHubItem
-	if title != nil || body != nil || base != nil {
-		var err error
-		if it, err = l.gh.UpdatePR(ctx, repo, link.Number, title, body, base); err != nil {
-			return GitHubItem{}, err
-		}
-	}
+	edit := title != nil || body != nil || base != nil
+	// The PR is read before anything is sent, so a failed read or a PR that is
+	// no longer open leaves it as it was.
+	setDraft := false
 	if draft != nil {
 		cur, err := l.gh.Read(ctx, repo, link.Number)
 		if err != nil {
@@ -962,17 +959,28 @@ func (l *Links) updatePR(ctx context.Context, repo GitHubRepo, link *db.ThreadLi
 		if cur.State != db.LinkStateOpen {
 			return GitHubItem{}, fmt.Errorf("PR #%d is %s on GitHub: only an open PR can be marked ready or turned into a draft", link.Number, cur.State)
 		}
-		if cur.Draft != *draft {
-			if it, err = l.gh.SetDraft(ctx, repo, link.Number, *draft); err != nil {
-				if title != nil || body != nil || base != nil {
-					return GitHubItem{}, fmt.Errorf("PR #%d was edited but not made %s: %w", link.Number, draftWord(*draft), err)
-				}
-				return GitHubItem{}, err
-			}
-		} else if it.Number == 0 {
+		setDraft = cur.Draft != *draft
+		if !edit && !setDraft {
 			return GitHubItem{}, nil
-		} else {
-			it.Draft = cur.Draft
+		}
+	}
+	var it GitHubItem
+	if edit {
+		var err error
+		if it, err = l.gh.UpdatePR(ctx, repo, link.Number, title, body, base); err != nil {
+			return GitHubItem{}, err
+		}
+		if draft != nil {
+			it.Draft = *draft // already so, or set just below
+		}
+	}
+	if setDraft {
+		var err error
+		if it, err = l.gh.SetDraft(ctx, repo, link.Number, *draft); err != nil {
+			if edit {
+				return GitHubItem{}, fmt.Errorf("PR #%d was edited but not made %s: %w", link.Number, draftWord(*draft), err)
+			}
+			return GitHubItem{}, err
 		}
 	}
 	// The edit's answer has no CI, and GitHub has not worked out the

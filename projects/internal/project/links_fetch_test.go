@@ -212,7 +212,7 @@ func TestFetchLockIsSharedByTheCheckoutsWorktrees(t *testing.T) {
 	defer cancel()
 	_, err = f.links.Fetch(ctx, &other, "")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "another fetch of this repository is still running")
+	assert.Contains(t, err.Error(), "another fetch of this repository was still running")
 	assert.NotEqual(t, theirs, run(t, wt, "git", "rev-parse", "refs/remotes/origin/main"), "nothing fetched while waiting")
 
 	unlock()
