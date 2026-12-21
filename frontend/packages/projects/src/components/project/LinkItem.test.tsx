@@ -165,6 +165,28 @@ describe('LinkItem (rail) details', () => {
         expect(writeToClipboard).toHaveBeenCalledWith('https://github.com/acme/w/pull/12');
     });
 
+    it.each(['feature/api/v2', `fix/${'x'.repeat(160)}/tail`])('shows and copies the complete PR head independently of the URL: %s', async (head) => {
+        const pr = link({ head, base: 'main' });
+        render(<LinkItem link={pr} surface="rail" />);
+        fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
+        const card = within(await screen.findByRole('dialog'));
+        expect(card.getByText(head)).toBeVisible();
+        fireEvent.click(card.getByRole('button', { name: 'links.copyBranch' }));
+        expect(writeToClipboard).toHaveBeenLastCalledWith(head);
+        fireEvent.click(card.getByRole('button', { name: 'links.copyLink' }));
+        expect(writeToClipboard).toHaveBeenLastCalledWith(pr.url);
+    });
+
+    it.each([link({ base: 'main' }), link({ head: '' }), link({ kind: 'issue', head: 'not/a/branch' })])('omits the branch field for $kind with head $head', async (item) => {
+        render(<LinkItem link={item} surface="rail" />);
+        fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
+        const card = within(await screen.findByRole('dialog'));
+        expect(card.queryByText('links.branch')).not.toBeInTheDocument();
+        expect(card.queryByText('not/a/branch')).not.toBeInTheDocument();
+        expect(card.queryByRole('button', { name: 'links.copyBranch' })).not.toBeInTheDocument();
+        expect(card.getByRole('button', { name: 'links.copyLink' })).toBeEnabled();
+    });
+
     it('shows why the last refresh failed', async () => {
         render(<LinkItem link={link({ last_error: 'HTTP 403 rate limited' })} threadId="t1" surface="rail" />);
         fireEvent.click(screen.getByRole('button', { name: /links\.detailsOf/ }));
