@@ -9928,6 +9928,81 @@
         }
       }
     },
+    "/api/v1/projects/{id}/thread-model-reset": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Preview resetting worker profiles and models to follow this project.",
+        "description": "Preview resetting worker profiles and models to follow this project.",
+        "operationId": "apiV1ProjectsIdThread-model-resetGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadModelReset"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Confirm the preview and reset this project's workers without interrupting turns.",
+        "description": "Confirm the preview and reset this project's workers without interrupting turns.",
+        "operationId": "apiV1ProjectsIdThread-model-resetPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadModelReset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadModelReset"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/threads": {
       "get": {
         "tags": [
@@ -28262,6 +28337,29 @@
           "refreshed_at",
           "attempted_at",
           "created_at"
+        ]
+      },
+      "ThreadModelReset": {
+        "type": "object",
+        "properties": {
+          "affected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field affected"
+          },
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Field profile"
+          }
+        },
+        "required": [
+          "affected",
+          "profile",
+          "model"
         ]
       },
       "ThreadQueue": {

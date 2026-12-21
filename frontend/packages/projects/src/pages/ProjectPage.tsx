@@ -345,6 +345,9 @@ function ProjectPaneBody() {
                 editMain((list) => list.map((m) => (m.id === d.id ? { ...m, content: m.content + d.text } : m)));
                 break;
             }
+            case 'thread_models_reset':
+                void load(false);
+                break;
             case 'thread': {
                 const th = ev.data as Thread;
                 // The main thread is the conversation, not a row of the Overview.
@@ -673,7 +676,8 @@ function ProjectPaneBody() {
 
     const canPlace = !pane.narrow;
     // What the open worker launches with: its rail cards and its quota ring read the same route.
-    const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' };
+    const workerModel = selected?.model_override || (selected?.profile_override === null ? project?.thread_model : '') || '';
+    const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: workerModel };
     const threadEl = threadId ? (
         <ReferenceProvider value={threadReferences}>
             <OpenThreadPanel
@@ -690,10 +694,10 @@ function ProjectPaneBody() {
                 canSend={settings.canSend}
                 railExtra={selected && workerLaunch && session?.railCards?.({ thread: selected, launch: workerLaunch })}
                 quotaRing={selected && workerLaunch && session?.quotaRing ? (events) => session.quotaRing!({ session: { ...selected, ...workerLaunch }, events }) : undefined}
-                configuredModel={selected?.model_override || t('threadSettings.defaultModel')}
+                configuredModel={workerModel || t('threadSettings.defaultModel')}
                 permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.projectDefault')} · ${t(`session.mode.${project?.thread_permission_mode || 'auto'}`)}`}
                 modelControl={selected && (
-                    session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: selected.model_override || '', disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                    session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: workerModel, disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: workerModel }} permissionMode={selected.permission_mode ?? ''}
                         modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
                         followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
@@ -711,7 +715,7 @@ function ProjectPaneBody() {
                         onChange={(value) => void settings.setEffort(value as components['schemas']['EffortRequest']['effort'])} />
                 )}
                 composerContext={selected && (
-                    <ThreadSettingsPickers show="permission" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                    <ThreadSettingsPickers show="permission" value={{ profile: '', model: workerModel }} permissionMode={selected.permission_mode ?? ''}
                         modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
                         followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />

@@ -112,3 +112,41 @@ func TestFolderHasNoRunningLimitSetting(t *testing.T) {
 	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &f))
 	assert.Equal(t, 400, c.do("PATCH", "/projects/"+f.ID, map[string]any{"max_running_threads": 2}, nil))
 }
+
+func TestResetThreadModels(t *testing.T) {
+	s, c := newServerAt(t, nil, t.TempDir())
+	var p, q db.Project
+	for _, v := range []*db.Project{&p, &q} {
+		require.Equal(t, 201, c.do("POST", "/projects", map[string]string{"name": "P"}, v))
+	}
+	path := "/projects/" + p.ID + "/thread-model-reset"
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]string{"thread_model": "new"}, nil))
+	old := "deleted-profile"
+	makeWorker := func(id string, profile *string, model string) *db.Thread {
+		th := &db.Thread{ProjectID: id, Agent: db.AgentClaudeCode, ProfileOverride: profile, ModelOverride: model, Model: "history", EffortOverride: "high", Status: db.ThreadWorking}
+		require.NoError(t, s.CreateThread(th))
+		return th
+	}
+	a := makeWorker(p.ID, &old, "missing")
+	makeWorker(p.ID, nil, "")
+	other := makeWorker(q.ID, &old, "missing")
+	var preview map[string]any
+	require.Equal(t, 200, c.do("GET", path, nil, &preview))
+	require.Equal(t, float64(1), preview["affected"])
+	require.Equal(t, "new", preview["model"])
+	require.Equal(t, 409, c.do("POST", path, map[string]any{"affected": 1, "model": "old", "profile": ""}, nil))
+	require.Equal(t, 200, c.do("POST", path, preview, nil))
+	require.NoError(t, s.SaveThread(a))
+	got, err := s.GetThread(a.ID)
+	require.NoError(t, err)
+	require.Nil(t, got.ProfileOverride)
+	require.Empty(t, got.ModelOverride)
+	require.Equal(t, "history", got.Model)
+	require.Equal(t, "high", got.EffortOverride)
+	require.Equal(t, db.ThreadWorking, got.Status)
+	got, err = s.GetThread(other.ID)
+	require.NoError(t, err)
+	require.Equal(t, "missing", got.ModelOverride)
+	require.Equal(t, 409, c.do("POST", path, preview, nil))
+	require.Equal(t, 404, c.do("GET", "/projects/missing/thread-model-reset", nil, nil))
+}

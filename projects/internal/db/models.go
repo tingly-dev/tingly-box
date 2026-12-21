@@ -356,8 +356,8 @@ type Thread struct {
 	ReportedModel string `gorm:"size:200" json:"reported_model,omitempty"`
 	// ProfileOverride, ModelOverride, EffortOverride and PermissionMode are a
 	// project worker's own launch settings. They are copied from the project's
-	// thread defaults when the thread starts and never read back from the
-	// project afterwards, so changing the defaults reaches only later threads.
+	// thread defaults at start. After a bulk reset, nil profile + empty model
+	// follows both project defaults until an explicit worker choice.
 	// Empty model and effort mean the profile's (or connection's) default.
 	// ModelOverride is the requested model; folder threads keep theirs in Model.
 	// PermissionMode is empty only for a folder thread that follows its folder.

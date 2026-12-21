@@ -2056,6 +2056,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/thread-model-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview resetting worker profiles and models to follow this project.
+         * @description Preview resetting worker profiles and models to follow this project.
+         */
+        get: operations["apiV1ProjectsIdThread-model-resetGet"];
+        put?: never;
+        /**
+         * Confirm the preview and reset this project's workers without interrupting turns.
+         * @description Confirm the preview and reset this project's workers without interrupting turns.
+         */
+        post: operations["apiV1ProjectsIdThread-model-resetPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/threads": {
         parameters: {
             query?: never;
@@ -4103,6 +4127,17 @@ export interface components {
             title: string;
             /** @description Field url */
             url: string;
+        };
+        ThreadModelReset: {
+            /**
+             * Format: int64
+             * @description Field affected
+             */
+            affected: number;
+            /** @description Field model */
+            model: string;
+            /** @description Field profile */
+            profile: string;
         };
         ThreadQueue: {
             /**
@@ -7435,6 +7470,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkillSourcesResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdThread-model-resetGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadModelReset"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdThread-model-resetPost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadModelReset"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadModelReset"];
                 };
             };
         };

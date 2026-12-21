@@ -1244,6 +1244,16 @@ export const projectsHandlers = [
         return new HttpResponse(emptyZip, { headers: { 'Content-Type': 'application/zip' } })
     }),
     http.get('/api/v1/projects/:id/memory', ({ params }) => HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/memory`, files: [] })),
+    http.get('/api/v1/projects/:id/thread-model-reset', ({ params }) => {
+        const p = find(String(params.id))
+        const affected = threads.filter(t => t.project_id === params.id && (t.profile_override != null || t.model_override)).length
+        return HttpResponse.json({ affected, model: p?.thread_model ?? '', profile: '' })
+    }),
+    http.post('/api/v1/projects/:id/thread-model-reset', async ({ params, request }) => {
+        const preview = await request.json()
+        for (const t of threads) if (t.project_id === params.id) Object.assign(t, { profile_override: null, model_override: '' })
+        return HttpResponse.json(preview)
+    }),
     http.get('/api/v1/projects/:id/usage', () => HttpResponse.json({ by_model: [], by_thread: [] })),
     http.get('/api/v1/projects/defaults/output-style', () => HttpResponse.json(outputStyleView('defaults'))),
     http.put('/api/v1/projects/defaults/output-style', async ({ request }) => {

@@ -683,6 +683,10 @@ func (m *Threads) publish(t *db.Thread) {
 
 // update applies fn to the stored thread under its lock, saves and publishes.
 func (m *Threads) update(threadID string, fn func(t *db.Thread)) (*db.Thread, error) {
+	return m.updateWith(threadID, m.store.SaveThread, fn)
+}
+
+func (m *Threads) updateWith(threadID string, save func(*db.Thread) error, fn func(*db.Thread)) (*db.Thread, error) {
 	l := m.rowLock(threadID)
 	l.Lock()
 	defer l.Unlock()
@@ -691,7 +695,7 @@ func (m *Threads) update(threadID string, fn func(t *db.Thread)) (*db.Thread, er
 		return nil, err
 	}
 	fn(t)
-	if err := m.store.SaveThread(t); err != nil {
+	if err := save(t); err != nil {
 		return nil, err
 	}
 	m.publish(t)
@@ -1155,7 +1159,7 @@ var needsInputRe = regexp.MustCompile(`(?m)^\s*NEEDS_INPUT:\s*(.+)$`)
 // thread has already been marked failed and noted.
 func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread, p *db.Project, folder bool) (model string, opts agentboot.ExecutionOptions, err error) {
 	env, defModel, settings := m.launchEnv(ctx, t, folder)
-	profile := threadProfile(t, folder)
+	profile := threadProfile(p, t, folder)
 	if !folder {
 		if l, ok := m.env.(Launcher); ok && profile != "" {
 			env, settings, err = l.LaunchEnv(ctx, profile)
@@ -1177,10 +1181,10 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 		}
 	}
 	// A worker's observed Model is history, not its launch choice: its own
-	// ModelOverride is, and the project's default is not consulted again.
+	// pinned choice or the project default determines the next turn.
 	model = t.Model
 	if !folder {
-		model = t.ModelOverride
+		_, model = workerLaunch(p, t)
 	}
 	if model == "" {
 		model = defModel
