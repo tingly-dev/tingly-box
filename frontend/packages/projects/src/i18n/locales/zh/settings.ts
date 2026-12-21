@@ -50,6 +50,10 @@ export const settings: Dict<typeof settingsEn> = {
         removeRunning_one: '这会停止 {{name}} 中 {{count}} 个正在运行的会话，并把该目录从侧栏移除。历史会话会保留。',
         removeRunning_other: '这会停止 {{name}} 中 {{count}} 个正在运行的会话，并把该目录从侧栏移除。历史会话会保留。',
         addHelp: '填写运行本应用的这台机器上已有的目录。在这里开的会话直接在该目录里工作，不建 worktree。',
+        existing_one: '这个目录已有工作目录：{{names}}。再添加一组，会话、设置和聊天绑定都分开管理。',
+        existing_other: '这个目录已有 {{count}} 个工作目录：{{names}}。再添加一组，会话、设置和聊天绑定都分开管理。',
+        groupName: '名称', groupNameHelp: '用来区分同一目录下的各组。', addGroup: '再添加一组', openExisting: '打开 {{name}}',
+        renameTitle: '重命名工作目录',
         pathExample: '/目录路径',
     },
     settings: {

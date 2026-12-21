@@ -1,3 +1,4 @@
+import { groupHref } from '../utils/folderGroups';
 import { useEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Skeleton, Tab, Tabs, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
@@ -88,7 +89,7 @@ export default function WorkspaceHomePage() {
             }));
             reload();
             writeLocal(TARGET_KEY, path);
-            const base = paths.folder(s.cwd);
+            const base = groupHref(paths.folder(f.path ?? s.cwd), f.id);
             navigate(`${base}${base.includes('?') ? '&' : '?'}session=${encodeURIComponent(s.id)}`);
             return true;
         } catch (e) {

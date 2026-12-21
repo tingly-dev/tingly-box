@@ -193,7 +193,7 @@ describe('WorkspaceHomePage', () => {
         show();
         await settle();
         fireEvent.click(within(recentRows()[0]).getByRole('button'));
-        expect(screen.getByTestId('where').textContent).toBe('/projects/folder?path=/home/me/app1&session=s1');
+        expect(screen.getByTestId('where').textContent).toBe('/projects/folder?path=/home/me/app1&group=f1&session=s1');
         cleanup();
         show();
         await settle();

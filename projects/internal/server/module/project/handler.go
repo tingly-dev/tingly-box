@@ -78,6 +78,10 @@ type CreateProjectRequest struct {
 	// Path is the folder to open for type folder: it must exist, and the
 	// folder's project is returned when it already has one.
 	Path string `json:"path,omitempty"`
+	// NewGroup, for type folder, adds another group for the folder even when
+	// it has one, so the same directory can be managed apart; Name names it
+	// (default "<folder> (N)"). Without it the folder's group is returned.
+	NewGroup bool `json:"new_group,omitempty"`
 	Goal string `json:"goal,omitempty"`
 	// Repos are local repository paths; each thread branches from the
 	// repository's current branch.
@@ -358,7 +362,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("archived", "boolean", "List archived projects"),
 		swagger.WithResponseModel(ProjectListResponse{}))
 	api.POST("/projects", h.create, tag,
-		swagger.WithDescription("Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)"),
+		swagger.WithDescription("Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)"),
 		swagger.WithRequestModel(CreateProjectRequest{}),
 		swagger.WithResponseModel(db.Project{}))
 	api.GET("/projects/models", h.models, tag,
@@ -616,13 +620,13 @@ func (h *Handler) create(c *gin.Context) {
 		apierr.BadRequest(c, "directory settings do not apply to a folder")
 		return
 	}
-	p, err := h.svc.Create(c.Request.Context(), rt.NewProjectSpec{Type: req.Type, Name: req.Name, Goal: req.Goal, Repos: req.Repos, Path: req.Path, Directories: req.Directories, PrimaryRepoPath: req.PrimaryRepoPath})
+	p, err := h.svc.Create(c.Request.Context(), rt.NewProjectSpec{Type: req.Type, Name: req.Name, Goal: req.Goal, Repos: req.Repos, Path: req.Path, NewGroup: req.NewGroup, Directories: req.Directories, PrimaryRepoPath: req.PrimaryRepoPath})
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
 	status := http.StatusCreated
-	if p.Type == db.ProjectFolder {
+	if p.Type == db.ProjectFolder && !req.NewGroup {
 		// Opening a folder returns its project, new or not.
 		status = http.StatusOK
 	}

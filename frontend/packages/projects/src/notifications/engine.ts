@@ -417,7 +417,7 @@ function deliver(target: Target, tag: string, title: string, body: string, kind:
 
 /** The place of a thread in the host's router; the home's recent rows open threads the same way. */
 export function threadLocation(paths: NotificationUi['paths'], project: ProjectSummary, thread: Pick<Thread, 'id'>): string {
-    if (isFolder(project)) return withParams(paths.folder(project.path, hostOf(project.id)), { session: thread.id });
+    if (isFolder(project)) return withParams(paths.folder(project.path, hostOf(project.id)), { group: project.id, session: thread.id });
     if (thread.id === project.main_thread_id) return paths.project(project.id);
     return withParams(paths.project(project.id), { thread: thread.id });
 }

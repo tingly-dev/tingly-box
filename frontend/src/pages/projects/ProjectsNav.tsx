@@ -3,7 +3,7 @@
 // Remote section (.design/remote-hosts.md).
 // Lazy-loaded by the nav (useActivityItems), like the Projects pages.
 import { useState } from 'react';
-import { ProjectsHostProvider, ProjectsSidebar, type ProjectsSidebarSection } from '@tingly/projects';
+import { groupHref, ProjectsHostProvider, ProjectsSidebar, type ProjectsSidebarSection } from '@tingly/projects';
 import { projectsHost } from './projectsHost';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -72,7 +72,7 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                     // workdir; one chosen before paths were kept goes by id
                     // (the project page sends it on).
                     const id = `${host.id}~${project.id}`;
-                    const folder = project.type === 'folder' && project.path ? projectsHost.paths.folder(project.path, host.id) : '';
+                    const folder = project.type === 'folder' && project.path ? groupHref(projectsHost.paths.folder(project.path, host.id), id) : '';
                     const to = folder || projectsHost.paths.project(id);
                     return {
                         key: id,
@@ -90,9 +90,10 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                 live: host.state === 'online' ? {
                     chosen: chosen.map((p) => ({ ...p, id: `${host.id}~${p.id}` })),
                     projectTo: projectsHost.paths.project,
-                    folderTo: (path: string) => projectsHost.paths.folder(path, host.id),
+                    folderTo: (path: string, id?: string) => groupHref(projectsHost.paths.folder(path, host.id), id),
                     selectedProject: pathname.startsWith('/projects/') ? decodeURIComponent(pathname.slice('/projects/'.length)) : undefined,
                     openFolder: onFolder(host.id) ? params.get('path') ?? '' : undefined,
+                    openGroup: onFolder(host.id) ? params.get('group') ?? undefined : undefined,
                     openSession: onFolder(host.id) ? params.get('session') : null,
                 } : undefined,
             };

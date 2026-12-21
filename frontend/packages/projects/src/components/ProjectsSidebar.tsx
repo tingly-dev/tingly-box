@@ -1,3 +1,4 @@
+import { groupHref, pickGroup } from '../utils/folderGroups';
 import { useEffect, useId, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, ButtonBase, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
 import { NAV_ROW_COMPACT_SX, navRowTextSlotProps, SIDEBAR_DIVIDER_SX, SIDEBAR_ROW_BOX_SX, sidebarRowSx } from '@tingly/ui/theme/nav';
@@ -125,11 +126,13 @@ export interface SidebarChoice {
 export interface SidebarLiveGroup {
     chosen: SidebarChoice[];
     projectTo: (id: string) => string;
-    folderTo: (path: string) => string;
+    /** A folder page link; `id` names the workdir group (two groups can share a path). */
+    folderTo: (path: string, id?: string) => string;
     /** The project whose page is open. */
     selectedProject?: string;
-    /** The folder whose page is open, and its open session. */
+    /** The folder whose page is open, its group when the URL names one, and its open session. */
     openFolder?: string;
+    openGroup?: string;
     openSession?: string | null;
 }
 
@@ -356,12 +359,12 @@ function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: (
                 const folder = (p?.type ?? c.type) === 'folder';
                 if (folder && p) {
                     return (
-                        <NavTree key={c.id} items={[p]} activeId={live.openFolder !== undefined && live.openFolder === p.path ? p.id : undefined}
-                            openSession={live.openSession ?? null} to={(f) => live.folderTo(f.path ?? '')}
+                        <NavTree key={c.id} items={[p]} activeId={live.openFolder !== undefined && (live.openGroup ? live.openGroup === p.id : live.openFolder === p.path) ? p.id : undefined}
+                            openSession={live.openSession ?? null} to={(f) => live.folderTo(f.path ?? '', f.id)}
                             onNavigate={onNavigate} />
                     );
                 }
-                const to = folder && c.path ? live.folderTo(c.path) : live.projectTo(c.id);
+                const to = folder && c.path ? live.folderTo(c.path, c.id) : live.projectTo(c.id);
                 return (
                     <SidebarRow
                         key={c.id}
@@ -492,8 +495,8 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             },
         },
         rows: [],
-        content: folders?.length ? <NavTree items={folders} activeId={folders.find((f) => f.path === scope)?.id}
-            openSession={scope === undefined ? null : params.get('session')} to={(f) => paths.folder(f.path ?? '')}
+        content: folders?.length ? <NavTree items={folders} activeId={scope === undefined ? undefined : pickGroup(folders, scope, params.get('group'))?.id}
+            openSession={scope === undefined ? null : params.get('session')} to={(f) => groupHref(paths.folder(f.path ?? ''), f.id)}
             onNavigate={onNavigate} /> : undefined,
         empty: folders ? t('sidebar.noWorkdirs') : undefined,
     } : null;

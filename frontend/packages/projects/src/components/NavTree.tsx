@@ -1,3 +1,4 @@
+import { groupName } from '../utils/folderGroups';
 import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { Box, ButtonBase, IconButton, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -79,7 +80,9 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate }: {
     onNavigate?: () => void;
 }) {
     const { t } = useTranslation('projects');
-    const label = folderName(folder.path ?? '');
+    // A workdir group's name; the hover names its folder too, since two
+    // groups can share one (.design/workdir-groups.md).
+    const label = groupName(folder);
     const path = folder.path ?? '';
     const isOpenFolder = active;
     const key = `nav.folder.${folder.id}`;
@@ -123,7 +126,7 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate }: {
                     component={NavLink}
                     to={to}
                     onClick={onNavigate}
-                    title={path}
+                    title={label === folderName(path) ? path : `${label} · ${path}`}
                     aria-current={selected ? 'page' : false}
                     aria-describedby={status ? statusId : undefined}
                     sx={{ display: 'flex', alignItems: 'center', alignSelf: 'stretch', minWidth: 0, color: 'inherit', textDecoration: 'none' }}

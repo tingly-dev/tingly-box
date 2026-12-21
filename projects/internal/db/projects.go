@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -332,24 +333,49 @@ func (s *Store) ThreadCounts() (map[string]map[string]int, error) {
 
 // ---- Folders ----
 
-// FindFolder returns the folder project at path, matching spellings of the
-// same folder (trailing slash, symlink, case on case-insensitive systems).
-func (s *Store) FindFolder(path string) (*Project, error) {
+// FolderGroups returns the folder projects at path, matching spellings of the
+// same folder (trailing slash, symlink, case on case-insensitive systems). A
+// folder can have several groups, each its own project with its own sessions,
+// settings and chats (.design/workdir-groups.md); deleted ones are left out.
+// They come in path-lookup order: live groups before archived ones, then the
+// oldest first, so the first is the one a path alone means (FindFolder).
+func (s *Store) FolderGroups(path string) ([]Project, error) {
 	key := PathKey(path)
 	var folders []Project
-	if err := s.db.Where("type = ?", ProjectFolder).Find(&folders).Error; err != nil {
+	if err := s.db.Where("type = ? AND deleted_at IS NULL", ProjectFolder).Order("created_at, rowid").Find(&folders).Error; err != nil {
 		return nil, err
 	}
-	for i := range folders {
-		if PathKey(folders[i].Path) == key {
-			return &folders[i], nil
+	live, archived := []Project{}, []Project{}
+	for _, f := range folders {
+		if PathKey(f.Path) != key {
+			continue
+		}
+		if f.ArchivedAt == nil {
+			live = append(live, f)
+		} else {
+			archived = append(archived, f)
 		}
 	}
-	return nil, ErrNotFound
+	return append(live, archived...), nil
 }
 
-// OpenFolder returns the folder project for path, creating it when there is
-// none. An archived folder is brought back: asking for it is using it.
+// FindFolder returns the group a path alone names: the oldest live group of
+// the folder, else (all archived) the oldest archived one. A caller that knows
+// the group (a binding's target, a URL's id) reads it by id instead.
+func (s *Store) FindFolder(path string) (*Project, error) {
+	groups, err := s.FolderGroups(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(groups) == 0 {
+		return nil, ErrNotFound
+	}
+	return &groups[0], nil
+}
+
+// OpenFolder returns the folder project for path (FindFolder's group),
+// creating it when there is none. An archived folder is brought back: asking
+// for it is using it.
 func (s *Store) OpenFolder(path, name string) (*Project, error) {
 	path = CanonicalPath(path)
 	p, err := s.FindFolder(path)
@@ -365,14 +391,54 @@ func (s *Store) OpenFolder(path, name string) (*Project, error) {
 	case !errors.Is(err, ErrNotFound):
 		return nil, err
 	}
+	return s.NewFolderGroup(path, name)
+}
+
+// NewFolderGroup adds a group for path even when the folder has one already,
+// so the same directory can be managed apart (its own sessions, settings and
+// chats). An empty name is the folder's name, or "<folder> (N)" once that is
+// taken (SuggestFolderGroupName).
+func (s *Store) NewFolderGroup(path, name string) (*Project, error) {
+	path = CanonicalPath(path)
 	if name = strings.TrimSpace(name); name == "" {
-		name = FolderName(path)
+		var err error
+		if name, err = s.SuggestFolderGroupName(path); err != nil {
+			return nil, err
+		}
 	}
-	p = &Project{Type: ProjectFolder, Path: path, Name: name}
+	p := &Project{Type: ProjectFolder, Path: path, Name: name}
 	if err := s.CreateProject(p); err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+// SuggestFolderGroupName names a new group of path: the folder's name when no
+// live group uses it, else "<folder> (2)", "(3)"... the first one free.
+func (s *Store) SuggestFolderGroupName(path string) (string, error) {
+	groups, err := s.FolderGroups(path)
+	if err != nil {
+		return "", err
+	}
+	return suggestGroupName(FolderName(CanonicalPath(path)), groups), nil
+}
+
+func suggestGroupName(base string, groups []Project) string {
+	taken := map[string]bool{}
+	for _, g := range groups {
+		if g.ArchivedAt == nil {
+			taken[strings.ToLower(g.Name)] = true
+		}
+	}
+	if !taken[strings.ToLower(base)] {
+		return base
+	}
+	for n := 2; ; n++ {
+		name := fmt.Sprintf("%s (%d)", base, n)
+		if !taken[strings.ToLower(name)] {
+			return name
+		}
+	}
 }
 
 // ---- Threads ----

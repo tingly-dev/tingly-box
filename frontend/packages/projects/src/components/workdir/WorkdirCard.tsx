@@ -1,3 +1,4 @@
+import { groupHref } from '../../utils/folderGroups';
 import { Box, Card, CardActionArea, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -24,7 +25,7 @@ export function WorkdirCard({ f }: { f: ProjectSummary }) {
     ];
     return (
         <Card variant="outlined" sx={{ borderRadius: radius.card, '&:hover': { borderColor: 'text.disabled' } }}>
-            <CardActionArea onClick={() => navigate(paths.folder(path, hostOf(f.id)))} sx={{ p: 2.25, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' }}>
+            <CardActionArea onClick={() => navigate(groupHref(paths.folder(path, hostOf(f.id)), f.id))} sx={{ p: 2.25, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Folder sx={{ fontSize: 18 }} color="action" />
                     <Typography variant="h5" noWrap sx={{ flex: 1 }}>{f.name || folderName(path)}</Typography>

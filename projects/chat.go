@@ -151,13 +151,17 @@ func (a *App) Folders() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A folder with several groups is one choice here: a chat moves to a
+	// path, and the path names the folder's oldest live group.
 	folders := make([]string, 0)
+	seen := map[string]bool{}
 	for _, p := range projects {
-		if p.Type != db.ProjectFolder {
+		if p.Type != db.ProjectFolder || seen[db.PathKey(p.Path)] {
 			continue
 		}
 		path, err := project.CleanFolder(p.Path)
 		if err == nil {
+			seen[db.PathKey(p.Path)] = true
 			folders = append(folders, path)
 		}
 	}

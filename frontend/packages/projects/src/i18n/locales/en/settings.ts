@@ -47,6 +47,10 @@ export const settings = {
         removeRunning_one: 'This stops {{count}} running session in {{name}} and takes the folder off the sidebar. Its past sessions are kept.',
         removeRunning_other: 'This stops {{count}} running sessions in {{name}} and takes the folder off the sidebar. Its past sessions are kept.',
         addHelp: 'Enter an existing folder on the machine running this app. Sessions you start there work in the folder itself, with no worktree.',
+        existing_one: 'This folder already has a workdir: {{names}}. Add another group to keep its sessions, settings and chats apart.',
+        existing_other: 'This folder already has {{count}} workdirs: {{names}}. Add another group to keep its sessions, settings and chats apart.',
+        groupName: 'Name', groupNameHelp: 'Tells the groups of this folder apart.', addGroup: 'Add another group', openExisting: 'Open {{name}}',
+        renameTitle: 'Rename workdir',
         pathExample: '/path/to/folder',
     },
     settings: {

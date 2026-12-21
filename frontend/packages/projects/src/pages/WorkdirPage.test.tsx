@@ -85,6 +85,42 @@ describe('WorkdirPage removing a folder', () => {
     });
 });
 
+describe('WorkdirPage groups of one folder', () => {
+    const two = () => [
+        { ...folder(0, 0), created_at: '2026-01-01T00:00:00Z' },
+        { ...folder(0, 0), id: 'f2', name: 'app (2)', created_at: '2026-02-01T00:00:00Z' },
+    ];
+
+    it('shows the group the URL names and lists only its sessions', async () => {
+        m.folders = two();
+        show('/?path=%2Fhome%2Fme%2Fapp&group=f2');
+        expect(await screen.findByRole('heading', { name: 'app (2)' })).toBeInTheDocument();
+        await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/threads', { params: { path: { id: 'f2' } } }));
+        expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/threads', { params: { path: { id: 'f1' } } });
+    });
+
+    it('renames the open group', async () => {
+        m.folders = two();
+        show('/?path=%2Fhome%2Fme%2Fapp&group=f2');
+        fireEvent.click(await screen.findByRole('button', { name: 'workdir.actions' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'common.rename' }));
+        const box = await screen.findByRole('textbox', { name: 'workdir.groupName' });
+        expect(box).toHaveValue('app (2)');
+        fireEvent.change(box, { target: { value: 'review' } });
+        fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+        await waitFor(() => expect(m.archive).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'f2' } }, body: { name: 'review' } }));
+    });
+
+    it('removes only the open group', async () => {
+        m.folders = two();
+        show('/?path=%2Fhome%2Fme%2Fapp&group=f2');
+        fireEvent.click(await screen.findByRole('button', { name: 'workdir.actions' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'workdir.remove' }));
+        await waitFor(() => expect(m.archive).toHaveBeenCalledTimes(1));
+        expect(m.archive.mock.calls[0][1]).toMatchObject({ params: { path: { id: 'f2' } }, body: { archived: true } });
+    });
+});
+
 describe('WorkdirPage live transcript', () => {
     const thread = { id: 't1', project_id: 'f1', title: 'fix it', status: 'working', updated_at: '2026-10-01T00:00:00Z' };
     const entry = (id: string, content: string) => ({ id, kind: 'user', content, thread_id: 't1', created_at: '2026-10-01T00:00:00Z' });

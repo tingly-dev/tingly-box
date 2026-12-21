@@ -47,7 +47,8 @@ func (s *Service) BindChannel(platform, chatID, title, threadID, projectID strin
 			if p.ArchivedAt != nil {
 				return nil, ErrArchived
 			}
-			if err := s.ChannelToFolder(platform, chatID, title, p.Path, "", false, botUUID...); err != nil {
+			// The chat waits in this group, not whichever group the path names.
+			if err := s.Store.SetChannelBindingFolderGroup(platform, chatID, title, p.Path, p.ID, "", botUUID...); err != nil {
 				return nil, err
 			}
 			return s.Store.GetChannelBinding(platform, chatID)
@@ -164,7 +165,7 @@ func (s *Service) PostFromChannel(platform, chatID, text string, files []Channel
 		if !authorizeStart() {
 			return denyStart()
 		}
-		p, err := s.Store.OpenFolder(b.Folder, "")
+		p, err := s.channelFolderGroup(b, true)
 		if err != nil {
 			return true, err
 		}
@@ -548,6 +549,36 @@ func (s *Service) answerFromText(threadID, requestID, text string) (done bool, e
 		return true, err
 	}
 	return true, nil
+}
+
+// channelFolderGroup is the folder group a chat waiting in b.Folder starts
+// in: the group the chat was bound to (b.TargetProjectID) while it is a folder
+// at that path, else the group the path alone names (Store.FindFolder). With
+// open, a missing group is made and an archived one brought back, as
+// Store.OpenFolder does; without it a folder with no group is ErrNotFound.
+func (s *Service) channelFolderGroup(b *db.ChannelBinding, open bool) (*db.Project, error) {
+	if b.TargetProjectID != "" {
+		p, err := s.Store.GetProject(b.TargetProjectID)
+		switch {
+		case err == nil && p.Type == db.ProjectFolder && db.PathKey(p.Path) == db.PathKey(b.Folder):
+			if p.ArchivedAt != nil {
+				if !open {
+					return p, nil
+				}
+				p.ArchivedAt = nil
+				if err := s.Store.SaveProject(p); err != nil {
+					return nil, err
+				}
+			}
+			return p, nil
+		case err != nil && !errors.Is(err, db.ErrNotFound):
+			return nil, err
+		}
+	}
+	if open {
+		return s.Store.OpenFolder(b.Folder, "")
+	}
+	return s.Store.FindFolder(b.Folder)
 }
 
 // ChannelToFolder moves a chat to a folder (an absolute path, which must

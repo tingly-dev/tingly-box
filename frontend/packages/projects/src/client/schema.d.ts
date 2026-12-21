@@ -150,8 +150,8 @@ export interface paths {
         get: operations["apiV1ProjectsGet"];
         put?: never;
         /**
-         * Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)
-         * @description Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)
+         * Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)
+         * @description Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)
          */
         post: operations["apiV1ProjectsPost"];
         delete?: never;
@@ -2444,6 +2444,8 @@ export interface components {
             goal?: string;
             /** @description Field name */
             name?: string;
+            /** @description Field new_group */
+            new_group?: boolean;
             /** @description Field path */
             path?: string;
             /** @description Field primary_repo_path */

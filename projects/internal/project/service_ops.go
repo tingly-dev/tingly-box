@@ -16,12 +16,16 @@ import (
 )
 
 // Create makes a project with its main thread and directories, or opens the
-// folder a folder spec names (the folder's existing project when there is one).
+// folder a folder spec names (the group the path names when there is one;
+// with NewGroup, always a new group of that folder).
 func (s *Service) Create(ctx context.Context, spec NewProjectSpec) (*db.Project, error) {
 	if spec.Type == db.ProjectFolder {
 		path, err := CleanFolder(spec.Path)
 		if err != nil {
 			return nil, err
+		}
+		if spec.NewGroup {
+			return s.Store.NewFolderGroup(path, spec.Name)
 		}
 		return s.Store.OpenFolder(path, spec.Name)
 	}

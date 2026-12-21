@@ -197,7 +197,7 @@ describe('thread notifications', () => {
         visible('hidden');
         emit({ type: 'thread', project_id: 'f1', data: thread({ id: 's1', project_id: 'f1', status: 'waiting' }) });
         FakeNotification.instances[0].onclick?.();
-        expect(navigate).toHaveBeenCalledWith('/f?path=/tmp/w&session=s1');
+        expect(navigate).toHaveBeenCalledWith('/f?path=/tmp/w&group=f1&session=s1');
     });
 
     it('the main thread routes to the project page itself', () => {
@@ -454,7 +454,7 @@ describe('the default', () => {
     it('places a thread where its notification would open it', () => {
         expect(threadLocation(paths, project('p1', 'm1'), thread({ id: 't9' }))).toBe('/p/p1?thread=t9');
         expect(threadLocation(paths, project('p1', 'm1'), thread({ id: 'm1' }))).toBe('/p/p1');
-        expect(threadLocation(paths, folder('f1', '/tmp/w'), thread({ id: 's1' }))).toBe('/f?path=/tmp/w&session=s1');
+        expect(threadLocation(paths, folder('f1', '/tmp/w'), thread({ id: 's1' }))).toBe('/f?path=/tmp/w&group=f1&session=s1');
     });
 });
 
