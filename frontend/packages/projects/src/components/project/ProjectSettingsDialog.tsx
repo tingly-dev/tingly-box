@@ -12,8 +12,6 @@ import { EffortPicker } from '../EffortPicker';
 import { Add, Close, Delete, Description, Info, Pencil, PlayArrow, Refresh } from '../icons';
 import { ForkProjectDialog } from './ForkProjectDialog';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
-import { RailCard } from './infoRail';
-import { mobile } from '@tingly/ui/theme/mobile';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
 import { useModels } from '../../hooks/useModels';
 import { subscribeProjectList } from '../../hooks/projectListStore';
@@ -1104,7 +1102,7 @@ const SCHEDULES_SAFETY_MS = 5 * 60_000;
 // its expression, message, next run and last result; the tab reads the list
 // again when the stream says a schedule of the project changed or ran, so a
 // fire that happened while it was open shows up.
-export function SchedulesTab({ project, onDirtyChange, rail = false }: { project: Project; rail?: boolean; onDirtyChange?: (dirty: boolean) => void }) {
+function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyChange: (dirty: boolean) => void }) {
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const [items, setItems] = useState<Schedule[]>([]);
@@ -1118,7 +1116,7 @@ export function SchedulesTab({ project, onDirtyChange, rail = false }: { project
     const loadSeq = useRef(0);
     const mutating = useRef(false);
 
-    useEffect(() => onDirtyChange?.(false), [onDirtyChange]);
+    useEffect(() => onDirtyChange(false), [onDirtyChange]);
 
     const load = useCallback(() => {
         const seq = ++loadSeq.current;
@@ -1236,78 +1234,68 @@ export function SchedulesTab({ project, onDirtyChange, rail = false }: { project
         return line;
     };
 
-    const rows = (
-        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, '& > li + li': { borderTop: 1, borderColor: 'divider' } }}>
-            {items.map((sc) => (
-                <Box component="li" key={sc.id} sx={{ display: 'flex', flexDirection: rail ? 'column' : { xs: 'column', sm: 'row' }, alignItems: rail ? 'stretch' : { sm: 'flex-start' }, gap: rail ? 0.5 : 1.5, py: rail ? 1 : 1.5, overflowWrap: 'anywhere' }}>
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                            <Box component="code" sx={{ ...mono, fontSize: fontSizes.base, bgcolor: 'action.hover', px: 0.75, py: 0.25, borderRadius: radius.row }}>{sc.cron}</Box>
-                            <Typography variant="caption" color="text.secondary">{sc.timezone}</Typography>
-                            {!sc.enabled && <Chip size="small" label={t('projectSettings.schedulePaused')} />}
-                        </Box>
-                        <Typography variant="body2" title={sc.prompt}
-                            sx={{ color: 'text.primary', mt: 0.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                            {sc.prompt}
-                        </Typography>
-                        <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: sc.enabled ? 'text.secondary' : 'text.disabled' }}>
-                            {sc.enabled && sc.next_run_at
-                                ? t('projectSettings.scheduleNext', { when: scheduleTime(sc.next_run_at, sc.timezone, i18n.language) })
-                                : t('projectSettings.scheduleNotScheduled')}
-                        </Typography>
-                        <Typography variant="caption" sx={{ display: 'block', mt: 0.25, color: sc.last_status === 'failed' ? 'error.main' : 'text.disabled' }}>
-                            {lastLine(sc)}
-                        </Typography>
-                    </Box>
-                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0, alignSelf: rail ? 'flex-end' : { xs: 'flex-end', sm: 'auto' }, '@media (pointer: coarse)': { '& button': { minHeight: mobile.tapMin, minWidth: mobile.tapMin } } }}>
-                        <Switch checked={sc.enabled} disabled={busyId === sc.id} onChange={() => void toggle(sc)}
-                            slotProps={{ input: { 'aria-label': t('projectSettings.scheduleEnabledFor', { cron: sc.cron }) } }} />
-                        <Tooltip title={t('projectSettings.scheduleRunNow')}>
-                            <span>
-                                <IconButton size="small" aria-label={t('projectSettings.scheduleRunNow')} disabled={runningId !== ''} onClick={() => void runNow(sc)}>
-                                    {runningId === sc.id ? <CircularProgress size={16} aria-label={t('projectSettings.scheduleRunning')} /> : <PlayArrow fontSize="small" />}
-                                </IconButton>
-                            </span>
-                        </Tooltip>
-                        <IconButton size="small" aria-label={t('projectSettings.scheduleEdit')} onClick={() => setEditing(sc)}><Pencil fontSize="small" /></IconButton>
-                        <IconButton size="small" aria-label={t('projectSettings.scheduleDelete')} onClick={() => setDeleting(sc)}><Delete fontSize="small" /></IconButton>
-                    </Stack>
-                </Box>
-            ))}
-        </Box>
-    );
-    const loading = (
-        <Box sx={{ display: 'grid', placeItems: 'center', py: rail ? 1 : 6, flex: 1 }}>
-            <CircularProgress size={24} aria-label={t('projectSettings.scheduleLoading')} />
-        </Box>
-    );
-    if (!rail && !loaded) return loading;
+    if (!loaded) {
+        return (
+            <Box sx={{ display: 'grid', placeItems: 'center', py: 6, flex: 1 }}>
+                <CircularProgress size={24} aria-label={t('projectSettings.scheduleLoading')} />
+            </Box>
+        );
+    }
 
     return (
         <>
-            {rail ? (
-                <RailCard id="coordinator.schedules" title={t('projectSettings.scheduleTitle')} defaultOpen={false}
-                    aside={loaded && !loadFailed ? t('projectSettings.scheduleCount', { count: items.length }) : undefined}>
-                    {!loaded ? loading : loadFailed ? <Typography color="error" variant="body2">{t('projectSettings.scheduleLoadFailed')}</Typography>
-                        : items.length ? rows : <Typography color="text.secondary" variant="body2">{t('projectSettings.scheduleEmptyTitle')}</Typography>}
-                </RailCard>
-            ) : (
-                <TabPage footer={<Box sx={{ py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}><Typography variant="caption" color="text.secondary">{t('projectSettings.scheduleFoot')}</Typography></Box>}>
-                    <Stack spacing={2}>
-                        <Card title={t('projectSettings.scheduleTitle')} hint={t('projectSettings.scheduleHelp')}
-                            action={(loadFailed || items.length > 0) && <Button size="small" variant="outlined" startIcon={<Add />} onClick={() => setEditing(null)}>{t('projectSettings.scheduleAdd')}</Button>}>
-                            {loadFailed ? (
-                                <Alert severity="error">{t('projectSettings.scheduleLoadFailed')}</Alert>
-                            ) : items.length === 0 ? (
-                                <EmptyState compact title={t('projectSettings.scheduleEmptyTitle')} description={t('projectSettings.scheduleEmptyBody')}
-                                    primaryAction={{ label: t('projectSettings.scheduleAdd'), onClick: () => setEditing(null) }} />
-                            ) : (
-                                rows
-                            )}
-                        </Card>
-                    </Stack>
-                </TabPage>
-            )}
+            <TabPage footer={<Box sx={{ py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}><Typography variant="caption" color="text.secondary">{t('projectSettings.scheduleFoot')}</Typography></Box>}>
+                <Stack spacing={2}>
+                    <Card title={t('projectSettings.scheduleTitle')} hint={t('projectSettings.scheduleHelp')}
+                        action={(loadFailed || items.length > 0) && <Button size="small" variant="outlined" startIcon={<Add />} onClick={() => setEditing(null)}>{t('projectSettings.scheduleAdd')}</Button>}>
+                        {loadFailed ? (
+                            <Alert severity="error">{t('projectSettings.scheduleLoadFailed')}</Alert>
+                        ) : items.length === 0 ? (
+                            <EmptyState compact title={t('projectSettings.scheduleEmptyTitle')} description={t('projectSettings.scheduleEmptyBody')}
+                                primaryAction={{ label: t('projectSettings.scheduleAdd'), onClick: () => setEditing(null) }} />
+                        ) : (
+                            <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, '& > li + li': { borderTop: 1, borderColor: 'divider' } }}>
+                                {items.map((sc) => (
+                                    <Box component="li" key={sc.id} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { sm: 'flex-start' }, gap: 1.5, py: 1.5, overflowWrap: 'anywhere' }}>
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                                <Box component="code" sx={{ ...mono, fontSize: fontSizes.base, bgcolor: 'action.hover', px: 0.75, py: 0.25, borderRadius: radius.row }}>{sc.cron}</Box>
+                                                <Typography variant="caption" color="text.secondary">{sc.timezone}</Typography>
+                                                {!sc.enabled && <Chip size="small" label={t('projectSettings.schedulePaused')} />}
+                                            </Box>
+                                            <Typography variant="body2" title={sc.prompt}
+                                                sx={{ color: 'text.primary', mt: 0.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                                                {sc.prompt}
+                                            </Typography>
+                                            <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: sc.enabled ? 'text.secondary' : 'text.disabled' }}>
+                                                {sc.enabled && sc.next_run_at
+                                                    ? t('projectSettings.scheduleNext', { when: scheduleTime(sc.next_run_at, sc.timezone, i18n.language) })
+                                                    : t('projectSettings.scheduleNotScheduled')}
+                                            </Typography>
+                                            <Typography variant="caption" sx={{ display: 'block', mt: 0.25, color: sc.last_status === 'failed' ? 'error.main' : 'text.disabled' }}>
+                                                {lastLine(sc)}
+                                            </Typography>
+                                        </Box>
+                                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0, alignSelf: { xs: 'flex-end', sm: 'auto' } }}>
+                                            <Switch checked={sc.enabled} disabled={busyId === sc.id} onChange={() => void toggle(sc)}
+                                                slotProps={{ input: { 'aria-label': t('projectSettings.scheduleEnabledFor', { cron: sc.cron }) } }} />
+                                            <Tooltip title={t('projectSettings.scheduleRunNow')}>
+                                                <span>
+                                                    <IconButton size="small" aria-label={t('projectSettings.scheduleRunNow')} disabled={runningId !== ''} onClick={() => void runNow(sc)}>
+                                                        {runningId === sc.id ? <CircularProgress size={16} aria-label={t('projectSettings.scheduleRunning')} /> : <PlayArrow fontSize="small" />}
+                                                    </IconButton>
+                                                </span>
+                                            </Tooltip>
+                                            <IconButton size="small" aria-label={t('projectSettings.scheduleEdit')} onClick={() => setEditing(sc)}><Pencil fontSize="small" /></IconButton>
+                                            <IconButton size="small" aria-label={t('projectSettings.scheduleDelete')} onClick={() => setDeleting(sc)}><Delete fontSize="small" /></IconButton>
+                                        </Stack>
+                                    </Box>
+                                ))}
+                            </Box>
+                        )}
+                    </Card>
+                </Stack>
+            </TabPage>
             <ScheduleEditDialog projectId={project.id} schedule={editing ?? undefined} open={editing !== undefined}
                 onClose={() => setEditing(undefined)} onSaved={onSaved} />
             <ConfirmDialog

@@ -16,7 +16,7 @@ const emptyTranscript = () => ({ events: [] as unknown[], apply: vi.fn(), edit: 
 transcript.mockImplementation(emptyTranscript);
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../client', async (actual) => ({ ...await actual<typeof import('../client')>(), api: { GET: m.get, PUT: m.put, POST: m.post, PATCH: m.patch } }));
-vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn(), openEventStream: () => () => undefined }));
+vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
 // The shared list, as the split page reads it to restore a remembered grid: a project and a folder.
 vi.mock('../hooks/useProjectList', () => ({ useProjectList: (enabled = true) => ({ all: enabled ? [{ id: 'p', type: 'project' }, { id: 'q', type: 'project' }, { id: 'f', type: 'folder', path: '/work' }] : null }) }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: transcript }));
@@ -128,13 +128,13 @@ it('shows the coordinator status atop its conversation, not in the Overview', as
     const main = { id: 'main', project_id: 'p', status: 'working', turns: 5, input_tokens: 1000, output_tokens: 200, cache_read_tokens: 500, cache_write_tokens: 0, context_tokens: 57500, context_window: 200000, last_turn_ms: 4200 };
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
         ? { project: p, threads: [a], coordinator: main, coordinator_busy: true, coordinator_queued: 3 }
-        : url.endsWith('/schedules') ? { schedules: [] }
         : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     const strip = await screen.findByRole('region', { name: 'rail.coordinatorStatus' });
     expect(within(strip).queryByText(/^thread\.status\./)).not.toBeInTheDocument();
     expect(within(strip).getByText('29%')).toBeInTheDocument();
     fireEvent.click(within(strip).getByRole('button', { name: 'rail.coordinatorStatusShow' }));
+    fireEvent.click(within(strip).getByRole('button', { name: /rail.status/ }));
     const card = within(strip).getByRole('region', { name: 'rail.status' });
     expect(within(card).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
     expect(within(card).queryByText('rail.state')).not.toBeInTheDocument();

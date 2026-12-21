@@ -234,7 +234,6 @@ function ProjectPaneBody() {
     const conversation = useTranscript(mainThreadId);
     const { apply: applyMain, edit: editMain } = conversation;
     const messages = conversation.events;
-    const fileEvents = useMemo(() => messages?.filter((e) => e.kind === 'file' && !e.parent).map((e) => e.id).join(','), [messages]);
     // Before the conversation's first page lands (the project read included),
     // its placeholder carries the same loading pill a transcript shows.
     const showFirstLoad = useShowAfter(messages === null && (conversation.loading || !project));
@@ -334,8 +333,13 @@ function ProjectPaneBody() {
         if (threadId) void refreshThreadCards(threadId);
     }, [threadId, loadThread, refreshThreadCards]);
 
+    const [filesVersion, refreshFiles] = useState(0);
+    const [schedulesVersion, refreshSchedules] = useState(0);
     const onEvent = useCallback((ev: ProjectEvent) => {
         switch (ev.type) {
+            case 'schedules':
+                refreshSchedules((n) => n + 1);
+                break;
             case 'message_delta': {
                 const d = ev.data as { id: string; text: string };
                 editMain((list) => list.map((m) => (m.id === d.id ? { ...m, content: m.content + d.text } : m)));
@@ -362,6 +366,7 @@ function ProjectPaneBody() {
             }
             case 'thread_event': {
                 const e = ev.data as ThreadEvent;
+                if (e.kind === 'file' && !e.parent) refreshFiles((n) => n + 1);
                 if (e.thread_id !== mainThreadId) observeRequest(e);
                 if (e.thread_id === mainThreadId) {
                     applyMain(e);
@@ -486,6 +491,8 @@ function ProjectPaneBody() {
     };
 
     useProjectEvents(id, onEvent, () => {
+        refreshFiles((n) => n + 1);
+        refreshSchedules((n) => n + 1);
         void load();
         refreshRequests();
         conversation.catchUp().catch(() => undefined);
@@ -801,7 +808,9 @@ function ProjectPaneBody() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus key={project.id} filesVersion={fileEvents} project={project} coordinator={coordinator} queued={queued} />}
+                    {project && <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued}
+                        filesVersion={filesVersion} schedulesVersion={schedulesVersion}
+                        onFiles={() => setFilesOpen(true)} onSchedules={() => setSettingsTab('schedule')} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
                         <Skeleton variant="rounded" height={80} />

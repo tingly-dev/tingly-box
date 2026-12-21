@@ -1,18 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Box, Collapse, Drawer, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import type { Project, Thread } from '../../client';
+import { api, unwrap, type Project, type Thread } from '../../client';
 import { DisclosureRow } from '../common/Disclosure';
 import { formatTokens } from '../../utils/format';
-import { contextFill } from '../../utils/usage';
+import { contextFill, contextGlance } from '../../utils/usage';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
-import { PublishedFilesList, usePublishedFiles } from './PublishedFiles';
-import { SchedulesTab } from './ProjectSettingsDialog';
-import { Fact, RailCard, StatusCard, UsageCard, shortSession } from './infoRail';
+import { usePublishedFiles } from './PublishedFiles';
+import { Fact, StatusCard, UsageCard, shortSession } from './infoRail';
 
 interface Props {
     project: Project;
@@ -20,7 +19,10 @@ interface Props {
     coordinator?: Thread;
     /** Inputs waiting behind the running turn. */
     queued: number;
-    filesVersion?: string;
+    filesVersion?: number;
+    schedulesVersion?: number;
+    onFiles: () => void;
+    onSchedules: () => void;
 }
 
 const KEY = 'coordinator.status';
@@ -35,11 +37,21 @@ const KEY = 'coordinator.status';
  * conversation it describes, not in the Overview, which lists what the project
  * holds (threads, files).
  */
-export function CoordinatorStatus({ project, coordinator, queued, filesVersion }: Props) {
+export function CoordinatorStatus({ project, coordinator, queued, filesVersion, schedulesVersion, onFiles, onSchedules }: Props) {
     const { t } = useTranslation('projects');
     const phone = usePhoneShell();
     const [open, setOpen] = useState(() => !phone && readLocal(KEY) === '1');
-    const { files, failed } = usePublishedFiles(open && coordinator ? { threadId: coordinator.id } : null, filesVersion);
+    const [detail, setDetail] = useState(() => readLocal('coordinator.detail'));
+    const active = open && !!coordinator;
+    const { files, failed } = usePublishedFiles(active ? { projectId: project.id } : null, filesVersion);
+    const [scheduleCount, setScheduleCount] = useState<number>();
+    useEffect(() => {
+        if (!active) return;
+        let live = true;
+        unwrap(api.GET('/api/v1/projects/{id}/schedules', { params: { path: { id: project.id } } }))
+            .then((res) => { if (live) setScheduleCount(res.schedules?.length); }, () => { if (live) setScheduleCount(undefined); });
+        return () => { live = false; };
+    }, [active, project.id, schedulesVersion]);
     const toggle = () => {
         if (!phone) writeLocal(KEY, open ? '0' : '1');
         setOpen(!open);
@@ -53,24 +65,50 @@ export function CoordinatorStatus({ project, coordinator, queued, filesVersion }
             {label} <Box component="span" sx={{ color: 'text.primary' }}>{value}</Box>
         </Typography>
     );
+    const entries = [
+        { id: 'status', title: t('rail.status'), summary: contextGlance(coordinator).join(' · ') },
+        { id: 'usage', title: t('rail.usage'), summary: formatTokens(total) },
+        { id: 'files', title: t('sentFiles.sentTitle'), summary: files && !failed ? t('sentFiles.count', { count: files.length }) : undefined, action: onFiles },
+        { id: 'schedules', title: t('projectSettings.scheduleTitle'), summary: scheduleCount != null ? t('projectSettings.scheduleCount', { count: scheduleCount }) : undefined, action: onSchedules },
+    ];
+    // Keep the four entry points in place. A detail spans the entire width,
+    // even when the phone sheet has only two columns.
     const cards = (
-        <Box sx={{ p: 1.25, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 1.25, alignItems: 'start', bgcolor: 'background.default', borderTop: 1, borderColor: 'divider', maxHeight: phone ? '75dvh' : 'min(55dvh, 560px)', overflowY: 'auto' }}>
-            {/* No state row: the composer and the thread list already show it. */}
-            <StatusCard thread={coordinator} showState={false}>
-                {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
-                {/* The composer shows the configured model; when the session reports a different one (a fallback or the profile's default), it is still visible here. */}
-                {coordinator.reported_model && coordinator.reported_model !== model && (
-                    <Fact label={t('rail.lastModel')}>{coordinator.reported_model}</Fact>
-                )}
-            </StatusCard>
-            <UsageCard thread={coordinator} />
-            <RailCard id="coordinator.files" title={t('sentFiles.sentTitle')} defaultOpen={false} unmountOnExit
-                aside={files && !failed ? t('sentFiles.count', { count: files.length }) : undefined}>
-                {failed ? <Typography color="error" variant="body2">{t('sentFiles.loadFailed')}</Typography>
-                    : files === null ? <Typography color="text.secondary" variant="body2">{t('tree.loading')}</Typography>
-                        : <PublishedFilesList files={files} showThread compact />}
-            </RailCard>
-            <SchedulesTab project={project} rail />
+        <Box sx={{ p: 1.25, containerType: 'inline-size', bgcolor: 'background.default', borderTop: 1, borderColor: 'divider', maxHeight: phone ? '75dvh' : '55dvh', overflowY: 'auto' }}>
+            <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', '@container (min-width: 640px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' } }}>
+                {entries.map(({ id, title, summary, action }) => (
+                    <DisclosureRow key={id} open={!action && detail === id} aria-haspopup={action ? 'dialog' : undefined}
+                        onToggle={() => {
+                            if (action) {
+                                if (phone) setOpen(false);
+                                action();
+                                return;
+                            }
+                            const next = detail === id ? '' : id;
+                            setDetail(next);
+                            writeLocal('coordinator.detail', next);
+                        }}
+                        sx={{ py: 1, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
+                        <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                            <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary' }}>{title}</Typography>
+                            <Typography sx={{ fontSize: fontSizes.sm }}>{summary || '—'}</Typography>
+                        </Box>
+                    </DisclosureRow>
+                ))}
+            </Box>
+            {(detail === 'status' || detail === 'usage') && (
+                <Box component="section" aria-label={t(detail === 'status' ? 'rail.status' : 'rail.usage')}
+                    sx={{ mt: 1, p: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
+                    {detail === 'usage' ? <UsageCard thread={coordinator} detailsOnly /> : (
+                        <StatusCard thread={coordinator} showState={false} detailsOnly>
+                            {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
+                            {coordinator.reported_model && coordinator.reported_model !== model && (
+                                <Fact label={t('rail.lastModel')}>{coordinator.reported_model}</Fact>
+                            )}
+                        </StatusCard>
+                    )}
+                </Box>
+            )}
         </Box>
     );
     return (
