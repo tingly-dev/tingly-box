@@ -245,6 +245,9 @@ type NewProjectSpec struct {
 	PrimaryRepoPath *string
 	// Path is the folder of a folder project.
 	Path string
+	// NewGroup adds another group for a folder that has one, instead of
+	// opening the group the path names (.design/workdir-groups.md).
+	NewGroup bool
 }
 
 // LegacyDirectorySpecs preserves the old path-list API's relative paths and blanks.

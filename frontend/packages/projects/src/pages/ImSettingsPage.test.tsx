@@ -70,9 +70,9 @@ describe('ImSettingsPage', () => {
         ]);
         show(host());
         const rows = await screen.findAllByRole('row');
-        await waitFor(() => expect(within(rows[1]).getByRole('link', { name: 'notes' })).toHaveAttribute('href', '/f'));
+        await waitFor(() => expect(within(rows[1]).getByRole('link', { name: 'notes' })).toHaveAttribute('href', '/f?group=f1'));
         expect(within(rows[1]).getByText('im.focus.nextSession')).toBeInTheDocument();
-        expect(within(rows[2]).getByRole('link', { name: 'notes' })).toHaveAttribute('href', '/f?session=session1');
+        expect(within(rows[2]).getByRole('link', { name: 'notes' })).toHaveAttribute('href', '/f?group=f1&session=session1');
     });
 
     it('shows a project binding and its current thread focus separately', async () => {

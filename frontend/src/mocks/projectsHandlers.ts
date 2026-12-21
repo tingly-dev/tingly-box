@@ -1,3 +1,4 @@
+import { pickGroup } from '@tingly/projects'
 import { delay, http, HttpResponse } from 'msw'
 import { isMockNewcomer } from './mockConfig'
 
@@ -1007,11 +1008,18 @@ export const projectsHandlers = [
         return HttpResponse.json({ projects: list.map(summary) })
     }),
     http.post('/api/v1/projects', async ({ request }) => {
-        const body = (await request.json()) as Partial<Proj> & { path?: string }
+        const body = (await request.json()) as Partial<Proj> & { path?: string; new_group?: boolean }
         if (body.type === 'folder') {
-            // Opening a folder returns its project when there is one.
+            // Opening a folder returns its project when there is one; new_group
+            // adds another group of the same folder (.design/workdir-groups.md).
             if (!body.path?.startsWith('/')) return HttpResponse.json({ error: `the path is not a folder: "${body.path}"` }, { status: 400 })
-            const known = projects.find((p) => p.type === 'folder' && p.path === body.path)
+            const known = pickGroup(projects.filter((p) => p.type === 'folder' && !p.deleted_at), body.path)
+            if (known && body.new_group) {
+                const g: Proj = { ...folderProject(`f-${Date.now()}`, body.path, 0), created_at: ago(0) }
+                if (body.name) g.name = body.name
+                projects.push(g)
+                return HttpResponse.json(g, { status: 201 })
+            }
             if (known) {
                 delete known.archived_at
                 return HttpResponse.json(known)
@@ -1140,7 +1148,7 @@ export const projectsHandlers = [
         const f = find(params.id as string)
         if (!f || f.type !== 'folder') return HttpResponse.json({ error: 'only a folder starts threads directly' }, { status: 400 })
         const body = (await request.json()) as { content: string; effort?: string; permission_mode?: string; profile?: string; model?: string }
-        const s = session({ id: `s-${Date.now()}`, title: body.content.slice(0, 60), status: 'working', cwd: f.path!, task: body.content, permission_mode: body.permission_mode, effort_override: body.effort, profile: body.profile, model: body.model, turns: 0, updated_at: ago(0) })
+        const s = session({ id: `s-${Date.now()}`, project_id: f.id, title: body.content.slice(0, 60), status: 'working', cwd: f.path!, task: body.content, permission_mode: body.permission_mode, effort_override: body.effort, profile: body.profile, model: body.model, turns: 0, updated_at: ago(0) })
         sessions.unshift({ ...s, ...usageOf(s), last_turn_at: undefined } as (typeof sessions)[number])
         return HttpResponse.json(s, { status: 201 })
     }),

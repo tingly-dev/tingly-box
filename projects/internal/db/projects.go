@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -332,47 +333,105 @@ func (s *Store) ThreadCounts() (map[string]map[string]int, error) {
 
 // ---- Folders ----
 
-// FindFolder returns the folder project at path, matching spellings of the
-// same folder (trailing slash, symlink, case on case-insensitive systems).
-func (s *Store) FindFolder(path string) (*Project, error) {
-	key := PathKey(path)
-	var folders []Project
-	if err := s.db.Where("type = ?", ProjectFolder).Find(&folders).Error; err != nil {
-		return nil, err
-	}
-	for i := range folders {
-		if PathKey(folders[i].Path) == key {
-			return &folders[i], nil
-		}
-	}
-	return nil, ErrNotFound
+// FolderGroups returns the folder projects at path, matching spellings of the
+// same folder (trailing slash, symlink, case on case-insensitive systems). A
+// folder can have several groups, each its own project with its own sessions,
+// settings and chats (.design/workdir-groups.md); deleted ones are left out.
+// They come in path-lookup order: live groups before archived ones, then the
+// oldest first, so the first is the one a path alone means (FindFolder).
+func (s *Store) FolderGroups(path string) ([]Project, error) {
+	return s.folderGroups(CanonicalPath(path))
 }
 
-// OpenFolder returns the folder project for path, creating it when there is
-// none. An archived folder is brought back: asking for it is using it.
-func (s *Store) OpenFolder(path, name string) (*Project, error) {
-	path = CanonicalPath(path)
-	p, err := s.FindFolder(path)
-	switch {
-	case err == nil:
-		if p.ArchivedAt != nil {
-			p.ArchivedAt = nil
-			if err := s.SaveProject(p); err != nil {
-				return nil, err
-			}
-		}
-		return p, nil
-	case !errors.Is(err, ErrNotFound):
+// Stored paths are canonical. Never resolve symlinks on unrelated mounts
+// while holding the write transaction.
+func (s *Store) folderGroups(path string) ([]Project, error) {
+	key := FoldPath(path)
+	var folders []Project
+	err := s.db.Where("type = ? AND deleted_at IS NULL", ProjectFolder).
+		Order("archived_at IS NOT NULL, created_at, rowid").Find(&folders).Error
+	if err != nil {
 		return nil, err
 	}
-	if name = strings.TrimSpace(name); name == "" {
-		name = FolderName(path)
+	return slices.DeleteFunc(folders, func(f Project) bool { return FoldPath(f.Path) != key }), nil
+}
+
+// FindFolder returns the group a path alone names: the oldest live group of
+// the folder, else (all archived) the oldest archived one. A caller that knows
+// the group (a binding's target, a URL's id) reads it by id instead.
+func (s *Store) FindFolder(path string) (*Project, error) {
+	groups, err := s.FolderGroups(path)
+	if err != nil {
+		return nil, err
 	}
-	p = &Project{Type: ProjectFolder, Path: path, Name: name}
-	if err := s.CreateProject(p); err != nil {
+	if len(groups) == 0 {
+		return nil, ErrNotFound
+	}
+	return &groups[0], nil
+}
+
+// OpenFolder returns the folder project for path (FindFolder's group),
+// creating it when there is none. An archived folder is brought back: asking
+// for it is using it.
+func (s *Store) OpenFolder(path, name string) (*Project, error) {
+	return s.openFolder(path, name, false)
+}
+
+// NewFolderGroup adds a group for path even when the folder has one already,
+// so the same directory can be managed apart (its own sessions, settings and
+// chats). An empty name is the folder's name, or "<folder> (N)" once that is
+// taken.
+func (s *Store) NewFolderGroup(path, name string) (*Project, error) {
+	return s.openFolder(path, name, true)
+}
+
+// With no unique path constraint, serialize lookup, naming and insertion
+// in the same immediate transaction, including across database connections.
+func (s *Store) openFolder(path, name string, newGroup bool) (*Project, error) {
+	path = CanonicalPath(path)
+	var p *Project
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		store := &Store{db: tx}
+		groups, err := store.folderGroups(path)
+		if err != nil {
+			return err
+		}
+		if !newGroup && len(groups) > 0 {
+			p = &groups[0]
+			if p.ArchivedAt != nil {
+				p.ArchivedAt = nil
+				return store.SaveProject(p)
+			}
+			return nil
+		}
+		if name = strings.TrimSpace(name); name == "" {
+			name = suggestGroupName(FolderName(path), groups)
+		}
+		p = &Project{Type: ProjectFolder, Path: path, Name: name}
+		return store.CreateProject(p)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+func suggestGroupName(base string, groups []Project) string {
+	taken := map[string]bool{}
+	for _, g := range groups {
+		if g.ArchivedAt == nil {
+			taken[strings.ToLower(g.Name)] = true
+		}
+	}
+	if !taken[strings.ToLower(base)] {
+		return base
+	}
+	for n := 2; ; n++ {
+		name := fmt.Sprintf("%s (%d)", base, n)
+		if !taken[strings.ToLower(name)] {
+			return name
+		}
+	}
 }
 
 // ---- Threads ----

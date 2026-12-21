@@ -238,6 +238,32 @@ describe('ProjectsSidebar', () => {
         expect(list).not.toHaveBeenCalled();
     });
 
+    // Two workdir groups on one folder (.design/workdir-groups.md) are two
+    // rows, told apart by their names; the URL's group is the open one.
+    it('lists two groups of one folder by name and opens the one the URL names', async () => {
+        const a = { ...folder('f-a', '/home/me/app', 0), created_at: '2026-01-01T00:00:00Z' };
+        const b = { ...folder('f-b', '/home/me/app', 0), name: 'app (2)', created_at: '2026-02-01T00:00:00Z' };
+        show(host([a, b]), '/f?path=%2Fhome%2Fme%2Fapp&group=f-b', { showWorkdirs: true });
+        const region = await screen.findByRole('region', { name: 'workdir.title' });
+        const first = await within(region).findByRole('link', { name: 'app' });
+        const second = within(region).getByRole('link', { name: 'app (2)' });
+        expect(first).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&group=f-a');
+        expect(second).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&group=f-b');
+        expect(second).toHaveAttribute('title', 'app (2) · /home/me/app');
+        expect(second).toHaveAttribute('aria-current', 'page');
+        expect(first).not.toHaveAttribute('aria-current', 'page');
+    });
+
+    // A link with only the path (from before groups) opens the folder's first group.
+    it('opens the first group of a folder for a link with only its path', async () => {
+        const a = { ...folder('f-a', '/home/me/app', 0), created_at: '2026-01-01T00:00:00Z' };
+        const b = { ...folder('f-b', '/home/me/app', 0), name: 'app (2)', created_at: '2026-02-01T00:00:00Z' };
+        show(host([b, a]), '/f?path=%2Fhome%2Fme%2Fapp', { showWorkdirs: true });
+        const region = await screen.findByRole('region', { name: 'workdir.title' });
+        expect(await within(region).findByRole('link', { name: 'app' })).toHaveAttribute('aria-current', 'page');
+        expect(within(region).getByRole('link', { name: 'app (2)' })).not.toHaveAttribute('aria-current', 'page');
+    });
+
     it('keeps projects flat and expands folders to show sessions', async () => {
         const h = host([summary('a', 'Alpha', 0), folder('f-app', '/home/me/app', 1, 0), folder('f-notes', '/home/me/notes', 0, 1)]);
         list.mockImplementation((path: string) => Promise.resolve({
@@ -252,7 +278,7 @@ describe('ProjectsSidebar', () => {
         show(h, '/f?path=%2Fhome%2Fme%2Fapp&session=t-run', { showWorkdirs: true });
         const region = await screen.findByRole('region', { name: 'workdir.title' });
         const session = await within(region).findByRole('link', { name: /Running one/ });
-        expect(session).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&session=t-run');
+        expect(session).toHaveAttribute('href', '/f?path=%2Fhome%2Fme%2Fapp&group=f-app&session=t-run');
         expect(session).toHaveAttribute('aria-current', 'page');
         expect(within(region).getAllByRole('link').map((link) => link.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Waiting one'), expect.stringContaining('Running one')]));
         expect(within(region).getByText('Waiting one').closest('a')!.compareDocumentPosition(session) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

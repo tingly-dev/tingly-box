@@ -5429,8 +5429,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)",
-        "description": "Create a project, or open a folder (type folder with its path; the folder's existing project is returned when there is one)",
+        "summary": "Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)",
+        "description": "Create a project, or open a folder (type folder with its path; the folder's existing group is returned when there is one, unless new_group asks for another)",
         "operationId": "apiV1ProjectsPost",
         "requestBody": {
           "description": "Request body",
@@ -17135,6 +17135,10 @@
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "new_group": {
+            "type": "boolean",
+            "description": "Field new_group"
           },
           "path": {
             "type": "string",

@@ -1,3 +1,4 @@
+import { groupHref } from '../../utils/folderGroups';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isFolder, type ProjectSummary, type Thread } from '../../client';
 import { RELOAD_DEBOUNCE_MS, subscribeProjectList } from '../../hooks/projectListStore';
@@ -22,7 +23,7 @@ export const chatKey = (platform: string, chatId: string) => `${platform}\u0000$
 export function imDestination(b: ChannelBinding | undefined, place: ProjectSummary | undefined, paths: ProjectsHost['paths']): string {
     // A thread other than the project's main one is opened on its own.
     const thread = b && place && b.thread_id !== place.main_thread_id ? `?thread=${encodeURIComponent(b.thread_id)}` : '';
-    const folderPath = place && isFolder(place) ? paths.folder(place.path) : '';
+    const folderPath = place && isFolder(place) ? groupHref(paths.folder(place.path), place.id) : '';
     return folderPath
         ? `${folderPath}${b?.thread_id && !b.folder ? `${folderPath.includes('?') ? '&' : '?'}session=${encodeURIComponent(b.thread_id)}` : ''}`
         : `${paths.project(b?.project_id ?? '')}${thread}`;

@@ -5,7 +5,7 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useTranslation } from 'react-i18next';
 import type { ChannelBinding } from '../../client/channelBindings';
 import { isFolder, type ProjectSummary } from '../../client';
-import { folderName } from '../../utils/format';
+import { groupName } from '../../utils/folderGroups';
 import type { ImBot, ImChat } from '../../host/ProjectsHost';
 import { Close, Info } from '../icons';
 import { radius } from '@tingly/ui/theme/radius';
@@ -82,7 +82,7 @@ export function BindChatDialog({ open, threadId, folderId, projectId, targetName
         const bound = byChat.get(chatKey(c.platform, c.chatId));
         const place = bound ? directory.get(bound.project_id) : undefined;
         // A folder is bound by one of its threads: say it is a folder, not a project.
-        const where = bound ? t(place && isFolder(place) ? 'im.place.atFolder' : 'im.place.at', { place: (place && isFolder(place) ? folderName(place.path ?? '') || place.name : place?.name) ?? t('im.place.elsewhere') }) : t('im.place.none');
+        const where = bound ? t(place && isFolder(place) ? 'im.place.atFolder' : 'im.place.at', { place: (place && isFolder(place) ? groupName(place) : place?.name) ?? t('im.place.elsewhere') }) : t('im.place.none');
         return {
             key: `${chatKey(c.platform, c.chatId)}\0${c.botUuid}`,
             lead: <PlatformMark platform={c.platform} size={28} colored={!!bound} />,

@@ -82,7 +82,9 @@ type Project struct {
 	ID string `gorm:"primaryKey;size:36" json:"id"`
 	// Type is project or folder.
 	Type string `gorm:"size:20;not null;default:project;index" json:"type"`
-	// Path is a folder project's canonical path (unique); empty for a project.
+	// Path is a folder project's canonical path; empty for a project. A folder
+	// can have several groups with the same path, told apart by id and Name
+	// (.design/workdir-groups.md).
 	Path string `gorm:"size:1000" json:"path,omitempty"`
 	// MainThreadID is the project's conversation, the thread its coordinator
 	// talks in; empty for a folder.
