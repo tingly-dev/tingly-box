@@ -504,5 +504,139 @@ export default {
       "message": "Your new user token has been generated and saved to your session. Make sure to save it securely.",
       "saved": "I've Saved My Token"
     }
+  },
+  "credentialsSection": {
+    "system": {
+      "title": "System",
+      "subtitle": "Tokens and secrets Tingly Box issues to people, clients and agents",
+      "emptyTitle": "No system credentials",
+      "emptyDescription": "Tingly Box creates its access tokens on first start."
+    },
+    "tools": {
+      "title": "Tools",
+      "subtitle": "Keys your tools, bots and MCP servers use",
+      "emptyTitle": "No tool credentials yet",
+      "emptyDescription": "Keys appear here once web search, a bot or an MCP server is set up.",
+      "setUpWebSearch": "Set up web search",
+      "connectBot": "Connect a bot"
+    },
+    "count_one": "{{count}} credential",
+    "count_other": "{{count}} credentials",
+    "groups": {
+      "access": "Access tokens",
+      "sharing": "Sharing keys",
+      "remote": "Remote hosts",
+      "signing": "Signing secrets",
+      "webtool": "Web search",
+      "mcp": "MCP servers",
+      "bot": "IM bots",
+      "github": "Projects"
+    },
+    "columns": {
+      "status": "Status",
+      "name": "Name",
+      "usedBy": "Used by",
+      "value": "Value",
+      "lastUsed": "Last used",
+      "actions": "Actions"
+    },
+    "status": {
+      "set": "Set",
+      "unset": "Not set",
+      "invalid": "Invalid"
+    },
+    "names": {
+      "user_token": "User token",
+      "model_token": "Model token",
+      "mcp_token": "MCP token",
+      "jwt_secret": "JWT secret",
+      "api_token_secret": "Sharing-key signing secret",
+      "sharing_key": "Sharing key",
+      "github": "GitHub (gh login)",
+      "mcp_oauth_secret": "OAuth client secret"
+    },
+    "usedBy": {
+      "user_token": "Web UI login, control API",
+      "model_token": "Gateway: agents, Claude Code, Projects",
+      "mcp_token": "MCP clients",
+      "jwt_secret": "Legacy token endpoint",
+      "api_token_secret": "Sharing keys",
+      "sharing_key": "Team access to the gateway",
+      "remote_host": "Projects on {{name}}",
+      "webtool_key": "Web Tool",
+      "mcp_header": "MCP server {{name}}",
+      "mcp_env": "MCP server {{name}}",
+      "mcp_oauth_secret": "MCP server {{name}}",
+      "bot_secret": "{{platform}} bot",
+      "github": "Push, pull requests, issues"
+    },
+    "botFields": {
+      "token": "Bot token",
+      "clientId": "App ID",
+      "clientSecret": "App secret"
+    },
+    "flags": {
+      "token": "Token",
+      "password": "password",
+      "passphrase": "key passphrase"
+    },
+    "value": {
+      "unset": "Not set",
+      "set": "Set, never shown",
+      "hidden": "Hidden, never shown",
+      "github": "Signed in with gh",
+      "flags": "{{flags}} set"
+    },
+    "lastUsedAt": "Used {{when}}",
+    "actions": {
+      "reveal": "Reveal",
+      "copy": "Copy",
+      "rotate": "Rotate",
+      "edit": "Edit",
+      "set": "Set",
+      "test": "Test",
+      "testing": "Testing…",
+      "more": "More actions for {{name}}"
+    },
+    "openIn": {
+      "access": "Open in Access control",
+      "sharing": "Open in Team keys",
+      "remote": "Open remote host",
+      "mcp": "Open in MCP tools",
+      "bot": "Open bot page"
+    },
+    "revealConfirm": {
+      "title": "Reveal {{name}}?",
+      "copyTitle": "Copy {{name}}?",
+      "description": "The full value is sent to this browser once, and the reveal is recorded in the audit log."
+    },
+    "revealing": "Revealing…",
+    "revealedNote": "Revealed just now · recorded in the audit log",
+    "rotateConfirm": {
+      "title": "Rotate {{name}}?",
+      "body": "A new value is generated and shown once.",
+      "usedBy": "Used by: {{usedBy}}",
+      "stops": "Anything still using the old value stops working",
+      "userToken": "This browser switches to the new token; other signed-in browsers are signed out",
+      "audit": "The rotation is recorded in the audit log."
+    },
+    "rotating": "Rotating…",
+    "rotated": {
+      "title": "{{name}} rotated",
+      "message": "This is the only time the full value is shown here. Save it where it is needed.",
+      "saved": "I've saved it"
+    },
+    "test": {
+      "ok": "Test passed ({{ms}} ms)",
+      "connected": "Test passed",
+      "failed": "Test failed: {{error}}"
+    },
+    "copied": "Copied",
+    "copyFailed": "Could not copy",
+    "close": "Close",
+    "cancel": "Cancel",
+    "loadFailed": "Could not load credentials",
+    "revealFailed": "Could not reveal this credential",
+    "rotateFailed": "Could not rotate this credential"
   }
 };

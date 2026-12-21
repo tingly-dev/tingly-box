@@ -7,11 +7,10 @@ import {
     exportProviderAsJsonlToClipboard,
 } from "@/components/rule-card/utils";
 import {QuotaCell} from "@/components/credential/QuotaCell";
+import {SecretValueModal} from "@/components/credential/SecretValueModal";
 import type {RedeemOutcome} from "@/hooks/useProviderQuota";
 import {ProviderLabel} from "@/components/ProviderLogo";
 import {
-    Check,
-    Cancel,
     ContentCopy,
     Delete,
     ListAlt,
@@ -28,7 +27,6 @@ import {
     IconButton,
     Menu,
     MenuItem,
-    Modal,
     Stack,
     Switch,
     Table,
@@ -43,7 +41,6 @@ import {
 import type {ProviderQuota} from "@/types/quota";
 import {useTranslation} from "react-i18next";
 import React, {useCallback, useState} from "react";
-import {useCopyFeedback} from "@tingly/ui/hooks/useCopyFeedback";
 import {useDeleteConfirm} from "@/hooks/useDeleteConfirm";
 import {useRowOverflowMenu} from "@/hooks/useRowOverflowMenu";
 import api from "../../services/api";
@@ -127,7 +124,6 @@ const ApiKeyTable = ({
     // The quota column needs a refresh handler to be worth a column at all.
     const showQuota = Boolean(onQuotaRefresh);
     const columns = columnsFor(showQuota);
-    const {copied: tokenCopied, copy: copyToken} = useCopyFeedback();
 
     const fetchFullToken = async (providerUuid: string): Promise<string> => {
         try {
@@ -515,74 +511,16 @@ const ApiKeyTable = ({
                 })()}
             </Menu>
             {/* Token View Modal */}
-            <Modal open={tokenModal.open} onClose={handleCloseTokenModal}>
-                <Box
-                    sx={{
-                        position: "absolute",
-                        top: "50%",
-                        left: "50%",
-                        transform: "translate(-50%, -50%)",
-                        width: 600,
-                        maxWidth: "80vw",
-                        bgcolor: "background.paper",
-                        boxShadow: 24,
-                        p: 4,
-                        borderRadius: radius.card,
-                    }}
-                >
-                    <Typography variant="h6" sx={{mb: 2}}>
-                        {tokenModal.token
-                            ? `API Key - ${tokenModal.providerName}`
-                            : tokenModal.providerName}
-                    </Typography>
-
-                    {tokenModal.loading ? (
-                        <Box sx={{mb: 3, textAlign: "center", py: 4}}>
-                            <Typography variant="body2" sx={{
-                                color: "text.secondary"
-                            }}>
-                                Loading API key...
-                            </Typography>
-                        </Box>
-                    ) : tokenModal.token ? (
-                        <Box sx={{mb: 3}}>
-                            <Box
-                                sx={{
-                                    p: 2,
-                                    bgcolor: "action.hover",
-                                    borderRadius: radius.row,
-                                    fontFamily: fontMono,
-                                    wordBreak: "break-all",
-                                    border: "1px solid",
-                                    borderColor: "divider",
-                                }}
-                            >
-                                {tokenModal.token}
-                            </Box>
-                        </Box>
-                    ) : null}
-
-                    <Stack direction="row" spacing={2} sx={{
-                        justifyContent: "flex-end"
-                    }}>
-                        <Tooltip title={tokenCopied ? "Copied!" : tokenModal.loading ? "Loading..." : "Copy Token"}>
-                            <IconButton
-                                aria-label={`Copy API key for ${tokenModal.providerName || "provider"}`}
-                                color="primary"
-                                disabled={tokenModal.loading || !tokenModal.token}
-                                onClick={() => tokenModal.token && copyToken(tokenModal.token)}
-                            >
-                                {tokenCopied ? <Check/> : <ContentCopy/>}
-                            </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Close">
-                            <IconButton aria-label="Close API key dialog" onClick={handleCloseTokenModal}>
-                                <Cancel/>
-                            </IconButton>
-                        </Tooltip>
-                    </Stack>
-                </Box>
-            </Modal>
+            <SecretValueModal
+                open={tokenModal.open}
+                title={tokenModal.token ? `API Key - ${tokenModal.providerName}` : tokenModal.providerName}
+                value={tokenModal.token}
+                loading={tokenModal.loading}
+                loadingLabel="Loading API key..."
+                copyLabel={`Copy API key for ${tokenModal.providerName || "provider"}`}
+                closeLabel="Close API key dialog"
+                onClose={handleCloseTokenModal}
+            />
             {/* Delete Confirmation */}
             <ConfirmPopover
                 anchorEl={deleteModal.anchorEl}

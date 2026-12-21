@@ -359,10 +359,14 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     // and keeps this rail item lit, but loses its sidebar row.
                     {
                         path: '/credentials',
-                        label: t('layout.credentials', { defaultValue: 'Credentials' }),
-                        icon: <IconLock sx={{ fontSize: 20 }} />,
+                        label: t('layout.credentialsAiKeys', { defaultValue: 'AI keys' }),
+                        icon: <IconKey sx={{ fontSize: 20 }} />,
                         ...(vmodelOff ? { match: (p: string) => p === '/credentials' || p === VMODEL_PATH } : {}),
                     },
+                    // Secrets Tingly Box issues, and the keys tools use
+                    // (.design/credentials-section.md).
+                    { path: '/credentials/system', label: t('layout.credentialsSystem', { defaultValue: 'System' }), icon: <IconShield sx={{ fontSize: 20 }} /> },
+                    { path: '/credentials/tools', label: t('layout.credentialsTools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 20 }} /> },
                     // VModel is a power-up (PowerUpsMenu), off by default: the
                     // built-in synthetic providers are for onboarding and
                     // dry-runs, not credentials the user owns.

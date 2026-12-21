@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { ReactNode } from 'react';
 import {
     Box,
     Stack,
@@ -27,6 +26,7 @@ import { PageLayout } from '@tingly/ui/components/PageLayout';
 import UnifiedCard from '@/components/UnifiedCard.tsx';
 import CardGrid from "@/components/CardGrid.tsx";
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
+import { TokenResetSuccessAlert } from '@/components/credential/TokenResetSuccessAlert';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -93,70 +93,6 @@ const MaskedTokenRow = ({
             </Tooltip>
         </Box>
     </Box>
-);
-
-// Shared shape for the "just reset — here's your one-time full value" banner,
-// shown for either token after a successful reset.
-const TokenResetSuccessAlert = ({
-    title,
-    message,
-    token,
-    copiedTooltip,
-    onCopy,
-    acknowledgeLabel,
-    onAcknowledge,
-    copyLabel,
-    copiedLabel,
-}: {
-    title: ReactNode;
-    message: ReactNode;
-    token: string;
-    copiedTooltip: boolean;
-    onCopy: () => void;
-    acknowledgeLabel: ReactNode;
-    onAcknowledge: () => void;
-    copyLabel: ReactNode;
-    copiedLabel: ReactNode;
-}) => (
-    <Alert severity="success" icon={<CheckCircleIcon />}>
-        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-            {title}
-        </Typography>
-        <Typography variant="body2" sx={{ mt: 0.5 }}>
-            {message}
-        </Typography>
-        <Box
-            sx={{
-                mt: 1.5,
-                p: 1,
-                bgcolor: 'action.hover',
-                borderRadius: radius.row,
-                fontFamily: fontMono,
-                fontSize: fontSizes.base,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 1,
-            }}
-        >
-            <Typography
-                variant="body2"
-                sx={{
-                    fontFamily: fontMono,
-                    wordBreak: 'break-all',
-                    flex: 1,
-                }}
-            >
-                {token}
-            </Typography>
-            <Button size="small" startIcon={<ContentCopyIcon />} onClick={onCopy}>
-                {copiedTooltip ? copiedLabel : copyLabel}
-            </Button>
-        </Box>
-        <Button size="small" variant="contained" onClick={onAcknowledge} sx={{ mt: 1.5 }}>
-            {acknowledgeLabel}
-        </Button>
-    </Alert>
 );
 
 const AccessControl = () => {

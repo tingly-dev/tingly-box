@@ -2556,6 +2556,105 @@
         }
       }
     },
+    "/api/v1/credentials": {
+      "get": {
+        "tags": [
+          "credentials"
+        ],
+        "summary": "List system or tool credentials. Never returns secret values.",
+        "description": "List system or tool credentials. Never returns secret values.",
+        "operationId": "apiV1CredentialsGet",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Query parameter kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credentials/reveal": {
+      "post": {
+        "tags": [
+          "credentials"
+        ],
+        "summary": "Return one credential's value. Every call is written to the audit log.",
+        "description": "Return one credential's value. Every call is written to the audit log.",
+        "operationId": "apiV1CredentialsRevealPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credentials/rotate": {
+      "post": {
+        "tags": [
+          "credentials"
+        ],
+        "summary": "Replace a Tingly Box-issued token with a new random one and return it once. Audited.",
+        "description": "Replace a Tingly Box-issued token with a new random one and return it once. Audited.",
+        "operationId": "apiV1CredentialsRotatePost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/debug/memstats": {
       "get": {
         "tags": [
@@ -17406,6 +17505,80 @@
           "content"
         ]
       },
+      "Credential": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Field field"
+          },
+          "flags": {
+            "type": "array",
+            "description": "Field flags",
+            "items": {
+              "type": "string"
+            }
+          },
+          "group": {
+            "type": "string",
+            "description": "Field group"
+          },
+          "hint": {
+            "type": "string",
+            "description": "Field hint"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "key": {
+            "type": "string",
+            "description": "Field key"
+          },
+          "label": {
+            "type": "string",
+            "description": "Field label"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field last_used_at"
+          },
+          "platform": {
+            "type": "string",
+            "description": "Field platform"
+          },
+          "ref": {
+            "type": "string",
+            "description": "Field ref"
+          },
+          "revealable": {
+            "type": "boolean",
+            "description": "Field revealable"
+          },
+          "rotatable": {
+            "type": "boolean",
+            "description": "Field rotatable"
+          },
+          "status": {
+            "type": "string",
+            "description": "Field status"
+          },
+          "storage": {
+            "type": "string",
+            "description": "Field storage"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "key",
+          "storage",
+          "status",
+          "revealable",
+          "rotatable"
+        ]
+      },
       "CurlData": {
         "type": "object",
         "properties": {
@@ -20551,6 +20724,18 @@
           "pending"
         ]
       },
+      "ListQuery": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "system or tools"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
       "ListQuotaResponse": {
         "type": "object",
         "properties": {
@@ -20573,16 +20758,21 @@
       "ListResponse": {
         "type": "object",
         "properties": {
-          "teams": {
+          "data": {
             "type": "array",
-            "description": "Field teams",
+            "description": "Field data",
             "items": {
-              "$ref": "#/components/schemas/TeamInfo"
+              "$ref": "#/components/schemas/Credential"
             }
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
           }
         },
         "required": [
-          "teams"
+          "success",
+          "data"
         ]
       },
       "LiveTask": {
@@ -26356,6 +26546,40 @@
           }
         }
       },
+      "SecretRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "SecretResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          },
+          "value": {
+            "type": "string",
+            "description": "Field value"
+          }
+        },
+        "required": [
+          "success",
+          "id",
+          "value"
+        ]
+      },
       "SendRequest": {
         "type": "object",
         "properties": {
@@ -30638,6 +30862,10 @@
     {
       "name": "config",
       "description": "Operations related to config"
+    },
+    {
+      "name": "credentials",
+      "description": "Operations related to credentials"
     },
     {
       "name": "debug",

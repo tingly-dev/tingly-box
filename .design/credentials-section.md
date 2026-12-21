@@ -1,134 +1,138 @@
 # Credentials section: AI keys, System, Tools
 
-> Status: **proposed**, waiting on the user's choice. Decided items are marked
-> **[decided]**; everything else is a proposal. Inventory (with file
-> references) is in `.research/credentials-inventory.md`.
+> Status: **decided**. The inventory behind it, with file references, is in
+> `.research/credentials-inventory.md`.
 
 ## Context
 
-The Credentials rail item lists only connected AI providers (OAuth + API
-keys). Two other kinds of secret have no shared home:
+The Credentials rail item used to list only connected AI providers (OAuth and
+API keys). Two other kinds of secret had no shared home:
 
-1. **System credentials** that Tingly Box issues: the user, model and MCP
-   tokens (Access control), team sharing keys (Team → Keys), remote-host
-   secrets (remote host dialog), and the JWT and sharing-key signing secrets
-   (config.json only).
-2. **Tool credentials** configured feature by feature: web-tool keys (Web Tool
-   dialog), MCP source headers/env/OAuth client secrets (MCP tools), IM bot
-   tokens and app secrets (each bot page), and the GitHub login Projects uses
-   (`gh auth token`, not stored).
+1. **System credentials that Tingly Box issues.** These are the user, model and
+   MCP tokens (Access control), team sharing keys (Team → Keys), remote-host
+   secrets (the remote host dialog), and the JWT and sharing-key signing
+   secrets (config.json only).
+2. **Tool credentials, configured feature by feature.** These are web-tool keys
+   (Web Tool dialog), MCP source headers, env and OAuth client secrets (MCP
+   tools), IM bot tokens and app secrets (each bot page), and the GitHub login
+   that Projects uses (`gh auth token`, not stored).
 
-Today most of these go to the browser in plaintext: the user, model and MCP
-tokens, sharing keys (`token_id` *is* the key), IM bot `auth`, MCP
-headers/env, and provider OAuth tokens. Only web-tool keys, remote-host
-secrets and the Projects connection key come back masked. No caller writes to
-the action-log feed, so there is no audit trail of who saw a secret.
+Many existing read APIs return these values in plaintext. The action-log feed
+existed, but nothing wrote to it.
 
-Out of scope: per-process secrets the user never handles (internal API
-token, instance token, download-link HMAC key, per-thread MCP capability
-URL). Quota and image generation have no keys of their own; they use
-provider keys.
+Out of scope:
+- Per-process secrets that the user never handles: the internal API token, the
+  instance token, the download-link HMAC key, and the per-thread MCP capability
+  URL.
+- Quota and image generation, which have no keys of their own.
+- IM pairing and invite codes, which are short-lived and meant to be shared.
 
 ## Decisions
 
-### D1. Three sub-pages under Credentials **[decided]**
+### D1. Three sub-pages under Credentials
 
 | Sidebar | Route | Content |
 |---|---|---|
-| AI keys | `/credentials` (unchanged) | Connected AI providers, today's page |
+| AI keys | `/credentials` | Connected AI providers (the existing page, renamed) |
 | System | `/credentials/system` | Access tokens · Sharing keys · Remote hosts · Signing secrets |
 | Tools | `/credentials/tools` | Web search · MCP servers · IM bots · Projects (GitHub) |
 
-Renaming the first item to "AI keys" also fixes `ux-review.md` C6 (the rail
-item and its first child were both called "Credentials"). VModel stays as the
-last sidebar row when the power-up is on.
+Naming the first item "AI keys" also resolves `ux-review.md` C6: the rail item
+and its first child were both called "Credentials". VModel stays as the last
+sidebar row when the power-up is on. Access control keeps its own page.
 
-### D2. One family of components **[decided by the user: "组件风格基本和现在的 ai key 一致"]**
+### D2. One family of components
 
-System and Tools reuse the AI keys page as-is: `PageLayout` + `PageHeader` +
-one `Surface`, a `SectionTitle` with a count chip per group, `tableFrameSx`
-tables with fixed column widths, `py: 1.25` rows, the bordered action group
-(text buttons | `⋮`), the shared overflow `Menu`, `ConfirmPopover`, the
-API-key token modal for a revealed value, Access control's `ConfirmDialog`
-and its one-time "new value" alert for rotation, and `EmptyState`. A group
-only appears when it has rows, as on AI keys.
+System and Tools are built from the AI keys page's pieces:
+- `PageHeader` plus one `Surface`
+- `SectionTitle` with a count (lifted from the AI keys page into
+  `components/credential`)
+- `tableFrameSx` tables with fixed column widths and `py: 1.25` rows
+- the bordered action group (text buttons | `⋮`) and the row overflow `Menu`
+- `ConfirmPopover`
+- the AI keys token modal (lifted into `SecretValueModal`)
+- Access control's `ConfirmDialog` and its one-time value alert (lifted into
+  `TokenResetSuccessAlert`)
+- `EmptyState`
+
+A group appears only when it has rows.
 
 Columns: **Status · Name · Used by · Value · Last used · Actions.** The Name
-tooltip shows where the secret is stored (for example `config.json ·
-model_token`), as the AI keys tooltip shows the UUID.
+tooltip shows where the secret is stored.
 
-Where AI keys has no matching pattern, we use existing pieces instead of new
-ones:
+Where AI keys has no matching pattern, an existing piece is used:
 
-| Need | AI keys has | Use |
-|---|---|---|
-| Status of a secret that can't be switched off | Enable `Switch` | `StatusDot` + neutral text: Set / Not set / Invalid (last test failed) |
-| "Used by" | — (implied by the provider) | Plain secondary text column |
-| Last used / rotated | — | Plain secondary text; "—" where not tracked |
-| Rotate (system tokens) | — | Text button in the action group → Access control's `ConfirmDialog` → its one-time value alert |
-| Test (tools, remote hosts) | Quota refresh | Text button in the action group, calling the feature's existing test endpoint |
-| Reveal confirmation | Reveal with no confirmation | `ConfirmPopover` (the Delete confirm) on the eye icon |
-| Jump to the feature | — | "Open in <page>" item in the overflow menu |
-| Secret that can't be shown (signing secrets, SSH password, Weixin session, gh login) | — | No eye icon; secondary text ("Password set", "Signed in as …") |
+| Need | Use |
+|---|---|
+| Status of a secret that can't be switched off | `StatusDot` with neutral text: Set / Not set / Invalid (a failed test, an auth-failed host, a disabled sharing key) |
+| Used by, Last used | Plain secondary text; "—" where use isn't tracked (only sharing keys track it) |
+| Rotate | Text button → `ConfirmDialog` → the one-time value alert |
+| Test | Text button that calls the feature's existing test (Web Tool test, MCP source check, remote host test) |
+| Reveal and Copy | The eye icon or the `⋮` items, each behind a `ConfirmPopover` |
+| Jump to the feature | "Open in …" in `⋮` |
+| A secret that is never shown | No eye icon; secondary text ("Token, password set", "Signed in with gh", "Hidden, never shown") |
 
-### D3. Security model **[proposed]**
+### D3. Security model
 
-- **List APIs never return secret values.** A new read-only
-  `GET /api/v1/credentials?kind=system|tools` returns metadata only: id,
-  group, name, storage, used-by, status, a server-side hint (prefix + last 4),
-  last used/rotated, and a home link.
-- **Reveal** is `POST /api/v1/credentials/:id/reveal`. The UI asks for
-  confirmation first; the server returns the value once and writes an audit
-  entry (credential id, time, client IP, user agent) through the obs action
-  source (`ScopedLogger.LogAction`), so `GET /actions/history` shows it. Copy
-  uses the same call, so copying counts as a reveal. Signing secrets have no
-  reveal.
-- **Rotate** is `POST /api/v1/credentials/:id/rotate`. It wraps the existing
-  reset endpoints (user, model, MCP, sharing-key regenerate), requires
-  confirmation, and is audited. For the JWT and signing secrets it is new; the
-  confirm dialog says what rotation invalidates.
-- **Auth:** the same `UserAuthMiddleware` group as Access control; no new
-  scope.
-- **Closing the existing leaks:** once the new page exists, Access control,
-  Team keys, the bot pages and the MCP source editor switch to masked reads
-  plus reveal, so no page receives a secret in a list response. AI keys'
-  "View token" moves to the same reveal endpoint. Encryption at rest
-  (`encrypt_providers` is unused) stays a separate decision.
+- **Lists carry no values.** `GET /api/v1/credentials?kind=system|tools`
+  returns metadata and a hint (a known prefix or the first three characters,
+  then the last four) with `Cache-Control: no-store`. A `${VAR}` reference is
+  shown as written and cannot be revealed.
+- **Reveal:** `POST /api/v1/credentials/reveal {id}` returns one value. Copy
+  goes through the same call, so a copy is a reveal too. The UI confirms
+  before either. Signing secrets, remote-host secrets, the Weixin QR session
+  and the gh login are never revealed.
+- **Rotate:** `POST /api/v1/credentials/rotate {id}` covers the user, model and
+  MCP tokens and the sharing keys. It returns the new value once. A rotated
+  user token becomes this browser's login. The UI confirms first.
+- **Audit:** every reveal and rotation, refused ones included, goes to the
+  `action` log source (`GET /api/v1/actions/history`). The entry records the
+  credential id, the client IP and the user agent, never the value.
+- **Auth:** the routes are on the same `UserAuthMiddleware` group as Access
+  control. Only the user token passes; the model token, the MCP token and
+  sharing keys get 401.
+- **Which MCP entries are secrets:** headers and env entries whose names look
+  like a secret (token, secret, key, password, auth, cookie, credential, PAT).
+  Other entries are configuration and aren't listed.
+- **Which bot fields are secrets:** the platform form's `Secret` fields, which
+  includes Feishu, Lark and DingTalk app ids.
+- **Signing secrets are listed but not rotatable here.** Their verifiers read
+  them once at start, so rotating them needs a restart path first.
+- **Existing read APIs are unchanged** and some still return plaintext (see
+  the research doc). Closing them is a separate change.
 
-### D4. Where a tool credential is edited **[open: options below]**
+### D4. Tool credentials are edited here with the feature's own form
 
-- **A. Index only.** Credentials lists, reveals and tests keys; Edit jumps to
-  the home page. Smallest change, but the user leaves the page to change a
-  key, and the page can drift from what the home page shows.
-- **B. Edit in place with the home page's own dialog (recommended).** Edit
-  opens the dialog the feature already uses (`WebToolSettingsForm` in its
-  dialog, `RemoteHostDialog`, the MCP source editor, the bot settings form),
-  which writes to the same store. There is one store and one form per
-  feature, and no new edit component. The full feature config stays on its
-  home page, reachable through "Open in …".
-- **C. Central credential store.** Secrets move to a `credentials` table and
-  features refer to them by id. This would give a true single source of truth
-  and room for encryption, but it means a migration of config.json, imbot
-  settings and MCP sources, and every feature changes. Rejected for now: too
-  large for the gain. Revisit together with encryption at rest.
+Edit opens the form the feature already uses, which writes to the same store,
+so each credential has one source of truth:
+- web tool keys: `WebToolSettingsForm` in its dialog
+- remote hosts: `RemoteHostDialog`
+- MCP sources: `MCPSourceDrawer`
+- bots: `BotConfigDialog`
 
-### D5. Empty states **[proposed]**
+Each form mounts only while it is open. The full feature config stays on its
+home page, reachable from "Open in …".
 
-- **System** is never empty: the three access tokens always exist.
-- **Tools** with no rows shows one `EmptyState` with "Set up web search"
-  (primary) and "Connect a bot" (secondary). An empty group is hidden, not
-  shown as an empty table.
-- A key whose field exists but is unset (for example Keenable) shows as
-  **Not set**, with **Set** in place of Edit and Test disabled.
+Rejected:
+- Index only, with edits on the home page: the user has to leave the page to
+  change a key.
+- A central credential store that features reference by id: it needs a
+  migration of config.json, imbot settings and MCP sources. Revisit together
+  with encryption at rest.
+
+### D5. Empty states
+
+- **System** is never empty in practice: the access tokens always exist.
+- **Tools** with no rows shows one `EmptyState`, with "Set up web search"
+  (opens the Web Tool form) and "Connect a bot".
+- A web-tool key that the selected source needs but that has no value is
+  listed as **Not set**. Its Edit button reads **Set** and Test is disabled.
+  Keys for sources that aren't selected aren't listed.
 
 ## Open questions
 
-1. D4: A or B (C is deferred)?
-2. Should Access control keep its token cards or become a link to
-   Credentials → System? Proposal: keep the page for the security notes,
-   swap its cards for a link, and leave one place to rotate.
-3. Last used: only sharing keys track use today (`api_tokens.last_used_at`); provider keys have usage records. Should we
-   add a last-used stamp for system tokens (one config write per day), or
-   show "—"?
-4. Should IM pairing/invite codes be listed? Proposal: no; they are
-   short-lived and meant to be shared.
+- Should system tokens get a last-used and last-rotated stamp (one config
+  write per day), or keep "—"?
+- How should signing secrets be rotated (needs the JWT and API-token managers
+  to reload)?
+- Should the existing read APIs be masked behind the same reveal endpoint?
