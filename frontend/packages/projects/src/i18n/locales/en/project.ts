@@ -232,6 +232,7 @@ export const project = {
     },
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
     sentFiles: {
+        sentTitle: 'Sent files',
         title: 'Files', open: 'Files sent in this project', dialogTitle: 'Files', count_one: '{{count}} file', count_other: '{{count}} files',
         empty: 'No files sent yet.', emptyHint: 'Files a thread sends with send_file show here.', noMatch: 'No file matches.',
         search: 'Search files', allThreads: 'All threads', coordinator: 'Coordinator',
@@ -394,6 +395,7 @@ export const project = {
             close: 'Close', closeHelp: 'Close issues and PRs',
             merge: 'Merge', mergeHelp: 'Merge PRs on GitHub',
         },
+        scheduleCount_one: '{{count}} schedule', scheduleCount_other: '{{count}} schedules',
         scheduleTitle: 'Schedules',
         scheduleHelp: 'At the times the cron expression names, the prompt is sent to this project’s coordinator as a message. It runs while the app is running.',
         scheduleFoot: 'Changes apply immediately. If the app was closed over several of an entry’s times, its prompt is sent once, not once per missed time.',

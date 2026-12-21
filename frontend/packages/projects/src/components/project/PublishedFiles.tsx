@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Button, Dialog, DialogContent, IconButton, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { DialogHeader } from '@tingly/ui';
+import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type PublishedFile } from '../../client';
@@ -83,8 +84,7 @@ export interface PublishedFilesListProps {
 /**
  * The files threads sent with send_file, newest first: a thumbnail for an
  * image, the name, what it was sent with, when, and its size; a missing one
- * says so. A click previews what the library previews and hands the rest to
- * the browser.
+ * says so. A click opens the library preview for every file type.
  */
 export function PublishedFilesList({ files, showThread = false, searchable = false, compact = false, onJump }: PublishedFilesListProps) {
     const { t, i18n } = useTranslation('projects');
@@ -193,7 +193,7 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
                                 </Typography>
                             </Box>
                         </Box>
-                        <Box className="file-actions" sx={{ display: 'flex', flexShrink: 0, opacity: { xs: 1, md: 0.6 }, transition: 'opacity .15s' }}>
+                        <Box className="file-actions" sx={{ display: 'flex', flexShrink: 0, opacity: { xs: 1, md: 0.6 }, transition: 'opacity .15s', '@media (pointer: coarse)': { '& button': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } }}>
                             <Tooltip title={t('sentFiles.download')}>
                                 <span><IconButton size="small" aria-label={t('sentFiles.download')} disabled={f.missing} onClick={() => download(f)}><Download fontSize="small" /></IconButton></span>
                             </Tooltip>

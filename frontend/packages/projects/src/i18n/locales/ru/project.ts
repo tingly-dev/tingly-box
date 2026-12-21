@@ -235,6 +235,7 @@ export const project: PluralDict<typeof en> = {
     },
     tree: { loading: 'Загрузка…', emptyFolder: 'Пустая папка', retry: 'Повторить', failed: 'Не удалось загрузить эту папку.' },
     sentFiles: {
+        sentTitle: 'Отправленные файлы',
         title: 'Файлы', open: 'Файлы, отправленные в проекте', dialogTitle: 'Файлы', count_one: '{{count}} файл', count_few: '{{count}} файла', count_many: '{{count}} файлов', count_other: '{{count}} файла',
         empty: 'Файлов пока нет.', emptyHint: 'Здесь появятся файлы, которые поток отправил через send_file.', noMatch: 'Нет подходящих файлов.',
         search: 'Поиск файлов', allThreads: 'Все потоки', coordinator: 'Координатор',
@@ -398,6 +399,7 @@ export const project: PluralDict<typeof en> = {
             close: 'Закрытие', closeHelp: 'Закрывать issues и PR',
             merge: 'Слияние', mergeHelp: 'Сливать PR на GitHub',
         },
+        scheduleCount_one: '{{count}} расписание', scheduleCount_few: '{{count}} расписания', scheduleCount_many: '{{count}} расписаний', scheduleCount_other: '{{count}} расписания',
         scheduleTitle: 'Расписания',
         scheduleHelp: 'В моменты, заданные cron-выражением, сообщение отправляется координатору проекта. Срабатывает, пока приложение запущено.',
         scheduleFoot: 'Изменения применяются сразу. Если приложение было закрыто несколько моментов запуска, сообщение отправится один раз, а не на каждый пропуск.',
