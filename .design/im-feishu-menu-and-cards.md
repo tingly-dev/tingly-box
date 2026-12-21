@@ -41,7 +41,8 @@ Projects actions.
    `open_id` — the id that user's one-to-one messages carry
    (`convertLarkMessageToCore`). So a click acts on that user's DM binding:
    In Feishu DMs, `cmd:project` and `/project` show the current project and
-   buttons for the alternatives. `project:choose:<id>` uses the existing
+   buttons for the alternatives. Both show ★ for starred projects and the
+   original `/p N` list number, including the current project. `project:choose:<id>` uses the existing
    picker permission (Start), not the `project:switch` folder-path handler.
    Only the latest card in that DM is live; claim it once by message ID,
    check the operator, pairing, original place and still-listed project ID,

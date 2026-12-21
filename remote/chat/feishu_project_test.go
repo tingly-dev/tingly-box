@@ -48,17 +48,18 @@ func (r *pickerRouter) ToProject(ref agent.ChatRef, id string) error {
 func TestFeishuProjectPicker(t *testing.T) {
 	for _, scenario := range []string{"switch", "denied", "deleted", "unbound", "wrong card", "wrong actor", "unpaired", "typed"} {
 		t.Run(scenario, func(t *testing.T) {
-			r := &pickerRouter{place: agent.ChatPlace{Bound: true, ProjectID: "a"}, items: []agent.ProjectChoice{{ID: "a", Name: "Alpha"}, {ID: "b", Name: "Beta"}, {ID: "c", Name: "Gamma"}}}
+			r := &pickerRouter{place: agent.ChatPlace{Bound: true, ProjectID: "a"}, items: []agent.ProjectChoice{{ID: "a", Name: "Alpha", Starred: true}, {ID: "b", Name: "Beta", Starred: true}, {ID: "c", Name: "Gamma"}}}
 			b := new(pickerBot)
 			pairing := false
 			h := &BotHandler{projectRouter: r, chatStore: bot.NewMemoryChatStore(), botSetting: bot.BotSetting{UUID: "bot", RequirePairing: &pairing}}
 			c := HandlerContext{Platform: imbot.PlatformFeishu, Bot: b, BotUUID: "bot", ChatID: "ou_a", SenderID: "ou_a"}
 			h.projectDirectory(c, "")
 			require.Len(t, b.sent, 1)
-			require.Contains(t, b.sent[0].Text, "Alpha")
+			require.Contains(t, b.sent[0].Text, "1. ★ Alpha")
 			buttons := b.sent[0].Actions.Flatten()
 			require.Len(t, buttons, 2)
-			require.Equal(t, "Beta", buttons[0].Label)
+			require.Equal(t, "3. Gamma", buttons[1].Label)
+			require.Equal(t, "2. ★ Beta", buttons[0].Label)
 			require.Equal(t, "b", buttons[0].Payload.Arg(2))
 			msg := core.NewMessageBuilder(c.Platform).WithSender(c.ChatID, "", "").
 				WithRecipient(c.ChatID, string(imbot.ChatTypeDirect), "").
