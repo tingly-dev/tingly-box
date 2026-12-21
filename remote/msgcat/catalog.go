@@ -223,6 +223,15 @@ var catalog = map[Key]translation{
 		zh: "有多个项目匹配 %q：\n%s\n/project <编号> 选择一个。",
 		ru: "Несколько проектов соответствуют %q:\n%s\n/project <номер> выберет один.",
 	},
+	KeyChatProjectCurrent: {
+		en: "Current project: %s", zh: "当前项目：%s", ru: "Текущий проект: %s",
+	},
+	KeyChatProjectChoose: {
+		en: "Select a project", zh: "选择项目", ru: "Выберите проект",
+	},
+	KeyChatProjectStale: {
+		en: "This project list is out of date. Open Switch project again.", zh: "项目列表已失效，请重新打开「切换项目」。", ru: "Список проектов устарел. Откройте выбор проекта снова.",
+	},
 	KeyChatProjectListHeader: {
 		en: "Projects:\n",
 		zh: "项目：\n",

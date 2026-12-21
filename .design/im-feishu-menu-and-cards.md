@@ -40,9 +40,14 @@ Projects actions.
 2. **The chat a click belongs to** is the operator's `user_id`, else
    `open_id` — the id that user's one-to-one messages carry
    (`convertLarkMessageToCore`). So a click acts on that user's DM binding:
-   `cmd:project` lists the projects for that chat and remembers the numbered
-   list under that chat id, and the user's next `/project N` (or name)
-   switches **that DM's** binding (`ToProject` on `(platform, chat id)`).
+   In Feishu DMs, `cmd:project` and `/project` show the current project and
+   buttons for the alternatives. `project:choose:<id>` uses the existing
+   picker permission (Start), not the `project:switch` folder-path handler.
+   Only the latest card in that DM is live; claim it once by message ID,
+   check the operator, pairing, original place and still-listed project ID,
+   then use the same `ToProject` as typed selection. Replace the card with
+   the result (send text if PATCH fails). `/project N` and name selection
+   still work; use the numbered list when no card can be sent.
    Groups have no menu; they keep typed commands and cards.
 3. **Redelivered menu events are dropped** by `event_id` (10 min memory),
    since a repeated `new`/`stop` would run twice.
@@ -62,7 +67,7 @@ items × 10 sub-items); parent items carry no event.
 
 | Menu (en / zh) | `event_key` | Runs | What the user sees |
 |---|---|---|---|
-| Switch project / 切换项目 | `cmd:project` | `/project` (Remote `projectDirectory`) | Numbered project list; reply `/project N` or a name to move this chat to that project's conversation |
+| Switch project / 切换项目 | `cmd:project` | `/project` (Remote `projectDirectory`) | Feishu DM: click a project name to switch; typed selection remains available |
 | Threads / 线程 › Thread list / 线程列表 | `cmd:session` | `/session` (Projects `threadList`) | The project's threads; `/session N` follows #N |
 | Threads / 线程 › New session / 新会话 | `cmd:new` | `/new` | In a folder chat, the next message starts a new session; a project chat is told to ask its coordinator |
 | Threads / 线程 › Stop / 停止 | `cmd:stop` | `/stop` | Interrupts the current turn |
@@ -92,8 +97,6 @@ No new scopes. (`contact:user.employee_id:readonly` makes chats keyed by
   — binding, thread, running/idle — with Stop / New / Switch thread buttons,
   built from `core.ActionSet` and refreshed by `Restate`; Telegram renders the
   same set as an inline keyboard.
-- **Project picker as buttons** instead of a numbered text list, reusing the
-  folder picker's pattern.
 - **Streaming turn card (CardKit):** one updating card per turn with Feishu's
   native "生成中…" state, replacing the Processing banner + Task-done pair
   (`imbot-output.md` §7.3). Needs an optional streaming capability in imbot,
@@ -125,6 +128,7 @@ Rejected:
 - `imbot/platform/feishu/bot_menu_test.go`: click → `/name` in the user's DM
   (user_id, open_id fallback), other keys ignored, missing operator dropped,
   duplicate `event_id` dropped; every rendered card sets `update_multi`.
+- `TestFeishuProjectPicker` covers success, repeats, lost permissions, wrong actor/card, unbinding and removed projects.
 - Remote already covers the typed commands the menu emits
   (`Test_BoundChatCommandsGoToItsProject`, `TestProjectCommandPicksByNumberOrName`).
 - Manual, before relying on it: one real tenant run — menu click in a DM, and
