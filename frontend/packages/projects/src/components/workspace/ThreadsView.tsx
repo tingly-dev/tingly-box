@@ -1,6 +1,7 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { alpha, Box, Button, ButtonBase, Checkbox, Typography } from '@mui/material';
+import { alpha, Box, Button, ButtonBase, Checkbox, IconButton, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { SearchField } from '@tingly/ui/components/SearchField';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
@@ -8,7 +9,7 @@ import type { Thread } from '../../client';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { timeAgo } from '../../utils/format';
-import { CollapseAll, ExpandAll, MultiSelect } from '../icons';
+import { Close, CollapseAll, ExpandAll, MultiSelect } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
@@ -48,19 +49,20 @@ interface Props {
 
 /** What the toolbar says about the list: how many, and the tasks they run — or,
  * in the select mode, what is picked and what the picked ones can do. */
-function Toolbar({ lead, threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive }: Pick<Props, 'threads' | 'countLabel' | 'onTasks' | 'lead'> & { folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void }) {
+function Toolbar({ search, lead, threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive }: Pick<Props, 'threads' | 'countLabel' | 'onTasks' | 'lead'> & { search?: ReactNode; folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void }) {
     const { t } = useTranslation('projects');
     const busy = threads.filter((th) => th.running_tasks > 0);
     const running = busy.reduce((n, th) => n + th.running_tasks, 0);
     const pickable = threads.filter((th) => !th.archived_at);
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flexShrink: 0, px: 1.5, py: 0.75, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
+            {search}
             {selecting ? (
                 <>
                     <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('overview.selectedCount', { count: picked })}</Typography>
                     <Button size="small" disabled={picked === 0} onClick={() => onResolve()}>{t('overview.bulkResolve')}</Button>
                     <Button size="small" disabled={picked === 0} onClick={() => onArchive()}>{t('overview.bulkArchive')}</Button>
-                    <Button size="small" onClick={() => onPick(picked < pickable.length)}>{picked < pickable.length ? t('overview.selectAll') : t('overview.selectNone')}</Button>
+                    <Button size="small" disabled={!pickable.length} onClick={() => onPick(picked < pickable.length)}>{!pickable.length || picked < pickable.length ? t('overview.selectAll') : t('overview.selectNone')}</Button>
                     <ButtonBase aria-label={t('common.cancel')} title={t('common.cancel')} onClick={onToggleSelecting}
                         sx={{ width: 24, height: 24, borderRadius: radius.chip, fontSize: fontSizes.sm, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}>✕</ButtonBase>
                 </>
@@ -100,15 +102,44 @@ function Toolbar({ lead, threads, countLabel, onTasks, view, onView, canSelect, 
  * a working directory's sessions both draw this; they differ in the groups,
  * the subtitle and the words, never in how the list behaves.
  */
-export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty, bulk, lead }: Props) {
+export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty: emptyLabel, bulk, lead }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [view, setView] = useThreadsView();
     const [pinnedIds, togglePin] = usePinnedThreads(scope);
+    const lanes: StatusGroup[] = groups ?? [...STATUS_ORDER.map((status) => ({ key: status, label: t(`overview.group.${status}`), collapsed: status === 'resolved' })), { key: 'archived', label: t('overview.group.archived'), collapsed: true }];
+    const [query, setQuery] = useState('');
+    const term = query.trim().toLowerCase();
+    const empty = term ? t('overview.noMatches') : emptyLabel;
+    const isPinned = (th: Thread) => pinnedIds.includes(th.id);
+    const section = (th: Thread) => isPinned(th) ? 'pinned' : groupOf(th);
+    // One scope for rendering, selection and actions. Pins form a separate lane.
+    const threads = source.filter((th) => (isPinned(th) || lanes.some((g) => g.key === groupOf(th)))
+        && (!term || th.title.toLowerCase().includes(term)));
     // The select mode and the picked threads. Archived ones are not pickable:
     // resolving or archiving them again says nothing.
     const [selecting, setSelecting] = useState(false);
-    const [picked, setPicked] = useState<Set<string>>(new Set());
+    const [selection, setPicked] = useState<Set<string>>(new Set());
     const pickable = new Set(threads.filter((th) => !th.archived_at).map((th) => th.id));
+    // Drop hidden picks permanently, even if a refresh or clearing the search brings them back.
+    const picked = new Set([...selection].filter((id) => pickable.has(id)));
+    if (picked.size !== selection.size) setPicked(picked);
+    const groupPick = (key: string, label: string) => {
+        const ids = threads.filter((th) => section(th) === key && pickable.has(th.id)).map((th) => th.id);
+        if (!ids.length) return null;
+        const count = ids.filter((id) => picked.has(id)).length;
+        const all = count === ids.length;
+        const mixed = count > 0 && !all;
+        const toggle = () => {
+            const next = new Set(picked);
+            for (const id of ids) {
+                if (all) next.delete(id);
+                else next.add(id);
+            }
+            setPicked(next);
+        };
+        return <Checkbox size="small" checked={all} indeterminate={mixed} onChange={toggle} sx={{ p: 0.5 }}
+            slotProps={{ input: { 'aria-label': t('overview.selectGroup', { group: label }), 'aria-checked': mixed ? 'mixed' : all } }} />;
+    };
     // The last thread picked or unpicked: where a shift-click's range starts.
     const anchor = useRef<string | null>(null);
     const togglePick = (id: string, shift = false) => {
@@ -124,7 +155,6 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
         run(ids);
         exit();
     };
-    const lanes: StatusGroup[] = groups ?? [...STATUS_ORDER.map((status) => ({ key: status, label: t(`overview.group.${status}`), collapsed: status === 'resolved' })), { key: 'archived', label: t('overview.group.archived'), collapsed: true }];
     // The user's fold choices; a group nobody touched follows its lane's default, so new threads never move it.
     const [folds, setFolds] = useGroupFolds(scope);
     const defaultFolded = (key: string) => lanes.find((g) => g.key === key)?.collapsed === true;
@@ -135,7 +165,6 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
     };
     // Pinned threads leave their groups for one section above them all, newest pin first, in the list and on the board alike.
     const pinnedList = pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null);
-    const isPinned = (th: Thread) => pinnedIds.includes(th.id);
     // The groups on screen: the pinned section and every group that has a thread.
     const pinnedShown = pinnedList.length > 0;
     const shownKeys = [...(pinnedShown ? ['pinned'] : []), ...new Set(threads.filter((th) => !isPinned(th)).map(groupOf))].filter((k) => k === 'pinned' || lanes.some((g) => g.key === k));
@@ -154,7 +183,7 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
     };
     const marquee = useMarquee(selecting, picked, setPicked);
     const rows = [...pinnedList, ...threads.filter((th) => !isPinned(th))].map((th) => ({
-        id: th.id, group: isPinned(th) ? 'pinned' : groupOf(th), title: <NumberedTitle thread={th} />, selected: th.id === selectedId, needsYou: needsUser(th.status) && !th.archived_at,
+        id: th.id, group: section(th), title: <NumberedTitle thread={th} />, selected: th.id === selectedId, needsYou: needsUser(th.status) && !th.archived_at,
         subtitle: subtitle ? subtitle(th) : <ThreadRequestSubtitle thread={th} />,
         // The list shows the thread's issues and PRs in full, under the row.
         footer: <ThreadRequestsStrip thread={th} onOpen={onOpen} />, trail: <ThreadLinkRows links={th.links} />, badges: <ThreadBadges thread={th} onTasks={onTasks} />, meta: timeAgo(th.updated_at, i18n.language),
@@ -166,18 +195,26 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
     }));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-            <Toolbar lead={lead} threads={threads} countLabel={countLabel} onTasks={onTasks} view={view} onView={setView} canSelect={!!bulk}
+            <Toolbar search={bulk && (
+                <SearchField fullWidth value={query} placeholder={t('overview.searchThreads')} onChange={(e) => setQuery(e.target.value)}
+                    slotProps={{
+                        htmlInput: { 'aria-label': t('overview.searchThreads') },
+                        input: { endAdornment: query && (
+                            <IconButton size="small" edge="end" aria-label={t('overview.clearSearch')} onClick={() => setQuery('')}><Close fontSize="small" /></IconButton>
+                        ) },
+                    }} />
+            )} lead={lead} threads={threads} countLabel={countLabel} onTasks={onTasks} view={view} onView={setView} canSelect={!!bulk}
                 folding={shownKeys.length > 0 ? { allFolded, toggleAll: () => setFolds(shownKeys, !allFolded) } : null}
                 selecting={selecting} picked={picked.size} onToggleSelecting={() => (selecting ? exit() : setSelecting(true))}
                 onPick={pick} onResolve={() => act(bulk!.resolve)} onArchive={() => act(bulk!.archive)} />
             <Box ref={marquee.ref} onMouseDown={marquee.onMouseDown} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
                 {view === 'list'
-                    ? <StatusGroups groups={pinnedShown ? [{ key: 'pinned', label: t('overview.pinned') }, ...lanes] : lanes} rows={rows} onOpen={onOpen} fold={fold} empty={empty} />
+                    ? <StatusGroups groups={pinnedShown ? [{ key: 'pinned', label: t('overview.pinned') }, ...lanes] : lanes} rows={rows} onOpen={onOpen} groupPick={selecting ? groupPick : undefined} fold={fold} empty={empty} />
                     // The board takes the pane's width and grows downward: the pane scrolls vertically, never sideways.
                     : threads.length === 0
                         ? <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{empty}</Typography>
                         : <StatusBoard threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks} groups={lanes} groupOf={groupOf} subtitle={subtitle}
-                            fold={fold} pinnedIds={pinnedIds} onTogglePin={togglePin}
+                            groupPick={selecting ? groupPick : undefined} fold={fold} pinnedIds={pinnedIds} onTogglePin={togglePin}
                             selecting={selecting} picked={picked} onTogglePick={togglePick} />}
             </Box>
             {marquee.box && <Box aria-hidden sx={{ position: 'fixed', ...marquee.box, pointerEvents: 'none', zIndex: 'tooltip', border: 1, borderColor: 'primary.main', bgcolor: (t) => alpha(t.palette.primary.main, 0.12), borderRadius: radius.row }} />}
