@@ -31,6 +31,6 @@ export { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from
 export { TailText, keepTailChars } from './components/TailText';
 export { StatusGroups, StatusHeading, type StatusGroup, type StatusRow } from './components/workspace/StatusGroups';
 export { timeAgo } from './utils/format';
-export { groupHref } from './utils/folderGroups';
+export { groupHref, pickGroup } from './utils/folderGroups';
 // For the cards a host adds to the thread rail (`SessionSlots.railCards`).
 export { Fact, RailCard } from './components/project/infoRail';

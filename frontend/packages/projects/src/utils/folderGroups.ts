@@ -29,8 +29,7 @@ export function groupsOf<T extends FolderGroup>(folders: readonly T[] | null | u
 /** The group a page shows: the one its id names, else the first group of its path. */
 export function pickGroup<T extends FolderGroup>(folders: readonly T[] | null | undefined, path: string, id?: string | null): T | undefined {
     if (id) {
-        const byId = folders?.find((f) => f.id === id && !!f.path && samePath(f.path, path));
-        if (byId) return byId;
+        return folders?.find((f) => f.id === id && !!f.path && samePath(f.path, path));
     }
     return groupsOf(folders, path)[0];
 }

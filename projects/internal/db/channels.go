@@ -14,18 +14,17 @@ import (
 const bindingProject = "COALESCE(NULLIF(channel_bindings.target_project_id, ''), CASE WHEN COALESCE(channel_bindings.folder, '') <> '' THEN folder_projects.id ELSE threads.project_id END, '')"
 const bindingSelect = "channel_bindings.*, " + bindingProject + " AS project_id, COALESCE(threads.title, '') AS focus_title, COALESCE(threads.seq, 0) AS focus_seq, COALESCE(threads.agent, '') AS focus_agent, COALESCE(target_threads.title, '') AS target_title, COALESCE(target_threads.seq, 0) AS target_seq"
 
-// bindingFolderGroup is the live group a chat waiting in a folder starts in:
-// the group it was bound to (target_project_id) while it is live and at that
-// folder, else the folder's oldest live group, what the path alone names
-// (FindFolder). One row per binding even when the folder has several groups.
-const bindingFolderGroup = "SELECT fp.id FROM projects AS fp WHERE fp.type = 'folder' AND fp.path = channel_bindings.folder AND fp.archived_at IS NULL AND fp.deleted_at IS NULL " +
-	"ORDER BY CASE WHEN fp.id = channel_bindings.target_project_id THEN 0 ELSE 1 END, fp.created_at, fp.rowid LIMIT 1"
+// Only legacy path-only bindings need a lookup. Never fan out a chat to
+// every project sharing its path.
+const bindingFolderGroup = `COALESCE(NULLIF(channel_bindings.target_project_id, ''),
+	(SELECT fp.id FROM projects AS fp WHERE fp.type = 'folder' AND fp.path = channel_bindings.folder
+	 AND fp.archived_at IS NULL AND fp.deleted_at IS NULL ORDER BY fp.created_at, fp.rowid LIMIT 1))`
 
 func (s *Store) bindings() *gorm.DB {
 	return s.db.Table("channel_bindings").Select(bindingSelect).
 		Joins("LEFT JOIN threads ON threads.id = channel_bindings.thread_id").
 		Joins("LEFT JOIN threads AS target_threads ON target_threads.id = channel_bindings.target_thread_id").
-		Joins("LEFT JOIN projects AS folder_projects ON folder_projects.id = (" + bindingFolderGroup + ")")
+		Joins("LEFT JOIN projects AS folder_projects ON channel_bindings.folder <> '' AND folder_projects.id = " + bindingFolderGroup + " AND folder_projects.archived_at IS NULL AND folder_projects.deleted_at IS NULL")
 }
 
 // BindingFilter narrows ListChannelBindings; both empty lists all.

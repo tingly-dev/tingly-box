@@ -554,29 +554,21 @@ func (s *Service) answerFromText(threadID, requestID, text string) (done bool, e
 	return true, nil
 }
 
-// channelFolderGroup is the folder group a chat waiting in b.Folder starts
-// in: the group the chat was bound to (b.TargetProjectID) while it is a folder
-// at that path, else the group the path alone names (Store.FindFolder). With
-// open, a missing group is made and an archived one brought back, as
-// Store.OpenFolder does; without it a folder with no group is ErrNotFound.
+// Only path-only chats may open or restore a folder. An explicit binding
+// must never revive an archived group or redirect its messages to a sibling.
 func (s *Service) channelFolderGroup(b *db.ChannelBinding, open bool) (*db.Project, error) {
 	if b.TargetProjectID != "" {
 		p, err := s.Store.GetProject(b.TargetProjectID)
-		switch {
-		case err == nil && p.Type == db.ProjectFolder && db.PathKey(p.Path) == db.PathKey(b.Folder):
-			if p.ArchivedAt != nil {
-				if !open {
-					return p, nil
-				}
-				p.ArchivedAt = nil
-				if err := s.Store.SaveProject(p); err != nil {
-					return nil, err
-				}
-			}
-			return p, nil
-		case err != nil && !errors.Is(err, db.ErrNotFound):
+		if err != nil {
 			return nil, err
 		}
+		if p.Type != db.ProjectFolder || db.FoldPath(p.Path) != db.FoldPath(b.Folder) {
+			return nil, db.ErrNotFound
+		}
+		if p.ArchivedAt != nil {
+			return nil, ErrArchived
+		}
+		return p, nil
 	}
 	if open {
 		return s.Store.OpenFolder(b.Folder, "")

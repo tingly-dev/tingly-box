@@ -25,13 +25,10 @@ func TestFolderGroupsShareAPath(t *testing.T) {
 	c, err := s.NewFolderGroup(dir, "review")
 	require.NoError(t, err)
 	assert.Equal(t, "review", c.Name)
-	name, err := s.SuggestFolderGroupName(dir)
-	require.NoError(t, err)
-	assert.Equal(t, FolderName(a.Path)+" (3)", name)
-
 	groups, err := s.FolderGroups(dir)
 	require.NoError(t, err)
 	require.Len(t, groups, 3)
+	assert.Equal(t, FolderName(a.Path)+" (3)", suggestGroupName(FolderName(a.Path), groups))
 	assert.Equal(t, a.ID, groups[0].ID)
 
 	// Sessions belong to their group.
@@ -70,9 +67,7 @@ func TestFolderGroupsShareAPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{b.ID, c.ID, a.ID}, []string{groups[0].ID, groups[1].ID, groups[2].ID})
 	// Its name is free again for a suggestion.
-	name, err = s.SuggestFolderGroupName(dir)
-	require.NoError(t, err)
-	assert.Equal(t, FolderName(a.Path), name)
+	assert.Equal(t, FolderName(a.Path), suggestGroupName(FolderName(a.Path), groups))
 
 	// A deleted group is not a group of the folder at all.
 	require.NoError(t, s.SetProjectDeleted(c.ID, &now))

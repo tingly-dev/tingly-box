@@ -88,8 +88,7 @@ func TestFolderGroupChatsStartInTheirOwnGroup(t *testing.T) {
 	assert.Len(t, threadsB, 2)
 }
 
-// A chat waiting in a folder group that was archived since starts in that
-// group again (it is brought back), as a chat waiting in a plain folder does.
+// A stale explicit target must not redirect a message to a sibling.
 func TestChannelFolderGroupFollowsTheBoundGroup(t *testing.T) {
 	f, svc, _ := channelFixture(t)
 	dir := realTempDir(t)
@@ -103,8 +102,15 @@ func TestChannelFolderGroupFollowsTheBoundGroup(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, b.ID, got.ID)
 
-	// A target that is not a group of this folder falls back to the path.
+	require.NoError(t, svc.SetArchived(b, true))
+	_, err = svc.channelFolderGroup(bind, true)
+	require.ErrorIs(t, err, ErrArchived)
+
+	// A target that is not a group of this folder is invalid.
 	bind.TargetProjectID = f.project.ID
+	_, err = svc.channelFolderGroup(bind, false)
+	require.ErrorIs(t, err, db.ErrNotFound)
+	bind.TargetProjectID = ""
 	got, err = svc.channelFolderGroup(bind, false)
 	require.NoError(t, err)
 	assert.Equal(t, a.ID, got.ID)

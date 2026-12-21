@@ -97,11 +97,8 @@ function WorkdirPageBody() {
     const onThreadEvent = useRef<(ev: ProjectEvent) => void>(() => undefined);
     const { folders: everyFolder, reload: reloadList } = useProjectList(true, (ev) => onEvent.current(ev), () => onOpen.current());
     const folders = useMemo(() => everyFolder?.filter((f) => hostOf(f.id) === host), [everyFolder, host]);
-    // The list can still contain only a sibling immediately after creation.
-    const creatingGroup = params.get('new') === '1' && !!groupId && hostOf(groupId) === host
-        && !folders?.some((f) => f.id === groupId);
-    const candidate = scope ? pickGroup(folders, scope, groupId) : undefined;
-    const folder = creatingGroup && candidate?.id !== groupId ? undefined : candidate;
+    const folder = scope ? pickGroup(folders, scope, groupId) : undefined;
+    const labels = useMemo(() => new Map(folders?.map((f) => [f.id, groupName(f)])), [folders]);
     // A newcomer (no working folder yet) gets the guide open above the prompt; anyone else can unfold it.
     const guide = useStepGuide(folders ? folders.length === 0 : null);
     // Which folders' threads this page lists, including folders with only archived sessions.
@@ -261,7 +258,8 @@ function WorkdirPageBody() {
 
     const go = (next: Record<string, string>) => setParams(host ? { ...next, host } : next);
     // The open folder's place in the URL: its path, and its group when one is open.
-    const here = (): Record<string, string> => (scope ? { path: scope, ...((folder || creatingGroup) && { group: folder?.id ?? groupId }) } : {});
+    const activeId = groupId || folder?.id;
+    const here = (): Record<string, string> => (scope ? { path: scope, ...(activeId && { group: activeId }) } : {});
     const openSession = (id: string) => {
         go({ ...here(), session: id });
         pane.setDrawerOpen(false);
@@ -273,7 +271,7 @@ function WorkdirPageBody() {
         focus: selected,
         openThread: openSession,
         threadHref: (id) => {
-            const to = groupHref(paths.folder(scope || undefined, host), scope ? folder?.id : undefined);
+            const to = groupHref(paths.folder(scope || undefined, host), scope ? activeId : undefined);
             return `${to}${to.includes('?') ? '&' : '?'}session=${encodeURIComponent(id)}`;
         },
     });
@@ -290,9 +288,17 @@ function WorkdirPageBody() {
     // The folder's project: the open group when the path is its folder, else
     // the path's group, opened first if it is new (the server returns the
     // existing one otherwise).
-    const openFolder = (path: string): Promise<Pick<Project, 'id' | 'path'>> => scope && samePath(scope, path) && (folder || creatingGroup)
-        ? Promise.resolve(folder ?? { id: groupId, path: scope })
-        : unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path }, ...onHost(host) }));
+    const openFolder = async (path: string): Promise<Pick<Project, 'id' | 'path'>> => {
+        if (scope && samePath(scope, path)) {
+            if (folder) return folder;
+            // A freshly created group may not be listed yet. Never post to a sibling.
+            if (groupId) {
+                if (hostOf(groupId) === host && !folders?.some((f) => f.id === groupId)) return { id: groupId, path: scope };
+                throw new Error(t('workdir.unavailable'));
+            }
+        }
+        return unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path }, ...onHost(host) }));
+    };
 
     // Uploads need a folder project to hang the files on (the server keeps a
     // draft area per folder), so attaching opens the folder first. Side effect,
@@ -365,12 +371,8 @@ function WorkdirPageBody() {
     const waitingHere = (sessions ?? []).some((s) => !s.archived_at && needsUser(s.status));
     const sessionGroup = (s: Thread) => (s.archived_at ? 'archived' : s.status === 'ready' ? 'idle' : s.status);
     // In the all-folders list a session names its group (two groups can share a folder).
-    const groupLabelOf = (s: Thread) => {
-        const g = folders?.find((f) => f.id === s.project_id);
-        return g ? groupName(g) : folderName(s.cwd);
-    };
     const sessionSubtitle = (s: Thread) =>
-        [scope ? '' : groupLabelOf(s), !s.archived_at && needsUser(s.status) ? s.wait_reason : ''].filter(Boolean).join(' · ') || undefined;
+        [scope ? '' : labels.get(s.project_id) ?? folderName(s.cwd), !s.archived_at && needsUser(s.status) ? s.wait_reason : ''].filter(Boolean).join(' · ') || undefined;
     // The same threads view a project's Overview draws; the list stays in the side pane whether or not a session is open.
     const sessionList = sessions === null
         ? <Box sx={{ p: 2 }}><Skeleton height={36} /><Skeleton height={36} /></Box>

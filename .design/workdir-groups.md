@@ -41,8 +41,8 @@ existing data already lives in, so behaviour for single-group folders is unchang
   remote hosts (`<host>~<id>`) need no change. Every link the app builds (sidebar, cards, notifications, home
   recents, IM destinations, remote-host rows) carries `group`.
 - A chat bound to a group from the web (`BindChannel` with the group's id) stores `target_project_id`; when it
-  starts a session, `/new`s or lists sessions, it uses that group (`channelFolderGroup`), falling back to the
-  path only when the target is gone or is not a folder at that path. The binding list joins the folder group by
+  starts a session, `/new`s or lists sessions, it uses that group (`channelFolderGroup`), rejecting stale targets rather than redirecting
+  messages to a sibling. An explicit group URL likewise never falls back to another group. The binding list joins the folder group by
   that target first, so a chat is one row even when its folder has two groups.
 - Importing a terminal Claude Code session happens from a group's menu and imports into that group; "a project
   imports a session once" is per group, so each group can hold its own copy.

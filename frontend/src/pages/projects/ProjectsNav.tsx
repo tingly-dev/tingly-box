@@ -3,7 +3,7 @@
 // Remote section (.design/remote-hosts.md).
 // Lazy-loaded by the nav (useActivityItems), like the Projects pages.
 import { useState } from 'react';
-import { groupHref, ProjectsHostProvider, ProjectsSidebar, type ProjectsSidebarSection } from '@tingly/projects';
+import { groupHref, pickGroup, ProjectsHostProvider, ProjectsSidebar, type ProjectsSidebarSection } from '@tingly/projects';
 import { projectsHost } from './projectsHost';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +45,10 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
         action: { label: t('remoteHosts.add'), onClick: () => setEditing('add') },
         rows: [],
         groups: (hosts ?? []).map((host) => {
-            const chosen = host.projects ?? [];
+            const chosen = (host.projects ?? []).map((p) => ({ ...p, id: `${host.id}~${p.id}` }));
+            const openFolder = onFolder(host.id) ? params.get('path') ?? '' : undefined;
+            const openGroup = openFolder ? params.get('group') ?? undefined : undefined;
+            const active = openFolder ? pickGroup(chosen.filter((p) => p.type === 'folder'), openFolder, openGroup) : undefined;
             const hostPath = `/remote-hosts/${host.id}`;
             return {
                 key: host.id,
@@ -71,7 +74,7 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                     // opens on the folder page for that host, like a local
                     // workdir; one chosen before paths were kept goes by id
                     // (the project page sends it on).
-                    const id = `${host.id}~${project.id}`;
+                    const id = project.id;
                     const folder = project.type === 'folder' && project.path ? groupHref(projectsHost.paths.folder(project.path, host.id), id) : '';
                     const to = folder || projectsHost.paths.project(id);
                     return {
@@ -80,9 +83,7 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                         title: project.type === 'folder' ? t('remoteHosts.workdir') : t('remoteHosts.project'),
                         icon: project.type === 'folder' ? <Folder /> : <FolderOpen />,
                         to,
-                        selected: folder ? onFolder(host.id, project.path) && (params.get('group')
-                            ? params.get('group') === id
-                            : chosen.find((p) => p.type === 'folder' && p.path === project.path)?.id === project.id) : pathname === to,
+                        selected: folder ? active?.id === id : pathname === to,
                     };
                 }),
                 emptyAction: { label: t('remoteHosts.addProjects'), onClick: () => setPicker(host) },
@@ -90,12 +91,11 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                 // own list — status dots, and folders that unfold into their
                 // sessions. Offline: the plain rows above.
                 live: host.state === 'online' ? {
-                    chosen: chosen.map((p) => ({ ...p, id: `${host.id}~${p.id}` })),
+                    chosen,
                     projectTo: projectsHost.paths.project,
                     folderTo: (path: string, id?: string) => groupHref(projectsHost.paths.folder(path, host.id), id),
                     selectedProject: pathname.startsWith('/projects/') ? decodeURIComponent(pathname.slice('/projects/'.length)) : undefined,
-                    openFolder: onFolder(host.id) ? params.get('path') ?? '' : undefined,
-                    openGroup: onFolder(host.id) ? params.get('group') ?? undefined : undefined,
+                    openFolder, openGroup,
                     openSession: onFolder(host.id) ? params.get('session') : null,
                 } : undefined,
             };

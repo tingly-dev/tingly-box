@@ -1,3 +1,4 @@
+import { pickGroup } from '@tingly/projects'
 import { delay, http, HttpResponse } from 'msw'
 import { isMockNewcomer } from './mockConfig'
 
@@ -1012,8 +1013,7 @@ export const projectsHandlers = [
             // Opening a folder returns its project when there is one; new_group
             // adds another group of the same folder (.design/workdir-groups.md).
             if (!body.path?.startsWith('/')) return HttpResponse.json({ error: `the path is not a folder: "${body.path}"` }, { status: 400 })
-            const groups = projects.filter((p) => p.type === 'folder' && p.path === body.path && !p.deleted_at)
-            const known = groups.find((p) => !p.archived_at) ?? groups[0]
+            const known = pickGroup(projects.filter((p) => p.type === 'folder' && !p.deleted_at), body.path)
             if (known && body.new_group) {
                 const g: Proj = { ...folderProject(`f-${Date.now()}`, body.path, 0), created_at: ago(0) }
                 if (body.name) g.name = body.name

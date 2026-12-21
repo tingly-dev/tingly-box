@@ -340,23 +340,20 @@ func (s *Store) ThreadCounts() (map[string]map[string]int, error) {
 // They come in path-lookup order: live groups before archived ones, then the
 // oldest first, so the first is the one a path alone means (FindFolder).
 func (s *Store) FolderGroups(path string) ([]Project, error) {
-	key := PathKey(path)
+	return s.folderGroups(CanonicalPath(path))
+}
+
+// Stored paths are canonical. Never resolve symlinks on unrelated mounts
+// while holding the write transaction.
+func (s *Store) folderGroups(path string) ([]Project, error) {
+	key := FoldPath(path)
 	var folders []Project
-	if err := s.db.Where("type = ? AND deleted_at IS NULL", ProjectFolder).Order("created_at, rowid").Find(&folders).Error; err != nil {
+	err := s.db.Where("type = ? AND deleted_at IS NULL", ProjectFolder).
+		Order("archived_at IS NOT NULL, created_at, rowid").Find(&folders).Error
+	if err != nil {
 		return nil, err
 	}
-	live, archived := []Project{}, []Project{}
-	for _, f := range folders {
-		if PathKey(f.Path) != key {
-			continue
-		}
-		if f.ArchivedAt == nil {
-			live = append(live, f)
-		} else {
-			archived = append(archived, f)
-		}
-	}
-	return append(live, archived...), nil
+	return slices.DeleteFunc(folders, func(f Project) bool { return FoldPath(f.Path) != key }), nil
 }
 
 // FindFolder returns the group a path alone names: the oldest live group of
@@ -383,7 +380,7 @@ func (s *Store) OpenFolder(path, name string) (*Project, error) {
 // NewFolderGroup adds a group for path even when the folder has one already,
 // so the same directory can be managed apart (its own sessions, settings and
 // chats). An empty name is the folder's name, or "<folder> (N)" once that is
-// taken (SuggestFolderGroupName).
+// taken.
 func (s *Store) NewFolderGroup(path, name string) (*Project, error) {
 	return s.openFolder(path, name, true)
 }
@@ -395,7 +392,7 @@ func (s *Store) openFolder(path, name string, newGroup bool) (*Project, error) {
 	var p *Project
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		store := &Store{db: tx}
-		groups, err := store.FolderGroups(path)
+		groups, err := store.folderGroups(path)
 		if err != nil {
 			return err
 		}
@@ -417,16 +414,6 @@ func (s *Store) openFolder(path, name string, newGroup bool) (*Project, error) {
 		return nil, err
 	}
 	return p, nil
-}
-
-// SuggestFolderGroupName names a new group of path: the folder's name when no
-// live group uses it, else "<folder> (2)", "(3)"... the first one free.
-func (s *Store) SuggestFolderGroupName(path string) (string, error) {
-	groups, err := s.FolderGroups(path)
-	if err != nil {
-		return "", err
-	}
-	return suggestGroupName(FolderName(CanonicalPath(path)), groups), nil
 }
 
 func suggestGroupName(base string, groups []Project) string {
