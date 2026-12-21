@@ -16,8 +16,6 @@ export const sessionSlots: SessionSlots = {
     ),
     workerLaunchPickers: ({profileOverride, projectProfile, model, onChange, disabled}) => (
         <ModelProfileSelect disabled={disabled} profile={profileOverride ?? projectProfile} model={model}
-            projectProfile={projectProfile} inherited={profileOverride === null}
-            onInherit={(model) => onChange(null, model)}
             onProfileChange={onChange}
             onModelChange={(next) => onChange(profileOverride, next)}/>
     ),

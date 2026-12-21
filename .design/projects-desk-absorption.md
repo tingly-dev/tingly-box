@@ -119,7 +119,8 @@ creates a thread in a project with the same session id (TEP #2063 step 5).
   model menu. Keep current tiers directly selectable; browsing another profile
   previews its tiers alongside them (one level at a time on narrow screens).
   Only the final choice submits the profile and tier, including the default
-  tier. Following the project is distinct from explicit default routing.
+  tier. Check the effective profile directly, even when supplied by the
+  project. Changing only its tier preserves the profile source.
 - Delete: `pages/desk`, `components/desk`, `services/deskApi`, `deskHandlers`
   mocks, `desk` i18n.
 

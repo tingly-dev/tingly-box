@@ -55,35 +55,38 @@ describe('the combined model picker', () => {
         expect(await screen.findByText('Opus')).toBeInTheDocument();
     });
 
-    it('distinguishes inheritance from the explicit default even with the same effective profile', async () => {
+    it('checks the effective default directly and keeps its source on a tier change', async () => {
         getModels.mockResolvedValue(models);
         const onProfileChange = vi.fn();
-        const onInherit = vi.fn();
-        show({ projectProfile: '', inherited: true, onProfileChange, onInherit });
+        const onModelChange = vi.fn();
+        show({ onProfileChange, onModelChange });
         fireEvent.click(await screen.findByRole('button', { name: /claude-sonnet-4-5/ }));
         fireEvent.click(screen.getByText('Configuration profile'));
         const profiles = within(screen.getByRole('menu', { name: 'Configuration profile' }));
-        expect(profiles.getAllByRole('menuitem')[0]).toHaveClass('Mui-selected');
+        expect(profiles.queryByText('Project profile')).not.toBeInTheDocument();
+        expect(profiles.getByText('Default configuration profile').closest('li')).toHaveClass('Mui-selected');
         fireEvent.click(profiles.getByText('Default configuration profile'));
         const tiers = within(screen.getByRole('menu', { name: 'Default configuration profile' }));
         fireEvent.click(tiers.getByText('Default'));
-        expect(onProfileChange).toHaveBeenCalledExactlyOnceWith('', '');
-        expect(onInherit).not.toHaveBeenCalled();
+        expect(onModelChange).toHaveBeenCalledExactlyOnceWith('');
+        expect(onProfileChange).not.toHaveBeenCalled();
     });
 
-    it('drills down by touch in one panel and commits the inherited tier only at the leaf', async () => {
+    it('drills down by touch in one panel and checks the actual named profile', async () => {
         vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
         getModels.mockResolvedValue(models);
-        const onInherit = vi.fn();
-        show({ projectProfile: 'p1', onInherit });
+        const onModelChange = vi.fn();
+        show({ profile: 'p1', onModelChange });
         fireEvent.click(await screen.findByRole('button', { name: /claude-sonnet-4-5/ }));
         fireEvent.click(screen.getByText('Configuration profile'));
         expect(screen.getByRole('menu')).toHaveAccessibleName('Configuration profile');
-        fireEvent.click(screen.getByText('Project profile'));
-        expect(screen.getByRole('menu')).toHaveAccessibleName('Project profile');
-        expect(onInherit).not.toHaveBeenCalled();
+        const selected = screen.getByRole('menuitem', { name: /Profile one/ });
+        expect(selected).toHaveClass('Mui-selected');
+        fireEvent.click(selected);
+        expect(screen.getByRole('menu')).toHaveAccessibleName('Profile one');
+        expect(onModelChange).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByText('Opus'));
-        expect(onInherit).toHaveBeenCalledExactlyOnceWith('opus');
+        expect(onModelChange).toHaveBeenCalledExactlyOnceWith('opus');
     });
 
     it('backs out by keyboard without applying a preview, even when discovery fails', async () => {

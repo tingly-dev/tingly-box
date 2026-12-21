@@ -19,10 +19,6 @@ interface Props {
     outlined?: boolean;
     /** Project settings apply a profile immediately; only sessions preview its tiers. */
     cascade?: boolean;
-    /** The project's profile inherited by a thread: a first option in the profile level. */
-    projectProfile?: string;
-    inherited?: boolean;
-    onInherit?: (model: string) => void;
     onProfileChange: (profile: string, model: string) => void;
     onModelChange: (model: string) => void;
 }
@@ -44,26 +40,22 @@ function useTiers(profile: string | undefined) {
 
 const visibleTiers = (data?: ModelChoice) => data?.unified ? data.tiers.slice(0, 1) : data?.tiers ?? [];
 
-// null follows the project, '' explicitly selects the default routing.
 // Only a leaf commits; the trigger and checks always reflect saved props.
-const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true, projectProfile, inherited, onInherit, onProfileChange, onModelChange}: Props) => {
+const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true, onProfileChange, onModelChange}: Props) => {
     const {t} = useTranslation();
     const profiles = useProfileContext().getProfiles('claude_code');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [expanded, setExpanded] = useState(false);
-    const [preview, setPreview] = useState<string | null>();
+    const [preview, setPreview] = useState<string>();
     const compact = useMediaQuery(useTheme().breakpoints.down('md')) || !cascade;
     const current = useTiers(profile);
-    const target = preview === null ? projectProfile : preview;
-    const other = useTiers(anchor && target !== profile ? target : undefined);
+    const other = useTiers(anchor && preview !== profile ? preview : undefined);
     const data = current?.data;
     const tiers = visibleTiers(data);
     const defaultLabel = t('claudeSession.profileDefault', {defaultValue: 'Default configuration profile'});
     const defaultDisplay = t('claudeSession.profileDefaultShort', {defaultValue: 'Default profile'});
     const label = (id: string) => profiles.find((p) => p.id === id)?.name ?? id;
-    const profileName = inherited
-        ? `${t('claudeSession.projectProfile', {defaultValue: 'Project profile'})} · ${profile ? label(profile) : defaultDisplay}`
-        : profile ? label(profile) : defaultDisplay;
+    const profileName = profile ? label(profile) : defaultDisplay;
     const tierLabel = (alias: string) => (alias
         ? alias.charAt(0).toUpperCase() + alias.slice(1)
         : t('claudeSession.modelDefault', {defaultValue: 'Default'}));
@@ -74,11 +66,9 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true,
         : !tiers.some((tier) => tier.alias === model)
             ? model
             : data.unified ? concrete(selected) : `${tierLabel(selected.alias)} · ${concrete(selected)}`;
-    const showProfileLevelEntry = profiles.length > 0 || projectProfile !== undefined;
+    const showProfileLevelEntry = profiles.length > 0 || !!profile;
     const profileTitle = t('claudeSession.profile', {defaultValue: 'Configuration profile'});
-    const projectTitle = t('claudeSession.projectProfile', {defaultValue: 'Project profile'});
-    const title = (id: string | null) => id === null ? projectTitle : id ? label(id) : defaultLabel;
-    const active = inherited ? null : profile;
+    const title = (id: string) => id ? label(id) : defaultLabel;
     const trigger = useRef<HTMLButtonElement>(null);
     const restore = useRef(false);
     useEffect(() => {
@@ -114,13 +104,12 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true,
             }
         },
     });
-    const modelRows = (result: ReturnType<typeof useTiers>, id?: string | null) => {
+    const modelRows = (result: ReturnType<typeof useTiers>, id?: string) => {
         const options = visibleTiers(result?.data);
-        const checked = id === undefined || id === active ? model : undefined;
+        const checked = id === undefined || id === profile ? model : undefined;
         const pick = (alias: string) => {
             close();
-            if (id === undefined) onModelChange(alias);
-            else if (id === null) onInherit?.(alias);
+            if (id === undefined || id === profile) onModelChange(alias);
             else onProfileChange(id, alias);
         };
         return <>
@@ -153,7 +142,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true,
         '& .MuiMenuItem-root': {whiteSpace: 'normal', overflowWrap: 'anywhere'},
         '& [aria-expanded=true]': {bgcolor: 'action.hover'},
     };
-    const ids = [...(projectProfile !== undefined ? [null] : []), '', ...profiles.map(p => p.id)];
+    const ids = [...new Set(['', ...profiles.map(p => p.id), profile])];
 
     return (
         <>
@@ -232,8 +221,8 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true,
                             <Divider />
                         </>}
                         {ids.map(id => (
-                            <MenuChoiceItem key={JSON.stringify(id)} selected={active === id}
-                                {...(!cascade ? {onClick: () => { onProfileChange(id ?? '', ''); back(); }}
+                            <MenuChoiceItem key={id} selected={profile === id}
+                                {...(!cascade ? {onClick: () => { onProfileChange(id, ''); back(); }}
                                     : branch(1, () => setPreview(id), preview === id))}
                                 label={title(id)} description={id || undefined}
                                 labelSx={{fontSize: fontSizes.base}} descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
@@ -241,12 +230,12 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true,
                     </MenuList>
                 )}
                 {preview !== undefined && (
-                    <MenuList key={JSON.stringify(preview)} sx={column} autoFocusItem aria-label={title(preview)}>
+                    <MenuList key={preview} sx={column} autoFocusItem aria-label={title(preview)}>
                         {compact && <>
                             <MenuChoiceItem onClick={back} icon={<ArrowBack sx={{fontSize: 16}} />} label={title(preview)} />
                             <Divider />
                         </>}
-                        {modelRows(target === profile ? current : other, preview)}
+                        {modelRows(preview === profile ? current : other, preview)}
                     </MenuList>
                 )}
             </Menu>
