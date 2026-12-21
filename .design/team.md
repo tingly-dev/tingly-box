@@ -142,7 +142,7 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 
 **Team 已作为智能网关正式内置功能，始终可用，无需开启全局开关。**
 
-- 桌面 rail 的[智能网关](./ui-redesign.md#智能网关导航)原位展开后有常驻的 Team 段，打开 `/agent/team`，侧栏只列 Team 行（无组头）；原位编辑不能隐藏。[手机](./mobile-ui.md)仍是完整导航树，Team 分组在 Agents 与 API 之间，组头折叠支持记忆。
+- 桌面 rail 的[智能网关](./ui-redesign.md#智能网关导航)那一块里有常驻的 Team 项，打开 `/agent/team`，侧栏只列 Team 行（无组头）；原位编辑不能隐藏。[手机](./mobile-ui.md)仍是完整导航树，Team 分组在 Agents 与 API 之间，组头折叠支持记忆。
 - `Team Keys` 始终排第一，其后是实际存在的默认团队、其他团队（名称和 slug），桌面末尾是 `Add Team`。列表为空时不虚构或自动创建团队。没有默认团队时，`/agent/team` 回到 `/agent/team/keys`；具体团队仍可通过 `/agent/team/:teamSlug` 打开。
 - 不使用某个团队时，在该团队页停用它，或按 §7 的限制删除。停用后仍能进入其管理页，但对应密钥不可用。功能常驻不改变团队状态、密钥及授权校验。
 

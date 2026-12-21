@@ -6,6 +6,7 @@
 import {
     activityBottomItemMinHeight,
     activityContainerPaddingY,
+    activityIconSize,
     activityItemGap,
     activityItemMinHeight,
     activityItemPaddingX,
@@ -79,6 +80,8 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     color: 'text.secondary',
     borderRadius: activityItemRadius,
     cursor: 'pointer',
+    // One icon size for every rail entry, whatever size the item passed.
+    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: activityIconSize },
     ...extra,
 });
 

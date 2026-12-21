@@ -14,7 +14,7 @@ import { useActivityItems } from './useActivityItems.tsx';
 import { resolveActiveActivity } from './activeActivity';
 import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
 import type { ActivityItem, LayoutProps, RailSection } from './types';
-import { resolveActiveSection, sectionChildren, useRailOpen } from './railSections';
+import { resolveActiveSection, sectionChildren } from './railSections';
 import { FloatingStatusIndicators } from '../components/FloatingStatusIndicators';
 import { syncUiPrefs } from '../services/uiPrefs';
 import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scenarioRegistry';
@@ -146,7 +146,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
     useEffect(() => {
         if (!canEditAgents) setEditingAgents(false);
     }, [canEditAgents]);
-    const rail = useRailOpen();
 
     const sidebarItems = useMemo(() => {
         const children = activeItem && activeSection ? sectionChildren(activeItem, activeSection) : activeItem?.children || [];
@@ -277,8 +276,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 onActivityClick={handleActivityClick}
                 activeSection={activeSection?.key}
                 onSectionClick={handleSectionClick}
-                isOpen={rail.isOpen}
-                setOpen={rail.setOpen}
                 onStandaloneNavigate={() => setMobileOpen(false)}
                 // One callout at a time: the rail's waits for this one.
                 tipsBlocked={showTip || !!disabledNotice}
