@@ -141,7 +141,9 @@ The shared parts are the icon (kind and state), `#n title` as a link to GitHub, 
 status words, and the actions. Files changed opens the PR's diff (an open PR
 with head and base, and the thread known). Refresh goes through the thread
 that recorded the item. Details is a hover preview, or a popover when
-pressed. **The details card offers the row's actions too**: Files changed
+pressed. When GitHub supplies a PR head, the card shows its full branch name
+(wrapping as needed) with Copy branch name beside it, separate from Copy link.
+**The details card offers the row's actions too**: Files changed
 (where the row has it), Resolve conflicts, refresh, Open on GitHub, Copy
 link. They sit on one line whichever of them show: Files changed and
 Resolve conflicts as labelled buttons on the left, refresh, Open on GitHub
