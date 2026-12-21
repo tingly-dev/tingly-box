@@ -21,7 +21,7 @@ func (h *BotHandler) sendProjectCard(c HandlerContext, place agent.ChatPlace, ch
 	card := projectCard{place: place, offered: make(map[string]bool)}
 	actions := imbot.NewActionSet()
 	text := msgcat.Text(msgcat.KeyChatProjectChoose)
-	// Number before excluding the current project so /p N selects the same ID.
+	// Keep the full /p order. Tapping the checked item must not consume the picker.
 	for i, p := range choices {
 		name := p.Name
 		if p.Starred {
@@ -30,9 +30,10 @@ func (h *BotHandler) sendProjectCard(c HandlerContext, place agent.ChatPlace, ch
 		label := strings.TrimSpace(msgcat.Text(msgcat.KeyChatProjectListEntry, i+1, name, ""))
 		if p.ID == place.ProjectID {
 			text = msgcat.Text(msgcat.KeyChatProjectCurrent, label) + "\n" + text
-			continue
+			label += " ✓"
+		} else {
+			card.offered[p.ID] = true
 		}
-		card.offered[p.ID] = true
 		actions.AddRow(imbot.Action{Label: label, Payload: imbot.NewPayload("project", "choose", p.ID)})
 	}
 	if actions.IsEmpty() {

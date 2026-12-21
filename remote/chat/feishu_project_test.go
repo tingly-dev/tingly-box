@@ -57,13 +57,18 @@ func TestFeishuProjectPicker(t *testing.T) {
 			require.Len(t, b.sent, 1)
 			require.Contains(t, b.sent[0].Text, "1. ★ Alpha")
 			buttons := b.sent[0].Actions.Flatten()
-			require.Len(t, buttons, 2)
-			require.Equal(t, "3. Gamma", buttons[1].Label)
-			require.Equal(t, "2. ★ Beta", buttons[0].Label)
-			require.Equal(t, "b", buttons[0].Payload.Arg(2))
+			require.Len(t, buttons, 3)
+			require.Equal(t, "3. Gamma", buttons[2].Label)
+			require.Equal(t, "2. ★ Beta", buttons[1].Label)
+			require.Equal(t, "b", buttons[1].Payload.Arg(2))
 			msg := core.NewMessageBuilder(c.Platform).WithSender(c.ChatID, "", "").
 				WithRecipient(c.ChatID, string(imbot.ChatTypeDirect), "").
 				WithID("om_card").WithPayload(buttons[0].Payload).Build()
+			h.handleCallbackQuery(b, c.BotUUID, c.ChatID, *msg)
+			require.Equal(t, "1. ★ Alpha ✓", buttons[0].Label)
+			require.Empty(t, r.switched)
+			require.Empty(t, b.edits)
+			msg.Payload = buttons[1].Payload
 			switch scenario {
 			case "switch":
 				r.items = []agent.ProjectChoice{r.items[2], r.items[0], r.items[1]}
