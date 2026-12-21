@@ -51,6 +51,11 @@ type Links struct {
 	// followDue is when each thread's pending followUp reading is due.
 	followMu  sync.Mutex
 	followDue map[string]time.Time
+	// fetching holds one lock per repository (its common git directory) for
+	// Fetch; fetchTimeout bounds one fetch.
+	fetchMu      sync.Mutex
+	fetching     map[string]chan struct{}
+	fetchTimeout time.Duration
 }
 
 // Refresh timing (see the design doc): an open item is read again after
@@ -102,7 +107,7 @@ func NewLinks(store *db.Store, gh GitHub, changed func(threadID string)) *Links 
 	if gh == nil {
 		gh = ghCLI{}
 	}
-	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}}
+	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}, fetching: map[string]chan struct{}{}, fetchTimeout: defaultFetchTimeout}
 }
 
 // linkContext is where a thread's call lands: decided from the thread, never

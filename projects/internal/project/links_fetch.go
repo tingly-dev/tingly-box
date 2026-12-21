@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -15,9 +16,30 @@ import (
 // checkout (.design/github-tools.md, "Fetch").
 const toolFetch = "fetch"
 
-// fetchTimeout bounds one fetch: a first fetch of a large base can take a
-// while, and it never waits for a person.
-const fetchTimeout = 3 * time.Minute
+// defaultFetchTimeout bounds one fetch (Links.fetchTimeout): a first fetch of
+// a large base can take a while, and it never waits for a person.
+const defaultFetchTimeout = 3 * time.Minute
+
+// lockRepo holds the fetch lock of one repository, keyed by its common git
+// directory: every worktree of a checkout shares its objects and its
+// refs/remotes/origin/*, so two threads of one repository fetch one at a time
+// (the second then finds most of it there and brings only what is new). It
+// waits as long as ctx lets it.
+func (l *Links) lockRepo(ctx context.Context, common string) (unlock func(), err error) {
+	l.fetchMu.Lock()
+	sem := l.fetching[common]
+	if sem == nil {
+		sem = make(chan struct{}, 1)
+		l.fetching[common] = sem
+	}
+	l.fetchMu.Unlock()
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("another fetch of this repository is still running: %w", ctx.Err())
+	}
+}
 
 // Fetch brings GitHub's copies of the thread's base branch, its own branch and
 // branch (when named) into the checkout the tools' way (githubRemote: https,
@@ -55,8 +77,20 @@ func (l *Links) Fetch(ctx context.Context, t *db.Thread, branch string) (string,
 			want = append(want, b)
 		}
 	}
+	common, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return "", err
+	}
+	unlock, err := l.lockRepo(ctx, common)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	// The deadline is the fetch's own, after the wait for the lock.
+	fctx, cancel := context.WithTimeout(ctx, l.fetchTimeout)
+	defer cancel()
 	var lines []string
-	err = gr.scratch(ctx, dir, fetchTimeout, true, func(g scratchGit) error {
+	err = gr.scratch(fctx, dir, l.fetchTimeout, true, func(g scratchGit) error {
 		args := []string{"ls-remote", "--heads", gr.url}
 		for _, b := range want {
 			args = append(args, "refs/heads/"+b)
@@ -125,6 +159,9 @@ func (l *Links) Fetch(ctx context.Context, t *db.Thread, branch string) (string,
 		}
 		return nil
 	})
+	if errors.Is(fctx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		return "", fmt.Errorf("fetching from GitHub did not finish within %s and was stopped; no local branch or file changed, and origin's remote-tracking branches moved before it stopped: %s. Call fetch again later, or report it", l.fetchTimeout, movedSoFar(lines))
+	}
 	if err != nil {
 		return "", err
 	}
@@ -207,3 +244,10 @@ func commits(n int) string {
 }
 
 func shortSHA(sha string) string { return sha[:min(len(sha), 10)] }
+
+func movedSoFar(lines []string) string {
+	if len(lines) == 0 {
+		return "none"
+	}
+	return strings.Join(lines, "; ")
+}

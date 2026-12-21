@@ -304,6 +304,10 @@ func (g githubRemote) scratch(ctx context.Context, dir string, timeout time.Dura
 	runIn := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir, cmd.Env = scratch, env
+		// A killed git leaves its helper (git-remote-https) holding the
+		// output pipe until the server hangs up: stop waiting on it soon
+		// after the timeout, or the call hangs with it.
+		cmd.WaitDelay = 2 * time.Second
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
 		err := cmd.Run()
