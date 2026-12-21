@@ -75,15 +75,16 @@ export function useFoldTimeout() {
 /** The heading of a group that folds: the whole row is the toggle, with the
  * chevron at its end. While folded it still says how many threads it holds
  * and whether any of them waits on the user. */
-export function GroupHeader({ label, status, count, needsYou = 0, open, onToggle, controls, variant = 'header', sx }: {
+export function GroupHeader({ pick, label, status, count, needsYou = 0, open, onToggle, controls, variant = 'header', sx }: {
     label: string; status: string; count: number; needsYou?: number; open: boolean; onToggle: () => void; controls: string;
+    pick?: ReactNode;
     variant?: 'header' | 'inline'; sx?: Parameters<typeof DisclosureRow>[0]['sx'];
 }) {
     const { t } = useTranslation('projects');
     // A waiting or failed group already says so with its mark; only other groups need the extra dot.
     const attention = !open && needsYou > 0 && status !== 'waiting' && status !== 'failed';
     const needs = t('overview.needsYouIn', { count: needsYou });
-    return (
+    const heading = (
         <DisclosureRow open={open} onToggle={onToggle} variant={variant} aria-controls={controls}
             aria-label={attention ? `${label} ${count} · ${needs}` : `${label} ${count}`}
             sx={[{ gap: 1, py: 0.5, '@media (pointer: coarse)': { minHeight: mobile.tapMin } }, ...(Array.isArray(sx) ? sx : [sx])]}>
@@ -95,6 +96,12 @@ export function GroupHeader({ label, status, count, needsYou = 0, open, onToggle
             )}
         </DisclosureRow>
     );
+    return pick ? (
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>{heading}</Box>
+            {pick}
+        </Box>
+    ) : heading;
 }
 
 /** Rows sit one step in from their group heading, so the group → row level reads at a glance. */
@@ -109,7 +116,7 @@ function Row({ row, onOpen }: { row: StatusRow; onOpen: (id: string) => void }) 
  * directory's sessions. Groups with no rows are left out. Every group folds
  * from its heading; `fold` says which are open and records the user's choice.
  */
-export function StatusGroups({ groups, rows, onOpen, fold, empty }: { groups: StatusGroup[]; rows: StatusRow[]; onOpen: (id: string) => void; fold: GroupFold; empty?: ReactNode }) {
+export function StatusGroups({ groupPick, groups, rows, onOpen, fold, empty }: { groupPick?: (key: string, label: string) => ReactNode; groups: StatusGroup[]; rows: StatusRow[]; onOpen: (id: string) => void; fold: GroupFold; empty?: ReactNode }) {
     const base = useId();
     const timeout = useFoldTimeout();
     if (rows.length === 0) {
@@ -124,7 +131,7 @@ export function StatusGroups({ groups, rows, onOpen, fold, empty }: { groups: St
                 const bodyId = `${base}-${g.key}`;
                 return (
                     <Box key={g.key} component="section" aria-label={g.label} sx={{ mb: 1.5 }}>
-                        <GroupHeader label={g.label} status={g.key} count={list.length} needsYou={list.filter((r) => r.needsYou).length}
+                        <GroupHeader pick={groupPick?.(g.key, g.label)} label={g.label} status={g.key} count={list.length} needsYou={list.filter((r) => r.needsYou).length}
                             open={open} onToggle={() => fold.onToggle(g.key, !open)} controls={bodyId} />
                         <Collapse in={open} timeout={timeout} id={bodyId} sx={{ pl: GROUP_INDENT }}>
                             {list.map((r) => <Row key={r.id} row={r} onOpen={onOpen} />)}

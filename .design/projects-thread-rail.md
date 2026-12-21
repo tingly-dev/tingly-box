@@ -41,6 +41,14 @@ behind a popover.
   unchanged.
 - Data is the `Thread` record (see "Status fields"); the rail makes no request of its own.
 - **Pull requests and Issues cards** (`ThreadPrsCard`, `ThreadIssuesCard`, after the host's cards): the PRs and the issues the thread opened or commented on through its tools, from `Thread.links`, one card per kind: `#12 title` as a link to GitHub, under it open / draft / merged / closed, for an open PR its checks and mergeability, and how old the reading is ("could not refresh" when the last refresh failed). Each card is absent when the thread has none of its kind. An open PR's row has a **Files changed** button that opens that PR's own diff (head against base: `projects/.design/github-tools.md`, "A PR's diff"), with **Merge…** for the PR of the thread's own branch. Before the thread has any PR, a branch with commits says so in the Pull requests card ("No PR yet · ahead of main · N commits · M files"), as a fact with no button. The rail's own **Merge…** was removed (2026-12-09): merging belongs on the PR (on GitHub, or the open PR's Files changed dialog) or to the thread itself, and a "Merge" next to PRs that are already merged reads as ambiguous. The row is also gone once the thread has any PR, because after a squash merge the branch still counts its commits as ahead (it showed "71 commits" beside four merged PRs). The Changes card is gone, and so is the Review button in the thread header and on the conversation's thread line; the diff belongs to a PR, so it is reached from the PR. The project's own **Issues & PRs** tab (below) lists every thread's links, each with its thread's title. The records and their refresh rules are in `projects/.design/github-tools.md`.
+- **Project overview → Threads**: list and board share a name search, including
+  during selection. A trimmed, case-insensitive substring narrows the current
+  groups without searching subtitles, issues or PRs. Pins are a separate group.
+  Each group checkbox selects or clears its matching non-archived threads only;
+  a partial group shows a mixed check. Toolbar All covers all such groups.
+  Folding is presentation, not a filter: collapsed groups keep their count and
+  checkbox. Filtering a pick out drops it from the count and the batch, even
+  after clearing search. The Issues & PRs view uses the original project data.
 - **Issues & PRs tab** (`ProjectLinks`, beside Threads and Library in the
   project's overview pane): every link of the project's threads, newest
   first. It is drawn like the Threads tab, not like the rail: the same

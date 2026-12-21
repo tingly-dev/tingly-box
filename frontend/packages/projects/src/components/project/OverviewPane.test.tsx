@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadEvent } from '../../client';
 import { OverviewPane } from './OverviewPane';
 
-const m = vi.hoisted(() => ({ finish: vi.fn(), archiveSession: vi.fn() }));
-vi.mock('./threadOps', () => ({ threadOps: () => ({ finish: m.finish, archiveSession: m.archiveSession }) }));
+const m = vi.hoisted(() => ({ ops: vi.fn(), finish: vi.fn(), archiveSession: vi.fn() }));
+vi.mock('./threadOps', () => ({ threadOps: (id: string) => { m.ops(id); return { finish: m.finish, archiveSession: m.archiveSession }; } }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(() => {
@@ -219,6 +219,26 @@ describe('OverviewPane tabs', () => {
 });
 
 describe('OverviewPane bulk actions', () => {
+    it('archives only title matches after narrowing a selection, including a pinned match once', async () => {
+        m.ops.mockClear();
+        m.archiveSession.mockReset().mockResolvedValue({});
+        localStorage.setItem('tingly-project.overview.pinned.p', JSON.stringify(['b']));
+        render(<OverviewPane projectId="p" onOpen={vi.fn()} libraryKey={0} threads={[
+            th('a', '修复缓存', 'waiting'), th('b', '缓存刷新', 'waiting'), th('c', '重试', 'working'),
+            th('d', '旧缓存', 'waiting', { archived_at: '2026-10-01' }),
+        ]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByText('重试'));
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: '缓存' } });
+        expect(screen.getByText('overview.selectedCount:0')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkArchive' }));
+        await screen.findByText('overview.bulkArchiveConfirm:2');
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'overview.bulkArchive' }));
+        await waitFor(() => expect(m.archiveSession).toHaveBeenCalledTimes(2));
+        expect(m.ops.mock.calls).toEqual([['a'], ['b']]);
+    });
+
     it('resolves the picked threads one by one, keeping going past a refusal', async () => {
         m.finish.mockReset().mockImplementation((id: unknown) => (id === 'p-w1' ? Promise.reject(new Error('busy')) : Promise.resolve({})));
         m.archiveSession.mockReset();
