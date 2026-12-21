@@ -377,21 +377,7 @@ func (s *Store) FindFolder(path string) (*Project, error) {
 // creating it when there is none. An archived folder is brought back: asking
 // for it is using it.
 func (s *Store) OpenFolder(path, name string) (*Project, error) {
-	path = CanonicalPath(path)
-	p, err := s.FindFolder(path)
-	switch {
-	case err == nil:
-		if p.ArchivedAt != nil {
-			p.ArchivedAt = nil
-			if err := s.SaveProject(p); err != nil {
-				return nil, err
-			}
-		}
-		return p, nil
-	case !errors.Is(err, ErrNotFound):
-		return nil, err
-	}
-	return s.NewFolderGroup(path, name)
+	return s.openFolder(path, name, false)
 }
 
 // NewFolderGroup adds a group for path even when the folder has one already,
@@ -399,15 +385,35 @@ func (s *Store) OpenFolder(path, name string) (*Project, error) {
 // chats). An empty name is the folder's name, or "<folder> (N)" once that is
 // taken (SuggestFolderGroupName).
 func (s *Store) NewFolderGroup(path, name string) (*Project, error) {
+	return s.openFolder(path, name, true)
+}
+
+// With no unique path constraint, serialize lookup, naming and insertion
+// in the same immediate transaction, including across database connections.
+func (s *Store) openFolder(path, name string, newGroup bool) (*Project, error) {
 	path = CanonicalPath(path)
-	if name = strings.TrimSpace(name); name == "" {
-		var err error
-		if name, err = s.SuggestFolderGroupName(path); err != nil {
-			return nil, err
+	var p *Project
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		store := &Store{db: tx}
+		groups, err := store.FolderGroups(path)
+		if err != nil {
+			return err
 		}
-	}
-	p := &Project{Type: ProjectFolder, Path: path, Name: name}
-	if err := s.CreateProject(p); err != nil {
+		if !newGroup && len(groups) > 0 {
+			p = &groups[0]
+			if p.ArchivedAt != nil {
+				p.ArchivedAt = nil
+				return store.SaveProject(p)
+			}
+			return nil
+		}
+		if name = strings.TrimSpace(name); name == "" {
+			name = suggestGroupName(FolderName(path), groups)
+		}
+		p = &Project{Type: ProjectFolder, Path: path, Name: name}
+		return store.CreateProject(p)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return p, nil

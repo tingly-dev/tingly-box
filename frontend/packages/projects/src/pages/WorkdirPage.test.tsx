@@ -99,6 +99,13 @@ describe('WorkdirPage groups of one folder', () => {
         expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/threads', { params: { path: { id: 'f1' } } });
     });
 
+    it('does not expose a sibling while a newly created group is loading', async () => {
+        m.folders = [two()[0]];
+        show('/?path=%2Fhome%2Fme%2Fapp&group=f2&new=1');
+        await act(async () => {});
+        expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/threads', { params: { path: { id: 'f1' } } });
+    });
+
     it('renames the open group', async () => {
         m.folders = two();
         show('/?path=%2Fhome%2Fme%2Fapp&group=f2');
@@ -106,6 +113,8 @@ describe('WorkdirPage groups of one folder', () => {
         fireEvent.click(screen.getByRole('menuitem', { name: 'common.rename' }));
         const box = await screen.findByRole('textbox', { name: 'workdir.groupName' });
         expect(box).toHaveValue('app (2)');
+        fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+        expect(m.archive).not.toHaveBeenCalled();
         fireEvent.change(box, { target: { value: 'review' } });
         fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
         await waitFor(() => expect(m.archive).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'f2' } }, body: { name: 'review' } }));

@@ -80,7 +80,9 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                         title: project.type === 'folder' ? t('remoteHosts.workdir') : t('remoteHosts.project'),
                         icon: project.type === 'folder' ? <Folder /> : <FolderOpen />,
                         to,
-                        selected: folder ? onFolder(host.id, project.path) : pathname === to,
+                        selected: folder ? onFolder(host.id, project.path) && (params.get('group')
+                            ? params.get('group') === id
+                            : chosen.find((p) => p.type === 'folder' && p.path === project.path)?.id === project.id) : pathname === to,
                     };
                 }),
                 emptyAction: { label: t('remoteHosts.addProjects'), onClick: () => setPicker(host) },

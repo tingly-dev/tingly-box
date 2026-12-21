@@ -15,6 +15,7 @@ describe('workdir groups', () => {
 
     it('picks the group the id names, else the first group of the path', () => {
         expect(pickGroup([a, b], '/w/app', 'b')?.id).toBe('b');
+        expect(pickGroup([a, other], '/w/app', 'o')?.id).toBe('a');
         expect(pickGroup([a, b], '/w/app', '')?.id).toBe('a');
         expect(pickGroup([a, b], '/w/app', 'missing')?.id).toBe('a');
         expect(pickGroup([a, b], '/w/none', null)).toBeUndefined();

@@ -32,7 +32,7 @@ import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { useProjectReferences } from '../components/project/useProjectReferences';
 import { ReferenceProvider } from '../transcript/ReferenceLink';
 import { folderName } from '../utils/format';
-import { groupHref, groupName, pickGroup } from '../utils/folderGroups';
+import { groupHref, groupName, pickGroup, samePath } from '../utils/folderGroups';
 import { RenameDialog } from '../components/RenameDialog';
 import { needsUser } from '../components/project/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
@@ -97,7 +97,11 @@ function WorkdirPageBody() {
     const onThreadEvent = useRef<(ev: ProjectEvent) => void>(() => undefined);
     const { folders: everyFolder, reload: reloadList } = useProjectList(true, (ev) => onEvent.current(ev), () => onOpen.current());
     const folders = useMemo(() => everyFolder?.filter((f) => hostOf(f.id) === host), [everyFolder, host]);
-    const folder = scope ? pickGroup(folders, scope, groupId) : undefined;
+    // The list can still contain only a sibling immediately after creation.
+    const creatingGroup = params.get('new') === '1' && !!groupId && hostOf(groupId) === host
+        && !folders?.some((f) => f.id === groupId);
+    const candidate = scope ? pickGroup(folders, scope, groupId) : undefined;
+    const folder = creatingGroup && candidate?.id !== groupId ? undefined : candidate;
     // A newcomer (no working folder yet) gets the guide open above the prompt; anyone else can unfold it.
     const guide = useStepGuide(folders ? folders.length === 0 : null);
     // Which folders' threads this page lists, including folders with only archived sessions.
@@ -190,7 +194,7 @@ function WorkdirPageBody() {
     // Another folder starts from an empty list; the same folder (or all of them) keeps what it shows while it refreshes.
     useEffect(() => {
         setSessions(null);
-    }, [scope, groupId]);
+    }, [scope, groupId, folder?.id, host]);
 
     useEffect(() => {
         void loadSessions();
@@ -257,7 +261,7 @@ function WorkdirPageBody() {
 
     const go = (next: Record<string, string>) => setParams(host ? { ...next, host } : next);
     // The open folder's place in the URL: its path, and its group when one is open.
-    const here = (): Record<string, string> => (scope ? { path: scope, ...(folder && { group: folder.id }) } : {});
+    const here = (): Record<string, string> => (scope ? { path: scope, ...((folder || creatingGroup) && { group: folder?.id ?? groupId }) } : {});
     const openSession = (id: string) => {
         go({ ...here(), session: id });
         pane.setDrawerOpen(false);
@@ -286,8 +290,8 @@ function WorkdirPageBody() {
     // The folder's project: the open group when the path is its folder, else
     // the path's group, opened first if it is new (the server returns the
     // existing one otherwise).
-    const openFolder = (path: string): Promise<Pick<Project, 'id' | 'path'>> => folder && folder.path === path
-        ? Promise.resolve(folder)
+    const openFolder = (path: string): Promise<Pick<Project, 'id' | 'path'>> => scope && samePath(scope, path) && (folder || creatingGroup)
+        ? Promise.resolve(folder ?? { id: groupId, path: scope })
         : unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path }, ...onHost(host) }));
 
     // Uploads need a folder project to hang the files on (the server keeps a
@@ -488,8 +492,8 @@ function WorkdirPageBody() {
                 ) : (
                     <NewSessionView
                         // Remount per folder so the form starts from that folder.
-                        key={`${scope}:${folder?.id ?? ''}`}
-                        initialFolder={scope || undefined}
+                        key={`${host ?? ''}:${scope}:${groupId}`}
+                        initialFolder={folder?.path || scope || undefined}
                         folders={[...new Set((folders ?? []).map((f) => f.path ?? ''))]}
                         permissionModes={modes}
                         onCreate={create}

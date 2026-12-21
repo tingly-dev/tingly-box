@@ -197,3 +197,18 @@ func chats(bs []ChannelBinding) []string {
 	}
 	return out
 }
+
+func TestConcurrentPathOnlyOpen(t *testing.T) {
+	s := newStore(t)
+	dir := t.TempDir()
+	results := make(chan error, 16)
+	for range cap(results) {
+		go func() { _, err := s.OpenFolder(dir, ""); results <- err }()
+	}
+	for range cap(results) {
+		require.NoError(t, <-results)
+	}
+	groups, err := s.FolderGroups(dir)
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+}

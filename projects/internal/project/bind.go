@@ -47,6 +47,9 @@ func (s *Service) BindChannel(platform, chatID, title, threadID, projectID strin
 			if p.ArchivedAt != nil {
 				return nil, ErrArchived
 			}
+			if _, err := CleanFolder(p.Path); err != nil {
+				return nil, err
+			}
 			// The chat waits in this group, not whichever group the path names.
 			if err := s.Store.SetChannelBindingFolderGroup(platform, chatID, title, p.Path, p.ID, "", botUUID...); err != nil {
 				return nil, err

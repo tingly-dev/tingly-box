@@ -109,3 +109,11 @@ func TestChannelFolderGroupFollowsTheBoundGroup(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, a.ID, got.ID)
 }
+
+func TestBindMissingFolderGroup(t *testing.T) {
+	f, svc, _ := channelFixture(t)
+	group, err := f.store.NewFolderGroup(t.TempDir()+"/missing", "")
+	require.NoError(t, err)
+	_, err = svc.BindChannel("telegram", "missing", "", "", group.ID)
+	require.ErrorIs(t, err, ErrNotFolder)
+}

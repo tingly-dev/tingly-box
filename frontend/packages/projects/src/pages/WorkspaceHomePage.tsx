@@ -1,3 +1,4 @@
+import { isLocal } from '../utils/hosts';
 import { groupHref } from '../utils/folderGroups';
 import { useEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Skeleton, Tab, Tabs, Typography } from '@mui/material';
@@ -117,7 +118,7 @@ export default function WorkspaceHomePage() {
         return uploadAttachments({ draftFolderId: f.id }, files);
     };
 
-    const fs = folders ?? [];
+    const fs = (folders ?? []).filter(isLocal);
     const ps = projects ?? [];
     const starred = ps.filter((p) => p.starred);
     // Projects the start box can send to: active ones (a paused project does not run its coordinator).
@@ -193,7 +194,7 @@ export default function WorkspaceHomePage() {
                     <NewSessionView
                         // Remount once the lists arrive, so the remembered target can be picked.
                         key={projects === null || folders === null ? 'loading' : 'ready'}
-                        initialFolder={initialTarget} folders={fs.map((f) => f.path ?? '')} projects={targets} onSendToProject={sendToProject}
+                        initialFolder={initialTarget} folders={[...new Set(fs.map((f) => f.path ?? ''))]} projects={targets} onSendToProject={sendToProject}
                         defaultProject={defaultProject} onNewProject={() => navigate(`${paths.list}?new=1`)} onOpenProject={(id) => navigate(paths.project(id))}
                         permissionModes={modes} onCreate={create} onAddFolder={() => setAdding(true)} onAttach={attach} fill={fill} />
                 </Box>
@@ -247,10 +248,16 @@ export default function WorkspaceHomePage() {
 
             {adding && (
                 <AddWorkdirDialog
+                    folders={fs}
                     onClose={() => setAdding(false)}
                     onAdded={(w) => {
                         setAdding(false);
                         reload();
+                        // The home picker can target only a path, not a second group.
+                        if (fs.some((f) => f.path === w.path) && !fs.some((f) => f.id === w.id)) {
+                            navigate(groupHref(paths.folder(w.path), w.id) + '&new=1');
+                            return;
+                        }
                         // The folder just added is the target.
                         focusStart(undefined, w.path ?? undefined);
                     }}

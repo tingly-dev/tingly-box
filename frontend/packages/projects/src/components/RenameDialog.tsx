@@ -52,7 +52,7 @@ export function RenameDialog({ open, title, initial, label, allowEmpty, onClose,
                     onChange={(e) => setName(e.target.value)}
                     sx={{ mt: 1 }}
                     onKeyDown={(e) => {
-                        if (e.key === 'Enter') void save();
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) void save();
                     }}
                 />
             </DialogContent>

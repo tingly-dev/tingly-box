@@ -17,7 +17,7 @@ export interface FolderGroup {
 }
 
 /** The trailing slash is not part of a folder. */
-const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '') === b.replace(/[\\/]+$/, '');
+export const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '') === b.replace(/[\\/]+$/, '');
 
 /** The groups of the folder at path, in path look-up order: live ones first, then the oldest. */
 export function groupsOf<T extends FolderGroup>(folders: readonly T[] | null | undefined, path: string): T[] {
@@ -29,7 +29,7 @@ export function groupsOf<T extends FolderGroup>(folders: readonly T[] | null | u
 /** The group a page shows: the one its id names, else the first group of its path. */
 export function pickGroup<T extends FolderGroup>(folders: readonly T[] | null | undefined, path: string, id?: string | null): T | undefined {
     if (id) {
-        const byId = folders?.find((f) => f.id === id);
+        const byId = folders?.find((f) => f.id === id && !!f.path && samePath(f.path, path));
         if (byId) return byId;
     }
     return groupsOf(folders, path)[0];

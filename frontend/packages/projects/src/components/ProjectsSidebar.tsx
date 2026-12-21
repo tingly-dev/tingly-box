@@ -352,6 +352,9 @@ function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: (
     const [params] = useSearchParams();
     const inSplit = splitIds(params);
     const { all } = useProjectList();
+    const active = live.openFolder === undefined ? undefined : pickGroup(
+        all?.filter((p) => p.type === 'folder' && live.chosen.some((c) => c.id === p.id)), live.openFolder, live.openGroup,
+    );
     return (
         <>
             {live.chosen.map((c) => {
@@ -359,7 +362,7 @@ function LiveRows({ live, onNavigate }: { live: SidebarLiveGroup; onNavigate?: (
                 const folder = (p?.type ?? c.type) === 'folder';
                 if (folder && p) {
                     return (
-                        <NavTree key={c.id} items={[p]} activeId={live.openFolder !== undefined && (live.openGroup ? live.openGroup === p.id : live.openFolder === p.path) ? p.id : undefined}
+                        <NavTree key={c.id} items={[p]} activeId={active?.id}
                             openSession={live.openSession ?? null} to={(f) => live.folderTo(f.path ?? '', f.id)}
                             onNavigate={onNavigate} />
                     );
@@ -432,7 +435,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const folders = useMemo(() => list.folders?.filter(isLocal), [list.folders]);
     const notify = useNotify();
     const [params] = useSearchParams();
-    const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
+    const scope = !params.get('host') && location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
     const onProjectPage = !!projects?.some((p) => location.pathname === paths.project(p.id));
 
     // What waits on the user, and what works, each dots the row: both can show.
