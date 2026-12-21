@@ -1728,6 +1728,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/library/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound
+         * @description Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound
+         */
+        get: operations["apiV1ProjectsIdLibraryFolderGet"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: "..", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed
+         * @description Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: "..", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed
+         */
+        delete: operations["apiV1ProjectsIdLibraryFolderDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/library/search": {
         parameters: {
             query?: never;
@@ -2489,6 +2513,10 @@ export interface components {
             /** @description Field decisions */
             decisions: components["schemas"]["ThreadEvent"][];
         };
+        DeleteLibraryFolderRequest: {
+            /** @description Field confirm_name */
+            confirm_name: string;
+        };
         DeleteProjectRequest: {
             /** @description Field confirm_name */
             confirm_name: string;
@@ -2719,6 +2747,27 @@ export interface components {
              * @description Field updated_at
              */
             updated_at: string;
+        };
+        LibraryFolderSummary: {
+            /**
+             * Format: int64
+             * @description Field bytes
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Field files
+             */
+            files: number;
+            /**
+             * Format: int64
+             * @description Field folders
+             */
+            folders: number;
+            /** @description Field path */
+            path: string;
+            /** @description Field truncated */
+            truncated: boolean;
         };
         LibraryResponse: {
             /** @description Field dir */
@@ -6805,6 +6854,63 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryFolderGet: {
+        parameters: {
+            query?: {
+                /** @description Library-relative folder */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderSummary"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryFolderDelete: {
+        parameters: {
+            query?: {
+                /** @description Library-relative folder */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteLibraryFolderRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {

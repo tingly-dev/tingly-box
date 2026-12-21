@@ -250,6 +250,16 @@ export const project: PluralDict<typeof en> = {
         search: 'Поиск файлов', noResults: 'Нет файлов, подходящих под запрос.',
         searchScope: 'Область поиска', searchWholeTree: 'Всё дерево', searchThisFolder: 'Эта папка',
         searching: 'Поиск…', showInTree: 'Показать в дереве', notFound: 'Нет в библиотеке: {{path}}', searchResults: 'Результаты поиска', searchTruncated: 'Показаны первые {{count}} совпадений. Уточните запрос, чтобы сузить поиск.',
+        refresh: 'Обновить', refreshFolder: 'Обновить эту папку', deleteFolder: 'Удалить папку',
+        deleteDialog: {
+            title: 'Удалить папку «{{name}}»?', counting: 'Считаем содержимое папки…',
+            files_one: '{{count}} файл', files_few: '{{count}} файла', files_many: '{{count}} файлов', files_other: '{{count}} файла',
+            folders_one: '{{count}} папка', folders_few: '{{count}} папки', folders_many: '{{count}} папок', folders_other: '{{count}} папки',
+            holds: 'В ней {{files}} и {{folders}}, всего {{size}}.', holdsFlat: 'В ней {{files}}, всего {{size}}.', atLeast: 'Подсчёт остановлен досрочно: на самом деле не меньше.',
+            permanent: 'Папка и всё её содержимое будут удалены с диска. Это нельзя отменить.',
+            links: 'Ссылки внутри удаляются сами по себе; то, на что они указывают, не затрагивается.',
+            typeName: 'Введите имя папки для подтверждения', confirm: 'Удалить папку', deleting: 'Удаление…', done: 'Папка {{name}} удалена',
+        },
     },
     projectFiles: {
         intro: 'Папки и репозитории этого проекта. Нажмите на файл, чтобы просмотреть его.',

@@ -250,6 +250,15 @@ export const project: Dict<typeof projectEn> = {
         search: '搜索文件', noResults: '没有匹配的文件。',
         searchScope: '搜索范围', searchWholeTree: '整棵树', searchThisFolder: '当前目录',
         searching: '搜索中…', showInTree: '在目录树中定位', notFound: '资料库中没有该文件：{{path}}', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
+        refresh: '刷新', refreshFolder: '刷新此文件夹', deleteFolder: '删除文件夹',
+        deleteDialog: {
+            title: '删除文件夹“{{name}}”？', counting: '正在统计文件夹内容…',
+            files_one: '{{count}} 个文件', files_other: '{{count}} 个文件', folders_one: '{{count}} 个子文件夹', folders_other: '{{count}} 个子文件夹',
+            holds: '其中有 {{files}}、{{folders}}，共 {{size}}。', holdsFlat: '其中有 {{files}}，共 {{size}}。', atLeast: '统计提前停止：实际只多不少。',
+            permanent: '文件夹及其中所有内容会从磁盘上删除，无法撤销。',
+            links: '其中的符号链接只删除链接本身，不影响它指向的内容。',
+            typeName: '输入文件夹名称以确认', confirm: '删除文件夹', deleting: '正在删除…', done: '已删除 {{name}}',
+        },
     },
     projectFiles: {
         intro: '本项目覆盖的文件夹和仓库。点击文件即可预览。',
