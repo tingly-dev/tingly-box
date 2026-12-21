@@ -51,10 +51,7 @@ type Links struct {
 	// followDue is when each thread's pending followUp reading is due.
 	followMu  sync.Mutex
 	followDue map[string]time.Time
-	// fetching holds one lock per repository (its common git directory) for
-	// Fetch; fetchTimeout bounds one fetch.
-	fetchMu      sync.Mutex
-	fetching     map[string]chan struct{}
+	// fetchTimeout bounds one fetch.
 	fetchTimeout time.Duration
 }
 
@@ -107,7 +104,7 @@ func NewLinks(store *db.Store, gh GitHub, changed func(threadID string)) *Links 
 	if gh == nil {
 		gh = ghCLI{}
 	}
-	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}, fetching: map[string]chan struct{}{}, fetchTimeout: defaultFetchTimeout}
+	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}, fetchTimeout: defaultFetchTimeout}
 }
 
 // linkContext is where a thread's call lands: decided from the thread, never
@@ -1676,16 +1673,16 @@ func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string,
 		case lease != nil && (strings.Contains(msg, "stale info") || strings.Contains(msg, "[rejected]")):
 			seen := "never saw the branch"
 			if *lease != "" {
-				seen = "last saw it at " + (*lease)[:min(len(*lease), 10)]
+				seen = "last saw it at " + shortSHA(*lease)
 			}
 			now := ""
 			if f := strings.Fields(lsRemote(ctx, dir, gr, branch)); len(f) > 0 {
-				now = f[0][:min(len(f[0]), 10)]
+				now = shortSHA(f[0])
 			}
 			if now == "" && *lease != "" {
 				// The branch is gone from GitHub (deleted after a merge, say) but this
 				// checkout still has its tracking ref.
-				return fmt.Errorf("force-pushing %s was refused: GitHub no longer has branch %s, but this checkout still remembers it at %s. Nothing was pushed. Call fetch (it drops that stale copy) and call create_pr again (without force, a new branch needs none). git said: %s", branch, branch, (*lease)[:min(len(*lease), 10)], clip(msg, 400))
+				return fmt.Errorf("force-pushing %s was refused: GitHub no longer has branch %s, but this checkout still remembers it at %s. Nothing was pushed. Call fetch (it drops that stale copy) and call create_pr again (without force, a new branch needs none). git said: %s", branch, branch, shortSHA(*lease), clip(msg, 400))
 			}
 			if now == "" {
 				now = "unknown"
@@ -1695,7 +1692,7 @@ func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string,
 		// hook or a protected branch rejects for other reasons.
 		case strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first"):
 			return fmt.Errorf("pushing %s was rejected because GitHub has commits it does not: call fetch, rebase onto origin/%s and try again (after a rebase, create_pr with force=true): %s", branch, branch, clip(msg, 400))
-		case strings.Contains(msg, "Authentication failed") || strings.Contains(msg, "could not read Username") || strings.Contains(msg, "returned error: 403"):
+		case authRefused(msg):
 			return fmt.Errorf("pushing %s failed: GitHub did not accept the %s sign-in for it (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", branch, orGH(gr.cred.Source), clip(msg, 400))
 		}
 		return fmt.Errorf("pushing %s failed: %s", branch, clip(msg, 600))
@@ -1704,6 +1701,11 @@ func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string,
 		logrus.WithError(err).Warn("projects: cannot move origin's tracking branch after a push")
 	}
 	return nil
+}
+
+// authRefused is git's output when GitHub did not accept the tools' sign-in.
+func authRefused(msg string) bool {
+	return strings.Contains(msg, "Authentication failed") || strings.Contains(msg, "could not read Username") || strings.Contains(msg, "returned error: 403")
 }
 
 func orGH(source string) string {

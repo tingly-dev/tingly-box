@@ -46,7 +46,7 @@ func TestFetchBringsTheBaseInAndMovesNoBranch(t *testing.T) {
 	run(t, f.repo, "git", "cat-file", "-e", theirs+"^{commit}") // the objects are in the checkout, not in a scratch repository
 	assert.Equal(t, head, run(t, f.repo, "git", "rev-parse", "HEAD"), "the thread's branch does not move")
 	assert.Equal(t, localMain, run(t, f.repo, "git", "rev-parse", "main"), "no local branch moves")
-	assert.Contains(t, out, "tp/work is 1 commit ahead of origin/main and 1 behind")
+	assert.Contains(t, out, "tp/work is 1 commit ahead of origin/main and 1 commit behind")
 	assert.Contains(t, out, "git merge origin/main")
 	assert.NotContains(t, out, "uncommitted")
 	assert.Empty(t, f.approvals, "a fetch asks no one")
@@ -206,7 +206,7 @@ func TestFetchLockIsSharedByTheCheckoutsWorktrees(t *testing.T) {
 	other.Cwd, other.Branch = wt, "tp/other"
 
 	common := run(t, f.repo, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
-	unlock, err := f.links.lockRepo(t.Context(), common)
+	unlock, err := lockRepo(t.Context(), common)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()

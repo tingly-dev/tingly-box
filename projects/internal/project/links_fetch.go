@@ -20,30 +20,6 @@ const toolFetch = "fetch"
 // a large base can take a while, and it never waits for a person.
 const defaultFetchTimeout = 3 * time.Minute
 
-// lockRepo holds the fetch lock of one repository, keyed by its common git
-// directory: every worktree of a checkout shares its objects and its
-// refs/remotes/origin/*, so two threads of one repository fetch one at a time
-// (the second then finds most of it there and brings only what is new). It
-// waits as long as ctx lets it.
-func (l *Links) lockRepo(ctx context.Context, common string) (unlock func(), err error) {
-	l.fetchMu.Lock()
-	sem := l.fetching[common]
-	if sem == nil {
-		sem = make(chan struct{}, 1)
-		l.fetching[common] = sem
-	}
-	l.fetchMu.Unlock()
-	select {
-	case sem <- struct{}{}:
-		return func() { <-sem }, nil
-	case <-ctx.Done():
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("another fetch of this repository was still running when this call's time ran out: %w", ctx.Err())
-		}
-		return nil, ctx.Err()
-	}
-}
-
 // Fetch brings GitHub's copies of the thread's base branch, its own branch and
 // branch (when named) into the checkout the tools' way (githubRemote: https,
 // the tools' credential, none of the checkout's git setup). Only origin's
@@ -80,20 +56,9 @@ func (l *Links) Fetch(ctx context.Context, t *db.Thread, branch string) (string,
 			want = append(want, b)
 		}
 	}
-	common, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
-		return "", err
-	}
-	unlock, err := l.lockRepo(ctx, common)
-	if err != nil {
-		return "", err
-	}
-	defer unlock()
-	// The deadline is the fetch's own, after the wait for the lock.
-	fctx, cancel := context.WithTimeout(ctx, l.fetchTimeout)
-	defer cancel()
 	var lines []string
-	err = gr.scratch(fctx, dir, l.fetchTimeout, true, func(g scratchGit) error {
+	err = gr.scratch(ctx, dir, l.fetchTimeout, true, func(g scratchGit) error {
+		old := originRefs(ctx, dir)
 		args := []string{"ls-remote", "--heads", gr.url}
 		for _, b := range want {
 			args = append(args, "refs/heads/"+b)
@@ -114,56 +79,58 @@ func (l *Links) Fetch(ctx context.Context, t *db.Thread, branch string) (string,
 		if branch != "" && on[branch] == "" {
 			return fmt.Errorf("branch %s is not on GitHub, so there is nothing to fetch for it", branch)
 		}
-		// What the checkout already has, so only what is new comes over.
-		if err := seedHaves(ctx, dir, g); err != nil {
-			return err
+		// What the checkout already has are the haves, so only what is new
+		// comes over: the scratch repository has no refs of its own.
+		fetch := []string{"fetch", "--quiet", "--no-tags"}
+		for _, sha := range haves(ctx, dir, old) {
+			fetch = append(fetch, "--negotiation-tip="+sha)
 		}
-		fetch := []string{"fetch", "--quiet", "--no-tags", gr.url}
-		var got []string
+		fetch = append(fetch, gr.url)
 		for _, b := range want {
 			if on[b] != "" {
 				fetch = append(fetch, "+refs/heads/"+b+":refs/fetched/"+b)
-				got = append(got, b)
 			}
 		}
 		if out, err := g(fetch...); err != nil {
 			return fetchError(gr, out, err)
 		}
-		for _, b := range got {
-			sha, err := g("rev-parse", "--verify", "refs/fetched/"+b+"^{commit}")
-			if err != nil {
-				return fmt.Errorf("fetching %s brought no commit: %s", b, clip(sha, 300))
-			}
-			ref := "refs/remotes/origin/" + b
-			old, _ := git(ctx, dir, "rev-parse", "--verify", "--quiet", ref)
-			if _, err := git(ctx, dir, "update-ref", ref, sha); err != nil {
-				return err
-			}
-			switch {
-			case old == "":
-				lines = append(lines, fmt.Sprintf("origin/%s: new, at %s", b, shortSHA(sha)))
-			case old != sha:
-				lines = append(lines, fmt.Sprintf("origin/%s: %s → %s", b, shortSHA(old), shortSHA(sha)))
-			default:
-				lines = append(lines, fmt.Sprintf("origin/%s: unchanged at %s", b, shortSHA(sha)))
+		out, err = g("for-each-ref", "--format=%(objecttype) %(objectname) %(refname:strip=2)", "refs/fetched/")
+		if err != nil {
+			return fmt.Errorf("reading what the fetch brought failed: %s", clip(out, 300))
+		}
+		got := map[string]string{}
+		for _, line := range strings.Split(out, "\n") {
+			if f := strings.Fields(line); len(f) == 3 && f[0] == "commit" {
+				got[f[2]] = f[1]
 			}
 		}
+		// Every move in one transaction: all of them or none.
+		var tx strings.Builder
 		for _, b := range want {
-			if on[b] != "" {
-				continue
-			}
-			ref := "refs/remotes/origin/" + b
-			if old, _ := git(ctx, dir, "rev-parse", "--verify", "--quiet", ref); old != "" {
-				if _, err := git(ctx, dir, "update-ref", "-d", ref); err != nil {
-					return err
+			ref, was := "refs/remotes/origin/"+b, old[b]
+			switch sha := got[b]; {
+			case on[b] != "" && sha == "":
+				return fmt.Errorf("fetching %s brought no commit", b)
+			case sha != "":
+				fmt.Fprintf(&tx, "update %s %s\n", ref, sha)
+				switch was {
+				case "":
+					lines = append(lines, fmt.Sprintf("origin/%s: new, at %s", b, shortSHA(sha)))
+				case sha:
+					lines = append(lines, fmt.Sprintf("origin/%s: unchanged at %s", b, shortSHA(sha)))
+				default:
+					lines = append(lines, fmt.Sprintf("origin/%s: %s → %s", b, shortSHA(was), shortSHA(sha)))
 				}
+			case was != "":
+				fmt.Fprintf(&tx, "delete %s %s\n", ref, was)
 				lines = append(lines, fmt.Sprintf("origin/%s: %s is no longer on GitHub (deleted, maybe after its PR merged); dropped this checkout's copy", b, b))
 			}
 		}
-		return nil
+		_, err = gitInput(ctx, dir, tx.String(), "update-ref", "--stdin")
+		return err
 	})
-	if errors.Is(fctx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-		return "", fmt.Errorf("fetching from GitHub did not finish within %s and was stopped; no local branch or file changed, and origin's remote-tracking branches moved before it stopped: %s. Call fetch again later, or report it", l.fetchTimeout, movedSoFar(lines))
+	if errors.Is(err, errGitTimeout) {
+		return "", fmt.Errorf("fetching from GitHub did not finish within %s and was stopped; nothing changed in this checkout. Call fetch again later, or report it", l.fetchTimeout)
 	}
 	if err != nil {
 		return "", err
@@ -183,7 +150,7 @@ func (l *Links) Fetch(ctx context.Context, t *db.Thread, branch string) (string,
 	case behind == 0:
 		fmt.Fprintf(&b, "%s has everything on origin/%s (%s ahead).\n", head, base, commits(ahead))
 	default:
-		fmt.Fprintf(&b, "%s is %s ahead of origin/%s and %d behind. To bring them in: `git merge origin/%s` (create_pr then pushes without force), or rebase onto origin/%s (then create_pr with force=true).\n", head, commits(ahead), base, behind, base, base)
+		fmt.Fprintf(&b, "%s is %s ahead of origin/%s and %s behind. To bring them in: `git merge origin/%s` (create_pr then pushes without force), or rebase onto origin/%s (then create_pr with force=true).\n", head, commits(ahead), base, commits(behind), base, base)
 	}
 	if lc.head != "" && lc.head != base {
 		if _, theirs, ok := aheadBehind(ctx, dir, lc.head, "refs/remotes/origin/"+lc.head); ok && theirs > 0 {
@@ -196,21 +163,30 @@ func (l *Links) Fetch(ctx context.Context, t *db.Thread, branch string) (string,
 	return b.String(), nil
 }
 
-// seedHaves gives the scratch repository refs at the commits the checkout
-// already has from GitHub and at its HEAD, so the fetch negotiates from them
-// instead of bringing the whole history again.
-func seedHaves(ctx context.Context, dir string, g scratchGit) error {
-	out, _ := git(ctx, dir, "for-each-ref", "--format=%(objectname)", "refs/remotes/origin/")
-	shas := strings.Fields(out)
+// originRefs is origin's remote-tracking branches of the checkout, by name.
+func originRefs(ctx context.Context, dir string) map[string]string {
+	out, _ := git(ctx, dir, "for-each-ref", "--format=%(objectname) %(refname:strip=3)", "refs/remotes/origin/")
+	refs := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		if sha, name, ok := strings.Cut(line, " "); ok {
+			refs[name] = sha
+		}
+	}
+	return refs
+}
+
+// haves are the commits the fetch negotiates from: origin's branches as the
+// checkout has them, and its HEAD.
+func haves(ctx context.Context, dir string, origin map[string]string) []string {
+	var shas []string
+	for _, sha := range origin {
+		shas = append(shas, sha)
+	}
 	if h, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err == nil {
 		shas = append(shas, h)
 	}
-	for i, sha := range shas {
-		if out, err := g("update-ref", "refs/haves/"+strconv.Itoa(i), sha); err != nil {
-			return fmt.Errorf("preparing the fetch failed: %s", clip(out, 300))
-		}
-	}
-	return nil
+	slices.Sort(shas)
+	return slices.Compact(shas)
 }
 
 // fetchError words a failed ls-remote or fetch.
@@ -218,7 +194,7 @@ func fetchError(gr githubRemote, msg string, err error) error {
 	if msg == "" {
 		msg = err.Error()
 	}
-	if strings.Contains(msg, "Authentication failed") || strings.Contains(msg, "could not read Username") || strings.Contains(msg, "returned error: 403") {
+	if authRefused(msg) {
 		return fmt.Errorf("fetching failed: GitHub did not accept the %s sign-in (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", orGH(gr.cred.Source), clip(msg, 400))
 	}
 	return fmt.Errorf("fetching from GitHub failed: %s", clip(msg, 600))
@@ -239,18 +215,6 @@ func aheadBehind(ctx context.Context, dir, a, b string) (ahead, behind int, ok b
 	return ahead, behind, true
 }
 
-func commits(n int) string {
-	if n == 1 {
-		return "1 commit"
-	}
-	return strconv.Itoa(n) + " commits"
-}
+func commits(n int) string { return strconv.Itoa(n) + " " + plural(n, "commit") }
 
 func shortSHA(sha string) string { return sha[:min(len(sha), 10)] }
-
-func movedSoFar(lines []string) string {
-	if len(lines) == 0 {
-		return "none"
-	}
-	return strings.Join(lines, "; ")
-}

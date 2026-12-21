@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -272,6 +273,37 @@ func (g githubRemote) run(ctx context.Context, dir string, timeout time.Duration
 	return out, err
 }
 
+// errGitTimeout is a scratch session that ran out of its time and was stopped.
+var errGitTimeout = errors.New("git did not finish in time")
+
+// repoLocks hold one lock per repository, keyed by its common git directory:
+// every worktree of a checkout shares its objects, its shallow file and its
+// refs/remotes/origin/*, which an in-place session writes.
+var (
+	repoLocksMu sync.Mutex
+	repoLocks   = map[string]chan struct{}{}
+)
+
+// lockRepo holds common's lock, waiting as long as ctx lets it.
+func lockRepo(ctx context.Context, common string) (unlock func(), err error) {
+	repoLocksMu.Lock()
+	sem := repoLocks[common]
+	if sem == nil {
+		sem = make(chan struct{}, 1)
+		repoLocks[common] = sem
+	}
+	repoLocksMu.Unlock()
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("another fetch of this repository was still running when this call's time ran out: %w", ctx.Err())
+		}
+		return nil, ctx.Err()
+	}
+}
+
 // scratchGit runs one git command in a scratch session (see scratch).
 type scratchGit func(args ...string) (string, error)
 
@@ -281,10 +313,19 @@ type scratchGit func(args ...string) (string, error)
 // fetch brings stays in the checkout; automatic gc and maintenance are off
 // then, since they would see none of the checkout's refs and prune its
 // objects. Otherwise it only borrows them (alternates), as a push needs.
-func (g githubRemote) scratch(ctx context.Context, dir string, timeout time.Duration, inPlace bool, fn func(scratchGit) error) error {
+// An in-place session holds its repository's lock (lockRepo) first; timeout
+// starts once it has it, and running out of it is errGitTimeout.
+func (g githubRemote) scratch(ctx context.Context, dir string, timeout time.Duration, inPlace bool, fn func(scratchGit) error) (err error) {
 	common, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
+	}
+	if inPlace {
+		unlock, err := lockRepo(ctx, common)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 	}
 	objects := filepath.Join(common, "objects")
 	carried := carriedSettings(ctx)
@@ -293,8 +334,14 @@ func (g githubRemote) scratch(ctx context.Context, dir string, timeout time.Dura
 		return err
 	}
 	defer os.RemoveAll(scratch)
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	defer func() {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
+			err = fmt.Errorf("%w: %s", errGitTimeout, timeout)
+		}
+	}()
 	env := g.env(carried)
 	pre := []string{}
 	if inPlace {

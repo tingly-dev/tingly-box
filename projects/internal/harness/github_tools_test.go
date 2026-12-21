@@ -374,7 +374,7 @@ func TestJourneyThreadFetchesWhatOthersMerged(t *testing.T) {
 	w.Quiet()
 
 	require.False(t, isErr, out)
-	assert.Contains(t, out, "1 behind")
+	assert.Contains(t, out, "1 commit behind")
 	assert.Equal(t, merged, git(t, w.Repo, "rev-parse", "refs/remotes/origin/main"), "origin/main is GitHub's, for every worktree")
 	assert.Equal(t, localMain, git(t, w.Repo, "rev-parse", "main"), "the user's main does not move")
 	assert.Empty(t, gh.calls, "a fetch writes nothing to GitHub")
