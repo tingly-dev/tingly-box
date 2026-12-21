@@ -410,7 +410,7 @@ func TestWorkspaceAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(root, func() string { return "admin" }, agent, Render{})
+	h, err := New(root, func() string { return "admin" }, agent, Render{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

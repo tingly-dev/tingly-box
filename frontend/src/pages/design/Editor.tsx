@@ -14,7 +14,7 @@ export default function Editor({ client, project, open }: Props) {
     // The editor follows the console's language, not the browser's.
     const { i18n } = useTranslation();
     return <Box sx={{ position: 'relative', height: '100%', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <DesignProvider client={client} language={i18n.language} assetBase="/assets/design/" onNavigate={open} features={{ agent: true, git: false, export: true }}>
+        <DesignProvider client={client} language={i18n.language} assetBase="/assets/design/" onNavigate={open} features={{ agent: true, git: true, export: true }}>
             <DesignEditor project={project} />
         </DesignProvider>
     </Box>;

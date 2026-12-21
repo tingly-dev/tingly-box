@@ -35,10 +35,11 @@ type Render struct {
 }
 
 // New serves the projects under root. agent runs the editor's built-in agent
-// (see Agent); nil leaves it off. render turns on linked pages.
-func New(root string, token func() string, agent sdk.AgentRunner, render Render) (*Workspace, error) {
+// (see Agent); nil leaves it off. render turns on linked pages. git turns on
+// Commit and Stages (see Git); nil leaves them off.
+func New(root string, token func() string, agent sdk.AgentRunner, render Render, git sdk.GitRunner) (*Workspace, error) {
 	h := &Workspace{key: rand.Text(), userToken: token}
-	opts := sdk.Options{ProjectsDir: root, BasePath: Prefix, Agent: agent}
+	opts := sdk.Options{ProjectsDir: root, BasePath: Prefix, Agent: agent, Git: git}
 	if render.Chrome != "" && render.Editor != "" {
 		opts.Pages = &Pages{chrome: render.Chrome, editor: render.Editor, w: h, slots: make(chan struct{}, 1)}
 	}

@@ -157,6 +157,14 @@ func (a *App) PublishFile(ctx context.Context, threadID, path, caption string) (
 	return e.ID, nil
 }
 
+// RunGit runs git in dir the way Projects does (C locale, no fsmonitor, a
+// minute at most, never prompting, ignoring variables that would point it at
+// another repository) and returns its standard output byte for byte; an error
+// carries git's message. Tingly Box's embedded Design commits with it.
+func RunGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return project.GitRaw(ctx, dir, args...)
+}
+
 // Start recovers threads interrupted by a restart and runs housekeeping
 // until ctx ends. Later calls do nothing, so a host can call it whenever the
 // feature is switched on.
