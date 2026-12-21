@@ -90,6 +90,8 @@ redelivered event id is dropped. Subscribe the event under 事件与回调 and
 publish a new app version for menu changes to take effect.
 
 The items Remote expects are listed in `.design/im-feishu-menu-and-cards.md`.
+Only commands that need no argument belong in the menu: `btw`, which needs its
+question, is deliberately left out and stays typed (`/btw <question>`).
 
 ## Files
 

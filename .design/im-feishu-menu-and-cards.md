@@ -1,7 +1,6 @@
 # Feishu/Lark: bot menu and interactive cards
 
-Status: menu wiring and card fixes **decided and built**; the `btw` menu item,
-status cards and streaming cards are **proposed**. Research and sources:
+Status: menu wiring and card fixes **decided and built**; status cards and streaming cards are **proposed**. Research and sources:
 [`../.research/feishu-bot-menu-and-cards.md`](../.research/feishu-bot-menu-and-cards.md).
 Related: `im-feishu.md` (SDK construction), `imbot-output.md` (per-platform
 output and Restate), `projects-im.md` and `remote-into-projects.md` (chat
@@ -71,11 +70,10 @@ items × 10 sub-items); parent items carry no event.
 | Folder / 文件夹 | `cmd:dir` | `/dir` | Folder picker (buttons) |
 | Help / 帮助 | `cmd:help` | `/help` | Command list |
 
-**Proposed, not built — `btw`:** `/btw` needs the question as its argument and
-a menu click cannot carry text, so `cmd:btw` today only answers
-"Usage: /btw <question>". A useful item needs new behaviour: the click arms
-"your next message in this chat is a btw question" (one message, short
-timeout), which is a new chat state and needs the user's go-ahead.
+**`btw` is not a menu item (decided).** `/btw` needs the question as its
+argument and a menu click cannot carry text, so a `btw` item would only answer
+"Usage: /btw <question>". We don't add a "next message is the question" mode
+for it; `btw` stays a typed command (`/btw <question>`).
 
 ## Setup the user does
 
