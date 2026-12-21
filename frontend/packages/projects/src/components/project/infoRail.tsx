@@ -86,7 +86,7 @@ export function RailShowAll({ total, more, onClick }: { total: number; more: num
  * state and context); a long one ends in an ellipsis, whole in `asideTitle`.
  * Whether it is open is remembered per card.
  */
-export function RailCard({ id, title, aside, asideTitle, defaultOpen = true, children }: { id: string; title: string; aside?: ReactNode; asideTitle?: string; defaultOpen?: boolean; children: ReactNode }) {
+export function RailCard({ id, title, aside, asideTitle, defaultOpen = true, unmountOnExit, children }: { unmountOnExit?: boolean; id: string; title: string; aside?: ReactNode; asideTitle?: string; defaultOpen?: boolean; children: ReactNode }) {
     const key = `thread.rail.${id}`;
     const [open, setOpen] = useState(() => (readLocal(key) ?? (defaultOpen ? '1' : '0')) === '1');
     const toggle = () => {
@@ -105,7 +105,7 @@ export function RailCard({ id, title, aside, asideTitle, defaultOpen = true, chi
                     </Typography>
                 )}
             </DisclosureRow>
-            <Collapse in={open}>
+            <Collapse in={open} unmountOnExit={unmountOnExit}>
                 {/* An open card has a height cap and scrolls inside past it, so one long card (a thread's files) never pushes the rest of the rail away. */}
                 <Box data-testid="rail-card-body" sx={{ px: 1.5, pb: 1.25, maxHeight: RAIL_CARD_MAX, overflowY: 'auto' }}>{children}</Box>
             </Collapse>

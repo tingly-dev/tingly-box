@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Collapse, Typography } from '@mui/material';
+import { Box, Collapse, Drawer, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -8,7 +8,11 @@ import { DisclosureRow } from '../common/Disclosure';
 import { formatTokens } from '../../utils/format';
 import { contextFill } from '../../utils/usage';
 import { readLocal, writeLocal } from '../../utils/storage';
-import { Fact, StatusCard, UsageCard, shortSession } from './infoRail';
+import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
+import { PublishedFilesList, usePublishedFiles } from './PublishedFiles';
+import { SchedulesTab } from './ProjectSettingsDialog';
+import { Fact, RailCard, StatusCard, UsageCard, shortSession } from './infoRail';
 
 interface Props {
     project: Project;
@@ -16,6 +20,7 @@ interface Props {
     coordinator?: Thread;
     /** Inputs waiting behind the running turn. */
     queued: number;
+    filesVersion?: string;
 }
 
 const KEY = 'coordinator.status';
@@ -30,11 +35,13 @@ const KEY = 'coordinator.status';
  * conversation it describes, not in the Overview, which lists what the project
  * holds (threads, files).
  */
-export function CoordinatorStatus({ project, coordinator, queued }: Props) {
+export function CoordinatorStatus({ project, coordinator, queued, filesVersion }: Props) {
     const { t } = useTranslation('projects');
-    const [open, setOpen] = useState(() => readLocal(KEY) === '1');
+    const phone = usePhoneShell();
+    const [open, setOpen] = useState(() => !phone && readLocal(KEY) === '1');
+    const { files, failed } = usePublishedFiles(open && coordinator ? { threadId: coordinator.id } : null, filesVersion);
     const toggle = () => {
-        writeLocal(KEY, open ? '0' : '1');
+        if (!phone) writeLocal(KEY, open ? '0' : '1');
         setOpen(!open);
     };
     if (!coordinator) return null;
@@ -45,6 +52,26 @@ export function CoordinatorStatus({ project, coordinator, queued }: Props) {
         <Typography component="span" noWrap title={title} sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, flexShrink: 1 }}>
             {label} <Box component="span" sx={{ color: 'text.primary' }}>{value}</Box>
         </Typography>
+    );
+    const cards = (
+        <Box sx={{ p: 1.25, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 1.25, alignItems: 'start', bgcolor: 'background.default', borderTop: 1, borderColor: 'divider', maxHeight: phone ? '75dvh' : 'min(55dvh, 560px)', overflowY: 'auto' }}>
+            {/* No state row: the composer and the thread list already show it. */}
+            <StatusCard thread={coordinator} showState={false}>
+                {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
+                {/* The composer shows the configured model; when the session reports a different one (a fallback or the profile's default), it is still visible here. */}
+                {coordinator.reported_model && coordinator.reported_model !== model && (
+                    <Fact label={t('rail.lastModel')}>{coordinator.reported_model}</Fact>
+                )}
+            </StatusCard>
+            <UsageCard thread={coordinator} />
+            <RailCard id="coordinator.files" title={t('sentFiles.sentTitle')} defaultOpen={false} unmountOnExit
+                aside={files && !failed ? t('sentFiles.count', { count: files.length }) : undefined}>
+                {failed ? <Typography color="error" variant="body2">{t('sentFiles.loadFailed')}</Typography>
+                    : files === null ? <Typography color="text.secondary" variant="body2">{t('tree.loading')}</Typography>
+                        : <PublishedFilesList files={files} showThread compact />}
+            </RailCard>
+            <SchedulesTab project={project} rail />
+        </Box>
     );
     return (
         <Box component="section" aria-label={t('rail.coordinatorStatus')} sx={{ mx: 2, mt: 1.25, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden', containerType: 'inline-size' }}>
@@ -57,20 +84,14 @@ export function CoordinatorStatus({ project, coordinator, queued }: Props) {
                     {total > 0 && fact(t('rail.usage'), formatTokens(total))}
                 </Box>
             </DisclosureRow>
-            <Collapse in={open} unmountOnExit>
-                {/* Cards on a line stretch to the tallest one, so the row reads as one band rather than ragged boxes. */}
-                <Box sx={{ p: 1.25, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 1.25, alignItems: 'stretch', bgcolor: 'background.default', borderTop: 1, borderColor: 'divider', maxHeight: '70vh', overflowY: 'auto' }}>
-                    {/* No state row: the composer and the thread list already show it. */}
-                    <StatusCard thread={coordinator} showState={false}>
-                        {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
-                        {/* The composer shows the configured model; when the session reports a different one (a fallback or the profile's default), it is still visible here. */}
-                        {coordinator.reported_model && coordinator.reported_model !== model && (
-                            <Fact label={t('rail.lastModel')}>{coordinator.reported_model}</Fact>
-                        )}
-                    </StatusCard>
-                    <UsageCard thread={coordinator} />
-                </Box>
-            </Collapse>
+            {phone ? (
+                <Drawer anchor="bottom" open={open} onClose={toggle} slotProps={{ paper: { role: 'dialog', 'aria-label': t('rail.coordinatorStatus'), sx: {
+                    borderTopLeftRadius: (theme) => theme.spacing(mobile.sheetRadius), borderTopRightRadius: (theme) => theme.spacing(mobile.sheetRadius), pb: safeAreaBottom,
+                } } }}>
+                    <DisclosureRow open onToggle={toggle} aria-label={t('rail.coordinatorStatusHide')}>{t('rail.coordinatorStatus')}</DisclosureRow>
+                    {cards}
+                </Drawer>
+            ) : <Collapse in={open} unmountOnExit>{cards}</Collapse>}
         </Box>
     );
 }

@@ -234,6 +234,7 @@ function ProjectPaneBody() {
     const conversation = useTranscript(mainThreadId);
     const { apply: applyMain, edit: editMain } = conversation;
     const messages = conversation.events;
+    const fileEvents = useMemo(() => messages?.filter((e) => e.kind === 'file' && !e.parent).map((e) => e.id).join(','), [messages]);
     // Before the conversation's first page lands (the project read included),
     // its placeholder carries the same loading pill a transcript shows.
     const showFirstLoad = useShowAfter(messages === null && (conversation.loading || !project));
@@ -800,7 +801,7 @@ function ProjectPaneBody() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} />}
+                    {project && <CoordinatorStatus key={project.id} filesVersion={fileEvents} project={project} coordinator={coordinator} queued={queued} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
                         <Skeleton variant="rounded" height={80} />

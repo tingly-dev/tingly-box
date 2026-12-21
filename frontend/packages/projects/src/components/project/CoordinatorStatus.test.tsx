@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project, Thread } from '../../client';
 import { CoordinatorStatus } from './CoordinatorStatus';
 
+const get = vi.hoisted(() => vi.fn(async (path: string) => ({ response: new Response(), data: path.endsWith('/files')
+    ? { files: Array.from({ length: 6 }, (_, i) => ({ event_id: String(i), thread_id: 'main', main: true, name: `report${i}.txt`, path: `uploads/${i}`, size: 12, created_at: new Date().toISOString() })) }
+    : { schedules: [{ id: 's', cron: '0 9 * * *', timezone: 'UTC', prompt: 'Review changes', enabled: true, next_run_at: '2027-01-01T09:00:00Z' }] } })));
+vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: get } }));
+vi.mock('../../hooks/projectListStore', () => ({ subscribeProjectList: () => () => undefined }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 
 afterEach(() => {
@@ -19,6 +24,31 @@ const props = { project, queued: 0 };
 const strip = () => screen.getByRole('region', { name: 'rail.coordinatorStatus' });
 const open = () => fireEvent.click(screen.getByRole('button', { name: 'rail.coordinatorStatusShow' }));
 describe('CoordinatorStatus', () => {
+    it('loads only coordinator files and project schedules behind the panel, with independent remembered folds', async () => {
+        get.mockClear();
+        const view = <CoordinatorStatus {...props} coordinator={coordinator()} />;
+        render(view);
+        expect(get).not.toHaveBeenCalled();
+        open();
+        const files = await screen.findByRole('button', { name: /sentFiles.sentTitle.*sentFiles.count/ });
+        const schedules = await screen.findByRole('button', { name: /scheduleTitle.*scheduleCount/ });
+        expect(get).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/files', expect.objectContaining({ params: { path: { id: 'main' } } }));
+        expect(get).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules', expect.objectContaining({ params: { path: { id: 'p' } } }));
+        expect(files).toHaveAttribute('aria-expanded', 'false');
+        expect(schedules).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(files);
+        expect(screen.getAllByTestId('file-name')).toHaveLength(5);
+        fireEvent.click(screen.getByText('rail.showAll'));
+        expect(screen.getAllByTestId('file-name')).toHaveLength(6);
+        cleanup();
+        render(view);
+        expect(await screen.findByRole('button', { name: /sentFiles.sentTitle/ })).toHaveAttribute('aria-expanded', 'true');
+        fireEvent.click(screen.getByRole('button', { name: /scheduleTitle/ }));
+        expect(await screen.findByText('Review changes')).toBeVisible();
+        fireEvent.click(screen.getByLabelText('projectSettings.scheduleDelete'));
+        expect(await screen.findByText('projectSettings.scheduleDeleteTitle')).toBeVisible();
+    });
+
     it('is one line while folded: the context fill, the turns, the model, the session and the usage', () => {
         render(<CoordinatorStatus {...props} coordinator={coordinator({ status: 'working' })} />);
         const line = strip();
