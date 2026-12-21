@@ -2,7 +2,7 @@
 
 > Status: **in progress**: steps 1–3 (creation with base and branch, the state API, the tool table and boundaries) are built; step 4 is half built (`stop_thread`; `reopen_thread` is proposed). Narrowed on 2026-11-07. Tracking issue: [TEP-2462](https://github.com/tingly-dev/tingly-box/issues/2462).
 > Builds on [coordinator-session.md](./coordinator-session.md) (how the coordinator's MCP server is scoped and serialised) and [message-channel.md](./message-channel.md).
-> Related, not on `main` yet: `.design/slash-commands.md` (session control API; PRs #2454–#2456), `pr-issue-awareness.md`, `branch-tracking.md`.
+> Related, not on `main` yet: `pr-issue-awareness.md`, `branch-tracking.md`.
 > `file:line` references were taken on `main` at `d7b849ccc`, before steps 1–3 moved some code; search by name when a line number is off.
 
 ## Approach
@@ -83,14 +83,15 @@ The service-layer part of stop and reopen, without any new tool.
 
 One table replaces three separate registrations (the coordinator's list, the two shared-file readers, `send_file`) and the gate code that was copied into each of them.
 
-`tools.go`: `Tool{Name, Description, Properties, Required, CoordinatorOnly, Strict, Output, EditsProject, Handle}`.
+`tools.go`: `Tool{Name, Description, Properties, Required, CoordinatorOnly, ThreadOnly, Strict, ReadOnly, Output, EditsProject, Handle}`.
 
 - **Who is offered a tool**: `CoordinatorOnly` tools (the 14 business tools and the two shared-file readers) go to a project's main thread; every other thread gets the rest, today `send_file`. `sessionToolsMCP.buildFor` decides from the thread and its project, never from the model, and fails if either cannot be read; a worker's server cannot contain a coordinator tool.
 - **One gate** (`coordinatorToolTurn.run`): active turn, not ended with `no_update`, project not paused or archived, settings unchanged, `no_update` refused on a user turn. Every tool on the coordinator's server passes it, `send_file` included.
 - **All tools are in the table.** The 13 coordinator tools used to run in one `switch` (`Coordinator.runTool`); each is now a method with a typed input struct (`coordinator_tools.go`: `startThread`, `messageThread`, ...) bound to its definition with `textTool`, which decodes the input, calls the method and turns an error into a failed result. `runTool` is gone. A new tool is one definition and one method.
 - **Migration was checked, not trusted.** Before moving anything, two golden files pinned the current behaviour (`testdata/tool_list.golden`: every tool's name, description and schema in each scope; `testdata/tool_calls.golden`: the exact answer of all 16 tools on a fixed script of about 60 calls, with ids, paths and times normalised). They are byte-identical after the move. Mutation check: changing one answer or one description fails the matching golden test. Regenerate on purpose with `UPDATE_GOLDEN=1` and read the diff.
-- **Tests** (`tools_test.go`): the exact tool list of each kind of session (a tool added to the coordinator's server has to be added to the test, so it cannot reach a worker by accident); no tool takes `project_id`, and no worker tool takes `thread_id`; the coordinator's tool list stays under 15000 bytes (about 13.7 KB now with the three schedule tools; each tool costs tokens on every turn, so descriptions stay short).
+- **Tests** (`tools_test.go`): the exact tool list of each kind of session (a tool added to the coordinator's server has to be added to the test, so it cannot reach a worker by accident); no tool takes `project_id`, and no worker tool takes `thread_id`; the coordinator's tool list stays under 15500 bytes (about 15.1 KB now, with the schedule tools, `cite` and the read-only annotations; each tool costs tokens on every turn, so descriptions stay short, and a growing list is trimmed before the limit is raised).
 - **`send_file` keeps its old contract**: a strict input schema (`additionalProperties: false`), an output schema (`message_id`) and a structured result next to the text. These were checked against the pre-table implementation, not assumed (`Strict` and `Output` on `Tool`).
+- **Read-only tools run in parallel**: Claude Code runs an MCP tool alongside the others of the same response only when the tool says `readOnlyHint: true`; without it every call waits for the one before. A tool that changes nothing sets `ReadOnly` (`get_thread`, `list_threads`, `read_conversation`, `read_shared_file`, `list_shared_files`, `schedule_list`, and the threads' `view`), which `register` sends as that annotation; the tool list golden pins which ones. The coordinator's turn gate still runs its calls one at a time on the server, which costs reads little; the model no longer waits for one read to come back before sending the next.
 
 Cut after a code review, because nothing used them yet and unused machinery rots: a risk class on every tool, the `approved_by` approval gate for irreversible tools, and a three-way scope (coordinator / worker / folder session; the last two were never different). The approval rule is designed when the first irreversible tool exists (see Later). Also from the review: a stop-and-send keeps its plain "Stopped." note, `Reopen` re-checks the status under the row lock, and a suggestion card keeps the threads it started when a later one fails to start.
 

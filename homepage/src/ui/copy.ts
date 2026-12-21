@@ -1,3 +1,5 @@
+import { tr } from './i18n';
+
 /**
  * `.copy` buttons copy, in order of preference: `data-copy` on a host element,
  * or the visible tab panel of the terminal window.
@@ -26,10 +28,10 @@ export function mountCopyButtons(): void {
     if (!text || !navigator.clipboard) return;
     void navigator.clipboard.writeText(text.trim()).then(() => {
       btn.dataset.copied = '';
-      btn.textContent = 'Copied';
+      btn.textContent = tr({ en: 'Copied', zh: '已复制' });
       setTimeout(() => {
         delete btn.dataset.copied;
-        btn.textContent = 'Copy';
+        btn.textContent = tr({ en: 'Copy', zh: '复制' });
       }, 1600);
     });
   });

@@ -173,8 +173,8 @@ func TestNormalizeCodexEndpointMode_BackfillsResponsesMode(t *testing.T) {
 		t.Fatalf("AddProvider error: %v", err)
 	}
 
-	if normalizeCodexEndpointMode(cfg) {
-		t.Error("normalizeCodexEndpointMode should never report dirty (DB-only backfill, no Config JSON state)")
+	if normalizeOAuthEndpointModes(cfg) {
+		t.Error("normalizeOAuthEndpointModes should never report dirty (DB-only backfill, no Config JSON state)")
 	}
 
 	got, err := cfg.GetProviderByUUID(p.UUID)
@@ -241,6 +241,35 @@ func TestEnsureCurrentBuiltinRules_AddsHaikuFromTemplate(t *testing.T) {
 	ensureCurrentBuiltinRules(c)
 	if n := countRules(c, RuleUUIDBuiltinClaudeDesktopHaiku45); n != 1 {
 		t.Errorf("haiku rule duplicated: count = %d", n)
+	}
+}
+
+func TestEnsureCurrentBuiltinRules_SeedsAmpWildcard(t *testing.T) {
+	c := &Config{
+		Rules: []typ.Rule{
+			{UUID: RuleUUIDOpenAI, Scenario: typ.ScenarioOpenAI, Services: []*loadbalance.Service{svc("p1")}},
+		},
+	}
+
+	ensureCurrentBuiltinRules(c)
+
+	amp := c.findRuleByUUID(RuleUUIDAmp)
+	if amp == nil {
+		t.Fatal("expected the Amp wildcard rule to be seeded")
+	}
+	if amp.Scenario != typ.ScenarioAmp || amp.RequestModel != "*" {
+		t.Errorf("amp rule = scenario %q request model %q, want amp/*", amp.Scenario, amp.RequestModel)
+	}
+	// Starts empty like the other scenario defaults; `agent apply amp` or the
+	// rules page attaches the provider.
+	if len(amp.Services) != 0 {
+		t.Errorf("amp rule should start without services, got %+v", amp.Services)
+	}
+
+	// Idempotent: a second run does not duplicate it.
+	ensureCurrentBuiltinRules(c)
+	if n := countRules(c, RuleUUIDAmp); n != 1 {
+		t.Errorf("amp rule duplicated: count = %d", n)
 	}
 }
 

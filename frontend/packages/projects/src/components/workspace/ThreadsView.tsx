@@ -8,11 +8,11 @@ import type { Thread } from '../../client';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { timeAgo } from '../../utils/format';
-import { Checklist, CollapseAll, ExpandAll } from '../icons';
+import { CollapseAll, ExpandAll, MultiSelect } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
-import { PinStar } from './PinStar';
+import { PinStar, threadRunning } from './PinStar';
 import { StatusBoard } from './StatusBoard';
 import { StatusGroups, type GroupFold, type StatusGroup } from './StatusGroups';
 import { applyPick } from './pickRange';
@@ -35,6 +35,8 @@ interface Props {
     subtitle?: (thread: Thread) => ReactNode;
     /** The toolbar's count: "6 threads", "3 sessions". */
     countLabel: (count: number) => string;
+    /** Given, leads the toolbar in place of the count: the Threads tab's view switch, which carries the count. */
+    lead?: ReactNode;
     /** What the list says when there is nothing in it. */
     empty: string;
     /** Given, the toolbar offers a select mode over the non-archived threads and the bar resolves or archives the picked ones. */
@@ -46,7 +48,7 @@ interface Props {
 
 /** What the toolbar says about the list: how many, and the tasks they run — or,
  * in the select mode, what is picked and what the picked ones can do. */
-function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive }: Pick<Props, 'threads' | 'countLabel' | 'onTasks'> & { folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void }) {
+function Toolbar({ lead, threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive }: Pick<Props, 'threads' | 'countLabel' | 'onTasks' | 'lead'> & { folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void }) {
     const { t } = useTranslation('projects');
     const busy = threads.filter((th) => th.running_tasks > 0);
     const running = busy.reduce((n, th) => n + th.running_tasks, 0);
@@ -65,7 +67,7 @@ function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, foldin
             ) : (
                 <>
                     <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1.5, overflow: 'hidden' }}>
-                        <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{countLabel(threads.length)}</Typography>
+                        {lead ?? <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{countLabel(threads.length)}</Typography>}
                         {running > 0 && (
                             <ButtonBase disabled={!onTasks} onClick={(e) => onTasks?.(busy, e.currentTarget)} title={t('rail.tasksInThreads', { tasks: running, count: busy.length })}
                                 sx={{ minWidth: 0, px: 0.75, py: 0.25, borderRadius: radius.chip, fontSize: fontSizes.sm, color: 'text.secondary', border: 1, borderColor: 'divider', '&:hover': { bgcolor: 'action.hover' } }}>
@@ -81,8 +83,9 @@ function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, foldin
                     )}
                     {canSelect && pickable.length > 0 && (
                         <ButtonBase aria-label={t('overview.select')} title={t('overview.select')} onClick={onToggleSelecting}
-                            sx={{ width: 28, height: 28, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}><Checklist fontSize="small" /></ButtonBase>
+                            sx={{ width: 28, height: 28, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}><MultiSelect fontSize="small" /></ButtonBase>
                     )}
+                    {(folding || (canSelect && pickable.length > 0)) && <Box aria-hidden sx={{ height: 18, borderLeft: 1, borderColor: 'divider' }} />}
                     <Box sx={{ flexShrink: 0 }}><ViewSwitch view={view} onChange={onView} /></Box>
                 </>
             )}
@@ -97,7 +100,7 @@ function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, foldin
  * a working directory's sessions both draw this; they differ in the groups,
  * the subtitle and the words, never in how the list behaves.
  */
-export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty, bulk }: Props) {
+export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty, bulk, lead }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [view, setView] = useThreadsView();
     const [pinnedIds, togglePin] = usePinnedThreads(scope);
@@ -159,11 +162,11 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
         // The select mode's checkbox stands where the star is, as on the board's cards.
         end: selecting
             ? (pickable.has(th.id) ? <Checkbox size="small" checked={picked.has(th.id)} onChange={(e) => togglePick(th.id, (e.nativeEvent as unknown as { shiftKey: boolean }).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} /> : undefined)
-            : <PinStar pinned={isPinned(th)} onToggle={() => togglePin(th.id)} />,
+            : <PinStar pinned={isPinned(th)} running={threadRunning(th)} onToggle={() => togglePin(th.id)} />,
     }));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-            <Toolbar threads={threads} countLabel={countLabel} onTasks={onTasks} view={view} onView={setView} canSelect={!!bulk}
+            <Toolbar lead={lead} threads={threads} countLabel={countLabel} onTasks={onTasks} view={view} onView={setView} canSelect={!!bulk}
                 folding={shownKeys.length > 0 ? { allFolded, toggleAll: () => setFolds(shownKeys, !allFolded) } : null}
                 selecting={selecting} picked={picked.size} onToggleSelecting={() => (selecting ? exit() : setSelecting(true))}
                 onPick={pick} onResolve={() => act(bulk!.resolve)} onArchive={() => act(bulk!.archive)} />

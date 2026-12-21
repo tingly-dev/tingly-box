@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -40,10 +41,6 @@ func runInitConfig(output string) error {
 		output = "providers.yaml"
 	}
 
-	if _, err := os.Stat(output); err == nil {
-		return fmt.Errorf("file already exists: %s (use a different --output path)", output)
-	}
-
 	// Load embedded provider templates (no network).
 	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
 	if err := tm.Initialize(context.Background()); err != nil {
@@ -52,7 +49,16 @@ func runInitConfig(output string) error {
 
 	content := buildProvidersConfig(tm.GetAllTemplates())
 
-	if err := os.WriteFile(output, []byte(content), 0644); err != nil {
+	f, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if os.IsExist(err) {
+		return fmt.Errorf("file already exists: %s (use a different --output path)", output)
+	}
+	if err != nil {
+		return fmt.Errorf("create config file: %w", err)
+	}
+	_, writeErr := f.WriteString(content)
+	closeErr := f.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
 		return fmt.Errorf("write config file: %w", err)
 	}
 

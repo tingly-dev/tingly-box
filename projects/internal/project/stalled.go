@@ -34,7 +34,8 @@ func (m *Threads) CheckStalled(now time.Time) {
 		// A thread whose turn ended but whose process still runs background
 		// tasks is running too, and is watched on the same clock.
 		background := m.hasBackground(t.ID)
-		if t.Queued || !(m.Running(t.ID) || background) {
+		st := m.stateOf(t.ID)
+		if t.Queued || !(m.runningWith(t.ID, st) || background) {
 			continue
 		}
 		live[t.ID] = true
@@ -44,7 +45,7 @@ func (m *Threads) CheckStalled(now time.Time) {
 		}
 		// Anything the process emits (stream output, tool results, background
 		// task output and notifications) and every message sent to it counts.
-		if at := m.engineOf(t.ID).LastActivity(m.sessionOf(t.ID)); at.After(last) {
+		if at := st.LastActivity; at.After(last) {
 			last = at
 		}
 		quiet := now.Sub(last)

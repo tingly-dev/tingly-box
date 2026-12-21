@@ -7,8 +7,8 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Attachment, type Project, type components } from '../client';
 import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
-import { ArrowForward } from '../components/icons';
 import { useChannelBindings } from '../components/im/useImBindings';
+import { ProjectCard } from '../components/project/ProjectCard';
 import { ThreadStateMark } from '../components/project/threadStatus';
 import { uploadAttachments } from '../components/attachments';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
@@ -44,7 +44,7 @@ const started = (c: { working: number; waiting: number; failed: number; ready: n
 
 /**
  * Where Workspace opens: the start box (a task in a folder, the same prompt
- * as the Workdirs page), and under it two tabs. Recent is every open thread,
+ * as the Workdirs page), starred projects if any, then two tabs. Recent is every open thread,
  * the ones waiting on the user first; Learn is the getting-started steps, a
  * few suggestions; the notifications bell ends the tab row. A new user has nothing
  * recent and so lands on Learn (.design/workspace-onboarding.md).
@@ -101,7 +101,7 @@ export default function WorkspaceHomePage() {
         const p = (projects ?? []).find((x) => x.id === projectId);
         if (!p?.main_thread_id) return false;
         try {
-            await unwrap(api.POST('/api/v1/threads/{id}/messages', { params: { path: { id: p.main_thread_id } }, body: { content } }));
+            await unwrap(api.POST('/api/v1/projects/threads/{id}/messages', { params: { path: { id: p.main_thread_id } }, body: { content } }));
             writeLocal(TARGET_KEY, projectTarget(projectId));
             navigate(paths.project(projectId));
             return true;
@@ -118,12 +118,17 @@ export default function WorkspaceHomePage() {
 
     const fs = folders ?? [];
     const ps = projects ?? [];
+    const starred = ps.filter((p) => p.starred);
     // Projects the start box can send to: active ones (a paused project does not run its coordinator).
     const targets = ps.filter((p) => !p.paused && p.main_thread_id).map((p) => ({ id: p.id, name: p.name, goal: p.goal }));
-    // The target used last, while it still exists; otherwise the box's own default (the first folder).
+    // The target used last, while it still exists; otherwise a project when there is one (the first starred, else the
+    // one with the newest open thread, else the list's first), else the box's own default (the first folder).
     const last = readLocal(TARGET_KEY);
     const lastProject = last ? targetProjectId(last) : null;
-    const initialTarget = last && (lastProject ? targets.some((p) => p.id === lastProject) : fs.some((f) => f.path === last)) ? last : undefined;
+    const newestId = (threads ?? []).map((th) => th.project_id).find((id) => targets.some((p) => p.id === id));
+    const defaultProjectId = targets.find((p) => starred.some((s) => s.id === p.id))?.id ?? newestId ?? targets[0]?.id;
+    const defaultProject = defaultProjectId ? projectTarget(defaultProjectId) : undefined;
+    const initialTarget = last && (lastProject ? targets.some((p) => p.id === lastProject) : fs.some((f) => f.path === last)) ? last : defaultProject;
     const steps: LearnStep[] = [
         { key: 'workspaceHome.step1', done: fs.some((f) => started(f.threads)), action: fs.length ? t('workspaceHome.writeTask') : t('workspaceHome.addFolder'), onAction: () => (fs.length ? focusStart() : setAdding(true)) },
         {
@@ -180,7 +185,7 @@ export default function WorkspaceHomePage() {
     };
 
     return (
-        <Box sx={{ flex: 1, overflowY: 'auto' }}>
+        <Box sx={{ flex: 1, overflowY: 'auto', bgcolor: 'background.paper' }}>
             <Box sx={{ maxWidth: 800, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 1, md: '4vh' } : { xs: 6, md: '4vh' }, pb: 6 }}>
                 {/* The start box; its heading is the page's. */}
                 <Box sx={{ mx: -2 }}>
@@ -188,14 +193,25 @@ export default function WorkspaceHomePage() {
                         // Remount once the lists arrive, so the remembered target can be picked.
                         key={projects === null || folders === null ? 'loading' : 'ready'}
                         initialFolder={initialTarget} folders={fs.map((f) => f.path ?? '')} projects={targets} onSendToProject={sendToProject}
+                        defaultProject={defaultProject} onNewProject={() => navigate(`${paths.list}?new=1`)} onOpenProject={(id) => navigate(paths.project(id))}
                         permissionModes={modes} onCreate={create} onAddFolder={() => setAdding(true)} onAttach={attach} fill={fill} />
                 </Box>
-                <Typography sx={{ textAlign: 'center', mt: -2, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                    {t('workspaceHome.newProjectHint')}{' '}
-                    <ButtonBase onClick={() => navigate(`${paths.list}?new=1`)} sx={{ verticalAlign: 'baseline', gap: 0.25, fontSize: fontSizes.sm, color: 'primary.main' }}>
-                        {t('workspaceHome.newProject')}<ArrowForward sx={{ fontSize: 13 }} />
-                    </ButtonBase>
-                </Typography>
+
+                {starred.length > 0 && (
+                    <Box component="section" aria-labelledby="starred-projects" sx={{ mt: 4 }}>
+                        <Typography id="starred-projects" component="h2" variant="h5" sx={{ mb: 1.5 }}>
+                            {t('workspaceHome.starredProjects')}
+                        </Typography>
+                        <Box sx={{
+                            display: 'grid', gridAutoFlow: 'column', gap: 2,
+                            gridAutoColumns: starred.length === 1 ? '100%' : 'min(88%, 332px)',
+                            overflowX: 'auto', scrollSnapType: 'x proximity',
+                            '& > *': { scrollSnapAlign: 'start' },
+                        }}>
+                            {starred.map((p) => <ProjectCard key={p.id} p={p} />)}
+                        </Box>
+                    </Box>
+                )}
 
                 <Box sx={{ mt: 4 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>

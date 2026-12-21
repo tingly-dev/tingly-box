@@ -117,3 +117,25 @@ func TestTurnIdle_HostPrompterWaitIsNotSilence(t *testing.T) {
 		t.Fatalf("turn: %+v", end)
 	}
 }
+
+// Answering a long-held approval is activity at the moment the wait stops
+// counting: the idle watchdog must never see a gap with neither, or the turn
+// is cancelled right after the user answers.
+func TestTurnIdle_AnswerIsActivityWhenTheWaitEnds(t *testing.T) {
+	const limit = 100 * time.Millisecond
+	e := New(Config{Store: newMemStore(), TurnIdleTimeout: limit})
+	// The wait started long ago.
+	e.TouchAt("s1", time.Now().Add(-time.Hour))
+	var idleAtRelease bool
+	e.promptReleased = func(id string) { idleAtRelease = e.idle(id, limit) }
+
+	host := slowHost{answer: make(chan bool, 1)}
+	host.answer <- true
+	p := countingPrompter{e: e, id: "s1", inner: host}
+	if _, err := p.OnApproval(context.Background(), agentboot.ApprovalRequestEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if idleAtRelease {
+		t.Fatal("the watchdog saw the session idle the moment the answer arrived")
+	}
+}

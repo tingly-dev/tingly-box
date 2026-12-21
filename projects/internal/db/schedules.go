@@ -173,6 +173,10 @@ func (s *Store) DeleteSchedule(projectID, id string) error {
 	return nil
 }
 
+// liveProjectSchedule leaves out the schedules of deleted projects: they
+// never fire, and the scheduler does not wake for them.
+const liveProjectSchedule = "project_id NOT IN (SELECT id FROM projects WHERE deleted_at IS NOT NULL)"
+
 // DueSchedules returns enabled schedules whose next run is at or before now
 // and that no live lease holds, earliest first. A lease older than lease is
 // stale and may be claimed again.
@@ -180,6 +184,7 @@ func (s *Store) DueSchedules(now time.Time, lease time.Duration, limit int) ([]S
 	out := []Schedule{}
 	q := s.db.Model(&Schedule{}).
 		Where("enabled = ?", true).
+		Where(liveProjectSchedule).
 		Where("next_run_at IS NOT NULL AND unixepoch(next_run_at) <= unixepoch(?)", now.UTC()).
 		Where("running_at IS NULL OR unixepoch(running_at) < unixepoch(?)", now.Add(-lease).UTC()).
 		Order("project_id, next_run_at, created_at")
@@ -196,6 +201,7 @@ func (s *Store) DueSchedules(now time.Time, lease time.Duration, limit int) ([]S
 func (s *Store) NextScheduleWake(now time.Time, lease time.Duration) (time.Time, error) {
 	var sc Schedule
 	err := s.db.Where("enabled = ?", true).
+		Where(liveProjectSchedule).
 		Where("next_run_at IS NOT NULL").
 		Where("running_at IS NULL OR unixepoch(running_at) < unixepoch(?)", now.Add(-lease).UTC()).
 		Order("next_run_at ASC").First(&sc).Error

@@ -328,7 +328,7 @@ func TestCoordinatorSessionHasNoClaudeCodeScheduling(t *testing.T) {
 	_, err = svc.Coordinator.Post(p.ID, "report every 3 hours", nil, Source{})
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(agent.Launches()) == 1 && !svc.Coordinator.Busy(p.ID) }, 5*time.Second, 10*time.Millisecond)
-	disallowed := agent.Launches()[0].DisallowedTools
+	disallowed := claudeDisallowed(t, agent.Launches()[0])
 	for _, tool := range []string{"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"} {
 		assert.Contains(t, disallowed, tool)
 	}
@@ -359,9 +359,10 @@ func TestCoordinatorReadsOnlyTheProjectsFiles(t *testing.T) {
 	require.Eventually(t, func() bool { return len(agent.Launches()) == 1 && !svc.Coordinator.Busy(p.ID) }, 5*time.Second, 10*time.Millisecond)
 
 	launch := agent.Launches()[0]
-	assert.NotContains(t, launch.DisallowedTools, "Read")
+	disallowed := claudeDisallowed(t, launch)
+	assert.NotContains(t, disallowed, "Read")
 	for _, tool := range []string{"Bash", "Write", "Edit"} {
-		assert.Contains(t, launch.DisallowedTools, tool)
+		assert.Contains(t, disallowed, tool)
 	}
 	b, err := os.ReadFile(launch.SettingsPath)
 	require.NoError(t, err)
@@ -377,4 +378,38 @@ func TestCoordinatorReadsOnlyTheProjectsFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, res.Approved)
 	assert.Contains(t, res.Reason, "start a thread")
+}
+
+// A turn that dies leaves its input interrupted; the coordinator frame that
+// says the turn is over names it, so an open page shows retry or skip without
+// reading the project again.
+func TestCoordinatorFrameNamesTheInterruptedInput(t *testing.T) {
+	f, svc := newServiceFixture(t, testHost{}, nil, func(*coordtest.Turn) error {
+		return errors.New("process exited: exit status 1")
+	})
+	ch, cancel := svc.Coordinator.hub.Subscribe(f.project.ID)
+	defer cancel()
+	_, err := svc.Coordinator.Post(f.project.ID, "do the task", nil, Source{})
+	require.NoError(t, err)
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case b := <-ch:
+			var ev struct {
+				Type string         `json:"type"`
+				Data map[string]any `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(b, &ev))
+			if ev.Type != EventCoordinator || ev.Data["busy"] == true || ev.Data["recovery"] == "" {
+				continue
+			}
+			input, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
+			require.NoError(t, err)
+			assert.Equal(t, input, ev.Data["recovery"])
+			return
+		case <-deadline:
+			t.Fatal("no coordinator frame named the interrupted input")
+		}
+	}
 }

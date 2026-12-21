@@ -48,6 +48,10 @@ func (h *Handler) GetStats(c *gin.Context) {
 		Status:    c.Query("status"),
 	}
 
+	if query.GroupBy == "team_user" {
+		query.Offset = max(0, parseIntQuery(c, "offset", 0))
+	}
+
 	// Validate limit
 	if query.Limit <= 0 || query.Limit > 1000 {
 		query.Limit = 100

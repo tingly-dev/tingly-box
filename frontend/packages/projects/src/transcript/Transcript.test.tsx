@@ -383,8 +383,44 @@ describe('host extensions', () => {
             {role: 'user', content: 'From web', timestamp: '2026-10-04T00:00:01Z'},
         ];
         render(<Transcript blocks={buildTranscript(entries)} working={false} onRespond={vi.fn()} messageSource={(m) => m.imSource && <span>From {m.imSource.platform} · {m.imSource.chatId}</span>}/>);
-        expect(screen.getByText('From IM').parentElement?.parentElement).toHaveTextContent('From telegram · 42');
-        expect(screen.getByText('From web').parentElement?.parentElement).not.toHaveTextContent('From telegram');
+        const im = screen.getByText('From IM').closest('[data-block]')!;
+        const web = screen.getByText('From web').closest('[data-block]')!;
+        expect(im).toHaveTextContent('From telegram · 42');
+        expect(web).not.toHaveTextContent('From telegram');
+        // The source shares the footer line with the time and copy action, under the message.
+        const footer = im.querySelector('.message-footer')!;
+        expect(footer).toHaveTextContent('From telegram · 42');
+        expect(footer.querySelector('time.message-stamp')).not.toBeNull();
+        expect(footer.querySelector('button[data-copy-state]')).not.toBeNull();
+        expect(screen.getByText('From IM').compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('puts every message footer (time, copy) under its message, never above', () => {
+        const entries: TranscriptEntry[] = [
+            {role: 'user', content: 'ask', timestamp: '2026-10-04T00:00:00Z'},
+            {role: 'assistant', content: 'reply', timestamp: '2026-10-04T00:00:01Z'},
+        ];
+        const {container} = render(<Transcript blocks={buildTranscript(entries)} working={false} onRespond={vi.fn()}/>);
+        const blocks = [...container.querySelectorAll('[data-block]')];
+        expect(blocks).toHaveLength(2);
+        for (const block of blocks) {
+            const footer = block.querySelector('.message-footer')!;
+            expect(footer).not.toBeNull();
+            expect(block.lastElementChild).toBe(footer);
+            expect(footer.querySelector('time.message-stamp')).not.toBeNull();
+            expect(footer.querySelector('button[data-copy-state]')).not.toBeNull();
+        }
+        // Mirrored: copy at the outer edge, the time reading inward from it.
+        const order = (block: Element) => {
+            const footer = block.querySelector('.message-footer')!;
+            const copy = footer.querySelector('button[data-copy-state]')!;
+            const time = footer.querySelector('time.message-stamp')!;
+            return copy.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING ? 'copy-time' : 'time-copy';
+        };
+        expect(blocks[0].querySelector('.message-footer')).toHaveAttribute('data-align', 'end');
+        expect(order(blocks[0])).toBe('time-copy');
+        expect(blocks[1].querySelector('.message-footer')).toHaveAttribute('data-align', 'start');
+        expect(order(blocks[1])).toBe('copy-time');
     });
 });
 
@@ -602,4 +638,44 @@ it('shows the current group and lets the reader revisit earlier groups', () => {
     const buttons = within(card as HTMLElement).getAllByRole('button');
     fireEvent.click(buttons[2]);
     expect(within(card as HTMLElement).getByText('Earlier')).toBeInTheDocument();
+});
+
+describe('streamed entries', () => {
+    // What a live turn does: each event rebuilds every block from the events
+    // (new objects throughout), one more at the end.
+    const entries = (n: number): TranscriptEntry[] => Array.from({length: n}, (_, i) => (
+        i % 2 === 0
+            ? {id: `u${i}`, role: 'user', content: `question ${i}`, timestamp: `2026-10-04T00:00:${String(i).padStart(2, '0')}Z`}
+            : {id: `a${i}`, role: 'assistant', content: `answer ${i}`, timestamp: `2026-10-04T00:00:${String(i).padStart(2, '0')}Z`}
+    ));
+    const blocks = (n: number) => buildTranscript(JSON.parse(JSON.stringify(entries(n))) as TranscriptEntry[]);
+
+    it('draws only the new row when an event arrives, not the rows that did not change', () => {
+        const source = vi.fn(() => null);
+        const respond = async () => true;
+        const view = render(<Transcript blocks={blocks(6)} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        expect(screen.getByText('answer 5')).toBeInTheDocument();
+        // Three user messages, each drawn once.
+        expect(source).toHaveBeenCalledTimes(3);
+        source.mockClear();
+        view.rerender(<Transcript blocks={blocks(7)} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        expect(screen.getByText('question 6')).toBeInTheDocument();
+        // Only the new user message is drawn.
+        expect(source).toHaveBeenCalledTimes(1);
+        expect(source).toHaveBeenCalledWith(expect.objectContaining({id: 'u6'}));
+    });
+
+    it('draws a row again when its own content changes', () => {
+        const source = vi.fn(() => null);
+        const respond = async () => true;
+        const view = render(<Transcript blocks={blocks(4)} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        source.mockClear();
+        const changed = blocks(4);
+        const first = changed[0];
+        if (first.type !== 'user') throw new Error('expected a user block');
+        changed[0] = {...first, message: {...first.message, content: 'question 0, edited'}};
+        view.rerender(<Transcript blocks={changed} working onRespond={respond} drafts={drafts} messageSource={source}/>);
+        expect(screen.getByText('question 0, edited')).toBeInTheDocument();
+        expect(source).toHaveBeenCalledTimes(1);
+    });
 });

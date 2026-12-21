@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
@@ -76,11 +77,11 @@ func TestBackgroundTasksHoldTheProjectsSlot(t *testing.T) {
 	})
 	var aTasks atomic.Int64
 	var aID atomic.Value
-	f.threads.backgroundCount = func(id string) int {
+	f.threads.backgroundList = func(id string) []engine.TaskBrief {
 		if v := aID.Load(); v != nil && v.(string) == id {
-			return int(aTasks.Load())
+			return make([]engine.TaskBrief, aTasks.Load())
 		}
-		return 0
+		return nil
 	}
 	p := *f.project
 	p.MaxRunningThreads = 1

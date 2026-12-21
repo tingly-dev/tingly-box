@@ -110,12 +110,13 @@ mechanism (a timeout, or a thread-level decision outside the tool).
 TEP: [#2098](https://github.com/tingly-dev/tingly-box/issues/2098). Status:
 implemented.
 
-- **Done is one click.** The thread header's icon group starts with a resolve
-  icon (dashed circle with a check, "Mark resolved"), for folder sessions too,
-  which still ask first while background tasks run. It is the More menu's
-  Resolve, which stays first in the menu. A resolved or archived thread hides
-  the icon: its status line already says Resolved, and Reopen/Restore stay
-  in the menu and the composer, so a stray click cannot reopen it.
+- **Done is one click.** After the title and any running-task chip, the
+  header offers Mark resolved (dashed circle with a check), Details (info
+  circle), Pop out where available, then Thread actions, on every surface
+  and on phones. The button runs the same Resolve that stays first in Thread
+  actions as readable text; folder sessions ask first while background tasks
+  run. A resolved or archived thread hides the button: Reopen replaces
+  Resolve in the menu, archived threads offer Restore and Delete instead.
 - **What is new since the last visit.** The panel remembers per browser when
   each thread was last open (`seen.<thread>`, the newest event's time) and
   draws a "New" line above the first block that arrived after it. The mark

@@ -40,6 +40,18 @@ type CapabilityListResponse struct {
 	Capabilities []access.BotCapability `json:"capabilities"`
 	BotRunning   bool                   `json:"bot_running"`
 }
+
+// BotCapabilitySummary is one bot's entry in a batch capabilities response —
+// the same pair the single-bot CapabilityListResponse carries, plus the UUID
+// so the caller can join it back onto its bot list.
+type BotCapabilitySummary struct {
+	BotUUID      string                 `json:"bot_uuid"`
+	Capabilities []access.BotCapability `json:"capabilities"`
+	BotRunning   bool                   `json:"bot_running"`
+}
+type CapabilityBatchResponse struct {
+	Bots []BotCapabilitySummary `json:"bots"`
+}
 type CapabilityUpdateResponse struct {
 	Capability access.BotCapability `json:"capability"`
 	BotRunning bool                 `json:"bot_running"`
@@ -167,6 +179,67 @@ func (h *Handler) ListCapabilities(c *gin.Context) {
 	running := h.botMgr != nil && h.botMgr.IsRunning(c.Param("bot"))
 	c.JSON(http.StatusOK, CapabilityListResponse{Capabilities: caps, BotRunning: running})
 }
+
+// maxBatchCapabilityBots bounds the batch read so a query string cannot turn
+// into an unbounded SQL IN list. The bots pages ask for every configured bot,
+// which is far below this.
+const maxBatchCapabilityBots = 200
+
+// parseBotUUIDs splits the comma-separated `bots` query parameter, dropping
+// blanks and duplicates while preserving request order.
+func parseBotUUIDs(raw string) []string {
+	seen := make(map[string]struct{})
+	out := make([]string, 0, 8)
+	for _, part := range strings.Split(raw, ",") {
+		uuid := strings.TrimSpace(part)
+		if uuid == "" {
+			continue
+		}
+		if _, ok := seen[uuid]; ok {
+			continue
+		}
+		seen[uuid] = struct{}{}
+		out = append(out, uuid)
+	}
+	return out
+}
+
+// ListCapabilitiesBatch returns the capabilities of several bots in one
+// request (GET /bots/capabilities?bots=uuid1,uuid2). List pages use this
+// instead of one ListCapabilities call per bot. Unknown UUIDs come back with
+// an empty list, mirroring ListCapabilities' behavior.
+func (h *Handler) ListCapabilitiesBatch(c *gin.Context) {
+	if !h.requireAccess(c) {
+		return
+	}
+	uuids := parseBotUUIDs(c.Query("bots"))
+	if len(uuids) == 0 {
+		apierr.Message(c, http.StatusUnprocessableEntity, "bots query parameter is required")
+		return
+	}
+	if len(uuids) > maxBatchCapabilityBots {
+		apierr.Message(c, http.StatusUnprocessableEntity, "too many bots; request at most 200 at a time")
+		return
+	}
+	capsByBot, err := h.accessStore.ListCapabilitiesForBots(c.Request.Context(), uuids)
+	if err != nil {
+		accessError(c, err)
+		return
+	}
+	bots := make([]BotCapabilitySummary, 0, len(uuids))
+	for _, uuid := range uuids {
+		caps := capsByBot[uuid]
+		if caps == nil {
+			caps = []access.BotCapability{}
+		}
+		bots = append(bots, BotCapabilitySummary{
+			BotUUID:      uuid,
+			Capabilities: caps,
+			BotRunning:   h.botMgr != nil && h.botMgr.IsRunning(uuid),
+		})
+	}
+	c.JSON(http.StatusOK, CapabilityBatchResponse{Bots: bots})
+}
 func (h *Handler) PutCapability(c *gin.Context) {
 	if !h.requireAccess(c) {
 		return
@@ -217,6 +290,13 @@ func (h *Handler) PutCapability(c *gin.Context) {
 	if h.botMgr != nil {
 		if shouldRun && !h.botMgr.IsRunning(capability.BotUUID) {
 			_ = h.botMgr.StartBot(context.Background(), capability.BotUUID)
+		} else if shouldRun {
+			// Already running for the other capability: its consumers were
+			// attached at start, so restart it with the new set — otherwise
+			// turning Remote Control on leaves chats with no handler.
+			if err := h.botMgr.RemountBot(context.Background(), capability.BotUUID); err != nil {
+				logrus.WithError(err).WithField("uuid", capability.BotUUID).Warn("Failed to remount bot after capability change")
+			}
 		} else if !shouldRun && h.botMgr.IsRunning(capability.BotUUID) {
 			_ = h.botMgr.StopBot(capability.BotUUID)
 		}

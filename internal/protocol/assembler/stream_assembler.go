@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/responses"
 	"github.com/tingly-dev/tingly-box/internal/protocol"

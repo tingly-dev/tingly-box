@@ -12,7 +12,7 @@ OpenAI 兼容生态里有两种 endpoint 形态：
 | Endpoint | 提供方 |
 |---|---|
 | `/v1/chat/completions` | 几乎所有 OpenAI-compat 厂商（Qwen、Deepseek、Mistral、GLM、MiniMax、xAI、本地 vLLM/llama.cpp 等）+ OpenAI 官方 |
-| `/v1/responses` | 仅 OpenAI 官方（gpt-5、o-series 等）+ Codex |
+| `/v1/responses` | OpenAI 官方（gpt-5、o-series 等）、Codex、Grok OAuth CLI proxy |
 
 Provider 实际能力组合**通常只有三种**：
 
@@ -20,7 +20,7 @@ Provider 实际能力组合**通常只有三种**：
 |---|---|:---:|:---:|
 | Chat-only | Qwen / Deepseek / Mistral / 本地模型 / 绝大多数厂商 | ✅ | ❌ |
 | Responses-only | Codex | ❌ | ✅ |
-| Both | OpenAI 官方 | ✅ | ✅ |
+| Both | OpenAI 官方、Grok OAuth CLI proxy | ✅ | ✅ |
 
 例外是像 OpenCode Zen 这样的多厂商中转：provider 级两个 endpoint 都存在，但
 **每个模型只认其中一个**，不是 both 那种"同一模型两条路都行"。§10 讲这种情况
@@ -102,7 +102,7 @@ Endpoint 路由相关的状态/决策被刻意拆成两层，每层承担一个 
 
 回答的问题：**这个 provider 实际上能听懂什么 endpoint？**
 
-- 来源：template 预设（实例化时快照）或 OAuth issuer 推断（Codex）
+- 来源：template 预设（实例化时快照）或 OAuth issuer 推断（Codex / Grok）
 - **不是用户可编辑字段**——它描述的是上游 API 的客观能力，不是用户偏好
 - 单一来源、单一字段（`Provider.OpenAIEndpointMode`），无 ambiguity
 
@@ -174,13 +174,13 @@ Provider 未声明或显式声明 `EndpointModeUnknown` 时按 Chat 处理。Rul
 
 ---
 
-## 5. Codex 的处理
+## 5. OAuth 的处理
 
-Codex 是 OAuth-only 接入路径（Web `oauth/handler.go` 和 CLI `command/oauth.go`），实例化时通过 `ai.OpenAIEndpointModeForIssuer(issuer)` 直接填入 Provider 结构体——目前该 helper 只对 `IssuerCodex` 返回 `EndpointModeResponses`，其他 issuer 返回 `EndpointModeUnknown`，由 resolver 按 Chat 处理。两条 OAuth 路径共用同一 mapping。
+OAuth 实例化时通过 `ai.OpenAIEndpointModeForIssuer(issuer)` 填入 Provider：Codex 返回 `EndpointModeResponses`，Grok 返回 `EndpointModeBoth`，其他 issuer 默认 Chat。Web 和 CLI 共用同一 mapping；Grok 的 Chat / Responses 请求各走原生 endpoint，流式和非流式均保留 client 自持的 CLI headers。
 
 无需用户配置。OAuth 完成即正确。
 
-存量 Codex provider（PR #976 之前已 OAuth 完成的）由 `normalizeCodexEndpointMode`（`internal/config/migration.go`，已折入 baseline normalizer，原 `migrate20260518`）backfill。Idempotent。
+存量 Codex / Grok provider 由 `normalizeOAuthEndpointModes`（`internal/config/migration.go` 的 baseline normalizer）幂等更新能力声明，保留 UUID、凭据与规则引用。
 
 `ai.Provider.IsCodexProvider()` 方法**保留**——它仍被 client、UA pin、system message 注入等非路由代码消费。本文档讨论的 endpoint mode 只与路由相关。
 

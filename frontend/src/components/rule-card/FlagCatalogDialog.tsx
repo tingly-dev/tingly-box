@@ -38,7 +38,7 @@ import type { FlagSpec, RuleFlags } from '@/components/RoutingGraphTypes';
 import type { Provider } from '@/types/provider';
 import type { ProviderSelectTabOption } from '@/components/ModelSelectDialog';
 import ModelSelectDialog from '@/components/ModelSelectDialog';
-import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, localizeFlagSpec, normalizeEnumForStorage, headersValue, multiEnumValues, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
+import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, localizeFlagSpec, normalizeEnumForStorage, headersValue, multiEnumValues, customMultiEnumValues, withCustomMultiEnumValues, thinkingEffortOptionAllowed, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
 import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
 import HeadersEditor from '@/components/flags/HeadersEditor';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -111,6 +111,9 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     const [webDraft, setWebDraft] = useState(emptyDraft);
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState('');
+    // Text being typed into a multi_enum's custom-values field, per flag key, so
+    // a trailing comma survives until the next value is typed.
+    const [customText, setCustomText] = useState<Record<string, string>>({});
 
     useEffect(() => {
         if (!open) return;
@@ -165,6 +168,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     useEffect(() => {
         if (open) {
             setDraft(flags ? { ...flags } : {});
+            setCustomText({});
             setPulseKey(undefined);
         }
     }, [open, flags]);
@@ -516,11 +520,16 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                             value={enumValue}
                                                             onChange={(e) => handleStringChange(spec.key, String(e.target.value))}
                                                         >
-                                                            {(spec.options || []).map((opt) => (
-                                                                <MenuItem key={opt.value} value={opt.value}>
-                                                                    {opt.label}
-                                                                </MenuItem>
-                                                            ))}
+                                                            {(spec.options || []).map((opt) => {
+                                                                // A Thinking level outside the rule's own
+                                                                // Thinking levels would be clamped by the server.
+                                                                const outside = spec.key === 'thinking_effort' && !thinkingEffortOptionAllowed(draft, opt.value);
+                                                                return (
+                                                                    <MenuItem key={opt.value} value={opt.value} disabled={outside}>
+                                                                        {outside ? `${opt.label} (not in Thinking levels)` : opt.label}
+                                                                    </MenuItem>
+                                                                );
+                                                            })}
                                                             {/* A rule can carry a value the registry stopped
                                                                 offering (e.g. a legacy thinking_effort level) —
                                                                 surface it verbatim instead of letting Select fall
@@ -569,6 +578,21 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                                 />
                                                             );
                                                         })}
+                                                        {spec.allow_custom && (
+                                                            <TextField
+                                                                fullWidth
+                                                                size="small"
+                                                                label="Other values"
+                                                                placeholder="Comma-separated, sent as written"
+                                                                value={customText[spec.key] ?? customMultiEnumValues(draft, spec).join(', ')}
+                                                                onChange={(e) => {
+                                                                    const text = e.target.value;
+                                                                    setCustomText((c) => ({ ...c, [spec.key]: text }));
+                                                                    setDraft((d) => setFlagValue(d, spec.key, withCustomMultiEnumValues(d, spec, text)));
+                                                                }}
+                                                                sx={{ mt: 1 }}
+                                                            />
+                                                        )}
                                                     </FormGroup>
                                                 )}
                                                 {spec.type === 'headers' && (

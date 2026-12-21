@@ -294,7 +294,7 @@ func normalizeLegacyConfigBaseline(c *Config) bool {
 	if dropSmartGuideWildcardRules(c) {
 		needsSave = true
 	}
-	if normalizeCodexEndpointMode(c) {
+	if normalizeOAuthEndpointModes(c) {
 		needsSave = true
 	}
 
@@ -556,6 +556,14 @@ func ensureCurrentBuiltinRules(c *Config) bool {
 		logrus.Info("Added Claude Desktop haiku-4-5 built-in rule")
 	}
 
+	// Amp's wildcard rule. Seeded for existing configs too so the amp scenario
+	// always has the "*" rule to point at a provider, like the other scenario
+	// defaults it starts with no services until the user attaches one.
+	if _, ok := c.seedBuiltinRuleIfMissing(RuleUUIDAmp, nil); ok {
+		needsSave = true
+		logrus.Info("Added Amp wildcard built-in rule")
+	}
+
 	if needsSave {
 		logrus.Info("Migration current-builtin-rules completed: ensured current built-in rules")
 	}
@@ -649,36 +657,33 @@ func dropSmartGuideWildcardRules(c *Config) bool {
 	return needsSave
 }
 
-// normalizeCodexEndpointMode sets OpenAIEndpointMode=responses on existing
-// Codex OAuth providers. Codex's API only exposes /responses (no
-// /chat/completions); the mode is declared on Codex providers at OAuth
-// instantiation, but providers created before that don't carry it. Without
-// the backfill, the resolver's default-Chat semantics would silently send
-// /chat/completions requests to Codex and fail.
-//
-// Idempotent: only flips the mode when issuer is Codex and the mode is unset.
-// Unlike the other baseline sub-steps, this never reports dirty: providers
-// live in SQLite (db.ProviderStore) and are backfilled directly there, so
-// there is no Config JSON state for the caller to persist.
-// Folded from the dated migrate20260518 migration (2026-05-18).
-func normalizeCodexEndpointMode(c *Config) bool {
+// normalizeOAuthEndpointModes backfills issuer-declared capabilities: Codex
+// serves Responses only, Grok serves Chat and Responses. Endpoint mode is a
+// capability declaration, not a user preference. Providers live in SQLite,
+// so this idempotent repair never marks Config JSON dirty.
+func normalizeOAuthEndpointModes(c *Config) bool {
 	// Providers live in SQLite (the JSON c.Providers slice is legacy backup).
 	// Backfill the DB-stored ones directly so the resolver sees the right mode.
 	if c.providerStore != nil {
 		if oauthProviders, err := c.providerStore.ListOAuth(); err == nil {
 			for _, p := range oauthProviders {
-				if p.OAuthDetail == nil || p.OAuthDetail.GetIssuer() != ai.IssuerCodex {
+				if p.OAuthDetail == nil {
 					continue
 				}
-				if p.OpenAIEndpointMode == ai.EndpointModeResponses {
+				issuer := p.OAuthDetail.GetIssuer()
+				if issuer != ai.IssuerCodex && issuer != ai.IssuerXAI {
 					continue
 				}
-				p.OpenAIEndpointMode = ai.EndpointModeResponses
+				mode := ai.OpenAIEndpointModeForIssuer(issuer)
+				if p.OpenAIEndpointMode == mode {
+					continue
+				}
+				p.OpenAIEndpointMode = mode
 				if err := c.providerStore.Save(p); err != nil {
-					logrus.WithError(err).WithField("provider_uuid", p.UUID).Warn("Failed to backfill openai_endpoint_mode on Codex provider")
+					logrus.WithError(err).WithField("provider_uuid", p.UUID).Warn("Failed to backfill OAuth openai_endpoint_mode")
 					continue
 				}
-				logrus.WithField("provider_uuid", p.UUID).Info("Backfilled openai_endpoint_mode=responses on Codex provider (db)")
+				logrus.WithFields(logrus.Fields{"provider_uuid": p.UUID, "issuer": issuer, "mode": mode}).Info("Backfilled OAuth openai_endpoint_mode (db)")
 			}
 		} else {
 			logrus.WithError(err).Warn("Failed to list OAuth providers for openai_endpoint_mode backfill")
@@ -876,7 +881,7 @@ func (c *Config) foldCCDefaultRuleLocked(scenario typ.RuleScenario, wasSeparate 
 // "tingly/cc", "tingly/cc-sonnet", ... to the short names profiles already use
 // ("cc", "sonnet", ...). Only a rule still carrying its seeded name is renamed,
 // and never onto a name another rule of the scenario already answers to. Old
-// settings files keep routing through legacyCCRequestAlias.
+// settings files keep routing through ccFixedRequestNames.
 func shortenClaudeCodeRequestModelsOnce(c *Config) bool {
 	const marker = "20261024"
 	if c.hasMigrationCompleted(marker) {
@@ -908,9 +913,10 @@ func (c *Config) ccNameTakenLocked(name string) bool {
 }
 
 // migrateRemoveAdvisorConfigOnce deletes the old built-in Advisor source and
-// its tool policy. The Advisor has no configuration any more: a rule's advisor
-// flag names the consultation model, and the code carries the default quota
-// and tokens. Nothing from the old source is preserved. One-time (marker).
+// its tool policy. Nothing from the old source is preserved. One-time
+// (marker). Boot then seeds the in-process Advisor MCP source in its place
+// (registerBuiltinAdvisor, .design/advisor-mcp.md), which also repairs a
+// record this migration missed.
 func migrateRemoveAdvisorConfigOnce(c *Config) bool {
 	const marker = "20261203-remove-advisor-config"
 	if c.hasMigrationCompleted(marker) {

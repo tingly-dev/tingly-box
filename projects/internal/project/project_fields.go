@@ -73,8 +73,15 @@ var projectFields = map[string]FieldKind{
 	"Paused":                     FieldState,
 	"Starred":                    FieldState,
 	"ArchivedAt":                 FieldState,
-	"CreatedAt":                  FieldState,
-	"UpdatedAt":                  FieldState,
+	// The wide config (notification preferences and later settings) belongs to
+	// the project it is set on. Whether a fork copies it, or the project
+	// defaults carry it, is a later decision (.design/notification-settings.md);
+	// until then it is neither copied nor a default.
+	"ConfigJSON": FieldState,
+	"Config":     FieldState,
+	"DeletedAt":  FieldState,
+	"CreatedAt":  FieldState,
+	"UpdatedAt":  FieldState,
 }
 
 // ProjectFieldKind returns the kind of the db.Project field with Go name

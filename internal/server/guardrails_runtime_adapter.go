@@ -14,7 +14,7 @@ func (s *Server) CurrentGuardrailsRuntime() *guardrails.Guardrails {
 }
 
 // SetGuardrailsRuntime swaps in a new guardrails runtime, preserving history
-// and credential-cache state carried over from the previous runtime.
+// state carried over from the previous runtime.
 func (s *Server) SetGuardrailsRuntime(runtime *guardrails.Guardrails, context string) {
 	s.guardrailsState.Set(runtime, context)
 }
@@ -22,10 +22,4 @@ func (s *Server) SetGuardrailsRuntime(runtime *guardrails.Guardrails, context st
 // GetGuardrailsSupportedScenarios returns the scenarios guardrails can gate.
 func (s *Server) GetGuardrailsSupportedScenarios() []string {
 	return s.guardrailsState.SupportedScenarios()
-}
-
-// RefreshGuardrailsCredentialCacheOrWarn rebuilds the protected-credential
-// cache, logging (rather than returning) any failure.
-func (s *Server) RefreshGuardrailsCredentialCacheOrWarn(context string) {
-	s.guardrailsState.RefreshCredentialCacheOrWarn(context)
 }

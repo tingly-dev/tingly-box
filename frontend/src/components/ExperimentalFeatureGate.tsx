@@ -1,3 +1,4 @@
+import { EnableDesign } from '@/features/design/EnableDesign';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { useState } from 'react';
@@ -7,7 +8,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
 
-export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'bench' | 'projects';
+export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'projects' | 'design';
 
 export const buildExperimentalFeatureRedirect = (
     feature: ExperimentalFeature,
@@ -18,7 +19,7 @@ export const buildExperimentalFeatureRedirect = (
 };
 
 export const parseExperimentalFeature = (value: string | null): ExperimentalFeature | undefined => {
-    if (value === 'skill_ide' || value === 'guardrails' || value === 'bench' || value === 'projects') {
+    if (value === 'skill_ide' || value === 'guardrails' || value === 'projects' || value === 'design') {
         return value;
     }
     return undefined;
@@ -53,10 +54,11 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
     const enabled = {
         skill_ide: flags.skillIde,
         guardrails: flags.enableGuardrails,
-        bench: flags.enableBench,
         projects: flags.enableProjects,
+        design: flags.enableDesign,
     }[feature];
 
+    if (!enabled && feature === 'design') return <EnableDesign page />;
     if (!enabled && feature === 'projects') {
         const enable = async () => {
             setBusy(true); setError(false);
@@ -69,9 +71,9 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
             } catch { setError(true); } finally { setBusy(false); }
         };
         return <Dialog open onClose={() => navigate('/agent')}>
-            <DialogTitle>{t('layout.workspaceGate.title', { defaultValue: 'Enable Workspace' })}</DialogTitle>
-            <DialogContent><DialogContentText>{t('layout.workspaceGate.text', { defaultValue: 'Enable the Workspace power-up to use projects, workdirs and IM chats.' })}</DialogContentText>{error && <DialogContentText color="error">{t('layout.workspaceGate.error', { defaultValue: 'Could not enable Workspace. Please try again.' })}</DialogContentText>}</DialogContent>
-            <DialogActions><Button disabled={busy} onClick={() => navigate('/agent')}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button><Button disabled={busy} variant="contained" onClick={enable}>{t('layout.workspaceGate.enable', { defaultValue: 'Enable Workspace' })}</Button></DialogActions>
+            <DialogTitle>{t('layout.workspaceGate.title', { defaultValue: 'Enable Projects' })}</DialogTitle>
+            <DialogContent><DialogContentText>{t('layout.workspaceGate.text', { defaultValue: 'Enable the Projects power-up to use projects, workdirs and IM chats.' })}</DialogContentText>{error && <DialogContentText color="error">{t('layout.workspaceGate.error', { defaultValue: 'Could not enable Projects. Please try again.' })}</DialogContentText>}</DialogContent>
+            <DialogActions><Button disabled={busy} onClick={() => navigate('/agent')}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button><Button disabled={busy} variant="contained" onClick={enable}>{t('layout.workspaceGate.enable', { defaultValue: 'Enable Projects' })}</Button></DialogActions>
         </Dialog>;
     }
     if (!enabled) {

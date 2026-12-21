@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getTotalTokens } from '@/components/dashboard';
 import type { TimeSeriesData, AggregatedStat } from '@/components/dashboard';
 import api from '@/services/api';
+import { loadUsageTokens } from '@/features/dashboard/usageTokens';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
@@ -32,9 +33,11 @@ export interface UsageIdentity {
 
 export type TimeRange = 'today' | 'yesterday' | '3d' | '7d' | '30d' | '90d';
 
+// `5m` is the resolution both one-day charts draw (they bucket to five
+// minutes); asking for minute data only made them fold it down themselves.
 export const TIME_RANGE_CONFIG: Record<TimeRange, { labelKey: string; days: number; interval: string }> = {
-    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: 'minute' },
-    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: 'minute' },
+    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: '5m' },
+    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: '5m' },
     '3d': { labelKey: 'dashboard.overview.range.3d', days: 3, interval: 'day' },
     '7d': { labelKey: 'dashboard.overview.range.7d', days: 7, interval: 'day' },
     '30d': { labelKey: 'dashboard.overview.range.30d', days: 30, interval: 'day' },
@@ -161,14 +164,17 @@ export function useDashboardData({
         try {
             const [providersResult, tokensResult] = await Promise.all([
                 api.getProviders({ fresh: force }),
-                api.listAPITokens({ limit: 500 }),
+                loadUsageTokens().catch((error) => {
+                    console.error('Failed to load dashboard accounts:', error);
+                    return null;
+                }),
             ]);
 
             if (providersResult?.success && providersResult?.data) {
                 setProviders(providersResult.data);
             }
-            if (tokensResult?.success && tokensResult?.data) {
-                const tokens: APIToken[] = Array.isArray(tokensResult.data) ? tokensResult.data : tokensResult.data.tokens || [];
+            if (tokensResult) {
+                const tokens: APIToken[] = tokensResult;
                 const sharingKeysByUserId = new Map<string, UsageIdentity>();
                 tokens.forEach((token) => {
                     if (!token.user_id) return;
@@ -398,10 +404,13 @@ export function useDashboardData({
         return identity ? identityLabel(identity) : shortenUserId(userId);
     };
 
-    const selectedIdentity = usageIdentities.find((i) => i.userId === selectedUser);
+    const scopedUserId = identityQuery(selectedUser).user_id;
+    const selectedIdentity = usageIdentities.find((i) => i.userId === scopedUserId);
     const scopedTeamId = teamScopeId(selectedUser);
     const selectedIdentityLabel = selectedUser === 'all'
         ? t('dashboard.overview.allIdentities', { defaultValue: 'All accounts' })
+        : scopedTeamId && scopedUserId
+            ? usageAccountLabel(selectedIdentity?.label ?? shortenUserId(scopedUserId), scopedTeamId, teams)
         : scopedTeamId
             ? t('dashboard.overview.scopeTeam', { team: teams.find((team) => team.id === scopedTeamId)?.name ?? scopedTeamId })
         : selectedIdentity

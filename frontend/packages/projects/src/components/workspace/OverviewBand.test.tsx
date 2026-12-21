@@ -91,4 +91,10 @@ describe('OverviewBand resizing', () => {
         render(<OverviewBand threads={threads} open={false} onToggle={() => {}} onOpen={() => {}} onLibrary={() => {}} onLinks={() => {}} />);
         expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
+    it('offers Needs you beside the Library, with how many things wait', () => {
+        const onNeedsYou = vi.fn();
+        render(<OverviewBand threads={threads} open onToggle={() => {}} onOpen={() => {}} onLibrary={() => {}} onLinks={() => {}} needsYou={3} onNeedsYou={onNeedsYou} />);
+        fireEvent.click(screen.getByRole('button', { name: /^needsYou\.titleCount/ }));
+        expect(onNeedsYou).toHaveBeenCalled();
+    });
 });

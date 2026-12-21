@@ -24,10 +24,10 @@ func TestMatrixDefinitionValidation(t *testing.T) {
 		cmd  MatrixCmd
 		want string
 	}{
-		{"mode", MatrixCmd{Mode: "default", Definitions: []string{valid}}, "requires --mode=single"},
-		{"duplicate", MatrixCmd{Mode: "single", Definitions: []string{valid, valid}}, "duplicate definition id"},
-		{"assertions", MatrixCmd{Mode: "single", Definitions: []string{noExpect}}, "at least one expect"},
-		{"filter", MatrixCmd{Mode: "single", Definitions: []string{valid}, Scenarios: []string{"missing"}}, "not found"},
+		{"mode", MatrixCmd{BatchCount: 1, Mode: "default", Definitions: []string{valid}}, "requires --mode=single"},
+		{"duplicate", MatrixCmd{BatchCount: 1, Mode: "single", Definitions: []string{valid, valid}}, "duplicate definition id"},
+		{"assertions", MatrixCmd{BatchCount: 1, Mode: "single", Definitions: []string{noExpect}}, "at least one expect"},
+		{"filter", MatrixCmd{BatchCount: 1, Mode: "single", Definitions: []string{valid}, Scenarios: []string{"missing"}}, "not found"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.cmd.Run()

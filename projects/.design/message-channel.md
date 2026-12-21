@@ -208,7 +208,7 @@ Web 已有卡片的状态和 `LastReport`。增加：
 
 **P1 快赢（低风险，各自独立可合并）——用户已确认（“p1 小改动可以先做，甚至堆叠”），除第 3 项外已实现，每项一个提交，可单独评审或丢弃**
 
-1. **已实现**：`settle`：工作线程回合结束时有后台任务 → 保持 working、汇报先扣下（`background.go`）。接续回合（Claude 在后台任务结束后自起的回合）的汇报取代它；没有接续回合时，最后一个任务结束 15 秒后放出（`Threads.HoldGrace`），任务一直不结束则 10 分钟后放出（`HoldMax`；原先与常驻进程 10 分钟的空闲回收对齐，现在空闲回收默认 65 分钟，两者不再绑定）。`NEEDS_INPUT` 和失败不扣。
+1. **已实现**：`settle`：工作线程回合结束时有后台任务 → 保持 working、汇报先扣下（`background.go`）。接续回合（Claude 在后台任务结束后自起的回合）的汇报取代它；没有接续回合时，最后一个任务结束 15 秒后放出（`Threads.HoldGrace`），任务一直不结束则 10 分钟后放出（`HoldMax`；原先与常驻进程 10 分钟的空闲回收对齐，现在空闲回收默认 30 分钟，两者不再绑定）。`NEEDS_INPUT` 和失败不扣。
 2. **已实现**：`Coordinator.onReport` 不再先发折叠的 `[#N] Finished: …`：coordinator 在线时，finished 汇报只经 coordinator 的回复进 chat（`no_update` 即不发）。与提案的差别：失败和 `NEEDS_INPUT` 仍先发折叠行（它们需要人处理，且带 `#N` 回复提示）；coordinator 不可用（暂停、归档、出错）时 finished 也回退到折叠行。coordinator 提示加了一句：用户的 chat 不会再收到别的关于完成线程的消息，有结果（PR、文件、答案）就说一两句。
 3. **未做**（不在确认范围）：线程 prompt 改为不要为“稍后汇报”结束回合、回合汇报只写最终结果。
 4. **已实现**：auto 模式线程的 settings（`git_access.go`）：allow `git push [-u|--set-upstream] origin <本线程分支>`；ask `gh pr create|merge`、`gh issue create`、推到 base/main/master、`--force/-f/--force-with-lease`、`--delete`。只在线程的有效权限模式为 auto 时写；settings 文件现在每回合重写，所以事后切到 auto 也生效。其余形状的 push 仍交给分类器（笼统的 push ask 会盖过 allow），要靠 P3 的 hook 接住。分支名含括号、星号、空白时不写 allow 规则。
@@ -223,14 +223,14 @@ Web 已有卡片的状态和 `LastReport`。增加：
 | 权限模式（default / acceptEdits / auto / plan …） | `set_permission_mode` 控制请求（`applyLive`，原有） | 否；进程拒绝时才回退到重启（原有行为） |
 | 模型 | `set_model` 控制请求（原有） | 否；同上 |
 | **权限规则**：`permissions.allow/ask/deny/additionalDirectories`、`autoMode.*`（含 P1 的 auto 模式 git 规则、library 授权） | 下一轮开始前 `apply_flag_settings` 控制请求，只发变化的顶层键；已验证实际生效：加规则后同一命令不再提示，别的命令仍提示，清空后又提示 | **否**；后台任务不受影响 |
-| 规则被进程拒绝（太旧、不支持的 CLI） | 不推送，规则等进程下次自然启动（空闲回收（默认 65 分钟）后用 `--resume` 重开）再生效；下一轮再试一次 | 否 |
+| 规则被进程拒绝（太旧、不支持的 CLI） | 不推送，规则等进程下次自然启动（空闲回收（默认 30 分钟）后用 `--resume` 重开）再生效；下一轮再试一次 | 否 |
 | 环境变量、网关路由、profile 的其余设置、MCP 配置、effort、entrypoint | 只能在启动时读 | 是（原有；变了才重启，且这类变化在 UI 上本来就是显式改动） |
 
 要点和限制：
 
 - **只能加不能减**：推送的层叠在进程启动时读到的文件内容之上，数组取并集。启动时文件里已有的规则（例如先在 default 模式启动、没有 git 规则）后来被删掉，要等下次启动才真正消失。反过来，启动时没有、后来才加的规则（例如中途切到 auto 后新增的 git 规则）当轮就生效。对这里的规则集这是无害的方向：多出来的 ask 只会多问一次，多出来的 allow 只限本线程分支。
 - **启动签名不含规则**：`launchSignature` 里设置文件的哈希去掉 `permissions` 和 `autoMode` 两个键再算，所以改规则不会让进程被驱逐（这正是之前“每回合重写 settings 会重启并带走后台任务”的风险）。文件解析不了时仍按整个内容哈希。
-- **何时生效**：规则在回合之间推送（引擎在启动一轮前对比并发送），所以进程正在跑后台任务时空闲着也可以推；正在回合中的进程要等它下一轮。
+- **何时生效**：改了配置不必等下一轮。宿主（Tingly Box 的 Apply 页、保存的配置/规则/profile、standalone 的连接设置）和 Projects 自己的模型/模式/profile 选择器都会重算一次启动参数并交给 `Engine.RefreshConfig`（`agent-config-ssot.md` §5.1）：能在线改的立即下发，只有新进程才能读到的变化在进程空闲、没有后台任务时立刻关掉（下一轮 `--resume`），否则留给下一轮开始时的签名比较。正在回合中的进程也能收下在线控制（规则从下一次工具调用起、模式立即）。
 - **验证**：`agentboot/claude/ref/live-settings-spike.py` 用真实 CLI 2.1.259 加本地脚本模型验证了以上语义；`agentboot/engine` 的 `TestEngine_PermissionRulesApplyLiveWithoutRestart` 用替身进程验证“改规则不重启、模式切换仍走 `set_permission_mode`、被拒绝不重启且下轮重试、改 env 仍重启”。
 
 P1 没有用真实 Claude Code 验证：规则是否真的在 auto 模式下保留并免分类（P0 第 5 条）仍待实验。

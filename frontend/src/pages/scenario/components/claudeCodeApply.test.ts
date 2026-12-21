@@ -7,7 +7,7 @@ const { reapplyClaudeConfig: reapplyApi, getAppliedClaudeConfig } = vi.hoisted((
 }));
 vi.mock('@/services/api', () => ({ api: { reapplyClaudeConfig: reapplyApi, getAppliedClaudeConfig } }));
 
-import { applyContext1M, reapplyClaudeConfig } from './claudeCodeApply';
+import { applyContext1M, reapplyClaudeConfig, reapplyIfApplied } from './claudeCodeApply';
 
 const t = ((key: string) => key) as unknown as TFunction;
 
@@ -46,6 +46,21 @@ test('a 1M toggle with nothing applied updates nothing', async () => {
     const result = await applyContext1M(t, ctx, { enabled: true });
 
     expect(result.success).toBe(false);
+    expect(reapplyApi).not.toHaveBeenCalled();
+});
+
+// A rename re-applies so settings.json names the rule as it is called now
+// (internal/agent/cc_rename_test.go: stale names still route by UUID).
+test('a slot rule rename re-applies through the backend', async () => {
+    await reapplyIfApplied(t, ctx);
+
+    expect(reapplyApi).toHaveBeenCalledOnce();
+});
+
+test('a slot rule rename with nothing applied updates nothing', async () => {
+    getAppliedClaudeConfig.mockResolvedValue({ success: true, exists: false });
+
+    expect((await reapplyIfApplied(t, ctx)).success).toBe(false);
     expect(reapplyApi).not.toHaveBeenCalled();
 });
 

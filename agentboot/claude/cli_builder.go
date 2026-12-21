@@ -25,6 +25,8 @@ type CommonOptions struct {
 	StrictMcpConfig      bool
 	PermissionMode       string
 	SettingsPath         string
+	// AddDirs become one --add-dir each (agentboot.ExecutionOptions.AddDirs).
+	AddDirs []string
 
 	AdditionalMCPConfigPaths []string
 
@@ -126,6 +128,12 @@ func BuildCommonArgs(config Config, opts CommonOptions) []string {
 	}
 	if opts.SettingsPath != "" {
 		args = append(args, "--settings", opts.SettingsPath)
+	}
+
+	// Extra working directories: Claude Code loads their .claude/skills too,
+	// which settings' additionalDirectories does not (checked on 2.1.337).
+	for _, dir := range opts.AddDirs {
+		args = append(args, "--add-dir", dir)
 	}
 
 	// Permission prompt tool (e.g., "stdio" for callback-based permission handling)

@@ -17,8 +17,6 @@ export default {
       "aliasHelper": "可选。留空则使用该 Bot 在平台上的账号名称。",
       "proxyUrl": "代理地址",
       "proxyUrlHelper": "可选的 HTTP/HTTPS 代理，用于 Bot 的 API 请求。",
-      "chatIdLock": "Chat ID 锁定",
-      "chatIdLockHelper": "可选：设置后，仅该 Chat ID 可以使用此 Bot。",
       "cancel": "取消",
       "save": "保存配置",
       "saving": "保存中...",
@@ -33,14 +31,9 @@ export default {
       "enableToRestart": "启用 Bot 后才能重启",
       "edit": "编辑",
       "delete": "删除",
-      "noModelConfigured": "尚未配置模型 - 点击选择模型",
       "chatId": "Chat ID：{{id}}",
-      "proxyLabel": "代理：",
-      "allowlistLabel": "白名单：",
       "deleteTitle": "删除 Bot 配置",
       "deleteConfirm": "确定要删除「{{name}}」吗？此操作无法撤销。",
-      "remoteAgentOff": "关闭远程控制。该 Bot 仍可用于其他能力。",
-      "remoteAgentOn": "开启远程控制。需要时 Bot 会自动启动。"
     },
     "notify": {
       "loadFailed": "加载 Bot 配置失败",
@@ -51,19 +44,13 @@ export default {
       "saveFailed": "保存 Bot 配置失败",
       "botUpdated": "Bot 更新成功。",
       "botCreated": "Bot 创建成功。",
-      "botEnabled": "Bot 已启用",
-      "botDisabled": "Bot 已停用",
       "toggleFailed": "切换 Bot 状态失败：{{error}}",
-      "toggleFailedGeneric": "切换 Bot 状态失败",
       "botRestarted": "已重启 {{bot}}",
       "restartFailed": "重启 Bot 失败：{{error}}",
       "restartFailedGeneric": "重启 Bot 失败",
       "botDeleted": "已删除 {{bot}}",
       "deleteFailed": "删除 Bot 失败：{{error}}",
       "deleteFailedGeneric": "删除 Bot 失败",
-      "cwdUpdateFailed": "更新工作目录失败",
-      "remoteAgentOff": "已为 {{bot}} 停用远程控制",
-      "remoteAgentOn": "已为 {{bot}} 启用远程控制"
     },
     "guide": {
       "title": "{{platform}} 配置指南",
@@ -108,7 +95,6 @@ export default {
       "copyFailed": "复制失败 —— 请检查剪贴板权限",
       "rotated": "{{bot}} 的配对码已轮换",
       "rotateFailed": "轮换失败",
-      "fetchFailed": "获取配对码失败"
     },
     "weixinQr": {
       "uuidRequired": "缺少 Bot UUID",
@@ -244,25 +230,14 @@ export default {
   "remoteAgent": {
     "card": {
       "claudeCode": "Claude Code",
-      "manageAccess": "管理访问",
       "messageHint": "还没有人能遥控这个 bot。先私聊 bot 发一条消息，再给该会话开通遥控权限。",
-      "pairHint": "还没有人能遥控这个 bot。在私聊中把下面这条发给 bot：",
       "pendingChats": "有 {{count}} 个私聊会话连上了这个 bot，但都没有遥控权限。给正确的会话开通遥控权限。",
       "statusChecking": "正在检查访问权限…",
-      "statusControllers": "{{count}} 个会话可遥控",
-      "statusNobody": "还没有人能遥控",
       "statusOff": "遥控已关闭",
-      "hideSettings": "收起设置",
-      "showSettings": "设置",
       "statusError": "无法检查谁能遥控",
     },
     "title": "{{platform}} 远程控制",
     "subtitle": "把 {{platform}} Bot 挂载给远程控制，通过聊天操控 Claude Code / SmartGuide，并配置 Agent 行为。Bot 连接本身在机器人页面管理。",
-    "notify": {
-      "agentSettingsSaved": "Agent 设置已保存",
-      "ccProfileUpdated": "{{bot}}：Claude Code 配置方案已更新",
-      "ccProfileUpdateFailed": "更新 Claude Code 配置方案失败",
-    },
     "pageTitle": "远程控制",
     "ccProfile": {
       "default": "默认",
@@ -291,10 +266,8 @@ export default {
     },
     "activeCount": "启用 {{active}} / {{total}}",
     "card": {
-      "remoteAgentChip": "远程控制",
-      "remoteAgentChipHint": "前往远程控制页面配置",
-      "notifyChip": "IM 通知",
-      "notifyChipHint": "前往 IM 通知页面配置"
+      "remoteAgentChip": "控制",
+      "notifyChip": "通知",
     },
     "overview": {
       "guide": {
@@ -302,7 +275,7 @@ export default {
         "howItWorks": "使用说明",
         "step1": "选择聊天应用并接入它的机器人：粘贴 Token，微信则扫码登录。",
         "step2": "在想用的聊天里给机器人发一条消息，它会出现在机器人下方，再在那一行点「允许」。",
-        "step3": "打开「远程控制」在聊天里驱动 Claude Code，或打开「IM 通知」接收提醒；要对接项目，在下方机器人卡片里绑定这个聊天。"
+        "step3": "打开「控制」在聊天里驱动 Claude Code，或打开「通知」接收提醒；要对接项目，在下方机器人卡片里绑定这个聊天。"
       },
       "allPlatforms": "全部",
       "title": "机器人",
@@ -311,7 +284,6 @@ export default {
       "connectBot": "连接机器人",
       "emptyTitle": "尚未连接机器人",
       "emptyDescription": "连接一个机器人，即可从聊天中遥控 Claude Code（远程）或接收通知（通知）。",
-      "allConnections": "全部连接",
       "pageSubtitle": "连接远程控制与 IM 通知所使用的消息账号，并把它们的聊天绑定到项目。"
     },
     "table": {
@@ -320,22 +292,12 @@ export default {
       "bot": "机器人",
       "botId": "Bot UUID",
       "capabilities": "能力",
-      "chatIdCopied": "Chat ID 已复制",
-      "chatIdCopyFailed": "复制失败 —— 请检查剪贴板权限",
-      "chatsTitle": "可达会话 —— 复制 Chat ID 用于通知/交互",
       "copyChatId": "复制 Chat ID",
-      "copyUuid": "复制 Bot UUID",
-      "itsPlatform": "所在平台",
       "name": "名称",
       "noChats": "暂无会话。在 {{platform}} 上给这个 Bot 发送任意消息，其 Chat ID 就会出现在这里。",
-      "noChatsPairFirst": "暂无会话。请先配对这个 Bot（见「配对码」），然后在 {{platform}} 上给它发消息 —— 其 Chat ID 会出现在这里。",
-      "notRunning": "这个 Bot 未在运行。启动它，然后在 {{platform}} 上给它发消息 —— 其 Chat ID 会出现在这里。",
       "paired": "已配对",
       "platform": "平台",
-      "showChats": "查看可达会话（复制 Chat ID）",
       "status": "状态",
-      "uuidCopied": "Bot UUID 已复制",
-      "uuidCopyFailed": "复制失败 —— 请检查剪贴板权限"
     },
     "toggle": {
       "disabled": "已停用 {{bot}}",
@@ -355,7 +317,8 @@ export default {
     "notBound": "未绑定",
     "paused": "已暂停",
     "move": "改绑",
-    "manageLabel": "管理 {{chat}}",
+    "manageLabel": "控制 · {{chat}}",
+    "notifyLabel": "通知 · {{chat}}",
     "retry": "重试",
     "loadFailed": "读不到谁能用这个机器人：{{error}}",
     "noneAnswered": "下面的聊天都收不到回复。",
@@ -404,7 +367,6 @@ export default {
       "openProject": "打开项目",
     },
     "manage": {
-      "action": "管理",
       "titleDirect": "管理私聊",
       "titleGroup": "管理群聊",
       "saving": "保存中…",
@@ -496,11 +458,11 @@ export default {
     "nobodyInGroup": "这个群里还没有人能遥控该 Bot。",
     "notify": "通知",
     "notifyOnly": "仅通知",
-    "pairedPerson": "已配对的人",
     "partial": "只开通了一部分权限，权限提示无法被回答。选择「可遥控」即可修复。",
     "remoteControl": "遥控",
     "titleAll": "{{name}} 的访问权限",
     "titleRemote": "谁能遥控 {{name}}",
+    "renameFailed": "保存别名失败",
     "rename": "重命名",
     "unpairedChat": "未配对的会话",
     "unpairedHint": "请先配对 —— 未配对的会话无法授予遥控权限。"
@@ -518,9 +480,6 @@ export default {
     "emptyTitle": "尚未连接机器人",
     "emptyDescription": "请先在机器人页面连接一个机器人，再回到这里查看它的通知情况。",
     "mounted": "通知中",
-    "notMounted": "无路由",
-    "attachComingSoon": "+ 添加路由（即将支持）",
-    "attachComingSoonHint": "暂不支持从这里添加路由 —— 路由目前按场景单独配置。",
     "loadFailed": "加载通知目标失败",
     "toggleFailed": "更新通知设置失败",
     "chat": {
@@ -619,7 +578,5 @@ export default {
   },
   "nodes": {
     "imBotUUID": "Bot UUID",
-    "platformBotUUID": "Bot UUID",
-    "platformHint": "此链路所在的 IM 平台"
   }
 };

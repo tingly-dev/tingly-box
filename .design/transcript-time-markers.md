@@ -32,7 +32,7 @@ A marker is a centred, quiet divider placed *between* blocks, never per message:
   ───────────────────── Today ─────────────────────      day crossed mid-flow (23:50 → 00:10): no clock
 ```
 
-Hover on a message (pointer devices) shows its exact time above its corner, in the gap between messages, so nothing moves. The same action row carries the message's copy button — see `transcript-message-copy.md`; on a touch screen, where there is no hover, the copy button stays visible while the time does not.
+Hover on a message (pointer devices) shows its exact time in its footer line under it (in the gap between messages, or at the end of its source line), so nothing moves. The same footer carries the message's copy button — see `transcript-message-copy.md`; on a touch screen, where there is no hover, the copy button stays visible while the time does not.
 
 ```
                                   Nov 19, 2026, 8:05:00 AM

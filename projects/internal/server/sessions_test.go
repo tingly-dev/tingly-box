@@ -26,7 +26,7 @@ func TestFolderThreadEndToEnd(t *testing.T) {
 	assert.Equal(t, 400, c.do("POST", "/projects", map[string]any{"type": "folder", "path": "/no/such/dir"}, &e))
 	assert.Contains(t, e["error"], "not a folder")
 	assert.Equal(t, 400, c.do("POST", "/projects", map[string]any{"type": "tree", "name": "x"}, &e))
-	assert.Equal(t, 404, c.do("PUT", "/threads/x/permission-mode", map[string]any{"permission_mode": "plan"}, &e))
+	assert.Equal(t, 404, c.do("PUT", "/projects/threads/x/permission-mode", map[string]any{"permission_mode": "plan"}, &e))
 
 	// Opening a folder returns its project; opening it again returns the same one.
 	var f db.Project
@@ -52,7 +52,7 @@ func TestFolderThreadEndToEnd(t *testing.T) {
 		BackgroundTasks []any     `json:"background_tasks"`
 	}
 	require.Eventually(t, func() bool {
-		c.do("GET", "/threads/"+s.ID, nil, &detail)
+		c.do("GET", "/projects/threads/"+s.ID, nil, &detail)
 		return detail.Thread.Status == db.ThreadIdle
 	}, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, "plan", detail.Thread.PermissionMode)
@@ -63,7 +63,7 @@ func TestFolderThreadEndToEnd(t *testing.T) {
 	var evs struct {
 		Events []db.ThreadEvent `json:"events"`
 	}
-	c.do("GET", "/threads/"+s.ID+"/events", nil, &evs)
+	c.do("GET", "/projects/threads/"+s.ID+"/events", nil, &evs)
 	assert.NotEmpty(t, evs.Events)
 
 	// The folder is listed with the projects, with its thread counts.
@@ -86,52 +86,60 @@ func TestFolderThreadEndToEnd(t *testing.T) {
 	var modes struct {
 		Modes []string `json:"modes"`
 	}
-	c.do("GET", "/threads/permission-modes", nil, &modes)
+	c.do("GET", "/projects/threads/permission-modes", nil, &modes)
 	assert.Contains(t, modes.Modes, "acceptEdits")
 
+	// The old /threads… paths still answer for one release (not in the spec).
+	var old struct {
+		Thread db.Thread `json:"thread"`
+	}
+	require.Equal(t, 200, c.do("GET", "/threads/"+s.ID, nil, &old))
+	assert.Equal(t, s.ID, old.Thread.ID)
+
 	var out db.Thread
-	require.Equal(t, 200, c.do("PUT", "/threads/"+s.ID+"/permission-mode", map[string]any{"permission_mode": "default"}, &out))
+	require.Equal(t, 200, c.do("PUT", "/projects/threads/"+s.ID+"/permission-mode", map[string]any{"permission_mode": "default"}, &out))
 	assert.Equal(t, "default", out.PermissionMode)
-	assert.Equal(t, 400, c.do("PUT", "/threads/"+s.ID+"/permission-mode", map[string]any{"permission_mode": "yolo"}, &e))
+	assert.Equal(t, 400, c.do("PUT", "/projects/threads/"+s.ID+"/permission-mode", map[string]any{"permission_mode": "yolo"}, &e))
 	// The standalone server has no launch profiles; a model is free text.
-	assert.Equal(t, 400, c.do("PUT", "/threads/"+s.ID+"/profile", map[string]any{"profile": "work"}, &e))
-	require.Equal(t, 200, c.do("PUT", "/threads/"+s.ID+"/model", map[string]any{"model": "haiku"}, &out))
+	assert.Equal(t, 400, c.do("PUT", "/projects/threads/"+s.ID+"/profile", map[string]any{"profile": "work"}, &e))
+	require.Equal(t, 200, c.do("PUT", "/projects/threads/"+s.ID+"/model", map[string]any{"model": "haiku"}, &out))
 	assert.Equal(t, "haiku", out.Model)
 	var handoff struct {
 		Command string `json:"command"`
 	}
-	require.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/handoff", nil, &handoff))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/handoff", nil, &handoff))
 	assert.Contains(t, handoff.Command, "claude --resume "+s.SessionID)
-	require.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/restart", nil, &out))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/restart", nil, &out))
 	assert.Equal(t, db.ThreadIdle, out.Status)
 	assert.Equal(t, s.SessionID, out.SessionID)
-	assert.Equal(t, 409, c.do("POST", "/threads/"+s.ID+"/tasks/task1/stop", nil, &e))
-	assert.Equal(t, 400, c.do("GET", "/threads/"+s.ID+"/tasks/bad.id/output", nil, &e))
-	assert.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/resolve", nil, &out))
+	assert.Equal(t, 409, c.do("POST", "/projects/threads/"+s.ID+"/tasks/task1/stop", nil, &e))
+	assert.Equal(t, 400, c.do("GET", "/projects/threads/"+s.ID+"/tasks/bad.id/output", nil, &e))
+	assert.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/resolve", nil, &out))
 	assert.Equal(t, db.ThreadResolved, out.Status)
-	assert.Equal(t, 409, c.do("POST", "/threads/"+s.ID+"/restart", nil, &e))
-	assert.Equal(t, 409, c.do("POST", "/threads/"+s.ID+"/messages", map[string]any{"content": "late"}, &e))
-	assert.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/reopen", nil, &out))
-	assert.Equal(t, 404, c.do("GET", "/threads/missing", nil, &e))
+	assert.Equal(t, 409, c.do("POST", "/projects/threads/"+s.ID+"/restart", nil, &e))
+	assert.Equal(t, 409, c.do("POST", "/projects/threads/"+s.ID+"/messages", map[string]any{"content": "late"}, &e))
+	assert.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/reopen", nil, &out))
+	assert.Equal(t, 404, c.do("GET", "/projects/threads/missing", nil, &e))
 
 	// Only folders take threads from the web; a project's are the coordinator's.
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "P"}, &p))
 	assert.Equal(t, 400, c.do("POST", "/projects/"+p.ID+"/threads", map[string]any{"content": "x"}, &e))
 	// A main thread is not an agent session: nothing to stop, but it can be read.
-	assert.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID, nil, &detail))
+	assert.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID, nil, &detail))
 	assert.Equal(t, db.AgentLLM, detail.Thread.Agent)
-	assert.Equal(t, 400, c.do("POST", "/threads/"+p.MainThreadID+"/restart", nil, &e))
+	assert.Equal(t, 400, c.do("POST", "/projects/threads/"+p.MainThreadID+"/restart", nil, &e))
 
-	// Archiving a folder is how it goes away; DELETE does the same.
-	assert.Equal(t, 200, c.do("DELETE", "/projects/"+f.ID, nil, nil))
+	// Archiving a folder is how it goes away; it cannot be deleted.
+	assert.Equal(t, 400, c.do("DELETE", "/projects/"+f.ID, map[string]any{"confirm_name": f.Name}, nil))
+	assert.Equal(t, 200, c.do("PATCH", "/projects/"+f.ID, map[string]any{"archived": true}, nil))
 	var archived struct {
 		Projects []db.Project `json:"projects"`
 	}
 	c.do("GET", "/projects?archived=true", nil, &archived)
 	require.Len(t, archived.Projects, 1)
 	assert.Equal(t, f.ID, archived.Projects[0].ID)
-	assert.Equal(t, 409, c.do("POST", "/threads/"+s.ID+"/messages", map[string]any{"content": "after archive"}, &e))
+	assert.Equal(t, 409, c.do("POST", "/projects/threads/"+s.ID+"/messages", map[string]any{"content": "after archive"}, &e))
 }
 
 func TestFolderSessionArchiveAndResolveAreIndependent(t *testing.T) {
@@ -143,7 +151,7 @@ func TestFolderSessionArchiveAndResolveAreIndependent(t *testing.T) {
 	require.NoError(t, store.CreateThread(&s))
 
 	var out db.Thread
-	require.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/archive", nil, &out))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/archive", nil, &out))
 	require.NotNil(t, out.ArchivedAt)
 	assert.Equal(t, db.ThreadIdle, out.Status)
 	assert.Empty(t, out.WaitReason)
@@ -152,7 +160,7 @@ func TestFolderSessionArchiveAndResolveAreIndependent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadCounts{}, counts)
 	var failure map[string]any
-	assert.Equal(t, 409, c.do("POST", "/threads/"+s.ID+"/messages", map[string]any{"content": "hello"}, &failure))
+	assert.Equal(t, 409, c.do("POST", "/projects/threads/"+s.ID+"/messages", map[string]any{"content": "hello"}, &failure))
 	var list struct {
 		Threads []db.Thread `json:"threads"`
 	}
@@ -161,16 +169,16 @@ func TestFolderSessionArchiveAndResolveAreIndependent(t *testing.T) {
 	assert.NotNil(t, list.Threads[0].ArchivedAt)
 
 	out = db.Thread{}
-	require.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/restore", nil, &out))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/restore", nil, &out))
 	assert.Nil(t, out.ArchivedAt)
 	assert.Equal(t, db.ThreadIdle, out.Status)
-	require.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/resolve", nil, &out))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/resolve", nil, &out))
 	assert.Equal(t, db.ThreadResolved, out.Status)
-	require.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/archive", nil, &out))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/archive", nil, &out))
 	assert.Equal(t, db.ThreadResolved, out.Status)
 	assert.NotNil(t, out.ArchivedAt)
 	out = db.Thread{}
-	require.Equal(t, 200, c.do("POST", "/threads/"+s.ID+"/restore", nil, &out))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+s.ID+"/restore", nil, &out))
 	assert.Nil(t, out.ArchivedAt)
 	assert.Equal(t, db.ThreadResolved, out.Status)
 	assert.NotNil(t, out.ResolvedAt)

@@ -88,7 +88,7 @@ func TestFolderThreadSettingsGrantTheLibrary(t *testing.T) {
 	require.NoError(t, err)
 	thread := &db.Thread{ProjectID: p.ID, Cwd: folder, Title: "Shots"}
 	require.NoError(t, store.CreateThread(thread))
-	m := &Threads{layout: layout}
+	m := &Threads{layout: layout, engine: renderEngine()}
 
 	path, err := m.sessionSettings(p, thread, "")
 	require.NoError(t, err)

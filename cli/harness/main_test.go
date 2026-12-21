@@ -62,7 +62,7 @@ func TestAgentCmdParsesAllFlags(t *testing.T) {
 		"--prompt", "hello",
 		"--summary", "x.csv",
 		"--output-dir", "out",
-		"--resume", "key",
+		"--resume",
 		"--filter", "a",
 		"--filter", "b",
 	})
@@ -87,8 +87,8 @@ func TestAgentCmdParsesAllFlags(t *testing.T) {
 	if cli.Agent.OutputDir != "out" {
 		t.Errorf("OutputDir: got %q", cli.Agent.OutputDir)
 	}
-	if cli.Agent.Resume != "key" {
-		t.Errorf("Resume: got %q", cli.Agent.Resume)
+	if !cli.Agent.Resume {
+		t.Errorf("Resume: got %v", cli.Agent.Resume)
 	}
 	if len(cli.Agent.Filter) != 2 || cli.Agent.Filter[0] != "a" || cli.Agent.Filter[1] != "b" {
 		t.Errorf("Filter: got %v", cli.Agent.Filter)

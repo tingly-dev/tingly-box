@@ -13,9 +13,10 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentskills"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
-// Slash commands in a person's message (.design/slash-commands.md). The text
+// Slash commands in a person's message (projects/.design/session-commands.md). The text
 // a user types is parsed here; what a command does goes through the agent
 // session API, never as the command's own text to the agent.
 
@@ -158,8 +159,15 @@ type CustomCommandInfo struct {
 }
 
 // builtInCommandNames are the commands Projects runs itself; a custom command
-// may not take one of their names.
-var builtInCommandNames = map[string]bool{"compact": true, "clear": true, "btw": true}
+// may not take one of their names. They are the web commands of the command
+// table IM uses too (remote/agent), so the two never drift apart.
+var builtInCommandNames = func() map[string]bool {
+	names := map[string]bool{}
+	for _, n := range agent.WebCommandNames() {
+		names[n] = true
+	}
+	return names
+}()
 
 // ValidateCustomCommands drops entries a custom command may not use: a
 // malformed or duplicate name, an empty prompt or description, or a name that

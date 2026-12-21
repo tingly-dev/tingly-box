@@ -8,7 +8,7 @@ import (
 
 const permissionModeAuto = "auto"
 
-// grantAutoGit sets up the commands a worker needs to hand its work over for
+// autoGitRules are the permission rules for the commands a worker needs to hand its work over for
 // auto mode, whose classifier otherwise denies them with no way for the user
 // to approve (the denial never reaches the approval prompt):
 //
@@ -26,19 +26,16 @@ const permissionModeAuto = "auto"
 // blanket `git push *` ask would therefore also catch the allowed own-branch
 // push, which is why pushes are asked by shape and not as a whole; any other
 // push is left to the classifier.
-func grantAutoGit(doc map[string]any, p *db.Project, t *db.Thread) {
+func autoGitRules(p *db.Project, t *db.Thread) (allow, ask []string) {
 	if threadPermissionMode(p, t) != permissionModeAuto {
-		return
+		return nil, nil
 	}
-	perms := permissionsOf(doc)
 	if ruleSafe(t.Branch) {
-		var allow []string
 		for _, flags := range []string{"", "-u ", "--set-upstream "} {
 			allow = append(allow, "Bash(git push "+flags+"origin "+t.Branch+")")
 		}
-		addRules(perms, "allow", allow...)
 	}
-	ask := []string{
+	ask = []string{
 		"Bash(gh pr create)", "Bash(gh pr create *)",
 		"Bash(gh pr merge)", "Bash(gh pr merge *)",
 		"Bash(gh issue create)", "Bash(gh issue create *)",
@@ -50,7 +47,7 @@ func grantAutoGit(doc map[string]any, p *db.Project, t *db.Thread) {
 			ask = append(ask, "Bash(git push origin "+base+")", "Bash(git push origin "+base+" *)")
 		}
 	}
-	addRules(perms, "ask", ask...)
+	return allow, ask
 }
 
 // ruleSafe reports whether name can sit inside a permission rule's
@@ -65,27 +62,24 @@ const (
 	GitHubAllow = "allow"
 )
 
-// builtinToolsRule is the permission rule that names every tool of the
-// Projects MCP server, the ones added later included.
-const builtinToolsRule = "mcp__tingly-projects"
+// builtinToolsServer is the Projects MCP server; builtinToolsRule is the
+// permission rule that names every tool of it, the ones added later included.
+const (
+	builtinToolsServer = "tingly-projects"
+	builtinToolsRule   = "mcp__" + builtinToolsServer
+)
 
 // githubToolRule is the permission rule that names one of the Projects tools.
 func githubToolRule(tool string) string { return builtinToolsRule + "__" + tool }
 
-// grantBuiltinTools sets up the permission rules of the Projects tools a thread
-// is offered (see .design/github-tools.md). They are Tingly Box's own: a person
-// who gave the thread work expects them to run, so they are allowed without a
-// card in every permission mode. The scope stops at this server: Claude's own
-// tools keep following the permission mode.
+// The Projects tools a thread is offered (see .design/github-tools.md) are
+// Tingly Box's own: a person who gave the thread work expects them to run, so
+// the whole server is allowed without a card in every permission mode
+// (SessionConfig.HostTools). Claude's own tools keep following the mode.
 //
-// Whether a GitHub tool's call needs the user is not a rule here: the tool
-// decides it from the project's GitHub settings and asks on its own card
+// Whether a GitHub tool's call needs the user is not a rule: the tool decides
+// it from the project's GitHub settings and asks on its own card
 // (Links.gate), which can name what the call does and holds in every
 // permission mode. A rule on the tool's name would only add a second card.
-//
 // Nothing here touches the Bash rules: `gh pr create`, `gh pr merge` and
-// `gh issue create` stay on the ask list of grantAutoGit.
-func grantBuiltinTools(doc map[string]any, _ *db.Project) {
-	grantNativeChannel(doc)
-	addRules(permissionsOf(doc), "allow", builtinToolsRule)
-}
+// `gh issue create` stay on the ask list of autoGitRules.

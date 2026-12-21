@@ -216,6 +216,11 @@ func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *ApplyAgentResult {
 // buildResultMessage builds a human-readable result message
 func (aa *AgentApply) buildResultMessage(result *ApplyAgentResult) string {
 	if !result.Success {
+		// Keep the reason the file apply gave: the CLI prints only this
+		// message.
+		if result.Message != "" {
+			return result.Message
+		}
 		return "Configuration application failed"
 	}
 

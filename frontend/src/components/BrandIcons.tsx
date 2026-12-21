@@ -100,6 +100,8 @@ import WeComSvg from '@/assets/icons/wecom.svg?url';
 import WeixinSvg from '@/assets/icons/weixin.svg?url';
 import XcodeSvg from '@/assets/icons/xcode.svg?url';
 import VSCodeSvg from '@/assets/icons/vscode.svg?url';
+import AmpSvg from '@/assets/icons/amp.svg?url';
+import AmpMonoSvg from '@/assets/icons/amp-mono.svg?url';
 // Not in @lobehub/icons yet; taken from @zenmux/icons (MIT, brand artwork
 // belongs to its owners).
 import WorkBuddySvg from '@/assets/icons/workbuddy.svg?url';
@@ -113,6 +115,7 @@ import TypeSafePng from '@/assets/icons/typesafe.png?url';
 import LlamaCppSvg from '@/assets/icons/llamacpp.svg?url';
 import OmlxSvg from '@/assets/icons/omlx.svg?url';
 import OmlxDarkSvg from '@/assets/icons/omlx-dark.svg?url';
+import RapidMlxPng from '@/assets/icons/rapid-mlx.png?url';
 import RuncratePng from '@/assets/icons/runcrate.png?url';
 import CloudGPUSvg from '@/assets/icons/cloudgpu.svg?url';
 import { monoArtwork } from '@/theme/brand';
@@ -210,6 +213,7 @@ export const Xcode = createBrandIcon(XcodeSvg, 'Xcode', true);
 export const VSCode = createBrandIcon(VSCodeSvg, 'VS Code', true);
 export const Cursor = createBrandIcon(CursorSvg, 'Cursor', false, true);
 export const Pi = createBrandIcon(PiSvg, 'Pi', false, true);
+export const Amp = createBrandIcon(AmpSvg, 'Amp', false, false, AmpMonoSvg);
 
 // Tingly-Box's own mark (full colour, so no dark-mode inversion). Marks a
 // provider that is itself another Tingly-Box gateway.
@@ -266,6 +270,7 @@ export const Runcrate = createBrandIcon(RuncratePng, 'Runcrate');
 export const CloudGPU = createBrandIcon(CloudGPUSvg, 'CloudGPU');
 export const LlamaCpp = createBrandIcon(LlamaCppSvg, 'llama.cpp');
 export const Omlx = createBrandIcon(OmlxSvg, 'oMLX', false, false, undefined, OmlxDarkSvg);
+export const RapidMlx = createBrandIcon(RapidMlxPng, 'Rapid-MLX');
 export const Tencent = createBrandIcon(TencentSvg, 'Tencent', false, false, TencentMonoSvg);
 export const IflytekCloud = createBrandIcon(IflytekCloudSvg, 'iFlytek', false, false, IflytekCloudMonoSvg);
 export const Baichuan = createBrandIcon(BaichuanSvg, 'Baichuan', false, false, BaichuanMonoSvg);

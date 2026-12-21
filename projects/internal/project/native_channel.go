@@ -1,11 +1,11 @@
 package project
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
 
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -26,18 +26,11 @@ const (
 // name never matches (it is the working directory's name or --name).
 var subagentTarget = regexp.MustCompile(`^a[0-9a-f]{16}$`)
 
-// grantNativeChannel closes the native channel in a session's settings:
-//   - crossSessionInbound refuse: nothing can start a hidden turn here;
-//   - ListAgents denied: no discovery of other sessions;
-//   - SendMessage asks: the approval prompt (sendMessageAllowed) answers, so
-//     the model can still continue its own subagents, which the Agent tool
-//     tells it to do with this tool.
-func grantNativeChannel(doc map[string]any) {
-	doc["crossSessionInbound"] = "refuse"
-	perms := permissionsOf(doc)
-	addRules(perms, "deny", toolListAgents)
-	addRules(perms, "ask", toolSendMessage)
-}
+// Every Projects session has the native channel closed
+// (SessionConfig.Isolated): nothing can start a hidden turn in it, ListAgents
+// is denied, and SendMessage asks, so the approval prompt (sendMessageAllowed)
+// answers and the model can still continue its own subagents, which the Agent
+// tool tells it to do with this tool.
 
 // sendMessageAllowed answers a SendMessage that reached the approval prompt:
 // only a message to a subagent of the session. The reason names the tool to
@@ -51,23 +44,11 @@ func sendMessageAllowed(input map[string]any) (bool, string) {
 }
 
 // coordinatorSettings writes the settings file of a project's coordinator
-// session: the profile's settings, if the project has one, plus the closed
-// native channel and Read over the project's own files. The coordinator has
-// no other settings file.
-func (l Layout) coordinatorSettings(p *db.Project, profile string) (string, error) {
-	doc := map[string]any{}
-	if profile != "" {
-		b, err := os.ReadFile(profile)
-		if err != nil {
-			return profile, err
-		}
-		if err := json.Unmarshal(b, &doc); err != nil {
-			return profile, err
-		}
-	}
-	grantNativeChannel(doc)
-	grantCoordinatorRead(doc, coordinatorReadRoots(l, p)...)
-	out, err := json.Marshal(doc)
+// session, rendered by its agent (render): the profile's settings, if the
+// project has one, plus the closed native channel and Read over the project's
+// own files. The coordinator has no other settings file.
+func (l Layout) coordinatorSettings(render func(agentboot.SessionConfig) ([]byte, error), p *db.Project, profile string) (string, error) {
+	out, err := render(agentboot.SessionConfig{Base: profile, Isolated: true, Readable: coordinatorReadRoots(l, p)})
 	if err != nil {
 		return profile, err
 	}
@@ -91,14 +72,7 @@ func coordinatorReadRoots(l Layout, p *db.Project) []string {
 	return roots
 }
 
-// grantCoordinatorRead allows Read under each root, in every permission mode.
-// A Read anywhere else reaches the approval prompt, which refuses it
-// (coordinatorPrompter), so the coordinator reads the project's files and
-// nothing else on the machine.
-func grantCoordinatorRead(doc map[string]any, roots ...string) {
-	rules := make([]string, 0, len(roots))
-	for _, root := range roots {
-		rules = append(rules, "Read("+rulePath(filepath.Clean(root))+"/**)")
-	}
-	addRules(permissionsOf(doc), "allow", rules...)
-}
+// The coordinator may Read under each of these roots in every permission mode
+// (SessionConfig.Readable). A Read anywhere else reaches the approval prompt,
+// which refuses it (coordinatorPrompter), so the coordinator reads the
+// project's files and nothing else on the machine.

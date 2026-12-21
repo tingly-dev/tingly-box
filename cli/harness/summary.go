@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +54,22 @@ func openSummaryWriter(path string, outputDir string) (*summaryWriter, error) {
 		f.Close()
 		return nil, fmt.Errorf("stat summary file %s: %w", path, err)
 	}
+	if st.Size() > 0 {
+		header, err := csv.NewReader(f).Read()
+		if err != nil || !slices.Equal(header, summaryCSVColumns) {
+			f.Close()
+			return nil, fmt.Errorf("summary file %s has an incompatible header; use a new --summary path", path)
+		}
+		var last [1]byte
+		if _, err := f.ReadAt(last[:], st.Size()-1); err != nil {
+			f.Close()
+			return nil, fmt.Errorf("read summary file ending: %w", err)
+		}
+		if last[0] != '\n' {
+			f.Close()
+			return nil, fmt.Errorf("summary file %s has an incomplete final line; repair it or use a new --summary path", path)
+		}
+	}
 	w := csv.NewWriter(f)
 	if st.Size() == 0 {
 		if err := w.Write(summaryCSVColumns); err != nil {
@@ -94,14 +111,6 @@ func (s *summaryWriter) Append(r *RealAgentTestResult) error {
 		outputID = id
 	}
 
-	status := "FAIL"
-	switch {
-	case r.Success:
-		status = "PASS"
-	case r.TimedOut:
-		status = "TIMEOUT"
-	}
-
 	// Generate prompt summary (first 50 chars)
 	promptSummary := truncateString(r.Prompt, 50)
 
@@ -113,7 +122,7 @@ func (s *summaryWriter) Append(r *RealAgentTestResult) error {
 		r.APIStyle,
 		r.RequestModel,
 		r.BaseURL,
-		status,
+		getStatus(r),
 		strconv.FormatInt(r.Duration.Milliseconds(), 10),
 		strconv.Itoa(r.ExitCode),
 		outputID,
@@ -158,108 +167,84 @@ type resumeKey struct {
 // pairs already recorded. A missing file returns an empty (non-nil) set so
 // `--resume` is safe to specify before the first run.
 func loadResumeKeys(path string) (map[resumeKey]struct{}, error) {
-	keys := make(map[resumeKey]struct{})
-	f, err := os.Open(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return keys, nil
-		}
-		return nil, fmt.Errorf("open summary file %s: %w", path, err)
+	latest, err := loadSummaryKeys(path, false)
+	keys := make(map[resumeKey]struct{}, len(latest))
+	for k := range latest {
+		keys[k] = struct{}{}
 	}
-	defer f.Close()
-
-	r := csv.NewReader(f)
-	r.FieldsPerRecord = -1 // tolerate older rows with different column counts
-
-	header, err := r.Read()
-	if err != nil {
-		if errors.Is(err, io.EOF) {
-			return keys, nil
-		}
-		return nil, fmt.Errorf("read summary header: %w", err)
-	}
-	agentIdx, entryIdx := indexOf(header, "agent"), indexOf(header, "entry")
-	if agentIdx < 0 || entryIdx < 0 {
-		return nil, fmt.Errorf("summary file %s missing required columns 'agent' and 'entry'", path)
-	}
-
-	for {
-		row, err := r.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read summary row: %w", err)
-		}
-		if agentIdx >= len(row) || entryIdx >= len(row) {
-			continue
-		}
-		keys[resumeKey{
-			Agent: strings.TrimSpace(row[agentIdx]),
-			Entry: strings.TrimSpace(row[entryIdx]),
-		}] = struct{}{}
-	}
-	return keys, nil
+	return keys, err
 }
 
-// loadFailedKeys reads the summary CSV and returns the set of (agent, entry)
-// pairs whose latest recorded row is a failure or timeout. Used by
-// --only-failing to re-run just the red items. A missing file returns an empty
-// (non-nil) set and a sentinel error so callers can distinguish "no prior run".
-//
-// Only the last row per (agent, entry) counts — a row that failed once then
-// later passed is not red.
+// loadFailedKeys selects pairs whose latest recorded status is FAIL/TIMEOUT.
 func loadFailedKeys(path string) (map[resumeKey]struct{}, error) {
+	latest, err := loadSummaryKeys(path, true)
 	keys := make(map[resumeKey]struct{})
-	f, err := os.Open(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return keys, errNoPriorSummary
-		}
-		return nil, fmt.Errorf("open summary file %s: %w", path, err)
-	}
-	defer f.Close()
-
-	r := csv.NewReader(f)
-	r.FieldsPerRecord = -1 // tolerate older rows with different column counts
-
-	header, err := r.Read()
-	if err != nil {
-		if errors.Is(err, io.EOF) {
-			return keys, errNoPriorSummary
-		}
-		return nil, fmt.Errorf("read summary header: %w", err)
-	}
-	agentIdx, entryIdx, statusIdx := indexOf(header, "agent"), indexOf(header, "entry"), indexOf(header, "status")
-	if agentIdx < 0 || entryIdx < 0 || statusIdx < 0 {
-		return nil, fmt.Errorf("summary file %s missing required columns 'agent', 'entry', 'status'", path)
-	}
-
-	// Track the latest status per key, then collect red ones in a second pass.
-	latest := make(map[resumeKey]string)
-	for {
-		row, err := r.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read summary row: %w", err)
-		}
-		if agentIdx >= len(row) || entryIdx >= len(row) || statusIdx >= len(row) {
-			continue
-		}
-		k := resumeKey{
-			Agent: strings.TrimSpace(row[agentIdx]),
-			Entry: strings.TrimSpace(row[entryIdx]),
-		}
-		latest[k] = strings.TrimSpace(row[statusIdx])
-	}
-	for k, st := range latest {
-		if st == "FAIL" || st == "TIMEOUT" {
+	for k, status := range latest {
+		if status == "FAIL" || status == "TIMEOUT" {
 			keys[k] = struct{}{}
 		}
 	}
-	return keys, nil
+	return keys, err
+}
+
+// loadSummaryKeys accepts older column layouts for reading. Writers require
+// the current layout so appended rows cannot be interpreted under old headers.
+func loadSummaryKeys(path string, requireStatus bool) (map[resumeKey]string, error) {
+	latest := make(map[resumeKey]string)
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			if requireStatus {
+				return latest, errNoPriorSummary
+			}
+			return latest, nil
+		}
+		return nil, fmt.Errorf("open summary file %s: %w", path, err)
+	}
+	defer f.Close()
+	r := csv.NewReader(f)
+	r.FieldsPerRecord = -1
+	header, err := r.Read()
+	if errors.Is(err, io.EOF) {
+		if requireStatus {
+			return latest, errNoPriorSummary
+		}
+		return latest, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read summary header: %w", err)
+	}
+	agentIdx, entryIdx, statusIdx := indexOf(header, "agent"), indexOf(header, "entry"), indexOf(header, "status")
+	if agentIdx < 0 || entryIdx < 0 || (requireStatus && statusIdx < 0) {
+		required := "'agent', 'entry'"
+		if requireStatus {
+			required += ", 'status'"
+		}
+		return nil, fmt.Errorf("summary file %s missing required columns %s", path, required)
+	}
+
+	for {
+		row, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read summary row: %w", err)
+		}
+		if agentIdx >= len(row) || entryIdx >= len(row) || (requireStatus && statusIdx >= len(row)) {
+			continue
+		}
+		agent, entry := strings.TrimSpace(row[agentIdx]), strings.TrimSpace(row[entryIdx])
+		if canonical := parseAgentType(agent); canonical != "" {
+			agent = string(canonical)
+		}
+		status := ""
+		if requireStatus {
+			status = strings.TrimSpace(row[statusIdx])
+		}
+		latest[resumeKey{Agent: agent, Entry: entry}] = status
+	}
+	return latest, nil
 }
 
 // errNoPriorSummary signals that --only-failing was requested but no usable

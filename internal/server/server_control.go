@@ -104,6 +104,7 @@ func (s *Server) UseUIEndpoints(ctx context.Context) {
 	manager := swagger.NewRouteManager(s.engine)
 	rt := s.UseWebAPIEndpoints(manager)
 	module.Mount(rt, s.apiModules(ctx, false)...)
+	s.mountDesign(ctx)
 
 	// Static files and templates - try embedded assets first, fallback to filesystem
 	UseWebStaticEndpoints(s.engine)
@@ -119,6 +120,15 @@ func RuntimeAuditSink() remotescenario.AuditFunc {
 	}
 }
 
+// projectsConfigChanged tells Projects the agent configuration changed, so
+// its resident Claude Code sessions follow it without waiting for their next
+// turn. Safe before Projects is built (schema generation, a failed open).
+func (s *Server) projectsConfigChanged() {
+	if s.projects != nil {
+		s.projects.ConfigChanged()
+	}
+}
+
 // newProjectsApp builds Projects with model access through this gateway.
 // Schema generation gets an in-memory app (nothing on disk, never started);
 // the running server keeps Projects' own database and project folders in
@@ -128,7 +138,8 @@ func RuntimeAuditSink() remotescenario.AuditFunc {
 func newProjectsApp(cfg *config.Config, dataDir string, schema bool, chats *projectsmodule.ChatBridge, routes *statusline.Handler) *projectsapp.App {
 	host := projectsmodule.NewHost(cfg).WithRoutePreview(routes)
 	host.SetChatBridge(chats)
-	opts := projectsapp.Options{Host: host}
+	// The project files tab never opens Tingly Box's own config (credentials, database).
+	opts := projectsapp.Options{Host: host, ProtectedDirs: []string{cfg.ConfigDir}}
 	if !schema {
 		if dataDir == "" {
 			dataDir = config.DefaultProjectsDir(cfg.ConfigDir)

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/openai/openai-go/v4"
 	"github.com/sirupsen/logrus"
@@ -230,7 +230,7 @@ func (i *GenericStreamInterceptor) sendFinalEvents() error {
 }
 
 // handlePureExternal hands non-virtual tools back to the client. Only virtual
-// tools (for example advisor) are executed by tingly-box inside the stream loop.
+// tools are executed by tingly-box inside the stream loop.
 func (i *GenericStreamInterceptor) handlePureExternal(response any) error {
 	return i.finishClientNativeToolUse()
 }

@@ -55,7 +55,7 @@ func threadSystemPrompt(l Layout, p *db.Project, t *db.Thread) string {
 	fmt.Fprintf(&b, "- Files the user added to the project are in %s. Memory and uploads are the same for every thread of this project, and they live outside the repository so you can write to them from a worktree.\n", l.LibraryDir(p.ID))
 	fmt.Fprintf(&b, "- %s\n", ArtifactGuidance(l, p, t))
 	cache := filepath.Join(l.LibraryDir(p.ID), ".cache")
-	fmt.Fprintf(&b, "- Tool and build caches are shared by this project's threads: point them at %s instead of the defaults (for example GOMODCACHE, GOCACHE, npm_config_cache, PIP_CACHE_DIR).\n", cache)
+	fmt.Fprintf(&b, "- Builds, tests and package installs use the caches this machine already has configured, shared by every thread and by CI (the project's shared cache directory is %s): run the repository's own build and CI scripts as they are, and keep the configured cache paths when you change HOME. Do not set or invent cache directories (per worktree, per run or under a new name); if a cache path looks wrong or missing, say so in your report instead of working around it.\n", cache)
 	b.WriteString("</rules>\n")
 
 	if len(p.Repos) > 1 {

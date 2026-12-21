@@ -140,19 +140,14 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 
 ## 9. Product and UX contract
 
-- Team 是导航一级入口（Activity Rail，紧跟 Home/Agent 之后），不再挂在 Agent/Home 的
-  scenario 分组里；其下的 Sidebar 展开方式与之前完全一致——默认 Team 打头，额外 Team 显示
-  `tN - name`，末尾是 `Add Team`。Team 与"接入某个 agent/SDK"是不同维度的授权边界（見 §1
-  的三个不变量），提升为一级入口让这个边界在导航层面也保持独立，而不是被归到 Agent 的众多
-  profile 分组之一。
-- Team 仍是 `/agent` scenario 总览网格里的一张卡（`scenarioRegistry.tsx` 的 `team`
-  条目），与 Image 同一个模式（`.design/image-layout.md` §3）：卡片与 Agent 侧栏里的
-  Team 行都指向 `/agent/team`，是通往 Team 一级入口的快捷方式（侧栏行带
-  `match: () => false`，落到 Team 页时选中的是 Team rail 而不是 Agent）；卡片上的
-  隐藏开关同时隐藏 Team 一级入口——"我不用 Team"只有一个开关，仍是全局的
-  `scenario.hiddenScenarios`。默认可见。
-  （#1745 曾把 `team` 从 `SCENARIOS` 移除、让一级入口始终可见；Image 拆出来之后为两者
-  一致而恢复。）
+**Team 已作为智能网关正式内置功能，始终可用，无需开启全局开关。**
+
+- 桌面 rail 的[智能网关](./ui-redesign.md#智能网关导航)原位展开后有常驻的 Team 段，打开 `/agent/team`，侧栏只列 Team 行（无组头）；原位编辑不能隐藏。[手机](./mobile-ui.md)仍是完整导航树，Team 分组在 Agents 与 API 之间，组头折叠支持记忆。
+- `Team Keys` 始终排第一，其后是实际存在的默认团队、其他团队（名称和 slug），桌面末尾是 `Add Team`。列表为空时不虚构或自动创建团队。没有默认团队时，`/agent/team` 回到 `/agent/team/keys`；具体团队仍可通过 `/agent/team/:teamSlug` 打开。
+- 不使用某个团队时，在该团队页停用它，或按 §7 的限制删除。停用后仍能进入其管理页，但对应密钥不可用。功能常驻不改变团队状态、密钥及授权校验。
+
+> **历史（已取代）**：#3163 曾用 `feature.teamEnabled` 和旧版隐藏列表控制管理入口和路由。现已移除该门禁和总开关，不读取或同步旧开关值，隐藏列表中的 `team` 不再生效。
+
 - `Add Team` 位于 layout，用户只输入 name，slug 由系统生成。
 - Team 页面、Sharing Key 列表和 Key 创建弹窗必须持续说明权限边界。
 - 提示必须展示真实允许端点 `/tingly/team`、`/tingly/team/v1`，并明确排除其他 Team、
@@ -160,13 +155,13 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 - 不提供“允许其他端点”开关；需要更高权限时应选择另一种凭证，而不是扩大 Team Key。
 - Sharing Key 只在 Team 下管理，不在 Credentials 下另设独立入口：没有 Team 语义的全局列表
   会重新制造“通用分发令牌”的权限错觉，创建时也会把 Key 悄悄归入 `default` Team。
-  - 单个 Team：Team 页的 Team Keys 弹窗。
-  - 全部 Team：Team 侧栏末尾（所有 Team 与 `Add Team` 之后）的 `Team Keys`
+  - 单个 Team：Team 页标题下可折叠的 Team Keys 区域（`TeamKeysOverview`）。
+  - 全部 Team：智能网关 Team 分组首项的 `Team Keys`
     （`/agent/team/keys`）。按 Team 分组，每组的创建按钮只会创建到该 Team，跨 Team 只能
     通过移动。旧的 `/tingly-box-token` 路由重定向到这里。
-  - 两处共用 `useSharingKeyActions`（创建/移动/启停/删除弹窗与提示）、`SharingKeysTable`
+  - 全部 Team 页桌面使用 `SharingKeysTable`
     （固定列宽，多组表格列对齐）和 `CreateSharingKeyButton`（停用 Team 禁用并说明原因）。
-    新建 Key 后立即显示明文，方便直接复制。
+    手机使用 `SharingKeysList`。新建 Key 后立即显示明文，方便直接复制。
   - 其他选择 Sharing Key 的地方同样按 Team 分组，例如 Dashboard 的 Identity 筛选
     （`utils/team.ts` 的 `groupByTeam`；Team 顺序、Team 路由同在该文件）。
 

@@ -15,7 +15,7 @@
    - 只给了编号：如果**恰好一个**线程的 links 里有这个编号，补上该线程；有多个或没有就不补，不猜。
    - PR 还是 issue（`link_kind`）从线程的 links 读取（同一编号既有 PR 又有 issue 时——跨仓库才可能——算 PR）；不知道时显示为 `#N`。线程标题写进来源时压成一行，系统写的说明行经过 `escapeEnvelope`。
    - 线程在项目里的编号 `thread_seq` 和标题 `thread_title` 在发卡时取一份快照。payload 里的这些字段都由系统写入，模型传进来的会被覆盖。
-2. **卡片上显示来源**。给用户看的地方都用项目内的线程编号称呼线程（`#12 Fix login`，与 IM 里 `threadTag`、`#12`、`/session 12` 一致），不用 id。网页卡片在“需要你来决定”下面显示一行“关于 #12 <线程标题> · PR #2728”，可点击打开线程（编号和标题取线程的当前值，快照作为后备）。IM 文字卡在问题下面加一行 `About #12 Fix login · PR #2728`；一个 chat 里有多张未答卡片、回复又不够明确时，列表的每一行也带上来源：`a3f9 · <问题> (#12 Fix login · PR #2728)`（四位代码规则沿用 #2692，未改）。
+2. **卡片上显示来源**。给用户看的地方都用项目内的线程编号称呼线程（`#12 Fix login`，与 IM 里 `threadTag`、`#12`、`/session 12` 一致），不用 id。网页卡片的**框外上方**显示一行灰色小字“关于 #12 <线程标题> · PR #2728”，可点击打开线程（编号和标题取线程的当前值，快照作为后备）；框内从“协调者 · 决定 · 时间”开始，接着是问题。这一行放在框外，和气泡上方的作者行（“协调者”）同一位置、同一字号：它说的是卡片指向哪里，不是卡片的内容（2026-12-15 用户认可；参考了 Claude Code 网页版的引用行，但只借“引用放在内容外面”这一点，卡片本身保持我们的样式）。IM 文字卡在问题下面加一行 `About #12 Fix login · PR #2728`；一个 chat 里有多张未答卡片、回复又不够明确时，列表的每一行也带上来源：`a3f9 · <问题> (#12 Fix login · PR #2728)`（四位代码规则沿用 #2692，未改）。
 3. **回答带上系统写的来源头**。`Choose`（网页点击、IM 按钮、IM 文字/代码回复都走这里）仍然把**只有选项文字**的用户消息交给协调者，同时在这条消息的 payload 里记录 `answer: {card, question, thread_id, thread_seq, thread_title, number, link_kind, option}`。协调者实际收到的输入（`TestTwoAnswersSayWhichCardAndThreadEachIsFor` 逐字断言；`TestAConflictAnswerReachesItsOwnThread` 从协调者会话真实收到的 prompt 里取出并断言）是：
 
    ```
@@ -26,7 +26,7 @@
    ```
 
    来源出现两次：信封属性（给协调者调工具用的 `card`、`id`）和正文第一行由系统写的可读说明（模型最先读到的就是它）。用户的话仍是单独一行的选项文字；存储的消息内容（`Content`）也仍只是选项文字，所以 cite 引用、网页气泡里用户的话都不含系统措辞。trust 仍是 `principal`，`msg` 仍可被 `cite`。系统那一行经过 `escapeEnvelope`，属性值经过 `attrValue` 清洗，都不能伪造标签。
-   - **网页**：回答气泡里，选项文字上面有一行灰色小字“关于 #3 Retry budget in the SDK · PR #37”（与卡片上的来源行同一写法），由 payload 渲染（`TranscriptEntry.context`），不是用户输入的文字；没有来源的卡显示“回复：<问题>”。
+   - **网页**：回答气泡**上方**（气泡外，作者行的位置）有一行灰色小字“关于 #3 Retry budget in the SDK · PR #37”（与卡片上的来源行同一写法），由 payload 渲染（`TranscriptEntry.context`），不是用户输入的文字；没有来源的卡显示“回复：<问题>”。气泡里只有用户的话，系统写的说明不进气泡，也不落在气泡的灰底上。
    - **IM**：卡片被答后的改写/确认消息带来源：`Answered in a chat: #2 Add export · PR #2682 — Drop the PR`。
 4. **转给线程时也带上问题**。协调者用 `message_thread` 带 `cite` 引用这条回答时，系统在引用的用户原话下面追加一行 `(the user's pick on the decision card "…", about #12 Fix login · PR #2728)`。单独一句“我自己处理”对线程没有意义，附上问题线程才知道答的是什么。这一行同样由系统写入（协调者写不出 `quoted by the system` 标记）。
 5. **协调者提示词**：问题涉及某个线程或它的 PR 时传 `thread_id`（以及 `number`）；收到 `kind="answer"` 的用户事件，按信封里的 `card` 和 `id` 处理、转给对应线程并 cite 这条消息；连续几条回答各自对应各自的卡，不按顺序配对。`pr_conflicts` 的指令改为“用事件里的线程作为 thread_id、PR 作为 number”（`pr_conflicts` 只在项目打开“冲突通知协调者”时才来，见 thread-events.md §11）。协调者自己历史里的卡片记录也带上卡片 id 和来源：`(I asked the user, card ef56ab78 about #12 Fix login · PR #2728: …)`，与回答里的 `card` 对得上。
@@ -41,7 +41,7 @@
 
 - `decision_source_test.go`：两张卡两条回答各自带对的 card/thread/PR（网页 + IM 来源）；只给 PR 编号找到线程；没有来源的卡也带 card 和 question；别的项目的线程、主线程被拒绝，未知编号不猜；cite 一条回答时线程收到问题；IM 纯文字 chat 里两张同问题的卡按来源列出、用代码作答后回答带对的来源。
 - `links_conflicts_test.go` 的 `TestAConflictAnswerReachesItsOwnThread`：真实 MCP 路径的完整一轮：冲突 → 协调者带 `thread_id` 发卡 → 用户选择 → 协调者从信封读到 `kind="answer"` 和 `id` → `message_thread` + `cite` → 线程收到用户原话和问题。
-- `tool_calls.golden` / `tool_list.golden` 已更新；`ConversationPane.test.tsx` 覆盖网页卡片的来源行。
+- `tool_calls.golden` / `tool_list.golden` 已更新；`ConversationPane.test.tsx` 覆盖网页回答的来源行（在气泡外、气泡前），`DecisionCard.test.tsx` / `NeedsYouView.test.tsx` 覆盖卡片的来源行（在卡框外、卡框前，可点开线程）。
 
 # 卡片的生命周期：最新的在前，过时的会关闭
 
@@ -107,3 +107,43 @@
 - `internal/server/decisions_api_test.go` 的 `TestDecisionsNewestFirstAndDismiss`：列表最新在前；dismiss 接口；关闭的卡不再 pending 但保留；关闭的卡 choose 返回 409；非法 reason 400。
 - 前端：`decision.test.ts`（合并后最新在前、对话里已关闭的卡即使服务端列表过时也不显示、关闭原因文案）、`DecisionCard.test.tsx`（关闭态无按钮、无菜单、显示原因；已答卡无菜单）、`CoordinatorStatus.test.tsx`（列表顺序、单卡菜单“标记为已处理”、“忽略较早的”确认后只关较早的卡）。
 - `tool_list.golden` / `tool_calls.golden`、`TestToolsOfEachScope`、`TestCoordinatorSessionIsOfferedTheWholeToolTable` 加入 `close_decision`。
+
+# 卡片也出现在它所关于的线程里
+
+## 问题
+
+决策卡只出现在协调者对话和顶栏里。用户在线程里工作，协调者问的正是这个线程的事（`thread_id` 指向它），却要离开线程去协调者那里回答。
+
+## 设计
+
+1. **一张卡，一份状态**。卡片仍然只是协调者主线程里的 `kind=decision` 事件，不复制到线程。`GET /threads/{id}/decisions` 在工作线程上返回本项目协调者关于它的卡（payload 的 `thread_id` 等于它；最新在前；`pending=true` 同样适用），在主线程上照旧返回它自己发的全部卡。没有 `thread_id` 的卡（关于整个项目）只在协调者那里出现。
+2. **回答走同一条路**。线程里的卡点选项、写自己的回答、“⋯ → 标记为已处理 / 忽略”，都调用协调者的 `POST /threads/{main}/events/{eid}/choose` 和 `POST /threads/{main}/decisions/dismiss`，和协调者对话里的卡同一个处理函数。协调者收到的仍是同一条 `kind="answer"` 事件；线程不收到任何消息（`TestAThreadReadsTheCardsAboutIt` 断言线程事件数不变）。已答/已关的卡再答返回 409，所以两处不会各答一次。
+3. **在线程里放在哪：和协调者对话里一样，在正常的上下文里**。卡片按提问的时间插入线程的 transcript（`withDecisions`），所有状态都显示：等待中可直接作答，答完显示所选项，关闭显示原因。不另外钉在输入框上方（用户的决定：这张卡在线程里应该和在协调者里一样，就在对话上下文中；钉一份会让同一张卡在一屏出现两次、还挤占线程的对话高度）。已加载页之前的卡等“加载更早的消息”时再出现，不堆在顶部。线程里的卡标题写“协调者需要你来决定”（线程对话里要说明是谁在问），来源行里线程自己的名字不是链接。
+4. **同步**：卡片的每次变化（发卡、回答、关闭、被取代、自动回答）都以主线程的 `thread_event` 发布；页面除了更新协调者对话和顶栏，还把关于当前打开线程的卡更新进线程视图（`upsertDecisionAbout`）。打开线程、断线重连时读一次 `GET /threads/{thread}/decisions`，所以重新加载后状态正确。
+5. **自动回答只看协调者的设置**：线程自己的自动回答（#3060，管线程自己的审批和提问）不会回答协调者关于它的卡；卡片的自动回答只由项目的“协调者自动回答”决定，和协调者视图里一样。协调者自动回答后，线程里看到的是同一张卡，同样显示“已自动回答”（`TestAThreadsAutoAnswerLeavesTheCoordinatorsCardAboutIt`、`ThreadPanel.decisions.test.tsx`）。
+5. **计数不重复**：卡片不改变线程的状态——线程不会因为一张卡变成“等你处理”，所以“N 个等你处理”（按线程状态计）和“N 个决定等你回答”（按卡片计）各数各的，同一张卡只算一次（测试同上，断言线程状态仍为 idle）。
+
+## 测试
+
+- `internal/server/decisions_api_test.go` 的 `TestAThreadReadsTheCardsAboutIt`：线程只读到关于自己的卡（别的线程的、整个项目的不在）、最新在前、是协调者的原事件；从线程视图作答走协调者 choose，协调者恰好收到一条 answer，线程没有新事件；再答 409；pending 与重新读取都看到已答；线程状态不变。
+- 前端 `decision.test.ts`（按时间插入、已加载页之前的卡不插、流更新/新增/忽略别的线程与无线程的卡）、`ThreadPanel.decisions.test.tsx`（对话里按时间出现且只出现一次、选项与“标记为已处理”走决策处理函数而不是 `send`、答完显示所选项、关闭显示原因）。
+
+# 卡片的头：谁在问、要你做什么、会不会自动回答
+
+用户提出（2026-12-10）：卡片上的“需要你来决定”没说清是谁在问；“在问你”对应英文的 ask，中文应写成“请你回答”。等你处理的三种卡统一用一行头（`transcript/CardHeader`）：
+
+| 卡 | 中文 | 英文 |
+| --- | --- | --- |
+| 协调者的决策卡 | 协调者 · 请你决定 | Coordinator · Decision |
+| 线程的审批 | #66 · 请你批准（在线程里：本线程 · 请你批准） | #66 · Approval（This thread · Approval） |
+| 线程的提问 | #66 · 请你回答（在线程里：本线程 · 请你回答） | #66 · Ask（This thread · Ask） |
+
+- **关于什么**：决策卡第二行仍是来源，“关于 #66 <标题> · PR #214”（在它所关于的线程里写“关于本线程 · PR #214”，不链接自己）。没有把来源挤进头里：标题一长，头在顶栏的窄卡片里会被截断，来源恰恰是最需要看全的部分。
+- **右侧：会不会自动回答，按谁的设置**（悬停说明）。决策卡只看项目的“协调者自动回答”（`decisionAutoAt` 按服务端 `autoAnswerDeadline` 计算：off/未知值、设置打开前发出的卡都显示“不会自动回答”，否则“HH:MM 自动选推荐项”）；线程的提问看线程自己的设置（服务端给的 `auto_at`，“HH:MM 前没回答，将按“…”继续”）；审批永远“不会自动批准”（线程的自动回答只回答提问）。卡片答完或关闭后右侧不再显示。时间按界面语言格式化。
+- **已答**：决策卡的标记改为“已由协调者自动回答”；线程提问的答复行写“已由线程按推荐答案自动回答”。
+- **什么时候问的**（用户提出，2026-12-12：卡片没有时间，看不出是什么时候的、能不能忽略）：头的“谁 · 要你做什么”后接“· 5 分钟前”，同一行，灰色小字（`fontSizes.sm`、`text.secondary`，与消息的悬停时间同样式，不加强调色）。24 小时内用相对时间（`timeAgo`），更早用转录分隔线的“日期 · 时刻”（`dayLabel` + `clockLabel`，如“昨天 · 14:30”），悬停是完整日期时间（`fullLabel`），都按界面语言由 `Intl` 格式化，没有新文案。每分钟重绘一次，开着的页面不会一直停在“刚刚”；服务端时间略超前的卡读作“现在”。时间取自已有字段：决策卡与提议卡用事件的 `created_at`（对话里是条目的 `timestamp`），审批与提问用请求条目的 `timestamp`，不需要改 API。提议卡（`SuggestionsCard`）的头不是 `CardHeader`，时间放在它标题行的右侧，用同一个 `CardTime`。对话、“等你处理”、线程页三处是同一组卡，所以处处一样。
+  - 窄卡（“等你处理”栏）一行放不下时：时间始终完整，右侧的自动回答说明先让出宽度，“谁 · 什么”再省略；头这一行不撑宽卡片。
+  - 为什么相对时间而不是时刻：用户要判断的是“这张卡多旧、还要不要管”，“3 小时前”直接回答；跨天后相对时间（“2 天前”）反而要心算，改用日期。
+- **#66 从哪来**：卡片在线程之外显示时（概览里线程卡片的请求弹层），由 `TranscriptHostProvider` 的 `asker` 给出线程编号；线程自己的视图不传，显示“本线程”。
+
+测试：`transcript/CardHeader.test.tsx`（审批/提问的头、`asker`、自动回答说明、创建时间与 `cardTimeLabel`）、`NeedsYouView.test.tsx`（三类卡的时间与悬停）、`DecisionCard.test.tsx`（协调者视图的头、来源链接、按协调者设置的说明、已自动回答）、`ThreadPanel.decisions.test.tsx`（线程里“关于本线程”、线程自己设为 now 时仍按协调者设置显示、答完不显示）、`decision.test.ts`（`decisionAutoAt` 与服务端一致）。截图：`pr-assets/pr3112/headers/`。

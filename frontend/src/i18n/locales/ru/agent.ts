@@ -60,25 +60,19 @@ export default {
       "close": "Готово"
     },
     "hide": "Скрыть",
-    "restartTooltip": "Запустить быстрый старт заново",
-    "autoSkipped": "Пропущено: модель уже задана",
     "quickStart": "Быстрый старт",
     "done": "Готово",
     "expand": "Развернуть",
     "collapse": "Свернуть",
-    "resetProgress": "Сбросить прогресс",
     "hint": {
-      "connectProvider": "Подключите провайдера ИИ, чтобы начать",
       "selectModel": "Выберите модель, чтобы продолжить",
       "install": "Установите {{agent}} на свой компьютер",
       "apply": "Завершите настройку одним нажатием: {{action}}"
     },
     "provider": {
       "label": "Подключить провайдера ИИ",
-      "countOne": "1 провайдер",
       "count": "Провайдеров: {{count}}",
       "connect": "Подключить ИИ",
-      "addMore": "+ Подключить",
       "tooltip": "Подключите провайдера ИИ (например, OpenAI, Anthropic, DeepSeek), чтобы начать работу с {{agent}}."
     },
     "model": {
@@ -95,10 +89,7 @@ export default {
       "detected": "Последний запрос {{time}}",
       "installed": "Установлено",
       "confirm": "Я установил",
-      "confirmTooltip": "Выполните команду ниже, а затем подтвердите здесь, что {{agent}} установлен.",
       "description": "Установите {{agent}} на свой компьютер — скопируйте и выполните команду ниже.",
-      "npmOfficial": "официальный npm",
-      "npmMirror": "зеркало npm",
       "copy": "Копировать",
       "copied": "Скопировано!"
     },
@@ -107,8 +98,6 @@ export default {
       "applied": "Применено",
       "button": "Применить конфигурацию",
       "success": "Конфигурация применена!",
-      "viewConfig": "Конфиг",
-      "viewConfigAdvanced": "{{label}} (дополнительно)",
       "skip": "Пропустить",
       "tooltip": "Записать настройки прокси в файл конфигурации {{agent}} одним нажатием.",
       "failed": "Не удалось применить",
@@ -142,6 +131,7 @@ export default {
       "claude_desktop": "Направьте стороннюю инференцию Claude Desktop через ваших провайдеров",
       "codex": "Ассистент программирования OpenAI Codex через прокси Tingly Box",
       "opencode": "Среда разработки OpenCode с поддержкой собственных ключей",
+      "amp": "Агент программирования Amp через Tingly Box с помощью Model Routing → Custom URL в Amp. Amp обращается к этому адресу со своих серверов, поэтому он должен быть публично доступным HTTPS-адресом, а не localhost.",
       "xcode": "Ассистент программирования в Xcode через прокси Tingly Box для разработки под iOS/macOS",
       "vscode": "Свои ключи: используйте собственные API-ключи в VS Code Copilot через прокси Tingly Box",
       "cursor": "Редактор кода Cursor через прокси Tingly Box с включённой по умолчанию совместимостью с Cursor. Cursor обращается к этому адресу со своих облачных серверов, поэтому он должен быть публично доступен по HTTPS, а не localhost.",
@@ -159,18 +149,12 @@ export default {
       "installDescription": "Установите расширение Tingly Box из VS Code или Marketplace.",
       "installInVSCode": "Установить в VS Code",
       "viewMarketplace": "Открыть Marketplace",
-      "applyStepLabel": "Следуйте руководству VS Code",
-      "applyStepDescription": "Откройте расширение Tingly Box в VS Code и следуйте встроенному руководству по настройке.",
-      "openGuide": "Открыть руководство",
       "configTitle": "Настройка VS Code",
       "modalDescription": "Установите расширение Tingly Box, затем следуйте руководству по настройке внутри VS Code. Расширение само пропишет нужный эндпоинт и API-ключ.",
     },
     "pi": {
       "installDescription": "Установите pi на свой компьютер — инструкции по настройке смотрите в репозитории.",
       "viewRepo": "Открыть на GitHub",
-      "applyStepLabel": "Настроить Pi",
-      "applyStepDescription": "Укажите в pi base URL провайдера и API-ключ из значений выше — точные названия параметров смотрите в документации pi.",
-      "openGuide": "Посмотреть конфиг",
       "configTitle": "Настройка Pi",
       "modalDescription": "Укажите в pi base URL провайдера и API-ключ, показанные на этой странице, а точные параметры конфигурации смотрите в репозитории ниже."
     },
@@ -203,24 +187,18 @@ export default {
       "openWebUi": "Открыть веб-интерфейс",
       "installDescription": "Запустите DeepSeek Harness локально командой `npx @deepseek-ai/dsh web` (нужен Node.js) — веб-интерфейс поднимется на http://127.0.0.1:3080. Tingly Box не запускает dsh за вас; кнопка ниже открывает уже работающий интерфейс. Обратите внимание: dsh находится в стадии предварительной версии, и его конфигурация может измениться.",
       "viewRepo": "Открыть на GitHub",
-      "applyStepLabel": "Настроить DSH",
-      "applyStepDescription": "Укажите в плагине провайдера моделей dsh base URL и API-ключ из значений выше — точные параметры плагина смотрите в документации dsh.",
-      "openGuide": "Посмотреть конфиг",
       "configTitle": "Настройка DSH",
       "modalDescription": "Укажите в плагине провайдера моделей dsh base URL и API-ключ, показанные на этой странице, а параметры плагина смотрите в репозитории ниже.",
       "applyFailed": "Не удалось применить конфигурацию"
     }
   },
   "scenarioOverview": {
-    "title": "Агент",
+    "title": "ИИ-шлюз",
     "subtitle": "Выберите сценарий для настройки. Скройте те, которыми не пользуетесь, чтобы боковая панель осталась опрятной.",
     "showInSidebar": "Показывать в боковой панели",
     "hideFromSidebar": "Скрыть из боковой панели",
     "hidden": "Скрыт",
-    "notConfigured": "Не настроен",
-    "ruleCountOne": "1 правило",
-    "ruleCount": "Правил: {{count}}",
-    "editTooltip": "Показать или скрыть агентов",
+    "editTooltip": "Изменить навигацию шлюза",
     "powerUps": {
       "title": "Усиления",
       "subtitle": "Дополнительные возможности. Включите — и они появятся на панели навигации слева, выключите — скроются.",
@@ -228,7 +206,7 @@ export default {
       "experimentalTooltip": "Экспериментальная функция",
       "beta": "Бета",
       "betaTooltip": "Бета — работает, но ещё развивается",
-      "remoteDesc": "Управляйте агентами из мессенджеров — подключите ботов для удалённого управления и уведомлений."
+      "openSettings": "Открыть в настройках",
     },
     // Полные названия продуктов для карточек обзора, где короткая подпись в навигации неоднозначна.
     "titles": {
@@ -239,6 +217,7 @@ export default {
       "claude_desktop": "Используйте своих провайдеров как шлюз сторонней инференции для Claude Desktop.",
       "codex": "Настройте Codex CLI на работу с вашими ключами провайдеров.",
       "opencode": "Открытый агент программирования, работающий на вашем провайдере.",
+      "amp": "Направьте модели Amp через вашего провайдера с помощью подключения Custom URL в Amp.",
       "xcode": "Подключите свою модель к интеллектуальным подсказкам Xcode.",
       "vscode": "Работа VS Code Copilot Chat через Tingly Box.",
       "cursor": "Подключите свою модель к Cursor со встроенной совместимостью.",
@@ -256,7 +235,6 @@ export default {
   },
   "clientConfigStatus": {
     "applied": "Применено",
-    "appliedTooltip": "{{path}} направляет запросы через Tingly Box с моделями, показанными на этой странице.",
     "outdated_one": "Конфигурация устарела ({{count}} отличие)",
     "outdated_few": "Конфигурация устарела ({{count}} отличия)",
     "outdated_many": "Конфигурация устарела ({{count}} отличий)",
@@ -297,7 +275,6 @@ export default {
     "step2": "2. Пропустите онбординг — чтобы Claude Code работал сразу",
     "step3": "3. Строка состояния (необязательно)",
     "quickApply": "Применить конфигурацию",
-    "quickApplyWithStatusLine": "Применить конфигурацию и строка состояния",
     "statusLine": {
       "description": "Установите интеграцию строки состояния, чтобы видеть информацию о запросах в терминале в реальном времени.",
       "jsonDescription": "Настройте интеграцию строки состояния, чтобы показывать информацию о запросах в приглашении терминала в реальном времени.",
@@ -308,7 +285,6 @@ export default {
     "modal": {
       "title": "Руководство по настройке Claude Code",
       "subtitle": "Выполните эти шаги, чтобы Claude Code работал через прокси Tingly Box",
-      "dontRemindAgain": "Больше не напоминать"
     },
     "profile": {
       "renameProfile": "Переименовать профиль",
@@ -322,8 +298,6 @@ export default {
       "settingsGenerated": "Сгенерированы",
       "settingsNotGenerated": "Ещё не сгенерированы",
       "copySettingsFile": "Копировать путь к файлу настроек",
-      "switchToGlobal": "Переключить на глобальную команду",
-      "switchToNpm": "Переключить на команду npm",
       "copyCommand": "Копировать команду",
       "clickToCopy": "Нажмите, чтобы скопировать команду",
       "renameTitle": "Переименовать профиль",
@@ -384,6 +358,12 @@ export default {
       "noProvider": "Нет OAuth-провайдера Codex — сначала войдите",
       "selectProvider": "Выберите OAuth-провайдера Codex",
       "keepExisting": "Оставить текущий auth.json (не изменять)"
+    },
+    "network": {
+      "title": "Сеть",
+      "systemProxy": "Системный прокси",
+      "systemProxyPurpose": "Codex использует системный прокси для своих соединений",
+      "systemProxyTooltip": "Codex подключается к OpenAI по WebSocket, который без этой опции игнорирует прокси. С ней Codex следует настройкам прокси macOS / Windows (включая PAC), затем HTTPS_PROXY. Включите, если OpenAI доступен только через прокси. В Codex функция экспериментальная; выключено — поведение Codex по умолчанию. Остальные ключи [features] в config.toml сохраняются."
     }
   },
   "openCodeConfig": {
@@ -401,6 +381,25 @@ export default {
     "applySuccess": "Конфигурация DeepSeek Harness записана в $DSH_HOME",
     "applyFailed": "Не удалось применить конфигурацию",
     "modelsPreviewNote": "Идентификаторы моделей, записанные в settings.yaml: {{models}}"
+  },
+  "ampConfig": {
+    "title": "Настроить Amp",
+    "subtitle": "Добавьте Tingly Box как подключение Custom URL в Model Routing Amp",
+    "cloudNote": "Amp запускает модель на <strong>своих серверах</strong>, а не в amp CLI на вашей машине, поэтому Tingly Box не может перехватить её локально. Этот Base URL вызывают серверы Amp, поэтому он должен быть доступен из интернета по <strong>HTTPS</strong>.",
+    "unreachable": "Этот адрес похож на локальный или частный, поэтому <strong>в таком виде он не сработает</strong>: сначала откройте этот сервер в интернет (например, Cloudflare Tunnel или ngrok) или используйте публично развёрнутый Tingly Box.",
+    "reachable": "Перед добавлением в Amp убедитесь, что адрес действительно доступен из интернета. Если он принимает только известные IP, разрешите исходящие IP Amp.",
+    "step1": "Откройте <strong>ampcode.com</strong> → <strong>Settings</strong> → <strong>Model Routing</strong> (администраторы: <strong>Workspace Model Routing</strong>)",
+    "step2": "Нажмите <strong>Add Provider</strong> и выберите <strong>Custom URL</strong>",
+    "step3": "Введите:",
+    "baseUrl": "Base URL",
+    "format": "Формат API",
+    "formatValue": "anthropic-messages (Claude) · chat-completions или responses (OpenAI)",
+    "apiKey": "API key",
+    "step4": "В <strong>Model mapping</strong> добавьте модели для маршрутизации (<code>provider/model</code>) или используйте <strong>Refresh Models List</strong>. Затем нажмите <strong>Check Access</strong>",
+    "modelsNote": "Запросы маршрутизируются правилами Amp с этой страницы: правило * покрывает все ID моделей, а правила с точными ID также видны в Refresh Models List. Amp предлагает только модели с известными лимитами токенов; для остальных задайте их в Model Metadata Overrides.",
+    "migrateNote": "Раньше использовали автонастройку Amp? Удалите amp.url из ~/.config/amp/settings.json и запись apiKey@<этот шлюз> из ~/.local/share/amp/secrets.json: текущие версии Amp CLI через неё не работают.",
+    "viewDocs": "Документация Model Routing Amp",
+    "done": "Готово"
   },
   "prompt": {
     "menu": "Промпт",
@@ -660,14 +659,12 @@ export default {
       "ordinaryUsage": "Предоставлять через MCP",
       "serverUsage": "Использовать на сервере",
       "ordinaryHint": "Выберите инструменты для клиентов MCP. Общие подключения находятся в Tool.",
-      "serverHint": "Шлюз выполняет Server Tools во время запросов к модели и передаёт результаты. Advisor требует контекст диалога.",
       "noAssignedTools": "Выберите инструменты для включения этого назначения.",
       "chooseTools": "Выбрать инструменты",
       "chooseOrdinary": "Выбрать инструменты для публикации",
       "chooseServer": "Выбрать серверные инструменты",
       "chooseToolsHint": "Добавление в эту группу не меняет другое использование. Встроенные и внешние источники используют общий каталог.",
       "addTool": "Добавить инструмент",
-      "advisorTestHint": "Advisor требует контекст беседы. Настройте модель консультации в Server Tool, затем проверьте запросом модели."
     },
     "routing": {
       "ordinaryTools": "Клиенты MCP",
@@ -676,7 +673,6 @@ export default {
       "refresh": "Обновить связи использования",
       "discovering": "Определение действующих маршрутов…",
       "ordinaryHint": "Клиент вызывает инструмент через MCP и получает результат.",
-      "serverHint": "Шлюз исполняет вызовы инструментов модели и возвращает результаты для продолжения ответа.",
       "manageOrdinary": "Управлять публикацией MCP",
       "manageServer": "Настроить серверные инструменты",
       "configureClient": "Настроить клиент",
@@ -726,7 +722,6 @@ export default {
       "toolCount": "инструментов"
     },
     "relationships": {
-      "advisorImpact": "Настройки советника влияют на Server Tool и модель консультации. Обычным клиентам этот инструмент недоступен.",
       "view": "Посмотреть связи использования",
       "focus": "Выбрать подключение",
       "all": "Все связи использования",
@@ -761,7 +756,6 @@ export default {
       "sourceOff": "Общее подключение отключено",
       "discoveryFailed": "Обнаружение не завершено; доступность не подтверждена",
       "failedConnection": "Подключение не удалось; доступность инструментов не подтверждена",
-      "advisorUnconfigured": "Модель советника не настроена; доступность не подтверждена",
       "disconnected": "Подключение не установлено; доступность не подтверждена",
       "noTools": "В этом подключении инструменты не обнаружены",
       "allowListOff": "Список разрешённых инструментов источника не включает этот инструмент",
@@ -771,7 +765,6 @@ export default {
       "clientOff": "Клиент отключён",
       "sourceNotGranted": "Клиенту не разрешён доступ к этому подключению",
       "toolNotGranted": "Клиенту не разрешён доступ к этому инструменту",
-      "advisorContext": "Советнику требуется контекст модели шлюза",
       "notConfirmed": "Не подтверждено действующей конфигурацией; обновите для проверки",
       "builtin": "Встроенный",
       "external": "Внешний"
@@ -787,7 +780,6 @@ export default {
       "configureInTool": "Настроить подключение в Tool",
       "sharedAssetEnabled": "Подключение включено (выключение отключает все его инструменты во всех профилях)",
       "openMCP": "Открыть MCP",
-      "configureAdvisor": "Настроить модель Advisor",
       "sharedConnectionEnabled": "Включить общее подключение (для Tool и Server Tool)",
       "sharedToolOff": "Инструмент отключён в общем подключении. Включите его на странице Tool.",
       "overviewNav": "MCP",
@@ -799,7 +791,6 @@ export default {
       "manageConnections": "Управление подключениями инструментов",
       "clientConnections": "подключений клиентов",
       "toolPageHint": "Подключайте источники, проверяйте все инструменты и параметры, тестируйте и настраивайте общие подключения.",
-      "serverPageHint": "Управляйте инструментами шлюза для запросов к моделям. Здесь же настраивается модель Advisor.",
       "clientAccessSection": "Подключения клиентов",
       "clientToolSection": "Инструменты, опубликованные через MCP",
       "serverToolSection": "Инструменты шлюза",
@@ -842,7 +833,6 @@ export default {
       "chooseDestination": "Choose a client or Server Tools in settings",
       "whoUses": "Кто использует эти инструменты?",
       "ordinaryHint": "Клиент вызывает эти инструменты через MCP и продолжает обработку результата. Здесь можно выбрать доступ и получить команду подключения.",
-      "serverHint": "Шлюз выполняет эти инструменты во время запроса к модели, передаёт результаты и продолжает ответ. Команда подключения клиента не нужна.",
       "serverToolsAssigned": "Server Tools назначено",
       "noServerTools": "Choose Server Tools in a connection’s settings when needed.",
       "manageServerTools": "Configure Server Tools",
@@ -899,12 +889,10 @@ export default {
       "connectionOff": "This connection is off. Enable it to discover and use its tools.",
       "connectionFailed": "Connection failed. Check the address and authentication, then retry.",
       "connectionPending": "This connection needs to be checked or configured.",
-      "consultationSetup": "Consultation model",
       "connectionSettings": "Настройки подключения",
       "saveConnection": "Сохранить подключение",
       "chooseUsage": "Как использовать эти инструменты?",
       "usageExplanation": "Ordinary tools are called by your client. Server Tools are executed by the gateway during a model request. A standard tool can be used in both paths.",
-      "advisorContext": "Advisor выполняется шлюзом во время запросов к модели: у него есть переключатель и модель консультации, но в профили он не входит.",
       "emptyDiscovery": "The connection returned no tools.",
       "testTool": "Проверить инструмент",
       "restrictedTool": "Excluded by the connection allow list. Adjust it in connection settings.",
@@ -966,18 +954,13 @@ export default {
       "saveAndConnect": "Сохранить и получить команду",
       "confirmRemoveClient": "Confirm client removal",
       "removeClient": "Remove client connection",
-      "advisorName": "Advisor",
-      "advisorDescription": "Шлюз обращается за советом ко второй модели и передаёт результат текущей модели.",
-      "chooseModel": "Выбрать модель консультации",
-      "noProvider": "Провайдер консультации не выбран",
-      "noModel": "Модель не выбрана",
       "saving": "Сохранение…",
       "save": "Сохранить",
       "experimental": "Экспериментальная функция",
-      "closeModel": "Закрыть",
       "renameProfile": "Переименовать профиль",
       "defaultNavCaption": "Профиль по умолчанию",
       "defaultChipLabel": "По умолчанию",
+      "defaultNavName": "Сервер",
       "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Профиль по умолчанию · все инструменты, включая будущие",
       "profileOnStatus": "Включён",
@@ -988,7 +971,6 @@ export default {
       "addToFile": "Добавить в",
       "customHint": "Через этот профиль доступны только добавленные сюда инструменты; новые не добавляются автоматически. Выключенный инструмент остаётся в списке, но недоступен.",
       "serverToolsNav": "Server Tools",
-      "serverToolsTitle": "Server Tools",
       "serverToolsHint": "Предоставляются и выполняются Tingly Box. Настройте сервис и включите его инструменты. Server Tools глобальны и не доступны через профили MCP.",
       "legendConfigVsEnabled": "«Конфигурация» — это что представляет собой сервер и как он подключается. «Переключатели» решают, работают ли его инструменты. Инструмент доступен, только если он включён здесь глобально и включён в профиле MCP, выбранном клиентом; профиль может сузить список, но не может включить инструмент, выключенный здесь.",
       "legendServerTools": "Server Tools выполняются внутри запросов к модели, а не через профиль MCP. Сначала настройте сервис, затем включите каждый инструмент здесь; эти переключатели глобальны.",
@@ -1021,7 +1003,6 @@ export default {
       "detail_proxy": "Прокси",
       "missing_endpoint": "Нужен URL",
       "missing_command": "Нужна команда",
-      "missing_advisorModel": "Нужна модель консультации",
       "missing_envValue": "Нужно значение переменной",
       "missing_headerValue": "Нужно значение заголовка",
       "newProfileAction": "Новый профиль MCP",

@@ -18,14 +18,12 @@ func (m *Threads) NewSession(threadID string, src Source) (*db.Thread, error) {
 	if err != nil {
 		return nil, err
 	}
-	prompter := m.prompter(threadID)
-	prompter.mu.Lock()
-	pending := len(prompter.pending) != 0
-	prompter.mu.Unlock()
+	pending := m.engine.AsksOpen(threadID)
 	m.mu.Lock()
 	heldReport := m.held[threadID] != nil
 	m.mu.Unlock()
-	if pending || heldReport || m.Running(threadID) || len(m.engine.BackgroundTasks(t.SessionID)) != 0 {
+	st := m.stateOf(threadID)
+	if pending || heldReport || m.runningWith(threadID, st) || len(st.Tasks) != 0 {
 		return nil, fmt.Errorf("cannot start a new session while work or a request is pending; finish or stop it first: %w", ErrBusy)
 	}
 	if err := m.engine.Release(t.SessionID); err != nil {

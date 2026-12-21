@@ -1,4 +1,5 @@
 import type { FlagSpec, RuleFlags, RuleFlagsApi, VisionProxyServiceRef } from '@/components/RoutingGraphTypes';
+import type { Translate } from '@tingly/ui/utils/translate';
 
 // FLAG_I18N_KEYS maps a registry key to its translated label/description. The
 // backend registry is the single source of the flag list, but its copy is
@@ -23,7 +24,7 @@ const FLAG_I18N_KEYS: Record<string, { label: string; description: string }> = {
  * translated copy when the app ships keys for that flag key. */
 export function localizeFlagSpec<T extends FlagSpec>(
     spec: T,
-    t: (key: string, options?: { defaultValue?: string }) => string,
+    t: Translate,
 ): T {
     const keys = FLAG_I18N_KEYS[spec.key];
     if (!keys) return spec;
@@ -153,4 +154,37 @@ export function toggleMultiEnumValue(current: string | undefined, option: string
     if (idx >= 0) values.splice(idx, 1);
     else values.push(option);
     return values.join(',');
+}
+
+// THINKING_LADDER mirrors thinking.Ladder on the server: the levels it can
+// order. Custom thinking levels are never clamped to or from.
+const THINKING_LADDER = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+
+// thinkingEffortOptionAllowed reports whether a thinking_effort option is sent
+// unchanged under the rule's own thinking_levels set. "By Client" ('') always
+// is; with no set, or a set of only custom levels, every level is; "off" is
+// when the set allows off or OpenAI's none.
+export function thinkingEffortOptionAllowed(flags: RuleFlags | undefined, value: string): boolean {
+    if (value === '') return true;
+    const levels = multiEnumValues(flags, 'thinking_levels').filter((l) => THINKING_LADDER.includes(l));
+    if (levels.length === 0) return true;
+    if (value === 'off') return levels.includes('off') || levels.includes('none');
+    return levels.includes(value);
+}
+
+// customMultiEnumValues are the selected values of a multi_enum flag that are
+// not among the spec's options (typed in when the spec allows custom values).
+export function customMultiEnumValues(flags: RuleFlags | undefined, spec: FlagSpec): string[] {
+    const known = new Set((spec.options || []).map((o) => o.value));
+    return multiEnumValues(flags, spec.key).filter((v) => !known.has(v));
+}
+
+// withCustomMultiEnumValues replaces the custom part of a multi_enum value with
+// the comma-separated text typed in, keeping the checked options. A typed
+// value that is one of the options checks it instead of being dropped.
+export function withCustomMultiEnumValues(flags: RuleFlags | undefined, spec: FlagSpec, text: string): string {
+    const known = new Set((spec.options || []).map((o) => o.value));
+    const checked = multiEnumValues(flags, spec.key).filter((v) => known.has(v));
+    const typed = text.split(',').map((s) => s.trim().toLowerCase()).filter((s) => s !== '');
+    return [...new Set([...checked, ...typed])].join(',');
 }

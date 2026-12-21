@@ -2,10 +2,11 @@
 export default {
   "logViewer": {
     "views": "Разделы журнала",
+    "debugMode": "Режим отладки",
     "tabs": {
-      "requests": "Запросы",
+      "requests": "Запросы к моделям",
       "usage": "Использование",
-      "system": "Система"
+      "system": "HTTP-запросы"
     },
     "search": "Поиск запросов",
     "errorsOnly": "Только ошибки",
@@ -43,6 +44,8 @@ export default {
     "newRequests_many": "{{count}} новых запросов",
     "newRequests_other": "{{count}} нового запроса",
     "columns": {
+      "level": "Уровень",
+      "message": "Сообщение",
       "time": "Время",
       "agent": "Агент",
       "model": "Модель",
@@ -132,19 +135,50 @@ export default {
       "useDesktopHint": "Вернуться к полному интерфейсу"
     }
   },
+  "designWorkspace": {
+    "importArchive": "Импорт ZIP или PowerPoint",
+    "archive": "Скачать ZIP",
+    "archiveFull": "Скачать полный ZIP",
+    "claudeDesign": "Скачать для Claude Design",
+    "claudeDesignNotes": "Сохранено для Claude Design. Часть не переносится (живые данные, локальные дизайн-системы или отсутствующие файлы); проверьте пакет, прежде чем делиться.",
+    "pptxRefused": "Не удалось преобразовать файл PowerPoint. Проверьте файл и повторите попытку.",
+    "claudeDesignUnsupported": "Пакеты Claude Design здесь не поддерживаются. Используйте ZIP-проект или презентацию PowerPoint.",
+    "importInvalid": "Этот файл не является ZIP-проектом, который может импортировать сервер.",
+    "archiveJournalSkipped": "Журнал изменений пропущен.",
+    "archiveSystemsSkipped": "Отдельные дизайн-системы пропущены.",
+    "archiveFilesSkipped": "Пропущено файлов: {{count}}.",
+    "archivePartial": "Некоторые элементы пропущены.",
+    "enable": "Включить",
+    "enableOpen": "Включить и открыть",
+    "description": "Создание и редактирование проектов. При отключении рисунки останутся доступны.",
+    "title": "Дизайн",
+    "projects": "Все проекты",
+    "error": "Не удалось открыть Tingly-Design. Проверьте подключение.",
+    "retry": "Повторить",
+    "move": "В корзину",
+    "trash": "Корзина",
+    "conflict": "Имя занято. Обновите список и повторите попытку.",
+    "actionError": "Не удалось выполнить действие. Проверьте проект и повторите попытку.",
+    "refreshError": "Действие выполнено, но список не обновлён.",
+    "new": "Новый дизайн",
+    "recent": "Design",
+    "unavailable": "Сервер не поддерживает это действие."
+  },
   "layout": {
-    "workspace": "Рабочее пространство",
+    "workspace": "Проекты",
     "workspaceRail": "Проекты",
-    "workspaceTip": { "title": "Знакомьтесь: рабочее пространство", "text": "Проекты, рабочие каталоги и чаты IM — в одном месте." },
-    "workspaceGate": { "title": "Включите рабочее пространство", "text": "Включите расширение «Рабочее пространство», чтобы пользоваться проектами, рабочими каталогами и чатами IM.", "enable": "Включить рабочее пространство", "error": "Не удалось включить рабочее пространство. Попробуйте ещё раз." },
+    "workspaceTip": { "title": "Знакомьтесь: Проекты", "text": "Проекты, рабочие каталоги и чаты IM — в одном месте." },
+    "workspaceGate": { "title": "Включите «Проекты»", "text": "Включите расширение «Проекты», чтобы пользоваться проектами, рабочими каталогами и чатами IM.", "enable": "Включить «Проекты»", "error": "Не удалось включить «Проекты». Попробуйте ещё раз." },
     "projects": "Проекты",
     "projectsWaiting": "Claude ждёт вашего ответа",
-    "appTitle": "Tingly Box",
     "slogan": "Ваш интеллект под управлением.",
     "version": "версия<br/>{{version}}",
     "settings": "Настройки",
     "nav": {
-      "home": "Агент",
+      "home": "ИИ-шлюз",
+      "gatewayRail": "ИИ-шлюз",
+      "railAgent": "Агенты",
+      "workspaceGroup": "Рабочая область",
       "settings": "Настройки",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",
@@ -152,6 +186,7 @@ export default {
       "useClaudeCode": "Claude Code",
       "useClaudeDesktop": "Claude Desktop",
       "useOpenCode": "OpenCode",
+      "useAmp": "Amp",
       "usePi": "Pi",
       "useWorkBuddy": "WorkBuddy",
       "useDsh": "DeepSeek",
@@ -169,19 +204,28 @@ export default {
       "prompt": "Промпт"
     },
     "sidebar": {
+      "fold": "Свернуть {{name}}",
+      "unfold": "Развернуть {{name}}",
       "pinToTop": "Закрепить вверху",
       "unpin": "Открепить",
       "newProfile": "Новый профиль",
       "newTeam": "Новая команда",
       "profileName": "Название профиля",
-      "createProfileTooltip": "Создать новый профиль Claude Code с собственными настройками",
+      "profileHowTooltip": "Что такое профиль?",
+      "profileHowTitle": "Профили Claude Code",
+      "profileHowLead": "Запускайте Claude Code с другими моделями рядом с основной конфигурацией, например недорогую модель для рутины и Claude для сложных задач. Основная конфигурация не меняется.",
+      "profileHowStep1": "Создайте профиль кнопкой «Новый профиль» или продублируйте основную конфигурацию, чтобы начать с её моделей.",
+      "profileHowStep2": "Выберите его модели в «Правилах моделей» профиля.",
+      "profileHowStep3": "Запустите из терминала:",
+      "profileHowStep3b": "или выберите его для треда Projects или чатов бота.",
+      "profileHowNote": "Ваш ~/.claude/settings.json не меняется; у каждого профиля свой файл настроек.",
       "createTeamTooltip": "Создать изолированное рабочее пространство команды",
       "sloganTooltip": "Для соло-разработчиков, команд и агентов.",
       "collapse": "Свернуть боковую панель",
       "doneEditing": "Готово",
       "expand": "Развернуть боковую панель"
     },
-    "featureSwitch": { "disable": "Отключить {{name}}", "disabledTitle": "{{name}} отключено", "disabledText": "Включить снова можно в Настройки → Расширения.", "teamTitle": "Команда включена", "teamText": "Команда включена по умолчанию. Эта кнопка её отключает." },
+    "featureSwitch": { "disable": "Отключить {{name}}", "disabledTitle": "{{name}} отключено", "disabledText": "Включить снова можно в Настройки → Расширения." },
     "coachMarks": {
       "gotIt": "Понятно",
       "agentVisibility": {
@@ -190,15 +234,12 @@ export default {
       },
       "powerUps": {
         "title": "Расширения переехали сюда",
-        "text": "Team, Image, Projects, Bench и другие необязательные пункты теперь включаются и выключаются в этом меню, в разделе «Расширения»."
+        "text": "VModel, Проекты, Guardrails и другие необязательные пункты теперь включаются и выключаются в этом меню, в разделе «Расширения»."
       }
     },
     "activityBar": {
       "disconnected": "Нет связи",
-      "disconnectedDebug": "Нет связи (отладка)",
       "offline": "Нет связи",
-      "devMode": "Dev",
-      "newVersionAvailable": "Обновление",
       "error": "Ошибка",
       "theme": "Тема",
       "light": "Светлая",
@@ -208,7 +249,6 @@ export default {
       "ds": "DeepSeek",
       "click": "Нажмите",
       "feedback": "Обратная связь",
-      "feedbackTooltip": "Отправить отзыв (откроется GitHub Issues)",
       "preferences": "Настройки интерфейса",
       "allSettings": "Все настройки"
     },
@@ -225,7 +265,10 @@ export default {
     "dashboard": "Панель",
     "team": "Команда",
     "usage": "Использование",
+    "experimentalBadge": "Экспериментально",
     "bench": "Тестовый стенд",
+    "dashboardOverview": "Обзор",
+    "allTeams": "Все команды",
     "userUsage": "Использование командой",
     "quotaHistory": "История квот",
     "heatmap": "Тепловая карта",
@@ -235,7 +278,6 @@ export default {
     "remote": "IM",
     "image": "Изображения",
     "imageRail": "Картинки",
-    "imagePlayground": "Песочница",
     "remoteControl": "Удалённый доступ",
     "notify": "Уведомления IM",
     "imBots": "IM-боты",
@@ -253,10 +295,8 @@ export default {
     "policyGroups": "Группы политик",
     "policies": "Политики",
     "guardrailsHistory": "История",
-    "protectedCredentials": "Секреты",
     "mcp": "MCP",
     "sources": "Источники",
-    "localMode": "Локальный режим",
     "credentials": "Ключи",
     "virtualModels": "Виртуальные модели",
     "virtualModelsNavLabel": "VModel",
@@ -277,10 +317,8 @@ export default {
     "help": "Советы и помощь",
     "helpShort": "Помощь",
     "powerUps": "Расширения",
-    "powerUpsRail": "Модули",
     "tools": "Утилиты",
     "servertool": "Серверные",
-    "botsRunning": "Работает ботов: {{active}} из {{total}}"
   },
   "system": {
     "pageTitle": "Состояние сервера",
@@ -294,13 +332,6 @@ export default {
       "lastUpdated": "Обновлено: {{time}}",
       "loading": "Загрузка...",
       "unavailable": "Недоступно"
-    },
-    "prompts": {
-      "enterPort": "Укажите порт сервера:",
-      "enterClientId": "Укажите client ID (web):"
-    },
-    "confirmations": {
-      "stopServer": "Остановить сервер?"
     },
     "notifications": {
       "startSuccess": "{{message}}",
@@ -334,14 +365,10 @@ export default {
     "accessControl": {
       "userToken": "Пользовательский токен (панель управления)",
       "modelToken": "Токен модели (API-прокси)",
-      "userTokenDesc": "Этот токен защищает доступ к веб-панели управления. Пользователям API выдавайте токен модели.",
-      "modelTokenDesc": "Передайте этот токен тем, кому нужен доступ к API.",
       "copy": "Копировать",
       "copied": "Скопировано!",
       "resetToken": "Сбросить токен",
       "resetting": "Сброс...",
-      "viewFullToken": "Показать токен целиком",
-      "fullTokenWarning": "Храните токен в безопасности. Любой, у кого он есть, получит доступ к вашей панели управления.",
       "secure": "Токен надёжен (сгенерирован случайно)",
       "warning": {
         "default": "Вы используете пользовательский токен по умолчанию. Это небезопасно! Сбросьте его на случайный.",
@@ -379,14 +406,15 @@ export default {
       "projects": "Проекты",
       "enableProjects": "Работайте с Claude Code из веба и чатов в мессенджерах: запускайте его в выбранной папке или передайте работу проекту — координатор запустит каждую задачу как поток в отдельном git worktree.",
       "projectsEnabledInfo": "Теперь любой, кто может войти в этот tingly-box или пользоваться удалённым управлением через одного из его ботов, может запускать Claude Code на этой машине — в выбранных папках и репозиториях — и разрешать его вызовы инструментов.",
+      "remoteHosts": "Удалённые хосты",
+      "enableRemoteHosts": "Просматривайте проекты и потоки на другой машине, где запущен доступный по SSH tingly-box. Только чтение; ответы и подтверждения — на той машине.",
       "title": "Экспериментальные возможности",
       "description": "Эти экспериментальные возможности действуют глобально для всех сценариев. Отдельные сценарии могут переопределять эти настройки.",
+      "gearNote": "Те же переключатели, что в меню-шестерёнке внизу слева (Настройки интерфейса → Расширения). Переключение в одном месте меняет оба.",
       "skills": "Навыки",
       "guardrails": "Защита",
-      "bench": "Bench",
       "enableIdeSkills": "Управление фрагментами кода и навыками из вашей IDE",
       "enableGuardrails": "Блокировка рискованных вызовов инструментов и фильтрация чувствительных ответов",
-      "enableBench": "Тестовый стенд для проб — произвольные клиентские запросы, оверлеи флагов и редактирование payload",
       "on": "Вкл",
       "off": "Выкл",
       "enabled": "включено",
@@ -400,7 +428,6 @@ export default {
       "version": "Версия",
       "license": "Лицензия",
       "github": "GitHub",
-      "devMode": "Режим разработки",
       "available": "доступна",
       "copyVersion": "Копировать версию",
       "versionCopied": "Версия скопирована в буфер обмена",
@@ -454,8 +481,6 @@ export default {
     }
   },
   "update": {
-    "newVersionAvailable": "Доступна новая версия",
-    "versionAvailable": "Новая: {{latest}} (у вас {{current}})",
     "download": "Скачать",
     "close": "Закрыть",
     "checking": "Проверка обновлений...",
@@ -511,15 +536,11 @@ export default {
     "tokenHelper": "Введите пользовательский токен для доступа к интерфейсу и управлению",
     "loginButton": "Войти",
     "validating": "Проверка...",
-    "generateTokenButton": "Сгенерировать новый токен",
     "errors": {
       "invalidToken": "Неверный токен. Проверьте его и попробуйте снова.",
       "validationFailed": "Не удалось проверить токен. Проверьте соединение и попробуйте снова.",
       "enterValidToken": "Введите корректный токен"
     },
-    "success": {
-      "loginSuccess": "Вход выполнен! Перенаправление..."
-    }
   },
   "home": {
     "tabs": {
@@ -535,7 +556,6 @@ export default {
     "token": {
       "generated": "{{label}} скопирован в буфер обмена!",
       "copyFailed": "Не удалось скопировать в буфер обмена",
-      "generationFailed": "Не удалось сгенерировать токен: {{error}}",
       "refresh": {
         "title": "Подтвердите обновление токена",
         "alert": "Важное напоминание",
@@ -543,24 +563,16 @@ export default {
         "button": "Подтвердить обновление"
       }
     },
-    "notifications": {
-      "providerAdded": "Провайдер успешно добавлен!",
-      "providerAddFailed": "Не удалось добавить провайдера: {{error}}"
-    }
   },
   "onboarding": {
     "title": "Добро пожаловать в Tingly Box",
     "subtitle": "Добавьте первого провайдера ИИ, чтобы начать. Выберите из каталога или воспользуйтесь режимом «Вставить и распознать» — мы разберёмся с остальным.",
     "hint": "Распознавание происходит локально; вставленный текст никуда не отправляется.",
     "browse": {
-      "searchPlaceholder": "Поиск провайдеров",
       "empty": "Нет провайдеров, подходящих под запрос.",
       "selectProvider": "Выбрать этого провайдера",
-      "customProvider": "Свой провайдер",
-      "customProviderHint": "Укажите собственный эндпоинт",
       "section": {
         "global": "Мировые",
-        "china": "Китай (материк)",
         "custom": "Свои"
       }
     },
@@ -581,8 +593,8 @@ export default {
     "success": "Провайдер добавлен! Теперь можно создавать сценарии.",
     "dialog": {
       "title": "Провайдер добавлен",
-      "message": "Ваш провайдер ИИ успешно добавлен. Перейти на страницу агентов, чтобы начать им пользоваться?",
-      "goToAgents": "Перейти к агентам",
+      "message": "Ваш провайдер ИИ успешно добавлен. Перейти на страницу ИИ-шлюза, чтобы начать им пользоваться?",
+      "goToAgents": "Перейти к ИИ-шлюзу",
       "stay": "Остаться здесь"
     }
   },
@@ -591,12 +603,10 @@ export default {
     "openAI": {
       "label": "Base URL для OpenAI",
       "copyTooltip": "Копировать Base URL для OpenAI",
-      "copyCurlTooltip": "Копировать пример cURL для OpenAI"
     },
     "anthropic": {
       "label": "Base URL для Anthropic",
       "copyTooltip": "Копировать Base URL для Anthropic",
-      "copyCurlTooltip": "Копировать пример cURL для Anthropic"
     },
     "docker": {
       "tooltip": "Режим Docker. Для доступа из контейнера настройте сеть: --network=host в Linux либо host.docker.internal в Docker Desktop (Mac/Windows)"
@@ -604,15 +614,10 @@ export default {
     "authentication": {
       "title": "Аутентификация",
       "apiKeyLabel": "API-ключ",
-      "showTokenTooltip": "Показать токен",
-      "hideTokenTooltip": "Скрыть токен",
-      "copyTokenTooltip": "Копировать токен",
-      "generateTooltip": "Сгенерировать новый токен"
     },
     "notifications": {
       "copied": "{{label}} скопирован в буфер обмена!",
       "copyFailed": "Не удалось скопировать в буфер обмена",
-      "generateFailed": "Не удалось сгенерировать токен: {{error}}"
     }
   },
   "hub": {

@@ -65,6 +65,7 @@ func (s *Server) Start(port int) error {
 		logrus.Info("Remote-coder auto-start initiated")
 	}
 
+	s.listenPort = port
 	addr := fmt.Sprintf("%s:%d", s.host, port)
 	s.httpServer = &http.Server{
 		Addr:              addr,
@@ -304,6 +305,12 @@ func (s *Server) Stop(ctx context.Context) error {
 		} else {
 			log.Println("Projects threads stopped")
 		}
+	}
+
+	if s.remoteHosts != nil {
+		s.remoteHosts.Close()
+		s.remoteHosts = nil
+		log.Println("Remote host connections stopped")
 	}
 
 	// Stop token refresher

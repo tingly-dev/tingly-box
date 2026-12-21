@@ -37,8 +37,7 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
     }, [notify]);
 
     // Bot list + restart/delete via the shared useBotList hook (same ops
-    // across all bot pages). `spinnerOnRefresh` keeps this page's behavior of
-    // re-showing the loading spinner on every reload, not just the first.
+    // across all bot pages).
     const entities = useEntityLabels();
     const {
         bots,
@@ -47,7 +46,7 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
         restart: handleBotRestart,
         isRestarting,
         remove: handleDeleteBot,
-    } = useBotList({notify: showNotification, spinnerOnRefresh: true});
+    } = useBotList({notify: showNotification});
 
     // Filter bots by platform. useMemo (not a derived-state effect) so this
     // is never one render behind `bots` - a lagging value here previously

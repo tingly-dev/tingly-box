@@ -132,6 +132,27 @@ it('leaves the directories out of a save that did not change them', async () => 
     expect(sent).not.toHaveProperty('primary_repo_path');
 });
 
+it('has Project files off by default and saves turning it on as config.project_files only', async () => {
+    open();
+    const files = screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement;
+    expect(files.checked).toBe(false);
+    fireEvent.click(files);
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalled());
+    const sent = m.patch.mock.calls[0][1].body;
+    expect(sent.config).toEqual({ project_files: true });
+    expect(sent).not.toHaveProperty('directories');
+});
+
+it('leaves config out of a save that did not touch Project files', async () => {
+    const field = open({ ...project, config: { project_files: true } });
+    expect((screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(field, { target: { value: '2' } });
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalled());
+    expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('config');
+});
+
 const sw = (g: string) => screen.getByRole('switch', { name: `projectSettings.githubGroups.${g}` });
 const body = (b: Record<string, unknown>) => ({ params: { path: { id: 'p' } }, body: expect.objectContaining(b) });
 
@@ -180,10 +201,11 @@ it('starts the conflicts switch from the project and discards a change', () => {
     expect(conflictsSwitch()).toBeChecked();
 });
 
-it('has nine tabs in order: Basic, Automation, Skills, GitHub, Runtime, Schedule, Memory, Usage, Prompt', () => {
+it('opens on Basic and keeps context, automation and resource settings together', () => {
     open();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage', 'projectSettings.tabPrompt',
+        'projectSettings.tabBasic', 'projectSettings.tabNotifications', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
     ]);
 });
 
@@ -191,10 +213,25 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
     open();
     expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual([
         'projectSettings.threadDefaults',
+        'projectSettings.automation.title',
         'projectSettings.workingDir',
         'projectSettings.runtimeDiagnostics',
         'projectSettings.projectManagement',
+        'deletion.dangerZone',
     ]);
+});
+
+it('keeps archive and delete in the danger zone, last on Basic', () => {
+    open();
+    const zone = screen.getByRole('region', { name: 'deletion.dangerZone' });
+    expect(within(zone).getByRole('button', { name: 'projectSettings.archiveAction' })).toBeTruthy();
+    // Like their neighbours, the actions carry no icon.
+    // One word each, no icon: the row's title already says what it acts on.
+    for (const name of ['projectSettings.pauseAction', 'projectSettings.forkAction', 'projectSettings.archiveAction', 'deletion.deleteAction']) {
+        expect(screen.getByRole('button', { name }).querySelector('svg')).toBeNull();
+    }
+    fireEvent.click(within(zone).getByRole('button', { name: 'deletion.deleteAction' }));
+    expect(screen.getByRole('button', { name: 'deletion.confirm' })).toBeDisabled();
 });
 
 it('gives GitHub its own tab with the approval card, the conflicts card and the directories they apply to', () => {
@@ -272,11 +309,11 @@ it('does not silently discard unsaved edits when switching tabs', async () => {
     m.patch.mockResolvedValue({ data: { ...project }, response: new Response() });
     render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="basic" onTab={onTab} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
     fireEvent.change(screen.getByRole('textbox', { name: 'project.name' }), { target: { value: 'Renamed' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'projectSettings.tabRuntime' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'projectSettings.sandbox' }));
     expect(screen.getByText('projectSettings.discardTitle')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
     expect(onTab).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('tab', { name: 'projectSettings.tabRuntime' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'projectSettings.sandbox' }));
     fireEvent.click(await screen.findByRole('button', { name: 'projectSettings.discardConfirm' }));
     expect(onTab).toHaveBeenCalledWith('runtime');
 });
@@ -332,7 +369,7 @@ it('deletes a schedule after asking', async () => {
 it('creates a schedule from the editor, previewing the cron expression', async () => {
     openSchedule([]);
     expect(await screen.findByText('projectSettings.scheduleEmptyTitle')).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'projectSettings.scheduleAdd' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.scheduleAdd' }));
     expect(await screen.findByText('projectSettings.scheduleNewTitle')).toBeTruthy();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'projectSettings.schedulePrompt' }), { target: { value: 'Morning brief' } });
@@ -465,7 +502,7 @@ describe('defaults mode', () => {
         openDefaults();
         expect(screen.getByText('projectDefaults.title')).toBeInTheDocument();
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabPrompt',
+            'projectSettings.tabBasic', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.sandbox',
         ]);
         expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
         expect(screen.queryByText('projectSettings.workingDir')).not.toBeInTheDocument();
@@ -502,19 +539,25 @@ describe('defaults mode', () => {
         const onChanged = openDefaults();
         fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.restore' }));
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.restoreConfirm' }));
-        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults'));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults', {}));
         await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
     });
 });
 
 describe('reset to and save as the project defaults, per tab', () => {
     const defaults = { ...project, id: '', name: '', auto_start_requests: false, prompt_suggestions: false, decision_expiry_hours: 0, coordinator_auto_answer: '', thread_auto_answer: '', github_auto: [], repos: [] };
-    function openWith(p: Record<string, unknown>, tab: 'automation' | 'basic' = 'automation') {
+    function openWith(p: Record<string, unknown>, tab: 'automation' | 'basic' = 'basic') {
         m.get.mockImplementation((path: string) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults, builtin: defaults } : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
         m.patch.mockImplementation((path: string, init: { body: Record<string, unknown> }) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults: { ...defaults, ...init.body }, builtin: defaults } : { ...p, ...init.body }, response: new Response() }));
         render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
     }
     const autoStart = () => screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' });
+
+    it('keeps old automation links on Basic with the automation card', () => {
+        openWith({ ...defaults, id: 'p', name: 'P' }, 'automation');
+        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
+        expect(autoStart()).toBeInTheDocument();
+    });
 
     it('says so when a tab matches the defaults, and offers nothing to do', async () => {
         openWith({ ...defaults, id: 'p', name: 'P' });
@@ -538,11 +581,12 @@ describe('reset to and save as the project defaults, per tab', () => {
         expect(m.patch).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveAsConfirm' }));
         await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ auto_start_requests: true }) }));
-        expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('max_running_threads');
+        expect(m.patch.mock.calls[0][1].body).toHaveProperty('max_running_threads', 9);
+        expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('name');
         expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
     });
 
-    it('resets only the thread defaults on Basic, never the name or directories', async () => {
+    it('resets the thread defaults on Basic, never the name or directories', async () => {
         openWith({ ...defaults, id: 'p', name: 'Mine', max_running_threads: 9 }, 'basic');
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
         expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('4');

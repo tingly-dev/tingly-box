@@ -9,7 +9,7 @@ import { DisclosureRow } from '../common/Disclosure';
 import { useCopyFeedback } from '@tingly/ui';
 import { ThreadStateMark } from './threadStatus';
 import { formatTokens, timeAgo } from '../../utils/format';
-import { cacheHitPct, contextFill, formatTurnDuration } from '../../utils/usage';
+import { cacheHitPct, contextFill, contextGlance, formatTurnDuration } from '../../utils/usage';
 import { readLocal, writeLocal } from '../../utils/storage';
 
 /** How wide a thread panel must be to carry the rail beside the conversation. */
@@ -250,13 +250,10 @@ export function TurnFacts({ thread }: { thread: Thread }) {
 export function StatusCard({ thread, showState = true, defaultOpen, children }: { thread: Thread; showState?: boolean; defaultOpen?: boolean; children?: ReactNode }) {
     const { t } = useTranslation('projects');
     const state = t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`);
-    const fill = contextFill(thread);
-    const pct = fill?.pct;
     // Folded, the header still says how the thread stands, at a glance and
-    // with no hover: its state, how full its context is and the window's size
-    // ("Working · 43% · 200k"), since the same share means much more of a 1M
-    // window. The card opens to the full numbers.
-    const summary = [showState ? state : '', pct != null ? `${pct}%` : '', pct != null && fill ? formatTokens(fill.window) : ''].filter(Boolean).join(' · ');
+    // with no hover: its state and how full its context is ("Working · 43% ·
+    // 200k"), as the thread's own header does. The card opens to the full numbers.
+    const summary = [showState ? state : '', ...contextGlance(thread)].filter(Boolean).join(' · ');
     const aside = summary && (
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
             {showState && <ThreadStateMark status={thread.status} queued={thread.queued} />}

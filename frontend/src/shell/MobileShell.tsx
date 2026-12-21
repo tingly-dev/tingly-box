@@ -4,7 +4,6 @@ import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
 import { MoreHoriz } from '@/components/icons';
-import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { resolveActiveActivity } from '@/layout/activeActivity';
 import { useActivityItems } from '@/layout/useActivityItems';
 import type { LayoutProps } from '@/layout/types';
@@ -20,28 +19,28 @@ import { usePhoneShellBody } from './usePhoneShellBody';
 
 // Workspace pages lay themselves out edge to edge; every other page is a
 // padded, scrolling column. (Same split as the desktop Layout.)
-const isWorkspacePath = (path: string) => path === '/workspace' || path === '/projects' || path.startsWith('/projects/');
+const isWorkspacePath = (path: string) => /^\/design\/[^/]+$/.test(path) || path === '/workspace' || path === '/projects' || path.startsWith('/projects/');
 
 /** The phone's frame: the page above, three tabs below. Pages without a phone version render as they are, in one column. */
 export default function MobileShell({ children }: LayoutProps) {
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
-    const { enableProjects } = useFeatureFlags();
-    const items = useActivityItems();
+    const items = useActivityItems(pathname.startsWith('/dashboard/users') ? search : '', pathname);
 
     useEffect(() => { void syncUiPrefs(); }, []);
     useEffect(() => { rememberAgentPath(pathname); }, [pathname]);
     usePhoneShellBody();
 
     const tabs = useMemo(
-        () => buildTabs(items, { label: t('mobile.more.tab'), icon: <MoreHoriz sx={{ fontSize: 22 }} /> }, enableProjects),
-        [items, t, enableProjects],
+        () => buildTabs(items, { label: t('mobile.more.tab'), icon: <MoreHoriz sx={{ fontSize: 22 }} /> }),
+        [items, t],
     );
     const saved = sessionStorage.getItem('layout.activeActivity') || localStorage.getItem('layout.activeActivity');
     const active = activeTab(tabs, items, pathname, saved);
     // The desktop secondary sidebar has no room on a phone: an activity with several pages gets a switcher bar instead.
     const activity = pathname === '/more' ? undefined : items.find((item) => item.key === resolveActiveActivity(items, pathname, saved));
     const subPages = subPageGroups(activity, pathname);
+    const editGroups = activity?.key === 'scenario' ? subPageGroups(activity, pathname, true) : undefined;
     // A phone session is a pushed screen: the composer owns the bottom edge,
     // so the tab bar (and the activity switcher) step aside until Back.
     const inSession = pathname.startsWith('/projects/') && (new URLSearchParams(search).has('thread') || new URLSearchParams(search).has('session'));
@@ -53,7 +52,7 @@ export default function MobileShell({ children }: LayoutProps) {
                 tab bar scrolls, never the document itself. */}
             <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
             <Box sx={{ display: 'flex', flexDirection: 'column', ...fullViewportHeight, overflow: 'hidden', bgcolor: 'background.default' }}>
-                {!inSession && activity && hasSubPages(subPages) && <SubPageSwitcher title={activity.label} groups={subPages} />}
+                {!inSession && activity && hasSubPages(subPages) && <SubPageSwitcher title={activity.label} groups={subPages} editGroups={editGroups} />}
                 <Box
                     component="main"
                     sx={isWorkspacePath(pathname)

@@ -29,7 +29,7 @@ export function PrDiffDialog({ thread, link, open, onClose }: { thread: Thread; 
         setDiff(null);
         setError(null);
         setMerging(false);
-        unwrap(api.GET('/api/v1/threads/{id}/prs/{number}/diff', { params: { path: { id: thread.id, number: link.number } } })).then(setDiff).catch((e: Error) => setError(e.message));
+        unwrap(api.GET('/api/v1/projects/threads/{id}/prs/{number}/diff', { params: { path: { id: thread.id, number: link.number } } })).then(setDiff).catch((e: Error) => setError(e.message));
     }, [open, thread.id, link.number]);
 
     return (

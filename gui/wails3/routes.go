@@ -9,7 +9,7 @@ const (
 	RouteAgent       = "/agent"
 	RouteDashboard   = "/dashboard"
 	RouteCredentials = "/credentials"
-	RouteLogs        = "/system/logs"
+	RouteLogs        = "/dashboard/logs"
 	RouteSystem      = "/system"
 	RouteHub         = "/hub"
 )

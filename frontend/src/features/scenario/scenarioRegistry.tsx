@@ -12,6 +12,7 @@ import {
     Science as IconFlask,
 } from '@/components/icons';
 import {
+    Amp,
     Anthropic,
     Claude,
     ClaudeDesktop,
@@ -32,7 +33,7 @@ export interface ScenarioDescriptor {
     descKey: string;
     path: string;
     icon: (size: number) => React.ReactNode;
-    /** Hideable from the sidebar. Claude Code is always shown (anchors profiles). */
+    /** Whether the user can hide this entry from navigation. */
     hideable: boolean;
 }
 
@@ -67,6 +68,14 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         descKey: 'scenarioOverview.descriptions.opencode',
         path: '/agent/opencode',
         icon: (size) => <OpenCode size={size} />,
+        hideable: true,
+    },
+    {
+        id: 'amp',
+        labelKey: 'layout.nav.useAmp',
+        descKey: 'scenarioOverview.descriptions.amp',
+        path: '/agent/amp',
+        icon: (size) => <Amp size={size} />,
         hideable: true,
     },
     {
@@ -169,19 +178,17 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         id: 'imagegen',
         labelKey: 'layout.nav.useImageGen',
         descKey: 'scenarioOverview.descriptions.imagegen',
-        // Lives under the Image rail item; hiding it here hides that rail item.
         path: '/image/api',
         icon: (size) => <IconPhoto sx={{ fontSize: size }} />,
-        hideable: true,
+        hideable: false,
     },
     {
         id: 'team',
         labelKey: 'layout.nav.useTeam',
         descKey: 'scenarioOverview.descriptions.team',
-        // Lives under the Team rail item; hiding it here hides that rail item.
         path: '/agent/team',
         icon: (size) => <IconUsers sx={{ fontSize: size }} />,
-        hideable: true,
+        hideable: false,
     },
 ];
 
@@ -214,10 +221,14 @@ const VISIBILITY_EVENT = 'scenario-visibility-change';
 // synthetic providers are for onboarding/demos/dry-runs and expose the
 // VModel scenario and Credentials sidebar row together. There is no defaults
 // version bump, so installs keep their existing visibility choice.
-const DEFAULT_HIDDEN = ['cursor', 'vmodel'];
+//
+// "amp" has the same constraint as Cursor: Amp's model calls come from Amp's
+// servers via Model Routing → Custom URL, so it only works with a public HTTPS
+// gateway (.design/amp.md). Hidden from version 6.
+const DEFAULT_HIDDEN = ['cursor', 'vmodel', 'amp'];
 // Bump this whenever DEFAULT_HIDDEN gains a genuinely new entry, so existing
 // users pick up the new default without losing their own customisations.
-const DEFAULTS_VERSION = 5;
+const DEFAULTS_VERSION = 6;
 
 // Scenario ids renamed in place (old -> new). A user's existing hidden/shown
 // choice for the old id carries over to the new one below, instead of being
@@ -242,7 +253,7 @@ const readHidden = (): string[] => {
         if (raw === null) return DEFAULT_HIDDEN;
         const parsed = JSON.parse(raw);
         let stored: string[] = Array.isArray(parsed)
-            ? parsed.filter((x): x is string => typeof x === 'string')
+            ? parsed.filter((x): x is string => typeof x === 'string' && x !== 'team' && x !== 'imagegen')
             : [];
 
         // Skip the rename pass entirely once nothing in storage is on an old
@@ -258,11 +269,6 @@ const readHidden = (): string[] => {
         // carried over above rather than freshly defaulted.
         const storedVersion = Number(localStorage.getItem(DEFAULTS_VERSION_KEY) ?? 0);
         if (storedVersion < DEFAULTS_VERSION) {
-            // Team graduated from an experimental hidden scenario to a
-            // first-class profile group in the Agent layout. Remove the old
-            // default-hidden value once so existing installs see the new
-            // Team / tN / Add Team structure without manual discovery.
-            if (storedVersion < 4) stored = stored.filter((id) => id !== 'team');
             const renamedTargets = new Set(Object.values(RENAMED_SCENARIO_IDS));
             const genuinelyNewDefaults = DEFAULT_HIDDEN.filter((id) => !renamedTargets.has(id));
             const merged = Array.from(new Set([...stored, ...genuinelyNewDefaults]));
@@ -305,6 +311,7 @@ export const useHiddenScenarios = () => {
     const isHidden = useCallback((id: string) => hidden.has(id), [hidden]);
 
     const toggleHidden = useCallback((id: string) => {
+        if (id === 'team' || id === 'imagegen') return;
         const next = new Set(readHidden());
         if (next.has(id)) next.delete(id);
         else next.add(id);

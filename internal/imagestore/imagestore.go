@@ -2,7 +2,7 @@
 // under configDir/image/.
 //
 // Layout (current): one directory per month, image/YYYY-MM/, holding
-// YYYYMMDD-HHMMSS-<hex>.png plus an optional same-stem .txt sidecar: the
+// YYYYMMDD-HHMMSS-<hex>.<image extension> plus an optional same-stem .txt sidecar: the
 // date and time to the second, then 8 random hex characters from a UUID, so
 // the name sorts by time and never depends on the timestamp alone to be
 // unique.

@@ -32,7 +32,7 @@ internal/protocolserver/
 ├── routes.go             # RegisterRoutes(...) ← 原 UseAIEndpoints
 └── 子包整体迁入（最初）: recording/ transform/ servertool/
     （recording 后续提升到 top-level `internal/recording`，当前不再是本包子目录）
-    （advisortool/ 已并入 servertool/，见 advisor_provider.go；2026-09。
+    （advisortool/ 曾并入 servertool/（2026-09），2026-12 随 Advisor 改为 MCP source 删除，见 advisor-mcp.md。
     toolengine/ 与 forwarding/ 原是本目录子包，2026-09 提升为 top-level
     `internal/toolengine` / `internal/forwarding`，见下方"遗留/后续"）
 ```

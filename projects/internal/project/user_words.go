@@ -122,26 +122,45 @@ func userWordsOf(events []db.ThreadEvent) []UserWord {
 			out = append(out, w)
 		}
 	}
-	if len(out) > userWordsMax {
-		out = out[len(out)-userWordsMax:]
-	}
-	return out
+	return latest(out, userWordsMax)
 }
 
-// userWordsSinceReport is what the user told the thread since it last reported
-// (or failed), which the coordinator has not heard.
-func (m *Threads) userWordsSinceReport(threadID string) []UserWord {
-	events, err := m.store.RecentThreadEventsOfKinds(threadID, append(slices.Clone(userWordKinds), db.EvReport, db.EvError), userWordEvents)
+// latest is the last n of s.
+func latest[T any](s []T, n int) []T {
+	if len(s) > n {
+		return s[len(s)-n:]
+	}
+	return s
+}
+
+// mergeUserWords is earlier then later, oldest first, each word once, at most
+// userWordsMax (the latest).
+func mergeUserWords(earlier, later []UserWord) []UserWord {
+	seen := map[string]bool{}
+	var out []UserWord
+	for _, w := range append(slices.Clone(earlier), later...) {
+		if !seen[w.ID] {
+			seen[w.ID] = true
+			out = append(out, w)
+		}
+	}
+	return latest(out, userWordsMax)
+}
+
+// sinceReport is what the coordinator has not heard of the thread: the events
+// that may hold the user's words or a file it sent, since it last reported (or
+// failed), oldest first. userWordsOf and sentFilesOf read them.
+func (m *Threads) sinceReport(threadID string) []db.ThreadEvent {
+	events, err := m.store.RecentThreadEventsOfKinds(threadID, append(slices.Clone(userWordKinds), db.EvFile, db.EvReport, db.EvError), userWordEvents)
 	if err != nil {
 		return nil
 	}
 	for i := len(events) - 1; i >= 0; i-- {
 		if events[i].Kind == db.EvReport || events[i].Kind == db.EvError {
-			events = events[i+1:]
-			break
+			return events[i+1:]
 		}
 	}
-	return userWordsOf(events)
+	return events
 }
 
 // renderUserWords writes what the user told a thread for the coordinator. The

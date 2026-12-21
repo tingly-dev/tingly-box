@@ -138,6 +138,8 @@ tasks:
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
       - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      # Third-party notices (license terms require them with the app).
+      - cp THIRD_PARTY_NOTICES.md "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
       - cp "{{.BIN_DIR}}/{{.BIN_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - chmod +x "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/{{.BIN_NAME}}"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
@@ -151,13 +153,13 @@ tasks:
             /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $V" -c "Set :CFBundleVersion $V" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Info.plist"
           fi
         platforms: [darwin]
-      - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
+      - task: '{{if eq OS "darwin"}}codesign{{else}}codesign:skip{{end}}'
 
-  codesign:adhoc:
-    summary: Ad-hoc signs the app bundle (macOS only)
+  codesign:
+    summary: Signs the app bundle; Developer ID if APPLE_SIGNING_IDENTITY is set, else ad hoc
     internal: true
     cmds:
-      - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - build/darwin/sign.sh sign "{{.BIN_DIR}}/{{.APP_NAME}}.app"
 
   codesign:skip:
     summary: Skips codesigning when cross-compiling
@@ -180,26 +182,16 @@ tasks:
       - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
       - '"{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.BIN_NAME}}" {{.RUN_ARGS}}'
 
-  sign:
-    summary: Signs the application bundle with Developer ID
-    desc: |
-      Signs the .app bundle for distribution.
-      Uses signing identity from `wails3 setup` (stored in ~/.config/wails/defaults.yaml).
-      Override with: task darwin:sign -- --identity "Developer ID Application: ..."
-    deps:
-      - task: package
-    cmds:
-      - wails3 tool sign --input "{{.BIN_DIR}}/{{.APP_NAME}}.app" {{.CLI_ARGS}}
-
   sign:notarize:
-    summary: Signs and notarizes the application bundle
-    desc: |
-      Signs the .app bundle and submits it for notarization.
-      Uses signing identity and keychain profile from `wails3 setup`.
-
-      First-time setup:
-        wails3 setup
+    desc: Packages, signs with Developer ID, notarizes and staples the app
+    summary: |
+      APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" \
+      APPLE_NOTARY_PROFILE=<notarytool store-credentials profile> task darwin:sign:notarize
+      Guide: .design/macos-signing.md
+    preconditions:
+      - sh: '[ -n "${APPLE_SIGNING_IDENTITY:-}" ]'
+        msg: 'Set APPLE_SIGNING_IDENTITY (security find-identity -v -p codesigning)'
     deps:
       - task: package
     cmds:
-      - wails3 tool sign --input "{{.BIN_DIR}}/{{.APP_NAME}}.app" --notarize {{.CLI_ARGS}}
+      - build/darwin/sign.sh notarize "{{.BIN_DIR}}/{{.APP_NAME}}.app"

@@ -227,8 +227,9 @@ func (s *RemoteChatStore) UpdateChat(chatID string, fn func(*bot.Chat)) error {
 	}
 
 	// No SELECT ... FOR UPDATE here: SQLite has no row locks, and the write
-	// at the end of the transaction is what serializes concurrent updaters
-	// (busy_timeout covers the upgrade contention).
+	// at the end of the transaction is what serializes concurrent updaters.
+	// The transaction begins as a writer (_txlock=immediate in OpenSQLite):
+	// busy_timeout alone does not cover a reader-to-writer upgrade.
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var rec RemoteChatRecord
 		err := tx.Where("chat_id = ?", chatID).First(&rec).Error

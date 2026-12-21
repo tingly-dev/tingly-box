@@ -433,7 +433,7 @@ Cost (frontend only; no backend/API change; no new dependency):
 | Slice | What changes | Files | Cost |
 |---|---|---|---|
 | Gate + default | `usePhoneShell()` decides the session layout; `?ui=mobile` already exists; default detail = concise on a phone | `ThreadPanel.tsx`, `useMessageDetail.ts`, `Transcript.tsx` | XS |
-| Compact bar | hide the project/IM bands on the session page; bar = back, title + status, ⋯; thread details, subagents and files live in the ⋯ sheet, which names desktop-only depth | `ProjectPage.tsx`, `ThreadPanel.tsx` | S |
+| Compact bar | hide the project/IM bands on the session page; project thread bar = back, title + status, Resolve, Details, ⋮; More also lists Resolve and names desktop-only depth | `ProjectPage.tsx`, `ThreadPanel.tsx` | S |
 | Composer | one line (attach · settings · field · send/stop); pickers into the settings sheet; `ComposerStrip` + status line into the info/⋯ sheets; the detail toggle is dropped (concise-only); safe area; keyboard fold | `ThreadPanel.tsx`, `Composer.tsx`, new `SessionSettingsSheet` | M |
 | Checklist strip | header-only 44 px on a phone; expand ≤ 40 vh; history sheet | `Transcript.tsx` `ChecklistCard`, `ThreadPanel.tsx:573` | S |
 | Process folding (A) | one run line; `ActivityRun` concise; process sheet reusing `BottomSheet`/`GroupedList` | `Transcript.tsx`, new `ActivitySheet` | M |
@@ -536,9 +536,10 @@ Deliberate deviations from the design text:
    on message blocks**: a skipped layout gives a clamp nothing to measure, so
    the message blocks opt out. Paging is the existing `TAIL = 200` transcript
    page; no virtualizer was added (report first, as agreed).
-3. **The ⋯ menu is a MUI `Menu`** (thread details, copy ref, task, subagents,
+3. **The ⋯ menu is a MUI `Menu`** (copy ref, task, subagents,
    restart/resolve/archive, model/tokens and a "desktop-only" note), not a custom
-   sheet; the thread details themselves open a `Dialog`. MUI menus/items already
+   sheet. Project threads open the details `Dialog` directly from the info button;
+   working-folder sessions use the menu. MUI menus/items already
    meet the phone theme's 44 px.
 4. **Keyboard** is a real `visualViewport`/`100dvh` layout in the app; the
    headless screenshot is a 390×523 visible viewport (Chrome for Testing has no

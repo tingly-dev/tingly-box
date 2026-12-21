@@ -56,25 +56,19 @@ export default {
       "close": "Done"
     },
     "hide": "Hide",
-    "restartTooltip": "Run Quick Start again",
-    "autoSkipped": "Skipped — a model is already set",
     "quickStart": "Quick Start",
     "done": "Done",
     "expand": "Expand",
     "collapse": "Collapse",
-    "resetProgress": "Reset progress",
     "hint": {
-      "connectProvider": "Connect an AI provider to get started",
       "selectModel": "Choose a model to continue",
       "install": "Install {{agent}} on your machine",
       "apply": "One-click {{action}} to finish"
     },
     "provider": {
       "label": "Connect AI Provider",
-      "countOne": "1 provider",
       "count": "{{count}} providers",
       "connect": "Connect AI",
-      "addMore": "+ Connect",
       "tooltip": "Connect an AI provider (e.g. OpenAI, Anthropic, DeepSeek) to start using {{agent}}."
     },
     "model": {
@@ -91,10 +85,7 @@ export default {
       "detected": "Last request {{time}}",
       "installed": "Installed",
       "confirm": "I've installed it",
-      "confirmTooltip": "Run the install command below, then confirm here once {{agent}} is installed.",
       "description": "Install {{agent}} on your local machine — copy and run the command below.",
-      "npmOfficial": "npm official",
-      "npmMirror": "npm mirror",
       "copy": "Copy",
       "copied": "Copied!"
     },
@@ -103,8 +94,6 @@ export default {
       "applied": "Applied",
       "button": "Apply Config",
       "success": "Config applied!",
-      "viewConfig": "Config",
-      "viewConfigAdvanced": "{{label}} (Advanced)",
       "skip": "Skip",
       "tooltip": "One click to write the proxy configuration to {{agent}}'s settings file.",
       "failed": "Apply failed",
@@ -138,6 +127,7 @@ export default {
       "claude_desktop": "Route Claude Desktop's third-party inference through your configured providers",
       "codex": "OpenAI Codex AI coding assistant with Tingly Box proxy",
       "opencode": "OpenCode AI development environment with BYOK support",
+      "amp": "Amp coding agent through Tingly Box, via Amp's Model Routing → Custom URL. Amp calls this URL from its own servers, so it must be a publicly reachable HTTPS address — not localhost.",
       "xcode": "Xcode AI coding assistant through Tingly Box proxy for iOS/macOS development",
       "vscode": "Bring Your Own Key: Use your own API keys with VS Code Copilot through Tingly Box proxy",
       "cursor": "Cursor AI code editor through Tingly Box proxy, with Cursor compatibility handling enabled by default. Cursor calls this URL from its own cloud, so it must be a publicly reachable HTTPS address — not localhost.",
@@ -155,18 +145,12 @@ export default {
       "installDescription": "Install the Tingly Box extension from VS Code or the Marketplace.",
       "installInVSCode": "Install in VS Code",
       "viewMarketplace": "View Marketplace",
-      "applyStepLabel": "Follow VS Code Guide",
-      "applyStepDescription": "Open the Tingly Box extension in VS Code and follow its built-in setup guide.",
-      "openGuide": "Open Guide",
       "configTitle": "Configure VS Code",
       "modalDescription": "Install the Tingly Box extension, then follow the setup guide inside VS Code. The extension handles the required endpoint and API key configuration for you.",
     },
     "pi": {
       "installDescription": "Install pi on your local machine — see the repo for setup instructions.",
       "viewRepo": "View on GitHub",
-      "applyStepLabel": "Configure Pi",
-      "applyStepDescription": "Point pi's provider base URL and API key at the values above — see pi's docs for the exact config option names.",
-      "openGuide": "View Config",
       "configTitle": "Configure Pi",
       "modalDescription": "Point pi's provider base URL and API key at the values shown on this page, then check the repo below for pi's exact configuration options."
     },
@@ -199,24 +183,18 @@ export default {
       "openWebUi": "Open Web UI",
       "installDescription": "Run DeepSeek Harness locally with `npx @deepseek-ai/dsh web` (requires Node.js) — the Web UI serves at http://127.0.0.1:3080. Tingly Box does not launch dsh for you; use the button below to jump to it once it's running. Note: dsh is in developer preview and its config may change.",
       "viewRepo": "View on GitHub",
-      "applyStepLabel": "Configure DSH",
-      "applyStepDescription": "Point dsh's model provider plugin base URL and API key at the values above — see the dsh docs for the exact plugin config.",
-      "openGuide": "View Config",
       "configTitle": "Configure DSH",
       "modalDescription": "Point dsh's model provider plugin at the base URL and API key shown on this page, then check the repo below for dsh's plugin configuration options.",
       "applyFailed": "Failed to apply configuration"
     }
   },
   "scenarioOverview": {
-    "title": "Agent",
+    "title": "AI Gateway",
     "subtitle": "Pick a scenario to configure. Hide the ones you don't use to keep the sidebar tidy.",
     "showInSidebar": "Show in sidebar",
     "hideFromSidebar": "Hide from sidebar",
     "hidden": "Hidden",
-    "notConfigured": "Not configured",
-    "ruleCountOne": "1 rule",
-    "ruleCount": "{{count}} rules",
-    "editTooltip": "Show or hide agents",
+    "editTooltip": "Edit gateway navigation",
     "powerUps": {
       "title": "Power-ups",
       "subtitle": "Optional capabilities. Turn one on to add it to the navigation bar on the left; turn it off to hide it.",
@@ -224,7 +202,7 @@ export default {
       "experimentalTooltip": "Experimental feature",
       "beta": "Beta",
       "betaTooltip": "Beta — usable, still evolving",
-      "remoteDesc": "Drive your agents from IM — connect bots for remote control and notifications."
+      "openSettings": "Open in Settings",
     },
     // Full product names for overview cards where the short nav label is ambiguous.
     "titles": {
@@ -235,6 +213,7 @@ export default {
       "claude_desktop": "Use your own providers as Claude Desktop's third-party inference gateway.",
       "codex": "Configure Codex CLI through your provider keys.",
       "opencode": "Open-source coding agent powered by your provider.",
+      "amp": "Route Amp's models through your provider with Amp's Custom URL connection.",
       "xcode": "Bring your model into Xcode's coding intelligence.",
       "vscode": "Power VS Code Copilot Chat through Tingly Box.",
       "cursor": "Bring your model into Cursor with compatibility handling built in.",
@@ -252,7 +231,6 @@ export default {
   },
   "clientConfigStatus": {
     "applied": "Applied",
-    "appliedTooltip": "{{path}} routes through Tingly Box with the models shown on this page.",
     "outdated_one": "Config out of date ({{count}} difference)",
     "outdated_other": "Config out of date ({{count}} differences)",
     "outdatedTooltip": "{{path}} still has the values from the last Apply Config:",
@@ -291,7 +269,6 @@ export default {
     "step2": "2. Skip Onboarding - Make Claude Code directly usable",
     "step3": "3. Status Line Integration (Optional)",
     "quickApply": "Apply Config",
-    "quickApplyWithStatusLine": "Apply Config & Status Line",
     "statusLine": {
       "description": "Install status line integration to show real-time request information in your terminal.",
       "jsonDescription": "Configure the status line integration to display real-time request information in your terminal prompt.",
@@ -302,7 +279,6 @@ export default {
     "modal": {
       "title": "Claude Code Configuration Guide",
       "subtitle": "Follow these steps to configure Claude Code to use Tingly Box as your AI proxy",
-      "dontRemindAgain": "Do not remind again"
     },
     "profile": {
       "renameProfile": "Rename profile",
@@ -316,8 +292,6 @@ export default {
       "settingsGenerated": "Generated",
       "settingsNotGenerated": "Not generated yet",
       "copySettingsFile": "Copy settings file path",
-      "switchToGlobal": "Switch to global command",
-      "switchToNpm": "Switch to npm command",
       "copyCommand": "Copy command",
       "clickToCopy": "Click to copy command",
       "renameTitle": "Rename Profile",
@@ -378,6 +352,12 @@ export default {
       "noProvider": "No Codex OAuth provider — log in first",
       "selectProvider": "Select a Codex OAuth provider",
       "keepExisting": "Keep existing auth.json (don\u2019t modify)"
+    },
+    "network": {
+      "title": "Network",
+      "systemProxy": "Use system proxy",
+      "systemProxyPurpose": "Lets Codex use your system proxy for its own connections",
+      "systemProxyTooltip": "Codex reaches OpenAI over a WebSocket that ignores the proxy unless this is on. With it, Codex follows the macOS / Windows proxy settings (PAC included), then HTTPS_PROXY. Turn it on if OpenAI is only reachable through a proxy. Experimental in Codex; off is Codex's default. Other [features] keys in config.toml are kept."
     }
   },
   "openCodeConfig": {
@@ -395,6 +375,25 @@ export default {
     "applySuccess": "DeepSeek Harness configuration applied to $DSH_HOME",
     "applyFailed": "Failed to apply configuration",
     "modelsPreviewNote": "Model ids written to settings.yaml: {{models}}"
+  },
+  "ampConfig": {
+    "title": "Configure Amp",
+    "subtitle": "Add Tingly Box as a Custom URL connection in Amp's Model Routing",
+    "cloudNote": "Amp runs the model on <strong>its own servers</strong>, not in the amp CLI on your machine, so Tingly Box cannot route it locally. Amp's servers call this Base URL, so it must be reachable over the public internet via <strong>HTTPS</strong>.",
+    "unreachable": "This URL looks local or private, so it <strong>won't work as-is</strong>: expose this server publicly first (e.g. a Cloudflare Tunnel or ngrok), or use a publicly deployed Tingly Box instance.",
+    "reachable": "Double-check this address is reachable from the internet before adding it in Amp. If it only accepts known IPs, allow Amp's egress IPs.",
+    "step1": "Open <strong>ampcode.com</strong> → <strong>Settings</strong> → <strong>Model Routing</strong> (workspace admins: <strong>Workspace Model Routing</strong>)",
+    "step2": "Click <strong>Add Provider</strong> and choose <strong>Custom URL</strong>",
+    "step3": "Enter:",
+    "baseUrl": "Base URL",
+    "format": "API format",
+    "formatValue": "anthropic-messages (Claude) · chat-completions or responses (OpenAI)",
+    "apiKey": "API key",
+    "step4": "Under <strong>Model mapping</strong>, add the models to route (<code>provider/model</code>), or use <strong>Refresh Models List</strong>. Then click <strong>Check Access</strong>",
+    "modelsNote": "Requests are routed by the Amp rules on this page; the * rule catches every model id, and exact-id rules also appear in Refresh Models List. Amp only offers a model whose token limits it knows; for others, set them under Model Metadata Overrides.",
+    "migrateNote": "Used Auto Config for Amp before? Remove amp.url from ~/.config/amp/settings.json and the apiKey@<this gateway> entry from ~/.local/share/amp/secrets.json: current Amp CLIs don't work through it.",
+    "viewDocs": "Amp Model Routing docs",
+    "done": "Done"
   },
   "prompt": {
     "menu": "Prompt",
@@ -654,14 +653,12 @@ export default {
       "ordinaryUsage": "Expose through MCP",
       "serverUsage": "Use as a Server Tool",
       "ordinaryHint": "Publish tools for MCP clients here. Manage shared tool connections in Tool.",
-      "serverHint": "The gateway executes Server Tools during model requests and returns their results. Special tools such as Advisor require model conversation context.",
       "noAssignedTools": "No tools are assigned to this section. Choose tools to enable them for this purpose.",
       "chooseTools": "Choose tools",
       "chooseOrdinary": "Choose tools to publish",
       "chooseServer": "Choose Server Tools",
       "chooseToolsHint": "Add a tool to this usage without changing its other usage. Built-in and external sources share the same tool catalog.",
       "addTool": "Add tool",
-      "advisorTestHint": "Advisor requires model conversation context. Configure its consultation model in Server Tool, then verify it with a model request."
     },
     "routing": {
       "ordinaryTools": "MCP clients",
@@ -670,7 +667,6 @@ export default {
       "refresh": "Refresh relationships",
       "discovering": "Discovering effective routes…",
       "ordinaryHint": "The client calls the tool through MCP; results return to the client.",
-      "serverHint": "The gateway executes model tool calls, supplies their results and continues the model response.",
       "manageOrdinary": "Manage MCP publication",
       "manageServer": "Manage Server Tools",
       "configureClient": "Configure client",
@@ -720,7 +716,6 @@ export default {
       "toolCount": "tools"
     },
     "relationships": {
-      "advisorImpact": "Advisor configuration affects Server Tool and its consultation model. It is not available through ordinary client access.",
       "view": "View usage relationships",
       "focus": "Inspect a connection",
       "all": "All usage relationships",
@@ -755,7 +750,6 @@ export default {
       "sourceOff": "Shared connection is disabled",
       "discoveryFailed": "Discovery is incomplete; availability cannot be confirmed",
       "failedConnection": "Connection failed; availability cannot be confirmed",
-      "advisorUnconfigured": "Advisor model is not configured; availability cannot be confirmed",
       "disconnected": "Connection is not established; availability cannot be confirmed",
       "noTools": "This connection discovered no tools",
       "allowListOff": "Source allow list does not include this tool",
@@ -765,7 +759,6 @@ export default {
       "clientOff": "Client is disabled",
       "sourceNotGranted": "Connection is not granted to this client",
       "toolNotGranted": "Tool is not granted to this client",
-      "advisorContext": "Advisor requires gateway model context",
       "notConfirmed": "Not confirmed in the effective configuration; refresh to check",
       "builtin": "Built-in",
       "external": "External"
@@ -781,7 +774,6 @@ export default {
       "configureInTool": "Configure connection in Tool",
       "sharedAssetEnabled": "Connection on (off turns all its tools off in every profile)",
       "openMCP": "Open MCP",
-      "configureAdvisor": "Configure Advisor model",
       "sharedConnectionEnabled": "Enable shared connection (affects Tool and Server Tool)",
       "sharedToolOff": "This tool is disabled in the shared connection. Enable it from the Tool page.",
       "overviewNav": "MCP",
@@ -793,7 +785,6 @@ export default {
       "manageConnections": "Manage tool connections",
       "clientConnections": "client connections",
       "toolPageHint": "Connect tool sources, inspect all tools and parameters, test tools and manage shared connection settings.",
-      "serverPageHint": "Manage tools executed by the gateway during model requests. Configure Advisor’s consultation model here.",
       "clientAccessSection": "Client access",
       "clientToolSection": "Tools published through MCP",
       "serverToolSection": "Tools available to the gateway",
@@ -836,7 +827,6 @@ export default {
       "chooseDestination": "Choose a client or Server Tools in settings",
       "whoUses": "Who uses these tools?",
       "ordinaryHint": "Your client calls these tools through MCP and continues its own conversation. Choose access and get its setup command here.",
-      "serverHint": "The gateway executes these tools during model requests, returns their results and continues the model response. No client setup command is needed.",
       "serverToolsAssigned": "Server Tools assigned",
       "noServerTools": "Choose Server Tools in a connection’s settings when needed.",
       "manageServerTools": "Configure Server Tools",
@@ -893,12 +883,10 @@ export default {
       "connectionOff": "This connection is off. Enable it to discover and use its tools.",
       "connectionFailed": "Connection failed. Check the address and authentication, then retry.",
       "connectionPending": "This connection needs to be checked or configured.",
-      "consultationSetup": "Consultation model",
       "connectionSettings": "Connection settings",
       "saveConnection": "Save connection",
       "chooseUsage": "How should these tools be used?",
       "usageExplanation": "Ordinary tools are called by your client. Server Tools are executed by the gateway during a model request. A standard tool can be used in both paths.",
-      "advisorContext": "Advisor is run by the gateway during model requests, so it has a switch and a consultation model but is not offered through profiles.",
       "emptyDiscovery": "The connection returned no tools.",
       "testTool": "Test tool",
       "restrictedTool": "Excluded by the connection allow list. Adjust it in connection settings.",
@@ -960,18 +948,13 @@ export default {
       "saveAndConnect": "Save and get connection command",
       "confirmRemoveClient": "Confirm client removal",
       "removeClient": "Remove client connection",
-      "advisorName": "Advisor",
-      "advisorDescription": "The gateway consults a second model and returns its advice to the current model.",
-      "chooseModel": "Choose consultation model",
-      "noProvider": "No consultation provider selected",
-      "noModel": "No model selected",
       "saving": "Saving…",
       "save": "Save",
       "experimental": "Experimental",
-      "closeModel": "Close",
       "renameProfile": "Rename MCP profile",
       "defaultNavCaption": "Default MCP profile",
       "defaultChipLabel": "Default",
+      "defaultNavName": "Default server",
       "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Default MCP profile · every tool, including future ones",
       "profileOnStatus": "On",
@@ -982,7 +965,6 @@ export default {
       "addToFile": "Add to",
       "customHint": "Only the tools you add here are offered through this MCP profile; new tools are never added automatically. Switch a tool off to keep it listed but unavailable.",
       "serverToolsNav": "Server Tools",
-      "serverToolsTitle": "Server Tools",
       "serverToolsHint": "Provided and run by Tingly Box. Configure a service, then switch its tools on. Server Tools are global and are not offered through MCP profiles.",
       "legendConfigVsEnabled": "Configuration is what a server is and how it connects. Switches decide whether its tools run. A tool is used only when it is on globally here and on in the MCP profile your client picked; a profile can narrow this list but can never turn on a tool that is off here.",
       "legendServerTools": "Server Tools run inside model requests, not through an MCP profile. Configure the service first, then switch each tool on here; these switches are global.",
@@ -1015,7 +997,6 @@ export default {
       "detail_proxy": "Proxy",
       "missing_endpoint": "Needs an endpoint URL",
       "missing_command": "Needs a command",
-      "missing_advisorModel": "Needs a consultation model",
       "missing_envValue": "Env var needs a value",
       "missing_headerValue": "Header needs a value",
       "newProfileAction": "New MCP Profile",

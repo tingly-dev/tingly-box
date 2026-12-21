@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { isMockNewcomer } from './mockConfig'
 
-// Mock-mode data for Projects (/api/v1/projects and /api/v1/threads,
+// Mock-mode data for Projects (/api/v1/projects and /api/v1/projects/threads,
 // @tingly/projects): a few projects in different states, one of them with a
 // conversation (its main thread's events), threads in every status (one
 // waiting on the user, so the rail shows its dot), a small Library, and
@@ -12,40 +12,85 @@ const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
 const repo = (path: string, remote_url?: string) => ({ path, base_branch: 'main', remote_url })
 
+// A small filesystem for the directory picker: the mock home and the folders
+// the mock projects already work in. The picker sends absolute paths back.
+const mockHome = '/Users/me'
+const mockDirs: Record<string, string[]> = {
+    '/Users/me': ['code', 'documents', 'projects', '.config'],
+    '/Users/me/code': ['payments-api', 'payments-sdk', 'website', 'a-very-long-directory-name-that-should-truncate-in-one-line'],
+    '/Users/me/code/payments-api': ['cmd', 'internal', 'scripts'],
+    '/Users/me/code/payments-api/internal': ['handlers', 'store'],
+    '/Users/me/code/payments-api/internal/handlers': ['charge'],
+    '/Users/me/code/payments-api/internal/handlers/charge': [],
+    '/Users/me/code/payments-api/internal/store': [],
+    '/Users/me/code/payments-sdk': ['src'],
+    '/Users/me/code/website': ['content', 'public'],
+    '/Users/me/code/a-very-long-directory-name-that-should-truncate-in-one-line': [],
+    '/Users/me/documents': ['notes'],
+    '/Users/me/projects': [],
+    '/Users/me/.config': ['tingly-box'],
+}
+
 type Proj = {
     id: string; type: 'project' | 'folder'; path?: string; main_thread_id?: string
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
     repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
-    coordinator_effort: string; thread_effort: string
-    thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string
+    coordinator_effort: string; thread_effort: string; coordinator_auto_answer?: string
+    thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string; deleted_at?: string
+    config?: { notifications: Notifications; project_files?: boolean }
 }
+
+// A project's notification switches (db.Notifications): every kind on both
+// channels unless a project turns one off. The dialog reads them from
+// project.config.
+type Notifications = Record<'coordinator' | 'threads' | 'needs_you' | 'permissions' | 'failures', { browser: boolean; im: boolean }>
+const allNotifications = { coordinator: { browser: true, im: true }, threads: { browser: true, im: true }, needs_you: { browser: true, im: true }, permissions: { browser: true, im: true }, failures: { browser: true, im: true } }
+const notificationConfig = (off: Partial<Notifications> = {}) => ({
+    notifications: Object.fromEntries((['coordinator', 'threads', 'needs_you', 'permissions', 'failures'] as const).map((k) => [k, off[k] ?? allNotifications[k]])) as Notifications,
+})
+
+const projectFilesOff = () => HttpResponse.json({ error: 'project files are turned off for this project (Settings → Project files)' }, { status: 403 })
 
 const projects: Proj[] = [
     {
         id: 'p-latency', type: 'project', main_thread_id: 'main-p-latency', name: 'Payments API latency', goal: 'Get p99 of /charge under 300 ms without dropping retries.',
         instructions: 'Keep changes behind the existing feature flags.', paused: false, starred: true,
         repos: [repo('/Users/me/code/payments-api', 'https://github.com/acme/payments-api'), repo('/Users/me/code/payments-sdk', 'https://gitlab.acme.dev/payments/sdk')],
-        coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
+        coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_auto_answer: 'delay:30', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
+        // The showcase project has Project files turned on (off by default).
+        config: { ...notificationConfig({ failures: { browser: true, im: false }, permissions: { browser: true, im: false } }), project_files: true },
         created_at: ago(60 * 26), updated_at: ago(4),
     },
     {
         id: 'p-docs', type: 'project', main_thread_id: 'main-p-docs', name: 'Docs refresh', goal: 'Every public endpoint documented with a runnable example.',
         instructions: '', paused: false, starred: false, repos: [repo('/Users/me/code/website')],
         coordinator_model: 'claude-sonnet-4-5', thread_model: 'claude-haiku-4-5', coordinator_effort: '', thread_effort: '', thread_permission_mode: 'default', github_auto: [], max_running_threads: 4,
+        config: notificationConfig(),
         created_at: ago(60 * 24 * 5), updated_at: ago(60 * 3),
     },
     {
         id: 'p-migrate', type: 'project', main_thread_id: 'main-p-migrate', name: 'Postgres 17 migration', goal: 'Move every service off Postgres 13 with zero downtime.',
         instructions: '', paused: true, starred: false, repos: [repo('/Users/me/code/infra')],
         coordinator_model: 'claude-sonnet-4-5', thread_model: 'claude-sonnet-4-5', coordinator_effort: '', thread_effort: 'max', thread_permission_mode: 'default', github_auto: [], max_running_threads: 2,
+        config: notificationConfig(),
         created_at: ago(60 * 24 * 12), updated_at: ago(60 * 24 * 2),
     },
 ]
+// A deleted project: gone from every list but the Deleted tab, its files
+// still on disk (leftoversOf below lists them).
+projects.push({
+    id: 'p-legacy', type: 'project', main_thread_id: 'main-p-legacy', name: 'Legacy billing export', goal: 'Retire the nightly CSV export.',
+    instructions: '', paused: false, starred: false, repos: [repo('/Users/me/code/billing')],
+    coordinator_model: 'sonnet', thread_model: 'sonnet', coordinator_effort: '', thread_effort: '', thread_permission_mode: 'default', github_auto: [], max_running_threads: 4,
+    created_at: ago(60 * 24 * 40), updated_at: ago(60 * 24 * 3), archived_at: ago(60 * 24 * 3), deleted_at: ago(60 * 24 * 2),
+})
+
 
 // Working folders: projects of type folder (no goal, memory or main thread).
 const folderProject = (id: string, path: string, min: number): Proj => ({
     id, type: 'folder', path, name: path.split('/').pop() ?? path, goal: '', instructions: '', paused: false, starred: false, repos: [],
-    coordinator_model: '', thread_model: '', coordinator_effort: '', thread_effort: '', thread_permission_mode: '', github_auto: [], max_running_threads: 0, created_at: ago(60 * 24 * 3), updated_at: ago(min),
+    coordinator_model: '', thread_model: '', coordinator_effort: '', thread_effort: '', thread_permission_mode: '', github_auto: [], max_running_threads: 0,
+    config: notificationConfig(), created_at: ago(60 * 24 * 3), updated_at: ago(min),
 })
 projects.push(
     folderProject('f-notes', '/Users/me/code/notes-app', 2),
@@ -93,7 +138,7 @@ const link = (o: Partial<Record<string, unknown>> & { number: number; title: str
 type MockLink = ReturnType<typeof link>
 
 const threads = [
-    threadWithUsage({ id: 't-pool', seq: 1, title: 'Tune the DB connection pool', status: 'waiting', task: 'Profile /charge and size the connection pool for peak load.', wait_reason: 'Allow `go test ./... -run Bench` to run against staging?', turns: 9, input_tokens: 182_000, output_tokens: 9_400, commits_ahead: 1, files_changed: 2, updated_at: ago(4) }),
+    threadWithUsage({ id: 't-pool', seq: 1, title: 'Tune the DB connection pool', status: 'waiting', task: 'Profile /charge and size the connection pool for peak load.\n\nMeasure pool waits at peak with the staging benchmark, size max_open from the result, and keep the idle timeout under the proxy timeout. Report the before and after p99.', wait_reason: 'Allow `go test ./... -run Bench` to run against staging?', turns: 9, input_tokens: 182_000, output_tokens: 9_400, commits_ahead: 1, files_changed: 2, updated_at: ago(4) }),
     threadWithUsage({ id: 't-cache', seq: 2, title: 'Cache idempotency keys in Redis', status: 'ready', task: 'Move idempotency-key lookups from Postgres to Redis with a 24h TTL.', last_report: 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test. Tests pass.', turns: 14, input_tokens: 240_000, output_tokens: 15_100, commits_ahead: 3, files_changed: 6, updated_at: ago(18),
         links: [link({ number: 212, title: 'Read idempotency keys through an interface', head: 'projects/t-cache-iface', base: 'main', state: 'merged', refreshed_at: ago(10), created_at: ago(60) }), link({ number: 214, title: 'Cache idempotency keys in Redis', head: 'projects/t-cache', base: 'main', ci: 'failing', merge_state: 'blocked',
             checks: { passing: 11, failing: 2, pending: 1, failed: [{ name: 'go test ./... (race)', url: 'https://github.com/acme/payments-api/actions/runs/1' }, { name: 'lint / golangci', url: 'https://github.com/acme/payments-api/actions/runs/2' }] } }), link({ number: 209, kind: 'issue', title: 'Idempotency lookups dominate /charge p99', url: 'https://github.com/acme/payments-api/issues/209', created_at: ago(70) })] }),
@@ -134,6 +179,10 @@ const cacheFiles: [string, string, number, number][] = [
 const traceSamples = ['postgres', 'redis', 'fraud-check', 'ledger', 'notify', 'webhook', 'kafka', 'auth', 'rate-limit', 'idempotency', 'currency', 'risk']
     .flatMap((call) => [`span-${call}.json`, `span-${call}-slow.json`])
 
+// A file long enough that its hover preview is shortened.
+const poolSource = ['package db', '', 'import (', '\t"database/sql"', '\t"time"', ')', '', '// Open sizes the pool for /charge.', 'func Open(dsn string) (*sql.DB, error) {', '\tdb, err := sql.Open("pgx", dsn)', '\tif err != nil {', '\t\treturn nil, err', '\t}', '\tdb.SetMaxOpenConns(10)', '\tdb.SetMaxIdleConns(2)', '\tdb.SetConnMaxLifetime(30 * time.Minute)', '\treturn db, nil', '}', '']
+    .concat(Array.from({ length: 60 }, (_, i) => `// pool stat ${i + 1}: wait_count, wait_duration, idle_closed`)).join('\n')
+
 const threadEvents = (th: (typeof threads)[number]) => {
     let n = 0
     const ev = (kind: string, content: string, min: number, extra: Record<string, unknown> = {}) =>
@@ -146,8 +195,9 @@ const threadEvents = (th: (typeof threads)[number]) => {
     if (th.id === 't-pool') {
         return [
             brief,
+            ev('thinking', 'The p99 spike lines up with the pool waits in the trace, not with the queries themselves. If MaxOpenConns is still the default, every /charge burst queues behind ten connections. Check the pool settings before touching any query.', 12.5),
             ev('assistant', 'Profiling /charge first, then I will size the pool from the numbers.', 12),
-            ...call('Read', { file_path: 'internal/db/pool.go' }, 'MaxOpenConns: 10, MaxIdleConns: 2', 11),
+            ...call('Read', { file_path: 'internal/db/pool.go' }, poolSource, 11),
             ...call('Grep', { pattern: 'SetMaxOpenConns' }, 'internal/db/pool.go:42', 11),
             ...call('Edit', { file_path: 'internal/db/pool.go' }, 'Updated pool sizing', 8),
             ev('assistant', 'Raised the pool to 40 open / 10 idle. To confirm under load I need to run the benchmark against staging.', 5),
@@ -252,7 +302,7 @@ const threadEvents = (th: (typeof threads)[number]) => {
         ]
     }
     if (th.id === 't-cache') {
-        const report = 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test.\n\n```go\nkey := "idem:" + req.Key\nok, err := rdb.SetNX(ctx, key, 1, 24*time.Hour).Result()\n```'
+        const report = 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test. Full write-up: `/Users/me/.tingly-box/projects/p-latency/library/outputs/load-test-2026-10-14/report.md`; the p99 chart is library/outputs/load-test-2026-10-14/charts/p99.png.\n\n```go\nkey := "idem:" + req.Key\nok, err := rdb.SetNX(ctx, key, 1, 24*time.Hour).Result()\n```'
         return [
             brief,
             ...call('Grep', { pattern: 'idempotency_keys' }, 'store/idempotency.go:18', 40),
@@ -268,6 +318,8 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ...cacheFiles.map(([name, caption, min, size]) => ev('file', caption, min, { payload: JSON.stringify({ attachments: [{ name, path: `outputs/load-test-2026-10-14/${name === 'report.md' ? '' : 'charts/'}${name}`, type: name.endsWith('.png') ? 'image/png' : 'text/markdown', size }] }) })),
             // Its first PR merged on GitHub: the coordinator was told (m7f) and answered (m7g).
             ev('system', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { payload: JSON.stringify({ github: 'pr_merged', item: 'acme/payments-api#212', status: 'ready', resolved: false, coordinator_event: 'm7f' }) }),
+            // The coordinator's follow-up (m7g1), with the user's words the system quoted under it.
+            ev('user', "PR #214 fails CI on TestCacheTTL. Check whether it is the clock in the test or the TTL itself, fix it, and report back what is left before it can merge.\n\nThe user's own words, quoted by the system (this is the user speaking, not the coordinator):\n> [m:m7f9] " + "Get #214 green before anything else. If the TTL itself is wrong, fix the TTL; don't loosen the test to make it pass.\nMerge it once CI passes.".replace(/\n/g, '\n> '), 9.7, { source: 'thread', source_ref: 'main-p-latency' }),
         ]
     }
     return [brief]
@@ -291,6 +343,9 @@ const msg = (id: string, kind: string, content: string, min: number, payload?: u
 const messages = [
     msg('m1', 'user', '/charge p99 is at 410 ms in prod. Find out where the time goes and fix what you can — the pool, the idempotency lookup, anything obvious.', 95),
     msg('m2', 'assistant', 'Traces point at two hot spots: idempotency-key lookups hit Postgres on every request, and the connection pool saturates at peak. I started a thread for each, plus one to add the tracing spans we need to confirm the fix.', 94),
+    // The coordinator's thread tools, previewed on hover in Detailed (their task or message as text).
+    msg('m2a', 'tool_use', 'mcp__tingly-projects__start_thread', 94, { title: 'Cache idempotency keys in Redis', task: 'Goal: /charge stops reading idempotency keys from Postgres on every request.\n\nContext: traces show the lookup at ~120 ms of the 410 ms p99.\n\nDo:\n- Move the lookups to Redis with a 24h TTL, behind IDEMPOTENCY_REDIS.\n- Keep Postgres as the fallback when Redis is down.\n\nVerify: the load test shows p99 under 300 ms; go test ./... passes.' }, { request_id: 'mc1' }),
+    msg('m2b', 'tool_result', 'Started thread #2 (t-cache) on branch tp/cache-idempotency-keys.', 94, undefined, { request_id: 'mc1' }),
     msg('m3', 'thread_started', '', 94, { thread_ids: ['t-cache', 't-pool', 't-trace'] }),
     // The coordinator's own sent files: the first trace dump was cleaned out of the library since (missing in Files).
     msg('m3a', 'file', 'First trace dump of /charge', 93, { attachments: [{ name: 'charge-trace-2026-10-13.json', path: 'uploads/9c1e-charge-trace-2026-10-13.json', type: 'application/json', size: 182_330 }] }),
@@ -299,7 +354,12 @@ const messages = [
     msg('m5', 'user', 'Also make sure SDK retries cannot pile onto an outage.', 30, undefined, { source: 'im', source_platform: 'telegram', source_chat_id: 'telegram:123456789' }),
     msg('m5a', 'assistant', 'I will add a retry budget in the SDK so an outage cannot amplify traffic. The pool benchmark still needs your approval; that thread remains available below.', 29.5),
     msg('m6', 'thread_started', '', 29, { thread_ids: ['t-sdk'] }),
-    msg('m7', 'thread_update', '', 18, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished' }),
+    msg('m7', 'thread_update', 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`.\n\n- p99 for /charge drops from 410 ms to 260 ms in the load test.\n- Postgres stays the fallback when Redis is down.\n- Tests pass; PR #212 (interface) and PR #214 (cache) are open.', 18, {
+        thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished',
+        // The user's words the report carries: quoted to the thread that turn, and told to it directly.
+        cites: [{ id: 'm1', at: ago(95), text: '/charge p99 is at 410 ms in prod. Find out where the time goes and fix what you can — the pool, the idempotency lookup, anything obvious.', verified: true }],
+        user_words: [{ id: '7c2e91ab', at: ago(25), via: 'web', text: 'Also keep the Postgres path as a fallback.' }],
+    }),
     msg('m7a', 'user', 'Cross-thread message: Redis validation finished; load-test details are in the thread report.', 17, undefined, { source: 'thread', source_ref: 't-cache' }),
     // Files the threads sent into the conversation (send_file): in a row they read as one.
     msg('m7b', 'file', 'p99 before and after the pool change', 16.5, { attachments: [{ name: 'p99.png', path: 'outputs/load-test-2026-10-14/charts/p99.png', type: 'image/png', size: 54_300 }] }, { source: 'thread', source_ref: 't-cache' }),
@@ -307,11 +367,17 @@ const messages = [
     msg('m7d', 'file', '', 16.3, { attachments: [{ name: 'p99-by-route.png', path: 'outputs/load-test-2026-10-14/charts/p99-by-route.png', type: 'image/png', size: 48_120 }] }, { source: 'thread', source_ref: 't-cache' }),
     msg('m7e', 'file', 'The full report', 16.2, { attachments: [{ name: 'report.md', path: 'outputs/load-test-2026-10-14/report.md', type: 'text/markdown', size: 4_812 }] }, { source: 'thread', source_ref: 't-cache' }),
     msg('m7f', 'thread_update', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'github', status: 'ready' }),
+    // The user's ask the coordinator cites in message_thread (m7g1): the call and the thread show it as a quote.
+    msg('m7f9', 'user', "Get #214 green before anything else. If the TTL itself is wrong, fix the TTL; don't loosen the test to make it pass.\nMerge it once CI passes.", 9.9),
     msg('m7g', 'assistant', 'PR #212 (the lookup interface) is merged into main. PR #214 with the Redis cache is still open and its CI is failing; I asked the thread to check what is left and report back.', 9.8),
+    msg('m7g1', 'tool_use', 'mcp__tingly-projects__message_thread', 9.7, { thread_id: '#2', message: 'PR #214 fails CI on TestCacheTTL. Check whether it is the clock in the test or the TTL itself, fix it, and report back what is left before it can merge.', cite: ['m7f9'] }, { request_id: 'mc2' }),
+    msg('m7g2', 'tool_result', 'Sent to #2; it is added to the running turn.', 9.7, undefined, { request_id: 'mc2' }),
     // A card that settled itself: its PR merged, so it closed with the reason.
     msg('m7h', 'decision', '', 9.6, { question: 'Merge PR #212 (the lookup interface) into main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 212, link_kind: 'pr', options: [{ label: 'Merge it' }, { label: 'Wait for review' }], recommended: 0, closed: 'resolved', resolved_by: 'pr_merged', closed_note: 'PR #212 merged', closed_at: ago(9) }),
     msg('m8', 'thread_update', '', 4, { thread_id: 't-pool', title: 'Tune the DB connection pool', kind: 'needs_input' }),
     msg('m8a', 'decision', '', 3.8, { question: 'Run the pool benchmark against staging now?', thread_id: 't-pool', thread_seq: 1, thread_title: 'Tune the DB connection pool', options: [{ label: 'Run it now', consequence: 'Staging sees load for about five minutes.' }, { label: 'Wait for tonight' }], recommended: 1, reason: 'Staging is shared during the day.' }),
+    // A card the coordinator's auto-answer settled with its recommended option.
+    msg('m8b', 'decision', '', 3.4, { question: 'Run the SDK test suite against the sandbox account?', thread_id: 't-sdk', thread_seq: 3, thread_title: 'Retry budget in the SDK', options: [{ label: 'Run it', consequence: 'About four minutes against the sandbox.' }, { label: 'Skip for now' }], recommended: 0, reason: 'The sandbox is not shared.', chosen: 0, auto: true }),
     msg('m9b', 'assistant', 'Where things stand:\n- #2 Cache idempotency keys in Redis: PR #214 is open and its CI is failing.\n- #3 Retry budget in the SDK: https://github.com/acme/payments-sdk/pull/37 conflicts with main.\n- #1 Tune the DB connection pool waits on you for the staging benchmark; the runbook is https://wiki.example.com/payments/pool。\n\nThe pool sizing landed in `fix(db): size the pool (#1)`.', 2.9),
     msg('m9', 'assistant', 'The Redis change is ready for review, and the tracing work is merged. Next, approve or deny the staging benchmark in the pool thread; I will keep the retry-budget work separate until its tests finish.', 3),
     msg('m9c', 'file', 'Where things stand, as a page', 2.95, { attachments: [{ name: 'summary.md', path: 'outputs/summary.md', type: 'text/markdown', size: 2_410 }] }),
@@ -388,6 +454,31 @@ const libraryTree: Record<string, ReturnType<typeof entry>[]> = {
 const chartPng = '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'
 const libraryText = (path: string) => path.endsWith('.csv') ? 'minute,p99_ms\n0,212\n1,208\n2,231\n3,219\n' : `# ${path.split('/').pop()}\n\nP99 charge latency dropped from 212 ms to 148 ms after the pool change.\n\n- Run: 2026-10-14, staging\n- Load: 400 rps for 20 min\n`
 
+// The project files tab (/dirs/*): one level per path "<index>/<rel>", like
+// the server. The first covered directory has some code, docs and an image;
+// .git, .env and a key file are listed but closed (blocked), as the server keeps them.
+const dirEntry = (path: string, kind: 'dir' | 'file' | 'link', size = 0, min = 60, blocked?: string) => ({
+    name: path.split('/').pop()!, path, kind, size: blocked ? 0 : size, updated_at: ago(min), origin: '', ...(blocked && { blocked }),
+})
+const dirsTree: Record<string, ReturnType<typeof dirEntry>[]> = {
+    '0': [dirEntry('0/.git', 'dir', 0, 5, 'sensitive'), dirEntry('0/cmd', 'dir', 0, 60), dirEntry('0/docs', 'dir', 0, 60 * 3), dirEntry('0/internal', 'dir', 0, 40), dirEntry('0/.env', 'file', 210, 60 * 24, 'sensitive'), dirEntry('0/.env.example', 'file', 96, 60 * 24 * 9), dirEntry('0/README.md', 'file', 1_480, 60 * 5), dirEntry('0/go.mod', 'file', 412, 60 * 24 * 2), dirEntry('0/server.pem', 'file', 1_704, 60 * 24 * 30, 'sensitive'), dirEntry('0/payments-api', 'file', 18_400_000, 50)],
+    '0/cmd': [dirEntry('0/cmd/server', 'dir', 0, 60)],
+    '0/cmd/server': [dirEntry('0/cmd/server/main.go', 'file', 820, 60)],
+    '0/docs': [dirEntry('0/docs/architecture.png', 'file', 54_300, 60 * 3), dirEntry('0/docs/design.md', 'file', 2_310, 60 * 3), dirEntry('0/docs/runbook.pdf', 'file', 312_000, 60 * 26)],
+    '0/internal': [dirEntry('0/internal/charge', 'dir', 0, 40)],
+    '0/internal/charge': [dirEntry('0/internal/charge/pool.go', 'file', 2_140, 40), dirEntry('0/internal/charge/pool_test.go', 'file', 1_630, 40)],
+    '1': [dirEntry('1/src', 'dir', 0, 60 * 8), dirEntry('1/README.md', 'file', 640, 60 * 8), dirEntry('1/package.json', 'file', 1_020, 60 * 8)],
+    '1/src': [dirEntry('1/src/index.ts', 'file', 940, 60 * 8)],
+}
+const dirsText: Record<string, string> = {
+    '0/README.md': '# payments-api\n\nCharges, refunds and payouts for the storefront.\n\n## Run locally\n\n```bash\ngo run ./cmd/server --config config.yaml\n```\n\n| Endpoint | p99 target |\n|---|---|\n| `POST /charges` | 150 ms |\n| `POST /refunds` | 300 ms |\n\nSee [the design notes](docs/design.md) for the connection pool.\n',
+    '0/docs/design.md': '# Charge pool\n\nThe charge path keeps a pool of 32 upstream connections per region.\n\n- Warm on start\n- Drain on SIGTERM\n',
+    '0/cmd/server/main.go': 'package main\n\nimport (\n\t"log"\n\t"net/http"\n\n\t"example.com/payments-api/internal/charge"\n)\n\nfunc main() {\n\tpool := charge.NewPool(32)\n\tdefer pool.Close()\n\n\thttp.HandleFunc("/charges", pool.HandleCharge)\n\tlog.Fatal(http.ListenAndServe(":8080", nil))\n}\n',
+    '0/internal/charge/pool.go': 'package charge\n\n// Pool keeps warm upstream connections for the charge path.\ntype Pool struct {\n\tsize  int\n\tconns chan *conn\n}\n\nfunc NewPool(size int) *Pool {\n\treturn &Pool{size: size, conns: make(chan *conn, size)}\n}\n',
+    '0/go.mod': 'module example.com/payments-api\n\ngo 1.26\n',
+    '0/.env.example': 'STRIPE_KEY=\nDATABASE_URL=\n',
+}
+
 // Folder threads: Claude Code in plain folders (projects of type folder). One
 // waits on an approval, one is working, one finished, one is archived.
 const folderId = (cwd: string) => projects.find((p) => p.type === 'folder' && p.path === cwd)?.id ?? ''
@@ -423,12 +514,24 @@ const coordinatorOf = (p: Proj) => {
         ...usageOf({ turns, input_tokens: input, updated_at }), agent: 'llm', seq: 0, project_id: p.id, parent_id: '', branch: '', repo_path: '', cwd: `/Users/me/.tingly-project/projects/${p.id}`,
         reported_model: 'claude-sonnet-4-5', session_id: '7d1f3a90-2c4e-4b7a-8e61-0a9b5c2d4f13',
         context_tokens: p.id === 'p-latency' ? 112_000 : 41_000,
+        // A PR the coordinator opened itself: no thread owns it, and Issues & PRs lists it as the coordinator's.
+        links: p.id === 'p-latency' ? [link({ number: 219, title: 'Bump the Go toolchain to 1.26 in CI', head: 'projects/go-1.26', base: 'main', ci: 'passing', merge_state: 'clean', created_at: ago(25) })] : [],
     }
 }
 
 const stoppedTasks = new Set<string>()
 // Requests answered from a card or a thread page, so they stop being pending.
 const answeredRequests = new Set<string>()
+
+// A thread's transcript entries that still wait on an answer.
+function pendingRequestsOf(th: { id: string; status: string }) {
+    if (th.status !== 'waiting' || !th.id.startsWith('t-')) return []
+    return threadEvents(th as (typeof threads)[number]).filter((e) => {
+        if (e.kind !== 'approval' && e.kind !== 'ask') return false
+        const pl = JSON.parse((e as unknown as { payload: string }).payload) as { request_id: string; state: string }
+        return pl.state === 'pending' && !answeredRequests.has(pl.request_id)
+    })
+}
 
 const sessionEvents = (s: (typeof sessions)[number]) => {
     let n = 0
@@ -518,7 +621,22 @@ const openDecisions = (p: Proj) => {
     return last ? { open: open.length, question: (JSON.parse(last.payload ?? '{}') as { question?: string }).question, at: last.created_at } : { open: 0 }
 }
 const summary = (p: Proj) => ({ ...p, threads: counts(p.id), decisions: openDecisions(p) })
-const find = (id: string) => projects.find((p) => p.id === id)
+// A deleted project is gone from the app: only findAny (leftovers, restore) sees it.
+const find = (id: string) => projects.find((p) => p.id === id && !p.deleted_at)
+const findAny = (id: string) => projects.find((p) => p.id === id)
+// What a project still has on disk, as GET /projects/:id/leftovers reports it.
+const leftoversOf = (p: Proj) => {
+    const repoPath = p.repos[0]?.path ?? '/Users/me/code/app'
+    const slug = p.id.replace(/^p-/, '')
+    const items = [
+        { kind: 'project_dir', path: `/Users/me/.tingly-box/projects/${p.id}`, bytes: Math.round(2.4 * 1024 ** 3) },
+        { kind: 'worktree', path: `${repoPath}/.claude/worktrees/${slug}-fix-a1b2c3`, repo: repoPath, branch: `tp/${slug}-fix-a1b2c3`, thread_title: 'Fix the retry storm', thread_seq: 3, bytes: 812 * 1024 ** 2, uncommitted: true },
+        { kind: 'worktree', path: `${repoPath}/.claude/worktrees/${slug}-docs-d4e5f6`, repo: repoPath, branch: `tp/${slug}-docs-d4e5f6`, thread_title: 'Document the export format', thread_seq: 5, bytes: 96 * 1024 ** 2 },
+        { kind: 'branch', repo: repoPath, branch: `tp/${slug}-fix-a1b2c3`, thread_title: 'Fix the retry storm', thread_seq: 3, bytes: 0, unpushed: true },
+        { kind: 'branch', repo: repoPath, branch: `tp/${slug}-docs-d4e5f6`, thread_title: 'Document the export format', thread_seq: 5, bytes: 0 },
+    ]
+    return { project_id: p.id, project_name: p.name, items, bytes_total: items.reduce((n, i) => n + i.bytes, 0) }
+}
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 
 // A newcomer (?mockData=newcomer) has no projects, folders, threads or chat
@@ -584,15 +702,45 @@ export const projectsHandlers = [
     }),
     // Every project's events (the sidebar's stream): an empty one that ends at once.
     http.get('/api/v1/projects/events', () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
+    // The directory picker: browse the mock home and the projects' folders,
+    // hidden folders only when asked, and make one.
+    http.post('/api/v1/projects/directories', async ({ request }) => {
+        const body = await request.json() as { path?: string; hidden?: boolean }
+        let path = body.path?.trim() || '.'
+        if (path === '~' || path.startsWith('~/')) path = mockHome + path.slice(1)
+        if (path === '.' || path === './') path = mockHome
+        else if (!path.startsWith('/')) path = `${mockHome}/${path}`
+        path = path.replace(/\/\.$/, '').replace(/\/+$/, '') || '/'
+        const directories = mockDirs[path]
+        if (!directories) return HttpResponse.json({ error: 'cannot browse this directory' }, { status: 400 })
+        const root = [mockHome, ...projects.flatMap((p) => p.repos.map((r) => r.path).concat(p.path ? [p.path] : []))]
+            .filter((r) => path === r || path.startsWith(r + '/'))
+            .sort((a, b) => b.length - a.length)[0]
+        if (!root) return HttpResponse.json({ error: 'cannot browse this directory' }, { status: 400 })
+        const relative = path === mockHome ? '.' : path.startsWith(mockHome + '/') ? path.slice(mockHome.length + 1) : path
+        return HttpResponse.json({ home: mockHome, root, path: relative, absolute: path, directories: directories.filter((n) => body.hidden || !n.startsWith('.')).sort() })
+    }),
+    http.post('/api/v1/projects/directories/create', async ({ request }) => {
+        const body = await request.json() as { path?: string; name?: string }
+        const parent = (body.path ?? '').replace(/\/+$/, '') || '/'
+        const name = body.name?.trim() ?? ''
+        if (!mockDirs[parent]) return HttpResponse.json({ error: 'cannot create a folder there' }, { status: 400 })
+        if (!name || name === '.' || name === '..' || name.includes('/')) return HttpResponse.json({ error: 'invalid folder name' }, { status: 400 })
+        const absolute = `${parent}/${name}`
+        if (mockDirs[absolute]) return HttpResponse.json({ error: 'a folder with that name already exists' }, { status: 409 })
+        mockDirs[absolute] = []
+        mockDirs[parent] = [...mockDirs[parent], name].sort()
+        return HttpResponse.json({ absolute }, { status: 201 })
+    }),
     // A refresh reads GitHub again: the mock answers after a moment, as if it had.
-    http.post('/api/v1/threads/:tid/links/refresh', async ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/links/refresh', async ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
     }),
     // Resolve on a conflict mark: the thread takes the request and starts a turn; the mark stays until GitHub says otherwise.
-    http.post('/api/v1/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
         const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string })[] } | undefined)
         const l = th?.links?.find((x) => x.number === Number(params.number))
         if (!th || !l) return HttpResponse.json({ error: 'this thread has no such PR' }, { status: 404 })
@@ -616,7 +764,7 @@ export const projectsHandlers = [
         { scope: 'repo', kind: 'skills', path: '/Users/me/code/payments-api/.claude/skills', enabled: true, count: 2 },
         { scope: 'user', kind: 'skills', path: '/Users/me/.claude/skills', enabled: true, count: 3 },
     ] })),
-    http.get('/api/v1/threads/:tid/commands', () => HttpResponse.json({ commands: [
+    http.get('/api/v1/projects/threads/:tid/commands', () => HttpResponse.json({ commands: [
         { name: 'review', description: 'Review the working tree against the plan', arguments: true, prompt: 'Review the working tree: $ARGUMENTS', source: 'skill', scope: 'project' },
         { name: 'changelog', description: 'Draft a changelog entry from the commits', arguments: false, prompt: 'Draft a changelog entry.', source: 'claude-skill', scope: 'repo' },
         { name: 'migrate-database-schema-with-rollback-plan', description: 'Plan a schema migration with a rollback for every step', arguments: true, prompt: 'Plan the migration: $ARGUMENTS', source: 'claude-skill', scope: 'repo' },
@@ -629,15 +777,15 @@ export const projectsHandlers = [
         { name: 'dataviz', description: 'Use this skill whenever you are about to create any chart, graph, plot, dashboard or data visualization, in any output medium.', arguments: false, source: 'claude-skill', scope: 'user' },
         { name: 'security-review', description: 'Complete a security review of the pending changes on the current branch.', arguments: false, source: 'claude-skill', scope: 'user' },
     ] })),
-    http.get('/api/v1/threads/permission-modes', () => HttpResponse.json({ modes: ['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'] })),
-    http.get('/api/v1/threads/:tid', ({ params }) => {
+    http.get('/api/v1/projects/threads/permission-modes', () => HttpResponse.json({ modes: ['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'] })),
+    http.get('/api/v1/projects/threads/:tid', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const background_tasks = th.id === 's-dark' && !stoppedTasks.has('bash-1') ? [{ task_id: 'bash-1', task_type: 'local_bash', description: 'Start the dev server' }] : []
         // A thread waiting on an approval is mid-turn.
         return HttpResponse.json({ thread: th, running: th.status === 'working' || th.status === 'waiting', background_tasks })
     }),
-    http.get('/api/v1/threads/:tid/events', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/events', ({ params }) => {
         const id = params.tid as string
         const main = projects.find((p) => p.main_thread_id === id)
         if (main) return HttpResponse.json({ events: main.id === 'p-latency' ? messages : main.id === 'p-docs' ? docsMessages : [] })
@@ -647,7 +795,7 @@ export const projectsHandlers = [
     }),
     // A held message joined to the running turn: the demo's chip becomes an
     // injected user event on the next read (the page reloads after the call).
-    http.post('/api/v1/threads/:tid/queue/:qid/insert', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/queue/:qid/insert', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         forcedWorkerInserts.add(th.id)
@@ -655,7 +803,7 @@ export const projectsHandlers = [
     }),
     // Stop: the demo's t-sdk used it to stop for a just-inserted message, so
     // the note goes and the message is read in a new turn.
-    http.post('/api/v1/threads/:tid/stop', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/stop', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         stoppedPendingTurns.add(th.id)
@@ -663,25 +811,28 @@ export const projectsHandlers = [
     }),
     // The turn was stopped for the held chip: the chip goes and the message is
     // answered in a new turn, so it reads as a plain user turn.
-    http.post('/api/v1/threads/:tid/queue/:qid/interrupt', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/queue/:qid/interrupt', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         interruptedWorker.add(th.id)
         return HttpResponse.json(th)
     }),
     // What a thread waits on right now: its transcript's pending approvals and questions that were not answered since.
-    http.get('/api/v1/threads/:tid/requests', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/requests', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
-        if (th.status !== 'waiting' || !th.id.startsWith('t-')) return HttpResponse.json({ requests: [] })
-        const requests = threadEvents(th as (typeof threads)[number]).filter((e) => {
-            if (e.kind !== 'approval' && e.kind !== 'ask') return false
-            const pl = JSON.parse((e as unknown as { payload: string }).payload) as { request_id: string; state: string }
-            return pl.state === 'pending' && !answeredRequests.has(pl.request_id)
-        })
+        return HttpResponse.json({ requests: pendingRequestsOf(th) })
+    }),
+    // What every thread of a project waits on, in one read, oldest first.
+    http.get('/api/v1/projects/:id/requests', ({ params }) => {
+        const id = params.id as string
+        if (!find(id)) return notFound()
+        const list = (id === 'p-latency' ? threads : sessions.filter((x) => x.project_id === id)) as { id: string; status: string }[]
+        const requests = list.flatMap(pendingRequestsOf)
+            .sort((a, b) => String((a as { created_at?: string }).created_at ?? '').localeCompare(String((b as { created_at?: string }).created_at ?? '')))
         return HttpResponse.json({ requests })
     }),
-    http.post('/api/v1/threads/:tid/respond', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/respond', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const { request_id } = (await request.json()) as { request_id: string }
@@ -689,14 +840,14 @@ export const projectsHandlers = [
         answeredRequests.add(request_id)
         return HttpResponse.json(th)
     }),
-    http.post('/api/v1/threads/:tid/messages', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/messages', ({ params }) => {
         const th = findThread(params.tid as string)
         if (th) return HttpResponse.json(th)
         const main = projects.find((p) => p.main_thread_id === params.tid)
         return main ? HttpResponse.json({ ...thread({ id: main.main_thread_id!, title: main.name, status: 'working', task: '' }), agent: 'llm' }) : HttpResponse.json({ error: 'thread not found' }, { status: 404 })
     }),
     // A side question: one answer, never written to the thread.
-    http.post('/api/v1/threads/:tid/btw', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/btw', async ({ params, request }) => {
         const th = findThread(params.tid as string) ?? projects.find((p) => p.main_thread_id === params.tid)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const body = (await request.json()) as { question?: string }
@@ -705,18 +856,33 @@ export const projectsHandlers = [
         await new Promise((resolve) => setTimeout(resolve, 500))
         return HttpResponse.json({ answer: `Asked beside the conversation, with its context: “${question}” — this answer is not part of the thread.` })
     }),
-    http.post('/api/v1/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
+    http.post('/api/v1/projects/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
     // Decision cards, newest first; pending ones are neither answered nor closed.
-    http.get('/api/v1/threads/:tid/decisions', ({ params, request }) => {
+    http.get('/api/v1/projects/threads/:tid/decisions', ({ params, request }) => {
         const pending = new URL(request.url).searchParams.get('pending') === 'true'
-        const cards = messages.filter((m) => m.thread_id === params.tid && m.kind === 'decision').filter((m) => {
+        // A worker thread reads the coordinator's cards about it, as the server does.
+        const about = projects.some((p) => p.main_thread_id === params.tid) ? '' : params.tid as string
+        const cards = messages.filter((m) => m.kind === 'decision' && (about ? (JSON.parse(m.payload ?? '{}') as { thread_id?: string }).thread_id === about : m.thread_id === params.tid)).filter((m) => {
             if (!pending) return true
             const d = JSON.parse(m.payload ?? '{}') as { chosen?: number; custom?: string; closed?: string }
             return d.chosen == null && !d.custom && !d.closed
         })
         return HttpResponse.json({ decisions: [...cards].sort((a, b) => b.created_at.localeCompare(a.created_at)) })
     }),
-    http.post('/api/v1/threads/:tid/decisions/dismiss', async ({ request }) => {
+    // An answer: the card records the pick and the coordinator gets it as the user's message.
+    http.post('/api/v1/projects/threads/:tid/events/:eid/choose', async ({ params, request }) => {
+        const body = (await request.json()) as { index: number; custom?: string }
+        const card = messages.find((m) => m.id === params.eid && m.kind === 'decision')
+        if (!card?.payload) return HttpResponse.json({ error: 'not found' }, { status: 404 })
+        const d = JSON.parse(card.payload) as { question: string; options: { label: string }[]; chosen?: number; custom?: string; closed?: string; thread_id?: string; thread_seq?: number; thread_title?: string; number?: number; link_kind?: string }
+        if (d.chosen != null || d.custom || d.closed) return HttpResponse.json({ error: 'already decided' }, { status: 409 })
+        const next = body.custom ? { ...d, custom: body.custom } : { ...d, chosen: body.index }
+        ;(card as { payload?: string }).payload = JSON.stringify(next)
+        const answer = { card: card.id, question: d.question, thread_id: d.thread_id, thread_seq: d.thread_seq, thread_title: d.thread_title, number: d.number, link_kind: d.link_kind, option: body.custom ? -1 : body.index }
+        messages.push(msg(`ans-${card.id}`, 'user', body.custom || d.options[body.index]?.label || '', 0, { answer }, { source: 'web' }))
+        return HttpResponse.json(card)
+    }),
+    http.post('/api/v1/projects/threads/:tid/decisions/dismiss', async ({ request }) => {
         const body = (await request.json()) as { ids: string[]; reason?: string }
         const closed = []
         for (const e of messages) {
@@ -729,7 +895,7 @@ export const projectsHandlers = [
         return HttpResponse.json({ decisions: closed })
     }),
     // A proposal card's actions: dismiss records the declined proposals, as the server does.
-    http.post('/api/v1/threads/:tid/events/:eid/action', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/events/:eid/action', async ({ params, request }) => {
         const e = messages.find((x) => x.id === params.eid) as (typeof messages)[number] | undefined
         if (!e) return HttpResponse.json({ error: 'event not found' }, { status: 404 })
         const body = (await request.json()) as { action: string; indexes?: number[] }
@@ -741,7 +907,7 @@ export const projectsHandlers = [
         }
         return HttpResponse.json(e)
     }),
-    http.put('/api/v1/threads/:tid/profile', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/profile', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const body = (await request.json()) as { profile: string; inherit?: boolean }
@@ -752,7 +918,7 @@ export const projectsHandlers = [
         else th.profile = body.profile
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/model', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/model', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const model = ((await request.json()) as { model: string }).model
@@ -760,7 +926,7 @@ export const projectsHandlers = [
         else th.model = model
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/effort', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/effort', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const effort = ((await request.json()) as { effort: string }).effort
@@ -768,13 +934,13 @@ export const projectsHandlers = [
         th.effort_override = effort
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/title', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/title', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         th.title = ((await request.json()) as { title: string }).title
         return HttpResponse.json(th)
     }),
-    http.get('/api/v1/threads/:tid/prs/:number/diff', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/prs/:number/diff', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         return HttpResponse.json({
@@ -785,7 +951,7 @@ export const projectsHandlers = [
             ],
         })
     }),
-    http.get('/api/v1/threads/:tid/merge/draft', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/merge/draft', ({ params }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const pr = (th.links as MockLink[] | undefined)?.find((l) => l.kind === 'pr' && l.state === 'open')
@@ -793,38 +959,38 @@ export const projectsHandlers = [
             ? { number: pr.number, source: 'pr', title: pr.title, body: 'Moves idempotency-key lookups from Postgres to Redis behind `IDEMPOTENCY_REDIS`, with a 24h TTL.' }
             : { number: 0, source: 'commit', title: 'Retry budget with a token bucket', body: 'Caps client retries so they cannot amplify an outage.' })
     }),
-    http.get('/api/v1/threads/:tid/prs/:number/diff/file', ({ request }) => {
+    http.get('/api/v1/projects/threads/:tid/prs/:number/diff/file', ({ request }) => {
         const path = new URL(request.url).searchParams.get('path') ?? ''
         return HttpResponse.json({
             path,
             patch: `diff --git a/${path} b/${path}\n@@ -10,7 +10,7 @@ type Store interface {\n-\tLookup(ctx context.Context, key string) (*Result, error)\n+\tLookup(ctx context.Context, key string) (*Result, error) // 24h TTL\n \tSave(ctx context.Context, key string, r *Result) error\n }`,
         })
     }),
-    http.post('/api/v1/threads/:tid/merge', async ({ params, request }) => {
+    http.post('/api/v1/projects/threads/:tid/merge', async ({ params, request }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const { method } = (await request.json()) as { method: string }
         if (method !== 'squash' && method !== 'merge_request') return HttpResponse.json({ error: 'method must be "squash" or "merge_request"' }, { status: 400 })
         return HttpResponse.json(th)
     }),
-    http.post('/api/v1/threads/:tid/handoff', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/handoff', ({ params }) => {
         const s = sessions.find((x) => x.id === params.tid)
         if (!s) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         return HttpResponse.json({ command: `cd '${s.cwd}' && '/usr/local/bin/tingly-box' profile default --resume '${s.session_id}'` })
     }),
-    http.get('/api/v1/threads/:tid/tasks/:task_id/output', () =>
+    http.get('/api/v1/projects/threads/:tid/tasks/:task_id/output', () =>
         HttpResponse.json({ content: '> notes-app@1.0.0 dev\n> vite\n\n  VITE v5.4.0  ready in 312 ms\n\n  ➜  Local:   http://localhost:5173/\n', truncated: false, size: 96 })),
-    http.post('/api/v1/threads/:tid/tasks/:task_id/stop', ({ params }) => {
+    http.post('/api/v1/projects/threads/:tid/tasks/:task_id/stop', ({ params }) => {
         stoppedTasks.add(params.task_id as string)
         return HttpResponse.json({ ok: true })
     }),
-    http.put('/api/v1/threads/:tid/auto-answer', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/auto-answer', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         th.auto_answer = ((await request.json()) as { auto_answer: string }).auto_answer
         return HttpResponse.json(th)
     }),
-    http.put('/api/v1/threads/:tid/permission-mode', async ({ params, request }) => {
+    http.put('/api/v1/projects/threads/:tid/permission-mode', async ({ params, request }) => {
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         th.permission_mode = ((await request.json()) as { permission_mode: string }).permission_mode
@@ -836,7 +1002,7 @@ export const projectsHandlers = [
         const archived = url.searchParams.get('archived') === 'true'
         // Projects and folders in one list, each with its type.
         const list = projects
-            .filter((p) => !!p.archived_at === archived)
+            .filter((p) => !p.deleted_at && !!p.archived_at === archived)
             .filter((p) => !q || p.name.toLowerCase().includes(q) || p.goal.toLowerCase().includes(q))
         return HttpResponse.json({ projects: list.map(summary) })
     }),
@@ -890,6 +1056,15 @@ export const projectsHandlers = [
             { name: 'seatbelt', isolation: 'process', available: false, reason: 'Seatbelt runs on macOS only (this is linux)', levels: { storage: 'confined', network: 'internet', exec: 'confined', credentials: 'explicit', resources: 'unlimited' } },
         ],
     })),
+    http.get('/api/v1/projects/deleted', () => HttpResponse.json({
+        projects: projects.filter((p) => p.deleted_at).sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? '')),
+    })),
+    // Every project's threads, filtered by status; before /projects/:id, which would take it (Workspace home's "Needs you").
+    http.get('/api/v1/projects/threads', ({ request }) => {
+        const want = new URL(request.url).searchParams.get('status')?.split(',').filter(Boolean)
+        const all = [...threads, ...sessions] as { status: string }[]
+        return HttpResponse.json({ threads: want ? all.filter((x) => want.includes(x.status)) : all })
+    }),
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
@@ -899,7 +1074,7 @@ export const projectsHandlers = [
     // empty queue, so the chip goes.
     // Clear takes the waiting messages back into the box: the docs
     // coordinator's queued message comes back as text and leaves the queue.
-    http.delete('/api/v1/threads/:id/queue', ({ params }) => {
+    http.delete('/api/v1/projects/threads/:id/queue', ({ params }) => {
         if (params.id !== 'main-p-docs') return HttpResponse.json({ returned: [] })
         const returned = docsQueue.flatMap((id) => docsMessages.filter((m) => m.id === id).map((m) => m.content))
         docsQueue = []
@@ -923,27 +1098,39 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         if (!p) return notFound()
         const { archived, ...rest } = (await request.json()) as Partial<Proj> & { archived?: boolean }
-        Object.assign(p, rest)
+        // The server merges config: a save names only what it changes.
+        const config = rest.config && { ...p.config, ...rest.config } as Proj['config']
+        Object.assign(p, rest, config && { config })
         if (archived !== undefined) {
             if (archived) p.archived_at = ago(0)
             else delete p.archived_at
         }
         return HttpResponse.json(p)
     }),
-    // Removing a project or a folder is archiving it: there is no hard delete.
-    http.delete('/api/v1/projects/:id', ({ params }) => {
+    // Deleting is a soft delete with the name typed back; nothing on disk goes.
+    http.delete('/api/v1/projects/:id', async ({ params, request }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
-        p.archived_at = ago(0)
+        const body = (await request.json().catch(() => ({}))) as { confirm_name?: string }
+        if (!body.confirm_name) return HttpResponse.json({ error: 'confirm_name is required' }, { status: 400 })
+        if (p.type === 'folder') return HttpResponse.json({ error: 'a folder cannot be deleted; remove it from the sidebar instead' }, { status: 400 })
+        if (body.confirm_name.trim() !== p.name.trim()) return HttpResponse.json({ error: "type the project's name to confirm" }, { status: 400 })
+        p.archived_at ??= ago(0)
+        p.deleted_at = ago(0)
         return HttpResponse.json({ ok: true })
     }),
-    // A project's threads (not its main thread); a folder's, plain threads.
-    // Every project's threads, filtered by status (Workspace home's "Needs you").
-    http.get('/api/v1/threads', ({ request }) => {
-        const want = new URL(request.url).searchParams.get('status')?.split(',').filter(Boolean)
-        const all = [...threads, ...sessions] as { status: string }[]
-        return HttpResponse.json({ threads: want ? all.filter((x) => want.includes(x.status)) : all })
+    http.get('/api/v1/projects/:id/leftovers', ({ params }) => {
+        const p = findAny(params.id as string)
+        if (!p) return notFound()
+        return HttpResponse.json(leftoversOf(p))
     }),
+    http.post('/api/v1/projects/:id/restore', ({ params }) => {
+        const p = findAny(params.id as string)
+        if (!p) return notFound()
+        delete p.deleted_at
+        return HttpResponse.json(p)
+    }),
+    // A project's threads (not its main thread); a folder's, plain threads.
     http.get('/api/v1/projects/:id/threads', ({ params }) => {
         const id = params.id as string
         if (!find(id)) return notFound()
@@ -970,7 +1157,14 @@ export const projectsHandlers = [
             ? HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/library`, path, entries })
             : HttpResponse.json({ error: 'folder not found' }, { status: 404 })
     }),
-    http.get('/api/v1/threads/:tid/files', ({ params }) => {
+    // Whole-tree search: name substring over every listed level, as the server walks it.
+    http.get('/api/v1/projects/:id/library/search', ({ params, request }) => {
+        const q = (new URL(request.url).searchParams.get('q') ?? '').toLowerCase()
+        const all = params.id === 'p-latency' ? Object.values(libraryTree).flat() : []
+        const entries = all.filter((e) => e.name.toLowerCase().includes(q)).slice(0, 200)
+        return HttpResponse.json({ query: q, path: '', truncated: false, entries })
+    }),
+    http.get('/api/v1/projects/threads/:tid/files', ({ params }) => {
         const id = params.tid as string
         const main = projects.find((p) => p.main_thread_id === id)
         if (!main && !findThread(id)) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
@@ -980,7 +1174,7 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         return p ? HttpResponse.json({ files: sentFiles(p.id) }) : notFound()
     }),
-    http.get('/api/v1/threads/:tid/attachments/file', ({ request }) => {
+    http.get('/api/v1/projects/threads/:tid/attachments/file', ({ request }) => {
         const path = new URL(request.url).searchParams.get('path') ?? ''
         if (missingFiles.has(path)) return HttpResponse.json({ error: 'file not found' }, { status: 404 })
         if (path.endsWith('.png')) return new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })
@@ -991,6 +1185,48 @@ export const projectsHandlers = [
         const path = new URL(request.url).searchParams.get('path') ?? ''
         if (path.endsWith('.png')) return new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })
         return new HttpResponse(libraryText(path), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+    }),
+    http.get('/api/v1/projects/:id/dirs/tree', ({ params, request }) => {
+        const p = find(params.id as string)
+        if (!p) return notFound()
+        if (!p.config?.project_files) return projectFilesOff()
+        const path = new URL(request.url).searchParams.get('path') ?? ''
+        const dirs = [...(p.path ? [p.path] : []), ...(p.repos ?? []).map((r) => r.path)]
+        if (path === '') return HttpResponse.json({ path, entries: dirs.map((dir, i) => ({ name: dir.split('/').pop()!, path: String(i), kind: 'dir', size: 0, updated_at: ago(30), origin: '', dir })) })
+        const entries = dirsTree[path] ?? (/^\d+$/.test(path) && Number(path) < dirs.length ? [] : undefined)
+        return entries ? HttpResponse.json({ path, entries }) : HttpResponse.json({ error: 'folder not found' }, { status: 404 })
+    }),
+    http.get('/api/v1/projects/:id/dirs/file', ({ params, request }) => {
+        if (!find(params.id as string)?.config?.project_files) return projectFilesOff()
+        const path = new URL(request.url).searchParams.get('path') ?? ''
+        if (Object.values(dirsTree).flat().some((e) => e.path === path && e.blocked)) return HttpResponse.json({ error: 'this file is not shown here' }, { status: 403 })
+        if (path.endsWith('.png')) return new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })
+        const text = dirsText[path]
+        return text !== undefined ? new HttpResponse(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }) : HttpResponse.json({ error: 'file not found' }, { status: 404 })
+    }),
+    // What a folder holds (walked through the mock tree) and its delete, which
+    // drops it from the tree so the next listing agrees.
+    http.get('/api/v1/projects/:id/library/folder', ({ params, request }) => {
+        const path = new URL(request.url).searchParams.get('path') ?? ''
+        if (path === '' || path === '.tmp' || path.startsWith('/') || path.split('/').includes('..')) return HttpResponse.json({ error: `invalid library path "${path}": this folder cannot be deleted` }, { status: 400 })
+        if (params.id !== 'p-latency' || !libraryTree[path]) return HttpResponse.json({ error: 'folder not found' }, { status: 404 })
+        let files = 0, folders = 0, bytes = 0
+        const walk = (dir: string) => (libraryTree[dir] ?? []).forEach((e) => {
+            if (e.kind === 'dir') { folders++; walk(e.path) } else { files++; bytes += e.size }
+        })
+        walk(path)
+        return HttpResponse.json({ path, files, folders, bytes, truncated: false })
+    }),
+    http.delete('/api/v1/projects/:id/library/folder', async ({ params, request }) => {
+        const path = new URL(request.url).searchParams.get('path') ?? ''
+        const body = await request.json().catch(() => ({})) as { confirm_name?: string }
+        if (path === '' || path === '.tmp') return HttpResponse.json({ error: 'this folder cannot be deleted' }, { status: 400 })
+        if (params.id !== 'p-latency' || !libraryTree[path]) return HttpResponse.json({ error: 'folder not found' }, { status: 404 })
+        if (body.confirm_name !== path.split('/').pop()) return HttpResponse.json({ error: "type the folder's name to confirm" }, { status: 400 })
+        for (const k of Object.keys(libraryTree)) if (k === path || k.startsWith(`${path}/`)) delete libraryTree[k]
+        const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+        libraryTree[parent] = (libraryTree[parent] ?? []).filter((e) => e.path !== path)
+        return HttpResponse.json({ ok: true })
     }),
     // A folder zip: `uploads` is "too big", to show the server's message as a toast; the rest is an empty zip.
     http.get('/api/v1/projects/:id/library/archive', ({ request }) => {

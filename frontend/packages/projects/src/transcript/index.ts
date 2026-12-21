@@ -19,7 +19,10 @@ export {createMemoryDraftStorage} from './context';
 
 export {default as Transcript, PendingRequestCard, SubagentFocus, ChecklistCard} from './Transcript';
 export {TranscriptHostProvider} from './context';
+export {CardHeader, CardTime} from './CardHeader';
 export type {Respond} from './Transcript';
 export {default as Trajectory} from './Trajectory';
 export {default as Markdown} from './Markdown';
 export {breaksConfig} from './breaks';
+export {splitQuote} from './citedQuote';
+export {CitedQuotes, MessageQuote, QuoteList} from './CitedQuotes';

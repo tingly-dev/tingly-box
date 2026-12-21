@@ -7,7 +7,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// The Codex, OpenCode and dsh applies, one each for the Web UI and the CLI
+// The Codex, OpenCode, Amp and dsh applies, one each for the Web UI and the CLI
 // (`agent apply`), the way ApplyMainClaudeCodeSettings is for Claude Code:
 // what goes in comes from the rules and the request, the files are written by
 // internal/config.
@@ -45,6 +45,9 @@ type CodexApply struct {
 	// ChatGPTTokens are the OAuth credentials written to auth.json: required
 	// in ChatGPT mode, optional in hybrid mode (none leaves auth.json alone).
 	ChatGPTTokens *serverconfig.CodexChatGPTTokens
+	// RespectSystemProxy sets or removes `[features] respect_system_proxy` in
+	// config.toml, in every auth mode; nil leaves it as it is.
+	RespectSystemProxy *bool
 }
 
 // CodexApplyResult reports what a Codex apply wrote.
@@ -56,8 +59,8 @@ type CodexApplyResult struct {
 }
 
 // CodexRuleInputs are the model list and per-model context windows the Codex
-// rules give now, with prefs' per-rule compact percents filled in. prefs nil
-// means the defaults; the returned prefs is a copy.
+// rules give now, with prefs' per-rule compact percents and thinking levels
+// filled in. prefs nil means the defaults; the returned prefs is a copy.
 func CodexRuleInputs(cfg *serverconfig.Config, prefs *serverconfig.CodexPrefs) (models []string, contextWindows map[string]int, out *serverconfig.CodexPrefs) {
 	if prefs == nil {
 		out = serverconfig.DefaultCodexPrefs()
@@ -66,6 +69,7 @@ func CodexRuleInputs(cfg *serverconfig.Config, prefs *serverconfig.CodexPrefs) (
 		out = &cp
 	}
 	out.ModelAutoCompactPercent = serverconfig.BuildCompactPercentsFromRules(cfg)
+	out.ModelThinkingLevels = serverconfig.BuildThinkingLevelsFromRules(cfg)
 	return ScenarioRuleModels(cfg, typ.ScenarioCodex), serverconfig.BuildContextWindowsFromRules(cfg), out
 }
 
@@ -115,6 +119,23 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 	}
 	if err != nil {
 		return nil, err
+	}
+	if req.RespectSystemProxy != nil && configResult.Success {
+		// A second, small edit of the same file. Back it up only when the
+		// step above did not write it (ChatGPT mode with nothing to clear), so
+		// `agent restore codex` still returns to the user's own file.
+		wrote := configResult.Created || configResult.Updated
+		proxyResult, err := serverconfig.ApplyCodexSystemProxy(*req.RespectSystemProxy, !wrote)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case !proxyResult.Success:
+			configResult.Success = false
+			configResult.Message = proxyResult.Message
+		case !wrote && (proxyResult.Created || proxyResult.Updated):
+			configResult = proxyResult
+		}
 	}
 	authResult, err := serverconfig.ApplyCodexAuth(req.AuthMode, apiKey, req.ChatGPTTokens)
 	if err != nil {

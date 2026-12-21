@@ -49,7 +49,12 @@ func (ph *ProtocolHandler) tracingMiddleware(c *gin.Context) {
 		return
 	}
 
-	scenario := ExtractScenarioFromPath(c.Request.URL.Path)
+	// The route's :scenario param is authoritative; the path extraction
+	// covers routes without the param.
+	scenario := c.Param("scenario")
+	if scenario == "" {
+		scenario = ExtractScenarioFromPath(c.Request.URL.Path)
+	}
 
 	// The span is named at the end, once the operation (declared by the
 	// route, which has not run yet) and the request model (parsed from the

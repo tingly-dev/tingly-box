@@ -413,7 +413,7 @@ func TestCoordinatorStatusReadsLikeAThreadsStatus(t *testing.T) {
 	// The main thread's row carries the status (worker-loop.md Q5): a turn
 	// that fails leaves its message interrupted, which waits on the user, as
 	// a thread's question does.
-	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "please fail"}, nil))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "please fail"}, nil))
 	require.Eventually(t, func() bool {
 		return c.do("GET", "/projects/"+p.ID, nil, &detail) == 200 && detail.Coordinator.Status == db.ThreadWaiting
 	}, 5*time.Second, 10*time.Millisecond)
@@ -421,12 +421,12 @@ func TestCoordinatorStatusReadsLikeAThreadsStatus(t *testing.T) {
 	var row struct {
 		Thread db.Thread `json:"thread"`
 	}
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID, nil, &row))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID, nil, &row))
 	require.Equal(t, db.ThreadWaiting, row.Thread.Status, "the thread read says the same")
 
 	// A new message goes on (Q4): it skips the interrupted one, and the
 	// coordinator rests again.
-	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "go on"}, nil))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "go on"}, nil))
 	require.Eventually(t, func() bool {
 		detail.Coordinator.Status, detail.Coordinator.WaitReason = "", ""
 		return c.do("GET", "/projects/"+p.ID, nil, &detail) == 200 && detail.Coordinator.Status == db.ThreadIdle
@@ -474,7 +474,7 @@ func TestProjectEndToEnd(t *testing.T) {
 
 	require.NotEmpty(t, p.MainThreadID)
 	assert.Equal(t, db.ProjectProject, p.Type)
-	main := "/threads/" + p.MainThreadID
+	main := "/projects/threads/" + p.MainThreadID
 	require.Equal(t, 200, c.do("POST", main+"/messages", map[string]any{"content": "Users can't log in, please fix."}, nil))
 
 	// The coordinator starts a thread; it commits and the coordinator relays the report.
@@ -517,7 +517,7 @@ func TestProjectEndToEnd(t *testing.T) {
 	var worker struct {
 		Events []db.ThreadEvent `json:"events"`
 	}
-	c.do("GET", "/threads/"+th.ID+"/events", nil, &worker)
+	c.do("GET", "/projects/threads/"+th.ID+"/events", nil, &worker)
 	require.NotEmpty(t, worker.Events)
 	assert.Equal(t, db.SourceThread, worker.Events[0].Source, "the coordinator's task is a message from the main thread")
 	assert.Equal(t, p.MainThreadID, worker.Events[0].SourceRef)
@@ -544,9 +544,9 @@ func TestProjectEndToEnd(t *testing.T) {
 	var got struct {
 		Thread db.Thread `json:"thread"`
 	}
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID, nil, &got))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID, nil, &got))
 	assert.Equal(t, p.ID, got.Thread.ProjectID)
-	require.Equal(t, 404, c.do("GET", "/threads/not-a-thread", nil, nil))
+	require.Equal(t, 404, c.do("GET", "/projects/threads/not-a-thread", nil, nil))
 	var listed struct {
 		Threads []db.Thread `json:"threads"`
 	}
@@ -560,27 +560,27 @@ func TestProjectEndToEnd(t *testing.T) {
 			Additions int    `json:"additions"`
 		} `json:"files"`
 	}
-	require.Equal(t, 400, c.do("GET", "/threads/"+th.ID+"/prs/12/diff", nil, nil), "a PR the thread does not hold")
+	require.Equal(t, 400, c.do("GET", "/projects/threads/"+th.ID+"/prs/12/diff", nil, nil), "a PR the thread does not hold")
 	require.NoError(t, store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
 		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 12, State: db.LinkStateOpen, Head: th.Branch, Base: th.BaseBranch, Role: db.LinkOpened})
 	}))
-	require.Equal(t, 400, c.do("GET", "/threads/"+th.ID+"/prs/x/diff", nil, nil))
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/prs/12/diff", nil, &diff))
+	require.Equal(t, 400, c.do("GET", "/projects/threads/"+th.ID+"/prs/x/diff", nil, nil))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/prs/12/diff", nil, &diff))
 	require.Len(t, diff.Files, 1)
 	assert.Equal(t, "fix.txt", diff.Files[0].Path)
 	var fileDiff map[string]any
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/prs/12/diff/file?path=fix.txt", nil, &fileDiff))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/prs/12/diff/file?path=fix.txt", nil, &fileDiff))
 	assert.Contains(t, fileDiff["patch"], "+")
-	require.Equal(t, 400, c.do("GET", "/threads/"+th.ID+"/prs/12/diff/file?path=", nil, nil))
+	require.Equal(t, 400, c.do("GET", "/projects/threads/"+th.ID+"/prs/12/diff/file?path=", nil, nil))
 
 	for _, bad := range []any{nil, map[string]any{}, map[string]any{"method": "merge"}, map[string]any{"method": "rebase"}} {
-		require.Equal(t, 400, c.do("POST", "/threads/"+th.ID+"/merge", bad, nil), "%v", bad)
+		require.Equal(t, 400, c.do("POST", "/projects/threads/"+th.ID+"/merge", bad, nil), "%v", bad)
 	}
 	// Merging is done on GitHub; this repository has no origin, so both methods say so
 	// and nothing is merged locally (the GitHub side is tested in the project package).
 	for _, method := range []string{"squash", "merge_request"} {
 		var refused map[string]any
-		require.Equal(t, 400, c.do("POST", "/threads/"+th.ID+"/merge", map[string]any{"method": method}, &refused), method)
+		require.Equal(t, 400, c.do("POST", "/projects/threads/"+th.ID+"/merge", map[string]any{"method": method}, &refused), method)
 		assert.Contains(t, refused["error"], "no origin remote", method)
 	}
 	assert.NoFileExists(t, filepath.Join(repo, "fix.txt"))
@@ -603,14 +603,34 @@ func TestProjectEndToEnd(t *testing.T) {
 	var list map[string][]map[string]any
 	c.do("GET", "/projects?archived=true", nil, &list)
 	assert.Len(t, list["projects"], 1)
-	// DELETE archives too: nothing is removed, the threads stay readable.
+	// DELETE is a soft delete that needs the project's name: the project
+	// disappears, its rows and everything on disk stay, and it can come back.
 	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"archived": false}, nil))
-	require.Equal(t, 200, c.do("DELETE", "/projects/"+p.ID, nil, nil))
+	assert.Equal(t, 400, c.do("DELETE", "/projects/"+p.ID, nil, nil), "a bare DELETE (the old archive call) deletes nothing")
+	assert.Equal(t, 400, c.do("DELETE", "/projects/"+p.ID, map[string]any{"confirm_name": "Au"}, nil))
+	assert.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, nil))
+	require.Equal(t, 200, c.do("DELETE", "/projects/"+p.ID, map[string]any{"confirm_name": "Auth"}, nil))
+	assert.Equal(t, 404, c.do("GET", "/projects/"+p.ID, nil, nil))
+	assert.Equal(t, 404, c.do("GET", "/projects/threads/"+th.ID, nil, nil), "its threads went with it")
+	assert.Equal(t, 404, c.do("PATCH", "/projects/"+p.ID, map[string]any{"archived": false}, nil), "unarchiving cannot bring it back")
 	c.do("GET", "/projects?archived=true", nil, &list)
-	assert.Len(t, list["projects"], 1)
+	assert.Empty(t, list["projects"])
+	var deleted map[string][]db.Project
+	require.Equal(t, 200, c.do("GET", "/projects/deleted", nil, &deleted))
+	require.Len(t, deleted["projects"], 1)
+	assert.Equal(t, p.ID, deleted["projects"][0].ID)
+	var left map[string]any
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/leftovers", nil, &left))
+	assert.NotEmpty(t, left["items"])
 	_, err = store.GetThread(th.ID)
 	require.NoError(t, err)
 	assert.DirExists(t, th.Cwd)
+	var restored db.Project
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/restore", nil, &restored))
+	assert.Nil(t, restored.DeletedAt)
+	assert.NotNil(t, restored.ArchivedAt, "it comes back archived")
+	assert.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID, nil, nil))
+	assert.Equal(t, 404, c.do("POST", "/projects/no-such/restore", nil, nil))
 }
 
 // The composer's effort picks persist beside each model pick, only ladder

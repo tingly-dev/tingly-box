@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import Box from '@mui/material/Box';
 import { ThemeProvider } from '@mui/material/styles';
 import createAppTheme from '@tingly/ui/theme';
 import { MemoryRouter } from 'react-router-dom';
@@ -39,6 +40,7 @@ describe('conversation presentation', () => {
         const view = render(<ThemeProvider theme={createAppTheme(mode)}><MemoryRouter>
             <section data-testid="project"><ConversationPane {...props([event('user', 'Same user message'), event('assistant', text)])} /></section>
             <section data-testid="thread"><Transcript blocks={blocks} working={false} onRespond={vi.fn()} /><ThreadMarkdown content={text} /></section>
+            <Box data-testid="neutral-fill" sx={{ bgcolor: 'action.hover' }} />
         </MemoryRouter></ThemeProvider>);
         const project = within(screen.getByTestId('project'));
         const thread = within(screen.getByTestId('thread'));
@@ -52,6 +54,12 @@ describe('conversation presentation', () => {
         }
         expect(getComputedStyle(a).fontSize).toBe('14px');
         expect(getComputedStyle(a.parentElement!).maxWidth).toBe('80%');
+        // The user's bubble is the theme's neutral fill on the paper surface:
+        // no primary tint and no hairline (cards own the border).
+        const neutral = getComputedStyle(screen.getByTestId('neutral-fill')).backgroundColor;
+        expect(neutral).not.toBe('');
+        expect(getComputedStyle(a.parentElement!).backgroundColor).toBe(neutral);
+        expect(getComputedStyle(a.parentElement!).borderTopWidth).not.toBe('1px');
         for (const label of ['Heading', 'Quote', 'List item', 'Name']) {
             for (const key of ['color', 'fontSize', 'lineHeight', 'fontWeight', 'marginBottom', 'paddingLeft', 'borderLeftColor'] as const) {
                 expect(getComputedStyle(project.getByText(label))[key]).toBe(getComputedStyle(thread.getByText(label))[key]);
@@ -248,7 +256,10 @@ describe('conversation presentation', () => {
         show({ ...props([answer({ thread_id: 't1', thread_seq: 12, thread_title: 'Fix login', number: 2728, link_kind: 'pr' }), answer({})]), threads: new Map([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]) });
         const lead = screen.getByText('conversation.decisionAbout #12 Fix login · conversation.decisionPR');
         const pick = screen.getAllByText("I'll handle it")[0];
-        expect(lead.parentElement).toBe(pick.parentElement);
+        // The line sits above the bubble, like an author line; the bubble holds only the user's words.
+        const bubble = pick.parentElement!;
+        expect(lead.parentElement).toBe(bubble.parentElement);
+        expect(bubble).not.toContainElement(lead);
         expect(lead.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getByText('conversation.answerTo')).toBeInTheDocument();
     });
@@ -454,6 +465,11 @@ describe('proposal cards', () => {
         for (const key of ['padding', 'borderRadius', 'backgroundColor'] as const) expect(row[key]).toBe(option[key]);
     });
 
+    it('has no hover preview, like the approval card: it is live and its rows are buttons', () => {
+        show(props([suggestion({ suggestions: [{ title: 'A', task: 'line 1\nline 2\nline 3\nline 4' }] })]));
+        expect(screen.getByTestId('suggestions-card').querySelector('[data-hover-preview]')).toBeNull();
+    });
+
     it('wraps the card actions on a narrow card', () => {
         show(props([suggestion({ suggestions: [{ title: 'A', task: 'a' }, { title: 'B', task: 'b' }] })]));
         expect(getComputedStyle(screen.getByTestId('proposal-card-actions')).flexWrap).toBe('wrap');
@@ -502,6 +518,24 @@ describe('conversation scroll position', () => {
         first.unmount();
         show(p);
         expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(400);
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+    });
+
+    it('swaps the jump pill for the loading pill while a read is slow', async () => {
+        const p = props([event('assistant', 'one'), event('user', 'two')]);
+        const first = show(p);
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        first.unmount();
+        const view = show({ ...p, loading: true });
+        // Not at once: a fast read never flashes it.
+        expect(screen.queryByTestId('loading-pill')).toBeNull();
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByTestId('loading-pill')).toHaveTextContent('conversation.loading'));
+        expect(screen.queryByRole('button', { name: /conversation.latest/ })).toBeNull();
+        view.rerender(wrap({ ...p, loading: false }));
+        expect(screen.queryByTestId('loading-pill')).toBeNull();
         expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
     });
 

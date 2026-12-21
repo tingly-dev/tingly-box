@@ -29,6 +29,7 @@ interface BotConfigDialogProps {
      * false so the user picks one in the dialog itself.
      */
     lockPlatform?: boolean;
+    inlineRename?: boolean;
     onClose: () => void;
     /** Called after a successful save (and after QR binding) so the host page reloads. */
     onSaved: () => void | Promise<void>;
@@ -47,6 +48,7 @@ const BotConfigDialog: React.FC<BotConfigDialogProps> = ({
     platformId,
     bots,
     lockPlatform = true,
+    inlineRename = false,
     onClose,
     onSaved,
     notify,
@@ -160,7 +162,7 @@ const BotConfigDialog: React.FC<BotConfigDialogProps> = ({
             }
 
             const data = {
-                name: nameDraft.trim(),
+                ...(inlineRename && mode === 'edit' ? {} : { name: nameDraft.trim() }),
                 platform: platformDraft,
                 auth_type: platformConfig.auth_type,
                 auth: authDraft,
@@ -191,7 +193,7 @@ const BotConfigDialog: React.FC<BotConfigDialogProps> = ({
         } finally {
             setSaving(false);
         }
-    }, [botPlatforms, platformDraft, targetUuid, authDraft, nameDraft, proxyDraft, dialogMode, onSaved, onClose, notify, t]);
+    }, [inlineRename, mode, botPlatforms, platformDraft, targetUuid, authDraft, nameDraft, proxyDraft, dialogMode, onSaved, onClose, notify, t]);
 
     return (
         <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
@@ -267,16 +269,18 @@ const BotConfigDialog: React.FC<BotConfigDialogProps> = ({
                             />
                         )}
 
-                        <TextField
-                            label={t('remoteControl.dialog.alias', { defaultValue: 'Alias' })}
-                            placeholder="My Bot"
-                            value={nameDraft}
-                            onChange={(e) => setNameDraft(e.target.value)}
-                            fullWidth
-                            size="small"
-                            helperText={t('remoteControl.dialog.aliasHelper', { defaultValue: 'Optional. Leave empty to use the bot\'s platform account name.' })}
-                            disabled={saving}
-                        />
+                        {(!inlineRename || mode !== 'edit') && (
+                            <TextField
+                                label={t('remoteControl.dialog.alias', { defaultValue: 'Alias' })}
+                                placeholder="My Bot"
+                                value={nameDraft}
+                                onChange={(e) => setNameDraft(e.target.value)}
+                                fullWidth
+                                size="small"
+                                helperText={t('remoteControl.dialog.aliasHelper', { defaultValue: 'Optional. Leave empty to use the bot\'s platform account name.' })}
+                                disabled={saving}
+                            />
+                        )}
 
                         <TextField
                             label={t('remoteControl.dialog.proxyUrl', { defaultValue: 'Proxy URL' })}

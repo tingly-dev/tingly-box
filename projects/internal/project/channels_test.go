@@ -30,6 +30,18 @@ type fakeSink struct {
 	sent []sentText
 	ch   chan sentText
 	err  error
+	// files are the files it was asked to deliver, kept apart from ch so
+	// tests that read the text messages are not disturbed by them.
+	files []sentText
+	// fileBudget is the time left on the context of the last file delivery.
+	fileBudget time.Duration
+}
+
+// sentFiles are the files delivered so far, as chat and file name.
+func (f *fakeSink) sentFiles() []sentText {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]sentText(nil), f.files...)
 }
 
 func newFakeSink() *fakeSink { return &fakeSink{ch: make(chan sentText, 32)} }
@@ -46,7 +58,15 @@ func (f *fakeSink) Text(_ context.Context, to agent.ChatRef, text string) error 
 	return f.err
 }
 
-func (f *fakeSink) File(context.Context, agent.ChatRef, agent.OutFile) error { return nil }
+func (f *fakeSink) File(ctx context.Context, to agent.ChatRef, file agent.OutFile) error {
+	f.mu.Lock()
+	if d, ok := ctx.Deadline(); ok {
+		f.fileBudget = time.Until(d)
+	}
+	f.files = append(f.files, sentText{to.Platform, to.ChatID, file.Name})
+	f.mu.Unlock()
+	return nil
+}
 
 func (f *fakeSink) Prompt(context.Context, agent.ChatRef, agent.Prompt) (string, error) {
 	return "", agent.ErrNoButtons
@@ -414,6 +434,15 @@ func TestArchivingAProjectUnbindsItsChats(t *testing.T) {
 	p, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
 	require.NoError(t, svc.SetArchived(p, true))
+	// Each chat that lost its binding is told why, once.
+	told := map[string]string{}
+	for range 2 {
+		m := sink.next(t)
+		told[m.chatID] = m.text
+	}
+	for _, chat := range []string{"main", "worker"} {
+		assert.Equal(t, `"Demo" was archived; this chat is no longer bound to it. Send /project to pick another.`, told[chat])
+	}
 
 	for _, chat := range []string{"main", "worker"} {
 		handled, err := svc.PostFromChannel("telegram", chat, "hi", nil)

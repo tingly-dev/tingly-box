@@ -18,13 +18,14 @@ import (
 // an empty slice is returned with a message.
 func runVirtualAgentTest(agentName string, opts agentRunOpts) ([]*RealAgentTestResult, error) {
 	prompt, writer, skip := opts.prompt, opts.writer, opts.skip
-	if prompt == "" {
-		prompt = defaultPrompts[agentName]
-	}
-
 	agentType := parseAgentType(agentName)
 	if agentType == "" {
 		return nil, fmt.Errorf("unknown agent: %q (available: claude, codex, opencode)", agentName)
+	}
+
+	agentName = string(agentType)
+	if prompt == "" {
+		prompt = defaultPrompts[agentName]
 	}
 
 	if _, ok := skip[resumeKey{Agent: agentName, Entry: "mock"}]; ok {
@@ -54,8 +55,7 @@ func runVirtualAgentTest(agentName string, opts agentRunOpts) ([]*RealAgentTestR
 		fmt.Printf("❌ Execution failed: %v\n", err)
 		printRealAgentTestResult(r)
 		fmt.Println()
-		appendSummary(writer, r)
-		return []*RealAgentTestResult{r}, nil
+		return []*RealAgentTestResult{r}, recordAgentResult(writer, r)
 	}
 
 	applyAgentResult(r, inner)
@@ -71,8 +71,7 @@ func runVirtualAgentTest(agentName string, opts agentRunOpts) ([]*RealAgentTestR
 
 	printRealAgentTestResult(r)
 	fmt.Println()
-	appendSummary(writer, r)
-	return []*RealAgentTestResult{r}, nil
+	return []*RealAgentTestResult{r}, recordAgentResult(writer, r)
 }
 
 // virtualAPIStyle returns the API style used by the virtual upstream for a given agent.

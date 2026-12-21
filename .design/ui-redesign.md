@@ -1,6 +1,6 @@
 # UI 重设计 — 决策、实施状态与后续
 
-> 状态：**部分落地，含撤回与暂缓项**（2026-09-30 进度见下表）。后续章节保留初稿分析；与进度表冲突时，以已落地/已撤回决定为准。本文记录：现在哪里不对、什么必须保留、新的骨架长什么样、GUI（Wails v3 WebView）对前端的要求、以及在大量存量用户下怎么安全地换过去。
+> 状态：**部分落地，含撤回与暂缓项**（2026-09-30 进度见下表）。后续章节保留初稿分析；导航以正文开头的现行契约为准，其余以已落地/已撤回决定为准。本文记录：现在哪里不对、什么必须保留、新的骨架长什么样、GUI（Wails v3 WebView）对前端的要求、以及在大量存量用户下怎么安全地换过去。
 >
 > 修订：初稿提议改为单列侧栏，评审认为对存量用户心智变化过大，已改为保留 rail + sidebar 两列、只做减负（§3.2）。GUI 已确定继续用 Wails v3（§4）。
 >
@@ -8,7 +8,42 @@
 
 ---
 
-## 进度（2026-09-30）
+## 智能网关导航
+
+**现行契约**。桌面保留 88px rail + 200px sidebar。一级「智能网关 / Gateway」在 rail 里**原位展开**为三个二级入口 **Agent · Team · Tools（工具）**（2026-12-17，取代 #3160 起"一个侧栏装下全部分组"的做法；恢复 #3160 之前 Agent / Team / 扩展各有侧栏的心智，但层级放在一级做，不再各占一个 rail 图标）。点二级入口打开该页，sidebar 只列这一段的行，标题即段名。组头采用 12px 轻标题与右对齐箭头。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。rail 一级自上而下：Dashboard、Gateway、Workspace（工作区：Design、Projects）、分隔线、Credentials；分隔线把常用的目的地和设一次就少回来的配置分开（用户 2026-12-18）。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵完整的树（不分段）。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
+
+**rail 分组（组头折叠）。**
+
+| 问题 | 决定 |
+| --- | --- |
+| 哪些一级项可展开 | Gateway 与 Workspace（用户 2026-12-18）。Gateway 是一个 activity 分成几段（`ActivityItem.sections`，各段切同一棵侧栏树）。Workspace 是 rail 上的分组（`ActivityItem.railGroup`）：Design、Projects 仍是各自独立的 activity，各带自己的侧栏、路由、提醒 dot，只是在 rail 上收在「工作区 / Workspace」下；手机底栏、更多页不看分组，照旧列 Projects、Design。两者的组头、子项样式、记忆和键盘完全相同（同一段 rail 代码）。Dashboard、Credentials、System 保持单项。命名：「工作区」只用于这个分组；#3243 之后 `layout.workspace*`、`workspaceTip`、`workspaceGate`、`workspaceHome.*` 这些 key 的文案都是「项目 / Projects」，分组用新 key `layout.nav.workspaceGroup`，不复用它们。 |
+| 子项样式 | 纯展开，与其他一级项完全一致（用户 2026-12-17）：三个子项就是普通 rail 项（22px 图标、52px 高、同一标签、悬停和选中样式），排在 Gateway 下方，不加底色框、引导线或缩进，唯一的区别是上方的组头可以把它们折叠起来。子项宽 80px，「Tools / 工具 / Утилиты」都不截断，长俄文标签悬停 title 显示全名。试过的底色框、引导线、2×2 图标、图标行、纯文字原型都不用。组头（用户 2026-12-18，取代"Gateway 的图标就是箭头"的全尺寸父项）：照侧栏组头（`SidebarGroupHeader`，Design → Image）的样子画，11px 半粗标题加 14px 小箭头（右 = 折叠，下 = 展开），32px 高；固定排版（用户 2026-12-18、2026-12-19）：标题在 rail 中轴上居中，与下面居中的图标加标签子项对齐（左对齐显得偏轴）；箭头绝对定位在右缘（同侧栏组头"右对齐箭头"），不占排版宽度，不把标题挤偏，也不随标题长短移动；两侧等宽留白让标题不压到箭头。它是标签，不像可去的页面。整行可点开合（侧栏组头只有箭头可点；rail 太窄，`SidebarGroupHeader` 的固定缩进会截断「Workspace」，所以不直接复用组件，只复用样式）。「Рабочая область」仍会截断，悬停 title 显示全名。手机底栏、更多页等其他位置用 `Router`。Agent 接过 Gateway 原来的 `AiAgents`，Team 用 `Users`，Tools 用 `Handyman`（扳手与螺丝刀；`Terminal` 留给段内的 MCP Tools 行）。当前子项用同一个实色选中块（`navRowSelectedSx`）；当前页在组内时组头标题用正文色（同侧栏组头的 `selected`），折叠时也只是这样，不加选中块。不加强调色，不在 rail 放数量（数字在侧栏行里，rail 太窄）；需要提醒时沿用 rail 的 dot。 |
+| 原有分组 | 没有单独的 tab 条；原来的二级就是侧栏里的分组。展开放到 rail 后，侧栏不再做二级折叠（用户 2026-12-17）：Agent 段摊平为置顶区 ─ Claude Code（默认与 profile）─ 其他 Agents ─ API，各块之间只用分隔线，无组头；Team 同样无组头；Tools 段是 MCP ─ 工具页两块，中间一条分隔线，也无组头，侧栏标题已说明。置顶、眼睛（显隐编辑，只在 Agent 段）等其他功能不变。`scenario.gatewayGroups` 折叠偏好只剩手机切页面板在用。 |
+| MCP 与工具页合为 Tools | 原来 MCP 和 Power-ups 各占一个子项；合为一个「Tools / 工具」（用户 2026-12-17）。MCP 在上，分隔线下是测试台、护栏、技能。理由：护栏和技能关闭时 Power-ups 段只剩测试台一页，却占一个 rail 子项；而且它与齿轮菜单的 Power-ups（功能开关：VModel、项目、Remote、Tingly-Design、护栏、技能）同名、内容却不同。比较过 Extensions/扩展（与齿轮「扩展」撞名）、Integrations/集成、Capabilities/能力、Connections/连接、Plugins/插件（只贴合 MCP，或与现有用词冲突），选 Tools：四类都是工具页，与 MCP Tools 的用词一致；段内首行仍叫「MCP Tools」（用户确认保留）。齿轮菜单仍叫 Power-ups / 扩展，只放开关，不放页面（[power-ups.md](./power-ups.md)）。代价：测试台、护栏比以前多一次点击。以后加入的类别在段内另起一块；只有类别变多或某类成为高频核心时，才拆成单独子项。 |
+| 同时展开几个 | 各组独立开合，与侧栏组头相同（用户 2026-12-18，取代一次一个的手风琴 `layout.railOpen`）：Gateway 和 Workspace 可以同时展开。 |
+| 记忆与折叠 | 本机记忆，每组一个 key（localStorage `nav.group.rail.<key>`，与侧栏组头的 `nav.group.*` 同一写法；不随 `uiPrefs` 同步：和侧栏折叠一样是窗口布局偏好）。无记录时展开。用户折叠后刷新仍折叠，进入组内页面也不自动展开（与侧栏组头一致）。组头不收纳提示（用户 2026-12-19）：折叠后组头不显示子项的 dot，展开或折叠都一样，dot 只出现在它所属的项上；Workspace 折叠时只有「认识项目」引导气泡挂在 Workspace 组头上。sidebar 收起（rail 浮层模式）时子项照常在 rail 里，点有多页的子项弹出该段浮层。 |
+| URL 与前进后退 | URL 仍是页面地址，展开状态和当前段都由 URL 推出（`resolveActiveSection`）：先找匹配的侧栏行所属的组，再看段的 `claims`（Team：`/agent/team/*`；Tools：`/mcp/*`、`/bench`、`/guardrails/*`、`/prompt/skill`），都不中则保持上次的段。子项是普通链接（可右键新标签打开）：Agent → `/agent`（仍按最近配置落点）、Team → `/agent/team`、Tools → `/mcp/tools`。组头是按钮，只开合，不导航。 |
+| 键盘 | 上下 / Home / End 在 rail 可见项间移动；组头上 → 展开或进入第一个子项，← 折叠；子项上 ← 回到组头，Esc 折叠并把焦点还给组头；Enter / Space 原生（跟随链接、开合）。焦点环用正文色描边，不用强调色。组头 `aria-expanded` + `aria-controls`，子项在 `role="group"` 里，当前项 `aria-current="page"`。 |
+| 窄屏与抽屉 | 900–1200px 自动收起 sidebar 的逻辑不变，rail 仍显示子项。md 以下的抽屉复用同一个 rail，点有多页的子项保留抽屉并显示该段侧栏，单页子项关闭抽屉。手机壳（`?ui=mobile`）不变。 |
+
+实现：[分段与折叠](../frontend/src/layout/railSections.ts)、[键盘](../frontend/src/layout/railKeys.ts)、[rail](../frontend/src/layout/ActivityBar.tsx)；测试 `railSections.test.tsx`。截图：[pr-assets](https://github.com/tingly-dev/tingly-box/tree/pr-assets)（PR 编号目录，见 PR 评论）。
+
+| 顺序（段） | 内容与取舍 |
+| --- | --- |
+| 置顶（Agent） | 桌面普通模式可置顶 Agents、API 中的行。按置顶顺序移到组外，取消后归位，不复制链接。 |
+| Claude Code、Agents（Agent） | Claude Code 与其配置一起显隐；其他客户端放在 Agents。隐藏不是禁用路由。 |
+| [Team](./team.md)（Team） | 正式内置功能，始终可用，无需开启全局开关。Team Keys 在前，随后是各团队；停用或删除针对具体团队（§9）。 |
+| API（Agent） | 包含 [Image API](./image-workspace.md)（`/image/api`）。Image 绘画工作区另有常驻一级入口，Image API 仍独立显隐、置顶。 |
+| [MCP](./mcp.md)（Tools，上块） | MCP Tools、各 MCP profile、新建 profile，段的默认落点 `/mcp/tools`。MCP 始终可用、要配置，所以排在最上；保留的 Server Tools 路由不等于菜单项。 |
+| 工具页（Tools，分隔线下） | [测试台](./bench.md)常驻首项，标注「实验性 / Experimental」，无需开启；护栏及其子页、技能按各自开关显示。 |
+
+**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名。现在只有手机面板有组头和折叠；桌面侧栏按段摊平。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
+
+**归属与落点分开。** `scenario` 仍是 activity key。`/agent` 记住本机最近的 `/agent/` 客户端或 API 配置（含 Claude Code profile，不含 Team）；隐藏后退到注册表首个可见配置，再兜底 Claude Code。Team、Tools 和 `/image/api` 都属于网关，但不覆盖这份记忆。核对[导航树](../frontend/src/layout/useActivityItems.tsx)、[分组](../frontend/src/layout/GatewayGroups.tsx)、[归属](../frontend/src/layout/activeActivity.ts)、[落点](../frontend/src/features/scenario/lastAgent.ts)和[路由](../frontend/src/routes/appRoutes.tsx)。
+
+## 历史进度（2026-09-30）
+
+> 以下保留当时的调研、取舍及迁移计划。尤其是 §1、§3 的一级 Team、独立扩展入口、Agent 目录和概览均非现行导航。后续走查见[动线记录](./ui-flow-analysis.md)。
 
 | 阶段 | 状态 | 落地内容 |
 |---|---|---|
@@ -17,7 +52,7 @@
 | P2 Dashboard 概览 | ❌ 已删除（2026-09-30） | 实现过 `/dashboard/overview`（网关状态、需要处理的事项、各 Agent 最近请求），也试过并入 `/agent`；评审认为整页意义不大：网关状态由 rail 表达，Agent 列表与 sidebar 重复。已删除，旧地址重定向到用量页 |
 | P3 导航减负 | ✅ | 底部 4 个按钮合并为偏好菜单；单页 activity 不弹 sidebar；时间范围改为页内筛选；profile / Team 行以名字为主标签；折叠时 rail 浮层；900–1200px 自动折叠；断线指示收进 rail；Dashboard 默认进入用量页。⌘K 未做（增量，后续再议）；GitHub star：两处——Agent 页顶部的可关闭横幅（关闭后 4 天内不再显示，只记在本机浏览器 / 窗口里，不跨端同步；Team 页不显示），以及 sidebar 底部版本号旁常驻的「star」小链接，和版本号同一写法、徽标颜色跟随版本徽标 |
 | P4 Agent 页 | ✅（Profile 合并暂缓） | A–D 已落地：descriptor 模板、配置状态；E 中插件与模式切换的挪位、Quick Start 3 步重排，评审后撤回。见 `agent-page-redesign.md` 顶部进度表 |
-| `/agent` 目录页、Power-ups | ✅ 已拆除（2026-09-30） | `/agent` 卡片页与 sidebar 重复，删除：`/agent`（rail、落地页、`*`）直接打开上次的 Agent 页（`pages/scenario/lastAgent.ts`，本机记忆，隐藏了则退到第一个可见的）；显示/隐藏改为 sidebar 标题栏的眼睛按钮进入的编辑状态（隐藏的行变灰列出，每行一个眼睛开关）；眼睛第一次出现时弹出指向它的引导气泡，点「知道了」或用过一次眼睛后不再出现（只记在本机）。曾试过铅笔图标（不直观）和悬停眼睛 + 底部「已隐藏 N 个」（不如一个固定入口加一次性教学清楚），均已替换，Agent 的一句话介绍变为 sidebar 行的延迟 tooltip。Power-ups 管的是"rail 上有哪些项"，Team / Image 的开关一并并入。位置几经调整：rail 图标列表（挤掉 Help）、rail 底部单独按钮（看起来奇怪），最终放进左下角用户菜单的二级菜单「Power-ups ›」（悬停展开），与语言、主题这类设定放在一起。挪了位置的入口都配一次性引导气泡（`components/CoachMark` + `hooks/useOneTimeTip`）：眼睛按钮一个、用户按钮一个（"扩展功能的开关移到了这里"）；同一时间只显示一个，用户按钮的排在眼睛之后；点「知道了」或用过一次该入口即永久关闭，只记在本机浏览器 / 窗口里 |
+| `/agent` 目录页拆除、Power-ups 迁移 | ✅ 已完成（2026-09-30） | `/agent` 卡片页与 sidebar 重复，删除：`/agent`（rail、落地页、`*`）直接打开上次的 Agent 页（[现落点实现](../frontend/src/features/scenario/lastAgent.ts)，本机记忆，隐藏了则退到第一个可见的）；显示/隐藏改为 sidebar 标题栏的眼睛按钮进入的编辑状态（隐藏的行变灰列出，每行一个眼睛开关）；眼睛第一次出现时弹出指向它的引导气泡，点「知道了」或用过一次眼睛后不再出现（只记在本机）。曾试过铅笔图标（不直观）和悬停眼睛 + 底部「已隐藏 N 个」（不如一个固定入口加一次性教学清楚），均已替换，Agent 的一句话介绍变为 sidebar 行的延迟 tooltip。历史方案（已被上方现行契约取代）：当时 Power-ups 管的是"rail 上有哪些项"，Team / Image 的开关一并并入。位置几经调整：rail 图标列表（挤掉 Help）、rail 底部单独按钮（看起来奇怪），最终放进左下角用户菜单的二级菜单「Power-ups ›」（悬停展开），与语言、主题这类设定放在一起。挪了位置的入口都配一次性引导气泡（`components/CoachMark` + `hooks/useOneTimeTip`）：眼睛按钮一个、用户按钮一个（"扩展功能的开关移到了这里"）；同一时间只显示一个，用户按钮的排在眼睛之后；点「知道了」或用过一次该入口即永久关闭，只记在本机浏览器 / 窗口里 |
 
 ---
 
@@ -98,7 +133,7 @@
 
 ---
 
-## 3. 新的信息架构
+## 3. 新的信息架构（原提案）
 
 ### 3.1 从"用户的问题"出发
 
@@ -120,8 +155,8 @@ rail + sidebar 两列布局是现有用户最熟悉的东西，也是 VS Code �
 | 问题 | 在现有结构内的改法 | 用户感知 |
 |---|---|---|
 | rail 在 1440×900 下放不下 | 底部 Feedback / 语言 / 主题 / 用户 4 个图标合并成 1 个用户菜单，腾出 3 个位置 | 很小：高频图标位置不变 |
-| 单页目的地也要走两级 | activity 只有一个子页时不显示 sidebar；Power-ups 例外：即使只启用一项也保留二级布局，保持扩展导航一致 | 很小 |
-| Dashboard 的 sidebar 放了 6 个时间范围 | 时间范围改为页内分段选择器；sidebar 只留 概览 / 用量 / Team usage / Quota history。`/dashboard/7d` 等 URL 保留，页内选择器直接读 URL | 小：时间范围从左边移到页面顶部 |
+| 单页目的地也要走两级 | activity 只有一个子页时不显示 sidebar | 很小 |
+| Dashboard 的 sidebar 放了 6 个时间范围 | 时间范围改为页内分段选择器；sidebar 上方为「总览」（用量、Quota 历史、日志），下方为「团队用量」（所有团队在前，按现有顺序列出各团队）。两组默认展开，分别记忆折叠状态。`/dashboard/7d` 等 URL 保留，页内选择器直接读 URL | 小：时间范围从左边移到页面顶部 |
 | 4 行都叫 "Claude Code" | profile 行的主标签改为 profile 名字（`p2 · sonnet`），缩进挂在 Claude Code 下面，品牌图标保留 | 小 |
 | 桌面窗口宽度不够 | 窗口宽度 < 1200px 时 sidebar 自动折叠（`useSidebarCollapsed` 已有），rail 保持不变；悬停 rail 图标时以浮层展开 sidebar | 小：只影响窄窗口 |
 | 右下角浮动 `!`、每页的 star 横幅 | 状态收进 rail 顶部 logo 旁的状态点和 rail 图标角标；star 横幅只在 Dashboard 概览出现一次 | 小 |
@@ -149,7 +184,7 @@ rail + sidebar 两列布局是现有用户最熟悉的东西，也是 VS Code �
 - **⌘K 命令面板是增量，不是替代**：跳转到任意 Agent / 规则 / Credential，直接执行"复制 Base URL"、"Connect AI"。它同时是改名期的安全网——旧名字作为搜索别名。
 - 如果将来 rail 仍然超长，再考虑把 Prompt / Tools / Guardrails / Bench 这类实验性项合并成一个"扩展"rail 项。那是一次有代价的改动，要单独评估，不在这一轮。
 
-### 3.3 Dashboard 概览：回答"现在正常吗"
+### 3.3 Dashboard 概览：回答"现在正常吗"（已撤回）
 
 不新增 rail 项，而是给 Dashboard 加一个"概览"子页作为默认页；现有的用量图表挪到"用量"子页，内容不变。落地页（现在是 `/agent`）先只对新安装切到概览，老用户保持原样，另行评估（见 §6）。
 

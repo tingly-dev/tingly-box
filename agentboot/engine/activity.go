@@ -37,14 +37,6 @@ func (e *Engine) TouchAt(id string, at time.Time) {
 	e.actMu.Unlock()
 }
 
-// LastActivity is when session id last showed a sign of life: output from its
-// process, a message sent to it, or an answered approval. Zero if never.
-func (e *Engine) LastActivity(id string) time.Time {
-	e.actMu.Lock()
-	defer e.actMu.Unlock()
-	return e.activity[id]
-}
-
 func (e *Engine) turnIdleLimit() time.Duration {
 	if e.turnIdle == 0 {
 		return DefaultTurnIdleTimeout
@@ -74,15 +66,21 @@ func (e *Engine) watchIdle(ctx context.Context, cancel context.CancelCauseFunc, 
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if e.AwaitingInput(id) || e.promptWaiting(id) {
-				continue
-			}
-			if time.Since(e.LastActivity(id)) >= limit {
+			if e.idle(id, limit) {
 				cancel(errTurnIdle)
 				return
 			}
 		}
 	}
+}
+
+// idle reports whether session id's turn counts as silent for limit: nobody
+// is being asked anything and nothing happened for that long.
+func (e *Engine) idle(id string, limit time.Duration) bool {
+	if e.AwaitingInput(id) || e.promptWaiting(id) {
+		return false
+	}
+	return time.Since(e.LastActivity(id)) >= limit
 }
 
 // promptWaiting reports whether a host prompter of session id is holding an
@@ -110,12 +108,21 @@ func (p countingPrompter) wait(f func()) {
 	p.e.prompting[p.id]++
 	p.e.actMu.Unlock()
 	defer func() {
+		// The answer is activity, recorded in the same step that stops
+		// counting the wait: the idle watchdog must never see a moment with
+		// neither, or it cancels the turn the user has just answered.
 		p.e.actMu.Lock()
+		if p.e.activity == nil {
+			p.e.activity = map[string]time.Time{}
+		}
+		p.e.activity[p.id] = time.Now()
 		if p.e.prompting[p.id]--; p.e.prompting[p.id] <= 0 {
 			delete(p.e.prompting, p.id)
 		}
 		p.e.actMu.Unlock()
-		p.e.Touch(p.id)
+		if p.e.promptReleased != nil {
+			p.e.promptReleased(p.id)
+		}
 	}()
 	f()
 }

@@ -17,8 +17,8 @@
 #   ./scripts/harness-baseline.sh                            # 只跑 mock 冒烟
 #   ./scripts/harness-baseline.sh --real providers.yaml      # mock + 真实扫描
 #   ./scripts/harness-baseline.sh --real providers.yaml --only-failing   # 只重跑红的
-#   ./scripts/harness-baseline.sh --real providers.yaml --resume         # 续跑（跳已记录绿项）
-#   ./scripts/harness-baseline.sh --extra "--timeout 5m"     # 透传任意 harness 参数
+#   ./scripts/harness-baseline.sh --real providers.yaml --resume         # 续跑（跳所有已记录项）
+#   ./scripts/harness-baseline.sh --extra "--timeout 5m"     # 透传空白分隔的 harness 参数（不解释 shell 语法）
 
 set -eu
 
@@ -40,14 +40,37 @@ usage() {
 # --- parse args ---
 while [ $# -gt 0 ]; do
     case "$1" in
-        --real)        REAL_CONFIG="$2"; shift 2 ;;
+        --real)        [ "$#" -ge 2 ] || usage; REAL_CONFIG="$2"; shift 2 ;;
         --only-failing) ONLY_FAILING=1; shift ;;
         --resume)      RESUME=1; shift ;;
-        --extra)       EXTRA_ARGS="$2"; shift 2 ;;
+        --extra)       [ "$#" -ge 2 ] || usage; EXTRA_ARGS="$2"; shift 2 ;;
         -h|--help)     usage ;;
         *) echo "unknown arg: $1" >&2; usage ;;
     esac
 done
+
+if [ "$RESUME" = 1 ] && [ "$ONLY_FAILING" = 1 ]; then
+    echo "--resume and --only-failing are mutually exclusive" >&2
+    exit 2
+fi
+if [ "$ONLY_FAILING" = 1 ] && [ -z "$REAL_CONFIG" ]; then
+    echo "--only-failing requires --real FILE" >&2
+    exit 2
+fi
+if [ -n "$REAL_CONFIG" ] && [ ! -f "$REAL_CONFIG" ]; then
+    echo "config file not found: $REAL_CONFIG" >&2
+    exit 2
+fi
+
+# Resume/retry must reuse the previous summary rather than create a new run.
+RUN_DIR=""
+if [ "$RESUME" = 1 ] || [ "$ONLY_FAILING" = 1 ]; then
+    if [ ! -f "$OUT_ROOT/latest/harness-summary.csv" ]; then
+        echo "no prior summary under $OUT_ROOT/latest" >&2
+        exit 2
+    fi
+    RUN_DIR="$(cd "$OUT_ROOT/latest" && pwd -P)"
+fi
 
 # --- env preflight: agent CLIs on PATH ---
 MISSING=""
@@ -69,38 +92,36 @@ if ! go build -o "$HARNESS_BIN" ./cli/harness; then
     exit 2
 fi
 
-# --- run dir ---
-RUN_ID="$(date +%Y%m%d-%H%M%S)"
-RUN_DIR="$OUT_ROOT/$RUN_ID"
-mkdir -p "$RUN_DIR"
-# refresh the `latest` symlink (ln -nf is POSIX-safe on mac/linux)
-ln -nfs "$RUN_ID" "$OUT_ROOT/latest"
+# Publish a fresh latest pointer only after preflight and build succeed.
+if [ -z "$RUN_DIR" ]; then
+    mkdir -p "$OUT_ROOT"
+    RUN_DIR="$(mktemp -d "$OUT_ROOT/$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+    ln -nfs "$(basename "$RUN_DIR")" "$OUT_ROOT/latest"
+fi
 
 SUMMARY="$RUN_DIR/harness-summary.csv"
 OUTPUT_DIR="$RUN_DIR/harness-output"
 
-# shared flags for every harness invocation
-COMMON="--summary $SUMMARY --output-dir $OUTPUT_DIR"
-
-# optional pass-throughs assembled once
-OPTS=""
-if [ "$ONLY_FAILING" = 1 ]; then OPTS="$OPTS --only-failing"; fi
-if [ "$RESUME" = 1 ];        then OPTS="$OPTS --resume \"\""; fi
-if [ -n "$EXTRA_ARGS" ];     then OPTS="$OPTS $EXTRA_ARGS"; fi
-
-# harness wrapper: runs `agent batch ...`, returns its exit code without
-# aborting the script (set -e), and prints a labelled header.
-run_batch() {
+# Use positional arguments to preserve spaces in paths and prevent shell
+# evaluation. --extra is deliberately split on whitespace, with globbing off.
+run_batch() (
     mode_label="$1"; shift
+    real_mode=0
+    case "$1" in --providers|--config) real_mode=1 ;; esac
     echo
     echo "══ $mode_label ══"
-    set +e
-    # shellcheck disable=SC2086 # intentional word-splitting on OPTS/COMMON
-    eval "\"$HARNESS_BIN\" agent batch $* $COMMON $OPTS"
-    rc=$?
-    set -e
-    return $rc
-}
+    set -- agent batch "$@" --summary "$SUMMARY" --output-dir "$OUTPUT_DIR"
+    if [ "$RESUME" = 1 ]; then
+        set -- "$@" --resume
+    fi
+    if [ "$ONLY_FAILING" = 1 ] && [ "$real_mode" = 1 ]; then
+        set -- "$@" --only-failing
+    fi
+    set -f
+    # shellcheck disable=SC2086 # --extra is a whitespace-separated list
+    set -- "$@" $EXTRA_ARGS
+    "$HARNESS_BIN" "$@"
+)
 
 OVERALL=0
 
@@ -111,10 +132,6 @@ fi
 
 # --- optional real-provider sweep ---
 if [ -n "$REAL_CONFIG" ]; then
-    if [ ! -f "$REAL_CONFIG" ]; then
-        echo "✗ 环境错误：config 文件不存在: $REAL_CONFIG" >&2
-        exit 2
-    fi
     # real sweep failures don't undo a green mock, but they count.
     if ! run_batch "真实 provider 扫描 ($REAL_CONFIG)" --providers "$REAL_CONFIG"; then
         OVERALL=1

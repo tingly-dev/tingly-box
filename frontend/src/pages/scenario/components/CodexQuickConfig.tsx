@@ -407,6 +407,58 @@ const CATALOG_TEXT: Record<AppLanguage, { sectionTitle: string; label: string; p
     },
 };
 
+// ── Switch row ─────────────────────────────────────────────────────────
+// Label + info icon, the file or key it writes as a code badge, and a switch
+// on the right: the catalog row here and the modal's "Use system proxy" row.
+
+interface CodexSwitchRowProps {
+    label: string;
+    /** Tooltip: a one-line purpose, then the details. */
+    purpose: string;
+    tooltip: string;
+    badge: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}
+
+export const CodexSwitchRow: React.FC<CodexSwitchRowProps> = ({ label, purpose, tooltip, badge, checked, onChange }) => (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1, minHeight: 44 }}>
+        <Box sx={{ flex: '0 0 180px', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+            <Typography variant="body2" noWrap sx={{
+                fontWeight: 500
+            }}>{label}</Typography>
+            <Tooltip placement="top" arrow title={
+                <Box sx={{ maxWidth: 300 }}>
+                    <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>{purpose}</Typography>
+                    <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>{tooltip}</Typography>
+                </Box>
+            }>
+                <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+            </Tooltip>
+        </Box>
+        <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>
+            <Box
+                component="span"
+                sx={{
+                    px: 0.75, py: 0.25, borderRadius: radius.chip,
+                    bgcolor: 'action.hover', fontFamily: fontMono,
+                    fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap',
+                }}
+            >
+                {badge}
+            </Box>
+        </Box>
+        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+            <Switch
+                size="small"
+                checked={checked}
+                onChange={(_, c) => onChange(c)}
+                slotProps={{ input: { 'aria-label': label } }}
+            />
+        </Box>
+    </Box>
+);
+
 // ── Panel ──────────────────────────────────────────────────────────────
 
 interface CodexQuickConfigProps {
@@ -422,13 +474,6 @@ const CodexQuickConfig: React.FC<CodexQuickConfigProps> = ({ prefs, setPrefs, wr
     const fieldsText = FIELDS_TEXT[lang];
     const catalogText = CATALOG_TEXT[lang];
 
-    const catalogTooltip = (
-        <Box sx={{ maxWidth: 300 }}>
-            <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>{catalogText.purpose}</Typography>
-            <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>{catalogText.tooltip}</Typography>
-        </Box>
-    );
-
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             <Typography variant="body2" sx={{
@@ -441,35 +486,14 @@ const CodexQuickConfig: React.FC<CodexQuickConfigProps> = ({ prefs, setPrefs, wr
                     <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{catalogText.sectionTitle}</Typography>
                 </Box>
                 <Divider />
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1, minHeight: 44 }}>
-                    <Box sx={{ flex: '0 0 180px', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-                        <Typography variant="body2" noWrap sx={{
-                            fontWeight: 500
-                        }}>{catalogText.label}</Typography>
-                        <Tooltip placement="top" arrow title={catalogTooltip}>
-                            <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
-                        </Tooltip>
-                    </Box>
-                    <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>
-                        <Box
-                            component="span"
-                            sx={{
-                                px: 0.75, py: 0.25, borderRadius: radius.chip,
-                                bgcolor: 'action.hover', fontFamily: fontMono,
-                                fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap',
-                            }}
-                        >
-                            ~/.codex/tingly-model-catalog.json
-                        </Box>
-                    </Box>
-                    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
-                        <Switch
-                            size="small"
-                            checked={writeCatalog}
-                            onChange={(_, c) => setWriteCatalog(c)}
-                        />
-                    </Box>
-                </Box>
+                <CodexSwitchRow
+                    label={catalogText.label}
+                    purpose={catalogText.purpose}
+                    tooltip={catalogText.tooltip}
+                    badge="~/.codex/tingly-model-catalog.json"
+                    checked={writeCatalog}
+                    onChange={setWriteCatalog}
+                />
             </Box>
             <Box>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, mb: 0.5 }}>

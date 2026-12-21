@@ -3,47 +3,22 @@ import UnifiedCard from '@/components/UnifiedCard';
 import VirtualModelsTable from '@/pages/virtualModels/VirtualModelsTable';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { Typography } from '@mui/material';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotify } from '@/hooks/useNotify';
-import { api } from '../../services/api';
-import type { Provider } from '../../types/provider';
+import { useCredentialList } from '@/pages/credential/useCredentialList';
 
 const VirtualModelsPage = () => {
     const { t } = useTranslation();
     const notify = useNotify();
-    const [providers, setProviders] = useState<Provider[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    const loadProviders = useCallback(async () => {
-        setLoading(true);
-        const result = await api.getProviders();
-        if (result.success) {
-            setProviders(result.data);
-        } else {
-            notify.error(`Failed to load providers: ${result.error}`);
-        }
-        setLoading(false);
-    }, [notify]);
-
-    useEffect(() => {
-        void loadProviders();
-    }, [loadProviders]);
+    const showNotification = useCallback((message: string, severity: 'success' | 'error') => { notify[severity](message); }, [notify]);
+    // Same list as Credentials: a toggle changes its row and rolls back on failure.
+    const { providers, loading, toggle: handleToggleProvider } = useCredentialList(showNotification);
 
     const vmodelProviders = useMemo(
         () => providers.filter((p: any) => p.auth_type === 'vmodel'),
         [providers]
     );
-
-    const handleToggleProvider = async (uuid: string) => {
-        const result = await api.toggleProvider(uuid);
-        if (result.success) {
-            notify.success(result.message);
-            loadProviders();
-        } else {
-            notify.error(`Failed to toggle provider: ${result.error}`);
-        }
-    };
 
     return (
         <PageLayout

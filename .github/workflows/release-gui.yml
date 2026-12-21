@@ -18,10 +18,11 @@ name: Release GUI
 # which the user's system libraries must then provide (the npm shim checks).
 #
 # The macOS name is a contract: build/npx/tingly-box-gui/bin.js downloads
-# exactly `tingly-box-gui-macos-arm64.zip` from the release tag. macOS apps
-# are ad-hoc signed only (no Developer ID, no notarization) — fine through npm,
-# which never sets the quarantine flag; a browser download needs one
-# "Open Anyway" (see the release notes).
+# exactly `tingly-box-gui-macos-arm64.zip` from the release tag. The macOS app
+# is signed with Developer ID, notarized and stapled when the APPLE_* secrets
+# are configured (build/darwin/sign.sh, .design/macos-signing.md); without them
+# it is ad-hoc signed as before — fine through npm, which never sets the
+# quarantine flag; a browser download then needs one "Open Anyway".
 #
 # The GUI half of a release, independent of the CLI (release-cli.yml) and run in
 # parallel with it by release.yml. Build the packages, make sure the GitHub release exists
@@ -147,9 +148,19 @@ jobs:
       - name: Package (macOS)
         if: matrix.platform == 'macos'
         shell: bash
+        # Optional: without these secrets the app stays ad-hoc signed.
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
           set -euo pipefail
           task darwin:package ARCH=${{ matrix.arch }} VERSION="${{ steps.ver.outputs.version }}"
+          # Developer ID + notarize + staple when configured; before zipping, so
+          # the ticket travels in the zip.
+          build/darwin/sign.sh release bin/TinglyBox.app
           codesign --verify --deep --strict --verbose=2 bin/TinglyBox.app
           file bin/TinglyBox.app/Contents/MacOS/tingly-box-gui | tee /dev/stderr | grep -q "Mach-O 64-bit executable arm64"
           mkdir -p dist
@@ -165,7 +176,7 @@ jobs:
         run: |
           task windows:build PRODUCTION=true ARCH=${{ matrix.arch }} VERSION="${{ steps.ver.outputs.version }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path bin/tingly-box-gui.exe -DestinationPath dist/tingly-box-gui-windows-${{ matrix.arch }}.zip
+          Compress-Archive -Path bin/tingly-box-gui.exe, THIRD_PARTY_NOTICES.md -DestinationPath dist/tingly-box-gui-windows-${{ matrix.arch }}.zip
           Get-ChildItem dist
 
       - name: Package (Linux)
@@ -211,8 +222,9 @@ jobs:
           echo "newest glibc symbol: $NEWEST"
           [ "$(printf '%s\n' "$NEWEST" GLIBC_2.35 | sort -V | tail -1)" = "GLIBC_2.35" ]
           mkdir -p dist
-          # The binary at the zip's top level, which is what the npm shim extracts.
-          (cd bin/gtk3 && zip -j "$OLDPWD/dist/tingly-box-gui-linux-${{ matrix.arch }}.zip" tingly-box-gui)
+          # The binary at the zip's top level, which is what the npm shim
+          # extracts, plus the third-party notices (shipped with the binary).
+          (cd bin/gtk3 && zip -j "$OLDPWD/dist/tingly-box-gui-linux-${{ matrix.arch }}.zip" tingly-box-gui "$OLDPWD/THIRD_PARTY_NOTICES.md")
           ls -la dist/
 
       - name: Upload package
@@ -273,6 +285,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag }}
+          # sign.sh fails the build rather than ship unsigned once this is set.
+          MAC_NOTARIZED: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 != '' }}
         run: |
           START="<!-- DESKTOP_APP_INFO:START -->"
           END="<!-- DESKTOP_APP_INFO:END -->"
@@ -294,9 +308,13 @@ jobs:
           | Fedora 40+ (x64) | `tingly-box-gui-linux-amd64.rpm` | `sudo dnf install ./tingly-box-gui-linux-amd64.rpm`, then open **Tingly Box** |
           | Linux x64 / arm64 (Ubuntu 22.04+ / Debian 12+ / Fedora 36+) | `tingly-box-gui-linux-amd64.zip` / `tingly-box-gui-linux-arm64.zip` | Install GTK 3 + WebKitGTK 4.1, unzip and run `tingly-box-gui`. GNOME tray icons need the AppIndicator extension. |
 
-          macOS and Windows builds are unsigned. If blocked, use **Privacy & Security → Open Anyway** (macOS) or **More info → Run anyway** (Windows).
-
           NOTES
+            if [ "$MAC_NOTARIZED" = true ]; then
+              echo "The macOS app is signed with Apple Developer ID and notarized. The Windows build is unsigned: if SmartScreen blocks it, use **More info → Run anyway**."
+            else
+              echo "macOS and Windows builds are unsigned. If blocked, use **Privacy & Security → Open Anyway** (macOS) or **More info → Run anyway** (Windows)."
+            fi
+            echo
             echo "$END"
           } > desktop-notes.md
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file desktop-notes.md

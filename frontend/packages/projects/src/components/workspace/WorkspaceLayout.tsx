@@ -3,6 +3,7 @@ import { Badge, Box, Drawer, IconButton, Tooltip, useMediaQuery, useTheme } from
 import { OverviewPane as PaneIcon } from '../icons';
 import { PANE_DEFAULT, PaneResizer, clampPane } from '../project/PaneResizer';
 import { readLocal, writeLocal } from '../../utils/storage';
+import { usePaneCompact } from './paneScope';
 
 /**
  * The side pane of a workspace page: open or closed (a drawer on narrow
@@ -23,7 +24,9 @@ export interface WorkspacePane {
 
 export function useWorkspacePane(storageKey = ''): WorkspacePane {
     const theme = useTheme();
-    const narrow = useMediaQuery(theme.breakpoints.down('lg'));
+    // A split column too narrow for the pane beside the page lays out as a narrow screen does.
+    const compact = usePaneCompact();
+    const narrow = useMediaQuery(theme.breakpoints.down('lg')) || compact;
     const [open, setOpen] = useState(() => readLocal(`${storageKey}overviewOpen`) !== '0');
     const [width, setWidth] = useState(() => clampPane(Number(readLocal(`${storageKey}paneWidth`)) || PANE_DEFAULT));
     // On narrow screens the pane is a drawer, closed until asked for.
@@ -47,14 +50,16 @@ export function useWorkspacePane(storageKey = ''): WorkspacePane {
 
 interface WorkspaceLayoutProps {
     pane: WorkspacePane;
+    /** Put the header in the main column so the docked pane runs to the top. */
+    mainHeader?: boolean;
     /** The title block, left of the actions. */
     title: ReactNode;
     /** Header buttons, before the pane toggle. */
     actions?: ReactNode;
     /** The pane toggle's label. */
     paneLabel: string;
-    /** Something in the pane waits on the user: a dot on the toggle. */
-    paneAttention?: boolean;
+    /** Something in the pane waits on the user: a dot on the toggle, or how many things when given a number. */
+    paneAttention?: boolean | number;
     /** Above the main area (a banner). */
     notice?: ReactNode;
     main: ReactNode;
@@ -80,7 +85,7 @@ interface WorkspaceLayoutProps {
  * resizable side pane (what is going on in it). Hosts build their own
  * workspace pages from it.
  */
-export function WorkspaceLayout({ pane, title, actions, paneLabel, paneAttention, notice, main, side, top, sideAlwaysOpen, paneToggle, hidePaneToggle, headerInsetXs = 2, hideHeader = false }: WorkspaceLayoutProps) {
+export function WorkspaceLayout({ pane, mainHeader = false, title, actions, paneLabel, paneAttention, notice, main, side, top, sideAlwaysOpen, paneToggle, hidePaneToggle, headerInsetXs = 2, hideHeader = false }: WorkspaceLayoutProps) {
     const row = useRef<HTMLDivElement>(null);
     const { storageKey, setWidth } = pane;
 
@@ -93,25 +98,33 @@ export function WorkspaceLayout({ pane, title, actions, paneLabel, paneAttention
         return () => window.removeEventListener('resize', fit);
     }, [storageKey, setWidth]);
 
+    const header = !hideHeader && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: { xs: headerInsetXs, md: 3 }, py: 1, minHeight: 52, ...(mainHeader && { px: 3, pr: 1.5, flexShrink: 0 }), borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+            <Box sx={{ minWidth: 0, flex: 1 }}>{title}</Box>
+            {actions}
+            {mainHeader && !hidePaneToggle && <Box sx={{ height: 20, borderLeft: 1, borderColor: 'divider' }} />}
+            {!hidePaneToggle && (
+                <Tooltip title={paneLabel}>
+                    <IconButton size="small" onClick={paneToggle?.onClick ?? pane.toggle} aria-label={paneLabel} aria-expanded={paneToggle ? paneToggle.expanded : pane.narrow ? pane.drawerOpen : pane.open}>
+                        {typeof paneAttention === 'number'
+                            ? <Badge color="warning" badgeContent={paneAttention} max={99} invisible={paneAttention <= 0}><PaneIcon fontSize="small" /></Badge>
+                            : <Badge color="warning" variant="dot" invisible={!paneAttention}><PaneIcon fontSize="small" /></Badge>}
+                    </IconButton>
+                </Tooltip>
+            )}
+        </Box>
+    );
+
     return (
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            {!hideHeader && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: { xs: headerInsetXs, md: 3 }, py: 1, minHeight: 52, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-                    <Box sx={{ minWidth: 0, flex: 1 }}>{title}</Box>
-                    {actions}
-                    {!hidePaneToggle && (
-                        <Tooltip title={paneLabel}>
-                            <IconButton size="small" onClick={paneToggle?.onClick ?? pane.toggle} aria-label={paneLabel} aria-expanded={paneToggle ? paneToggle.expanded : pane.narrow ? pane.drawerOpen : pane.open}>
-                                <Badge color="warning" variant="dot" invisible={!paneAttention}><PaneIcon fontSize="small" /></Badge>
-                            </IconButton>
-                        </Tooltip>
-                    )}
-                </Box>
-            )}
+            {!mainHeader && header}
             {notice}
             {top}
             <Box ref={row} sx={{ flex: 1, display: 'flex', minHeight: 0 }}>
-                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, bgcolor: 'background.default' }}>{main}</Box>
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, bgcolor: 'background.paper' }}>
+                    {mainHeader && header}
+                    {main}
+                </Box>
                 {side == null ? null : pane.narrow ? (
                     <Drawer anchor="right" open={pane.drawerOpen} onClose={() => pane.setDrawerOpen(false)}
                         slotProps={{ paper: { sx: { width: { xs: '100%', sm: PANE_DEFAULT } } } }}>

@@ -339,7 +339,9 @@ func NewGormStore(dbPath string, logger *logrus.Logger) (*GormStore, error) {
 		return nil, fmt.Errorf("failed to create db directory: %w", err)
 	}
 
-	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1"
+	// _txlock=immediate: see internal/db.OpenSQLite — a read-then-write
+	// transaction on the shared file must wait for other writers, not fail.
+	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate"
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
@@ -396,12 +398,12 @@ func (s *GormStore) Save(ctx context.Context, usage *ProviderUsage) error {
 		// so the latest state is plainly one or the other: LastErrorAt after
 		// FetchedAt means the newest attempt failed. History is a log of
 		// attempts, so it records the failure as it happened.
-		if usage.LastError != "" && !usage.hasReading() {
+		if usage.LastError != "" && !usage.HasReading() {
 			var prev ProviderUsageRecord
 			err := tx.Where("provider_uuid = ?", record.ProviderUUID).First(&prev).Error
 			switch {
 			case err == nil:
-				if prev.toProviderUsage().hasReading() {
+				if prev.toProviderUsage().HasReading() {
 					prev.ProviderName = record.ProviderName
 					prev.ProviderType = record.ProviderType
 					prev.LastError = record.LastError

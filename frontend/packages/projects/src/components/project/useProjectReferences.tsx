@@ -42,8 +42,11 @@ function LinkCard({ link }: { link: ThreadLink }) {
  * only when one of those changes, not on every status change, so messages are
  * not parsed again; the hover cards read the latest threads.
  */
-export function useProjectReferences({ threads, repos, focus, openThread, threadHref }: {
+export function useProjectReferences({ threads, repos, focus, openThread, threadHref, library, openFile }: {
     threads: readonly Thread[];
+    /** The project whose library paths link; `openFile` shows one (library-relative) in the Library. */
+    library?: string;
+    openFile?: (path: string) => void;
     repos?: Readonly<Record<string, string>>;
     focus?: Thread;
     openThread: (id: string) => void;
@@ -55,20 +58,25 @@ export function useProjectReferences({ threads, repos, focus, openThread, thread
         threads.map((th) => [th.id, th.seq, th.title]),
         Object.values(repos ?? {}).sort(),
         focusRepo ?? '',
+        library ?? '',
         links.map((l) => [l.repo, l.number, l.kind, l.url]),
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is what the index is built from
-    const index = useMemo(() => buildIndex({ threads, repos: Object.values(repos ?? {}), focusRepo, links }), [shape]);
+    const index = useMemo(() => buildIndex({ threads, repos: Object.values(repos ?? {}), focusRepo, links, library }), [shape]);
     const open = useRef(openThread);
     open.current = openThread;
     const href = useRef(threadHref);
     href.current = threadHref;
+    const file = useRef(openFile);
+    file.current = openFile;
+    const canOpenFile = !!openFile;
     return useMemo<ReferenceHost>(() => {
         const byId = new Map(threads.map((th) => [th.id, th]));
         return {
             index,
             openThread: (id) => open.current(id),
             threadHref: (id) => href.current?.(id) ?? '#',
+            openFile: canOpenFile ? (path) => file.current?.(path) : undefined,
             threadCard: (id) => {
                 const th = byId.get(id);
                 return th ? <ThreadCard thread={th} /> : null;
@@ -78,7 +86,7 @@ export function useProjectReferences({ threads, repos, focus, openThread, thread
                 return link ? <LinkCard link={link} /> : null;
             },
         };
-    }, [index, threads, links]);
+    }, [index, threads, links, canOpenFile]);
 }
 
 const soleRepo = (links: readonly ThreadLink[]) => {

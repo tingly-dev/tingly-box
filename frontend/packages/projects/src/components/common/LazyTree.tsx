@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -16,6 +16,20 @@ export interface TreeNode {
 interface Dir<N> { state: 'loading' | 'ok' | 'error'; items: N[]; error?: string }
 
 const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
+const within = (path: string, dir: string) => dir === '' || path === dir || path.startsWith(`${dir}/`);
+
+/** What a parent can ask of the tree besides its props. */
+export interface LazyTreeHandle {
+    /**
+     * Lists a folder ('' is the root) again, with every loaded folder below
+     * it, keeping the rows shown, what is open and the selection where they
+     * still exist. The folder's row shows a spinner meanwhile; resolves once
+     * every listing has answered.
+     */
+    refresh: (path?: string) => Promise<void>;
+    /** Takes a node, and everything loaded below it, out of the tree in place (after it was deleted). */
+    remove: (path: string) => void;
+}
 
 /**
  * A directory tree that loads one level at a time, as folders are opened.
@@ -24,7 +38,7 @@ const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'),
  * move, Right/Left to open and close, Enter or Space to toggle or activate.
  * `load('')` lists the root.
  */
-export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, renderIcon, muted, empty, sortItems, filter, noResults, revealPath, onRevealed }: {
+export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, renderIcon, muted, empty, sortItems, filter, noResults, revealPath, onRevealed, handle }: {
     ariaLabel: string;
     load: (dir: string) => Promise<N[]>;
     expanded: string[];
@@ -51,10 +65,18 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     revealPath?: string | null;
     /** Called after revealPath has been focused, so the caller can clear it. */
     onRevealed?: (path: string) => void;
+    /** Filled with the tree's LazyTreeHandle. */
+    handle?: MutableRefObject<LazyTreeHandle | null>;
 }) {
     const { t } = useTranslation('projects');
     const [dirs, setDirs] = useState<Record<string, Dir<N>>>({});
     const [focused, setFocused] = useState('');
+    // The row last opened or revealed, kept highlighted so the eye finds it again.
+    const [selected, setSelected] = useState<string | null>(null);
+    // Folders closed by hand while a filter shows its hits open; forgotten with the filter.
+    const [closedHits, setClosedHits] = useState<ReadonlySet<string>>(() => new Set());
+    const filtering = !!filter;
+    useEffect(() => { if (!filtering) setClosedHits(new Set()); }, [filtering]);
     const rows = useRef(new Map<string, HTMLElement>());
     // The latest props, for the async completion below.
     const latest = useRef({ load, expanded, onExpandedChange, failed: t('tree.failed') });
@@ -65,22 +87,24 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     const alive = useRef(true);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-    const fetchDir = useCallback((path: string) => {
+    const fetchDir = useCallback((path: string): Promise<N[] | null> => {
         const id = (seq.current.get(path) ?? 0) + 1;
         seq.current.set(path, id);
         // A reload keeps the rows it has; only a first load shows a spinner.
         setDirs((d) => ({ ...d, [path]: d[path]?.state === 'ok' ? d[path] : { state: 'loading', items: [] } }));
-        latest.current.load(path).then((items) => {
-            if (!alive.current || seq.current.get(path) !== id) return;
+        return latest.current.load(path).then((items) => {
+            if (!alive.current || seq.current.get(path) !== id) return null;
             setDirs((d) => ({ ...d, [path]: { state: 'ok', items } }));
             // A folder remembered as open that is no longer there is forgotten.
             const known = new Set(items.filter((n) => n.kind === 'dir').map((n) => n.path));
             const open = latest.current.expanded;
             const kept = open.filter((p) => parentOf(p) !== path || known.has(p));
             if (kept.length !== open.length) latest.current.onExpandedChange(kept);
+            return items;
         }, (e: unknown) => {
-            if (!alive.current || seq.current.get(path) !== id) return;
+            if (!alive.current || seq.current.get(path) !== id) return null;
             setDirs((d) => ({ ...d, [path]: { state: 'error', items: [], error: (e as Error).message || latest.current.failed } }));
+            return null;
         });
     }, []);
 
@@ -101,8 +125,48 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
         for (const p of requested.current) fetchDir(p);
     }, [refreshKey, fetchDir]);
 
-    const retry = (path: string) => fetchDir(path);
-    const toggle = (path: string) => onExpandedChange(expanded.includes(path) ? expanded.filter((p) => p !== path) : [...expanded, path]);
+    const retry = (path: string) => void fetchDir(path);
+
+    // Folders being listed again because someone asked (not a background refresh).
+    const [reloading, setReloading] = useState<ReadonlySet<string>>(() => new Set());
+    const remove = useCallback((path: string) => {
+        for (const p of [...requested.current]) if (within(p, path)) { requested.current.delete(p); seq.current.delete(p); }
+        setDirs((d) => {
+            const next: Record<string, Dir<N>> = {};
+            for (const [k, v] of Object.entries(d)) if (!within(k, path)) next[k] = v;
+            const parent = next[parentOf(path)];
+            if (parent) next[parentOf(path)] = { ...parent, items: parent.items.filter((n) => n.path !== path) };
+            return next;
+        });
+        const open = latest.current.expanded;
+        const kept = open.filter((p) => !within(p, path));
+        if (kept.length !== open.length) latest.current.onExpandedChange(kept);
+        setSelected((s) => (s !== null && within(s, path) ? null : s));
+    }, []);
+    // Top down: a folder is listed again, then the loaded folders it still
+    // holds; one that is gone is dropped rather than asked for (and failing).
+    const relist = useCallback(async (path: string): Promise<void> => {
+        requested.current.add(path);
+        const items = await fetchDir(path);
+        if (!items) return;
+        const kids = [...requested.current].filter((p) => p !== path && parentOf(p) === path);
+        const still = new Set(items.filter((n) => n.kind === 'dir').map((n) => n.path));
+        for (const p of kids) if (!still.has(p)) remove(p);
+        await Promise.all(kids.filter((p) => still.has(p)).map((p) => relist(p)));
+    }, [fetchDir, remove]);
+    const refresh = useCallback(async (path = '') => {
+        setReloading((r) => new Set(r).add(path));
+        try {
+            await relist(path);
+        } finally {
+            if (alive.current) setReloading((r) => { const n = new Set(r); n.delete(path); return n; });
+        }
+    }, [relist]);
+    useEffect(() => {
+        if (!handle) return;
+        handle.current = { refresh, remove };
+        return () => { handle.current = null; };
+    }, [handle, refresh, remove]);
 
     // A folder is shown while filtering when it matches or a loaded folder
     // below it does. Only loaded levels are known; expanding an unopened
@@ -123,24 +187,20 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
         return has;
     }, [dirs, filter]);
 
-    // Filtering over what is loaded reveals its hits without extra requests:
-    // open the folders that already have a matching descendant.
-    useEffect(() => {
-        if (!filter) return;
-        const open = new Set(expanded);
-        let changed = false;
-        for (const path of Object.keys(dirs)) {
-            const d = dirs[path];
-            if (d?.state !== 'ok') continue;
-            for (const n of d.items) {
-                if (n.kind === 'dir' && dirHasMatch(n.path) && !open.has(n.path)) {
-                    open.add(n.path);
-                    changed = true;
-                }
-            }
+    // Filtering shows a loaded folder with a hit below it open, without
+    // touching the remembered open folders: clearing the search puts the tree
+    // back the way the user left it, and no extra requests are made.
+    const isOpen = useCallback((path: string) => expanded.includes(path) || (!!filter && dirHasMatch(path) && !closedHits.has(path)), [expanded, filter, dirHasMatch, closedHits]);
+    const toggle = (path: string) => {
+        if (isOpen(path)) {
+            if (filter) setClosedHits((c) => new Set(c).add(path));
+            if (expanded.includes(path)) onExpandedChange(expanded.filter((p) => p !== path));
+        } else {
+            if (closedHits.has(path)) setClosedHits((c) => { const n = new Set(c); n.delete(path); return n; });
+            // Reopening a hit the filter showed open is not remembered either.
+            if (!(filter && closedHits.has(path) && dirHasMatch(path))) onExpandedChange([...expanded, path]);
         }
-        if (changed) onExpandedChange([...open]);
-    }, [filter, dirs, expanded, dirHasMatch, onExpandedChange]);
+    };
 
     interface Row { node: N; depth: number; set: number; pos: number }
     type Status = { path: string; depth: number; kind: 'loading' | 'error' | 'empty'; error?: string };
@@ -157,12 +217,12 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
             if (items.length === 0 && path !== '' && !filter) out.push({ path, depth, kind: 'empty' });
             items.forEach((node, i) => {
                 out.push({ node, depth, set: items.length, pos: i + 1 });
-                if (node.kind === 'dir' && expanded.includes(node.path)) walk(node.path, depth + 1);
+                if (node.kind === 'dir' && isOpen(node.path)) walk(node.path, depth + 1);
             });
         };
         walk('', 1);
         return out;
-    }, [dirs, expanded, filter, dirHasMatch, sortItems]);
+    }, [dirs, isOpen, filter, dirHasMatch, sortItems]);
     const rootVisible = useMemo(() => {
         const d = dirs[''];
         if (!d || d.state !== 'ok') return false;
@@ -181,11 +241,13 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
         if (!el) return;
         revealed.current = revealPath;
         setFocused(revealPath);
+        setSelected(revealPath);
         el.focus();
         el.scrollIntoView?.({ block: 'center' });
         onRevealed?.(revealPath);
     }, [revealPath, flat, onRevealed]);
 
+    const activate = (node: N) => { setSelected(node.path); onActivate?.(node); };
     const focusRow = (path: string) => { setFocused(path); rows.current.get(path)?.focus(); };
     const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
         // Keys pressed on a row's own buttons belong to the buttons.
@@ -195,7 +257,7 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
         const i = nodes.findIndex((r) => r.node.path === path);
         const node = nodes[i]?.node;
         if (!node) return;
-        const open = node.kind === 'dir' && expanded.includes(path);
+        const open = node.kind === 'dir' && isOpen(path);
         let handled = true;
         switch (e.key) {
             case 'ArrowDown': if (nodes[i + 1]) focusRow(nodes[i + 1].node.path); break;
@@ -211,7 +273,7 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                 else if (nodes[i].depth > 1) focusRow(parentOf(path));
                 break;
             case 'Enter': case ' ':
-                if (node.kind === 'dir') toggle(path); else onActivate?.(node);
+                if (node.kind === 'dir') toggle(path); else activate(node);
                 break;
             default: handled = false;
         }
@@ -240,17 +302,19 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                 }
                 const { node, depth, set, pos } = r;
                 const isDir = node.kind === 'dir';
-                const open = isDir && expanded.includes(node.path);
+                const open = isDir && isOpen(node.path);
                 const isCurrent = node.path === current;
+                const isSelected = node.path === selected;
                 return (
                     <Box key={node.path} role="treeitem" aria-label={node.name} aria-level={depth} aria-setsize={set} aria-posinset={pos}
-                        aria-expanded={isDir ? open : undefined} data-path={node.path} tabIndex={isCurrent ? 0 : -1}
+                        aria-expanded={isDir ? open : undefined} aria-selected={isSelected || undefined} data-path={node.path} tabIndex={isCurrent ? 0 : -1}
                         ref={(el: HTMLElement | null) => { if (el) rows.current.set(node.path, el); else rows.current.delete(node.path); }}
                         onFocus={(e) => { if (e.target === e.currentTarget) setFocused(node.path); }}
-                        onClick={() => { setFocused(node.path); if (isDir) toggle(node.path); else onActivate?.(node); }}
+                        onClick={() => { setFocused(node.path); if (isDir) toggle(node.path); else activate(node); }}
                         sx={{
                             display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 34, pr: 1, pl: pad(depth), borderRadius: radius.card, cursor: isDir || onActivate ? 'pointer' : 'default', outline: 'none',
-                            '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
+                            bgcolor: isSelected ? 'action.selected' : undefined,
+                            '&:hover': { bgcolor: isSelected ? 'action.selected' : 'action.hover' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
                             // Invisible actions must not catch clicks; touch has no hover, so they stay shown there.
                             '& .act': { opacity: 0, pointerEvents: 'none' },
                             '&:focus .act, &:focus-within .act': { opacity: 1, pointerEvents: 'auto' },
@@ -259,7 +323,9 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                             '@media (hover: none)': { '& .act': { opacity: 1, pointerEvents: 'auto' }, '& .meta': { opacity: 0 } },
                         }}>
                         <ChevronRight sx={{ fontSize: 16, color: 'text.disabled', visibility: isDir ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }} />
-                        {isDir
+                        {isDir && reloading.has(node.path)
+                            ? <Box role="status" aria-label={t('tree.loading')} sx={{ display: 'inline-flex', width: 18, justifyContent: 'center' }}><CircularProgress size={14} /></Box>
+                            : isDir
                             ? (open ? <FolderOpen sx={{ fontSize: 18, color: 'primary.main' }} /> : <Folder sx={{ fontSize: 18, color: 'primary.main' }} />)
                             : (renderIcon?.(node) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
                         <Typography noWrap title={node.name} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, color: muted?.(node) ? 'text.secondary' : 'text.primary', fontFamily: fontMono }}>{node.name}</Typography>

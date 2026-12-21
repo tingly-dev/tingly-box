@@ -1,10 +1,12 @@
 // Package thread serves threads, by thread id whatever their project's type:
 // a thread's state and events, messages to it (the one Send), approvals,
 // settings, background tasks, attachments and review actions. Listing and
-// creating threads is project-scoped (/projects/:id/threads).
+// creating threads is project-scoped (/projects/:id/threads); a thread itself
+// is /projects/threads/:id.
 package thread
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/history"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
@@ -266,6 +269,37 @@ type MergeRequest struct {
 // maxUpload caps one uploaded file; the limit lives once, in the project package.
 const maxUpload = rt.MaxUploadBytes
 
+// threadRoutes mounts a thread route at /projects<path>, in the spec, and,
+// for one release, at its old <path> (/threads…) outside the spec, so a
+// client built before the move keeps working. Drop the old path after it.
+type threadRoutes struct{ api *swagger.RouteGroup }
+
+func (t threadRoutes) handle(method, path string, h swagger.Handler, opts ...func(*swagger.RouteConfig)) {
+	cfg := swagger.RouteConfig{Method: method, Path: "/projects" + path, Handler: h}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	t.api.RegisterRoute(cfg)
+	legacy := append(append([]gin.HandlerFunc{}, cfg.Middleware...), gin.HandlerFunc(h))
+	t.api.Router.Handle(method, path, legacy...)
+}
+
+func (t threadRoutes) GET(path string, h swagger.Handler, opts ...func(*swagger.RouteConfig)) {
+	t.handle(http.MethodGet, path, h, opts...)
+}
+
+func (t threadRoutes) POST(path string, h swagger.Handler, opts ...func(*swagger.RouteConfig)) {
+	t.handle(http.MethodPost, path, h, opts...)
+}
+
+func (t threadRoutes) PUT(path string, h swagger.Handler, opts ...func(*swagger.RouteConfig)) {
+	t.handle(http.MethodPut, path, h, opts...)
+}
+
+func (t threadRoutes) DELETE(path string, h swagger.Handler, opts ...func(*swagger.RouteConfig)) {
+	t.handle(http.MethodDelete, path, h, opts...)
+}
+
 // Handler is the thread HTTP module.
 type Handler struct {
 	svc *rt.Service
@@ -276,16 +310,22 @@ func NewHandler(svc *rt.Service) *Handler { return &Handler{svc: svc} }
 
 var _ module.Module = (*Handler)(nil)
 
-// RegisterRoutes mounts thread endpoints.
+// RegisterRoutes mounts thread endpoints. A thread is addressed under
+// /projects/threads/:id, so every Projects route lives under /projects.
 func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api := r.API
+	th := threadRoutes{api}
 	tag := swagger.WithTags("threads")
 	api.GET("/projects/:id/threads", h.list, tag,
 		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
-	api.GET("/threads", h.needing, tag,
+	api.GET("/projects/:id/requests", h.projectRequests, tag,
+		swagger.WithDescription("The approvals and questions any of the project's threads is waiting on right now, oldest first, each naming its thread (thread_id): one read for a page that lists the threads, instead of /projects/threads/{id}/requests per thread. Answer one with /projects/threads/{id}/respond"),
+		swagger.WithResponseModel(RequestsResponse{}))
+	th.GET("/threads", h.needing, tag,
 		swagger.WithDescription("The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first"),
 		swagger.WithQuery("status", "string", "Comma-separated thread statuses, e.g. waiting,failed (required)"),
+		swagger.WithQuery("brief", "boolean", "Leave out each thread's task and last report (empty), for a list that shows only rows"),
 		swagger.WithResponseModel(ThreadsResponse{}))
 	api.POST("/projects/:id/threads", h.create, tag,
 		swagger.WithDescription("Start a thread in a folder project"),
@@ -293,14 +333,14 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(db.Thread{}))
 	api.GET("/projects/:id/local-sessions", h.localSessions, tag, swagger.WithDescription("List Claude Code sessions in a folder"), swagger.WithResponseModel(LocalSessionsResponse{}))
 	api.POST("/projects/:id/local-sessions", h.loadLocalSession, tag, swagger.WithDescription("Load a Claude Code session in a folder"), swagger.WithRequestModel(LoadLocalSessionRequest{}), swagger.WithResponseModel(db.Thread{}))
-	api.GET("/threads/permission-modes", h.permissionModes, tag,
+	th.GET("/threads/permission-modes", h.permissionModes, tag,
 		swagger.WithDescription("The Claude Code permission modes a thread can run in"),
 		swagger.WithResponseModel(PermissionModesResponse{}))
 
-	api.GET("/threads/:id", h.get, tag,
+	th.GET("/threads/:id", h.get, tag,
 		swagger.WithDescription("A thread: its state, whether a turn is running and its background tasks"),
 		swagger.WithResponseModel(ThreadDetailResponse{}))
-	api.GET("/threads/:id/events", h.events, tag,
+	th.GET("/threads/:id/events", h.events, tag,
 		swagger.WithDescription("A thread's events, oldest first; for a main thread, the project conversation"),
 		swagger.WithQuery("parent", "string", "An Agent call's request id: page through that subagent's steps instead of the thread's own conversation"),
 		swagger.WithQuery("limit", "integer", "Latest N events (of those before `before`); on the conversation, every older usage event comes too"),
@@ -311,157 +351,157 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("tools", "string", "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies"),
 		swagger.WithQuery("clip", "boolean", "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut"),
 		swagger.WithResponseModel(EventsResponse{}))
-	api.GET("/threads/:id/subagents", h.subagents, tag,
+	th.GET("/threads/:id/subagents", h.subagents, tag,
 		swagger.WithDescription("A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it"),
 		swagger.WithResponseModel(SubagentsResponse{}))
-	api.GET("/threads/:id/requests", h.requests, tag,
-		swagger.WithDescription("The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond"),
+	th.GET("/threads/:id/requests", h.requests, tag,
+		swagger.WithDescription("The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /projects/threads/{id}/respond"),
 		swagger.WithResponseModel(RequestsResponse{}))
-	api.GET("/threads/:id/decisions", h.decisions, tag,
-		swagger.WithDescription("A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
+	th.GET("/threads/:id/decisions", h.decisions, tag,
+		swagger.WithDescription("A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript"),
 		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer (neither answered nor closed)"),
 		swagger.WithResponseModel(DecisionsResponse{}))
-	api.POST("/threads/:id/decisions/dismiss", h.dismissDecisions, tag,
+	th.POST("/threads/:id/decisions/dismiss", h.dismissDecisions, tag,
 		swagger.WithDescription("Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed"),
 		swagger.WithRequestModel(DismissDecisionsRequest{}),
 		swagger.WithResponseModel(DecisionsResponse{}))
-	api.POST("/threads/:id/messages", h.send, tag,
+	th.POST("/threads/:id/messages", h.send, tag,
 		swagger.WithDescription("Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream"),
 		swagger.WithRequestModel(SendRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/btw", h.btw, tag,
+	th.POST("/threads/:id/btw", h.btw, tag,
 		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
 		swagger.WithRequestModel(BtwRequest{}),
 		swagger.WithResponseModel(BtwResponse{}))
-	api.GET("/threads/:id/commands", h.commands, tag,
+	th.GET("/threads/:id/commands", h.commands, tag,
 		swagger.WithDescription("The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor"),
 		swagger.WithResponseModel(CommandsResponse{}))
-	api.PUT("/threads/:id/commands", h.setCommands, tag,
+	th.PUT("/threads/:id/commands", h.setCommands, tag,
 		swagger.WithDescription("Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name"),
 		swagger.WithRequestModel(SetCommandsRequest{}),
 		swagger.WithResponseModel(CommandsResponse{}))
-	api.DELETE("/threads/:id/queue", h.clearQueue, tag,
+	th.DELETE("/threads/:id/queue", h.clearQueue, tag,
 		swagger.WithDescription("Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back"),
 		swagger.WithResponseModel(ClearQueueResponse{}))
-	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
+	th.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/queue/:qid/insert", h.insertQueued, tag,
+	th.POST("/threads/:id/queue/:qid/insert", h.insertQueued, tag,
 		swagger.WithDescription("Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back"),
 		swagger.WithResponseModel(db.Thread{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}))
-	api.POST("/threads/:id/queue/:qid/interrupt", h.interruptQueued, tag,
+	th.POST("/threads/:id/queue/:qid/interrupt", h.interruptQueued, tag,
 		swagger.WithDescription("Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting"),
 		swagger.WithResponseModel(db.Thread{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
-	api.POST("/threads/:id/events/:eid/start", h.startSuggestions, tag,
+	th.POST("/threads/:id/events/:eid/start", h.startSuggestions, tag,
 		swagger.WithDescription("Start threads the coordinator proposed in a suggestions event of a main thread"),
 		swagger.WithRequestModel(StartSuggestionsRequest{}),
 		swagger.WithResponseModel(db.ThreadEvent{}))
-	api.POST("/threads/:id/events/:eid/action", h.cardAction, tag,
+	th.POST("/threads/:id/events/:eid/action", h.cardAction, tag,
 		swagger.WithDescription("Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed"),
 		swagger.WithRequestModel(CardActionRequest{}),
 		swagger.WithResponseModel(db.ThreadEvent{}))
-	api.POST("/threads/:id/events/:eid/choose", h.chooseDecision, tag,
+	th.POST("/threads/:id/events/:eid/choose", h.chooseDecision, tag,
 		swagger.WithDescription("Answer a decision card the coordinator asked in a main thread, by an option or (custom) in the user's own words; the answer reaches the coordinator as the user's message"),
 		swagger.WithRequestModel(ChooseRequest{}),
 		swagger.WithResponseModel(db.ThreadEvent{}))
-	api.POST("/threads/:id/respond", h.respond, tag,
+	th.POST("/threads/:id/respond", h.respond, tag,
 		swagger.WithDescription("Answer a permission request or question the thread is waiting on"),
 		swagger.WithRequestModel(ThreadRespondRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/stop", h.stop, tag,
+	th.POST("/threads/:id/stop", h.stop, tag,
 		swagger.WithDescription("Interrupt the running turn; the process and its background tasks survive"),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/restart", h.restart, tag,
+	th.POST("/threads/:id/restart", h.restart, tag,
 		swagger.WithDescription("Stop the agent process and its work; the next message resumes the same session in a fresh process"),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/retry", h.retry, tag,
+	th.POST("/threads/:id/retry", h.retry, tag,
 		swagger.WithDescription("Re-run the failed turn: a crashed turn resumes from the agent's own transcript (the message is not re-sent), a turn that never reached the agent is sent again"),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "no failed turn"}))
-	api.POST("/threads/:id/resolve", h.resolve, tag,
+	th.POST("/threads/:id/resolve", h.resolve, tag,
 		swagger.WithDescription("Resolve the thread; it stays readable and can be reopened"),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/archive", h.archiveSession, tag,
+	th.POST("/threads/:id/archive", h.archiveSession, tag,
 		swagger.WithDescription("Archive the thread: stop it, free its worktree (its scratch too) and hide it, keeping the branch, the record and the transcript. Restore rebuilds the worktree. Refused with 409 and the blockers when the turn is running or the worktree is dirty"),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/restore", h.restoreSession, tag,
+	th.POST("/threads/:id/restore", h.restoreSession, tag,
 		swagger.WithDescription("Restore an archived thread: it returns to the list and its worktree is rebuilt from the branch at the same path"),
 		swagger.WithResponseModel(db.Thread{}))
-	api.GET("/threads/:id/cleanup", h.cleanup, tag,
+	th.GET("/threads/:id/cleanup", h.cleanup, tag,
 		swagger.WithDescription("What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept"),
 		swagger.WithResponseModel(CleanupResponse{}))
-	api.DELETE("/threads/:id", h.deleteThread, tag,
+	th.DELETE("/threads/:id", h.deleteThread, tag,
 		swagger.WithDescription("Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept"),
 		swagger.WithRequestModel(DeleteThreadRequest{}),
 		swagger.WithResponseModel(OKResponse{}))
-	api.POST("/threads/:id/reopen", h.reopen, tag,
+	th.POST("/threads/:id/reopen", h.reopen, tag,
 		swagger.WithDescription("Reopen a resolved thread"),
 		swagger.WithResponseModel(db.Thread{}))
-	api.PUT("/threads/:id/auto-answer", h.setAutoAnswer, tag,
+	th.PUT("/threads/:id/auto-answer", h.setAutoAnswer, tag,
 		swagger.WithDescription("Set when the thread answers a question with its suggested option by itself"),
 		swagger.WithRequestModel(AutoAnswerRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.PUT("/threads/:id/permission-mode", h.setPermissionMode, tag,
+	th.PUT("/threads/:id/permission-mode", h.setPermissionMode, tag,
 		swagger.WithDescription("Set the permission mode of the thread's next turn"),
 		swagger.WithRequestModel(PermissionModeRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.PUT("/threads/:id/profile", h.setProfile, tag,
+	th.PUT("/threads/:id/profile", h.setProfile, tag,
 		swagger.WithDescription("Set the launch profile of a folder thread's next turn (hosts with profiles only)"),
 		swagger.WithRequestModel(ProfileRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.PUT("/threads/:id/model", h.setModel, tag,
+	th.PUT("/threads/:id/model", h.setModel, tag,
 		swagger.WithDescription("Set the model of the thread's next turn; empty restores its project or host profile default"),
 		swagger.WithRequestModel(ModelRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.PUT("/threads/:id/effort", h.setEffort, tag,
+	th.PUT("/threads/:id/effort", h.setEffort, tag,
 		swagger.WithDescription("Set the thread's next-turn effort; empty restores its default"),
 		swagger.WithRequestModel(EffortRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.PUT("/threads/:id/title", h.setTitle, tag,
+	th.PUT("/threads/:id/title", h.setTitle, tag,
 		swagger.WithDescription("Rename the thread"),
 		swagger.WithRequestModel(TitleRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.POST("/threads/:id/handoff", h.handoff, tag,
+	th.POST("/threads/:id/handoff", h.handoff, tag,
 		swagger.WithDescription("Release the thread to a terminal: closes its process and returns the command that resumes it"),
 		swagger.WithResponseModel(HandoffResponse{}))
-	api.POST("/threads/:id/tasks/:task_id/stop", h.stopTask, tag,
+	th.POST("/threads/:id/tasks/:task_id/stop", h.stopTask, tag,
 		swagger.WithDescription("Stop one background task"))
-	api.GET("/threads/:id/tasks/:task_id/output", h.taskOutput, tag,
+	th.GET("/threads/:id/tasks/:task_id/output", h.taskOutput, tag,
 		swagger.WithDescription("The end of a background task's output"),
 		swagger.WithQuery("tail", "int", "Bytes from the end (default 8192)"),
 		swagger.WithResponseModel(TaskOutputResponse{}))
-	api.POST("/threads/:id/attachments", h.uploadAttachments, tag,
+	th.POST("/threads/:id/attachments", h.uploadAttachments, tag,
 		swagger.WithDescription("Upload files for a message to the thread (multipart field \"files\")"),
 		swagger.WithMiddleware(module.UploadRequest(maxUpload)),
 		swagger.WithResponseModel(rt.AttachmentsResponse{}))
-	api.GET("/threads/:id/files", h.listFiles, tag,
+	th.GET("/threads/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file"),
 		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
-	api.GET("/threads/:id/attachments/file", h.downloadAttachment, tag,
+	th.GET("/threads/:id/attachments/file", h.downloadAttachment, tag,
 		swagger.WithDescription("Download an attachment of the thread"),
 		swagger.WithQuery("path", "string", "Path returned by the upload"))
-	api.GET("/threads/:id/prs/:number/diff", h.prDiff, tag,
+	th.GET("/threads/:id/prs/:number/diff", h.prDiff, tag,
 		swagger.WithDescription("The changes of one of the thread's open PRs, head against its base: read from this checkout's refs, or from GitHub when they are not here (`source` says which)"),
 		swagger.WithResponseModel(rt.Diff{}))
-	api.GET("/threads/:id/merge/draft", h.mergeDraft, tag,
+	th.GET("/threads/:id/merge/draft", h.mergeDraft, tag,
 		swagger.WithDescription("The title and description a merge starts from: the open PR's own, or the branch's commits as `gh pr create --fill` takes them"),
 		swagger.WithResponseModel(rt.MergeDraft{}))
-	api.POST("/threads/:id/links/refresh", h.refreshLinks, tag,
+	th.POST("/threads/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link."),
 		swagger.WithRequestModel(RefreshLinksRequest{}),
 		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
-	api.POST("/threads/:id/prs/:number/resolve-conflicts", h.resolveConflicts, tag,
+	th.POST("/threads/:id/prs/:number/resolve-conflicts", h.resolveConflicts, tag,
 		swagger.WithDescription("The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message"),
 		swagger.WithRequestModel(ResolveConflictsRequest{}),
 		swagger.WithResponseModel(db.Thread{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "no conflict to resolve now, or the thread cannot take a message"}))
-	api.GET("/threads/:id/prs/:number/diff/file", h.prDiffFile, tag,
+	th.GET("/threads/:id/prs/:number/diff/file", h.prDiffFile, tag,
 		swagger.WithDescription("One file of a PR's changes: its patch, left out when it is binary or too large"),
 		swagger.WithQuery("path", "string", "File path as listed by the diff"),
 		swagger.WithQuery("old_path", "string", "Where a renamed file came from"),
 		swagger.WithResponseModel(rt.FileDiff{}))
-	api.POST("/threads/:id/merge", h.merge, tag,
+	th.POST("/threads/:id/merge", h.merge, tag,
 		swagger.WithDescription("Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout."),
 		swagger.WithRequestModel(MergeRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
@@ -549,6 +589,10 @@ func fail(c *gin.Context, err error) {
 // thread loads the thread named in the path.
 func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
 	t, err := h.svc.Store.GetThread(c.Param("id"))
+	if err == nil {
+		// A deleted project's threads are gone from the app with it.
+		_, err = h.svc.Store.GetProject(t.ProjectID)
+	}
 	if err != nil {
 		fail(c, err)
 		return nil, false
@@ -620,6 +664,13 @@ func (h *Handler) needing(c *gin.Context) {
 		threads = []db.Thread{}
 	}
 	h.svc.Threads.Annotate(threads)
+	// A list of rows (the Workspace home) shows neither the task nor the
+	// last report, which are most of each thread's bytes.
+	if c.Query("brief") == "true" {
+		for i := range threads {
+			threads[i].Task, threads[i].LastReport = "", ""
+		}
+	}
 	c.JSON(http.StatusOK, ThreadsResponse{Threads: threads})
 }
 
@@ -727,12 +778,44 @@ func (h *Handler) requests(c *gin.Context) {
 	c.JSON(http.StatusOK, RequestsResponse{Requests: h.svc.Threads.PendingRequests(t.ID)})
 }
 
+func (h *Handler) projectRequests(c *gin.Context) {
+	if _, err := h.svc.Store.GetProject(c.Param("id")); err != nil {
+		apierr.Store(c, err, "project")
+		return
+	}
+	threads, err := h.svc.Store.ListThreads(c.Param("id"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	ids := make([]string, len(threads))
+	for i, t := range threads {
+		ids[i] = t.ID
+	}
+	c.JSON(http.StatusOK, RequestsResponse{Requests: h.svc.Threads.PendingRequestsOf(ids)})
+}
+
 func (h *Handler) decisions(c *gin.Context) {
 	t, ok := h.thread(c)
 	if !ok {
 		return
 	}
-	events, err := h.svc.Store.ListDecisionEvents(t.ID)
+	// A main thread asks the cards; a worker reads the ones its project's
+	// coordinator asked about it, so its own view can show and answer them.
+	asker, about := t.ID, ""
+	if t.Agent != db.AgentLLM {
+		p, err := h.svc.Store.GetProject(t.ProjectID)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		if p.MainThreadID == "" || p.MainThreadID == t.ID {
+			c.JSON(http.StatusOK, DecisionsResponse{Decisions: []db.ThreadEvent{}})
+			return
+		}
+		asker, about = p.MainThreadID, t.ID
+	}
+	events, err := h.svc.Store.ListDecisionEvents(asker)
 	if err != nil {
 		fail(c, err)
 		return
@@ -741,6 +824,9 @@ func (h *Handler) decisions(c *gin.Context) {
 	// Newest first: the card most likely to be acted on leads.
 	out := make([]db.ThreadEvent, 0, len(events))
 	for i := len(events) - 1; i >= 0; i-- {
+		if about != "" && rt.DecisionThread(events[i]) != about {
+			continue
+		}
 		if !pending || rt.PendingDecision(events[i]) {
 			out = append(out, events[i])
 		}
@@ -1005,7 +1091,12 @@ func (h *Handler) stop(c *gin.Context) {
 	if !ok {
 		return
 	}
-	h.svc.Threads.Stop(cur.ID, rt.Source{})
+	// Send the agent an interrupt and wait for the turn to end. A turn still
+	// ending when the grace period passes is reported as it is: the events
+	// settle it. The process is never closed here — Restart is that action.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), agentboot.SessionCloseTimeout)
+	defer cancel()
+	_, _ = h.svc.Threads.StopAndWait(ctx, cur.ID, rt.Source{})
 	h.reply(c, cur.ID)
 }
 

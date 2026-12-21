@@ -82,16 +82,12 @@ type ProtocolHandlerDeps struct {
 	// directly and has no *server.Server dependency.
 	VisionProxyService *visionproxy.Service
 
-	// MCPRuntime holds the virtual tool registry and advisor state for
-	// external MCP tools invoked during a live model request.
+	// MCPRuntime holds the virtual tool registry and the MCP tools invoked
+	// during a live model request.
 	MCPRuntime *mcpruntime.Runtime
 
-	// GetServertoolPipeline returns the current virtual-tool-provider pipeline
-	// (advisor quota hooks, etc.). A callback rather than a plain field
-	// because root's config hot-reload (registerAdviserFromConfig) reassigns
-	// *Server.servertoolPipeline in place — a plain field copied at
-	// NewHandler time would silently go stale on the next reload. May return
-	// nil — callers fall back to servertool.NewDefaultExecutor.
+	// GetServertoolPipeline returns the virtual-tool-provider pipeline. May
+	// return nil; callers then fall back to servertool.NewDefaultExecutor.
 	GetServertoolPipeline func() *servertool.Pipeline
 
 	// AffinityStore holds session→service affinity entries (sticky routing).
@@ -156,7 +152,7 @@ func (ph *ProtocolHandler) guardrailsEnabledForScenario(scenario string) bool {
 // serverToolsActive reports whether the request-path Server Tool logic
 // (injection, native-tool replacement, the strip guard and the tool round)
 // runs for a request. There is no feature flag: it runs only when the runtime
-// has a Server Tool to offer — the flags select the Advisor and/or web tools,
+// has a Server Tool to offer — the flags select web tools,
 // or an unconditional server-visible virtual tool is registered
 // (.design/rule-flags.md, .design/server-tool.md). Connected MCP sources are
 // never injected into model requests; agents reach them through a profile

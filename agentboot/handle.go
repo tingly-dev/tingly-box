@@ -53,28 +53,7 @@ type ControlResponse interface {
 	isControlResponse()
 }
 
-// ApprovalResponse responds to an [ApprovalRequestEvent].
-type ApprovalResponse struct {
-	Approved     bool
-	UpdatedInput map[string]any
-	Reason       string
-	// AddDirectories grants the agent access to these directories for the
-	// rest of the session, together with this approval. It is the only way
-	// to widen a live session's accessible directories: there is no
-	// standalone request for it.
-	AddDirectories []string
-}
-
 func (ApprovalResponse) isControlResponse() {}
-
-// AskResponse responds to an [AskRequestEvent].
-type AskResponse struct {
-	Approved     bool
-	UpdatedInput map[string]any
-	Reason       string
-	Response     string
-	Selection    map[string]any
-}
 
 func (AskResponse) isControlResponse() {}
 

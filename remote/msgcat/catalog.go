@@ -1200,6 +1200,16 @@ var catalog = map[Key]translation{
 		zh: "已完成：%s",
 		ru: "Готово: %s",
 	},
+	KeyRelayUnboundArchived: {
+		en: "\"%s\" was archived; this chat is no longer bound to it. Send /project to pick another.",
+		zh: "「%s」已归档，此聊天不再绑定到它。发送 /project 选择其他项目。",
+		ru: "«%s» архивирован; этот чат больше к нему не привязан. Отправьте /project, чтобы выбрать другой.",
+	},
+	KeyRelayUnboundDeleted: {
+		en: "\"%s\" was deleted; this chat is no longer bound to it. Send /project to pick another.",
+		zh: "「%s」已删除，此聊天不再绑定到它。发送 /project 选择其他项目。",
+		ru: "«%s» удалён; этот чат больше к нему не привязан. Отправьте /project, чтобы выбрать другой.",
+	},
 	KeyRelayThreadTagSeqTitle: {
 		en: "#%d %s",
 		zh: "#%d %s",

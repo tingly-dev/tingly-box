@@ -5,15 +5,16 @@ import { DialogHeader } from '@tingly/ui';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type PublishedFile } from '../../client';
-import { formatSize, openStored, useStoredFile } from '../attachments';
+import { formatSize, useStoredFile } from '../attachments';
 import { ArrowForward, Description, Download, FileMissing, Search } from '../icons';
-import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
+import { LibraryPreview, previewKind, type PreviewFile } from './LibraryPreview';
+import { saveFile } from '../../utils/download';
 import { useNotify } from '../../hooks/useNotify';
 import { timeAgo } from '../../utils/format';
 
 /** Where a sent file's bytes come from: its sending thread's attachments. */
 export const fileSrc = (f: Pick<PublishedFile, 'thread_id' | 'path'>): string =>
-    `/api/v1/threads/${f.thread_id}/attachments/file?path=${encodeURIComponent(f.path)}`;
+    `/api/v1/projects/threads/${f.thread_id}/attachments/file?path=${encodeURIComponent(f.path)}`;
 
 /** How long a "show in conversation" waits for the message to render: tries × interval. */
 export const REVEAL_TRIES = 10;
@@ -46,7 +47,7 @@ export function usePublishedFiles(scope: { threadId: string } | { projectId: str
         if (!threadId && !projectId) return;
         let live = true;
         const read = threadId
-            ? unwrap(api.GET('/api/v1/threads/{id}/files', { params: { path: { id: threadId } } }))
+            ? unwrap(api.GET('/api/v1/projects/threads/{id}/files', { params: { path: { id: threadId } } }))
             : unwrap(api.GET('/api/v1/projects/{id}/files', { params: { path: { id: projectId! } } }));
         read.then((r) => { if (live) { setFiles(r.files ?? []); setFailed(false); } }, () => { if (live) setFailed(true); });
         return () => { live = false; };
@@ -117,12 +118,12 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
         return f ? fileSrc(f) : '';
     }, [byPath]);
     const images = useMemo<PreviewFile[]>(() => filtered.filter((f) => !f.missing && previewKind(f.name) === 'image').map(({ path, name, size }) => ({ path, name, size })), [filtered]);
+    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
     const open = (f: PublishedFile) => {
         if (f.missing) return;
-        if (previewKind(f.name)) setPreview(f);
-        else void openStored(fileSrc(f));
+        // Every kind opens the preview; one it cannot show offers Download there.
+        setPreview(f);
     };
-    const download = (f: Pick<PublishedFile, 'thread_id' | 'path' | 'name'>) => void saveFile(fileSrc(f), f.name, (msg) => notify(msg, 'error'));
 
     if (files.length === 0) {
         return (

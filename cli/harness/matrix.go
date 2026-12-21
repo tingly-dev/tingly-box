@@ -28,7 +28,7 @@ type MatrixCmd struct {
 	Targets     []string `kong:"name='target',sep=',',help='Filter by target protocol (can repeat or comma-separate)'"`
 	Streaming   bool     `kong:"name='streaming',help='Run only streaming tests'"`
 	NonStream   bool     `kong:"name='non-streaming',help='Run only non-streaming tests'"`
-	Mode        string   `kong:"name='mode',default='default',enum='default,all,single,transitive,idempotent,flags,content_shapes,cache_controls,cache_prefix,vendor,servertool,webtools,thinking_limits,flag_paths,response_retention,antigravity',help='Section selection: default (single + idempotent round-trip; two-hop OFF), all (every section), single (A→B only), transitive (A→B→C only), idempotent (round-trip g(f(A))==A only), flags (per-rule flag behavior only), content_shapes (request content-shape regression only), cache_controls (single-hop + ABA cache/no-cache requests), cache_prefix (cross-request prompt-cache prefix stability, per client shape), vendor (ApplyProviderTransforms dispatch against real vendor APIBase discriminators), servertool (server-tool loop and Guardrails x MCP through the real gateway; known gaps reported as KNOWN_GAP), webtools (builtin web search/fetch execution through a real mcp-builtin stdio subprocess + loopback fixture; ready and on-demand/global-off), thinking_limits (client thinking level x rule thinking_effort x max_tokens x source/target combinations), flag_paths (every rule flag x applicable source/target pair x streaming), response_retention (Anthropic output fidelity through the gateway), antigravity (local Responses multi-turn Code Assist envelope)'"`
+	Mode        string   `kong:"name='mode',default='default',enum='default,all,single,transitive,idempotent,flags,content_shapes,cache_controls,cache_prefix,claude_passthrough,vendor,servertool,webtools,thinking_limits,flag_paths,response_retention,antigravity',help='Section selection: default (single + idempotent round-trip; two-hop OFF), all (every section), single (A→B only), transitive (A→B→C only), idempotent (round-trip g(f(A))==A only), flags (per-rule flag behavior only), content_shapes (request content-shape regression only), cache_controls (single-hop + ABA cache/no-cache requests), cache_prefix (cross-request prompt-cache prefix stability, per client shape), claude_passthrough (Claude Code body pass-through contract: sampling restored, beta-paired members replayed, gateway-only members dropped), vendor (ApplyProviderTransforms dispatch against real vendor APIBase discriminators), servertool (server-tool loop and Guardrails x MCP through the real gateway; known gaps reported as KNOWN_GAP), webtools (builtin web search/fetch execution through a real mcp-builtin stdio subprocess + loopback fixture; ready and on-demand/global-off), thinking_limits (client thinking level x rule thinking_effort x max_tokens x source/target combinations), flag_paths (every rule flag x applicable source/target pair x streaming), response_retention (Anthropic output fidelity through the gateway), antigravity (local Responses multi-turn Code Assist envelope)'"`
 	Client      string   `kong:"name='client',default='http',enum='http,gosdk,python,node,aisdk',help='Client driver: http (raw JSON over net/http, default), gosdk (official anthropic-sdk-go / openai-go), python (real Python SDKs via subprocess driver), node (real Node SDKs via subprocess driver), aisdk (AI SDK by Vercel via subprocess driver)'"`
 	JsonOutput  bool     `kong:"name='json',help='Output results as JSON'"`
 	Verbose     int      `kong:"name='verbose',short='v',type='counter',help='Verbose output (repeat for more detail)'"`
@@ -59,6 +59,7 @@ var matrixSections = []matrixSection{
 	{name: "content_shapes", modes: []string{"all", "content_shapes"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllContentShapes},
 	{name: "cache_controls", modes: []string{"all", "cache_controls"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllCacheControls},
 	{name: "cache_prefix", modes: []string{"all", "cache_prefix"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllCachePrefix},
+	{name: "claude_passthrough", modes: []string{"all", "claude_passthrough"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllClaudePassthrough},
 	{name: "vendor", modes: []string{"all", "vendor"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllVendorTransforms},
 	{name: "servertool", modes: []string{"all", "servertool"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllServerTool},
 	{name: "webtools", modes: []string{"all", "webtools"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllWebtools},
@@ -93,6 +94,10 @@ func (*MatrixCmd) Help() string {
 
   # Run cross-request prompt-cache prefix-stability tests (per client shape)
   harness matrix --mode=cache_prefix
+
+  # Verify the Claude Code body pass-through contract end to end: sampling
+  # restored, beta-paired members replayed, gateway-only members dropped
+  harness matrix --mode=claude_passthrough
 
   # Run vendor-dispatch tests (ApplyProviderTransforms against real vendor APIBase)
   harness matrix --mode=vendor
@@ -157,6 +162,10 @@ func (m *MatrixCmd) Run() error {
 		logrus.SetLevel(logrus.InfoLevel)
 	default:
 		logrus.SetLevel(logrus.DebugLevel)
+	}
+
+	if m.BatchCount < 1 {
+		return fmt.Errorf("--batch must be at least 1")
 	}
 
 	// Resolve flag conflicts early.
@@ -236,6 +245,10 @@ func (m *MatrixCmd) Run() error {
 	results := filterResults(combined, m)
 	if len(m.Definitions) > 0 && len(results) == 0 {
 		return fmt.Errorf("no definition test cases matched the selected filters")
+	}
+
+	if len(results) == 0 {
+		return fmt.Errorf("no matrix tests matched the selected mode and filters")
 	}
 
 	// Output results
@@ -332,7 +345,10 @@ func driverDir() (string, error) {
 // are not pair-derived (idempotent, flags, content_shapes) only honor these
 // flags through this post-filter.
 func filterResults(results []protocoltest.TestResult, m *MatrixCmd) []protocoltest.TestResult {
-	var filtered []protocoltest.TestResult
+	if len(m.Sources) == 0 && len(m.Targets) == 0 && !m.Streaming && !m.NonStream {
+		return results
+	}
+	filtered := make([]protocoltest.TestResult, 0, len(results))
 
 	for _, r := range results {
 		if len(m.Sources) > 0 && !slices.Contains(m.Sources, string(r.Source)) {

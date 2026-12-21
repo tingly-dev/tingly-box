@@ -33,9 +33,13 @@ page itself says the rest, and a short title stays readable in a narrow tab.
 
 ## Notification clicks
 
-A browser notification for a thread opens that thread (`?thread=<id>`, or the
+Both in-page and browser notifications open the thread (`?thread=<id>`, or the
 folder session) — also when it waits on an answer, since the thread view shows
 its approvals and questions. It used to deep-link to `?review=` which only
 highlighted the request card in the Overview and never selected the thread.
 A project the list has not loaded yet is assumed to be a project (not a
-folder) so the click still navigates.
+folder) so the click still navigates. Once the list is loaded, a removed
+project or an observed thread archive invalidates the destination. Coordinator
+replies and decisions open the project conversation. The same target check
+suppresses in-page reminders for the selected thread/session regardless of
+query parameter order, and decisions already shown in their related thread.

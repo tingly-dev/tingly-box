@@ -41,7 +41,7 @@ interface ImageModelPickerProps {
 // the imagegen rule for that pair is found or created, so runs keep going
 // through /tingly/imagegen and API clients can call the same name. Rules a
 // person built with several services are listed by name. See
-// .design/image-layout.md §4.
+// .design/image-workspace.md.
 const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
     rules,
     value,

@@ -87,28 +87,20 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
         try {
             setLoading(true);
 
-            const [effortResult, recordV2Result, webToolResult, mcpResult, cfgResult, providersResult] =
+            // One flags read for the four this strip shows, plus the config
+            // (the vision-proxy extension) and the provider list.
+            const [flagsResult, cfgResult, providersResult] =
                 await Promise.all([
-                    api.getScenarioStringFlag(scenario, 'thinking_effort'),
-                    api.getScenarioStringFlag(scenario, 'recording_v2'),
-                    api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG),
-                    hasMCP ? api.getScenarioStringFlag(scenario, MCP_PROFILE_FLAG) : Promise.resolve(null),
+                    api.getScenarioFlags(scenario),
                     api.getScenarioConfig(scenario),
                     api.getProviders(),
                 ]);
 
-            if (effortResult?.success && effortResult?.data?.value !== undefined) {
-                setEffort(effortResult.data.value);
-            }
-            if (recordV2Result?.success && recordV2Result?.data?.value !== undefined) {
-                setRecordV2Mode(recordV2Result.data.value);
-            }
-            if (webToolResult?.success && webToolResult?.data?.value !== undefined) {
-                setWebTool(webToolResult.data.value);
-            }
-            if (mcpResult?.success && mcpResult?.data?.value !== undefined) {
-                setMcpProfile(mcpResult.data.value);
-            }
+            const stringFlags: Record<string, string> = flagsResult?.data?.string_flags ?? {};
+            setEffort(stringFlags.thinking_effort ?? '');
+            setRecordV2Mode(stringFlags.recording_v2 ?? '');
+            setWebTool(stringFlags.web_tool ?? '');
+            if (hasMCP) setMcpProfile(stringFlags.mcp_profile ?? '');
 
             const ext = cfgResult?.data?.extensions || cfgResult?.data?.Extensions;
             const svc = ext?.[VISION_PROXY_SERVICE_KEY];

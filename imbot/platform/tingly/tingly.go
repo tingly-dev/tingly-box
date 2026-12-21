@@ -2,6 +2,8 @@ package tingly
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
 )
@@ -138,4 +140,29 @@ func (b *Bot) Restate(ctx context.Context, ref core.MessageRef, opts core.Restat
 	}
 	b.UpdateLastActivity()
 	return b.transport.Restate(ctx, ref, opts)
+}
+
+// MediaScheme is the URL scheme of an attachment hosted by the transport
+// ("tingly-media://<key>"): a platform key that only the bot can turn into
+// bytes, as Feishu's image_key or a WeChat CDN reference are. Tests use it to
+// drive the receiver's core.MediaDownloader path.
+const MediaScheme = "tingly-media://"
+
+// MediaHost is a transport that hosts media under keys (see MediaScheme).
+type MediaHost interface {
+	Media(key string) (*core.MediaDownload, error)
+}
+
+// DownloadMedia implements core.MediaDownloader: a MediaScheme attachment
+// comes from the transport; any other is a link the receiver GETs.
+func (b *Bot) DownloadMedia(ctx context.Context, att core.MediaAttachment) (*core.MediaDownload, error) {
+	key, ok := strings.CutPrefix(att.URL, MediaScheme)
+	if !ok {
+		return nil, core.ErrMediaUseURL
+	}
+	host, ok := b.transport.(MediaHost)
+	if !ok {
+		return nil, fmt.Errorf("tingly: transport hosts no media")
+	}
+	return host.Media(key)
 }

@@ -140,9 +140,8 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 		cfg.Sources = append(cfg.Sources, server)
 	}
 
-	// The Advisor is no longer a source. It is a rule/agent flag now, so there
-	// is nothing to seed here; the virtual tool is registered by the server and
-	// resolves its model per request.
+	cfg.Sources = registerBuiltinImages(cfg.Sources)
+	cfg.Sources = registerBuiltinAdvisor(cfg.Sources)
 
 	if err := setConfig("mcp_runtime", cfg); err != nil {
 		logrus.WithError(err).Error("mcp: failed to save builtin webtools configuration")
@@ -150,4 +149,54 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 	}
 
 	return nil
+}
+
+// registerBuiltinImages seeds the in-process Images source (.design/image-mcp.md).
+// The user's switch, name and per-tool policies are kept as they are.
+func registerBuiltinImages(sources []typ.MCPSourceConfig) []typ.MCPSourceConfig {
+	return registerBuiltinInProcess(sources, mcptools.BuiltinImagesSourceID, mcptools.BuiltinImagesSourceName, false)
+}
+
+// registerBuiltinAdvisor seeds the in-process Advisor source
+// (.design/advisor-mcp.md). Whatever an older version stored under the
+// "advisor" id (the retired gateway Advisor had no transport and an "advisor"
+// settings block) is replaced, because its switch meant something else.
+func registerBuiltinAdvisor(sources []typ.MCPSourceConfig) []typ.MCPSourceConfig {
+	return registerBuiltinInProcess(sources, mcptools.BuiltinAdvisorSourceID, mcptools.BuiltinAdvisorSourceName, true)
+}
+
+// registerBuiltinInProcess seeds an in-process built-in source, off by default
+// because every call is a paid upstream request. Only the wiring is managed
+// here and it is rewritten on every boot. With onlyAdoptInProcess, an existing
+// record is kept only when it is already this built-in in-process source;
+// otherwise it starts fresh: off, with no tool policies.
+func registerBuiltinInProcess(sources []typ.MCPSourceConfig, id, name string, onlyAdoptInProcess bool) []typ.MCPSourceConfig {
+	source := typ.MCPSourceConfig{ID: id, Name: name, Enabled: typ.BoolPtr(false)}
+	index := -1
+	for i := range sources {
+		if sources[i].ID != id {
+			continue
+		}
+		index = i
+		if !onlyAdoptInProcess || (sources[i].Transport == mcptools.TransportInProcess && sources[i].Origin == "builtin") {
+			source = sources[i]
+		}
+		break
+	}
+	source.Origin = "builtin"
+	source.Transport = mcptools.TransportInProcess
+	source.Visibility = typ.ToolVisibilityClient
+	source.Command, source.Args, source.Endpoint = "", nil, ""
+	if source.Name == "" {
+		source.Name = name
+	}
+	if source.ToolPolicies == nil {
+		source.ToolPolicies = map[string]typ.MCPToolPolicy{}
+	}
+	if index >= 0 {
+		sources[index] = source
+		return sources
+	}
+	logrus.WithField("source", id).Info("mcp: registered builtin in-process source")
+	return append(sources, source)
 }

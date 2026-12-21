@@ -165,6 +165,24 @@ func TestValidateConfigScopesEnvChecksToChangedSources(t *testing.T) {
 	require.Error(t, validateConfigChange(&typ.MCPRuntimeConfig{}, next), "a new or changed source is still checked")
 }
 
+func TestValidateConfigSkipsStaleInvalidSources(t *testing.T) {
+	// An older version left an enabled source with no transport and no command
+	// (#3262). It must not block a change to another source, but a change to
+	// the stale source itself is still checked.
+	stale := typ.MCPSourceConfig{ID: "legacy", Enabled: typ.BoolPtr(true)}
+	other := typ.MCPSourceConfig{ID: "other", Transport: "stdio", Command: "echo", Enabled: typ.BoolPtr(false)}
+	prev := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{stale, other}}
+
+	toggled := other
+	toggled.Enabled = typ.BoolPtr(true)
+	require.NoError(t, validateConfigChange(prev, &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{stale, toggled}}))
+
+	renamed := stale
+	renamed.Name = "Legacy"
+	err := validateConfigChange(prev, &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{renamed, other}})
+	require.ErrorContains(t, err, "requires a command")
+}
+
 func TestGitHubPresetValidationAndImmutability(t *testing.T) {
 	_, r, cfg := managementFixture(t)
 	managementRequest(t, r, "POST", "/sources", `{"id":"bad","transport":"http","endpoint":"https://example.test","preset":"unknown"}`, 400)

@@ -57,8 +57,10 @@ func (c *Coordinator) insertableMain(main *db.Thread) bool {
 }
 
 // publishState tells open pages whether the coordinator works, whether a
-// message sent now would join its turn, and which inputs are still waiting
-// behind that turn (so each can be forced in without a reload).
+// message sent now would join its turn, which inputs are still waiting
+// behind that turn (so each can be forced in without a reload), and which
+// interrupted input waits for the user's retry or skip ("" when none): all
+// the page reads of the coordinator, so a turn ending needs no reload.
 //
 // It is also where the main thread's Status is written, as a thread's is
 // (worker-loop.md Q5): every change of the coordinator's state ends here.
@@ -67,9 +69,13 @@ func (c *Coordinator) publishState(projectID string) {
 	if err != nil || queued == nil {
 		queued = []string{}
 	}
+	recovery, err := c.store.UncertainWorkerInput(c.main(projectID))
+	if err != nil {
+		recovery = ""
+	}
 	busy := c.Busy(projectID)
 	c.writeStatus(projectID)
-	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]any{"busy": busy, "insertable": c.Insertable(projectID), "queued": queued}})
+	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]any{"busy": busy, "insertable": c.Insertable(projectID), "queued": queued, "recovery": recovery}})
 }
 
 // coordinatorInterruptedReason is the coordinator's wait reason while an interrupted

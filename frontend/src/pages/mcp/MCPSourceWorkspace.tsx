@@ -11,7 +11,6 @@ import {
     Typography,
 } from '@mui/material';
 import { ExpandMore } from '@/components/icons';
-import AdvisorSettings from './AdvisorSettings';
 import MCPSourceEditor from './MCPSourceEditor';
 import MCPPasteImport from './MCPPasteImport';
 import { connectionPatch } from './workspaceState';
@@ -39,8 +38,10 @@ export default function MCPSourceWorkspace({
     const [form, setForm] = useState(() => sourceToFormValue(source));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const advisor = source.transport === 'advisor' || !!source.advisor;
     const serverTool = isServerToolSource(source);
+    // In-process built-ins (Images, Advisor) have no connection to edit: the
+    // generic editor would save them as a stdio source without a command.
+    const inProcess = source.transport === 'inprocess';
     const [configure, setConfigure] = useState(serverTool || (source.enabled !== false && route?.state !== 'connected'));
     const [confirmDelete, setConfirmDelete] = useState(false);
     const run = async (action: () => Promise<void>) => {
@@ -86,24 +87,24 @@ export default function MCPSourceWorkspace({
                     </Button>
                 </Alert>
             )}
-            <Accordion
-                expanded={configure}
-                onChange={(_, value) => setConfigure(value)}
-                disableGutters
-                elevation={0}
-                sx={{ border: '1px solid', borderColor: 'divider', '&:before': { display: 'none' } }}
-            >
-                <AccordionSummary expandIcon={<ExpandMore />}>
-                    <Typography style={{ fontWeight: 600 }}>
-                        {advisor
-                            ? label('consultationSetup', 'Consultation model')
-                            : label('connectionSettings', 'Connection settings')}
-                    </Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                    {advisor ? (
-                        <AdvisorSettings advisorSource={source} onSave={(patch) => run(() => saveSource(patch))} />
-                    ) : (
+            {inProcess ? (
+                <Typography variant="body2" color="text.secondary">
+                    {label('builtinRuns', 'Runs inside Tingly Box.')}
+                </Typography>
+            ) : (
+                <Accordion
+                    expanded={configure}
+                    onChange={(_, value) => setConfigure(value)}
+                    disableGutters
+                    elevation={0}
+                    sx={{ border: '1px solid', borderColor: 'divider', '&:before': { display: 'none' } }}
+                >
+                    <AccordionSummary expandIcon={<ExpandMore />}>
+                        <Typography style={{ fontWeight: 600 }}>
+                            {label('connectionSettings', 'Connection settings')}
+                        </Typography>
+                    </AccordionSummary>
+                    <AccordionDetails>
                         <Stack spacing={2}>
                             {!form.preset && <MCPPasteImport value={form} onChange={setForm} />}
                             <TextField
@@ -125,9 +126,9 @@ export default function MCPSourceWorkspace({
                                 {label('saveConnection', 'Save connection')}
                             </Button>
                         </Stack>
-                    )}
-                </AccordionDetails>
-            </Accordion>
+                    </AccordionDetails>
+                </Accordion>
+            )}
             {!isBuiltinSource(source) && (
                 <Stack spacing={1}>
                     {confirmDelete && (

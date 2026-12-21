@@ -1,0 +1,93 @@
+[
+  {
+    "kind": "system",
+    "content": "claude code session 640d0754-beac-4235-9338-d369c49223e1"
+  },
+  {
+    "role": "assistant",
+    "content": "Demo"
+  },
+  {
+    "kind": "usage",
+    "payload": {
+      "model": "cc[1m]",
+      "input_tokens": 120,
+      "output_tokens": 40,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "context_tokens": 120,
+      "context_window": 1000000,
+      "duration_ms": 101
+    }
+  },
+  {
+    "kind": "system",
+    "content": "claude code session 640d0754-beac-4235-9338-d369c49223e1"
+  },
+  {
+    "role": "assistant",
+    "content": "Demo"
+  },
+  {
+    "kind": "usage",
+    "payload": {
+      "model": "cc[1m]",
+      "input_tokens": 120,
+      "output_tokens": 40,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "context_tokens": 120,
+      "context_window": 1000000,
+      "duration_ms": 36
+    }
+  },
+  {
+    "kind": "system",
+    "content": "claude code session 640d0754-beac-4235-9338-d369c49223e1"
+  },
+  {
+    "role": "assistant",
+    "content": "Total cost:            $0.0032 (costs may be inaccurate due to usage of unknown models)\nTotal duration (API):  0s\nTotal duration (wall): 4s\nTotal code changes:    0 lines added, 0 lines removed\nUsage by model:\n              cc[1m]:  240 input, 80 output, 0 cache read, 0 cache write ($0.0032)\nPrompt cache (main):   2 requests · 0% of input tokens from cache · no misses · no prompt caching reported by the API"
+  },
+  {
+    "kind": "compact",
+    "content": "compacting the conversation",
+    "payload": {
+      "phase": "started",
+      "result": {
+        "reported": {
+          "tokens": false,
+          "summary": false,
+          "usage": false
+        }
+      }
+    }
+  },
+  {
+    "kind": "system",
+    "content": "claude code session 640d0754-beac-4235-9338-d369c49223e1"
+  },
+  {
+    "kind": "compact",
+    "content": "compacted the conversation: 254 → 1024 tokens",
+    "payload": {
+      "phase": "done",
+      "result": {
+        "trigger": "manual",
+        "tokens_before": 254,
+        "tokens_after": 1024,
+        "duration_ms": 27,
+        "summary": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nDemo\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: /tmp/probe/config/projects/-home-user--tingly-box-project-projects-f6c4ec3e-3ab6-451d-a9fb-099d76357f09-library--tmp-4ff5e8c6-44fd-4eb1-972c-db9468de83ef-slash-probe-o8rv5wog-work/640d0754-beac-4235-9338-d369c49223e1.jsonl\nContinue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened.",
+        "reported": {
+          "tokens": true,
+          "summary": true,
+          "usage": false
+        }
+      }
+    }
+  },
+  {
+    "kind": "system",
+    "content": "claude code session b0ad27c1-4fe6-407a-9aac-a82e3772c4e2"
+  }
+]

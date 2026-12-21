@@ -1,6 +1,7 @@
 import { Box, Tooltip } from '@mui/material';
 import { createContext, useContext, type MouseEvent, type ReactNode } from 'react';
 import { emptyIndex, githubItem, githubLabel, type ReferenceIndex } from './references';
+import { libraryPathOf } from './libraryPaths';
 
 // What a message's references resolve against, and what they do: the page
 // that shows the conversation (a project, a folder) provides it. Without a
@@ -17,6 +18,8 @@ export interface ReferenceHost {
     threadCard?: (id: string) => ReactNode;
     /** The same for an issue or PR a thread recorded; nothing for others. */
     linkCard?: (repo: string, number: number) => ReactNode;
+    /** Shows a library file (library-relative path) in the Library; without it a library path is plain text. */
+    openFile?: (path: string) => void;
 }
 
 const ReferenceContext = createContext<ReferenceHost>({ index: emptyIndex });
@@ -46,7 +49,10 @@ const SAFE_URL = /^(https?|mailto):/i;
 type LinkProps = { href?: string; title?: string; children?: ReactNode };
 
 function Link({ href, title, children, safe }: LinkProps & { safe: boolean }) {
-    const { index, linkCard } = useReferences();
+    const { index, linkCard, openFile } = useReferences();
+    // A link to a library file opens it in the Library, not in a new tab.
+    const file = !safe && href && index.library && openFile ? libraryPathOf(href, index.library) : null;
+    if (file) return <FileLink path={file}>{children}</FileLink>;
     if (!href || (safe && !SAFE_URL.test(href))) return <span>{children}</span>;
     const item = githubItem(href);
     const label = item && plainText(children) === href ? githubLabel(href, index) : undefined;
@@ -68,8 +74,19 @@ export const SafeLink = (props: LinkProps) => <Link {...props} safe />;
 
 const threadSx = { color: 'primary.main', textDecoration: 'none', cursor: 'pointer', '&:hover': { textDecoration: 'underline' } } as const;
 
+/** A library file named in a message: a click shows it in the Library (and previews it). */
+export function FileLink({ path, children }: { path: string; children?: ReactNode }) {
+    const { openFile } = useReferences();
+    if (!openFile) return <span>{children}</span>;
+    const open = (e: MouseEvent) => {
+        e.preventDefault();
+        openFile(path);
+    };
+    return <Box component="a" href="#" onClick={open} title={path} data-library-path={path} sx={threadSx}>{children}</Box>;
+}
+
 /** A <tb-ref> from referenceTokens: a thread of the project, or an issue or PR. */
-export function ReferenceTag(props: { 'data-type'?: string; 'data-id'?: string; 'data-href'?: string; 'data-repo'?: string; 'data-number'?: string; children?: ReactNode }) {
+export function ReferenceTag(props: { 'data-type'?: string; 'data-id'?: string; 'data-path'?: string; 'data-href'?: string; 'data-repo'?: string; 'data-number'?: string; children?: ReactNode }) {
     const { openThread, threadHref, threadCard, linkCard } = useReferences();
     const { children } = props;
     if (props['data-type'] === 'thread') {
@@ -87,6 +104,7 @@ export function ReferenceTag(props: { 'data-type'?: string; 'data-id'?: string; 
             </Hover>
         );
     }
+    if (props['data-type'] === 'file') return <FileLink path={props['data-path'] ?? ''}>{children}</FileLink>;
     const href = props['data-href'] ?? '';
     if (!href.startsWith('https://github.com/')) return <span>{children}</span>;
     return (

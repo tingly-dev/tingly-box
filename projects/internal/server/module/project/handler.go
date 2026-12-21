@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -20,6 +19,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
@@ -164,6 +165,10 @@ type UpdateProjectRequest struct {
 	Starred           *bool `json:"starred,omitempty"`
 	Paused            *bool `json:"paused,omitempty"`
 	Archived          *bool `json:"archived,omitempty"`
+	// Config changes the project's wide config (db.ProjectConfig): the
+	// notification preferences today. Only the settings it names change; an
+	// unknown setting, kind or channel is a 400.
+	Config *db.ConfigPatch `json:"config,omitempty"`
 }
 
 // RecoverCoordinatorRequest resolves an interrupted input after reviewing its effects.
@@ -303,6 +308,22 @@ type SandboxRuntime struct {
 	Levels map[string]string `json:"levels"`
 }
 
+// DeleteProjectRequest confirms a delete with the project's name.
+type DeleteProjectRequest struct {
+	ConfirmName string `json:"confirm_name" binding:"required"`
+}
+
+// DeleteLibraryFolderRequest confirms a library folder delete.
+type DeleteLibraryFolderRequest struct {
+	ConfirmName string `json:"confirm_name" binding:"required"`
+}
+
+// DeletedProjectListResponse lists deleted projects, most recently deleted
+// first.
+type DeletedProjectListResponse struct {
+	Projects []db.Project `json:"projects"`
+}
+
 // OKResponse acknowledges an action.
 type OKResponse struct {
 	OK bool `json:"ok"`
@@ -357,9 +378,14 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Forget the project defaults: new projects start from the built-in values again"),
 		swagger.WithResponseModel(ProjectDefaultsResponse{}))
 	api.POST("/projects/directories", h.browseDirectories, tag,
-		swagger.WithDescription("Browse non-hidden directories under the server user home"),
+		swagger.WithDescription("Browse directories under the server user home or a directory the app already works in; hidden folders only when asked. The answer names the allowed root the directory was found under."),
 		swagger.WithRequestModel(BrowseDirectoriesRequest{}),
 		swagger.WithResponseModel(BrowseDirectoriesResponse{}))
+	api.POST("/projects/directories/create", h.createDirectory, tag,
+		swagger.WithDescription("Create one folder inside a directory the browser may list (same allowed roots); 409 when the name is taken"),
+		swagger.WithRequestModel(CreateDirectoryRequest{}),
+		swagger.WithResponseModel(CreateDirectoryResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a folder with that name already exists"}))
 	api.POST("/projects/directories/inspect", h.inspectDirectory, tag,
 		swagger.WithDescription("Inspect a local directory or Git repository"),
 		swagger.WithRequestModel(InspectRepoRequest{}),
@@ -401,8 +427,18 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(UpdateProjectRequest{}),
 		swagger.WithResponseModel(db.Project{}))
 	api.DELETE("/projects/:id", h.delete, tag,
-		swagger.WithDescription("Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted"),
+		swagger.WithDescription("Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true."),
+		swagger.WithRequestModel(DeleteProjectRequest{}),
 		swagger.WithResponseModel(OKResponse{}))
+	api.GET("/projects/deleted", h.listDeleted, tag,
+		swagger.WithDescription("List deleted projects, most recently deleted first"),
+		swagger.WithResponseModel(DeletedProjectListResponse{}))
+	api.POST("/projects/:id/restore", h.restore, tag,
+		swagger.WithDescription("Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed."),
+		swagger.WithResponseModel(db.Project{}))
+	api.GET("/projects/:id/leftovers", h.leftovers, tag,
+		swagger.WithDescription("What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want."),
+		swagger.WithResponseModel(rt.ProjectLeftovers{}))
 	api.POST("/projects/:id/fork", h.fork, tag,
 		swagger.WithDescription("Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
@@ -413,7 +449,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(rt.Event{}))
 	api.GET("/projects/:id/events", h.events, tag,
 		swagger.WithDescription("Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator"),
-		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
+		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
 		swagger.WithResponseModel(rt.Event{}))
 
 	api.GET("/projects/:id/skill-sources", h.skillSources, tag,
@@ -467,6 +503,23 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("path", "string", "Library-relative path"),
 		swagger.WithResponseModel(OKResponse{}))
 
+	api.GET("/projects/:id/library/folder", h.libraryFolder, tag,
+		swagger.WithDescription("Count what a library folder holds — files (symlinks and special files included, never followed), folders and the regular files' total size — so a delete can say what it removes. Same checks as DELETE: the library root and the scratch root (.tmp) are 400, as is any path through a symlink; truncated says the count stopped early and is a lower bound"),
+		swagger.WithQuery("path", "string", "Library-relative folder"),
+		swagger.WithResponseModel(rt.LibraryFolderSummary{}))
+	api.DELETE("/projects/:id/library/folder", h.deleteLibraryFolder, tag,
+		swagger.WithDescription("Delete a library folder and everything in it; it cannot be undone. confirm_name must be the folder's own name (its last path segment). The path is resolved inside the project's library: \"..\", a path through a symlink, the library root and the scratch root (.tmp) are 400; a missing folder (deleted by another request, say) is 404. Symlinks inside are removed themselves, never followed"),
+		swagger.WithQuery("path", "string", "Library-relative folder"),
+		swagger.WithRequestModel(DeleteLibraryFolderRequest{}),
+		swagger.WithResponseModel(OKResponse{}))
+
+	api.GET("/projects/:id/dirs/tree", h.dirsTree, tag,
+		swagger.WithDescription("List one level of the directories the project covers (a folder's path, a project's repositories and directories). An empty path lists those directories (path \"<index>\", dir their absolute path); \"<index>/<relative path>\" lists a folder inside one. Symlinks are listed, never followed; nothing outside the directories is reachable. Tingly Box's data folders and names that usually hold secrets (.env, keys, .git, …) are listed with blocked set and are not opened (403). The whole route is 403 while the project's config.project_files is off (the default)"),
+		swagger.WithQuery("path", "string", "\"<index>/<relative path>\"; empty lists the covered directories"),
+		swagger.WithResponseModel(LibraryTreeResponse{}))
+	api.GET("/projects/:id/dirs/file", h.downloadDir, tag,
+		swagger.WithDescription("Download a file from the directories the project covers, as an attachment (nosniff). A blocked file is 403, and so is every file while config.project_files is off (the default)"),
+		swagger.WithQuery("path", "string", "\"<index>/<relative path>\" from /projects/{id}/dirs/tree"))
 	api.GET("/projects/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
 		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
@@ -516,6 +569,10 @@ func (h *Handler) project(c *gin.Context) (*db.Project, bool) {
 func projectView(p db.Project) db.Project {
 	p.Repos = append([]db.Repo(nil), p.Repos...)
 	p.ApplyDirectoryDefaults()
+	// The stored config is sparse and may be empty; the API answers the
+	// effective values so no client needs to know the defaults.
+	cfg := db.ParseProjectConfig(p.ConfigJSON)
+	p.Config = &cfg
 	return p
 }
 
@@ -688,7 +745,7 @@ func (h *Handler) updateDefaults(c *gin.Context) {
 	}
 	if req.Name != nil || req.Goal != nil || req.Instructions != nil || req.Repos != nil || req.Directories != nil ||
 		req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.DisableWorktree != nil ||
-		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil {
+		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil || req.Config != nil {
 		apierr.BadRequest(c, "only settings that carry over to new projects can be defaults")
 		return
 	}
@@ -819,7 +876,11 @@ func (h *Handler) stopCoordinator(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Coordinator.StopTurn(p.ID); err != nil {
+	// Send the coordinator an interrupt and wait for the turn to end; a turn
+	// still ending when the grace period passes is reported as it is.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), agentboot.SessionCloseTimeout)
+	defer cancel()
+	if _, err := h.svc.Coordinator.StopTurnWait(ctx, p.ID); err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
@@ -1214,23 +1275,74 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 		}
 		p.MaxRunningThreads = *req.MaxRunningThreads
 	}
+	if req.Config != nil {
+		// One entry point for the wide config: it refuses keys this version
+		// does not know (see db.ConfigPatch) and keeps the ones it does not.
+		out, err := db.ApplyConfig(p.ConfigJSON, *req.Config)
+		if err != nil {
+			return http.StatusBadRequest, err.Error()
+		}
+		p.ConfigJSON = out
+	}
 	return 0, ""
 }
 
 func (h *Handler) delete(c *gin.Context) {
+	var req DeleteProjectRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
 	h.updateMu.Lock()
 	defer h.updateMu.Unlock()
 	p, ok := h.project(c)
 	if !ok {
 		return
 	}
-	if p.ArchivedAt == nil {
-		if err := h.svc.SetArchived(p, true); err != nil {
+	if err := h.svc.DeleteProject(p, req.ConfirmName); err != nil {
+		if errors.Is(err, rt.ErrConfirmName) || errors.Is(err, rt.ErrDeleteFolder) {
 			apierr.BadRequest(c, err.Error())
 			return
 		}
+		apierr.Store(c, err, "project")
+		return
 	}
 	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+func (h *Handler) listDeleted(c *gin.Context) {
+	projects, err := h.svc.Store.ListDeletedProjects()
+	if err != nil {
+		apierr.Store(c, err, "projects")
+		return
+	}
+	for i := range projects {
+		projects[i] = projectView(projects[i])
+	}
+	c.JSON(http.StatusOK, DeletedProjectListResponse{Projects: projects})
+}
+
+func (h *Handler) restore(c *gin.Context) {
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, err := h.svc.RestoreProject(c.Param("id"))
+	if err != nil {
+		apierr.Store(c, err, "project")
+		return
+	}
+	c.JSON(http.StatusOK, projectView(*p))
+}
+
+func (h *Handler) leftovers(c *gin.Context) {
+	r, err := h.svc.Leftovers(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		if errors.Is(err, rt.ErrDeleteFolder) {
+			apierr.BadRequest(c, err.Error())
+			return
+		}
+		apierr.Store(c, err, "project")
+		return
+	}
+	c.JSON(http.StatusOK, r)
 }
 
 func (h *Handler) events(c *gin.Context) {
@@ -1450,6 +1562,9 @@ func (h *Handler) listMemory(c *gin.Context) {
 }
 
 func (h *Handler) readMemory(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	content, err := h.svc.Layout.ReadMemory(c.Param("id"), c.Param("name"))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -1479,6 +1594,9 @@ func (h *Handler) writeMemory(c *gin.Context) {
 }
 
 func (h *Handler) deleteMemory(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	if err := h.svc.Layout.DeleteMemory(c.Param("id"), c.Param("name")); err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
@@ -1673,12 +1791,19 @@ func libraryErr(c *gin.Context, err error) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
+	if errors.Is(err, rt.ErrBlockedPath) {
+		apierr.Message(c, http.StatusForbidden, err.Error())
+		return
+	}
 	apierr.Message(c, http.StatusNotFound, "file not found")
 }
 
 // downloadLibrary serves the file from the handle it opened under the
 // library's access checks (not by re-opening its path), as an attachment.
 func (h *Handler) downloadLibrary(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	f, info, err := h.svc.Layout.OpenLibraryFile(c.Param("id"), c.Query("path"))
 	if err != nil {
 		libraryErr(c, err)
@@ -1686,6 +1811,60 @@ func (h *Handler) downloadLibrary(c *gin.Context) {
 	}
 	defer f.Close()
 	module.ServeDownload(c, f, info, rt.DownloadName(c.Query("path")))
+}
+
+// dirsTree lists one level of the project's covered directories
+// (project.ListWorkspaceDir).
+func (h *Handler) dirsTree(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if !p.ProjectFilesOn() {
+		apierr.Message(c, http.StatusForbidden, projectFilesOff)
+		return
+	}
+	rel := c.Query("path")
+	entries, err := h.svc.Layout.ListWorkspaceDir(rt.WorkspaceDirs(p), rel)
+	switch {
+	case errors.Is(err, rt.ErrBlockedPath):
+		apierr.Message(c, http.StatusForbidden, err.Error())
+		return
+	case errors.Is(err, rt.ErrInvalidLibraryPath), errors.Is(err, rt.ErrNotDirectory):
+		apierr.BadRequest(c, err.Error())
+		return
+	case errors.Is(err, fs.ErrNotExist):
+		apierr.Message(c, http.StatusNotFound, "folder not found")
+		return
+	case err != nil:
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, LibraryTreeResponse{Path: strings.Trim(rel, "/"), Entries: entries})
+}
+
+// projectFilesOff is the refusal while the project's Project files setting
+// (config.project_files) is off, its default.
+const projectFilesOff = "project files are turned off for this project (Settings → Project files)"
+
+// downloadDir serves a file of the project's covered directories from the
+// handle opened under their checks, as an attachment.
+func (h *Handler) downloadDir(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if !p.ProjectFilesOn() {
+		apierr.Message(c, http.StatusForbidden, projectFilesOff)
+		return
+	}
+	f, info, err := h.svc.Layout.OpenWorkspaceFile(rt.WorkspaceDirs(p), c.Query("path"))
+	if err != nil {
+		libraryErr(c, err)
+		return
+	}
+	defer f.Close()
+	module.ServeDownload(c, f, info, info.Name())
 }
 
 // archiveLibrary streams a library folder as a zip. The folder is counted
@@ -1718,7 +1897,7 @@ func (h *Handler) archiveLibrary(c *gin.Context) {
 		return
 	}
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": a.Filename()}))
+	c.Header("Content-Disposition", module.ContentDisposition(a.Filename()))
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Status(http.StatusOK)
 	// Headers are out by now. Ending the response normally would give the
@@ -1734,10 +1913,63 @@ func (h *Handler) archiveLibrary(c *gin.Context) {
 }
 
 func (h *Handler) deleteLibrary(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	if err := h.svc.Layout.RemoveLibraryFile(c.Param("id"), c.Query("path")); err != nil {
 		libraryErr(c, err)
 		return
 	}
+	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+// libraryFolderErr answers an error of a library folder summary or delete.
+func libraryFolderErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, rt.ErrInvalidLibraryPath), errors.Is(err, rt.ErrNotDirectory), errors.Is(err, rt.ErrConfirmFolderName):
+		apierr.BadRequest(c, err.Error())
+	case errors.Is(err, fs.ErrNotExist):
+		apierr.Message(c, http.StatusNotFound, "folder not found")
+	default:
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+	}
+}
+
+// librarySummaryTimeout bounds one folder count, like a search's walk.
+const librarySummaryTimeout = 3 * time.Second
+
+func (h *Handler) libraryFolder(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), librarySummaryTimeout)
+	defer cancel()
+	sum, err := h.svc.Layout.SummarizeLibraryFolder(ctx, p.ID, c.Query("path"))
+	if err != nil {
+		libraryFolderErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, sum)
+}
+
+func (h *Handler) deleteLibraryFolder(c *gin.Context) {
+	var req DeleteLibraryFolderRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	rel := c.Query("path")
+	log := logrus.WithFields(logrus.Fields{"project": p.ID, "path": rel, "remote": c.ClientIP()})
+	if err := h.svc.Layout.RemoveLibraryFolder(p.ID, rel, req.ConfirmName); err != nil {
+		log.WithError(err).Warn("library folder delete refused or failed")
+		libraryFolderErr(c, err)
+		return
+	}
+	log.Info("library folder deleted")
 	c.JSON(http.StatusOK, OKResponse{OK: true})
 }
 

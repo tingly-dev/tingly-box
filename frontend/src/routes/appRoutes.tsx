@@ -2,6 +2,7 @@
 // rendering anything: routes.contract.test.ts walks it to check that every
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
+import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, type ComponentType } from 'react';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
@@ -31,6 +32,7 @@ const UseTeamPage = lazy(() => import('@/pages/scenario/UseTeamPage'));
 const TeamKeysPage = lazy(() => import('@/pages/scenario/TeamKeysPage'));
 const AgentLanding = lazy(() => import('@/pages/scenario/AgentLanding'));
 const UseOpenCodePage = lazy(() => import('@/pages/scenario/UseOpenCodePage'));
+const UseAmpPage = lazy(() => import('@/pages/scenario/UseAmpPage'));
 const UsePiPage = lazy(() => import('@/pages/scenario/UsePiPage'));
 const UseWorkBuddyPage = lazy(() => import('@/pages/scenario/UseWorkBuddyPage'));
 const UseDshPage = lazy(() => import('@/pages/scenario/UseDshPage'));
@@ -39,6 +41,8 @@ const UseVSCodePage = lazy(() => import('@/pages/scenario/UseVSCodePage'));
 const UseCursorPage = lazy(() => import('@/pages/scenario/UseCursorPage'));
 const UseEmbedPage = lazy(() => import('@/pages/scenario/UseEmbedPage'));
 const UseDecisionsPage = lazy(() => import('@/pages/scenario/UseDecisionsPage'));
+const DesignPage = lazy(() => import('@/pages/design/DesignPage'));
+const DesignRenderPage = lazy(() => import('@/pages/design/RenderPage'));
 const ImageApiPage = lazy(() => import('@/pages/image/ImageApiPage'));
 const ImagePlaygroundPage = lazy(() => import('@/pages/image/ImagePlaygroundPage'));
 const ImageProfilePage = lazy(() => import('@/pages/image/ImageProfilePage'));
@@ -48,12 +52,11 @@ const IdeaToPromptPage = lazy(() => import('@/pages/image/IdeaToPromptPage'));
 const CredentialPage = lazy(() => import('@/pages/credential/CredentialPage'));
 const System = lazy(() => import('@/pages/system/System'));
 const AccessControl = lazy(() => import('@/pages/system/AccessControl'));
-const LogsPage = lazy(() => import('@/pages/system/LogsPage'));
+const LogsPage = lazy(() => import('@/pages/LogsPage'));
 const ExperimentalPage = lazy(() => import('@/pages/system/ExperimentalPage'));
 const DevelopPage = lazy(() => import('@/pages/system/DevelopPage'));
 const GuardrailsPage = lazy(() => import('@/pages/guardrails/GuardrailsPage'));
 const GuardrailsRulesPage = lazy(() => import('@/pages/guardrails/RulesPage'));
-const GuardrailsCredentialsPage = lazy(() => import('@/pages/guardrails/CredentialsPage'));
 const GuardrailsGroupsPage = lazy(() => import('@/pages/guardrails/GroupsPage'));
 const GuardrailsHistoryPage = lazy(() => import('@/pages/guardrails/HistoryPage'));
 const DashboardPage = lazy(dashboardPage);
@@ -83,7 +86,7 @@ const WorkspaceHome = projectsRoute(projectsPages.home, {});
 const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsProject = projectsRoute(projectsPages.project, {});
-const MCPServerToolsPage = lazy(() => import('@/pages/mcp/MCPServerToolsPage'));
+const RemoteHostPage = lazy(() => import('@/pages/remoteHosts/RemoteHostPage'));
 const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
 const MCPProfilesPage = lazy(() => import('@/pages/mcp/MCPProfilesPage'));
 const HubPage = lazy(() => import('@/pages/HubPage'));
@@ -102,6 +105,9 @@ export const appRoutes = (
     <>
         <Route path="/login" element={<Login />} />
         <Route path="/login/:token" element={<Login />} />
+        {/* Opened only by the server's headless Chrome to draw linked pages; its
+            Design session cookie is its only credential (pages/design/RenderPage). */}
+        <Route path="/design-render" element={<DesignRenderPage />} />
         {/* Protected routes with Layout */}
         <Route
             element={
@@ -116,7 +122,7 @@ export const appRoutes = (
             <Route path="/help" element={<HelpPage />} />
             {/* The phone shell's management entry; the desktop shell sends it to /agent. */}
             <Route path="/more" element={<MorePage />} />
-            <Route path="/bench" element={<ExperimentalFeatureGate feature="bench"><BenchPage /></ExperimentalFeatureGate>} />
+            <Route path="/bench" element={<BenchPage />} />
             {/* Back-compat: the old standalone Onboarding page was folded into
                 Help — keep old bookmarks/links working. */}
             <Route path="/onboarding" element={<Navigate to="/help" replace />} />
@@ -139,6 +145,7 @@ export const appRoutes = (
             <Route path="/agent/team/keys" element={<TeamKeysPage />} />
             <Route path="/agent/team/:teamSlug" element={<UseTeamPage />} />
             <Route path="/agent/opencode" element={<UseOpenCodePage />} />
+            <Route path="/agent/amp" element={<UseAmpPage />} />
             <Route path="/agent/pi" element={<UsePiPage />} />
             <Route path="/agent/workbuddy" element={<UseWorkBuddyPage />} />
             <Route path="/agent/dsh" element={<UseDshPage />} />
@@ -147,8 +154,10 @@ export const appRoutes = (
             <Route path="/agent/cursor" element={<UseCursorPage />} />
             <Route path="/agent/embed" element={<UseEmbedPage />} />
             <Route path="/agent/decisions" element={<UseDecisionsPage />} />
-            {/* Image is its own rail item: Playground (work surface) + Image API
-                (the imagegen scenario). Old /agent/* paths keep working. */}
+            <Route path="/design/new/blank" element={<ExperimentalFeatureGate feature="design"><DesignPage view="new" /></ExperimentalFeatureGate>} />
+            <Route path="/design/trash/list" element={<ExperimentalFeatureGate feature="design"><DesignPage view="trash" /></ExperimentalFeatureGate>} />
+            <Route path="/design/:project?" element={<ExperimentalFeatureGate feature="design"><DesignPage /></ExperimentalFeatureGate>} />
+            {/* Design keeps the drawing URLs; Gateway owns /image/api. Keep old /agent/* links. */}
             <Route path="/image" element={<Navigate to="/image/playground" replace />} />
             <Route path="/image/playground" element={<ImagePlaygroundPage />} />
             <Route path="/image/profile/:profileId" element={<ImageProfilePage />} />
@@ -169,13 +178,13 @@ export const appRoutes = (
             {/* The old Credentials > Sharing page; keys now live under Team (.design/team.md §9). */}
             <Route path="/tingly-box-token" element={<Navigate to="/agent/team/keys" replace />} />
             <Route path="/system/develop" element={<DevelopPage />} />
-            <Route path="/system/logs" element={<LogsPage />} />
             <Route path="/system/experimental" element={<ExperimentalPage />} />
             {/* Dashboard routes with time range */}
             <Route path="/dashboard" element={<Navigate to="/dashboard/today" replace />} />
             {/* The Overview page was removed; keep its bookmarks working. */}
             <Route path="/dashboard/overview" element={<Navigate to="/dashboard/today" replace />} />
-        <Route path="/dashboard/users" element={<UserUsagePage />} />
+            <Route path={SHELL_ROUTES.logs} element={<LogsPage />} />
+            <Route path="/dashboard/users/:teamId?" element={<UserUsagePage />} />
             <Route path="/dashboard/quota-history" element={<QuotaHistoryPage />} />
             <Route path="/dashboard/:timeRange" element={<DashboardPage />} />
             {/* Token Heatmap merged into the Usage Dashboard; keep old
@@ -213,6 +222,11 @@ export const appRoutes = (
             {/* Bind moved onto the bot page: each bot lists its chats and binds them there. */}
             <Route path="/projects/im" element={<LegacyBotsRedirect />} />
             <Route path="/projects/:id" element={<ExperimentalFeatureGate feature="projects"><ProjectsProject /></ExperimentalFeatureGate>} />
+            {/* Remote hosts: a remote tingly-box reached over SSH. Its projects
+                open in the ordinary /projects/<host>~<id> pages
+                (.design/remote-hosts.md D14); this is the host's own page.
+                Part of Workspace, gated with it. */}
+            <Route path="/remote-hosts/:hostId" element={<ExperimentalFeatureGate feature="projects"><RemoteHostPage /></ExperimentalFeatureGate>} />
             {/* Legacy Remote Control URL. */}
             <Route path="/remote-agent" element={<LegacyBotsRedirect />} />
             {/* Back-compat: per-platform pages and the pre-split /remote-control/* */}
@@ -222,19 +236,18 @@ export const appRoutes = (
             <Route path="/guardrails" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/groups" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsGroupsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/rules" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsRulesPage /></ExperimentalFeatureGate>} />
-            <Route path="/guardrails/credentials" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsCredentialsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/history" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsHistoryPage /></ExperimentalFeatureGate>} />
             {/* MCP Settings */}
             <Route path="/mcp/tools" element={<MCPToolsPage />} />
             <Route path="/mcp/profile/:profileId" element={<MCPProfilesPage />} />
             <Route path="/mcp/profiles" element={<Navigate to="/mcp/profile/default" replace />} />
             <Route path="/mcp/sources" element={<Navigate to="/mcp/tools" replace />} />
-            <Route path="/mcp/server-tools" element={<MCPServerToolsPage />} />
+            <Route path="/mcp/server-tools" element={<Navigate to="/mcp/tools" replace />} />
             <Route path="/mcp/clients" element={<Navigate to="/mcp/profile/default" replace />} />
             <Route path="/mcp/routes" element={<Navigate to="/mcp/profile/default" replace />} />
             <Route path="/mcp/local-mode" element={<Navigate to="/mcp/profile/default" replace />} />
             <Route path="/mcp" element={<Navigate to="/mcp/profile/default" replace />} />
-            <Route path="/tools/servertool" element={<Navigate to="/mcp/server-tools" replace />} />
+            <Route path="/tools/servertool" element={<Navigate to="/mcp/tools" replace />} />
             {/* Catch-all redirect for unknown routes (also covers legacy /zen/* links) */}
             <Route path="*" element={<Navigate to="/agent" replace />} />
         </Route>

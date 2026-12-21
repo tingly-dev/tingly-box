@@ -27,7 +27,7 @@ func TestPublishedFilesAPI(t *testing.T) {
 	require.NoError(t, err)
 
 	var mine struct{ Files []project.PublishedFile }
-	require.Equal(t, 200, c.do("GET", "/threads/"+th.ID+"/files", nil, &mine))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/files", nil, &mine))
 	require.Len(t, mine.Files, 1)
 	assert.Equal(t, "chart.svg", mine.Files[0].Name)
 	assert.Equal(t, "The chart", mine.Files[0].Caption)
@@ -37,13 +37,13 @@ func TestPublishedFilesAPI(t *testing.T) {
 	require.Len(t, all.Files, 1)
 	assert.Equal(t, "Make the chart", all.Files[0].ThreadTitle)
 
-	code, body := c.fetch("/threads/" + th.ID + "/attachments/file?path=" + all.Files[0].Path)
+	code, body := c.fetch("/projects/threads/" + th.ID + "/attachments/file?path=" + all.Files[0].Path)
 	assert.Equal(t, 200, code)
 	assert.Equal(t, "<svg/>", body)
 
 	var empty struct{ Files []project.PublishedFile }
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID+"/files", nil, &empty))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID+"/files", nil, &empty))
 	assert.NotNil(t, empty.Files)
-	assert.Equal(t, 404, c.do("GET", "/threads/nope/files", nil, nil))
+	assert.Equal(t, 404, c.do("GET", "/projects/threads/nope/files", nil, nil))
 	assert.Equal(t, 404, c.do("GET", "/projects/nope/files", nil, nil))
 }

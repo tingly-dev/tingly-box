@@ -148,7 +148,8 @@ func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	// raised to 15000 when the three schedule tools (list/create/update) were
 	// added at the user's request; raised to 15500 when start_thread and
 	// propose_threads took cite (the user's words in a new thread's task).
-	// Raise again on purpose, not by accident.
+	// The readOnlyHint annotations (#3268) pushed it over; the descriptions
+	// were trimmed instead of raising it. Raise again on purpose, not by accident.
 	assert.Less(t, len(b), 15500)
 }
 

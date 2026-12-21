@@ -5,6 +5,7 @@ import {useTranslation} from 'react-i18next';
 import {Fact, RailCard, type SessionLaunch, type Thread} from '@tingly/projects';
 import {quotaColor, resetsIn} from '@/components/claudeCode/RouteStatusLine';
 import {profileApi, type ClaudeCodeRoute} from '@/services/profileApi';
+import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
 import { radius } from '@tingly/ui/theme/radius';
 
 // QuotaCard is what the terminal status line shows after the model, as a card
@@ -39,9 +40,12 @@ const QuotaCard = ({thread, launch}: {thread: Thread; launch: SessionLaunch}) =>
             {route.quota.map((q, i) => {
                 const label = q.balance ? t('claudeSession.statusBalance') : t(`claudeSession.quotaWindow.${q.type}`, {defaultValue: q.type});
                 const reset = resetsIn(q.resets_at);
+                // A last-known figure is dimmed and labelled (.design/quota-freshness.md).
+                const current = isQuotaCurrent(q);
+                const title = [!current && t('rule.service.quota.notCurrent'), reset && t('claudeSession.statusResets', {reset})].filter(Boolean).join(' · ');
                 return (
-                    <Box key={`${q.type}-${i}`} sx={{py: 0.25}}>
-                        <Fact label={label} title={reset ? t('claudeSession.statusResets', {reset}) : undefined}>{q.text}</Fact>
+                    <Box key={`${q.type}-${i}`} sx={{py: 0.25, opacity: current ? 1 : NOT_CURRENT_OPACITY}}>
+                        <Fact label={label} title={title || undefined}>{q.text}</Fact>
                         {!q.balance && (
                             <LinearProgress variant="determinate" value={Math.max(0, 100 - q.used_percent)} aria-label={label}
                                 sx={{height: 4, borderRadius: radius.pill, mt: 0.25, '& .MuiLinearProgress-bar': {bgcolor: quotaColor(theme, q)}}}/>

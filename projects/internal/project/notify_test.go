@@ -178,14 +178,14 @@ func TestSessionSettingsCloseTheNativeChannel(t *testing.T) {
 
 	profile := t.TempDir() + "/profile.json"
 	require.NoError(t, os.WriteFile(profile, []byte(`{"env":{"X":"1"},"permissions":{"deny":["WebFetch"]}}`), 0o644))
-	path, err := f.threads.layout.coordinatorSettings(f.project, profile)
+	path, err := f.threads.layout.coordinatorSettings(f.threads.engine.RenderSessionConfig, f.project, profile)
 	require.NoError(t, err)
 	check("coordinator", path)
 	b, _ := os.ReadFile(path)
 	assert.Contains(t, string(b), `"X":"1"`, "the profile's settings stay")
 	assert.Contains(t, string(b), "WebFetch", "and its rules")
 
-	path, err = f.threads.layout.coordinatorSettings(f.project, "")
+	path, err = f.threads.layout.coordinatorSettings(f.threads.engine.RenderSessionConfig, f.project, "")
 	require.NoError(t, err)
 	check("coordinator without a profile", path)
 }

@@ -1,4 +1,3 @@
-import { alpha, type Theme } from '@mui/material/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -11,9 +10,11 @@ export const conversationText = {
     color: 'text.primary', fontSize: fontSizes.base, lineHeight: 1.65, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
 } as const;
 
+// The transcript sits on the theme's paper surface (see
+// .design/conversation-surface.md); the user's own words get a neutral fill,
+// replies have no bubble.
 export const userBubble = {
-    maxWidth: userMessageWidth, bgcolor: (theme: Theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.16 : 0.08),
-    border: 1, borderColor: (theme: Theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.2 : 0.1),
+    maxWidth: userMessageWidth, bgcolor: 'action.hover',
     px: 2, py: 1.25, borderRadius: radius.card, borderBottomRightRadius: 4,
 } as const;
 

@@ -2,7 +2,10 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/routing/smartrouting"
@@ -101,6 +104,9 @@ func (c *Config) AddRule(rule typ.Rule) error {
 
 	ensureRuleUUID(&rule)
 	applyScenarioCreateDefaults(&rule)
+	if err := c.checkCCFixedNameLocked(rule); err != nil {
+		return err
+	}
 
 	// A brand-new rule has no grandfathered references — validate everything.
 	if err := c.validateRuleServices(rule, nil); err != nil {
@@ -120,6 +126,9 @@ func (c *Config) AddRule(rule typ.Rule) error {
 	}
 	if err := validateRuleWebTool(&rule); err != nil {
 		return err
+	}
+	if err := rule.Flags.ValidateThinkingLevels(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
 		return err
@@ -156,9 +165,11 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 		rule.UUID = uid
 	}
 
+	prev := c.findRuleByUUID(uid)
+
 	// Incremental validation: references the persisted rule already carries
 	// stay editable even if their provider was disabled/deleted since.
-	if err := c.validateRuleServices(rule, c.findRuleByUUID(uid)); err != nil {
+	if err := c.validateRuleServices(rule, prev); err != nil {
 		return err
 	}
 	if err := validateSmartRoutingRules(rule); err != nil {
@@ -176,6 +187,9 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 	if err := validateRuleWebTool(&rule); err != nil {
 		return err
 	}
+	if err := rule.Flags.ValidateThinkingLevels(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
+	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
 		return err
 	}
@@ -191,6 +205,14 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 	if rule.Scenario.Is(typ.ScenarioClaudeDesktop) {
 		rule.RequestModel = syncContext1MSuffix(rule.RequestModel, rule.Flags.Context1M)
 		rule.ResponseModel = syncContext1MSuffix(rule.ResponseModel, rule.Flags.Context1M)
+	}
+
+	// A rename onto another Claude Code slot's fixed name is refused; a rule
+	// that already has one (an older config) stays editable.
+	if prev == nil || prev.RequestModel != rule.RequestModel {
+		if err := c.checkCCFixedNameLocked(rule); err != nil {
+			return err
+		}
 	}
 
 	// Guard name unique
@@ -326,18 +348,84 @@ func IsWildcardRuleName(name string) bool {
 	return name == WildcardRuleName
 }
 
-// legacyCCRequestAlias maps the request models Claude Code settings files used
-// to name — separate mode's "default" tier and the "tingly/cc*" names — to the
-// slot rule that answers to them now ("cc", "sonnet", ...; TEP-2197).
-var legacyCCRequestAlias = map[string]string{
+// ampAPIPreviewSuffix is an alias suffix Amp may append to a model id; the
+// provider API does not know it (as observed by ampcode-connector).
+const ampAPIPreviewSuffix = "-api-preview"
+
+// NormalizeAmpModelID reduces an Amp model id to the bare provider id used
+// for rule matching: a leading "provider/" (Amp's Custom URL mapping syntax,
+// e.g. "anthropic/claude-opus-4-6") and a trailing "-api-preview" are dropped.
+// Matching is case-sensitive like every other rule match.
+func NormalizeAmpModelID(id string) string {
+	id = strings.TrimSpace(id)
+	if i := strings.IndexByte(id, '/'); i >= 0 {
+		id = id[i+1:]
+	}
+	return strings.TrimSuffix(id, ampAPIPreviewSuffix)
+}
+
+// ccFixedRequestNames maps the names Claude Code settings files carry for a
+// slot whatever its rule is called now — the seeded short names ("cc",
+// "sonnet", ...), separate mode's "default" tier and the old "tingly/cc*"
+// names (TEP-2197) — to that slot. They resolve to the slot rule's UUID, so a
+// renamed rule keeps answering to them, and no other rule may take them
+// (checkCCFixedNameLocked).
+var ccFixedRequestNames = map[string]string{
+	"cc":                 "cc",
 	"tingly/cc":          "cc",
 	"tingly/cc-default":  "cc",
 	"default":            "cc",
+	"haiku":              "haiku",
 	"tingly/cc-haiku":    "haiku",
+	"sonnet":             "sonnet",
 	"tingly/cc-sonnet":   "sonnet",
+	"opus":               "opus",
 	"tingly/cc-opus":     "opus",
+	"subagent":           "subagent",
 	"tingly/cc-subagent": "subagent",
+	"fable":              "fable",
 	"tingly/cc-fable":    "fable",
+}
+
+// ccFixedNameOwnerLocked returns the slot a fixed Claude Code name belongs to
+// in scenario and that slot's rule; the rule is nil when the name is not fixed
+// or the slot has no rule.
+func (c *Config) ccFixedNameOwnerLocked(scenario typ.RuleScenario, name string) (string, *typ.Rule) {
+	if !scenario.Is(typ.ScenarioClaudeCode) {
+		return "", nil
+	}
+	slot, ok := ccFixedRequestNames[TrimContext1M(name)]
+	if !ok {
+		return "", nil
+	}
+	return slot, c.ccRuleLocked(scenario, slot)
+}
+
+// checkCCFixedNameLocked rejects giving rule a name that is fixed to another
+// slot's rule of its Claude Code scenario: a settings file naming it would
+// reach the wrong rule.
+func (c *Config) checkCCFixedNameLocked(rule typ.Rule) error {
+	slot, owner := c.ccFixedNameOwnerLocked(rule.GetScenario(), rule.RequestModel)
+	if owner == nil || owner.UUID == rule.UUID {
+		return nil
+	}
+	return fmt.Errorf("request model %q is reserved for the Claude Code %s rule (now %q); pick another name",
+		rule.RequestModel, slot, owner.RequestModel)
+}
+
+// warnCCFixedNameConflicts logs rules that already answer to a name fixed to
+// another Claude Code slot (configs from before the check, or a duplicate "cc"
+// rule an older apply created). They keep working as before: the exact name
+// match wins. Nothing is rewritten.
+func (c *Config) warnCCFixedNameConflicts() {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, r := range c.Rules {
+		if err := c.checkCCFixedNameLocked(r); err != nil {
+			logrus.WithFields(logrus.Fields{"rule_uuid": r.UUID, "scenario": r.GetScenario()}).
+				Warnf("Claude Code rule name conflict: %v", err)
+		}
+	}
 }
 
 // MatchRuleByModelAndScenario finds a rule by model name with wildcard support
@@ -369,12 +457,23 @@ func (c *Config) MatchRuleByModelAndScenario(requestModel string, scenario typ.R
 		}
 	}
 
-	// Settings written before the slot rules took their short names still
-	// name the old ones (TEP-2197).
-	if scenario.Is(typ.ScenarioClaudeCode) {
-		if alias, ok := legacyCCRequestAlias[TrimContext1M(requestModel)]; ok {
+	// A fixed slot name ("cc", "tingly/cc-sonnet", ...) reaches that slot's
+	// rule by UUID, whatever it is called now: settings written before a
+	// rename or before the short names (TEP-2197) keep routing.
+	if _, owner := c.ccFixedNameOwnerLocked(scenario, requestModel); owner != nil {
+		rule := *owner
+		return &rule
+	}
+
+	// Amp sends bare provider ids ("claude-opus-4-6"), sometimes with an
+	// "-api-preview" alias suffix, while users may write rules in Amp's
+	// Custom URL syntax ("anthropic/claude-opus-4-6"). Compare both sides in
+	// one form so either spelling of a rule wins over the wildcard.
+	if scenario.Is(typ.ScenarioAmp) {
+		if want := NormalizeAmpModelID(requestModel); want != "" {
 			for _, rule := range c.Rules {
-				if rule.RequestModel == alias && rule.GetScenario() == scenario {
+				if rule.GetScenario() == scenario && !IsWildcardRuleName(rule.RequestModel) &&
+					NormalizeAmpModelID(rule.RequestModel) == want {
 					return &rule
 				}
 			}

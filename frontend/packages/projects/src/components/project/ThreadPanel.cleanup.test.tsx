@@ -33,7 +33,7 @@ const props = (thread: Thread) => ({ projectId: 'p', threadId: 't', thread, even
 
 const menu = async (thread: Thread) => {
     render(<ThreadPanel {...props(thread)} />);
-    fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'thread.actions' }));
     return screen.findByText('thread.archive');
 };
 
@@ -49,7 +49,7 @@ describe('archiving a project thread', () => {
 
     it('shows restore and delete for an archived thread', async () => {
         render(<ThreadPanel {...props(th({ status: 'resolved', archived_at: '2026-11-01T00:00:00Z' }))} />);
-        fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
+        fireEvent.click(screen.getByRole('button', { name: 'thread.actions' }));
         expect(await screen.findByRole('menuitem', { name: 'thread.restore' })).toBeInTheDocument();
         expect(screen.getByText('thread.delete')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('menuitem', { name: 'thread.restore' }));
@@ -58,7 +58,7 @@ describe('archiving a project thread', () => {
 
     it('deletes only with the branch name back when no merged PR proves it merged', async () => {
         render(<ThreadPanel {...props(th({ status: 'resolved', archived_at: '2026-11-01T00:00:00Z' }))} />);
-        fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
+        fireEvent.click(screen.getByRole('button', { name: 'thread.actions' }));
         fireEvent.click(await screen.findByText('thread.delete'));
         await screen.findByText('thread.deleteConfirm');
         expect(screen.getByText('thread.deleteForce', { exact: false })).toBeInTheDocument();

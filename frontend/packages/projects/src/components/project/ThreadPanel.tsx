@@ -5,20 +5,23 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
-import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, type Respond, type TrajectoryAnchor } from '../../transcript';
+import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, splitQuote, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { useHandler } from '../../hooks/useHandler';
 import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { ControlTooltip } from '../ControlTooltip';
 import { userInputHistory } from './inputHistory';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
-import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
+import { useReferences } from '../../transcript/ReferenceLink';
+import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, MoreVert, RailHide, RailShow, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
+import { contextGlance } from '../../utils/usage';
 import { ComposerStrip } from './ComposerStrip';
 import { AutoAnswerSelect } from './AutoAnswerSelect';
 import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment, usePublishedFiles } from './PublishedFiles';
@@ -38,6 +41,8 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
+import { LoadingPill, useShowAfter } from '../common/LoadingPill';
+import { readingColumn, transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { MessageDetailControl } from '../MessageDetailControl';
@@ -45,26 +50,42 @@ import { ImSourceBadge } from '../im/ImSourceBadge';
 import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import type { TranscriptEntry } from '../../transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../features';
+import { DecisionCard } from './DecisionCard';
+import { withDecisions, type DecisionAuto, type DismissReason } from './decision';
 
 const mono = { fontFamily: fontMono } as const;
 
-/** Facts about a thread on one line, separated by dots; empty ones drop out. */
+/** Facts about a thread on one line, separated by dots; empty ones drop out,
+ * including a component that renders nothing (its slot is empty, so no dot). */
+/** How full the thread's context is ("12% · 1M"), as the status card's folded header says it; nothing until the window is known. */
+function ContextGlance({ thread }: { thread: Thread }) {
+    const { t } = useTranslation('projects');
+    const glance = contextGlance(thread);
+    if (glance.length === 0) return null;
+    return (
+        <Tooltip title={t('rail.contextTitle')}>
+            <Box component="span">{glance.join(' · ')}</Box>
+        </Tooltip>
+    );
+}
+
 function MetaLine({ items }: { items: React.ReactNode[] }) {
     const shown = items.filter(Boolean);
     if (shown.length === 0) return null;
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, rowGap: 0.25, color: 'text.secondary', fontSize: fontSizes.sm }}>
+        <Box sx={{
+            display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, rowGap: 0.25, color: 'text.secondary', fontSize: fontSizes.sm,
+            '& > .meta-item:empty': { display: 'none' },
+            '& > .meta-item:not(:empty) ~ .meta-item:not(:empty)::before': { content: '"·"', color: 'text.disabled' },
+        }}>
             {shown.map((x, i) => (
-                <Box key={i} component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                    {i > 0 && <Box component="span" sx={{ color: 'text.disabled' }}>·</Box>}
-                    {x}
-                </Box>
+                <Box key={i} component="span" className="meta-item" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{x}</Box>
             ))}
         </Box>
     );
 }
 
-interface Props {
+export interface ThreadPanelProps {
     /** The project (or folder) the thread belongs to. */
     projectId: string;
     /** The thread is a working folder's: no branch, review or merge, and it can be handed off to a terminal. */
@@ -75,6 +96,8 @@ interface Props {
     /** Older entries exist than the loaded ones. */
     more?: boolean;
     onLoadEarlier?: () => Promise<void>;
+    /** The transcript is reading from the server: a loading pill floats above the composer. */
+    loading?: boolean;
     /** Reads a subagent's steps when its card opens (they are not in a page of the transcript), and finds subagents. */
     subagents?: TranscriptSubagents;
     running: boolean;
@@ -120,6 +143,14 @@ interface Props {
     revealFile?: string;
     /** Tells the page the file's message was shown (or could not be found). */
     onFileRevealed?: () => void;
+    /** The coordinator's decision cards about this thread, newest first, whatever their state. */
+    decisions?: ThreadEvent[];
+    /** Answers one of those cards: the coordinator's choose, never a message to this thread. */
+    onChooseDecision?: (messageId: string, index: number, custom?: string) => Promise<void>;
+    /** Closes one of those cards without an answer (handled, dismissed). */
+    onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
+    /** The project's coordinator auto-answer: whether and when those cards answer themselves. */
+    decisionAuto?: DecisionAuto;
 }
 
 type View = 'chat' | 'trajectory';
@@ -131,10 +162,16 @@ const anchorSelector = (anchor: TrajectoryAnchor): string => {
 };
 
 const EMPTY_TASKS: BackgroundTask[] = [];
+const NO_DECISIONS: ThreadEvent[] = [];
+const noChoose = async () => undefined;
 // The checklist tools whose calls the progress panel reads across the whole transcript.
+// Where a message came from (an IM chat), under it. One function for every
+// render, so the transcript's rows are not drawn again for each new event.
+const imMessageSource = (message: TranscriptEntry) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />;
+
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto }: ThreadPanelProps) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -157,6 +194,9 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const { ref: panelRef, wide, on: railOn, toggle: toggleRail } = useInfoRail(RAIL_MIN_PANEL, !!thread);
     const rail = wide && railOn;
     const sheet = detailsOpen && !wide && !phone;
+    const detailsVisible = phone ? detailsOpen : rail || sheet;
+    const detailsLabel = wide && !phone ? t(railOn ? 'rail.hide' : 'rail.show') : t(detailsVisible ? 'rail.close' : 'rail.title');
+    const moreLabel = t(folder ? 'common.more' : 'thread.actions');
     // Chat and Trajectory read the same transcript; the choice and whether
     // every tool call starts open are remembered per browser.
     const [view, setViewState] = useState<View>(() => readLocal('thread.view') === 'trajectory' ? 'trajectory' : 'chat');
@@ -165,12 +205,31 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         writeLocal('thread.view', next);
     };
     const [detail, setDetail] = useMessageDetail('thread');
+    // The phone has no size control (its browser zooms), so it keeps the normal size.
+    const [fontScale] = useTranscriptScale();
     // A GitHub event the coordinator was told of says so under its note; the
     // transcript draws every other entry as it would without a host renderer.
+    // The thread itself, for the cards about it: they name it without a link.
+    const here = useMemo(() => new Map(thread ? [[thread.id, thread]] : []), [thread]);
+    // The page's handlers are new functions on each of its renders (each
+    // streamed event): held stable, so renderCustom, and with it every
+    // transcript row, stays the same until what the cards show changes.
+    const chooseDecision = useHandler(onChooseDecision);
+    const dismissDecision = useHandler(async (id: string, reason: DismissReason) => onDismissDecision?.(id, reason));
+    const showCoordinatorReply = useHandler((eventId: string) => onShowCoordinatorReply?.(eventId));
+    const canDismiss = !!onDismissDecision;
+    const canShowReply = !!onShowCoordinatorReply;
     const renderCustom = useCallback((message: TranscriptEntry) => {
-        if (message.kind === 'system') return coordinatorEventOf(message) ? <GitHubEventNote message={message} onShowReply={onShowCoordinatorReply} /> : null;
+        if (message.kind === 'decision') {
+            return (
+                <Box data-testid={`transcript-decision-${message.id}`} sx={{ my: 1 }}>
+                    <DecisionCard message={message} threads={here} here={threadId} auto={decisionAuto} onChoose={chooseDecision} onDismiss={canDismiss ? dismissDecision : undefined} onOpen={() => undefined} disabled={disabled} />
+                </Box>
+            );
+        }
+        if (message.kind === 'system') return coordinatorEventOf(message) ? <GitHubEventNote message={message} onShowReply={canShowReply ? showCoordinatorReply : undefined} /> : null;
         return <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>{message.content}</Typography>;
-    }, [onShowCoordinatorReply]);
+    }, [here, threadId, decisionAuto, chooseDecision, canDismiss, dismissDecision, canShowReply, showCoordinatorReply, disabled]);
     const [expandAll, setExpandAll] = useState(() => readLocal('thread.expandTools') === '1');
     const toggleExpand = () => {
         writeLocal('thread.expandTools', expandAll ? '0' : '1');
@@ -214,10 +273,17 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
     const composer = useRef<ThreadComposerHandle>(null);
+    // A sent file's menu can put it in the message box again, while there is a box (a closed thread shows none).
+    const hasComposer = !!thread && !thread.archived_at && thread.status !== 'resolved';
+    const { openFile } = useReferences();
+    const fileActions = useMemo<AttachmentActions>(() => ({ ...(hasComposer ? { attachToDraft: (a: Attachment) => composer.current?.addAttachments([a]) } : {}), showInLibrary: openFile }), [hasComposer, openFile]);
     // The composer's usable width decides which controls stay inline. 0 means
     // "no layout yet" (or jsdom): keep them all, then measure before paint.
     const composerBox = useElementWidth<HTMLDivElement>();
     const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
+    // The session column grows with the room on a wide screen (readingColumn); the composer's row, measured, is that room.
+    const room = useElementWidth<HTMLDivElement>();
+    const column = readingColumn(room.width);
     const controlBucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
     // Messages held for after the running turn.
     const held = useMemo(() => heldMessages(events), [events]);
@@ -247,19 +313,21 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         return true;
     };
     // Stop ends the turn only: held messages stay and run after it
-    // (.design/worker-loop.md Q3). Clear takes them back into the box.
-    const stopTurn = () => {
-        void act(ops.stop);
+    // (.design/worker-loop.md Q3). Clear takes them back into the box. The
+    // request returns when the agent has ended the turn, so the button's
+    // spinner lasts as long as the stopping does.
+    const stopTurn = async () => {
+        await act(ops.stop);
     };
     const clearHeld = async () => {
         if (addHeldText(await ops.clearQueue())) notify(t('queue.returned'), 'info');
     };
     // A just-inserted message that still looks unread: stopping the turn lets
     // it be read in the new turn Claude starts by itself; nothing is resent.
-    const stopPendingMessage = () => {
+    const stopPendingMessage = useHandler(() => {
         stopTurn();
         notify(t('queue.convertStopped'), 'info');
-    };
+    });
     // Stopping the running turn for a held message: what the turn already
     // produced stays, the message is answered in a new turn right away, and
     // the other held messages keep waiting behind it.
@@ -277,10 +345,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const host = useMemo(() => subagents && { ...subagents, focus: (call: string) => setFocus({ threadId, call }) }, [subagents, threadId]);
 
     const coordinator = t('thread.fromCoordinator');
+    // The coordinator's cards about this thread read in its transcript at the
+    // time each was asked, as they do in the coordinator's conversation.
     const { blocks, pendingRequestId } = useMemo(() => {
-        const { entries, pendingRequestId } = threadTranscript(events ?? [], running, (e) => e.source === 'thread' ? coordinator : undefined);
+        const { entries, pendingRequestId } = threadTranscript(withDecisions(events ?? [], decisions, more), running, (e) => e.source === 'thread' ? coordinator : undefined);
         return { blocks: buildTranscript(entries), pendingRequestId };
-    }, [events, running, coordinator]);
+    }, [events, decisions, more, running, coordinator]);
     // Every file in the conversation, which a preview steps through.
     const galleryFiles = useMemo(() => blockAttachments(blocks), [blocks]);
 
@@ -291,7 +361,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (!threadId || !more) return;
         let active = true;
         // Only those calls and their results, not the whole transcript.
-        unwrap(api.GET('/api/v1/threads/{id}/events', {params: {path: {id: threadId}, query: {tools: PROGRESS_TOOLS.join(',')}}})).then((r) => {
+        unwrap(api.GET('/api/v1/projects/threads/{id}/events', {params: {path: {id: threadId}, query: {tools: PROGRESS_TOOLS.join(',')}}})).then((r) => {
             if (!active) return;
             setProgressHistory({threadId, events: r.events});
         }).catch(() => { /* The loaded transcript still supplies current progress. */ });
@@ -356,6 +426,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // The files the thread sent (send_file): read again when a file event arrives.
     const fileEvents = useMemo(() => (events ?? []).filter((e) => e.kind === 'file' && !e.parent).map((e) => e.id).join(','), [events]);
     const { files: sentFiles } = usePublishedFiles(thread ? { threadId } : null, fileEvents);
+    // Loading replaces the jump pill while it shows: they float in the same spot.
+    const showLoading = useShowAfter(loading);
     // "Show in conversation" for a sent file: the chat comes back to the
     // message that carried it, reading earlier pages until it is loaded.
     const [reveal, setReveal] = useState<string | null>(null);
@@ -454,7 +526,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [target, view]);
 
-    const respond: Respond = async (requestId, allow, answer, remember, answers) => {
+    const respond: Respond = useHandler(async (requestId, allow, answer, remember, answers) => {
         try {
             await ops.respond(requestId, allow, !!remember, answer, answers);
             return true;
@@ -462,7 +534,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
             notify((e as Error).message, 'error');
             return false;
         }
-    };
+    });
     const rememberLabel = useCallback((tool: string) => t('thread.allowThread', { tool }), [t]);
 
     const act = async (run: () => Promise<unknown>) => {
@@ -498,10 +570,10 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     };
     // Resolving or handing off ends the process and every background task it
     // runs: ask first while any is running.
-    const offerRestart = () => {
+    const offerRestart = useCallback(() => {
         setMenu(null);
         setConfirm('restart');
-    };
+    }, []);
     const guarded = (what: 'resolve' | 'archive' | 'handoff') => {
         setMenu(null);
         if (liveTasks.length > 0 || (what === 'archive' && running)) setConfirm(what);
@@ -539,14 +611,18 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // carries it to every surface that shows it.
     const saveTitle = async (title: string) => act(() => ops.setTitle(title));
 
+    // One element while it shows the same: the transcript's rows read it.
+    const restartable = !!thread && thread.status !== 'resolved' && !thread.archived_at;
+    const responseRecovery = useMemo(() => restartable && (
+        <Button size="small" color="inherit" disabled={acting} onClick={offerRestart}>{t('session.restart')}</Button>
+    ), [restartable, acting, offerRestart, t]);
+
     if (!thread) {
         return <Box sx={{ p: 2 }}><Skeleton height={40} /><Skeleton variant="rounded" height={200} /></Box>;
     }
-    // Only show the model reported by the last turn. The legacy model field
-    // can hold a configured launch value when no model was reported.
-    const observedModel = thread.reported_model;
     // The task/goal the thread was started with, shown as its checklist card's first line.
-    const taskText = thread.task?.trim() ?? '';
+    // The user's words quoted under the task show in the transcript's first message, as quotes.
+    const taskText = splitQuote(thread.task ?? '').text.trim();
     // The phone's one-line checklist bar reads the same progress as the card.
     const taskDone = currentGroup ? currentGroup.todos.filter((x) => x.status === 'completed').length : 0;
     const taskTotal = currentGroup?.todos.length ?? 0;
@@ -556,9 +632,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // them): the box gives way to the one action that opens it again.
     const closed = thread.archived_at ? 'archived' : thread.status === 'resolved' ? 'resolved' : null;
     const reopenClosed = () => { void act(closed === 'archived' ? ops.restoreSession : ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); };
-    const responseRecovery = canRestart && (
-        <Button size="small" color="inherit" disabled={acting} onClick={offerRestart}>{t('session.restart')}</Button>
-    );
 
     // The composer's desktop toolbar: one quiet row outside the input. Left is
     // the model identity (profile + model, tail-truncated); right is the
@@ -625,16 +698,19 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
 
     return (
         <Box ref={panelRef} sx={{ display: 'flex', height: '100%', minHeight: 0 }}>
-        <Box ref={columnRef} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0, bgcolor: 'background.default' }}>
+        <Box ref={columnRef} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0, bgcolor: 'background.paper' }}>
             <Box sx={{ px: 1.5, pt: 1, pb: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-                {/* One row to name the thread and act on it, one quiet row of facts. */}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                {/* One row to name the thread and act on it, one quiet row of facts.
+                    Back has the left column to itself: the title and the facts
+                    start at the same edge, so the way back reads apart from them. */}
+                <Box sx={{ display: 'grid', gridTemplateColumns: hideTitle ? 'minmax(0, 1fr)' : 'auto minmax(0, 1fr)', columnGap: 0.75, alignItems: 'center' }}>
                     {!hideTitle && (backLabel && !phone
                         ? <Button size="small" color="inherit" startIcon={<ArrowBack sx={{ fontSize: '16px !important' }} />} onClick={onBack} aria-label={t('thread.backTo', { place: backLabel })}
                             sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 0, maxWidth: 140, px: 0.75, '& .MuiButton-icon': { mr: 0.5 } }}>
                             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{backLabel}</Box>
                         </Button>
-                        : <IconButton size="small" onClick={onBack} aria-label={t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
+                        : <IconButton size="small" onClick={onBack} aria-label={backLabel ? t('thread.backTo', { place: backLabel }) : t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                     {hideTitle
                         ? <Box sx={{ flex: 1 }} />
                         : <>{!phone && <ThreadRefButton thread={thread} />}<ThreadTitle title={thread.title} onSave={saveTitle} /></>}
@@ -655,19 +731,17 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             </span>
                         </Tooltip>
                     )}
-                    {/* The Details button is always here: where the rail fits it docks or folds the column, where it does not the same cards take the conversation's place until it is pressed again. */}
-                    {thread && !phone && (
-                        <Tooltip title={wide ? (railOn ? t('rail.hide') : t('rail.show')) : (sheet ? t('rail.close') : t('rail.title'))}>
-                            <IconButton size="small" onClick={() => (wide ? toggleRail() : setDetailsOpen((open) => !open))}
-                                aria-expanded={wide ? railOn : sheet}
-                                aria-label={wide ? (railOn ? t('rail.hide') : t('rail.show')) : (sheet ? t('rail.close') : t('rail.title'))}
-                                sx={{ flexShrink: 0, ...(sheet && { bgcolor: 'action.selected' }) }}>
-                                {wide && !railOn ? <RailShow fontSize="small" /> : <RailHide fontSize="small" />}
-                            </IconButton>
-                        </Tooltip>
-                    )}
+                    <Tooltip title={detailsLabel}>
+                        <IconButton size="small" onClick={() => wide && !phone ? toggleRail() : setDetailsOpen((open) => !open)}
+                            aria-expanded={detailsVisible} aria-haspopup={phone ? 'dialog' : undefined} aria-label={detailsLabel}
+                            sx={{ flexShrink: 0 }}>
+                            <Info fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
                     {!phone && actions}
-                    <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={t('common.more')}><MoreVert fontSize="small" /></IconButton>
+                    <Tooltip title={moreLabel}>
+                        <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={moreLabel} aria-haspopup="menu" aria-expanded={!!menu}><MoreVert fontSize="small" /></IconButton>
+                    </Tooltip>
                     <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
                         {/* The three groups read as what ends the thread, what
                             reads it, and what finally deals with it; the
@@ -678,7 +752,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             ? <MenuItem disabled={acting} onClick={resolveNow}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
                             : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}>{t(session ? 'session.reopen' : 'thread.reopen')}</MenuItem>)}
                         {!thread.archived_at && <Divider />}
-                        {phone && <MenuItem onClick={() => { setMenu(null); setDetailsOpen(true); }}>{t('rail.title')}</MenuItem>}
                         {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}>{t('thread.copyRef')}</MenuItem>}
                         {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</MenuItem>}
                         {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</MenuItem>}
@@ -703,25 +776,27 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         )}
                         {phone && <Box sx={{ px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('phone.desktopNote')}</Box>}
                     </Menu>
-                </Box>
-                <Box sx={{ pl: hideTitle ? 0.5 : 4.5 }}>
+                    </Box>
+                <Box sx={{ gridColumn: hideTitle ? 1 : 2, pl: 0.5 }}>
                     {phone ? (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
+                            <ContextGlance thread={thread} />,
                             thread.seq > 0 && <Box component="span">#{thread.seq}</Box>,
                             liveTasks.length > 0 && <Box component="span">{t('session.tasksRunning', { count: liveTasks.length })}</Box>,
                         ]} />
                     ) : (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
-                            <Box component="span" title={t('threadSettings.lastModel')} sx={{ ...mono, overflowWrap: 'anywhere' }}>
-                                {t('threadSettings.lastModel')}: {observedModel || t('threadSettings.modelUnknown')}
-                            </Box>,
+                            // How full the context is, as the status card's folded header says it.
+                            <ContextGlance thread={thread} />,
+                            // The model of the last turn is the details rail's (Environment);
+                            // the next turn's is under the message box.
                             // The folder and branch are the details rail's.
                             !thread.branch && !session && t('thread.noRepo'),
-                            // The work, as badges whose details hover out (the
-                            // rail's Changes card carries them in full).
-                            <ThreadBadges thread={thread} tasks={false} work />,
+                            // Merged and conflicts; the commit count is the rail's
+                            // (Pull requests card), it says nothing about what to do next.
+                            <ThreadBadges thread={thread} tasks={false} />,
                             thread.uncommitted && (
                                 <Tooltip title={t('thread.uncommitted')}>
                                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
@@ -731,6 +806,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             ),
                         ]} />
                     )}
+                </Box>
                 </Box>
                 {/* A pending request card is already the call to action. */}
                 {needsUser(thread.status) && thread.wait_reason && !pendingRequestId && (
@@ -808,30 +884,31 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     setAwayFromBottom(!stick.current);
                 }
             }} sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}>
-                <Box sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
+                <Box sx={{ ...transcriptScaleSx(phone ? 1 : fontScale, column), mx: 'auto', width: '100%' }}>
                 {!focused && events !== null && more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                 {focused && focusSteps?.loaded && focusSteps.more && host && <LoadEarlier scrollRef={scrollRef} label={t('subagents.earlier')} onLoad={() => host.load(focused, true)} />}
-                <AttachmentGallery owner={owner} files={galleryFiles}>
+                <AttachmentGallery owner={owner} files={galleryFiles} actions={fileActions}>
                 {events === null || (focused && !focusBlock)
                     ? <Skeleton variant="rounded" height={120} />
                     : focused && focusBlock
                         ? <SubagentFocus detail={phone ? 'detailed' : detail} block={focusBlock} subagents={host} working={running} pendingRequestId={pendingRequestId} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} />
                     : (phone || view === 'chat')
-                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={ENABLE_INTERRUPT_SEND ? stopPendingMessage : undefined} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
+                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={ENABLE_INTERRUPT_SEND ? stopPendingMessage : undefined} messageSource={imMessageSource} renderCustom={renderCustom} />
                         : <Trajectory blocks={blocks} working={running} pendingRequestId={pendingRequestId} project={thread.cwd} onOpen={(anchor) => void openInChat(anchor)} />}
                 </AttachmentGallery>
                 </Box>
             </Box>
 
-            <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
-                {awayFromBottom && (
+            <Box ref={room.ref} sx={{ px: 2, pb: 2, position: 'relative' }}>
+                <LoadingPill show={showLoading} />
+                {awayFromBottom && !showLoading && (
                     <Button size="small" variant="contained" onClick={() => {
                         stick.current = true;
                         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
                         setAwayFromBottom(false);
                     }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
-                <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
+                <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {handoff && (
                     <Alert severity="info" variant="outlined" icon={<Terminal fontSize="small" />} onClose={() => setHandoff(null)}
                         sx={{ mb: 1, '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}>
@@ -851,8 +928,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         </TranscriptHostProvider>
                     </Box>
                 )}
-                {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
-                {!phone && <ComposerStrip thread={thread} />}
+                {/* The message-detail switch and the thread's issues and PRs share the row above the message box where it is wide enough. */}
+                {!phone && <ComposerStrip thread={thread} trailing={(view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />} />}
                 <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
                 {closed ? (
                     <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'action.hover' }}>
@@ -884,7 +961,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
                     attach={(files) => uploadAttachments(owner, files)}
                     onBtw={async (question, signal) => {
-                        const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
+                        const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
                         return { answer: r.answer, synthetic: r.synthetic };
                     }}
                     commands={customCommands.commands}

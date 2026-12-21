@@ -23,6 +23,10 @@ import (
 //	<root>/<project>/threads/<thread>.settings.json
 type Layout struct {
 	Root string
+	// Protected are folders the project files tab never opens or serves, even
+	// when a project's directory contains them: the host's config (its
+	// credentials and database) and Projects' own data folder.
+	Protected []string
 }
 
 // Dir is a project's directory.
@@ -75,9 +79,9 @@ func (l Layout) TmpDir(projectID, threadID string) string {
 // "scratch" — so scratch files are not invisible; uploads into it are refused.
 const ScratchDir = ".tmp"
 
-// CacheDir is the library's dot directory the threads point their tool caches
-// at (GOMODCACHE, npm_config_cache, …). Listed with origin "cache"; uploads
-// into it are refused.
+// CacheDir is the library's dot directory for the project's shared tool caches
+// (the thread prompt names it; threads use the configured caches and never make
+// their own). Listed with origin "cache"; uploads into it are refused.
 const CacheDir = ".cache"
 
 // ThreadDir is a project thread's working directory: its worktree, or a
@@ -357,4 +361,13 @@ type LibraryEntry struct {
 	Origin string `json:"origin"`
 	// Target is where a link points, as written; it is only shown.
 	Target string `json:"target,omitempty"`
+	// Dir is a covered directory's absolute path, on the top level of the
+	// project files tree only (each entry there is one of the project's
+	// directories).
+	Dir string `json:"dir,omitempty"`
+	// Blocked says why the project files tree neither opens nor serves this
+	// entry: "app-data" (Tingly Box's or Projects' own data folder) or
+	// "sensitive" (keys, tokens, .env files, .git and the like). Library
+	// entries never carry it.
+	Blocked string `json:"blocked,omitempty" enum:"app-data,sensitive"`
 }

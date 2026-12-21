@@ -5,9 +5,12 @@
 import type { ProjectsHost } from '@tingly/projects';
 import i18n from '@/i18n';
 import { notify } from '@/utils/notify';
-import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
+import { notifyProjectsChanged, projectsDownloadLink, projectsFetch } from '@/services/projectsApi';
+import { host } from '@/host';
 import { subscribeProjectsEvents } from '@/services/projectsEvents';
+import { readProjectsList } from '@/services/projectsList';
 import { imHost } from './imHost';
+import { remoteHostName } from '@/features/remoteHosts/useRemoteHosts';
 import { sessionSlots } from './session/sessionSlots';
 
 // The package's own strings live in the `projects` namespace, apart from
@@ -22,16 +25,28 @@ void i18n.loadNamespaces('projects');
 
 export const projectsHost: ProjectsHost = {
     fetch: projectsFetch,
+    // Downloads stream through a signed link; the desktop window saves through the shell.
+    download: { link: projectsDownloadLink, saveBlob: (blob, name) => host.saveFile(blob, name) },
     paths: {
         list: '/projects',
         project: (id) => `/projects/${id}`,
-        folder: (path) => (path ? `/projects/folder?path=${encodeURIComponent(path)}` : '/projects/folder'),
+        // A remote host's folder is the same page, for that host's folders
+        // (.design/remote-hosts.md D14).
+        folder: (path, host) => {
+            const q = new URLSearchParams();
+            if (path) q.set('path', path);
+            if (host) q.set('host', host);
+            const s = q.toString();
+            return s ? `/projects/folder?${s}` : '/projects/folder';
+        },
         // Chats are bound on the bot page, next to the bots that carry them.
         im: '/bots/overview',
     },
     // The rail's waiting dot keeps the all-projects stream open on every
     // page; the Projects pages share that one connection.
     allEvents: (onEvent, onReopen) => subscribeProjectsEvents((ev) => onEvent(ev as Parameters<typeof onEvent>[0]), onReopen),
+    // The rail's waiting dot reads the same list: one read serves both.
+    readProjects: () => readProjectsList() as unknown as ReturnType<NonNullable<ProjectsHost['readProjects']>>,
     // The rail's waiting dot is the nav that reflects projects.
     onProjectsChanged: notifyProjectsChanged,
     notify: (message, severity = 'info') => {
@@ -42,4 +57,5 @@ export const projectsHost: ProjectsHost = {
     session: sessionSlots,
     // Chat bots and their chats come from Remote; bindings are Projects' own.
     im: imHost,
+    hostName: remoteHostName,
 };

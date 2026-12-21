@@ -201,11 +201,21 @@ type ClaudeCodeClientHints struct {
 	RequestClass      string   // x-claude-code-request-class
 	AgentType         string   // x-claude-code-agent-type
 	BackgroundSession bool     // x-app: cli-bg
+
+	FirstPartyRequestClass string // x-claude-1p-request-class
+	PromptID               string // x-claude-code-prompt-id
+
+	// BodyExtras are the inbound body members the typed SDK params cannot
+	// carry (see client.claudeCodeBodyExtraFields); raw JSON by member name.
+	// "cache_control" holds the top-level object, of which only the members
+	// the SDK type lacks are replayed.
+	BodyExtras map[string]json.RawMessage
 }
 
 // IsZero reports whether no hint was captured.
 func (h ClaudeCodeClientHints) IsZero() bool {
-	return len(h.Betas) == 0 && h.AgentID == "" && h.ParentAgentID == "" && h.RequestClass == "" && h.AgentType == "" && !h.BackgroundSession
+	return len(h.Betas) == 0 && h.AgentID == "" && h.ParentAgentID == "" && h.RequestClass == "" && h.AgentType == "" && !h.BackgroundSession &&
+		h.FirstPartyRequestClass == "" && h.PromptID == "" && len(h.BodyExtras) == 0
 }
 
 // ClaudeCodeClientHintsKey is the context key for ClaudeCodeClientHints.
@@ -230,9 +240,68 @@ func GetClaudeCodeClientHints(ctx context.Context) ClaudeCodeClientHints {
 	return ClaudeCodeClientHints{}
 }
 
+// ForwardedAnthropicBetas are the anthropic-beta values the client transport
+// will add to the outgoing request (the inbound allowlist a proxy forwards; see
+// the forwardedAnthropicBetas transport in #3201). They are attached to the
+// context because a send-time body gate runs before the transport writes the
+// header, so it cannot see them otherwise; the gate unions them with the
+// request's own betas.
+type ForwardedAnthropicBetas struct {
+	Betas []string
+}
+
+// ForwardedAnthropicBetasKey is the context key for ForwardedAnthropicBetas.
+const ForwardedAnthropicBetasKey contextKey = "forwarded_anthropic_betas"
+
+// WithForwardedAnthropicBetas attaches betas; an empty value is not attached.
+func WithForwardedAnthropicBetas(ctx context.Context, betas []string) context.Context {
+	if len(betas) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, ForwardedAnthropicBetasKey, ForwardedAnthropicBetas{Betas: betas})
+}
+
+// GetForwardedAnthropicBetas returns the betas attached by the transport, or
+// nil. Nothing attaches them until the transport forwarding lands (#3201); the
+// zero value keeps the gate's behaviour unchanged.
+func GetForwardedAnthropicBetas(ctx context.Context) []string {
+	if ctx == nil {
+		return nil
+	}
+	if h, ok := ctx.Value(ForwardedAnthropicBetasKey).(ForwardedAnthropicBetas); ok {
+		return h.Betas
+	}
+	return nil
+}
+
 // ClaudeOrgIDAuto is the sentinel claude_org_id value that attaches the
 // organization captured at OAuth login
 // (OAuthDetail.ExtraFields["organization_id"]) as anthropic-organization-id.
 // Sending the organization is opt-in: an unset (empty) flag attaches no
 // organization header at all, preserving the classic behavior.
 const ClaudeOrgIDAuto = "auto"
+
+// ClaudeCodeBodyExtraFields are the top-level request members Claude Code
+// sends that the SDK's typed params drop (they hold a fixed field list). Each
+// is replayed to a Claude OAuth upstream only together with the beta that
+// enables it (client.claudeCodeBodyExtraBetas).
+var ClaudeCodeBodyExtraFields = []string{"resumption", "program_use_case_id", "thread", "cache_control"}
+
+// ExtractClaudeCodeBodyExtras picks the ClaudeCodeBodyExtraFields present in
+// a raw Messages request body. It returns nil when none is present.
+func ExtractClaudeCodeBodyExtras(body []byte) map[string]json.RawMessage {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(body, &all) != nil {
+		return nil
+	}
+	var out map[string]json.RawMessage
+	for _, name := range ClaudeCodeBodyExtraFields {
+		if v, ok := all[name]; ok && len(v) > 0 && string(v) != "null" {
+			if out == nil {
+				out = map[string]json.RawMessage{}
+			}
+			out[name] = v
+		}
+	}
+	return out
+}

@@ -34,7 +34,7 @@ func (c *Coordinator) scheduleTools() []Tool {
 		"enabled":  map[string]any{"type": "boolean", "description": "Optional. The on/off switch."},
 	}
 	return []Tool{
-		{Name: "schedule_list", CoordinatorOnly: true, Strict: true,
+		{Name: "schedule_list", CoordinatorOnly: true, ReadOnly: true, Strict: true,
 			Description: "List this project's scheduled prompts: id, cron, timezone, prompt summary, enabled and next run.",
 			Handle:      scheduleTool(c.listSchedulesTool)},
 		{Name: "schedule_create", CoordinatorOnly: true, Strict: true,

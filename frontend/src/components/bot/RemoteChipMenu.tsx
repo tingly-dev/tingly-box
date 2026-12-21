@@ -1,7 +1,4 @@
-// RemoteChipMenu: the bot-level side of Remote Control, opened from the
-// Remote chip on a bot's card. A chat's own access lives in its row and its
-// management dialog; what is the bot's (on/off, the Claude Code profile its
-// new folder sessions run under, how someone new gets in) lives here.
+// Bot-wide settings live under the gear, separate from each chat’s access.
 import { Box, Divider, ListItemText, Menu, MenuItem, Switch, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { BotSettings } from '@/types/bot';
@@ -16,9 +13,10 @@ export interface RemoteChipMenuProps {
     busy?: boolean;
     profileName: string;
     onProfile: () => void;
+    onEdit: () => void;
 }
 
-export default function RemoteChipMenu({ anchorEl, bot, onClose, onToggle, busy = false, profileName, onProfile }: RemoteChipMenuProps) {
+export default function RemoteChipMenu({ anchorEl, bot, onClose, onToggle, busy = false, profileName, onProfile, onEdit }: RemoteChipMenuProps) {
     const { t } = useTranslation();
     const on = bot ? capabilityEnabled(bot, 'remote_control') : false;
     return (
@@ -26,6 +24,10 @@ export default function RemoteChipMenu({ anchorEl, bot, onClose, onToggle, busy 
             anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
             slotProps={{ paper: { sx: { width: 360, maxWidth: 'calc(100vw - 32px)' } } }}>
             {bot && [
+                <MenuItem key="connection" onClick={() => { onClose(); onEdit(); }}>
+                    <ListItemText primary={t('remoteControl.dialog.editTitle', { defaultValue: 'Edit bot' })} />
+                </MenuItem>,
+                <Divider key="connection-divider" />,
                 <MenuItem key="on" disabled={busy} onClick={() => onToggle(!on)} role="menuitemcheckbox" aria-checked={on}>
                     <ListItemText
                         primary={t('remoteAgent.pageTitle', { defaultValue: 'Remote Control' })}

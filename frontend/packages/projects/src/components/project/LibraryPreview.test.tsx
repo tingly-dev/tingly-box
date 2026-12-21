@@ -50,11 +50,13 @@ const open = async (name: string) => {
     fireEvent.click(screen.getByRole('treeitem', { name }));
 };
 
-it('previews only an allowlist of raster images and plain-text formats, by extension, case-insensitively', () => {
+it('previews an allowlist by extension, case-insensitively: raster images, PDF, plain text, and code (markup as source)', () => {
     for (const n of ['a.png', 'a.JPG', 'a.jpeg', 'a.gif', 'a.webp']) expect(previewKind(n)).toBe('image');
-    for (const n of ['a.md', 'a.MARKDOWN', 'a.txt', 'a.json', 'a.log', 'a.csv', 'a.yaml', 'a.yml', 'a.toml', 'a.ini']) expect(previewKind(n)).toBe('text');
-    // SVG and markup carry script or external references; the rest are not known to be safe.
-    for (const n of ['a.svg', 'a.svgz', 'a.html', 'a.htm', 'a.xml', 'a.xhtml', 'a.js', 'a.css', 'a.sh', 'a.pdf', 'a.zip', 'a.png.exe', 'noext', 'png', '.png']) expect(previewKind(n)).toBeNull();
+    expect(previewKind('a.PDF')).toBe('pdf');
+    for (const n of ['a.md', 'a.MARKDOWN', 'a.txt', 'a.log', 'a.csv', 'README', 'LICENSE', '.gitignore']) expect(previewKind(n)).toBe('text');
+    // SVG and HTML carry script: they preview as their source, highlighted as text, never rendered.
+    for (const n of ['a.json', 'a.yaml', 'a.toml', 'a.ini', 'a.svg', 'a.html', 'a.htm', 'a.xml', 'a.js', 'a.ts', 'a.go', 'a.css', 'a.sh', 'Dockerfile', 'Makefile']) expect(previewKind(n)).toBe('code');
+    for (const n of ['a.svgz', 'a.xhtml', 'a.zip', 'a.png.exe', 'noext', 'png', '.png', 'a.exe']) expect(previewKind(n)).toBeNull();
 });
 
 it('accepts an image only when its first bytes are the format its extension claims', () => {
@@ -78,15 +80,17 @@ it('opens an image in a dialog from the same file endpoint, as an <img>', async 
     expect(within(dialog).getByText('pic.png')).toBeInTheDocument();
 });
 
-it('keeps SVG download-only: no dialog, no request', async () => {
+it.each(['logo.svg', 'page.html'])('shows %s as its source text, never as markup', async (name) => {
+    const source = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script></svg><img src=x onerror=alert(2)>';
     m.fetch.mockImplementation((url: string) => String(url).includes('/library/tree')
         ? Promise.resolve(json({ dir: '/lib', path: '', entries: [f('logo.svg'), f('page.html')] }))
-        : Promise.resolve(new Response('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')));
+        : Promise.resolve(new Response(source, { headers: { 'Content-Type': 'image/svg+xml' } })));
     render(<Library projectId="p1" refreshKey={0} />);
-    await open('logo.svg');
-    await open('page.html');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(fileCalls()).toEqual([]);
+    await open(name);
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog.textContent).toContain('<script>alert(1)</script>'));
+    expect(dialog.querySelector('script, iframe, object, embed, img[src="x"], svg[onload]')).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
 });
 
 it('hands the browser a blob typed by the extension, not by the server', async () => {
@@ -208,17 +212,28 @@ it('reads a file from where srcOf points, so chat attachments share this preview
     m.fetch.mockImplementation((url: string) => String(url).includes('/threads/t1/attachments/file')
         ? Promise.resolve(new Response('# From the thread'))
         : Promise.resolve(new Response('{}')));
-    render(<LibraryPreview srcOf={(p) => `/api/v1/threads/t1/attachments/file?path=${encodeURIComponent(p)}`} file={{ path: 'doc.md', name: 'doc.md', size: 16 }} onClose={() => {}} onDownload={() => {}} />);
+    render(<LibraryPreview srcOf={(p) => `/api/v1/projects/threads/t1/attachments/file?path=${encodeURIComponent(p)}`} file={{ path: 'doc.md', name: 'doc.md', size: 16 }} onClose={() => {}} onDownload={() => {}} />);
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByRole('heading', { name: 'From the thread' })).toBeInTheDocument();
-    expect(m.fetch.mock.calls.map((c) => String(c[0]))).toEqual(['/api/v1/threads/t1/attachments/file?path=doc.md']);
+    expect(m.fetch.mock.calls.map((c) => String(c[0]))).toEqual(['/api/v1/projects/threads/t1/attachments/file?path=doc.md']);
 });
 
-it('keeps other types download-only', async () => {
+it('opens a file it cannot preview in the dialog with Download and the ⋯ menu, and never downloads on the click', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     render(<Library projectId="p1" refreshKey={0} />);
     await open('data.zip');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('library.notPreviewable')).toBeInTheDocument();
+    // Nothing fetched or saved until Download is pressed.
     expect(fileCalls()).toEqual([]);
+    expect(click).not.toHaveBeenCalled();
+    // The header's Download and the note's, and the session's ⋯ menu beside each.
+    expect(within(dialog).getAllByRole('button', { name: 'library.download' })).toHaveLength(2);
+    expect(within(dialog).getAllByRole('button', { name: 'attachments.actionsFor' })).toHaveLength(2);
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'library.download' })[1]);
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(fileCalls()).toEqual(['/api/v1/projects/p1/library/file?path=data.zip']);
+    click.mockRestore();
 });
 
 it('does not open a preview when the row actions are used', async () => {

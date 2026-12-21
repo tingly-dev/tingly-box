@@ -22,9 +22,8 @@ import (
 
 // serverOpsAdapter implements mcp.ServerOps by wrapping ProtocolHandler
 type serverOpsAdapter struct {
-	handler    *ProtocolHandler
-	recorder   *recording.ProtocolRecorder
-	advisorCtx *coretool.AdvisorContext // persists AdvisorContext pointer across CallMCPTool rounds
+	handler  *ProtocolHandler
+	recorder *recording.ProtocolRecorder
 }
 
 func newServerOpsAdapter(handler *ProtocolHandler, recorder *recording.ProtocolRecorder) *serverOpsAdapter {
@@ -39,30 +38,12 @@ func (a *serverOpsAdapter) TrackUsage(c *gin.Context, usage *protocol.TokenUsage
 }
 
 func (a *serverOpsAdapter) CallMCPTool(ctx context.Context, toolName, arguments string, messages []map[string]any) (string, error) {
-	// Inject persisted AdvisorContext into the caller's ctx so UsesRemaining survives
-	// across multi-round tool calls without losing the caller's cancellation chain.
-	callCtx := ctx
-	if a.advisorCtx != nil {
-		callCtx = coretool.WithAdvisorContext(ctx, a.advisorCtx)
-	}
-	updatedCtx, result, err := a.handler.CallMCPToolWithHooks(callCtx, toolName, arguments, messages)
-	// Extract and persist the AdvisorContext pointer for the next round.
-	if ac, ok := coretool.GetAdvisorContext(updatedCtx); ok {
-		a.advisorCtx = ac
-	}
+	_, result, err := a.handler.CallMCPToolWithHooks(ctx, toolName, arguments, messages)
 	return result.FirstText(), err
 }
 
 func (a *serverOpsAdapter) CallMCPToolWithHooks(ctx context.Context, toolName, arguments string, messages []map[string]any) (context.Context, coretool.ToolResult, error) {
-	callCtx := ctx
-	if a.advisorCtx != nil {
-		callCtx = coretool.WithAdvisorContext(ctx, a.advisorCtx)
-	}
-	updatedCtx, result, err := a.handler.CallMCPToolWithHooks(callCtx, toolName, arguments, messages)
-	if ac, ok := coretool.GetAdvisorContext(updatedCtx); ok {
-		a.advisorCtx = ac
-	}
-	return updatedCtx, result, err
+	return a.handler.CallMCPToolWithHooks(ctx, toolName, arguments, messages)
 }
 
 func (a *serverOpsAdapter) GetRecorder() mcp.ProtocolRecorder {

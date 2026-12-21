@@ -18,18 +18,29 @@ var _ module.Module = (*Handler)(nil)
 
 func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	router := rt.V2
-	// GET /provider-catalog - Get all provider catalog entries. Every page of
-	// the app reads it (~95 KB of JSON), so it goes out compressed.
+	// GET /provider-catalog - Get all provider catalog entries. It is ~95 KB of
+	// JSON, so it goes out compressed; pages that read it only for provider
+	// logos ask for ?view=icons (~16 KB).
 	router.GET("/provider-catalog", h.ListProviderCatalogs,
-		swagger.WithDescription("Get all provider catalog entries"),
+		swagger.WithDescription("Get provider catalog entries; view=icons returns only the logo fields (id, icon, auth_type and hosts), which is all icon-only pages need."),
 		swagger.WithTags("providers"),
 		swagger.WithResponseModel(ProviderCatalogResponse{}),
+		swagger.WithQueryConfig("view", swagger.QueryParamConfig{
+			Type:        "string",
+			Description: "Projection to return. Omit for full entries; \"icons\" returns only the fields needed to draw a provider logo (id, icon, auth_type, canonical_domain, base_url_openai, base_url_anthropic).",
+			Enum:        []interface{}{providerCatalogViewIcons},
+		}),
 		swagger.WithMiddleware(middleware.Gzip()),
 	)
 	router.GET("/provider-templates", h.ListProviderCatalogs,
 		swagger.WithDescription("Get all provider catalog entries"),
 		swagger.WithTags("providers"),
 		swagger.WithDeprecated(deprecatedPathMsg),
+		swagger.WithQueryConfig("view", swagger.QueryParamConfig{
+			Type:        "string",
+			Description: "Projection to return. Omit for full entries; \"icons\" returns only the fields needed to draw a provider logo.",
+			Enum:        []interface{}{providerCatalogViewIcons},
+		}),
 		swagger.WithMiddleware(middleware.Gzip()),
 	)
 

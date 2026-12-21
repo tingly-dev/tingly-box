@@ -6,7 +6,7 @@
 > module. v1 (global `config.json` only) shipped in PR #2908; v2 (per-project
 > `.claude/commands` files + editor) is superseded by v3's neutral
 > `.agents/skills` storage. Builds on
-> [`slash-commands.md`](./slash-commands.md) (`/compact`, `/clear`, `/btw`).
+> [`session-commands.md`](../projects/.design/session-commands.md) (`/compact`, `/clear`, `/btw`).
 > Related: skills (`afk/skill`, `/api/v2/skill-*`) and
 > [`projects.md`](./projects.md).
 
@@ -223,9 +223,9 @@ Two entry points, one list:
    are the list's content; below a divider sits a fixed **action area** with
    **Attach files** (when the host takes files). Picking a command inserts
    `/name ` into the box (so arguments can be added) and closes the menu;
-   hovering a custom command shows its full prompt in a tooltip. A composer
-   without slash commands keeps `+` as a direct attach button (one click);
-   standalone Chats and new-session surfaces are unchanged.
+   hovering a custom command shows its full prompt in a tooltip. Every
+   composer has this same `+` and menu (`ComposerPlusMenu`); one without slash
+   commands shows only the action area (see `composer-plus.md`).
 
 ```
        ┌───────────────────────────────────────────────────────┐
@@ -321,7 +321,7 @@ seam is visible and the config format is not confused with skills.
    listed; digits filter; picking inserts `/name `; the command button opens
    the menu; send still hits the normal endpoint; no command button when
    `slashCommands` is off.
-5. **Docs/rollout**: this doc stays the contract; `slash-commands.md`'s "Not
+5. **Docs/rollout**: this doc stays the contract; `session-commands.md`'s "Not
    built" list points here. No feature flag: commands appear only if the user
    adds them to config, so an empty config is a no-op.
 

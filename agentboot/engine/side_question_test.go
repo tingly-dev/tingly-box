@@ -20,6 +20,8 @@ type sideAgent struct {
 	answer    agentboot.SideQuestionAnswer
 	holdTurn  bool
 	blockSide bool
+	// noSide makes the agent declare no side question (Support).
+	noSide bool
 
 	mu       sync.Mutex
 	sessions []*sideSession
@@ -28,6 +30,14 @@ type sideAgent struct {
 
 func (a *sideAgent) Type() agentboot.AgentType { return agentboot.AgentTypeClaude }
 func (a *sideAgent) IsAvailable() bool         { return true }
+
+// Support declares the side question unless noSide.
+func (a *sideAgent) Support(context.Context) agentboot.Support {
+	if a.noSide {
+		return agentboot.Support{}
+	}
+	return agentboot.Support{Controls: []agentboot.ControlKind{agentboot.ControlSideQuestion}}
+}
 
 func (a *sideAgent) Execute(context.Context, string, agentboot.ExecutionOptions) (agentboot.ExecutionHandle, error) {
 	return nil, errors.New("sideAgent: one-shot Execute not scripted")
@@ -286,4 +296,16 @@ func TestEngine_SideQuestion_ResurrectsStoppedSession(t *testing.T) {
 	require.Len(t, agent.openOpts, 1)
 	assert.True(t, agent.openOpts[0].Resume, "the stopped session is resumed")
 	assert.True(t, agent.openOpts[0].NoInitialTurn, "no user turn is submitted")
+}
+
+// An agent that declares no side question is told so at once: no process is
+// opened just to find out.
+func TestEngine_SideQuestion_UnsupportedOpensNothing(t *testing.T) {
+	agent := &sideAgent{noSide: true}
+	e, _, _ := newSideEngine(t, agent)
+	_, err := e.SideQuestion(context.Background(), "s1", t.TempDir(), "hi", true, nil)
+	assert.ErrorIs(t, err, agentboot.ErrSideQuestionUnsupported)
+	agent.mu.Lock()
+	defer agent.mu.Unlock()
+	assert.Empty(t, agent.openOpts, "no process may be opened for an agent without side questions")
 }

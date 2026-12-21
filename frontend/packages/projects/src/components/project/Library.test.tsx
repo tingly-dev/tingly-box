@@ -3,12 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Library } from './Library';
 import { MAX_UPLOAD_BYTES } from '../../utils/uploadLimit';
 
-const m = vi.hoisted(() => ({ fetch: vi.fn(), del: vi.fn(), notify: vi.fn() }));
+const m = vi.hoisted(() => ({ fetch: vi.fn(), del: vi.fn(), get: vi.fn(), notify: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 vi.mock('../../hooks/useNotify', () => ({ useNotify: () => m.notify }));
 vi.mock('../../client', () => ({
     apiFetch: m.fetch,
-    api: { DELETE: m.del },
+    api: { DELETE: m.del, GET: m.get },
     unwrap: (p: Promise<unknown>) => p,
 }));
 
@@ -58,7 +58,7 @@ it('shows the library as a tree that opens folders on demand and remembers them 
     expect(screen.queryByText('a.txt')).not.toBeInTheDocument();
 });
 
-it('keeps downloading and deleting a file, and offers a folder only the zip download', async () => {
+it('keeps downloading and deleting a file, and offers a folder refresh, the zip download and delete', async () => {
     const click = vi.fn();
     const URLspy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
     const anchor = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(click);
@@ -66,7 +66,9 @@ it('keeps downloading and deleting a file, and offers a folder only the zip down
     render(<Library projectId="p1" refreshKey={0} />);
     await screen.findByText('notes.md');
     const folder = within(screen.getByRole('treeitem', { name: 'outputs' }));
-    expect(folder.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.downloadZip']);
+    expect(folder.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.refreshFolder', 'library.downloadZip', 'library.deleteFolder']);
+    // The scratch root holds every thread's TMPDIR: it is never offered for deletion.
+    expect(within(screen.getByRole('treeitem', { name: '.tmp' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.refreshFolder', 'library.downloadZip']);
 
     fireEvent.click(within(screen.getByRole('treeitem', { name: 'notes.md' })).getByRole('button', { name: 'library.download' }));
     await waitFor(() => expect(click).toHaveBeenCalled());
@@ -258,10 +260,54 @@ it('searches the whole tree on the server and reveals a hit in an unexpanded fol
     const searchCalls = m.fetch.mock.calls.filter((c) => String(c[0]).includes('/library/search'));
     expect(searchCalls.length).toBeGreaterThan(0);
 
+    // A file hit opens its preview at once, and the hits stay for the next one.
     fireEvent.click(screen.getByText('report.md'));
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('list', { name: 'library.searchResults', hidden: true })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // "Show in tree" opens its folders and selects it.
+    fireEvent.click(screen.getByRole('button', { name: 'library.showInTree' }));
     await waitFor(() => expect(requestedPaths()).toEqual(expect.arrayContaining(['outputs', 'outputs/run'])));
     expect(JSON.parse(localStorage.getItem('tingly-project.library.expanded.p1')!)).toEqual(expect.arrayContaining(['outputs', 'outputs/run']));
-    await screen.findByRole('treeitem', { name: 'report.md' });
+    const row = await screen.findByRole('treeitem', { name: 'report.md' });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+    // The tree stayed loaded under the hits: the root was listed once.
+    expect(requestedPaths().filter((p) => p === '')).toHaveLength(1);
+});
+
+it('opens a folder the filter shows without remembering it, so clearing the filter restores the tree', async () => {
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.click(screen.getByRole('treeitem', { name: 'outputs' }));
+    await screen.findByText('a.txt');
+    fireEvent.click(screen.getByRole('treeitem', { name: 'run' }));
+    await screen.findByText('report.md');
+    fireEvent.click(screen.getByRole('treeitem', { name: 'run' }));
+    fireEvent.click(screen.getByRole('treeitem', { name: 'outputs' }));
+    await waitFor(() => expect(screen.queryByText('a.txt')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'library.searchThisFolder' }));
+
+    fireEvent.change(screen.getByPlaceholderText('library.search'), { target: { value: 'report' } });
+    await waitFor(() => expect(rowNames()).toEqual(['outputs', 'run', 'report.md']));
+    expect(JSON.parse(localStorage.getItem('tingly-project.library.expanded.p1')!)).toEqual([]);
+
+    fireEvent.change(screen.getByPlaceholderText('library.search'), { target: { value: '' } });
+    await screen.findByText('notes.md');
+    expect(screen.queryByText('report.md')).not.toBeInTheDocument();
+});
+
+it('shows a path asked for from outside: opens its folders, selects and previews it', async () => {
+    const view = render(<Library projectId="p1" refreshKey={0} focus={{ path: 'outputs/run/report.md', n: 1 }} />);
+    // The preview hides the page from the accessibility tree, hence `hidden`.
+    const row = await screen.findByRole('treeitem', { name: 'report.md', hidden: true });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+    await screen.findByRole('dialog');
+
+    // A path that is not there says so instead of waiting.
+    view.rerender(<Library projectId="p1" refreshKey={0} focus={{ path: 'outputs/gone/x.md', n: 2 }} />);
+    await waitFor(() => expect(m.notify).toHaveBeenCalledWith('library.notFound', 'warning'));
 });
 
 it('says when the whole-tree search found nothing or was truncated', async () => {
@@ -374,4 +420,43 @@ it('pages whole-tree search hits with "show more" rather than dropping them', as
     expect(String(m.fetch.mock.calls.at(-1)![0])).toContain('cursor=200');
     expect(screen.queryByRole('button', { name: 'library.showMore' })).not.toBeInTheDocument();
     expect(screen.queryByText('library.searchTruncated')).not.toBeInTheDocument();
+});
+
+it('refreshes the whole tree from the header, keeping open folders, and one folder from its row', async () => {
+    localStorage.setItem('tingly-project.library.expanded.p1', JSON.stringify(['outputs', 'outputs/run']));
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('report.md');
+    m.fetch.mockClear();
+    tree['outputs/run'] = [e('outputs/run/report.md', 'file', 5), e('outputs/run/new.md', 'file', 1)];
+    fireEvent.click(screen.getByRole('button', { name: 'library.refresh' }));
+    await screen.findByText('new.md');
+    expect(requestedPaths().sort()).toEqual(['', 'outputs', 'outputs/run']);
+    // Still open, and the tree was never swapped for the page's loading state.
+    expect(screen.getByRole('treeitem', { name: 'run' })).toHaveAttribute('aria-expanded', 'true');
+
+    m.fetch.mockClear();
+    fireEvent.click(within(screen.getByRole('treeitem', { name: 'run' })).getByRole('button', { name: 'library.refreshFolder' }));
+    await waitFor(() => expect(requestedPaths()).toEqual(['outputs/run']));
+    tree['outputs/run'] = [e('outputs/run/report.md', 'file', 5)];
+});
+
+it('deletes a folder after its name is typed back and drops it from the tree in place', async () => {
+    localStorage.setItem('tingly-project.library.expanded.p1', JSON.stringify(['outputs', 'outputs/run']));
+    m.get.mockResolvedValue({ path: 'outputs/run', files: 1, folders: 0, bytes: 5, truncated: false });
+    m.del.mockResolvedValue({ ok: true });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('report.md');
+    fireEvent.click(within(screen.getByRole('treeitem', { name: 'run' })).getByRole('button', { name: 'library.deleteFolder' }));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'library.deleteDialog.confirm' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'run' } });
+    m.fetch.mockClear();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/{id}/library/folder', { params: { path: { id: 'p1' }, query: { path: 'outputs/run' } }, body: { confirm_name: 'run' } }));
+    await waitFor(() => expect(screen.queryByRole('treeitem', { name: 'run' })).not.toBeInTheDocument());
+    expect(screen.queryByText('report.md')).not.toBeInTheDocument();
+    expect(screen.getByText('a.txt')).toBeInTheDocument();
+    expect(requestedPaths()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem('tingly-project.library.expanded.p1')!)).toEqual(['outputs']);
 });

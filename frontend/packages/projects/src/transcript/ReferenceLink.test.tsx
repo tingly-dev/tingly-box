@@ -112,3 +112,20 @@ describe('references in a message', () => {
         expect(await findByText('card for #3')).toBeInTheDocument();
     });
 });
+
+describe('library files in a message', () => {
+    const lib = buildIndex({ threads: [], library: 'p1' });
+    it('opens a path in text, in a code span or as a link target in the Library', () => {
+        const openFile = vi.fn();
+        const { container } = view('Saved /r/p1/library/outputs/a.md, see `library/b.txt` and [the chart](/r/p1/library/c.png). Not `src/library/x.ts`.', { index: lib, openFile });
+        const files = [...container.querySelectorAll('[data-library-path]')].map((a) => a.getAttribute('data-library-path'));
+        expect(files).toEqual(['outputs/a.md', 'b.txt', 'c.png']);
+        for (const a of container.querySelectorAll('[data-library-path]')) fireEvent.click(a);
+        expect(openFile.mock.calls.map((c) => c[0])).toEqual(['outputs/a.md', 'b.txt', 'c.png']);
+    });
+    it('links nothing without openFile, or in a safe document', () => {
+        expect(view('`library/b.txt` library/a.md', { index: lib }).container.querySelector('[data-library-path]')).toBeNull();
+        cleanup();
+        expect(view('`library/b.txt` library/a.md', { index: lib, openFile: vi.fn() }, true).container.querySelector('[data-library-path]')).toBeNull();
+    });
+});

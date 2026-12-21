@@ -144,6 +144,17 @@ func (d *Driver) Prepare(ctx context.Context, prompt string, opts agentboot.Exec
 	if len(opts.Env) > 0 {
 		env = MergeEnv(env, opts.Env)
 	}
+	if opts.EagerHostTools {
+		// Claude Code defers MCP discovery behind ToolSearch unless told not to.
+		env = MergeEnv(env, []string{FormatEnv(EnvEnableToolSearch, "false")})
+	}
+	if opts.ResumeInterruptedTurn {
+		env = MergeEnv(env, []string{FormatEnv(EnvResumeInterruptedTurn, "1")})
+	}
+	if format == agentboot.OutputFormatStreamJSON {
+		// The CLI's own state reports, compared with ours (agent_state.go).
+		env = MergeEnv(env, []string{FormatEnv(envEmitSessionStateEvents, "1")})
+	}
 
 	// Build the initial prompt channel (stream-json mode injects a user message into stdin)
 	var initialInput <-chan any
@@ -237,13 +248,14 @@ func (d *Driver) buildArgs(
 		MaxTurns:             opts.MaxTurns,
 		CustomSystemPrompt:   opts.CustomSystemPrompt,
 		AppendSystemPrompt:   opts.AppendSystemPrompt,
-		AllowedTools:         opts.AllowedTools,
-		DisallowedTools:      opts.DisallowedTools,
+		AllowedTools:         allowedTools(opts),
+		DisallowedTools:      disallowedTools(opts),
 		MCPServers:           opts.MCPServers,
 		MCPConfigPath:        opts.MCPConfigPath,
 		StrictMcpConfig:      opts.StrictMcpConfig,
 		PermissionMode:       opts.PermissionMode,
 		SettingsPath:         opts.SettingsPath,
+		AddDirs:              opts.AddDirs,
 		PermissionPromptTool: opts.PermissionPromptTool,
 
 		AdditionalMCPConfigPaths: opts.AdditionalMCPConfigPaths,

@@ -3,7 +3,7 @@ package protocolserver
 import (
 	"context"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
 
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
@@ -126,7 +126,7 @@ func (ph *ProtocolHandler) toolRoundConfig(c *gin.Context, provider *typ.Provide
 	}
 	if ph.guardrailsEnabledForScenario(GetTrackingContextScenario(c)) {
 		base := BuildGuardrailsBaseInput(c, actualModel, provider, guardrailscore.DirectionResponse, nil)
-		base.State.CredentialMask = EnsureGuardrailsCredentialMaskState(c)
+		base.State.SensitiveMask = EnsureGuardrailsSensitiveMaskState(c)
 		gate := guardrailspipeline.NewToolRoundGate(ph.currentGuardrailsRuntime(), base)
 		if requestScreened {
 			config.Gate = requestScreenedGate{gate}

@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { mockClaudeCodeModels } from './claudeCodeModels'
 import { projectsHandlers } from './projectsHandlers'
+import { remoteGatewayHandlers, remoteHostsHandlers } from './remoteHostsHandlers'
 import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
 import { createSkillHandlers } from './skillHandlers'
@@ -1206,6 +1207,8 @@ const mockQuotas: Record<string, any> = {
         expires_at: inOneHour,
         last_error: 'unexpected status code: 403: {"error":{"type":"permission_denied","message":"api key is disabled"}}',
         last_error_at: new Date(now.getTime() - 4 * 60 * 1000).toISOString(),
+        freshness: 'unauthorized',
+        freshness_reason: 'unexpected status code: 403: {"error":{"type":"permission_denied","message":"api key is disabled"}}',
         backoff: { failures: 3, next_attempt_at: new Date(now.getTime() + 36 * 60 * 1000).toISOString() },
         windows: [
             {
@@ -2155,6 +2158,9 @@ const mockBuiltinMcpSources = new Set(['server-webtools', 'advisor'])
 
 const mockUiPrefs: Record<string, unknown> = {};
 
+// Scenario bool flags switched during this mock session (unset = on).
+const mockScenarioBoolFlags = new Map<string, boolean>()
+
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
 
@@ -2620,7 +2626,23 @@ export const handlers = [
     // ============================================
     // v2 Provider Catalog API (for ConnectProviderDialog)
     // ============================================
-    http.get('/api/v2/provider-catalog', () => {
+    http.get('/api/v2/provider-catalog', ({ request }) => {
+        const data = getMockProviderCatalogs()
+        // ?view=icons is the slim logo projection the real backend serves; the
+        // mock answers in the same shape so icon-only pages read it too.
+        if (new URL(request.url).searchParams.get('view') === 'icons') {
+            return HttpResponse.json({
+                success: true,
+                data: Object.fromEntries(Object.entries(data).map(([key, p]: [string, any]) => [key, {
+                    id: p.id,
+                    icon: p.icon,
+                    auth_type: p.auth_type,
+                    canonical_domain: p.canonical_domain,
+                    base_url_openai: p.base_url_openai,
+                    base_url_anthropic: p.base_url_anthropic,
+                }])),
+            })
+        }
         return HttpResponse.json({
             success: true,
             data: getMockProviderCatalogs(),
@@ -2910,7 +2932,12 @@ export const handlers = [
     // --- Playground (imagegen) mocks ---
 
     http.get('/api/v1/auth/validate', () => {
-        return HttpResponse.json({ valid: true, user: { username: 'admin', role: 'admin' } })
+        // The boot flags match the flag reads below: every power-up on.
+        return HttpResponse.json({
+            success: true,
+            valid: true,
+            flags: { skill_ide: true, guardrails: true, projects: true, design: true, remote_hosts: true },
+        })
     }),
 
     http.get('/api/v1/auth/token', () => {
@@ -3020,16 +3047,32 @@ export const handlers = [
         return HttpResponse.json({ success: true, data: { scenario, ...body } })
     }),
 
+    // Every flag of a scenario in one read (the batch the pages use).
+    http.get('/api/v1/scenario/:scenario/flags', ({ params }) => {
+        const { scenario } = params as { scenario: string }
+        const stringFlags = ['thinking_effort', 'recording_v2', 'custom_user_agent', 'web_tool', 'mcp_profile']
+        return HttpResponse.json({
+            success: true,
+            data: {
+                scenario,
+                // Mock mode keeps the gated features on so their pages are screenshot-able.
+                flags: { unified: true, separate: false, skip_usage: false, guardrails: true, skill_ide: true, projects: true },
+                string_flags: Object.fromEntries(stringFlags.map((flag) => [flag, mockScenarioStringFlags.get(`${scenario}/${flag}`) ?? ''])),
+            },
+        })
+    }),
+
     // Experimental feature flags (guardrails, skill_ide) —
     // enable them all in mock mode so their gated pages are screenshot-able.
     http.get('/api/v1/scenario/:scenario/flag/:flag', ({ params }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
-        return HttpResponse.json({ success: true, data: { scenario, flag, value: true } })
+        return HttpResponse.json({ success: true, data: { scenario, flag, value: mockScenarioBoolFlags.get(`${scenario}/${flag}`) ?? true } })
     }),
 
     http.put('/api/v1/scenario/:scenario/flag/:flag', async ({ params, request }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
         const body = await request.json() as { value?: boolean }
+        mockScenarioBoolFlags.set(`${scenario}/${flag}`, body.value ?? true)
         return HttpResponse.json({ success: true, data: { scenario, flag, value: body.value ?? true } })
     }),
 
@@ -3159,6 +3202,7 @@ export const handlers = [
                 { key: 'skip_usage', label: 'Skip usage in response', description: 'Strip usage from responses.', type: 'bool', category: 'response', shared: true, inheritance_mode: 'or' },
                 { key: 'disable_thinking_budget', label: 'Remove thinking budget', description: 'Remove thinking.budget_tokens from Anthropic-compatible upstream requests while retaining the thinking mode. Use for providers that reject a budget; Anthropic’s enabled thinking requires one.', type: 'bool', category: 'reasoning' },
                 { key: 'thinking_effort', label: 'Thinking', description: 'Extended thinking control.', type: 'enum', category: 'reasoning', options: [{ value: '', label: 'By Client' }, { value: 'off', label: 'Off' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'max', label: 'Max' }], shared: true, inheritance_mode: 'override' },
+                { key: 'thinking_levels', label: 'Thinking levels', description: 'Thinking levels this route\'s model accepts, using the vendors\' own names. Other levels can be typed in and are sent as written.', type: 'multi_enum', category: 'reasoning', allow_custom: true, options: [{ value: 'off', label: 'Off (no thinking parameters)' }, { value: 'none', label: 'None (OpenAI)' }, { value: 'minimal', label: 'Minimal (OpenAI, Gemini)' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'xhigh', label: 'XHigh' }, { value: 'max', label: 'Max (Anthropic, OpenAI)' }, { value: 'ultra', label: 'Ultra (Codex)' }] },
                 { key: 'vision_proxy_service', label: 'Vision Proxy', description: 'Describe images via a vision-capable model.', type: 'service_ref', category: 'vision' },
                 { key: 'web_tool', label: 'Web Tool', description: "Use the gateway's built-in Web Tool (search/fetch) on demand — handy for Claude Code and more.", type: 'multi_enum', category: 'tools', options: [{ value: 'mcp_web_search', label: 'Web Search' }, { value: 'mcp_web_fetch', label: 'Web Fetch' }] },
                 { key: 'session_affinity', label: 'Session affinity', description: 'TTL in seconds for session pinning.', type: 'int', category: 'routing', placeholder: 'e.g. 3600', shared: true, inheritance_mode: 'override' },
@@ -3279,12 +3323,12 @@ export const handlers = [
         return HttpResponse.json({
             success: true,
             data: isNewcomer ? [] : [
-                { time: new Date(now - 2 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'claude_code', alias_hits: ['credit_card'], credential_names: [] },
-                { time: new Date(now - 8 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'response', scenario: 'openai', alias_hits: [], credential_names: [] },
-                { time: new Date(now - 15 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'openai', alias_hits: ['prompt_injection'], credential_names: ['OpenAI'] },
-                { time: new Date(now - 32 * 60 * 1000).toISOString(), verdict: 'mask', phase: 'request', scenario: 'claude_code', alias_hits: ['ssn'], credential_names: [] },
-                { time: new Date(now - 45 * 60 * 1000).toISOString(), verdict: 'review', phase: 'response', scenario: 'anthropic', alias_hits: ['ssn'], credential_names: [] },
-                { time: new Date(now - 60 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'request', scenario: 'custom', alias_hits: [], credential_names: [] },
+                { time: new Date(now - 2 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'claude_code', alias_hits: ['credit_card'] },
+                { time: new Date(now - 8 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'response', scenario: 'openai', alias_hits: [] },
+                { time: new Date(now - 15 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'openai', alias_hits: ['prompt_injection'] },
+                { time: new Date(now - 32 * 60 * 1000).toISOString(), verdict: 'mask', phase: 'request', scenario: 'claude_code', alias_hits: ['ssn'] },
+                { time: new Date(now - 45 * 60 * 1000).toISOString(), verdict: 'review', phase: 'response', scenario: 'anthropic', alias_hits: ['ssn'] },
+                { time: new Date(now - 60 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'request', scenario: 'custom', alias_hits: [] },
             ],
         })
     }),
@@ -3296,10 +3340,6 @@ export const handlers = [
     // Mock mode does not contact the remote policy registry.
     http.get('/api/v1/guardrails/registry', () => {
         return HttpResponse.json({ success: true, url: '', policies: [] })
-    }),
-
-    http.get('/api/v1/guardrails/credentials', () => {
-        return HttpResponse.json({ success: true, data: [] })
     }),
 
     // ============================================
@@ -3323,7 +3363,7 @@ export const handlers = [
                     { id: 'server-webtools', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'tingly-box', args: ['mcp-builtin'],
                         env: { WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'deepseek', DEEPSEEK_API_KEY: '__set__' } },
-                    { id: 'advisor', enabled: true, transport: 'advisor', advisor: { model: 'claude-sonnet-5' } },
+                    { id: 'advisor', name: 'Built-in Advisor', origin: 'builtin', enabled: true, transport: 'inprocess', visibility: 'client' },
                     {
                         id: 'filesystem', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/home/user/projects'],
@@ -3390,9 +3430,9 @@ export const handlers = [
             ],
         }
         const advisor = {
-            id: 'advisor', name: 'Advisor', origin: 'builtin', transport: 'advisor',
+            id: 'advisor', name: 'Built-in Advisor', origin: 'builtin', transport: 'inprocess',
             address: '', state: 'connected', processing: 'standard',
-            tools: [tool('advisor', 'advisor', 'Consult a second model', 'virtual', { client: false, gateway: true })],
+            tools: [tool('advisor', 'advisor', 'Consult a second model', 'mcp', { client: true, gateway: false })],
         }
         return HttpResponse.json({
             success: true,
@@ -3684,10 +3724,8 @@ export const handlers = [
     http.get('/api/v1/usage/stats', ({ request }) => {
         const url = new URL(request.url)
         const groupBy = url.searchParams.get('group_by')
-        // A Team scope reads as its (single, in this mock) key's usage.
         const teamID = url.searchParams.get('team_id')
         const userID = url.searchParams.get('user_id')
-            || (teamID ? mockSharingKeys.find((key) => key.team_id === teamID)?.user_id ?? 'none' : null)
         const modelParam = url.searchParams.get('model')
         const providerParam = url.searchParams.get('provider')
         const userUsage = [
@@ -3696,7 +3734,18 @@ export const handlers = [
             { key: 'user-design', user_id: 'user-design', request_count: 1256, total_tokens: 5790000, total_input_tokens: 3110000, total_output_tokens: 2260000, cache_read_tokens: 420000, cache_write_tokens: 50400, error_count: 4, error_rate: 0.0032 },
             { key: 'user-mobile', user_id: 'user-mobile', request_count: 934, total_tokens: 3680000, total_input_tokens: 2180000, total_output_tokens: 1420000, cache_read_tokens: 80000, cache_write_tokens: 9600, error_count: 19, error_rate: 0.0203 },
             { key: 'user-support', user_id: 'user-support', request_count: 226, total_tokens: 930000, total_input_tokens: 540000, total_output_tokens: 370000, cache_read_tokens: 20000, cache_write_tokens: 2400, error_count: 1, error_rate: 0.0044 },
-        ]
+        ].filter(row => (!userID || row.user_id === userID) && (!teamID || mockSharingKeys.some(
+            key => key.user_id === row.user_id && key.team_id === teamID,
+        )))
+        if (groupBy === 'team_user') {
+            const data = userUsage.flatMap(row => {
+                const token = mockSharingKeys.find(key => key.user_id === row.user_id)
+                if (!token && row.user_id !== 'admin') return []
+                const key = token?.team_id ?? ''
+                return [{ ...row, key }]
+            })
+            return HttpResponse.json({ success: true, data })
+        }
         if (groupBy === 'user') {
             const scopeKey = modelParam ? `model:${modelParam}` : providerParam ? `provider:${providerParam}` : ''
             if (!scopeKey) {
@@ -3819,10 +3868,32 @@ export const handlers = [
             },
         ]
 
+        const scoped = !!(userID || teamID)
+        const userScale = scoped ? userUsage.reduce((sum, row) => sum + row.total_tokens, 0) / 46480000 : 1
+        const scale = (value: number) => Math.round(value * userScale)
+        const models = modelUsageBase
+            .map((model) => {
+                const requestCount = scale(model.request_count)
+                const errorCount = scale(model.error_count)
+                return {
+                    ...model,
+                    request_count: requestCount,
+                    total_tokens: scale(model.total_tokens),
+                    total_input_tokens: scale(model.total_input_tokens),
+                    total_output_tokens: scale(model.total_output_tokens),
+                    cache_read_tokens: scale(model.cache_read_tokens),
+                    cache_write_tokens: scale(model.cache_write_tokens),
+                    streamed_count: scale(model.streamed_count),
+                    error_count: errorCount,
+                    error_rate: requestCount > 0 ? errorCount / requestCount : 0,
+                }
+            })
+            .filter((stat) => !scoped || stat.total_tokens > 0)
+
         if (groupBy === 'provider') {
-            const providerNames = new Map(modelUsageBase.map((m) => [m.provider_uuid, m.provider_name]))
+            const providerNames = new Map(models.map((m) => [m.provider_uuid, m.provider_name]))
             const totalsByProvider = new Map<string, { request_count: number; total_tokens: number; total_input_tokens: number; total_output_tokens: number; cache_read_tokens: number; cache_write_tokens: number; error_count: number }>()
-            for (const m of modelUsageBase) {
+            for (const m of models) {
                 const totals = totalsByProvider.get(m.provider_uuid) || { request_count: 0, total_tokens: 0, total_input_tokens: 0, total_output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, error_count: 0 }
                 totals.request_count += m.request_count
                 totals.total_tokens += m.total_tokens
@@ -3845,31 +3916,7 @@ export const handlers = [
             })
         }
 
-        const userScale = userID
-            ? (userUsage.find((item) => item.user_id === userID)?.total_tokens || 0) / 46480000
-            : 1
-        const scale = (value: number) => Math.round(value * userScale)
-        return HttpResponse.json({
-            success: true,
-            data: modelUsageBase
-                .map((model) => {
-                    const requestCount = scale(model.request_count)
-                    const errorCount = scale(model.error_count)
-                    return {
-                        ...model,
-                        request_count: requestCount,
-                        total_tokens: scale(model.total_tokens),
-                        total_input_tokens: scale(model.total_input_tokens),
-                        total_output_tokens: scale(model.total_output_tokens),
-                        cache_read_tokens: scale(model.cache_read_tokens),
-                        cache_write_tokens: scale(model.cache_write_tokens),
-                        streamed_count: scale(model.streamed_count),
-                        error_count: errorCount,
-                        error_rate: requestCount > 0 ? errorCount / requestCount : 0,
-                    }
-                })
-                .filter((stat) => !userID || stat.total_tokens > 0),
-        })
+        return HttpResponse.json({ success: true, data: models })
     }),
 
     http.get('/api/v1/usage/timeseries', ({ request }) => {
@@ -3944,7 +3991,11 @@ export const handlers = [
         }
 
         let data
-        if (interval === 'minute') {
+        if (interval === '5m') {
+            // today / yesterday: the five-minute buckets the chart draws
+            const count = inferCount(5 * 60 * 1000) || 288
+            data = generatePoints(Math.min(count, 288), 5 * 60 * 1000, 5000, true)
+        } else if (interval === 'minute') {
             // today / yesterday: one point per 15 minutes → 96 points
             const count = inferCount(15 * 60 * 1000) || 96
             data = generatePoints(Math.min(count, 96), 15 * 60 * 1000, 12000, true)
@@ -4220,6 +4271,21 @@ export const handlers = [
     // Bot access + interaction APIs. The fixtures intentionally include an
     // authorized Direct Chat, an observed-but-denied Direct Chat, and a Group
     // so the Notify work surface can exercise every primary state.
+    // Batch capability read (GET /api/v1/bots/capabilities?bots=a,b) — the
+    // bots pages use this in place of one request per bot. Mirrors the
+    // single-bot fixture below, keyed by the requested UUIDs.
+    http.get('/api/v1/bots/capabilities', ({ request }) => {
+        const uuids = new URL(request.url).searchParams.get('bots')?.split(',').filter(Boolean) ?? []
+        return HttpResponse.json({bots: uuids.map((uuid) => ({
+            bot_uuid: uuid,
+            capabilities: [
+                {bot_uuid: uuid, capability: 'remote_control', enabled: true, config: {}},
+                {bot_uuid: uuid, capability: 'notify', enabled: true, config: {}},
+            ],
+            bot_running: true,
+        }))})
+    }),
+
     http.get('/api/v1/bots/:bot/capabilities', ({ params }) => {
         return HttpResponse.json({capabilities: [
             {bot_uuid: params.bot, capability: 'remote_control', enabled: true, config: {}},
@@ -4628,6 +4694,7 @@ export const handlers = [
             exists: true,
             preferences: { model_reasoning_effort: 'high' },
             writeCatalog: true,
+            respectSystemProxy: false,
         })
     }),
 
@@ -4670,6 +4737,11 @@ export const handlers = [
                 { type: 'session', balance: false, text: '14% left', used_percent: 86, resets_at: hours(2.2), limit_reached: false },
                 { type: 'weekly', balance: false, text: '81% left', used_percent: 19, resets_at: hours(80), limit_reached: false },
             ]
+        // ?mockQuota=lastKnown: the route's provider was refused after a good
+        // reading, so the segments are last-known (.design/quota-freshness.md).
+        if (new URLSearchParams(window.location.search).get('mockQuota') === 'lastKnown') {
+            for (const seg of quota) Object.assign(seg, { freshness: 'unauthorized', fetched_at: hours(-3) })
+        }
         return HttpResponse.json({
             scenario: profile ? `claude_code:${profile}` : 'claude_code',
             requested_model: tier.model, provider_name: tier.provider_name, provider_model: tier.provider_model, quota,
@@ -4830,6 +4902,11 @@ export const handlers = [
             if (v) lines.push(`${k} = "${v}"`)
         }
         lines.push('')
+        if (body?.respectSystemProxy === true) {
+            lines.push('[features]')
+            lines.push('respect_system_proxy = true')
+            lines.push('')
+        }
         lines.push('[model_providers.tingly-box]')
         lines.push('name = "OpenAI using Tingly Box"')
         lines.push(`base_url = "${baseUrl}"`)
@@ -4885,5 +4962,8 @@ export const handlers = [
             message: 'Codex configuration applied',
         })
     }),
+    // Before Projects': a remote host's ids and the merged lists (D14).
+    ...remoteGatewayHandlers,
     ...projectsHandlers,
+    ...remoteHostsHandlers,
 ]

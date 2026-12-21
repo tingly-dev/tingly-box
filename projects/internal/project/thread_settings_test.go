@@ -288,3 +288,33 @@ func TestWorkerCanLeaveUnavailableProfileWithoutLauncher(t *testing.T) {
 	f.report(t)
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
 }
+
+// Claude Code loads the skills of a project's other directories only when it
+// is launched with --add-dir; the settings' additionalDirectories just widen
+// the file tools (script/probe/cc-skill-dirs.sh, Claude Code 2.1.337).
+func TestWorkerLaunchAddsTheProjectsOtherDirectories(t *testing.T) {
+	f := newFixture(t, func(turn *enginetest.Turn) error { turn.Say("done", 1, 1); return nil })
+	other := realTempDir(t)
+	f.project.Repos = append(f.project.Repos, db.Repo{Path: other})
+	require.NoError(t, f.store.SaveProject(f.project))
+
+	worker, err := f.threads.Start(t.Context(), f.project, StartSpec{Task: "review"})
+	require.NoError(t, err)
+	f.report(t)
+	waitStatus(t, f.store, worker.ID, db.ThreadIdle)
+
+	launches := f.agent.Launches()
+	require.Len(t, launches, 1)
+	assert.Equal(t, []string{other}, launches[0].AddDirs, "the other directory, not the thread's own")
+	settings, err := os.ReadFile(launches[0].SettingsPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(settings), `"additionalDirectories"`)
+	assert.Contains(t, string(settings), other, "the settings still grant it")
+
+	folder, err := f.startFolder(realTempDir(t), FolderThreadSpec{Task: "review"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, folder.ID, db.ThreadIdle)
+	launches = f.agent.Launches()
+	require.Len(t, launches, 2)
+	assert.Empty(t, launches[1].AddDirs, "a folder session belongs to no project directories")
+}

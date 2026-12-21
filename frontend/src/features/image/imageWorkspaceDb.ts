@@ -1,3 +1,4 @@
+import { DEFAULT_DRAWING_ID } from './imageProfileTypes';
 import { useSyncExternalStore } from 'react';
 
 // Durable copy of what the user builds on the image pages — profiles, kept
@@ -15,7 +16,7 @@ import { useSyncExternalStore } from 'react';
 //
 // A page-free module: the sidebar reaches it through the profile store.
 //
-// Browser-local until the backend store lands (.design/image-profile.md §4).
+// Browser-local until the backend store lands (.design/image-workspace.md).
 
 const DB_NAME = 'tingly-image-workspace';
 // 2 added imagePrompts, 3 ideaPrompts; onupgradeneeded only creates the stores that are missing.
@@ -66,18 +67,18 @@ const openDb = (): Promise<IDBDatabase | null> => {
     return opening;
 };
 
-const read = <T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> => new Promise((resolve) => {
+const read = <T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> => new Promise((resolve, reject) => {
     try {
         const request = db.transaction(store, 'readonly').objectStore(store).get(key);
         request.onsuccess = () => resolve(request.result as T | undefined);
-        request.onerror = () => resolve(undefined);
-    } catch {
-        resolve(undefined);
+        request.onerror = () => reject(request.error);
+    } catch (error) {
+        reject(error);
     }
 });
 
 // What each collection's store holds right now, by id, as the very objects
-// written. `null` = unknown: the next save rewrites the collection whole.
+// written. `null` = unknown: never replace a partially read collection.
 const stored: Record<Collection, Map<string, unknown> | null> = { profiles: null, assets: null, snippets: null, imagePrompts: null, ideaPrompts: null };
 
 /** The collection as the last session left it, in order; empty when nothing was kept. */
@@ -85,11 +86,15 @@ export const loadCollection = async <T extends Identified>(name: Collection): Pr
     const db = await openDb();
     if (!db) return [];
     const ids = await read<string[]>(db, ORDER, name);
+    if (ids === undefined) {
+        stored[name] = new Map();
+        return [];
+    }
     if (!Array.isArray(ids)) return [];
-    const results: Array<T | undefined> = await Promise.all(ids.map((id) => read<T>(db, name, String(id))));
-    const items = results.filter((item): item is T => item !== undefined);
+    const results: Array<T | undefined> = await Promise.all(ids.map((id) => read<T>(db, name, String(id)).catch(() => undefined)));
+    const items = results.filter((item, i): item is T => item !== undefined && item.id === ids[i]);
     // A listed record that did not read back: the store is not what the
-    // list says, so leave it unknown and let the next save rewrite it.
+    // list says. Do not let a partial profile list replace it.
     stored[name] = items.length === ids.length ? new Map(items.map((item) => [item.id, item])) : null;
     return items;
 };
@@ -100,9 +105,18 @@ export const loadCollection = async <T extends Identified>(name: Collection): Pr
 const write = (db: IDBDatabase, name: Collection, items: Identified[]): Promise<boolean> => new Promise((resolve) => {
     try {
         const known = stored[name];
+        // Never replace a partially read profile collection or bulk-delete the
+        // system drawing. Keep the check inside the writer, below all callers.
+        if (!known) {
+            resolve(false);
+            return;
+        }
+        if (name === 'profiles' && known?.has(DEFAULT_DRAWING_ID) && !items.some(item => item.id === DEFAULT_DRAWING_ID)) {
+            resolve(false);
+            return;
+        }
         const transaction = db.transaction([name, ORDER], 'readwrite');
         const store = transaction.objectStore(name);
-        if (!known) store.clear();
         const ids = new Set<string>();
         for (const item of items) {
             ids.add(item.id);
@@ -187,6 +201,7 @@ export interface WorkspaceCollection<T extends Identified> {
     // False until the stored items are in: a page reached by reload should not
     // say "not found" / "nothing kept yet" about items still being read.
     useReady: () => boolean;
+    useReadFailed: () => boolean;
 }
 
 // A module-level store over one collection: starts empty, fills from
@@ -232,6 +247,7 @@ export const createWorkspaceCollection = <T extends Identified>(
             emit();
         },
         useItems: () => useSyncExternalStore(subscribe, () => items, () => items),
+        useReadFailed: () => useSyncExternalStore(subscribe, () => persist && ready && stored[name] === null, () => false),
         useReady: () => useSyncExternalStore(subscribe, () => ready, () => ready),
     };
 };

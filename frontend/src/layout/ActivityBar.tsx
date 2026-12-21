@@ -1,6 +1,6 @@
-import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
+import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar, ExpandMore as IconExpandMore } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
-import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, Collapse, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +16,8 @@ import {
     activityExpandHandleSx,
     activityIconsScrollSx,
     activityItemSx,
+    activitySectionsSx,
+    railFocusSx,
     navRowSelectedSx,
     activityLogoButtonSx,
     activityLogoCellSx,
@@ -23,7 +25,8 @@ import {
 } from './styles';
 import { REPO_URL } from './links';
 import { useSidebarCollapsed } from './useSidebarCollapsed';
-import type { ActivityItem } from './types';
+import type { ActivityItem, RailSection } from './types';
+import { onRailKeyDown } from './railKeys';
 import { PreferencesMenu } from './PreferencesMenu';
 import { QuotaMenu } from './QuotaMenu';
 import { CoachMark } from '@tingly/ui';
@@ -37,10 +40,45 @@ const MockProfileSwitch = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK =
     ? lazy(() => import('./MockProfileSwitch').then((module) => ({ default: module.MockProfileSwitch })))
     : null;
 
+const alwaysOpen = () => true;
+
+const railLabelSx = (active: boolean) => ({
+    fontWeight: active ? 600 : 400,
+    color: 'inherit',
+    textAlign: 'center',
+    lineHeight: 1.2,
+    maxWidth: '100%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+}) as const;
+
+type RailBlock =
+    | { type: 'item'; item: ActivityItem }
+    | { type: 'group'; group: NonNullable<ActivityItem['railGroup']>; items: ActivityItem[] };
+
+/** The rail's entries in order: adjacent items of one `railGroup` become one group. */
+export function railBlocks(items: ActivityItem[]): RailBlock[] {
+    const blocks: RailBlock[] = [];
+    for (const item of items) {
+        const last = blocks[blocks.length - 1];
+        if (item.railGroup && last?.type === 'group' && last.group.key === item.railGroup.key) last.items.push(item);
+        else if (item.railGroup) blocks.push({ type: 'group', group: item.railGroup, items: [item] });
+        else blocks.push({ type: 'item', item });
+    }
+    return blocks;
+}
+
 interface ActivityBarProps {
     activityItems: ActivityItem[];
     activeActivity: string;
     onActivityClick: (item: ActivityItem) => void;
+    /** The open page's section of an expandable item (Gateway → Agent, Team, …). */
+    activeSection?: string;
+    onSectionClick?: (item: ActivityItem, section: RailSection) => void;
+    /** Which rail groups are unfolded (each on its own; railSections.useRailOpen). */
+    isOpen?: (key: string) => boolean;
+    setOpen?: (key: string, open: boolean) => void;
     onStandaloneNavigate?: () => void;
     /** Another callout is showing; hold this one back until it closes. */
     tipsBlocked?: boolean;
@@ -50,6 +88,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     activityItems,
     activeActivity,
     onActivityClick,
+    activeSection,
+    onSectionClick,
+    isOpen = alwaysOpen,
+    setOpen,
     onStandaloneNavigate,
     tipsBlocked = false,
 }) => {
@@ -71,6 +113,99 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     const userButtonRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setUserButtonEl(el);
     }, []);
+
+    // A group's header in the rail (Gateway, Workspace), drawn like a
+    // grouped sidebar's header (SidebarGroupHeader, as in Design → Image): a
+    // quiet title and a small caret at the right edge, a label rather than a
+    // destination. The whole line folds the rows below; each group's fold is
+    // its own. A header never carries its members' dots, folded or not: the
+    // dot belongs to the item it is about (user, 2026-12-19).
+    const foldHeader = ({ key, label, title = label, open, active, ref, children }: {
+        key: string; label: string; title?: string; open: boolean; active: boolean;
+        ref?: React.Ref<HTMLDivElement>; children: React.ReactNode;
+    }) => {
+        const groupId = `rail-sections-${key}`;
+        return (
+            <>
+                <ListItemButton
+                    ref={ref}
+                    data-rail-item
+                    data-rail-parent={key}
+                    aria-expanded={open}
+                    aria-controls={groupId}
+                    title={title}
+                    onClick={() => setOpen?.(key, !open)}
+                    sx={{
+                        ...railFocusSx,
+                        // Fixed layout: the title is centred on the rail's
+                        // axis like the items below it, and the caret is pinned
+                        // to the right edge, out of the flow, so it never
+                        // pushes the title off-centre. The equal side padding
+                        // keeps a title clear of the caret's glyph.
+                        mx: 0.25, px: '12px', minHeight: 32, justifyContent: 'center', gap: 0,
+                        color: active ? 'text.primary' : 'text.secondary',
+                        '&:hover': { bgcolor: 'action.hover', color: 'text.primary', '& .rail-caret': { color: 'text.primary' } },
+                    }}
+                >
+                    <Typography noWrap sx={{ flex: 1, textAlign: 'center', fontSize: fontSizes.micro, fontWeight: 600, color: 'inherit', minWidth: 0 }}>
+                        {label}
+                    </Typography>
+                    <Box component="span" sx={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex' }}>
+                        {open
+                            ? <IconExpandMore className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />
+                            : <IconChevronRight className="rail-caret" aria-hidden sx={{ fontSize: 14, color: 'text.disabled' }} />}
+                    </Box>
+                </ListItemButton>
+                <Collapse in={open} timeout={150} unmountOnExit>
+                    <Box id={groupId} role="group" aria-label={title} sx={activitySectionsSx}>
+                        {children}
+                    </Box>
+                </Collapse>
+            </>
+        );
+    };
+
+    // A rail entry that opens an activity; `childOf` when it sits in a group.
+    const itemButton = (item: ActivityItem, { childOf }: { childOf?: string } = {}) => {
+        const isActiveItem = activeActivity === item.key;
+        // Mirrors Layout.handleActivityClick's own targetPath logic, so the
+        // rendered href always matches where a click would actually navigate —
+        // even for activities that own a level-2 sidebar (item.children).
+        const firstNavChild = item.children?.find((c) => c.type !== 'divider');
+        const targetPath = item.defaultPath || item.path || firstNavChild?.path;
+        return (
+            <ListItemButton
+                key={item.key}
+                data-rail-item
+                data-rail-child={childOf}
+                ref={item.key === 'projects' ? workspaceRef : undefined}
+                component={targetPath ? RouterLink : 'div'}
+                to={targetPath}
+                aria-current={childOf && isActiveItem ? 'page' : undefined}
+                onClick={() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); }}
+                sx={activityItemSx({
+                    ...railFocusSx,
+                    '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                    ...(isActiveItem && navRowSelectedSx),
+                })}
+            >
+                <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
+                    <Badge
+                        color="warning"
+                        variant="dot"
+                        invisible={!item.attention}
+                        title={item.attention}
+                        aria-label={item.attention}
+                    >
+                        {item.icon}
+                    </Badge>
+                </ListItemIcon>
+                <Typography variant="caption" title={item.label} sx={railLabelSx(isActiveItem)}>
+                    {item.railLabel ?? item.label}
+                </Typography>
+            </ListItemButton>
+        );
+    };
 
     return (
         <Box
@@ -111,59 +246,77 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             </Box>
 
             {/* Activity Icons */}
-            <Box sx={activityIconsScrollSx}>
-                {activityItems.filter((item) => !item.railHidden).map((item) => {
+            <Box sx={activityIconsScrollSx} onKeyDown={onRailKeyDown(setOpen)}>
+                {railBlocks(activityItems.filter((item) => !item.railHidden)).map((block) => {
+                    if (block.type === 'group') {
+                        // A group (Workspace) folds like Gateway, but each
+                        // member is a whole activity with its own sidebar.
+                        const { group, items } = block;
+                        const open = isOpen(group.key);
+                        const active = items.some((item) => item.key === activeActivity);
+                        return (
+                            <Box key={`group-${group.key}`}>
+                                {items[0].railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
+                                {foldHeader({
+                                    key: group.key, label: group.label, open, active,
+                                    // The Projects tip points at the group while it is folded.
+                                    ref: !open && items.some((item) => item.key === 'projects') ? workspaceRef : undefined,
+                                    children: items.map((item) => itemButton(item, { childOf: group.key })),
+                                })}
+                            </Box>
+                        );
+                    }
+                    const item = block.item;
                     const isActiveItem = activeActivity === item.key;
-                    // Mirrors Layout.handleActivityClick's own targetPath logic, so the
-                    // rendered href always matches where a click would actually navigate —
-                    // even for activities that own a level-2 sidebar (item.children).
-                    const firstNavChild = item.children?.find((c) => c.type !== 'divider');
-                    const targetPath = item.defaultPath || item.path || firstNavChild?.path;
-
+                    if (item.sections?.length) {
+                        // A group of sections: the header folds them, and each
+                        // section opens a page.
+                        return (
+                            <Box key={item.key}>
+                                {item.railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
+                                {foldHeader({
+                                    key: item.key, label: item.railLabel ?? item.label, title: item.label,
+                                    open: isOpen(item.key), active: isActiveItem,
+                                    children: item.sections.map((section) => {
+                                        const active = isActiveItem && activeSection === section.key;
+                                        return (
+                                            <ListItemButton
+                                                key={section.key}
+                                                data-rail-item
+                                                data-rail-child={item.key}
+                                                component={RouterLink}
+                                                to={section.defaultPath}
+                                                title={section.label}
+                                                aria-current={active ? 'page' : undefined}
+                                                onClick={() => onSectionClick?.(item, section)}
+                                                sx={activityItemSx({
+                                                    ...railFocusSx,
+                                                    '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                                                    ...(active && navRowSelectedSx),
+                                                })}
+                                            >
+                                                <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
+                                                    {section.icon}
+                                                </ListItemIcon>
+                                                <Typography variant="caption" sx={railLabelSx(active)}>
+                                                    {section.label}
+                                                </Typography>
+                                            </ListItemButton>
+                                        );
+                                    }),
+                                })}
+                            </Box>
+                        );
+                    }
                     return (
-                        <ListItemButton
-                            key={item.key}
-                            ref={item.key === 'projects' ? workspaceRef : undefined}
-                            component={targetPath ? RouterLink : 'div'}
-                            to={targetPath}
-                            onClick={() => { if (item.key === 'projects') dismissWorkspaceTip(); onActivityClick(item); }}
-                            sx={activityItemSx({
-                                '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
-                                ...(isActiveItem && navRowSelectedSx),
-                            })}
-                        >
-                            <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
-                                <Badge
-                                    color="warning"
-                                    variant="dot"
-                                    invisible={!item.attention}
-                                    title={item.attention}
-                                    aria-label={item.attention}
-                                >
-                                    {item.icon}
-                                </Badge>
-                            </ListItemIcon>
-                            <Typography
-                                variant="caption"
-                                title={item.label}
-                                sx={{
-                                    fontWeight: isActiveItem ? 600 : 400,
-                                    color: 'inherit',
-                                    textAlign: 'center',
-                                    lineHeight: 1.2,
-                                    maxWidth: '100%',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                }}
-                            >
-                                {item.railLabel ?? item.label}
-                            </Typography>
-                        </ListItemButton>
+                        <React.Fragment key={item.key}>
+                            {item.railDivider && <Divider sx={{ mx: 2, my: 1 }} />}
+                            {itemButton(item)}
+                        </React.Fragment>
                     );
                 })}
 
-                <CoachMark open={!workspaceTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!workspaceEl?.isConnected} anchorEl={workspaceEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Workspace' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissWorkspaceTip} />
+                <CoachMark open={!workspaceTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!workspaceEl?.isConnected} anchorEl={workspaceEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissWorkspaceTip} />
                 <Divider sx={{ mx: 2, my: 1 }} />
 
                 {/* Help — the onboarding front door now (replaces the old
@@ -174,6 +327,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     one flow. */}
                     <Tooltip title={t('layout.help', { defaultValue: 'Tips & Help' })} placement="right" arrow>
                         <ListItemButton
+                            data-rail-item
                             component={RouterLink}
                             to="/help"
                             onClick={onStandaloneNavigate}

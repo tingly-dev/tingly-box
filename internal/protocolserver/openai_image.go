@@ -1,6 +1,7 @@
 package protocolserver
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -125,6 +126,11 @@ func (ph *ProtocolHandler) HandleOpenAIImageGeneration(c *gin.Context) {
 
 	actualModel := selectedService.Model
 	req.Model = openai.ImageModel(actualModel)
+	// Reject unsupported combinations as a caller error before any billable call.
+	if err := imagegen.GenerationOutput(&req).ValidateRoute(imagegen.DetectVendor(provider), actualModel); err != nil {
+		writeErrorResponse(c, http.StatusBadRequest, ErrorResponse{Error: ErrorDetail{Message: err.Error(), Type: "invalid_request_error"}})
+		return
+	}
 
 	sessionID := resolveSessionID(c, &req)
 	c.Request = c.Request.WithContext(typ.WithSessionID(c.Request.Context(), sessionID))
@@ -136,7 +142,7 @@ func (ph *ProtocolHandler) HandleOpenAIImageGeneration(c *gin.Context) {
 	// The OpenAI client wrapper handles vendor fragmentation internally:
 	// OpenAI-compatible providers go straight through the SDK, DashScope and
 	// MiniMax are dispatched to their native imagegen adapters, and Codex
-	// (ChatGPT OAuth) rides the Responses API. The handler stays uniform.
+	// (ChatGPT OAuth) uses Responses or native Images for GIF. The handler stays uniform.
 	wrapper := ph.deps.ClientPool.GetOpenAIClient(c.Request.Context(), provider, actualModel)
 	resp, cancel, err := forwarding.ForwardOpenAIImageGeneration(fc, wrapper, &req)
 	if cancel != nil {
@@ -154,7 +160,7 @@ func (ph *ProtocolHandler) HandleOpenAIImageGeneration(c *gin.Context) {
 	ph.trackUsageWithTokenUsage(c, usage, nil)
 
 	// Persist generated images under the config image directory (best-effort).
-	ph.persistImageGeneration(&req, resp)
+	ph.persistImageGeneration(c.Request.Context(), &req, resp)
 
 	c.JSON(http.StatusOK, resp)
 }
@@ -166,23 +172,32 @@ func parseImageGenerationRequest(body []byte, req *openai.ImageGenerateParams) e
 		return err
 	}
 	var extension struct {
-		ReasoningEffort string `json:"reasoning_effort"`
+		ReasoningEffort string           `json:"reasoning_effort"`
+		Stream          bool             `json:"stream"`
+		Svg             *json.RawMessage `json:"svg"`
+		PromptRewriter  *json.RawMessage `json:"prompt_rewriter"`
+		FrameCount      *int64           `json:"frame_count"`
+		FrameDuration   *int64           `json:"frame_duration_ms"`
 	}
 	if err := json.Unmarshal(body, &extension); err != nil {
 		return err
 	}
 	imagegen.SetReasoningEffort(req, extension.ReasoningEffort)
-	return nil
+	output := imagegen.GenerationOutput(req)
+	output.Stream = extension.Stream
+	output.HasSVG = extension.Svg != nil
+	output.PromptRewriter = extension.PromptRewriter != nil
+	return output.Validate()
 }
 
 // persistImageGeneration saves generated images and their prompts under the
-// configured image directory (configDir/image/YYYYMMDD/). It is best-effort:
+// configured image directory (configDir/image/YYYY-MM/). It is best-effort:
 // any failure is logged but never blocks the response to the caller.
 //
 // This used to live inside the Codex client and wrote to .tingly-image/ in the
 // process working directory. It now belongs to the server layer so persistence
 // is uniform across providers and rooted at the application config directory.
-func (ph *ProtocolHandler) persistImageGeneration(req *openai.ImageGenerateParams, resp *openai.ImagesResponse) {
+func (ph *ProtocolHandler) persistImageGeneration(ctx context.Context, req *openai.ImageGenerateParams, resp *openai.ImagesResponse) {
 	var meta string
 	if req != nil {
 		meta = buildImagePersistMeta(imageMetaInfo{
@@ -190,31 +205,32 @@ func (ph *ProtocolHandler) persistImageGeneration(req *openai.ImageGenerateParam
 			Model:   string(req.Model),
 			Size:    string(req.Size),
 			Quality: string(req.Quality),
-			Format:  string(req.ResponseFormat),
+			Format:  string(req.OutputFormat),
 			Style:   string(req.Style),
 		})
 	}
-	ph.persistImages(resp, meta)
+	ph.persistImages(ctx, resp, meta)
 }
 
 // persistImageEdit is the edit-surface counterpart of persistImageGeneration:
 // same directory layout and best-effort semantics, with edit-shaped metadata.
-func (ph *ProtocolHandler) persistImageEdit(req *openai.ImageEditParams, resp *openai.ImagesResponse) {
+func (ph *ProtocolHandler) persistImageEdit(ctx context.Context, req *openai.ImageEditParams, resp *openai.ImagesResponse) {
 	var meta string
 	if req != nil {
 		meta = buildImagePersistMeta(imageMetaInfo{
 			Prompt:    req.Prompt,
 			Operation: "edit",
+			Format:    string(req.OutputFormat),
 			Model:     string(req.Model),
 			Size:      string(req.Size),
 			Quality:   string(req.Quality),
 		})
 	}
-	ph.persistImages(resp, meta)
+	ph.persistImages(ctx, resp, meta)
 }
 
 // imageMetaInfo carries the fields persisted alongside a generated or edited
-// image. Generation- and edit-only fields (Format/Style vs Operation) are
+// image. Generation- and edit-only fields (Style vs Operation) are
 // simply left zero by the caller that doesn't have them.
 type imageMetaInfo struct {
 	Prompt    string
@@ -248,10 +264,16 @@ func buildImagePersistMeta(info imageMetaInfo) string {
 
 // persistImages writes each base64 image in resp (plus an optional metadata
 // sidecar) under configDir/image/YYYY-MM/ (see internal/imagestore for the
-// layout). Shared by the generation and edit surfaces.
-func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta string) {
+// layout). Shared by the generation and edit surfaces. When ctx carries an
+// imagestore.SavedSink (an in-process caller such as the Images MCP source),
+// each image's saved path, or the reason it wasn't saved, is recorded there.
+func (ph *ProtocolHandler) persistImages(ctx context.Context, resp *openai.ImagesResponse, promptMeta string) {
 	if resp == nil || len(resp.Data) == 0 {
 		return
+	}
+	sink := imagestore.SinkFrom(ctx)
+	if sink != nil && sink.Source != "" && promptMeta != "" {
+		promptMeta += "Source: " + sink.Source + "\n"
 	}
 
 	baseDir := ""
@@ -278,28 +300,38 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 		return true
 	}
 
-	for _, img := range resp.Data {
+	for i, img := range resp.Data {
 		// Only base64-encoded images can be persisted locally; URL-based
 		// responses (e.g. some DashScope/MiniMax modes) are skipped.
 		if img.B64JSON == "" {
+			sink.Failed(i, "the provider returned a URL, not image data")
 			continue
 		}
 		if !ensureDir() {
+			for j := i; j < len(resp.Data); j++ {
+				sink.Failed(j, "could not create "+monthDir)
+			}
 			return
 		}
 
 		imageData, err := base64.StdEncoding.DecodeString(img.B64JSON)
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to decode base64 image data: %v", err)
+			sink.Failed(i, "invalid base64 image data")
 			continue
 		}
 
 		// YYYYMMDD-HHMMSS-<hex>: one response's images share the second and
 		// differ by the random part; the create is exclusive, so nothing is
 		// ever overwritten.
-		f, stem, err := imagestore.CreateNew(monthDir, now, ".png")
+		ext := imagegen.OutputExtension(imagegen.OutputMIME(imageData))
+		if ext == "" {
+			ext = ".png" // legacy providers without a recognised signature
+		}
+		f, stem, err := imagestore.CreateNew(monthDir, now, ext)
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to create image file: %v", err)
+			sink.Failed(i, err.Error())
 			continue
 		}
 		imagePath := f.Name()
@@ -309,10 +341,12 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 		}
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to write image file: %v", err)
+			sink.Failed(i, err.Error())
 			continue
 		}
 
 		logrus.Infof("[ImageGen] Saved image to: %s", imagePath)
+		sink.Saved(i, imagePath)
 
 		if promptMeta == "" {
 			continue

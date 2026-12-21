@@ -29,11 +29,12 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from './usageRanges';
-import { teamScopeId, teamScopeValue } from '@/features/dashboard/identityScope';
+import { identityQuery, teamScopeId, teamScopeValue } from '@/features/dashboard/identityScope';
+import type { Translate } from '@tingly/ui/utils/translate';
 
 // Owner label is rendered through t() so a live language switch updates it;
 // sharing-key labels carry their own display name instead.
-const identityLabel = (t: (key: string, options?: Record<string, unknown>) => string, identity: UsageIdentity): string =>
+const identityLabel = (t: Translate, identity: UsageIdentity): string =>
     identity.type === 'owner'
         ? t('dashboard.overview.mainAccount', { defaultValue: 'Main account' })
         : identity.label;
@@ -124,7 +125,8 @@ export default function DashboardFilterBar({
     const { t } = useTranslation();
     const { teams } = useTeamContext();
     const scopedTeamId = teamScopeId(selectedUser);
-    const scopedTeam = scopedTeamId ? teams.find((team) => team.id === scopedTeamId) : undefined;
+    const scopedKey = scopedTeamId && identityQuery(selectedUser).user_id;
+    const scopedTeam = scopedTeamId && !scopedKey ? teams.find((team) => team.id === scopedTeamId) : undefined;
     // Sharing keys grouped by Team; Teams without keys are skipped, and keys
     // whose Team isn't known (yet) stay selectable in a trailing group.
     const sharingKeyGroups = useMemo(() => {
@@ -275,6 +277,7 @@ export default function DashboardFilterBar({
                             sx={SELECT_SX}
                         >
                             <MenuItem value="all">{t('dashboard.overview.allIdentities', { defaultValue: 'All accounts' })}</MenuItem>
+                            {scopedKey && <MenuItem value={selectedUser}>{selectedIdentityLabel}</MenuItem>}
                             {usageIdentities.filter((identity) => identity.type === 'owner').map((identity) => (
                                 <MenuItem key={identity.userId} value={identity.userId}>
                                     {identity.label}

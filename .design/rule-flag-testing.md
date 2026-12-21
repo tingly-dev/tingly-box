@@ -97,6 +97,7 @@ or the chosen **endpoint**.
 | `block_tools` | openai_chat→openai_chat | `"web_search"` | `web_search` removed, `keep_me` kept | upstream body |
 | `skip_usage` | openai_chat→openai_chat | `true` | no `usage` block in response | client response |
 | `thinking_effort` | anthropic_v1→anthropic_beta | `high` | `thinking.type == "enabled"` | upstream body |
+| `thinking_levels` | openai_chat→openai_chat | `"low,high"`, client `medium` | `reasoning_effort` clamped to `low` | upstream body |
 | `claude_code_compat` | anthropic_v1→anthropic_beta | `true` | mid-convo `system`-role message folded away | upstream body |
 | `clean_header` | anthropic_v1→anthropic_beta | `true` | `x-anthropic-billing-header` block stripped | upstream body |
 | `cursor_compat` | openai_chat→openai_chat | `true` | array content flattened to a string | upstream body |

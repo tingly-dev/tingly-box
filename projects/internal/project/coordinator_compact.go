@@ -11,7 +11,7 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
-// /compact for the project conversation (.design/slash-commands.md). The
+// /compact for the project conversation (projects/.design/session-commands.md). The
 // message is queued like any other input, so it waits for the turn in flight
 // and survives a restart; when its turn comes the coordinator compacts
 // instead of answering.
@@ -143,7 +143,9 @@ func (s *coordinatorSessions) refreshContext(main *db.Thread, res agentboot.Comp
 	if window > 0 {
 		main.ContextWindow = int(window)
 	}
-	_ = s.c.store.SaveThreadUsage(main)
+	if s.c.store.SaveThreadUsage(main) == nil {
+		s.c.publishMain(main.ID)
+	}
 }
 
 // closeCard settles the compaction card of session id still open when its

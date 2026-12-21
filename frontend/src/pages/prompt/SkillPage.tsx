@@ -90,8 +90,10 @@ const SkillPage = () => {
         notify.notify(severity, message);
     };
 
+    // `loading` starts true and only the first read clears it: later reads (after
+    // add, edit, delete, refresh, import) swap the list in place, so the page,
+    // its open location and the skill being read stay mounted.
     const loadLocations = async () => {
-        setLoading(true);
         const result = await api.getSkillLocations();
         if (result.success) {
             setLocations(result.data || []);

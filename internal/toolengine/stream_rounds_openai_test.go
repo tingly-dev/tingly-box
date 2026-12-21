@@ -75,7 +75,7 @@ func TestStreamInterceptor_OpenAIChatFinalTextReachesClient(t *testing.T) {
 	}}
 	// Production registers every server tool; chunk suppression keys off it.
 	registry := coretool.NewVirtualToolRegistry()
-	registry.Register(coretool.VirtualTool{Name: "advisor"})
+	registry.Register(coretool.VirtualTool{Name: "echo"})
 	interceptor := NewGenericStreamInterceptor(
 		c, noopServerOps{}, &typ.Provider{UUID: "p"}, nil, registry, nil,
 		NewOpenAIChatAdapter(), forwarder, cannedExecutor{text: "tool output"},
@@ -131,6 +131,5 @@ func (e cannedExecutor) ExecuteTools(ctx context.Context, tools []Tool, m []map[
 	return out, nil
 }
 
-// A server-executed tool name. advisor is the built-in one every classifier
-// already recognises, so the harness needs no registry setup.
-const roundsToolName = "tingly_box_mcp__advisor__advisor"
+// A server-executed tool name: the "echo" virtual tool the tests register.
+const roundsToolName = "tingly_box_mcp__builtin__echo"

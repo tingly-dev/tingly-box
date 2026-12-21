@@ -58,6 +58,7 @@
 | [tier-routing.md](./tier-routing.md) | Tier-Based Service Routing | 设计说明；局部实施状态见正文 |
 | [smart-routing.md](./smart-routing.md) | Smart Routing 位置目录与 `first_user`/`latest_user` 语义 | 已实现；实现见 [package README](../internal/routing/smartrouting/README.md) |
 | [rule-flags.md](./rule-flags.md) | Rule Flags 设计与实操 | 设计说明；局部实施状态见正文 |
+| [thinking-levels.md](./thinking-levels.md) | Per-model thinking levels (rule flag, model meta, Codex catalog) | 已实现（#3288） |
 | [provider-flags.md](./provider-flags.md) | Provider Extensions & Provider/Model/Rule Flags | rule headers 已实现；provider/model 提案 |
 | [user-agent.md](./user-agent.md) | User-Agent 处理与优先级 | 设计说明；局部实施状态见正文 |
 | [vision-proxy.md](./vision-proxy.md) | Vision Proxy | 设计说明；局部实施状态见正文 |
@@ -81,6 +82,7 @@
 | [codex.md](./codex.md) | Codex as a Client | 设计说明；局部实施状态见正文 |
 | [codex-auth.md](./codex-auth.md) | Codex Auth Modes: gateway, direct ChatGPT, and hybrid | 设计说明；局部实施状态见正文 |
 | [codex-config.md](./codex-config.md) | Codex Quick Config: Design and Decisions | 设计说明；局部实施状态见正文 |
+| [codex-system-proxy.md](./codex-system-proxy.md) | Codex: use the system proxy (`features.respect_system_proxy`) | 已决定并实施 |
 | [claude-code.md](./claude-code.md) | Claude Code — design index | 入口索引；会话与 OAuth 兼容层独立 |
 | [claude-code-config.md](./claude-code-config.md) | Claude Code Quick Config: Design and Decisions | 设计说明；局部实施状态见正文 |
 | [claude-code-slots.md](./claude-code-slots.md) | Claude Code: per-slot rules (no modes) | 已实现（TEP #2197）；取代 unified/separate 模式 |
@@ -89,23 +91,23 @@
 | [cursor.md](./cursor.md) | Cursor Scenario — the public-URL constraint | 设计说明；局部实施状态见正文 |
 | [opencode-session.md](./opencode-session.md) | OpenCode Zen session header | 设计说明；局部实施状态见正文 |
 | [opencode-quota.md](./opencode-quota.md) | OpenCode（Zen / Go）配额方案 | 设计说明；局部实施状态见正文 |
+| [amp.md](./amp.md) | Amp as a Client：Neo 起推理在 Amp 服务器，本地无法拦截；只做 Cursor 式引导（Model Routing → Custom URL，需公网 HTTPS），原 `amp.url` 自动配置已移除 | 已实现（引导）；`amp.url` 方案 2026-12-18 移除 |
 | [quota-semantics.md](./quota-semantics.md) | Quota 语义归一 | 设计说明；局部实施状态见正文 |
 | [routing-limits.md](./routing-limits.md) | 路由限额算子：账号/规则/模型并发上限 + 滑动窗口用量/额度，及按人员（Sharing Key）、Team 整体、Team 成员默认的限额（Team 友好） | 已实现；研究见 `.research/routing-concurrency-usage-operators.md` |
 | [quota-relay.md](./quota-relay.md) | Quota 中继：端侧看到中央的 quota | 设计说明；局部实施状态见正文 |
 | [quota-backoff.md](./quota-backoff.md) | Quota 请求失败退避 | 已实现 |
-| [team.md](./team.md) | Team and Sharing Key Authorization | 设计说明；局部实施状态见正文 |
+| [quota-freshness.md](./quota-freshness.md) | Quota 新鲜度：保留的旧读数只给人看，不进路由/限额/中继/agent | 已实现 |
+| [team.md](./team.md) | 智能网关内置 Team（始终可用，无需全局开关）、单个团队停用与删除、Team Key 授权边界 | 正式功能；入口见 §9 |
 | [security.md](./security.md) | Security: Design Decisions | 设计说明；局部实施状态见正文 |
 ## Agent、Bot 与会话
 
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
 | [afk.md](./afk.md) | AFK — Agent Framework Kit | 设计说明；局部实施状态见正文 |
-| [agentboot-refactor.md](./agentboot-refactor.md) | Agentboot Refactor | 已完成的重构记录；后续决定见附录 |
-| [agentboot-live-control.md](./agentboot-live-control.md) | AgentBoot 会话中途注入消息与在线改参数 | TEP #2114，已用真实 CLI 验证 |
-| [slash-commands.md](./slash-commands.md) | 会话控制 API（先做 `Compact` / `ContextUsage`）：agentboot 里与后端无关的小接口，Claude 实现映射 `/compact` 与 `get_context_usage`；web/IM 的斜杠命令只是它的前端，`/clear` 等不下发；列出已有同类调用与未来候选 | 设计，未实现；证据见 `.research/slash-commands-claude-code.md` |
+| [agentboot-primitives.md](./agentboot-primitives.md) | AgentBoot 原语（唯一的原语文档）：会话、消息、控制、事件、提问、状态、工具七个原语；命令和 skill 属于用户输入；新功能＝新的一种控制或事件；会话是常驻的服务；服务化约定；分阶段；决定、不采用与待定 | 原语已定；P1–P3b、R1–R7、R4b 已实现，R8 与 P4–P6 待定 |
+| [agentboot-runtime.md](./agentboot-runtime.md) | AgentBoot 运行时：按原语记实现决定（常驻进程与进程池、崩溃续接、插入、在线控制、侧问与压缩、事件转换、提问簿、状态快照与对 CLI 状态的观测、宿主工具、代码组织）及不采用 | 已实现（Claude Code 适配） |
 | [composer-input-history.md](./composer-input-history.md) | Composer 输入历史：`useInputHistory`（@tingly/ui）的按键与光标规则、菜单优先、IME、来源合并与本地存储 | 已实现 |
-| [claude-code-session.md](./claude-code-session.md) | Claude Code: from one-shot processes to a persistent stream session | 已退役：Remote 的 `@cc` 执行路径已删除，聊天走 Projects（remote-into-projects.md） |
-| [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude Code OAuth compatibility — wire identity and version profiles | 已实现 profile；限制见 §B7 |
+| [claude-code-oauth-compat.md](./claude-code-oauth-compat.md) | Claude Code OAuth compatibility — wire identity and version profiles | 已实现 profile；限制见 §B7；各版本逆向记录见 `.research/claude-code/`（最新 2.1.347） |
 | [bot-arch.md](./bot-arch.md) | Bot Architecture — resource, channel, consumers (+ naming) | 设计说明；局部实施状态见正文 |
 | [bot-im-alias-display.md](./bot-im-alias-display.md) | Bot / IM 统一展示格式 `平台 · alias · id`（群聊：`平台群 · alias · id`） 与命名模型（平台名即默认别名，不覆盖用户别名） | 已实现；拆出的后续项见正文 §7 |
 | [bot-capability-access-control.md](./bot-capability-access-control.md) | Bot Capability Access Control — Bot、Direct Chat、Group 与 Actor | 资源/授权核心已实现；验收项按正文核对 |
@@ -115,14 +117,14 @@
 | [imbot-output.md](./imbot-output.md) | ImBot 输出预估 — Predicted Per-Platform Chat Output, and the Noise Problem | 当前矩阵 + 已标注的修复前推演 |
 | [im-feishu.md](./im-feishu.md) | Feishu/Lark: IM Service Built Directly, Not via the Fat SDK Client | 设计说明；局部实施状态见正文 |
 | [remote-cc-profile.md](./remote-cc-profile.md) | Remote @cc Profile Selection | `@cc` 已退役；bot 的 profile 如何用于 Projects 线程见 remote-into-projects.md |
-| [desk.md](./desk.md) | Desk (MVP)：已并入 Projects；§3 的会话引擎行为仍然适用 | 已退役 |
 | [projects-attachments.md](./projects-attachments.md) | Projects 附件：文件、图片、长文本作为输入，统一落盘在项目 uploads（TEP-2107） | 进行中 |
 | [projects-fetch.md](./projects-fetch.md) | projectsFetch 跨源请求（桌面 Wails）如何重放请求体而不整段读入内存；取舍与浏览器支持 | 已实现 |
 | [projects-panel.md](./projects-panel.md) | Projects 面板：项目和工作目录共用一个侧边栏（TEP-2063） | 已实现 |
 | [projects-desk-absorption.md](./projects-desk-absorption.md) | Desk 并入 Projects：工作目录会话、宿主能力与插槽、切换 | 已实施 |
 | [projects-im.md](./projects-im.md) | IM 聊天并入 Projects：chat 绑定到线程、IM 里审批、点名线程（TEP-2143；旧路径保留的决定见下一行） | 部分实施 |
 | [remote-into-projects.md](./remote-into-projects.md) | Remote 的聊天控制（`@cc`、`@tb`、`/cd` 等）逐项迁到 Projects 的文件夹或项目，Remote 只留接入层 | 已实施；`@tb`/`@cc` 已下线 |
-| [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 提案 |
+| [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 已实施 |
+| [remote-hosts.md](./remote-hosts.md) | 远程主机：Workspace 通过 SSH 接入另一台机器上的 tingly-box，其项目在同一套 Projects 页面里像本机一样使用（D14：一个 Projects API，服务端按 `<host>~<id>` 分发）；配置、隧道、寻址、信任边界与 UI 摆放 | 后端 PR #3204，前端 PR #3228；V3 为提案 |
 | [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令，按 AAIF Agent Skills 标准：项目 `.agents/skills/<name>/SKILL.md` 为规范存储，`.claude/skills`、`.claude/commands` 只读兼容，`config.json` 的 `custom_commands` 为全局兜底；解析/发现/校验/监听在独立公共模块 `agentskills`（独立 go.mod、仅标准库），服务端展开、composer 管理对话框 | 已实施（v3：Agent Skills） |
 | [thread-cleanup.md](./thread-cleanup.md) | Projects 线程清理与 worktree 回收：Archive（释放 worktree、保留分支、可 Restore）、Delete、安全检查、批量清理与自动策略；含本机积压实测 | 提案，等待决定；未实施 |
 | [projects-ui.md](./projects-ui.md) | Projects 面板的 UI 对齐：对照 TB 页面和官方 Projects 的审查与分批计划 | 进行中 |
@@ -134,17 +136,19 @@
 
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
+| [image-workspace.md](./image-workspace.md) | 先读：常驻 Image 工作区与网关 Image API 的分工、绘画列表、提示词组、批量生成、结果复用、素材库与本地存储 | 已实施；不含服务端作品同步 |
+| [image-prompt-assistant.md](./image-prompt-assistant.md) | 提示词助手：扩写与反推、独立使用和绘画内回填（TEP-2226、TEP-2206） | 已实施 |
+| [imagegen-session-perf.md](./imagegen-session-perf.md) | 图片字节、缩略图、跨刷新恢复与旧数据兼容 | 性能约束与历史测量 |
 | [image-edit.md](./image-edit.md) | Image Edit(/images/edits) | 设计说明；局部实施状态见正文 |
 | [image-edit-adapters.md](./image-edit-adapters.md) | Image Edit 适配器(xAI / 千帆 / DashScope) | 设计说明；局部实施状态见正文 |
-| [image-layout.md](./image-layout.md) | Image 顶级入口(Playground + Image API) | 设计说明；局部实施状态见正文 |
-| [image-mask.md](./image-mask.md) | Image Mask(生图 Playground 的局部重绘) | 设计说明；局部实施状态见正文 |
-| [image-slice.md](./image-slice.md) | Image Slice(生图 Playground 的切分下载) | 设计说明；局部实施状态见正文 |
-| [playground-run-reentry.md](./playground-run-reentry.md) | Playground 运行卡片的重入(Re-entry) | 设计说明；局部实施状态见正文 |
-| [sketch-canvas.md](./sketch-canvas.md) | Sketch Canvas(生图 Playground 的草图与人偶输入) | 设计说明；局部实施状态见正文 |
+| [image-mask.md](./image-mask.md) | Image Mask(绘画工作区的局部重绘) | 设计说明；局部实施状态见正文 |
+| [image-slice.md](./image-slice.md) | Image Slice(绘画工作区的切分下载) | 设计说明；局部实施状态见正文 |
+| [sketch-canvas.md](./sketch-canvas.md) | Sketch Canvas(绘画工作区的草图与人偶输入) | 设计说明；局部实施状态见正文 |
 | [mannequin-standard.md](./mannequin-standard.md) | 人偶标准(Mannequin Standard) | 设计说明；局部实施状态见正文 |
-| [image-to-prompt.md](./image-to-prompt.md) | Image to Prompt(反推提示词):图片 → 可编辑的提示词，指令可改（TEP-2206） | 已实施(v1) |
-| [idea-to-prompt.md](./idea-to-prompt.md) | Idea to Prompt(扩写提示词):几个词 → 完整的生图提示词，与反推共用场景和部件（TEP-2226） | 已实施(v1) |
 | [pose-from-image.md](./pose-from-image.md) | 从一张图片得到姿势 | 关键点换算已实现；模型接入/交付待决定 |
+
+另见「产品、前端与宿主」中的 [Image MCP](./image-mcp.md)（工具调用，不负责作品存储）。
+
 ## 观测与测试
 
 | 文档 | 内容 | 状态 / 阅读边界 |
@@ -156,7 +160,7 @@
 | [recording.md](./recording.md) | Recording 梳理:意图、现状与整合方向 | Phase 1/1.5/2 完成；wire/EventTap 待做 |
 | [otel.md](./otel.md) | OTel 可观测性设计 — internal/otel | 设计说明；局部实施状态见正文 |
 | [probe.md](./probe.md) | Probe Subsystem | 设计说明；局部实施状态见正文 |
-| [bench.md](./bench.md) | Bench — 高度可定制的端到端测试台 | 设计说明；局部实施状态见正文 |
+| [bench.md](./bench.md) | Bench — 智能网关 → Power-ups 常驻测试台 | 实验性，无需开启 |
 | [test-infrastructure.md](./test-infrastructure.md) | Test Infrastructure | 设计说明；局部实施状态见正文 |
 | [harness-matrix.md](./harness-matrix.md) | Harness Matrix | 设计说明；局部实施状态见正文 |
 | [harness-duo.md](./harness-duo.md) | Harness Duo — two-process memory & protocol verification | 设计说明；局部实施状态见正文 |
@@ -177,20 +181,27 @@
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
 | [ux-principles.md](./ux-principles.md) | UX-First 原则 | 设计说明；局部实施状态见正文 |
-| [server-tool.md](./server-tool.md) | **Server Tool 概念**：服务器内置、由网关在请求路径上执行并注入的工具；与 rule flag、MCP 无关；Advisor 与 Web Tool 的分类和边界 | 现行契约 |
-| [mcp.md](./mcp.md) | **MCP / Server Tool / Web Tool 总览（SSOT）**：来源、MCP profile、Server Tool、Advisor、Web Tool 的关系；各自在哪里启用；网关请求路径与 profile 端点路径；列表/分组 UI；被推翻的决定（历史） | 已实现（#2874 #2885 #2894）；合并了原 mcp-profiles / mcp-settings-ia / mcp-tool-groups |
-| [tools.md](./tools.md) | Tools 区目标信息架构：Connections + Access profile；Advisor 清理配置、保留为普通 server tool，由后端内部 rule flag 选择（暂无 UI）；Server Tools 页面/来源退役；Default profile 退役为隐式 All tools（含折叠 caveat 与迁移） | 后端已实现；前端暂存（独立分支） |
+| [server-tool.md](./server-tool.md) | **Server Tool 概念**：服务器内置、由网关在请求路径上执行并注入的工具；与 rule flag、MCP 无关；Web Tool 的分类和边界（Advisor 已改为 MCP source） | 现行契约 |
+| [mcp.md](./mcp.md) | **MCP / Server Tool / Web Tool 总览（SSOT）**：来源、MCP profile、Server Tool、Web Tool 的关系；各自在哪里启用；网关请求路径与 profile 端点路径；列表/分组 UI；被推翻的决定（历史） | 已实现（#2874 #2885 #2894）；合并了原 mcp-profiles / mcp-settings-ia / mcp-tool-groups |
+| [tools.md](./tools.md) | Tools 区目标信息架构：Connections + Access profile；Advisor 已改为内置 MCP source（见 advisor-mcp.md）；Server Tools 页面/来源退役；Default profile 退役为隐式 All tools（含折叠 caveat 与迁移） | 后端已实现；前端暂存（独立分支） |
+| [advisor-mcp.md](./advisor-mcp.md) | **Advisor MCP**：Advisor 改为进程内内置 MCP source（`advisor` 工具，agent 传入问题与上下文，经网关 chat 路由咨询第二个模型）；删除网关注入版、`advisor` rule flag 与 Server Tools 页；修复 #3262 | 已实现 |
 | [github-mcp.md](./github-mcp.md) | GitHub MCP 预设：固定工具子集 + 每个 MCP profile 的仓库范围（TEP #2308） | 已实现 |
+| [image-mcp.md](./image-mcp.md) | 内置 Images MCP 来源：`image_generate` / `image_edit`，复用 imagegen rule 路由，返回文件路径 + 预览图，可指定输出路径（TEP #3142） | 已实现；真实 Claude Code 探测待做 |
 | [mcp-paste-import.md](./mcp-paste-import.md) | 连接表单里粘贴命令/配置自动填字段（纯前端） | 已实现 |
 | [webtool.md](./webtool.md) | Web Tool 只在 rule flag 上（TEP #2889，无全局开关）：每个工具一行就地选来源、填 key；key 全局一份、只写，MCP 配置响应脱敏 | 已实现（#2885） |
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |
 | [onboarding-ux.md](./onboarding-ux.md) | Onboarding UX — guidance for first-time users | 设计说明；局部实施状态见正文 |
-| [ui-redesign.md](./ui-redesign.md) | UI 重设计 — 决策、实施状态与后续 | 部分落地；有撤回及后续项 |
+| [ui-redesign.md](./ui-redesign.md) | [智能网关导航](./ui-redesign.md#智能网关导航)：分组、置顶、编辑、归属与落点；[用户指南](../docs/user-manual.md#gateway-navigation) | 导航已实施；后文保留重设计调研、撤回及后续项 |
+| [power-ups.md](./power-ups.md) | Power-ups：齿轮菜单与 System → Experimental 共用一份开关注册表与状态；新增 flag 的步骤与完整性测试 | 已实现 |
 | [agent-page-redesign.md](./agent-page-redesign.md) | Agent 页重设计 — 模板、配置状态与实施边界 | A–D 落地；E 部分撤回；Profile 暂缓 |
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |
+| [homepage-switcher.md](./homepage-switcher.md) | GitHub Pages 首页：产品与语言切换器（Tingly Box ⇄ Tingly Projects、EN ⇄ 中文，注册表可扩展、按浏览器记住、每页一个 URL）、Projects 页（智能协调·多线并行·无限可能）与其自上而下的节点协同图 | 已实现 |
 | [workspace-layout.md](./workspace-layout.md) | Workspace 布局 — 保留全部摆放、统一内容与交互的一致性契约（方案 C）；备选 A / B；首页部分已批准；与 [projects-placement.md](./projects-placement.md) 相关 | 提案，等待决定；未实施 |
-| [mobile-ui.md](./mobile-ui.md) | Mobile UI — a phone-native shell for Agent and the Projects workspace (TEP-2558); clickable prototype in `mobile-prototype/` | 提案；未实施 |
-| [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 第 1 轮已落地；其余项见正文 |
+| [conversation-surface.md](./conversation-surface.md) | Workspace 对话区底色与气泡：对话区用纸面（白），用户气泡中性填充 `action.hover`、无边框，回复无气泡，卡片保留细边；备选（加边气泡、维持灰底）未采用 | 已定并实现 |
+| [projects-main-layout.md](./projects-main-layout.md) | 项目页布局：面板第一个 Tab“等你处理”（协调者决定和线程请求放在一起）；页头的低频操作收进 `⋯`，绑定的聊天改成只有图标的胶囊；其余整理提案被否决 | 已定并实现 |
+| [projects-threads-tab.md](./projects-threads-tab.md) | “线程” Tab 有两种视图：`线程 | Issue 与 PR`，Issue 与 PR 不再单独占一个 Tab；已结束的折叠成组；协调者自己的 PR 也列出来 | 已定并实现 |
+| [mobile-ui.md](./mobile-ui.md) | Mobile UI（TEP-2558）：底栏、网关切页、更多与配置页；`mobile-prototype/` 为原型 | 手机壳与配置页已实施，需手动开启；其余见 Rollout |
+| [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 历史走查；非当前入口表 |
 | [refactor-frontend-2026-09.md](./refactor-frontend-2026-09.md) | Frontend Refactor 2026-09 — Plan & Survey Reports (merged) | 已完成的历史审计与交付记录 |
 | [icon-hierarchy.md](./icon-hierarchy.md) | Icon Hierarchy | 设计说明；局部实施状态见正文 |
 | [custom-select.md](./custom-select.md) | 选择项的「自定义…」约定（SelectWithCustom） | 现行契约；已落地场景见正文 |
@@ -199,10 +210,12 @@
 | [visual-system.md](./visual-system.md) | 视觉规范与整体升级 — 审计、目标规范、分步计划 | 第一轮已合并；第二轮进行中 |
 | [gui-host-bridge.md](./gui-host-bridge.md) | Host bridge: one frontend for the browser tab and the desktop window | 设计说明；局部实施状态见正文 |
 | [gui-packaging.md](./gui-packaging.md) | Desktop GUI packaging | 设计说明；局部实施状态见正文 |
+| [macos-signing.md](./macos-signing.md) | macOS Developer ID 签名与公证：模式、Apple 要求、要配的 secrets 与获取步骤 | 现行；脚本 `build/darwin/sign.sh` |
 | [host-binding.md](./host-binding.md) | Host Binding: Design and Decision | 设计说明；局部实施状态见正文 |
 | [runtime-port-file.md](./runtime-port-file.md) | Runtime Port File | 设计说明；局部实施状态见正文 |
 | [cli-entry-semantics.md](./cli-entry-semantics.md) | CLI entry semantics: npx vs installed CLI, daemon default | 设计说明；局部实施状态见正文 |
 | [npm.md](./npm.md) | npm distribution | 设计说明；局部实施状态见正文 |
 | [ci.md](./ci.md) | CI：哪些 workflow 何时跑、为什么、改的规则；附新增 npm 包的发布流程 | 现行；唯一的 CI 文档 |
+| [licenses.md](./licenses.md) | Go 依赖许可证门禁、allowlist 与第三方 notices 的生成和分发 | 现行；门禁在 `verify-ci.yml` |
 | [shortcut.md](./shortcut.md) | Desktop Shortcut: Design and Decisions | 设计说明；局部实施状态见正文 |
 | [tui.md](./tui.md) | Federated TUI: Design and Decisions | 设计说明；局部实施状态见正文 |

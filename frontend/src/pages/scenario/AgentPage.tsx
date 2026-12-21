@@ -18,7 +18,8 @@ import { EntryGuideDialog } from '@/components/tier/EntryGuideDialog';
 import { AgentInstallRow } from './components/AgentInstallRow';
 import AgentAccessSection, { useAccessExpanded } from './components/AgentAccessSection';
 import AgentStatusRow, { AgentLogButton } from './components/AgentStatusRow';
-import { type AgentApplyResult, type AgentInstallAction, hasModelOnAnyRule } from './components/agentSetup';
+import { type AgentApplyResult, type AgentInstallAction, hasModelOnAnyRule, hasRenamedRule } from './components/agentSetup';
+import type { Rule } from '@/components/RoutingGraphTypes.ts';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, ScenarioCardHeader, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/components/PluginFeatures';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
@@ -49,6 +50,8 @@ export type AgentSetup =
          * Absent: the toggle opens the setup dialog.
          */
         applyContext1M?: (t: TFunction, ctx: AgentApplyContext, change: { enabled: boolean; ruleUuid?: string }) => Promise<AgentApplyResult>;
+        /** A slot rule was renamed and saved: re-apply so the client's config names it as it is called now (only if applied). */
+        applyRuleRename?: (t: TFunction, ctx: AgentApplyContext) => Promise<AgentApplyResult>;
         renderDialog: (slot: AgentPageSlot) => React.ReactNode;
     };
 
@@ -167,7 +170,10 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     const [logOpen, setLogOpen] = useState(false);
     const observation = useAgentObservation(scenario);
     const [guideOpen, setGuideOpen] = useState(false);
-    const { status: clientConfigStatus, refresh: refreshConfigStatus } = useClientConfigStatus(agent.clientConfigTool ?? null, [rules, dialogOpen, slotList]);
+    // Waits for the rules/slots it compares against, so a load reads the status
+    // once instead of once now and again when the rules arrive.
+    const { status: clientConfigStatus, refresh: refreshConfigStatus } = useClientConfigStatus(
+        agent.clientConfigTool ?? null, [rules, dialogOpen, slotList], !isLoading);
     const configApplied = clientConfigStatus?.state === 'applied';
     const context1M = useContext1MToggle(() => setDialogOpen(true));
     // Auto-config agents apply a 1M toggle straight away: no dialog, a toast says so.
@@ -193,6 +199,21 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
             // file; read it again now that the apply is done.
             void refreshConfigStatus();
         }
+    };
+    // Clients send a rule's name (its request model): after a slot rule is
+    // renamed, re-apply so the config names it as it is called now.
+    const handleSlotRulesChange = (updated: Rule[]) => {
+        const renamed = hasRenamedRule(rules, updated);
+        slots.setRules(updated);
+        const reapply = setup.kind === 'auto' ? setup.applyRuleRename : undefined;
+        if (!renamed || !reapply) return;
+        void runApply(() => reapply(t, { rules: updated, slots: slotList })).then((result) => {
+            if (result.success) {
+                showNotification(t('ruleRename.applied', { client: agent.title }), 'success');
+            } else if (result.error) {
+                showNotification(result.error, 'error');
+            }
+        });
     };
     const applyContext: AgentApplyContext = { rules, slots: slotList };
     const closeDialog = () => {
@@ -347,7 +368,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                     {...(slotRouting
                         // Each slot rule backs a model slot: it can't be added, removed,
                         // switched off or reordered — the slot precedence is product-defined.
-                        ? { onRulesChange: slots.setRules, allowAddRule: false, allowToggleRule: false, allowDeleteRule: false }
+                        ? { onRulesChange: handleSlotRulesChange, allowAddRule: false, allowToggleRule: false, allowDeleteRule: false }
                         : {
                             loadRules,
                             onRulesChange: internal.handleRulesChange,

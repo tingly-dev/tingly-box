@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -173,16 +174,22 @@ func (h *BotHandler) deliverToProject(hCtx HandlerContext, text string, files []
 
 // routeMediaToProject sends a chat's files, with their caption, to its
 // session: each is downloaded (FileStore's types and sizes), handed over,
-// then removed. Nothing is sent when one cannot be taken.
+// then removed. Projects copies each into the thread's uploads, as it does a
+// file attached on the web, so the session reads it at a local path. A bot
+// whose platform needs its API to fetch a file (a key, a token, a decrypt
+// key) downloads it itself (core.MediaDownloader). Nothing is sent when one
+// cannot be taken, and the chat is told why.
 func (h *BotHandler) routeMediaToProject(hCtx HandlerContext, mc *imbot.MediaContent) {
 	if mc == nil || len(mc.Media) == 0 {
 		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoFile))
 		return
 	}
-	if strings.HasPrefix(mc.Media[0].URL, "tgfile://") {
-		if token := h.botSetting.Auth["token"]; token != "" {
-			h.fileStore.SetTelegramToken(token)
-		}
+	if token := h.botSetting.Auth["token"]; token != "" && strings.HasPrefix(mc.Media[0].URL, "tgfile://") {
+		h.fileStore.SetTelegramToken(token)
+	}
+	var dl imbot.MediaDownloader
+	if hCtx.Bot != nil {
+		dl, _ = hCtx.Bot.(imbot.MediaDownloader)
 	}
 	dir, err := os.MkdirTemp("", "tb-chat-files-")
 	if err != nil {
@@ -192,16 +199,15 @@ func (h *BotHandler) routeMediaToProject(hCtx HandlerContext, mc *imbot.MediaCon
 	defer os.RemoveAll(dir)
 	files := make([]agent.File, 0, len(mc.Media))
 	for _, m := range mc.Media {
-		if !h.fileStore.IsAllowedType(m.MimeType) {
-			kind := m.MimeType
-			if kind == "" {
-				kind = m.Filename
-			}
-			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatFileTypeUnsupported, kind))
+		stored, err := h.fileStore.SaveAttachment(h.ctx, dir, m, dl)
+		var unsupported *UnsupportedTypeError
+		switch {
+		case errors.As(err, &unsupported):
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatFileTypeUnsupported, unsupported.Kind))
 			return
-		}
-		stored, err := h.fileStore.DownloadFile(h.ctx, dir, m.URL, m.MimeType, m.Filename)
-		if err != nil {
+		case err != nil:
+			logrus.WithError(err).WithFields(logrus.Fields{"chat_id": hCtx.ChatID, "platform": string(hCtx.Platform), "type": m.Type}).
+				Warn("Failed to download a file a chat sent")
 			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatDownloadFailed, err))
 			return
 		}
