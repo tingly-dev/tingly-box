@@ -1,5 +1,5 @@
-import {useEffect, useState} from 'react';
-import {Box, Button, Divider, Menu, Typography} from '@mui/material';
+import {useEffect, useRef, useState} from 'react';
+import {Box, Button, Divider, Menu, MenuList, Typography, useMediaQuery, useTheme} from '@mui/material';
 import {useTranslation} from 'react-i18next';
 import {MenuChoiceItem} from '@tingly/ui';
 import {ArrowBack, AutoAwesome, ChevronRight, ExpandMore, Route} from '@/components/icons';
@@ -17,70 +17,144 @@ interface Props {
     disabled?: boolean;
     /** Render as a bordered form control (settings fields) instead of the quiet toolbar button. */
     outlined?: boolean;
-    /** The project's profile inherited by a thread: a first option in the profile level. */
-    allowInherit?: boolean;
-    inherited?: boolean;
-    onInherit?: () => void;
-    onProfileChange: (profile: string) => void;
+    /** Project settings apply a profile immediately; only sessions preview its tiers. */
+    cascade?: boolean;
+    onProfileChange: (profile: string, model: string) => void;
     onModelChange: (model: string) => void;
 }
 
 const concrete = (tier: ModelTier) => tier.provider_model || tier.model;
 
-/**
- * The session's model as one picker: the trigger names the model, and the
- * profile is a second level inside the same menu (the first row opens the
- * profile list; a back row returns). Picking a profile starts from that
- * profile's default model, as the two separate pickers did. No border of its
- * own: it is one quiet item in the composer toolbar.
- */
-const ModelProfileSelect = ({profile, model, disabled, outlined, allowInherit, inherited, onInherit, onProfileChange, onModelChange}: Props) => {
+function useTiers(profile: string | undefined) {
+    const [result, setResult] = useState<{profile: string; data?: ModelChoice}>();
+    useEffect(() => {
+        if (profile === undefined) return;
+        let live = true;
+        profileApi.getClaudeCodeModels(profile).catch(() => undefined).then(data => {
+            if (live) setResult({profile, data});
+        });
+        return () => { live = false; };
+    }, [profile]);
+    return result?.profile === profile ? result : undefined;
+}
+
+const visibleTiers = (data?: ModelChoice) => data?.unified ? data.tiers.slice(0, 1) : data?.tiers ?? [];
+
+// Only a leaf commits; the trigger and checks always reflect saved props.
+const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true, onProfileChange, onModelChange}: Props) => {
     const {t} = useTranslation();
     const profiles = useProfileContext().getProfiles('claude_code');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const [level, setLevel] = useState<'model' | 'profile'>('model');
-    const [choice, setChoice] = useState<{profile: string; data: ModelChoice} | null>(null);
-
-    useEffect(() => {
-        let live = true;
-        profileApi.getClaudeCodeModels(profile)
-            .then((data) => live && setChoice(data ? {profile, data} : null))
-            .catch(() => live && setChoice(null));
-        return () => {
-            live = false;
-        };
-    }, [profile]);
-
-    // A response for the previous profile is not shown under the new one.
-    const data = choice?.profile === profile ? choice.data : undefined;
-    const tiers = data ? (data.unified ? [data.tiers[0]] : data.tiers) : [];
+    const [expanded, setExpanded] = useState(false);
+    const [preview, setPreview] = useState<string>();
+    const compact = useMediaQuery(useTheme().breakpoints.down('md')) || !cascade;
+    const current = useTiers(profile);
+    const other = useTiers(anchor && preview !== profile ? preview : undefined);
+    const data = current?.data;
+    const tiers = visibleTiers(data);
     const defaultLabel = t('claudeSession.profileDefault', {defaultValue: 'Default configuration profile'});
     const defaultDisplay = t('claudeSession.profileDefaultShort', {defaultValue: 'Default profile'});
     const label = (id: string) => profiles.find((p) => p.id === id)?.name ?? id;
-    const profileName = inherited
-        ? `${t('claudeSession.projectProfile', {defaultValue: 'Project profile'})} · ${profile ? label(profile) : defaultDisplay}`
-        : profile ? label(profile) : defaultDisplay;
+    const profileName = profile ? label(profile) : defaultDisplay;
     const tierLabel = (alias: string) => (alias
         ? alias.charAt(0).toUpperCase() + alias.slice(1)
         : t('claudeSession.modelDefault', {defaultValue: 'Default'}));
     const selected = tiers.find((tier) => tier.alias === model)
         ?? {alias: model, model, provider_name: '', provider_model: ''};
-    const modelLabel = !data
+    const modelLabel = !data || !tiers.length
         ? (model || t('claudeSession.model', {defaultValue: 'Model'}))
         : !tiers.some((tier) => tier.alias === model)
             ? model
             : data.unified ? concrete(selected) : `${tierLabel(selected.alias)} · ${concrete(selected)}`;
-    const showProfileLevelEntry = profiles.length > 0 || allowInherit;
+    const showProfileLevelEntry = profiles.length > 0 || !!profile;
+    const profileTitle = t('claudeSession.profile', {defaultValue: 'Configuration profile'});
+    const title = (id: string) => id ? label(id) : defaultLabel;
+    const trigger = useRef<HTMLButtonElement>(null);
+    const restore = useRef(false);
+    useEffect(() => {
+        // Saving temporarily disables the trigger, blocking MUI's focus restore.
+        if (!disabled && restore.current) {
+            if (document.activeElement === document.body) trigger.current?.focus();
+            restore.current = false;
+        }
+    }, [disabled, anchor]);
+    const close = () => {
+        restore.current = true;
+        setAnchor(null);
+    };
+    const parentRows = useRef<HTMLElement[]>([]);
+    const back = () => {
+        parentRows.current[preview === undefined ? 0 : 1]?.focus();
+        if (preview !== undefined) setPreview(undefined);
+        else setExpanded(false);
+    };
+    const branch = (level: 0 | 1, open: () => void, isOpen: boolean) => ({
+        'aria-haspopup': 'menu' as const,
+        'aria-expanded': isOpen,
+        trailing: <ChevronRight sx={{fontSize: 16}} />,
+        onClick: (e: React.MouseEvent<HTMLElement>) => {
+            parentRows.current[level] = e.currentTarget;
+            open();
+        },
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+            if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                parentRows.current[level] = e.currentTarget;
+                open();
+            }
+        },
+    });
+    const modelRows = (result: ReturnType<typeof useTiers>, id?: string) => {
+        const options = visibleTiers(result?.data);
+        const checked = id === undefined || id === profile ? model : undefined;
+        const pick = (alias: string) => {
+            close();
+            if (id === undefined || id === profile) onModelChange(alias);
+            else onProfileChange(id, alias);
+        };
+        return <>
+            {!!checked && result?.data && !options.some(tier => tier.alias === checked) && (
+                <MenuChoiceItem selected onClick={() => pick(checked)} label={checked}
+                    labelSx={{fontFamily: fontMono, fontSize: fontSizes.base}} />
+            )}
+            {options.map(tier => (
+                <MenuChoiceItem key={tier.alias} selected={tier.alias === checked} onClick={() => pick(tier.alias)}
+                    label={result?.data?.unified ? concrete(tier) : tierLabel(tier.alias)}
+                    description={tier.provider_name ? `${concrete(tier)} @ ${tier.provider_name}` : tier.model}
+                    labelSx={{fontSize: fontSizes.base}}
+                    descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
+            ))}
+            {!options.length && result && id !== undefined && (
+                <MenuChoiceItem selected={checked === ''} onClick={() => pick('')} label={tierLabel('')} />
+            )}
+            {(!options.length || result?.data?.unified) && (
+                <Typography component="li" sx={{px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary'}}>
+                    {!result ? t('common.loading') : !options.length
+                        ? t('claudeSession.modelUnavailable', {defaultValue: 'Models unavailable'})
+                        : t('claudeSession.modelUnifiedHint', {defaultValue: "This profile uses one model for every tier. Change it in the profile's rules."})}
+                </Typography>
+            )}
+        </>;
+    };
+    const column = {
+        width: compact ? 'min(320px, 100vw - 34px)' : 300, maxHeight: 'min(480px, 100dvh - 34px)',
+        overflowY: 'auto', '& + ul': {borderLeft: 1, borderColor: 'divider'},
+        '& .MuiMenuItem-root': {whiteSpace: 'normal', overflowWrap: 'anywhere'},
+        '& [aria-expanded=true]': {bgcolor: 'action.hover'},
+    };
+    const ids = [...new Set(['', ...profiles.map(p => p.id), profile])];
 
     return (
         <>
             <Button
+                ref={trigger}
                 size="small"
                 color="inherit"
                 disabled={disabled}
                 onClick={(e) => {
                     setAnchor(e.currentTarget);
-                    setLevel('model');
+                    setExpanded(false);
+                    setPreview(undefined);
                 }}
                 title={`${profileName} · ${modelLabel}`}
                 endIcon={<ExpandMore fontSize="small" />}
@@ -108,78 +182,61 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, allowInherit, i
                 </Box>
             </Button>
             <Menu
-                {...composerPickerMenuProps}
+                autoFocus={false}
                 anchorEl={anchor}
                 open={!!anchor && !disabled}
-                onClose={() => setAnchor(null)}
-                slotProps={{paper: {sx: {minWidth: 320, maxWidth: 420, maxHeight: 480}}}}
+                onClose={close}
+                {...(compact ? composerPickerMenuProps : {
+                    anchorOrigin: {vertical: 'top', horizontal: 'left'},
+                    transformOrigin: {vertical: 'bottom', horizontal: 'left'},
+                })}
+                slotProps={{
+                    paper: {sx: {maxWidth: 'calc(100vw - 32px)'}},
+                    list: {component: 'div', role: 'presentation', sx: {display: 'flex', py: 0},
+                        onKeyDown: (e: React.KeyboardEvent) => {
+                            if (expanded && (e.key === 'ArrowLeft' || e.key === 'Escape')) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                back();
+                            }
+                        }},
+                }}
             >
-                {level === 'model' ? (
-                    <>
-                        {showProfileLevelEntry && (
-                            <>
-                                <MenuChoiceItem onClick={() => setLevel('profile')}
-                                    icon={<Route sx={{fontSize: 16}} />}
-                                    label={t('claudeSession.profile', {defaultValue: 'Configuration profile'})}
-                                    description={profileName}
-                                    trailing={<ChevronRight sx={{fontSize: 16}} />}
-                                    labelSx={{fontSize: fontSizes.base}}
-                                    descriptionSx={{fontSize: fontSizes.sm}} />
-                                <Divider />
-                            </>
-                        )}
-                        {data ? (
-                            <>
-                                {!!model && !tiers.some((tier) => tier.alias === model) && (
-                                    <MenuChoiceItem selected onClick={() => { onModelChange(model); setAnchor(null); }}
-                                        label={model}
-                                        labelSx={{fontFamily: fontMono, fontSize: fontSizes.base}} />
-                                )}
-                                {tiers.map((tier) => {
-                                    const route = tier.provider_name ? `${concrete(tier)} @ ${tier.provider_name}` : tier.model;
-                                    return (
-                                        <MenuChoiceItem key={tier.alias} selected={tier.alias === model} onClick={() => { onModelChange(tier.alias); setAnchor(null); }}
-                                            label={data.unified ? concrete(tier) : tierLabel(tier.alias)}
-                                            description={route}
-                                            labelSx={{fontSize: fontSizes.base}}
-                                            descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
-                                    );
-                                })}
-                                {data.unified && (
-                                    <Typography component="li" sx={{px: 2, py: 1, maxWidth: 320, fontSize: fontSizes.sm, color: 'text.secondary'}}>
-                                        {t('claudeSession.modelUnifiedHint', {defaultValue: "This profile uses one model for every tier. Change it in the profile's rules."})}
-                                    </Typography>
-                                )}
-                            </>
-                        ) : (
-                            <Typography component="li" sx={{px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary'}}>
-                                {t('claudeSession.modelUnavailable', {defaultValue: 'Models unavailable'})}
-                            </Typography>
-                        )}
-                    </>
-                ) : (
-                    <>
-                        <MenuChoiceItem onClick={() => setLevel('model')}
-                            icon={<ArrowBack sx={{fontSize: 16}} />}
-                            label={t('claudeSession.model', {defaultValue: 'Model'})}
-                            description={modelLabel}
-                            labelSx={{fontSize: fontSizes.base}}
-                            descriptionSx={{fontSize: fontSizes.sm}} />
-                        <Divider />
-                        {allowInherit && (
-                            <MenuChoiceItem selected={inherited} onClick={() => { onInherit?.(); setLevel('model'); }}
-                                label={t('claudeSession.projectProfile', {defaultValue: 'Project profile'})} />
-                        )}
-                        <MenuChoiceItem selected={!inherited && !profile} onClick={() => { onProfileChange(''); setLevel('model'); }}
-                            label={defaultLabel} />
-                        {profiles.map((p) => (
-                            <MenuChoiceItem key={p.id} selected={!inherited && p.id === profile} onClick={() => { onProfileChange(p.id); setLevel('model'); }}
-                                label={p.name}
-                                description={p.id}
-                                labelSx={{fontSize: fontSizes.base}}
-                                descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
+                {(!compact || !expanded) && (
+                    <MenuList sx={column} autoFocusItem={!expanded} aria-label={modelLabel}>
+                        {showProfileLevelEntry && <>
+                            <MenuChoiceItem {...branch(0, () => { setExpanded(true); setPreview(undefined); }, expanded)}
+                                icon={<Route sx={{fontSize: 16}} />} label={profileTitle} description={profileName}
+                                labelSx={{fontSize: fontSizes.base}} descriptionSx={{fontSize: fontSizes.sm}} />
+                            <Divider />
+                        </>}
+                        {modelRows(current)}
+                    </MenuList>
+                )}
+                {expanded && (!compact || preview === undefined) && (
+                    <MenuList sx={{...column, ...(!compact && {width: 248})}} autoFocusItem={preview === undefined} aria-label={profileTitle}>
+                        {compact && <>
+                            <MenuChoiceItem onClick={back} icon={<ArrowBack sx={{fontSize: 16}} />}
+                                label={t('claudeSession.model', {defaultValue: 'Model'})} description={modelLabel} />
+                            <Divider />
+                        </>}
+                        {ids.map(id => (
+                            <MenuChoiceItem key={id} selected={profile === id}
+                                {...(!cascade ? {onClick: () => { onProfileChange(id, ''); back(); }}
+                                    : branch(1, () => setPreview(id), preview === id))}
+                                label={title(id)} description={id || undefined}
+                                labelSx={{fontSize: fontSizes.base}} descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
                         ))}
-                    </>
+                    </MenuList>
+                )}
+                {preview !== undefined && (
+                    <MenuList key={preview} sx={column} autoFocusItem aria-label={title(preview)}>
+                        {compact && <>
+                            <MenuChoiceItem onClick={back} icon={<ArrowBack sx={{fontSize: 16}} />} label={title(preview)} />
+                            <Divider />
+                        </>}
+                        {modelRows(preview === profile ? current : other, preview)}
+                    </MenuList>
                 )}
             </Menu>
         </>
