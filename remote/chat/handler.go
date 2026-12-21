@@ -40,6 +40,7 @@ type BotHandler struct {
 	answerAllowed  bot2.PrivilegeChecker
 	startAllowed   bot2.PrivilegeChecker
 	projectListsMu sync.Mutex
+	projectCards   map[string]projectCard
 	projectLists   map[string][]agent.ProjectChoice
 	folderLists    map[string][]string
 }

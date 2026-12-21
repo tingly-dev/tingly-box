@@ -134,6 +134,7 @@ it('shows the coordinator status atop its conversation, not in the Overview', as
     expect(within(strip).queryByText(/^thread\.status\./)).not.toBeInTheDocument();
     expect(within(strip).getByText('29%')).toBeInTheDocument();
     fireEvent.click(within(strip).getByRole('button', { name: 'rail.coordinatorStatusShow' }));
+    fireEvent.click(within(strip).getByRole('button', { name: /rail.status/ }));
     const card = within(strip).getByRole('region', { name: 'rail.status' });
     expect(within(card).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
     expect(within(card).queryByText('rail.state')).not.toBeInTheDocument();

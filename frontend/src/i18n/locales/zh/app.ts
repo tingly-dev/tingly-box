@@ -139,7 +139,7 @@ export default {
     "enable": "启用",
     "enableOpen": "启用并打开",
     "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
-    "title": "Design",
+    "title": "设计",
     "projects": "全部设计",
     "error": "无法打开 Tingly-Design，请检查连接后重试。",
     "retry": "重试",
@@ -165,7 +165,7 @@ export default {
     "nav": {
       "home": "智能网关",
       "gatewayRail": "智能网关",
-      "railAgent": "Agent",
+      "railAgent": "智能应用",
       "workspaceGroup": "工作区",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.

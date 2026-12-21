@@ -247,7 +247,7 @@ export function TurnFacts({ thread }: { thread: Thread }) {
  * through this card; `children` are facts only one of them has (the coordinator's queue).
  * `showState` is false where the state is already in view (the coordinator's composer).
  */
-export function StatusCard({ thread, showState = true, defaultOpen, children }: { thread: Thread; showState?: boolean; defaultOpen?: boolean; children?: ReactNode }) {
+export function StatusCard({ thread, showState = true, defaultOpen, detailsOnly, children }: { thread: Thread; detailsOnly?: boolean; showState?: boolean; defaultOpen?: boolean; children?: ReactNode }) {
     const { t } = useTranslation('projects');
     const state = t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`);
     // Folded, the header still says how the thread stands, at a glance and
@@ -260,8 +260,8 @@ export function StatusCard({ thread, showState = true, defaultOpen, children }: 
             <span>{summary}</span>
         </Box>
     );
-    return (
-        <RailCard id="status" title={t('rail.status')} aside={aside || undefined} defaultOpen={defaultOpen}>
+    const details = (
+        <>
             {showState && (
                 <Fact label={t('rail.state')}>
                     {/* The word, not the mark, gives the row its baseline: an icon-first box would line its bottom edge up with the label and push the row taller than its neighbours. */}
@@ -274,18 +274,19 @@ export function StatusCard({ thread, showState = true, defaultOpen, children }: 
             {children}
             <ContextMeter thread={thread} />
             <TurnFacts thread={thread} />
-        </RailCard>
+        </>
     );
+    return detailsOnly ? details : <RailCard id="status" title={t('rail.status')} aside={aside || undefined} defaultOpen={defaultOpen}>{details}</RailCard>;
 }
 
 /** What a thread has spent: prompt and reply tokens, and how much of the prompt the cache served. */
-export function UsageCard({ thread, defaultOpen }: { thread: Thread; defaultOpen?: boolean }) {
+export function UsageCard({ thread, defaultOpen, detailsOnly }: { thread: Thread; detailsOnly?: boolean; defaultOpen?: boolean }) {
     const { t } = useTranslation('projects');
     const total = thread.input_tokens + thread.output_tokens;
-    if (total === 0) return null;
+    if (!detailsOnly && total === 0) return null;
     const hit = cacheHitPct(thread);
-    return (
-        <RailCard id="usage" title={t('rail.usage')} aside={formatTokens(total)} defaultOpen={defaultOpen}>
+    const details = (
+        <>
             <Fact label={t('rail.tokens')}>{formatTokens(thread.input_tokens)} / {formatTokens(thread.output_tokens)}</Fact>
             {(thread.cache_read_tokens > 0 || thread.cache_write_tokens > 0) && (
                 <>
@@ -293,8 +294,9 @@ export function UsageCard({ thread, defaultOpen }: { thread: Thread; defaultOpen
                     {hit != null && <Fact label={t('rail.cacheHitLabel')} title={t('rail.cacheHitTitle')}>{hit}%</Fact>}
                 </>
             )}
-        </RailCard>
+        </>
     );
+    return detailsOnly ? details : <RailCard id="usage" title={t('rail.usage')} aside={formatTokens(total)} defaultOpen={defaultOpen}>{details}</RailCard>;
 }
 
 /** A session id is a long uuid: its first eight characters tell sessions apart, the rest is in the tooltip. */

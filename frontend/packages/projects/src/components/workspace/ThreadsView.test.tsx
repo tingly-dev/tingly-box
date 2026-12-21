@@ -121,6 +121,58 @@ describe('ThreadsView with the default project groups', () => {
 });
 
 describe('ThreadsView with the select mode', () => {
+    it('never archives a thread outside the supplied groups on Select All', () => {
+        const bulk = { resolve: vi.fn(), archive: vi.fn() };
+        show({ bulk, groups: groups.slice(0, 1) });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkArchive' }));
+        expect(bulk.archive).toHaveBeenCalledWith(['a']);
+    });
+
+    it.each(['list', 'board'])('toggles just the matching group and preserves other picks on the %s', (view) => {
+        const bulk = { resolve: vi.fn(), archive: vi.fn() };
+        show({ bulk, threads: [
+            th('a', 'API 缓存', 'waiting'), th('b', 'api 文档', 'waiting'), th('c', 'UI', 'waiting'),
+            th('d', 'API 客户端', 'working'), th('e', 'API 历史', 'ready'), th('f', 'API 存档', 'ready', { archived_at: '2026-10-01' }),
+        ], groups: groups.filter((g) => g.key !== 'idle') });
+        fireEvent.click(screen.getByRole('button', { name: `overview.view.${view}` }));
+        const search = screen.getByRole('textbox', { name: 'overview.searchThreads' });
+        fireEvent.change(search, { target: { value: '  Pi ' } });
+        expect(screen.queryByText('UI')).not.toBeInTheDocument();
+        expect(screen.queryByText('API 历史')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByText('API 客户端'));
+        fireEvent.click(screen.getByText('API 缓存'));
+        const group = within(screen.getByRole(view === 'list' ? 'region' : 'group', { name: 'Waiting' }));
+        const check = group.getByRole('checkbox', { name: 'overview.selectGroup' });
+        expect(check).toHaveAttribute('aria-checked', 'mixed');
+        fireEvent.click(check);
+        expect(check).toBeChecked();
+        expect(screen.getByText('overview.selectedCount:3')).toBeInTheDocument();
+        fireEvent.click(check);
+        expect(check).not.toBeChecked();
+        expect(screen.getByText('overview.selectedCount:1')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkResolve' }));
+        expect(bulk.resolve).toHaveBeenCalledWith(['d']);
+    });
+
+    it('clears hidden picks, handles no matches and cancels without acting', () => {
+        const bulk = { resolve: vi.fn(), archive: vi.fn() };
+        show({ bulk });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Approve npm test' } });
+        expect(screen.getByText('overview.noMatches')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'overview.bulkArchive' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.clearSearch' }));
+        expect(screen.getByText('overview.selectedCount:0')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Dark mode'));
+        fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(bulk.archive).not.toHaveBeenCalled();
+    });
+
     it('offers selecting only when the page can bulk-act, and picks rows by click', () => {
         const bulk = { resolve: vi.fn(), archive: vi.fn() };
         const threads = [th('a', 'Dark mode', 'waiting'), th('b', 'Fix links', 'working'), th('c', 'Old', 'resolved', { archived_at: '2026-10-01T00:00:00Z' })];
@@ -129,7 +181,7 @@ describe('ThreadsView with the select mode', () => {
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
         // Archived threads are not pickable.
-        expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+        expect(screen.getAllByRole('checkbox', { name: '' })).toHaveLength(2);
         fireEvent.click(screen.getByText('Dark mode'));
         fireEvent.click(screen.getByText('Fix links'));
         expect(screen.getByText('overview.selectedCount:2')).toBeInTheDocument();

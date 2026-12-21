@@ -177,7 +177,7 @@ func (a *App) Projects() ([]ProjectChoice, error) {
 	out := make([]ProjectChoice, 0)
 	for _, p := range projects {
 		if p.Type == db.ProjectProject {
-			out = append(out, ProjectChoice{ID: p.ID, Name: p.Name})
+			out = append(out, ProjectChoice{ID: p.ID, Name: p.Name, Starred: p.Starred})
 		}
 	}
 	return out, nil

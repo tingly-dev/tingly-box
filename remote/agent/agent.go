@@ -73,8 +73,9 @@ type File struct {
 
 // ProjectChoice is a project a chat can switch to.
 type ProjectChoice struct {
-	ID   string
-	Name string
+	ID      string
+	Name    string
+	Starred bool
 }
 
 // Chat is how Remote hands a chat to an agent.

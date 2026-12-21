@@ -18,6 +18,7 @@ interface Props {
     fold: GroupFold;
     /** The lanes, in order, with the labels they read; by default the project's statuses. */
     groups?: StatusGroup[];
+    groupPick?: (key: string, label: string) => ReactNode;
     /** Which lane a thread stands in; by default its status. */
     groupOf?: (thread: Thread) => string;
     /** The line under a card's title. */
@@ -45,7 +46,7 @@ const RAIL_AT = 640;
  * heading moves to the left of its cards. A narrow pane is one track, a wide
  * one many, with nothing to choose.
  */
-export function StatusBoard({ threads, selectedId, onOpen, onTasks, fold, groups: lanes, groupOf = (th) => th.status, subtitle, pinnedIds, onTogglePin, selecting, picked, onTogglePick }: Props & { selecting?: boolean; picked?: Set<string>; onTogglePick?: (id: string, shift: boolean) => void }) {
+export function StatusBoard({ groupPick, threads, selectedId, onOpen, onTasks, fold, groups: lanes, groupOf = (th) => th.status, subtitle, pinnedIds, onTogglePin, selecting, picked, onTogglePick }: Props & { selecting?: boolean; picked?: Set<string>; onTogglePick?: (id: string, shift: boolean) => void }) {
     const { t } = useTranslation('projects');
     const base = useId();
     const timeout = useFoldTimeout();
@@ -80,7 +81,7 @@ export function StatusBoard({ threads, selectedId, onOpen, onTasks, fold, groups
                         display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', columnGap: 2, alignItems: 'start',
                         [`@container (min-width: ${RAIL_AT}px)`]: { gridTemplateColumns: '150px minmax(0, 1fr)' },
                     }}>
-                        <GroupHeader variant="inline" label={s.label} status={s.status} count={s.list.length}
+                        <GroupHeader pick={groupPick?.(s.key, s.label)} variant="inline" label={s.label} status={s.status} count={s.list.length}
                             needsYou={s.list.filter((th) => needsUser(th.status) && !th.archived_at).length}
                             open={open} onToggle={() => fold.onToggle(s.key, !open)} controls={bodyId} />
                         <Collapse in={open} timeout={timeout} id={bodyId} sx={{ minWidth: 0 }}>
