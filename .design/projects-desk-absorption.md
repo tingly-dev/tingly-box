@@ -115,6 +115,11 @@ creates a thread in a project with the same session id (TEP #2063 step 5).
   model, in the new-session form and the session composer) and `statusLine`
   (under the composer). Handoff is a library action; TB only changes the
   command through `Handoffer`. Library code stays free of TB imports.
+  Workdir sessions and project workers (`workerLaunchPickers`) share the host's
+  model menu. Keep current tiers directly selectable; browsing another profile
+  previews its tiers alongside them (one level at a time on narrow screens).
+  Only the final choice submits the profile and tier, including the default
+  tier. Following the project is distinct from explicit default routing.
 - Delete: `pages/desk`, `components/desk`, `services/deskApi`, `deskHandlers`
   mocks, `desk` i18n.
 
