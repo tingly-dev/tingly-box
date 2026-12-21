@@ -37,9 +37,8 @@ func (r *CardRenderer) Render(card core.Card) (string, error) {
 	elements := r.buildCardElements(card)
 
 	// Build the card
-	wideScreen := true
 	larkCard := larkcard.NewMessageCard().
-		Config(larkcard.NewMessageCardConfig().WideScreenMode(wideScreen)).
+		Config(cardConfig()).
 		Elements(elements)
 
 	// Serialize to JSON string
@@ -49,6 +48,17 @@ func (r *CardRenderer) Render(card core.Card) (string, error) {
 	}
 
 	return cardStr, nil
+}
+
+// cardConfig is the config every card this bot sends carries.
+//
+// update_multi makes it a shared card: Feishu patches a sent card only when
+// both the old and the new card declare it, so without it Restate (taking an
+// answered prompt's buttons down, rewriting a card to "Started …") is not
+// guaranteed to reach everyone who sees the card.
+// https://open.feishu.cn/document/server-docs/im-v1/message-card/patch
+func cardConfig() *larkcard.MessageCardConfig {
+	return larkcard.NewMessageCardConfig().WideScreenMode(true).UpdateMulti(true)
 }
 
 // buildCardElements converts card sections and actions to Feishu card elements

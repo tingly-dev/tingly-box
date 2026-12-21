@@ -249,6 +249,9 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoProjects))
 			return
 		}
+		if hCtx.Platform == imbot.PlatformFeishu && !hCtx.Group && h.sendProjectCard(hCtx, place, choices) {
+			return
+		}
 		out := projectListText(choices, current) + msgcat.Text(msgcat.KeyChatProjectListHint)
 		h.SendText(hCtx, out)
 		return
@@ -288,11 +291,14 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 }
 
 func (h *BotHandler) switchProject(hCtx HandlerContext, ref agent.ChatRef, chosen agent.ProjectChoice) {
+	h.SendText(hCtx, h.switchProjectReply(ref, chosen))
+}
+
+func (h *BotHandler) switchProjectReply(ref agent.ChatRef, chosen agent.ProjectChoice) string {
 	if err := h.projectRouter.ToProject(ref, chosen.ID); err != nil {
-		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSwitchProjectFailed, err))
-		return
+		return msgcat.Text(msgcat.KeyChatSwitchProjectFailed, err)
 	}
-	h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSwitchedProject, chosen.Name))
+	return msgcat.Text(msgcat.KeyChatSwitchedProject, chosen.Name)
 }
 
 // isMuteCommand reports whether the parsed command is /mute. /mute must not

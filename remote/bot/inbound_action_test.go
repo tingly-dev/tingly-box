@@ -94,6 +94,7 @@ func TestInboundAction(t *testing.T) {
 		{"/directory", msg(direct, "/directory"), start},
 		{"mention is text", msg(direct, "@tingly_bot /cd /tmp"), start},
 		{"bot suffix is not stripped", msg(direct, "/cd@tingly_bot /tmp"), start},
+		{"project card", msg(direct, "", "project", "choose", "id"), start},
 		{"folder button", msg(direct, "", "project", "switch", "/tmp"), start},
 		{"menu project button", msg(direct, "", "action", "project"), start},
 		{"menu bind button", msg(direct, "", "action", "bind"), privileged},
