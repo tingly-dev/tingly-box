@@ -2,7 +2,6 @@ package feishu
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -26,9 +25,6 @@ import (
 // MenuCommandPrefix starts every event_key the bot acts on.
 const MenuCommandPrefix = "cmd:"
 
-// menuCommandName is the shape a command word may have in an event_key.
-var menuCommandName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
-
 // menuEventTTL is how long a menu event id is remembered, so a redelivered
 // click does not run its command twice.
 const menuEventTTL = 10 * time.Minute
@@ -36,10 +32,13 @@ const menuEventTTL = 10 * time.Minute
 // menuCommand returns the command word an event_key names.
 func menuCommand(eventKey string) (string, bool) {
 	name, ok := strings.CutPrefix(strings.TrimSpace(eventKey), MenuCommandPrefix)
-	if !ok || !menuCommandName.MatchString(name) {
-		return "", false
+	if ok {
+		switch name {
+		case "project", "session", "new", "stop", "status", "dir", "help":
+			return name, true
+		}
 	}
-	return name, true
+	return "", false
 }
 
 // menuEventSeen remembers recent menu event ids.

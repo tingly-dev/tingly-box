@@ -88,8 +88,19 @@ func TestBotMenuFallsBackToOpenID(t *testing.T) {
 	}
 }
 
-// Only "cmd:<word>" keys act; nothing else becomes text, and a key never
-// carries arguments.
+func TestMenuCommandScope(t *testing.T) {
+	for _, name := range []string{"project", "session", "new", "stop", "status", "dir", "help"} {
+		if got, ok := menuCommand("cmd:" + name); !ok || got != name {
+			t.Errorf("missing menu command %s", name)
+		}
+	}
+	for _, key := range []string{"cmd:btw", "cmd:clear", "cmd:yolo", "cmd:cc", "cmd:unknown"} {
+		if _, ok := menuCommand(key); ok {
+			t.Errorf("unexpected menu command %s", key)
+		}
+	}
+}
+
 func TestBotMenuIgnoresOtherKeys(t *testing.T) {
 	for _, key := range []string{"", "project", "cmd:", "cmd:Project", "cmd:btw hello", "cmd:/new", "cmd:new;stop", "url:https://x"} {
 		b, received := menuTestBot()

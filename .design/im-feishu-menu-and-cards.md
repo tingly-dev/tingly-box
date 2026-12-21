@@ -33,8 +33,7 @@ Projects actions.
    the clicking user in their one-to-one chat, `Metadata["via"]="menu"`, no
    message id. It then takes the same path as a typed command:
    `AuthorizationGate`, pairing, `handleSlashCommand` / Projects'
-   `ChannelCommand`. An unknown command gets the usual "Unknown command"
-   reply and is never sent to an agent. Other keys are ignored. *Why:* no new
+   `ChannelCommand`. Only the seven keys below are accepted. Other keys are ignored. *Why:* no new
    interface and no second authorization path; the command set stays the one
    list in `agent.Commands` + Remote's own.
 2. **The chat a click belongs to** is the operator's `user_id`, else
@@ -121,7 +120,7 @@ Rejected:
   mode is ever added it must use the SDK dispatcher with Verification Token +
   Encrypt Key.
 - A menu click is authorized as a command from its operator; the key is
-  validated to one lowercase word and never carries arguments.
+  limited to the seven menu actions and never carries arguments.
 - Card presses keep the existing chat check (`pressChat`).
 
 ## Testing

@@ -82,7 +82,8 @@ with the bot. An item whose action is **推送事件 (push event)** sends
 `application.bot.menu_v6` over the long connection with the `event_key` typed
 in the console and the user who clicked — no chat id.
 
-The bot acts on keys of the form `cmd:<name>` (lowercase word, no arguments):
+The bot accepts `cmd:<name>` only for `project`, `session`, `new`, `stop`,
+`status`, `dir` and `help`, with no arguments:
 the click is emitted as the text `/<name>` from that user in their one-to-one
 chat (chat id = their `user_id`, else `open_id`, like their messages), with
 `Metadata["via"] = "menu"` and no message id. Other keys are ignored and a
