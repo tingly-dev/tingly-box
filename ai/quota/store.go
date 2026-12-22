@@ -89,11 +89,12 @@ type ProviderUsageRecordFields struct {
 	BreakdownsJSON *string `gorm:"column:breakdowns;type:text"`
 
 	// Metadata
-	FetchedAt   time.Time  `gorm:"column:fetched_at"`
-	ExpiresAt   time.Time  `gorm:"column:expires_at"`
-	LastError   *string    `gorm:"column:last_error"`
-	LastErrorAt *time.Time `gorm:"column:last_error_at"`
-	RawResponse *string    `gorm:"column:raw_response;type:text"` // Raw API response JSON.
+	FetchedAt         time.Time  `gorm:"column:fetched_at"`
+	UpstreamFetchedAt *time.Time `gorm:"column:upstream_fetched_at"`
+	ExpiresAt         time.Time  `gorm:"column:expires_at"`
+	LastError         *string    `gorm:"column:last_error"`
+	LastErrorAt       *time.Time `gorm:"column:last_error_at"`
+	RawResponse       *string    `gorm:"column:raw_response;type:text"` // Raw API response JSON.
 }
 
 // ProviderUsageHistoryRecord uses the same quota column mapping as
@@ -131,12 +132,13 @@ func (r *ProviderUsageHistoryRecord) toProviderUsage() *ProviderUsage {
 
 func providerUsageFromRecord(providerUUID string, r *ProviderUsageRecordFields) *ProviderUsage {
 	usage := &ProviderUsage{
-		ProviderUUID: providerUUID,
-		ProviderName: r.ProviderName,
-		ProviderType: ProviderType(r.ProviderType),
-		FetchedAt:    r.FetchedAt,
-		ExpiresAt:    r.ExpiresAt,
-		RawResponse:  rawMessageFromString(r.RawResponse),
+		ProviderUUID:      providerUUID,
+		ProviderName:      r.ProviderName,
+		ProviderType:      ProviderType(r.ProviderType),
+		FetchedAt:         r.FetchedAt,
+		UpstreamFetchedAt: r.UpstreamFetchedAt,
+		ExpiresAt:         r.ExpiresAt,
+		RawResponse:       rawMessageFromString(r.RawResponse),
 	}
 
 	if r.LastError != nil {
@@ -181,10 +183,11 @@ func toRecord(usage *ProviderUsage) *ProviderUsageRecord {
 	record := &ProviderUsageRecord{
 		ProviderUUID: usage.ProviderUUID,
 		ProviderUsageRecordFields: ProviderUsageRecordFields{
-			ProviderName: usage.ProviderName,
-			ProviderType: string(usage.ProviderType),
-			FetchedAt:    usage.FetchedAt,
-			ExpiresAt:    usage.ExpiresAt,
+			ProviderName:      usage.ProviderName,
+			ProviderType:      string(usage.ProviderType),
+			FetchedAt:         usage.FetchedAt,
+			UpstreamFetchedAt: usage.UpstreamFetchedAt,
+			ExpiresAt:         usage.ExpiresAt,
 		},
 	}
 

@@ -60,9 +60,17 @@ func (e *NotCurrentError) Unwrap() error { return ErrQuotaNotCurrent }
 // path or a local I/O error can carry too.
 var unauthorizedPattern = regexp.MustCompile(`(?i)\bstatus(?: code)?:? 40[13]\b|unauthori[sz]ed|forbidden|permission_denied|does not share quota|quota scope|no api key available`)
 
+// readingTime prevents repeated pulls from extending a relayed reading's lifetime.
+func (p *ProviderUsage) readingTime() time.Time {
+	if p.UpstreamFetchedAt != nil && p.UpstreamFetchedAt.Before(p.FetchedAt) {
+		return *p.UpstreamFetchedAt
+	}
+	return p.FetchedAt
+}
+
 // FreshnessAt judges the reading at now. A failure newer than the last
 // success makes it not fresh at once; otherwise it is fresh for freshFor
-// (DefaultFreshFor when zero) after FetchedAt.
+// (DefaultFreshFor when zero) after the original reading.
 func (p *ProviderUsage) FreshnessAt(now time.Time, freshFor time.Duration) (Freshness, string) {
 	if p == nil {
 		return FreshnessFailed, "no reading"
@@ -76,8 +84,8 @@ func (p *ProviderUsage) FreshnessAt(now time.Time, freshFor time.Duration) (Fres
 	if freshFor <= 0 {
 		freshFor = DefaultFreshFor
 	}
-	if p.FetchedAt.IsZero() || now.Sub(p.FetchedAt) > freshFor {
-		return FreshnessStale, fmt.Sprintf("last read %s", p.FetchedAt.Format(time.RFC3339))
+	if readAt := p.readingTime(); readAt.IsZero() || now.Sub(readAt) > freshFor {
+		return FreshnessStale, fmt.Sprintf("last read %s", readAt.Format(time.RFC3339))
 	}
 	return FreshnessFresh, ""
 }
