@@ -121,7 +121,7 @@ export function WorkspaceLayout({ pane, mainHeader = false, title, actions, pane
             {notice}
             {top}
             <Box ref={row} sx={{ flex: 1, display: 'flex', minHeight: 0 }}>
-                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, bgcolor: 'background.paper' }}>
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                     {mainHeader && header}
                     {main}
                 </Box>
@@ -131,7 +131,7 @@ export function WorkspaceLayout({ pane, mainHeader = false, title, actions, pane
                         {side}
                     </Drawer>
                 ) : (sideAlwaysOpen || pane.open) && (
-                    <Box sx={{ position: 'relative', width: pane.width, flexShrink: 0, borderLeft: 1, borderColor: 'divider', bgcolor: 'background.paper', minHeight: 0 }}>
+                    <Box sx={{ position: 'relative', width: pane.width, flexShrink: 0, borderLeft: 1, borderColor: 'divider', minHeight: 0 }}>
                         <PaneResizer width={pane.width} onWidth={pane.setWidth} onCommit={(w) => writeLocal(`${storageKey}paneWidth`, String(w))} />
                         {side}
                     </Box>

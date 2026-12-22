@@ -187,7 +187,7 @@ export default function WorkspaceHomePage() {
     };
 
     return (
-        <Box sx={{ flex: 1, overflowY: 'auto', bgcolor: 'background.paper' }}>
+        <Box sx={{ flex: 1, overflowY: 'auto' }}>
             <Box sx={{ maxWidth: 800, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 1, md: '4vh' } : { xs: 6, md: '4vh' }, pb: 6 }}>
                 {/* The start box; its heading is the page's. */}
                 <Box sx={{ mx: -2 }}>

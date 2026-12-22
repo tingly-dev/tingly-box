@@ -51,7 +51,7 @@ export default function MobileShell({ children }: LayoutProps) {
             {/* The shell fills the visible viewport; only the page under the
                 tab bar scrolls, never the document itself. */}
             <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
-            <Box sx={{ display: 'flex', flexDirection: 'column', ...fullViewportHeight, overflow: 'hidden', bgcolor: 'background.default' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', ...fullViewportHeight, overflow: 'hidden' }}>
                 {!inSession && activity && hasSubPages(subPages) && <SubPageSwitcher title={activity.label} groups={subPages} editGroups={editGroups} />}
                 <Box
                     component="main"

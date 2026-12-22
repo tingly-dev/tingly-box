@@ -20,7 +20,6 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
         justifyContent: 'center',
         alignItems: 'center',
         height: '100vh',
-        bgcolor: 'background.default',
         color: 'text.secondary',
       }}>
         Loading...
