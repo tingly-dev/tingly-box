@@ -278,7 +278,7 @@ func TestWorkspaceAgentRequestRoundTrip(t *testing.T) {
 		turn.Say("Fetched.", 1, 1)
 		return nil
 	})
-	w, err := New(root, func() string { return "admin" }, a, Render{})
+	w, err := New(root, func() string { return "admin" }, a, Render{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
