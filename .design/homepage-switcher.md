@@ -44,7 +44,8 @@ it had no page. The user asked for three things:
     colour of its own.
   - On a click the thumb slides to the new option, then the page opens. Browsers with cross-document view transitions
     carry the slide into the next page. Under reduced motion it just navigates.
-  - On phones the product labels shorten to "Box | Projects" and the GitHub button keeps only its icon.
+  - Up to 1080px the product labels shorten to "Box | Projects | Design"; on phones the brand mark gives its room to the
+    switchers and the GitHub button keeps only its icon (hidden under 360px).
   - **Keyboard:** Tab reaches a switcher, ←/→ move between its options (wrapping), Home/End jump to the ends, and
     Enter opens one.
 - **Remembered per browser:** a click in either switcher saves both the product and the language of the page it opens
@@ -127,6 +128,19 @@ it had no page. The user asked for three things:
     down or across and crosses no tile it does not connect.
 
   `script/ci/checks/homepage-build.sh` runs the tests before the build.
+
+## Tingly Design page
+
+Tingly Design (the Design power-up) got `/design/` and `/zh/design/` as a third product, built like the Projects page.
+
+- **Hero:** the Projects hero's tiles and packets, smaller and without its story: you · edit by hand or Claude Code ·
+  the plain files · the six kinds (`src/hero/design.ts`). No words.
+- **Screenshots** instead of the phone section: all designs, a slide deck, a canvas (`docs/images/8-*`), taken from a
+  local Tingly Box with a throwaway HOME holding tingly-design's sample projects.
+- **Tingly Box page:** the images card became "Images and design" and links to the Design page, which keeps the
+  six-card grid even.
+- **Claims** are limited to what the embedded editor offers; standalone-only features (CLI, MCP, video export) are
+  left to the Tingly Design README link.
 
 ## Rejected
 

@@ -3,7 +3,7 @@
  * (.design/homepage-switcher.md).
  *
  * Every page is one product in one language, at `<language prefix><product path>`:
- * `/` (Tingly Box, English), `/projects/`, `/zh/`, `/zh/projects/`. Adding a
+ * `/` (Tingly Box, English), `/projects/`, `/design/`, `/zh/`, `/zh/projects/`, `/zh/design/`. Adding a
  * product or a language is one entry here plus its pages; vite.config.ts
  * builds every combination, and the switchers in the nav list every entry.
  *
@@ -33,6 +33,7 @@ export interface Lang {
 export const PRODUCTS: readonly Product[] = [
   { id: 'box', name: 'Tingly Box', tagline: { en: 'AI gateway for agents and teams', zh: '面向智能体和团队的 AI 网关' } },
   { id: 'projects', name: 'Tingly Projects', tagline: { en: 'A coordinator that runs Claude Code threads for you', zh: '由协调者替你调度 Claude Code 线程' } },
+  { id: 'design', name: 'Tingly Design', tagline: { en: 'Canvases, slides and docs you edit by hand or with an agent', zh: '画板、幻灯片与文档，手动编辑或交给智能体' } },
 ];
 
 export const LANGS: readonly Lang[] = [

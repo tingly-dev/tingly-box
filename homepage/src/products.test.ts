@@ -17,7 +17,7 @@ const zh = LANGS.find((l) => l.id === 'zh')!;
 test('Tingly Box in English is the root; every page has its own folder', () => {
   assert.equal(box.id, 'box');
   assert.equal(en.id, 'en');
-  assert.deepEqual(LANGS.flatMap((l) => PRODUCTS.map((p) => pagePath(p, l))), ['', 'projects/', 'zh/', 'zh/projects/']);
+  assert.deepEqual(LANGS.flatMap((l) => PRODUCTS.map((p) => pagePath(p, l))), ['', 'projects/', 'design/', 'zh/', 'zh/projects/', 'zh/design/']);
   assert.equal(new Set(PRODUCTS.map((p) => p.id)).size, PRODUCTS.length);
   assert.equal(new Set(LANGS.map((l) => l.id)).size, LANGS.length);
 });
@@ -66,7 +66,7 @@ test('browserLang matches on the primary subtag', () => {
 
 test('arrow keys wrap around', () => {
   assert.equal(neighbour(PRODUCTS, 'box', 1).id, 'projects');
-  assert.equal(neighbour(PRODUCTS, 'projects', 1).id, 'box');
+  assert.equal(neighbour(PRODUCTS, PRODUCTS.at(-1)!.id, 1).id, 'box');
   assert.equal(neighbour(LANGS, 'en', -1).id, 'zh');
 });
 

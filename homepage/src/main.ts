@@ -3,6 +3,7 @@ import { AGENT_GROUPS, CHANNELS, PROVIDER_GROUPS } from './data/brands';
 import { mountFlow } from './flow/stage';
 import { startHero } from './hero/hero';
 import { startProjectsGraph } from './hero/graph';
+import { startDesignGraph } from './hero/design';
 import { mountCopyButtons } from './ui/copy';
 import { mountIcons } from './ui/icons';
 import { renderLogoGroups, renderLogos } from './ui/logos';
@@ -36,3 +37,6 @@ if (flowSvg && flowScroll) mountFlow(flowSvg, flowScroll);
 
 const graph = document.querySelector<SVGSVGElement>('#pj-graph');
 if (graph) startProjectsGraph(graph);
+
+const designGraph = document.querySelector<SVGSVGElement>('#td-graph');
+if (designGraph) startDesignGraph(designGraph);

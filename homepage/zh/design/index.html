@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tingly Design — AI 起稿，你来定稿</title>
+  <meta name="description" content="Tingly Box 内置的 Tingly Design：画板、幻灯片、设计系统、仪表盘、文档和动效，都是纯文本文件。可以手动编辑，也可以交给 Claude Code。开源。">
+  <meta property="og:title" content="Tingly Design — AI 起稿，你来定稿">
+  <meta property="og:description" content="画板、幻灯片、文档等都是纯文本文件，手动编辑或交给 Claude Code。Tingly Box 的一部分。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-2-design-slides.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+</head>
+<body data-product="design">
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="Tingly Design，回到页首">
+        <span class="brand-mark" aria-hidden="true">T</span>
+      </a>
+      <div data-product-switch></div>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#how">工作方式</a>
+        <a href="#features">功能</a>
+        <a href="#inside">界面</a>
+        <a href="#start">快速开始</a>
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md">文档</a>
+      </nav>
+      <div data-lang-switch></div>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/tingly-dev/tingly-box">
+        <i data-icon="brand-github" aria-hidden="true"></i>
+        <span class="btn-label">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero hero-split" id="top" aria-labelledby="hero-title">
+      <div class="container hero-split-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">Tingly Design · 设计工作室</p>
+          <h1 id="hero-title">AI 起稿，<br><em>你来定稿。</em></h1>
+          <p class="lede">画板、幻灯片、仪表盘和文档，都是你机器上的纯文本文件。在屏幕上直接点选、改字，或交给 Claude Code，它编辑的是同一批文件。</p>
+        </div>
+
+        <!-- 一份设计如何被编辑：由 src/hero/design.ts 绘制并播放。 -->
+        <div class="pg-wrap">
+          <svg id="td-graph" class="pg" viewBox="0 0 560 570" role="img" aria-label="Tingly Design 的工作方式：你手动编辑，或让 Claude Code 来改；两者改的是同一批纯文本文件，它们构成画板、幻灯片、设计系统、仪表盘、文档或动效。"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STATS ================= -->
+    <section class="strip" aria-label="一览">
+      <div class="container strip-inner">
+        <div><strong>6 类</strong><span>项目，同在一个工作区</span></div>
+        <div><strong>2 种</strong><span>编辑方式：手动，或交给 Claude Code</span></div>
+        <div><strong>纯文本</strong><span>文件留在你的机器上，可用 git 审阅</span></div>
+        <div><strong>任意模型</strong><span>沿用 Tingly Box 的路由规则</span></div>
+      </div>
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section id="how" class="section" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">工作方式</p>
+          <h2 id="how-title">开一个设计，两种改法。</h2>
+          <p class="section-lede">Tingly Design 是 Tingly Box 内置的编辑器。一个项目就是一个装着纯文本文件的文件夹，屏幕上的你和智能体改的都是它。</p>
+        </div>
+        <ol class="steps">
+          <li class="feature">
+            <span class="num">1</span>
+            <h3>选一种类型</h3>
+            <p>画板、幻灯片、设计系统、仪表盘、文档或动效。</p>
+          </li>
+          <li class="feature">
+            <span class="num">2</span>
+            <h3>让它起稿</h3>
+            <p>说出你想要什么，Claude Code 在项目文件夹里写出来。</p>
+          </li>
+          <li class="feature">
+            <span class="num">3</span>
+            <h3>在屏幕上改</h3>
+            <p>点任意文字直接重打，拖动移位，在画布上缩放。</p>
+          </li>
+          <li class="feature">
+            <span class="num">4</span>
+            <h3>再交给它</h3>
+            <p>提下一处修改，智能体接着这个项目的会话，在你改过的基础上继续。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section id="features" class="section section-alt" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">功能</p>
+          <h2 id="features-title">一个工作区，六类设计。</h2>
+        </div>
+        <div class="features features-flush">
+          <article class="feature">
+            <i class="feature-icon" data-icon="artboard" aria-hidden="true"></i>
+            <h3>画板</h3>
+            <p>界面、流程和组件并排放在一张板上。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="presentation" aria-hidden="true"></i>
+            <h3>幻灯片</h3>
+            <p>在屏幕上编辑，全屏放映。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="components" aria-hidden="true"></i>
+            <h3>设计系统</h3>
+            <p>画板和幻灯片可以安装的设计令牌与组件。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="chart-histogram" aria-hidden="true"></i>
+            <h3>仪表盘</h3>
+            <p>实时图表，每个数字都标明来自哪里的数据。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="file-text" aria-hidden="true"></i>
+            <h3>文档</h3>
+            <p>带分页和评论的纯 Markdown 文档。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="movie" aria-hidden="true"></i>
+            <h3>动效</h3>
+            <p>按时间编排场景，做宣传视频和动态图形。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="adjustments-horizontal" aria-hidden="true"></i>
+            <h3>改动很小</h3>
+            <p>一次编辑只回写改动处，你的格式保持原样，git 里只有一行差异。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="route" aria-hidden="true"></i>
+            <h3>跑在 Tingly Box 上</h3>
+            <p>内置智能体经过网关：沿用你的提供商、模型规则和用量统计。</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="file-zip" aria-hidden="true"></i>
+            <h3>能进能出</h3>
+            <p>导入项目 ZIP 或 PowerPoint；下载 ZIP，或 Claude Design 包。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SCREENSHOTS ================= -->
+    <section id="inside" class="section" aria-labelledby="inside-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">实际界面</p>
+          <h2 id="inside-title">和网关在同一个窗口里。</h2>
+        </div>
+        <div class="tabs" data-tabs>
+          <div class="tab-list" role="tablist" aria-label="产品截图">
+            <button role="tab" aria-selected="true" aria-controls="d-all" id="dt-all">全部设计</button>
+            <button role="tab" aria-selected="false" aria-controls="d-slides" id="dt-slides" tabindex="-1">幻灯片</button>
+            <button role="tab" aria-selected="false" aria-controls="d-canvas" id="dt-canvas" tabindex="-1">画板</button>
+          </div>
+          <figure class="frame" role="tabpanel" id="d-all" aria-labelledby="dt-all">
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/design</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-1-design-projects.png" alt="Tingly Box 中的全部设计页：上方是新建画板、幻灯片、设计系统、仪表盘、文档、动效的按钮，下方是项目卡片" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="d-slides" aria-labelledby="dt-slides" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/design</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-2-design-slides.png" alt="设计编辑器中打开的幻灯片，带页面列表、属性面板和给 Claude Code 的输入栏" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="d-canvas" aria-labelledby="dt-canvas" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/design</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-3-design-canvas.png" alt="设计编辑器中打开的多画板画布" loading="lazy" width="1440" height="900">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= QUICK START ================= -->
+    <section id="start" class="section section-alt" aria-labelledby="start-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">快速开始</p>
+          <h2 id="start-title">几分钟做出第一份设计。</h2>
+          <p class="section-lede">Tingly Design 内置在 Tingly Box 里。手动编辑不需要模型；要用智能体，先安装 <a href="https://code.claude.com/docs/en/overview">Claude Code</a>，并在 Tingly Box 中接入一个模型。</p>
+        </div>
+        <div class="start-grid start-grid-top">
+          <div class="term">
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="term-tabs" aria-hidden="true"><button type="button" aria-selected="true" tabindex="-1">shell</button></div>
+              <button class="copy" type="button" aria-label="复制命令">复制</button>
+            </div>
+<pre><code><span class="c"># 安装 Tingly Box 和 Claude Code</span>
+npm install -g tingly-box@latest @anthropic-ai/claude-code
+
+tb start   <span class="c"># 在后台运行</span>
+tb open    <span class="c"># 打开网页界面</span>
+
+<span class="c"># 网络受限时，任意 npm 镜像都可以</span>
+npm install -g tingly-box@latest --registry=https://registry.npmmirror.com</code></pre>
+          </div>
+          <ol class="next-steps">
+            <li><span class="num">1</span><div><b>开启「设计」</b><p>点左侧栏的「设计」，启用 Tingly-Design。</p></div></li>
+            <li><span class="num">2</span><div><b>新建设计</b><p>选一种类型，起个名字。</p></div></li>
+            <li><span class="num">3</span><div><b>起稿与打磨</b><p>在输入栏里提要求，再在屏幕上修改。</p></div></li>
+            <li><span class="num">4</span><div><b>带走项目</b><p>在项目菜单里下载 ZIP。</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOCS ================= -->
+    <section class="section" aria-labelledby="docs-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">了解更多</p>
+          <h2 id="docs-title">文档与社区</h2>
+        </div>
+        <div class="doc-links">
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md"><i data-icon="book" aria-hidden="true"></i><b>用户手册</b><span>安装、配置与运维</span></a>
+          <a href="https://github.com/tingly-dev/tingly-design#readme"><i data-icon="brand-github" aria-hidden="true"></i><b>Tingly Design</b><span>各类型指南与独立版编辑器</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/issues"><i data-icon="bug" aria-hidden="true"></i><b>Issues</b><span>报告问题或提出需求</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/discussions"><i data-icon="messages" aria-hidden="true"></i><b>讨论区</b><span>提问、想法和配置求助</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/CONTRIBUTING.md"><i data-icon="git-pull-request" aria-hidden="true"></i><b>参与贡献</b><span>从源码构建并提交 PR</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i><b>源码</b><span>Design 内置于 Tingly Box 仓库</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CLOSING CTA ================= -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="container closing-inner">
+        <div>
+          <h2 id="closing-title">开始下一份设计。</h2>
+          <p>开源，跑在你自己的机器上，用你选的模型。</p>
+        </div>
+        <div class="closing-actions">
+          <div class="cmd-stack cmd-dark" role="group" aria-label="先安装，再运行">
+            <div class="cmd-row" data-copy="npm install -g tingly-box">
+              <span class="cmd-step" aria-hidden="true">1</span>
+              <code>npm i -g tingly-box</code>
+              <span class="cmd-hint">安装</span>
+              <button class="copy" type="button" aria-label="复制安装命令">复制</button>
+            </div>
+            <div class="cmd-row" data-copy="tb start">
+              <span class="cmd-step" aria-hidden="true">2</span>
+              <code>tb start</code>
+              <span class="cmd-hint">运行</span>
+              <button class="copy" type="button" aria-label="复制启动命令">复制</button>
+            </div>
+          </div>
+          <a class="btn btn-light" href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i>在 GitHub 上点 Star</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span>Tingly Design</span>
+      </div>
+      <p class="tagline">智能，尽在掌握。</p>
+      <p class="fine">
+        基于 <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE.txt">MPL-2.0</a> 开源 ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE-COMMERCIAL.txt">商业许可</a> ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/privacy_policy/PRIVACY_POLICY.CN.md">隐私政策</a> ·
+        文中标志均为其各自所有者的商标。
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
