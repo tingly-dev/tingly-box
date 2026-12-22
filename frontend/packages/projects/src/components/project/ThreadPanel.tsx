@@ -20,7 +20,7 @@ import { useReferences } from '../../transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, FloatWindow, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Star, StarBorder, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Star, StarBorder, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { contextGlance } from '../../utils/usage';
@@ -784,11 +784,11 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                         {!thread.archived_at && (thread.status !== 'resolved'
                             ? <MenuItem disabled={acting} onClick={resolveNow}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
                             : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}>{t(session ? 'session.reopen' : 'thread.reopen')}</MenuItem>)}
-                        {!thread.archived_at && <Divider />}
+                        {!phone && onPopOut && <MenuItem onClick={() => { setMenu(null); onPopOut(); }}>{t('window.float')}</MenuItem>}
+                        {(!thread.archived_at || (!phone && onPopOut)) && <Divider />}
                         {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}>{t('thread.copyRef')}</MenuItem>}
                         {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</MenuItem>}
                         {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</MenuItem>}
-                        {!phone && onPopOut && <MenuItem onClick={() => { setMenu(null); onPopOut(); }}><FloatWindow fontSize="small" sx={{ mr: 1 }} />{t('window.float')}</MenuItem>}
                         {/* The panel opens where the menu was, under the More button. */}
                         {hasTasks && !rail && <MenuItem onClick={() => { setTasksAnchor(menu); setMenu(null); }}>{t('session.backgroundTasks')}</MenuItem>}
                         {subagents && <MenuItem onClick={() => { setAgentsAnchor(menu); setMenu(null); }}>{t('subagents.title')}</MenuItem>}

@@ -194,11 +194,11 @@ describe('forking from the thread menu', () => {
 });
 
 describe('popping the thread out', () => {
-    it('is a menu item, not a header button', async () => {
+    it('is a menu item right under Resolve, not a header button', async () => {
         const onPopOut = vi.fn();
         render(<ThreadPanel {...props(th({}), { onPopOut })} />);
         expect(screen.queryByRole('button', { name: 'window.float' })).not.toBeInTheDocument();
-        await menuRows();
+        expect((await menuRows()).slice(0, 3)).toEqual(['thread.resolve', 'window.float', '—']);
         fireEvent.click(screen.getByRole('menuitem', { name: 'window.float' }));
         expect(onPopOut).toHaveBeenCalledTimes(1);
     });
