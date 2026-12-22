@@ -91,9 +91,13 @@ Where AI keys has no matching pattern, an existing piece is used:
 - **Auth:** the routes are on the same `UserAuthMiddleware` group as Access
   control. Only the user token passes; the model token, the MCP token and
   sharing keys get 401.
-- **Which MCP entries are secrets:** headers and env entries whose names look
-  like a secret (token, secret, key, password, auth, cookie, credential, PAT).
-  Other entries are configuration and aren't listed.
+- **Which MCP entries are secrets:** headers and env entries with a name
+  segment such as token, secret, key, password, authorization, cookie,
+  credential or PAT, or a run-together name ending in password, token or
+  secret (PGPASSWORD). Other entries (AUTH_MODE, Keep-Alive) are
+  configuration and aren't listed.
+- **Revoked sharing keys** are listed as Invalid, but they can't be revealed
+  or rotated: a new string would not bring them back.
 - **Which bot fields are secrets:** the platform form's `Secret` fields, which
   includes Feishu, Lark and DingTalk app ids.
 - **Signing secrets are listed but not rotatable here.** Their verifiers read

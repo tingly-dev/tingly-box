@@ -3,6 +3,7 @@ package credentials
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -16,19 +17,43 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/webtools"
+	"gorm.io/gorm"
 )
 
 // envRef is a ${VAR} reference: the value lives in the process environment,
 // not in config, so there is nothing here to reveal.
 var envRef = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$`)
 
-// secretName picks the MCP headers and env entries that hold a secret.
-// Other entries (PATH, a log level, a region) are configuration.
-var secretName = regexp.MustCompile(`(?i)(token|secret|key|passw|auth|cookie|credential|bearer|(^|_)pat$)`)
+// secretWords are the name segments that mark an MCP header or env entry as a
+// secret; other entries (PATH, a log level, AUTH_MODE, Keep-Alive) are
+// configuration. secretSuffixes also catch run-together names (PGPASSWORD,
+// GITHUBTOKEN).
+var (
+	secretWords = map[string]bool{
+		"token": true, "secret": true, "key": true, "apikey": true, "password": true, "passwd": true,
+		"pwd": true, "authorization": true, "cookie": true, "credential": true, "credentials": true,
+		"bearer": true, "pat": true,
+	}
+	secretSuffixes = []string{"password", "passwd", "token", "secret", "apikey"}
+	nameSegments   = regexp.MustCompile(`[^A-Za-z0-9]+`)
+)
 
-// maxSharingKeys bounds the sharing-key read; the Team keys page pages through
-// the rest.
-const maxSharingKeys = 500
+func secretName(name string) bool {
+	for _, seg := range nameSegments.Split(strings.ToLower(name), -1) {
+		if secretWords[seg] {
+			return true
+		}
+		for _, suffix := range secretSuffixes {
+			if strings.HasSuffix(seg, suffix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// allRows is gorm's "no limit".
+const allRows = -1
 
 func status(v string) string {
 	if strings.TrimSpace(v) == "" {
@@ -55,17 +80,19 @@ func (h *Handler) systemRows() []Credential {
 		}
 	}
 	if store := h.deps.APITokens; store != nil {
-		records, _, err := store.ListTokens("", nil, maxSharingKeys, 0)
+		records, _, err := store.ListTokens("", nil, allRows, 0)
 		if err == nil {
 			for _, r := range records {
 				st := StatusSet
 				if !r.Enabled || r.RevokedAt != nil {
 					st = StatusInvalid
 				}
+				// A revoked key stays dead whatever its string is.
+				live := r.RevokedAt == nil
 				rows = append(rows, Credential{
 					ID: "sharing:" + strconv.FormatUint(uint64(r.ID), 10), Group: "sharing", Key: "sharing_key",
 					Label: r.DisplayName, Ref: r.TeamID, Storage: "tingly.db · api_tokens",
-					Status: st, Hint: hint(r.TokenID), LastUsedAt: r.LastUsedAt, Revealable: true, Rotatable: true,
+					Status: st, Hint: hint(r.TokenID), LastUsedAt: r.LastUsedAt, Revealable: live, Rotatable: live,
 				})
 			}
 		}
@@ -127,6 +154,20 @@ func (h *Handler) mcpSources() []typ.MCPSourceConfig {
 }
 
 func (h *Handler) toolRows() []Credential {
+	rows := h.secretToolRows()
+	if h.deps.GitHubSignedIn != nil {
+		st := StatusUnset
+		if h.deps.GitHubSignedIn() {
+			st = StatusSet
+		}
+		rows = append(rows, Credential{ID: "github", Group: "github", Key: "github", Storage: "gh auth token", Status: st})
+	}
+	return rows
+}
+
+// secretToolRows are the tool rows that hold a stored value: everything but
+// the gh login, whose check runs a subprocess.
+func (h *Handler) secretToolRows() []Credential {
 	var rows []Credential
 	sources := h.mcpSources()
 	for _, src := range sources {
@@ -140,15 +181,7 @@ func (h *Handler) toolRows() []Credential {
 		}
 		rows = append(rows, mcpRows(src)...)
 	}
-	rows = append(rows, h.botRows()...)
-	if h.deps.GitHubSignedIn != nil {
-		st := StatusUnset
-		if h.deps.GitHubSignedIn() {
-			st = StatusSet
-		}
-		rows = append(rows, Credential{ID: "github", Group: "github", Key: "github", Storage: "gh auth token", Status: st})
-	}
-	return rows
+	return append(rows, h.botRows()...)
 }
 
 // webtoolRows lists the keys that are stored, plus the key each selected
@@ -201,12 +234,12 @@ func mcpRows(src typ.MCPSourceConfig) []Credential {
 		rows = append(rows, c)
 	}
 	for _, name := range sortedKeys(src.Headers) {
-		if secretName.MatchString(name) {
+		if secretName(name) {
 			add("header", "mcp_header", name, src.Headers[name])
 		}
 	}
 	for _, name := range sortedKeys(src.Env) {
-		if secretName.MatchString(name) {
+		if secretName(name) {
 			add("env", "mcp_env", name, src.Env[name])
 		}
 	}
@@ -308,28 +341,41 @@ func (h *Handler) reveal(id string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return r.TokenID, nil
-	case "webtool", "mcp", "bot":
-		for _, row := range h.toolRows() {
-			if row.ID != id {
-				continue
-			}
-			if !row.Revealable {
-				return "", errNotRevealable
-			}
-			return h.toolValue(id)
-		}
-		return "", errNotFound
-	case "signing", "remote", "github":
-		if h.exists(id) {
+		if r.RevokedAt != nil {
 			return "", errNotRevealable
 		}
+		return r.TokenID, nil
+	case "webtool", "mcp", "bot":
+		row, ok := h.toolRow(id)
+		if !ok {
+			return "", errNotFound
+		}
+		if !row.Revealable {
+			return "", errNotRevealable
+		}
+		return h.toolValue(row)
+	}
+	if h.exists(id) {
+		return "", errNotRevealable
 	}
 	return "", errNotFound
 }
 
+func (h *Handler) toolRow(id string) (Credential, bool) {
+	for _, row := range h.secretToolRows() {
+		if row.ID == id {
+			return row, true
+		}
+	}
+	return Credential{}, false
+}
+
+// exists reports whether id names a listed row, without running the gh check.
 func (h *Handler) exists(id string) bool {
-	for _, row := range append(h.systemRows(), h.toolRows()...) {
+	if id == "github" {
+		return h.deps.GitHubSignedIn != nil
+	}
+	for _, row := range append(h.systemRows(), h.secretToolRows()...) {
 		if row.ID == id {
 			return true
 		}
@@ -337,44 +383,35 @@ func (h *Handler) exists(id string) bool {
 	return false
 }
 
-// toolValue reads the stored value for a tool row already known to exist.
-func (h *Handler) toolValue(id string) (string, error) {
-	parts := strings.SplitN(id, ":", 4)
-	switch parts[0] {
-	case "webtool":
+// toolValue reads the stored value behind a listed tool row. It goes by the
+// row's fields, not by re-parsing its id, so a ':' in a source id is harmless.
+func (h *Handler) toolValue(row Credential) (string, error) {
+	switch row.Group {
+	case "webtool", "mcp":
 		for _, src := range h.mcpSources() {
-			if src.ID == mcptools.ServerWebtoolsSourceID {
-				return src.Env[parts[1]], nil
-			}
-		}
-	case "mcp":
-		if len(parts) != 4 {
-			break
-		}
-		for _, src := range h.mcpSources() {
-			if src.ID != parts[1] {
+			if src.ID != row.Ref {
 				continue
 			}
-			switch parts[2] {
-			case "header":
-				return src.Headers[parts[3]], nil
-			case "env":
-				return src.Env[parts[3]], nil
-			case "oauth":
+			switch row.Key {
+			case "webtool_key", "mcp_env":
+				return src.Env[row.Field], nil
+			case "mcp_header":
+				return src.Headers[row.Field], nil
+			case "mcp_oauth_secret":
 				if src.OAuthConfig != nil {
 					return src.OAuthConfig.ClientSecret, nil
 				}
 			}
 		}
 	case "bot":
-		if len(parts) != 3 || h.deps.BotSettings == nil {
-			break
+		if h.deps.BotSettings == nil {
+			return "", errUnavailable
 		}
-		b, err := h.deps.BotSettings.GetSettingsByUUID(parts[1])
+		b, err := h.deps.BotSettings.GetSettingsByUUID(row.Ref)
 		if err != nil {
 			return "", err
 		}
-		return botValue(b, parts[2]), nil
+		return botValue(b, row.Field), nil
 	}
 	return "", errNotFound
 }
@@ -388,16 +425,14 @@ func (h *Handler) sharingRecord(rawID string) (*db.APITokenRecord, error) {
 	if err != nil {
 		return nil, errNotFound
 	}
-	records, _, err := store.ListTokens("", nil, maxSharingKeys, 0)
-	if err != nil {
+	var rec db.APITokenRecord
+	if err := store.GetDB().First(&rec, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errNotFound
+		}
 		return nil, err
 	}
-	for i := range records {
-		if uint64(records[i].ID) == id {
-			return &records[i], nil
-		}
-	}
-	return nil, errNotFound
+	return &rec, nil
 }
 
 func (h *Handler) rotate(id string) (string, error) {
@@ -434,6 +469,9 @@ func (h *Handler) rotate(id string) (string, error) {
 		r, err := h.sharingRecord(rest)
 		if err != nil {
 			return "", err
+		}
+		if r.RevokedAt != nil {
+			return "", errNotRotatable
 		}
 		b := make([]byte, 24)
 		if _, err := rand.Read(b); err != nil {

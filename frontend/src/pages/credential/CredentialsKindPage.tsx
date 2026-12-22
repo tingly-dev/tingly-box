@@ -200,7 +200,7 @@ export default function CredentialsKindPage({ kind }: { kind: CredentialKind }) 
                 result = res?.success ? { ok: true, message: k('test.connected') } : { ok: false, message: k('test.failed', { error: res?.error || '' }) };
             } else {
                 const res = await remoteHostsApi.testExisting(row.ref ?? '');
-                result = res?.state === 'online' || (!res?.error && res?.state !== 'auth_failed')
+                result = res?.state === 'online'
                     ? { ok: true, message: k('test.connected') }
                     : { ok: false, message: k('test.failed', { error: res?.error || res?.state || '' }) };
             }

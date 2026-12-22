@@ -28,6 +28,8 @@ const (
 	tgToken     = "71234:AAF-telegram-bot-token-4242"
 	feishuSec   = "feishu-app-secret-31415"
 	notASecret  = "us-east-1"
+	colonKey    = "colon-source-api-key-2468"
+	pgPassword  = "pg-password-value-1357"
 )
 
 type auditEntry struct {
@@ -37,13 +39,14 @@ type auditEntry struct {
 }
 
 type fixture struct {
-	engine *gin.Engine
-	cfg    *config.Config
-	tokens *db.APITokenStore
-	bots   *db.ImBotSettingsStore
-	mu     sync.Mutex
-	audits []auditEntry
-	share  *db.APITokenRecord
+	engine  *gin.Engine
+	cfg     *config.Config
+	tokens  *db.APITokenStore
+	bots    *db.ImBotSettingsStore
+	mu      sync.Mutex
+	audits  []auditEntry
+	share   *db.APITokenRecord
+	revoked *db.APITokenRecord
 }
 
 func (f *fixture) auditLog() []auditEntry {
@@ -69,6 +72,9 @@ func newFixture(t *testing.T) *fixture {
 		{ID: "linear", Name: "linear", Transport: "stdio", Command: "linear-mcp",
 			Env:         map[string]string{"LINEAR_API_KEY": linearKey, "AWS_REGION": notASecret, "FROM_ENV_TOKEN": "${LINEAR_TOKEN}"},
 			OAuthConfig: &typ.MCPOAuthConfig{ClientID: "cid", ClientSecret: oauthSecret}},
+		{ID: "team:search", Name: "search", Transport: "stdio", Command: "search-mcp",
+			Headers: map[string]string{"X-Api-Key": colonKey, "Keep-Alive": "timeout=5"},
+			Env:     map[string]string{"PGPASSWORD": pgPassword, "AUTH_MODE": "oauth", "MONKEY_PATCH": "1"}},
 	}}))
 
 	tokens, err := db.NewAPITokenStore(dir)
@@ -85,7 +91,11 @@ func newFixture(t *testing.T) *fixture {
 	_, err = bots.CreateSettings(db.Settings{UUID: "bot-wx", Name: "me", Platform: "weixin", AuthType: "qr", Auth: map[string]string{"token": "weixin-session-token-xyz"}})
 	require.NoError(t, err)
 
-	f := &fixture{cfg: cfg, tokens: tokens, bots: bots, share: share}
+	revoked, err := tokens.CreateTokenForTeam("user-1", "tb-share-revokedrevokedrevokedrevoked00", db.DefaultTeamID, "old", "admin", nil)
+	require.NoError(t, err)
+	require.NoError(t, tokens.RevokeToken(revoked.TokenID, "left the team"))
+
+	f := &fixture{cfg: cfg, tokens: tokens, bots: bots, share: share, revoked: revoked}
 	h := NewHandler(Deps{
 		Config: cfg, APITokens: tokens, BotSettings: bots,
 		GitHubSignedIn: func() bool { return true },
@@ -372,4 +382,54 @@ func TestHint(t *testing.T) {
 func itoa(id uint) string {
 	b, _ := json.Marshal(id)
 	return string(b)
+}
+
+func TestSecretNamesAreWholeSegments(t *testing.T) {
+	for name, want := range map[string]bool{
+		"Authorization": true, "X-Api-Key": true, "LINEAR_API_KEY": true, "PGPASSWORD": true,
+		"GITHUB_PAT": true, "GITHUBTOKEN": true, "Cookie": true, "client_secret": true,
+		"AUTH_MODE": false, "Keep-Alive": false, "MONKEY_PATCH": false, "AWS_REGION": false,
+		"PATH": false, "X-Region": false, "TOKENIZER_MODEL": false,
+	} {
+		assert.Equal(t, want, secretName(name), name)
+	}
+}
+
+func TestColonInSourceIDAndConfigEntries(t *testing.T) {
+	f := newFixture(t)
+	body, rows := f.list(t, KindTools)
+	assert.NotContains(t, body, colonKey)
+	assert.NotContains(t, body, pgPassword)
+	for _, id := range []string{"mcp:team:search:env:AUTH_MODE", "mcp:team:search:env:MONKEY_PATCH", "mcp:team:search:header:Keep-Alive"} {
+		_, listed := rows[id]
+		assert.False(t, listed, id)
+	}
+	for id, want := range map[string]string{
+		"mcp:team:search:header:X-Api-Key": colonKey,
+		"mcp:team:search:env:PGPASSWORD":   pgPassword,
+	} {
+		require.Contains(t, rows, id)
+		w := reveal(t, f, id)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var resp SecretResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, want, resp.Value)
+	}
+}
+
+func TestRevokedSharingKeyIsNeitherShownNorRotated(t *testing.T) {
+	f := newFixture(t)
+	id := "sharing:" + itoa(f.revoked.ID)
+	_, rows := f.list(t, KindSystem)
+	row := rows[id]
+	assert.Equal(t, StatusInvalid, row.Status)
+	assert.False(t, row.Revealable)
+	assert.False(t, row.Rotatable)
+
+	assert.Equal(t, http.StatusBadRequest, reveal(t, f, id).Code)
+	w, value := rotate(t, f, id)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Empty(t, value)
+	_, err := f.tokens.GetToken(f.revoked.TokenID)
+	assert.NoError(t, err, "the revoked key's string is unchanged")
 }

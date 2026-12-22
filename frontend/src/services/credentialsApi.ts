@@ -2,7 +2,7 @@
 // metadata only; a value reaches the browser only through reveal or rotate,
 // which the server audits.
 import type {components} from '../client/schema';
-import {controlApi, resetControlApiClient} from './openapi';
+import {controlApi} from './openapi';
 
 export type Credential = components['schemas']['Credential'];
 export type CredentialKind = 'system' | 'tools';
@@ -16,12 +16,7 @@ export const listCredentials = async (kind: CredentialKind): Promise<Result<Cred
 export const revealCredential = async (id: string): Promise<SecretResult> =>
     controlApi((client, headers) => client.POST('/api/v1/credentials/reveal', {body: {id}, headers}));
 
-export const rotateCredential = async (id: string): Promise<SecretResult> => {
-    const result: SecretResult = await controlApi((client, headers) => client.POST('/api/v1/credentials/rotate', {body: {id}, headers}));
-    // A new user token replaces this browser's own login, as Access control's reset does.
-    if (id === 'system:user_token' && result?.success && result.value) {
-        localStorage.setItem('user_auth_token', result.value);
-        resetControlApiClient();
-    }
-    return result;
-};
+// A rotated user token is this browser's login: the caller passes it to
+// useAuth().login, the one place that stores it.
+export const rotateCredential = async (id: string): Promise<SecretResult> =>
+    controlApi((client, headers) => client.POST('/api/v1/credentials/rotate', {body: {id}, headers}));
