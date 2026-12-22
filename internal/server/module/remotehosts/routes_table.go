@@ -117,6 +117,8 @@ var projectsRoutes = map[string]routeClass{
 	"GET /api/v1/projects/{id}/library/archive":                         routeRewrite,
 	"DELETE /api/v1/projects/{id}/library/file":                         routeRewrite,
 	"GET /api/v1/projects/{id}/library/file":                            routeRewrite,
+	"DELETE /api/v1/projects/{id}/library/folder":                       routeRewrite,
+	"GET /api/v1/projects/{id}/library/folder":                          routeRewrite,
 	"GET /api/v1/projects/{id}/library/search":                          routeRewrite,
 	"GET /api/v1/projects/{id}/library/tree":                            routeRewrite,
 	"POST /api/v1/projects/{id}/links/refresh":                          routeRewrite,
