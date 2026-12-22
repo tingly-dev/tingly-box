@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { ThreadPanel } from './ThreadPanel';
+import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 
 const host = { paths: { list: '/', project: () => '/', folder: () => '/' } };
@@ -119,16 +120,16 @@ describe('the thread menu', () => {
 describe('thread header actions', () => {
     const resolveButton = () => screen.queryByRole('button', { name: 'thread.resolveQuick' });
 
-    it('orders Resolve, Details, placement and More, and resolves in one click', async () => {
-        render(<ThreadPanel {...props(th({ seq: 3 }))} actions={<button>float</button>} />);
+    it('orders Resolve, star, Details and More, and resolves in one click', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3 }))} />);
         const resolve = resolveButton()!;
         expect(resolve).toBeEnabled();
+        const star = screen.getByRole('button', { name: 'overview.pin' });
         const details = screen.getByRole('button', { name: /^rail\./ });
-        const float = screen.getByRole('button', { name: 'float' });
         const more = screen.getByRole('button', { name: 'thread.actions' });
-        expect(resolve.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(details.compareDocumentPosition(float) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(float.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(resolve.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(star.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(details.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(resolve);
         expect(m.ops!.finish).toHaveBeenCalledTimes(1);
         // More keeps its readable Resolve item too.
@@ -189,5 +190,48 @@ describe('forking from the thread menu', () => {
     it('forks a resolved thread too', async () => {
         render(<ThreadPanel {...props(th({ seq: 3, turns: 1, status: 'resolved' }), { onForked: vi.fn() })} />);
         expect(await menuRows()).toContain('thread.fork');
+    });
+});
+
+describe('the menu icons', () => {
+    it('gives every item one', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 1 }), { subagents, onPopOut: vi.fn(), onForked: vi.fn() })} />);
+        await menuRows();
+        for (const item of screen.getAllByRole('menuitem')) expect(item.querySelector('svg')).not.toBeNull();
+    });
+});
+
+describe('popping the thread out', () => {
+    it('is a menu item right under Resolve, not a header button', async () => {
+        const onPopOut = vi.fn();
+        render(<ThreadPanel {...props(th({}), { onPopOut })} />);
+        expect(screen.queryByRole('button', { name: 'window.float' })).not.toBeInTheDocument();
+        expect((await menuRows()).slice(0, 3)).toEqual(['thread.resolve', 'window.float', '—']);
+        fireEvent.click(screen.getByRole('menuitem', { name: 'window.float' }));
+        expect(onPopOut).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the header star', () => {
+    const pins = (scope: string) => JSON.parse(localStorage.getItem(`tingly-project.overview.pinned.${scope}`) ?? '[]');
+
+    it('pins and unpins the thread the list pins', () => {
+        render(<ThreadPanel {...props(th({}))} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.pin' }));
+        expect(pins('p')).toEqual(['t']);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.unpin' }));
+        expect(pins('p')).toEqual([]);
+    });
+
+    it('stays in step with a list on screen beside it', () => {
+        function Row() {
+            const [ids, toggle] = usePinnedThreads('folders');
+            return <button onClick={() => toggle('t')}>{ids.includes('t') ? 'row pinned' : 'row unpinned'}</button>;
+        }
+        render(<><Row /><ThreadPanel {...props(th({}), { pinScope: 'folders' })} /></>);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.pin' }));
+        expect(screen.getByRole('button', { name: 'row pinned' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'row pinned' }));
+        expect(screen.getByRole('button', { name: 'overview.pin' })).toBeInTheDocument();
     });
 });
