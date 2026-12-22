@@ -99,6 +99,7 @@
 | [quota-freshness.md](./quota-freshness.md) | Quota 新鲜度：保留的旧读数只给人看，不进路由/限额/中继/agent | 已实现 |
 | [team.md](./team.md) | 智能网关内置 Team（始终可用，无需全局开关）、单个团队停用与删除、Team Key 授权边界 | 正式功能；入口见 §9 |
 | [security.md](./security.md) | Security: Design Decisions | 设计说明；局部实施状态见正文 |
+| [github.md](./github.md) | GitHub 集成：凭证在宿主、每用户自建 App、写操作走 tb 工具 | 提案；未实现 |
 ## Agent、Bot 与会话
 
 | 文档 | 内容 | 状态 / 阅读边界 |
