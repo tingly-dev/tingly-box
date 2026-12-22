@@ -61,7 +61,7 @@ func TestForkStartsInAuto(t *testing.T) {
 	svc, store, layout := forkFixture(t)
 	p := mkProject(t, store, &db.Project{Name: "Origin"})
 	require.NoError(t, layout.Ensure(p.ID))
-	fork, err := svc.Fork(p.ID, "")
+	fork, err := svc.Fork(p.ID, ForkOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "auto", fork.ThreadPermissionMode)
 }
