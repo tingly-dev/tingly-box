@@ -96,6 +96,7 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
                 const last = entries.at(-1);
                 if (last?.role === 'assistant' && !last.kind && withoutCites(last.content) === e.content.trim()) {
                     last.content = e.content;
+                    if (!e.parent && last.bookmarkable) (last.reportIds ??= []).push(e.id);
                     break;
                 }
                 entries.push({ role: 'assistant', content: e.content, timestamp });

@@ -753,9 +753,9 @@ const BlockRow = memo(({item: {block: b, index: i, files}, anchored, phone, live
                 );
             }
             return (
-                <Box {...anchor} data-message-id={b.message.id} sx={phone ? undefined : stampHost}>
+                <Box {...anchor} data-message-id={b.message.id} data-report-ids={b.message.reportIds?.join(' ')} sx={phone ? undefined : stampHost}>
                     <AssistantText message={b.message} phone={phone}/>
-                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable ? b.message.id : undefined} text={messageCopyText(b)} user={false} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable ? b.message.id : undefined} aliases={b.message.reportIds} text={messageCopyText(b)} user={false} phone={phone}/>
                 </Box>
             );
         case 'activity':
@@ -957,13 +957,13 @@ const MessageCopyButton = ({text}: {text: string}) => {
 // the line is already there and the actions join it.
 //
 // On a phone it is always shown, 44px tall, in the same order.
-type MessageFooterProps = {target?: string; at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
+type MessageFooterProps = {target?: string; aliases?: string[]; at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
 
-const MessageFooter = ({target, at, text, source, user, phone = false}: MessageFooterProps) => {
+const MessageFooter = ({target, aliases, at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
     const hasSource = source != null && source !== false && source !== '';
     const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
-    const copy = text !== undefined && <><MessageCopyButton text={text}/>{target && <BookmarkButton target={target}/>}</>;
+    const copy = text !== undefined && <><MessageCopyButton text={text}/>{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
     const edge = user ? {} : {ml: -0.625};
     if (phone) {
