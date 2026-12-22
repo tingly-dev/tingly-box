@@ -133,8 +133,11 @@ it had no page. The user asked for three things:
 
 Tingly Design (the Design power-up) got `/design/` and `/zh/design/` as a third product, built like the Projects page.
 
-- **Hero:** the Projects hero's tiles and packets, smaller and without its story: you · edit by hand or Claude Code ·
-  the plain files · the six kinds (`src/hero/design.ts`). No words.
+- **Hero: ask, and see what you get** (`src/hero/design.ts`). A request types itself, a message travels to one of
+  the six named kinds, and a large moving sample of that kind pops up (`src/hero/samples.ts`): real-looking words,
+  figures and colour. A click on a kind shows its sample. The first version was an icon-only diagram like Projects';
+  the user rejected it, because a promotion has to be understood at a glance and icons did not say what a kind makes.
+  So this hero has names and concrete samples where Projects' has none.
 - **Screenshots** instead of the phone section: all designs, a slide deck, a canvas (`docs/images/8-*`), taken from a
   local Tingly Box with a throwaway HOME holding tingly-design's sample projects.
 - **Tingly Box page:** the images card became "Images and design" and links to the Design page, which keeps the

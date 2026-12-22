@@ -31,7 +31,6 @@ import plus from '@tabler/icons/outline/plus.svg?raw';
 import route from '@tabler/icons/outline/route.svg?raw';
 import server from '@tabler/icons/outline/server.svg?raw';
 import shield from '@tabler/icons/outline/shield-check.svg?raw';
-import pointer from '@tabler/icons/outline/pointer.svg?raw';
 import artboard from '@tabler/icons/outline/artboard.svg?raw';
 import presentation from '@tabler/icons/outline/presentation.svg?raw';
 import components from '@tabler/icons/outline/components.svg?raw';
@@ -73,7 +72,6 @@ const ICONS: Record<string, string> = {
   users,
   'world-search': worldSearch,
   'world-www': worldWww,
-  pointer: pointer,
   artboard: artboard,
   presentation: presentation,
   components: components,

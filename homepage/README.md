@@ -24,7 +24,7 @@ in this browser (else the browser's language), unless the URL names a section
 | `zh/index.html`, `zh/projects/index.html`, `zh/design/index.html` | The same three pages in Chinese, written by hand — **change both languages together** |
 | `src/products.ts` | **The products and languages the nav switchers list** — add an entry and its pages; `vite.config.ts` builds every product × language |
 | `src/hero/beats.ts`, `layout.ts`, `graph.ts` | Projects hero: a top-to-bottom icon diagram (you · bots · Tingly Box · thread matrix · GitHub/knowledge/sandbox/file system) on orthogonal buses. **Edit `beats.ts` to change the story** and `layout.ts` to move nodes or routes; tests check that no line crosses a tile. |
-| `src/hero/design.ts` | Design hero: the same tiles (you · edit by hand or Claude Code · plain files · six kinds) |
+| `src/hero/design.ts`, `samples.ts` | Design hero: a request types itself, a message reaches one of the six kinds, and a large moving sample of that kind pops up |
 | `src/ui/i18n.ts` | `tr({ en, zh })` for the few strings scripts put on the page |
 | `src/styles.css` | Styles and colour tokens (light + dark); `--hero-*` tokens also drive the canvas |
 | `src/data/brands.ts` | Agents, providers and IM channels shown on the page — **edit this to add or hide a brand** |
