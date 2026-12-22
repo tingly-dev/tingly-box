@@ -245,8 +245,12 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                     return [...rule, <React.Fragment key={item.key}>{itemButton(item)}</React.Fragment>];
                 })}
 
+                {/* Quota sits right under Credentials, the last block above,
+                    in the same block: no divider after Credentials (user,
+                    2026-12-22). */}
+                <QuotaMenu onNavigate={onStandaloneNavigate} />
+
                 <CoachMark open={!workspaceTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!workspaceEl?.isConnected} anchorEl={workspaceEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissWorkspaceTip} />
-                <Divider sx={{ mx: 2, my: 0.75 }} />
 
                 {/* Help — the onboarding front door now (replaces the old
                     standalone "Quick Add Provider" wand in this exact slot).
@@ -308,8 +312,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         </Typography>
                     </ListItemButton>
                 </Tooltip>
-
-                <QuotaMenu onNavigate={onStandaloneNavigate} />
 
                 {MockProfileSwitch && <Suspense fallback={null}><MockProfileSwitch /></Suspense>}
 

@@ -14,7 +14,7 @@ vi.mock('../contexts/HealthContext', () => ({ useHealth: () => ({ isHealthy: tru
 vi.mock('./useSidebarCollapsed', () => ({ useSidebarCollapsed: () => ({ collapsed: false, toggle: () => {} }) }));
 vi.mock('@/hooks/useOneTimeTip', () => ({ useOneTimeTip: () => ({ dismissed: true, dismiss: () => {} }) }));
 vi.mock('./PreferencesMenu', () => ({ PreferencesMenu: () => null }));
-vi.mock('./QuotaMenu', () => ({ QuotaMenu: () => null }));
+vi.mock('./QuotaMenu', () => ({ QuotaMenu: () => <button data-testid="quota">Quota</button> }));
 vi.mock('@/services/api', () => ({ api: {} }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ refresh: () => {} }) }));
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ refresh: () => {} }) }));
@@ -206,5 +206,13 @@ describe('the Workspace group', () => {
         renderGroup('/credentials');
         const credentials = screen.getByRole('link', { name: /Credentials/ });
         expect(credentials.previousElementSibling).toHaveProperty('tagName', 'HR');
+    });
+
+    it('puts Quota right under Credentials, with no rule after Credentials', () => {
+        renderGroup('/credentials');
+        const credentials = screen.getByRole('link', { name: /Credentials/ });
+        expect(credentials.nextElementSibling).toBe(screen.getByTestId('quota'));
+        expect(screen.getByTestId('quota').nextElementSibling?.tagName).not.toBe('HR');
+        expect(screen.getByTestId('quota').compareDocumentPosition(screen.getByRole('link', { name: /Help|layout.helpShort/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

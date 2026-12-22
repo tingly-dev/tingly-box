@@ -10,7 +10,7 @@
 
 ## 智能网关导航
 
-**现行契约**。桌面保留 88px rail + 200px sidebar。一级「智能网关 / Gateway」在 rail 里摊成三行 **Agent · Team · Tools（工具）**（2026-12-17，取代 #3160 起"一个侧栏装下全部分组"的做法；恢复 #3160 之前 Agent / Team / 扩展各有侧栏的心智，但层级放在一级做，不再各占一个 rail 图标）。点二级入口打开该页，sidebar 只列这一段的行，标题即段名。rail 只有一级，没有组头、不折叠，分组只靠分隔线（§rail 分组）。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。rail 紧凑行高（2026-12-20）：条目 48px（20px 图标 + 12px 标签），分隔线上下各 6px；sidebar 行至少 44px、双行至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。rail 自上而下：Dashboard ─ Agent、Team、Tools ─ Design、Projects ─ Credentials（─ 为分隔线）；分隔线把常用的目的地和设一次就少回来的配置分开（用户 2026-12-18）。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵完整的树（不分段）。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
+**现行契约**。桌面保留 88px rail + 200px sidebar。一级「智能网关 / Gateway」在 rail 里摊成三行 **Agent · Team · Tools（工具）**（2026-12-17，取代 #3160 起"一个侧栏装下全部分组"的做法；恢复 #3160 之前 Agent / Team / 扩展各有侧栏的心智，但层级放在一级做，不再各占一个 rail 图标）。点二级入口打开该页，sidebar 只列这一段的行，标题即段名。rail 只有一级，没有组头、不折叠，分组只靠分隔线（§rail 分组）。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。rail 紧凑行高（2026-12-20）：条目 48px（20px 图标 + 12px 标签），分隔线上下各 6px；sidebar 行至少 44px、双行至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。rail 自上而下：Dashboard ─ Agent、Team、Tools ─ Design、Projects ─ Credentials、Quota、Help、Star（─ 为分隔线）；分隔线把常用的目的地和设一次就少回来的配置分开（用户 2026-12-18）。Quota 紧跟在 Credentials 下面，同属一块，Credentials 之后不再画分隔线（用户 2026-12-22）。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵完整的树（不分段）。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
 
 **rail 分组（分隔线，无组头）。**
 
