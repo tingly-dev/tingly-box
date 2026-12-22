@@ -8,7 +8,7 @@ import { useProjectsHost } from '../host/ProjectsHost';
 import { useProjectList } from '../hooks/useProjectList';
 import { pickGroup } from '../utils/folderGroups';
 import { originOf } from '../utils/hosts';
-import { Bookmark } from './icons';
+import { Book } from './icons';
 import { BookmarkList } from './BookmarkList';
 
 /** Re-evaluate scope on open, within the heading’s machine and collection. */
@@ -34,7 +34,7 @@ export function BookmarksMenu({ onNavigate, workdirs, host, hostName }: { onNavi
     return <>
         <Tooltip title={title}>
             <IconButton size="small" aria-label={title} aria-haspopup="dialog" onClick={open} sx={{ color: 'text.secondary' }}>
-                <Bookmark sx={{ fontSize: 18 }} />
+                <Book sx={{ fontSize: 18 }} />
             </IconButton>
         </Tooltip>
         {scope !== null && <Dialog open onClose={close} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="bookmarks-title">

@@ -6,6 +6,7 @@
  */
 import {
     IconArchiveOff,
+    IconBook,
     IconBookmark,
     IconFileOff,
     IconFiles,
@@ -66,6 +67,7 @@ import { tablerMui, tablerMuiFilled } from '@tingly/ui/icons';
 export * from '@tingly/ui/icons';
 
 // A starred item shows the filled star; Tingly Box's Star is the outline.
+export const Book = tablerMui(IconBook);
 export const Bookmark = tablerMui(IconBookmark);
 export const Star = tablerMuiFilled(IconStarFilled);
 

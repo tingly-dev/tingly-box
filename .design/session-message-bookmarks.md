@@ -8,7 +8,9 @@ Add a neutral outline/filled star beside Copy in `Transcript.tsx` → `MessageFo
 
 ## Discovery: project first, workspace on demand
 
-- **Projects group header:** bookmark icon before Settings and Add, not another sidebar item. Open a dialog (full-screen on phones). Default to the open project or Workdir group, otherwise All bookmarks. A single scope selector switches between these and other accessible projects or groups, distinguishing remote hosts. Re-evaluate on each open; never persist the filter as a workspace preference.
+Use Tabler `IconBook` (`ti-book`) for the Projects, Workdirs and host group headers, matching the other header actions. Keep stars for individual messages.
+
+- **Projects group header:** book icon before Settings and Add, not another sidebar item. Open a dialog (full-screen on phones). Default to the open project or Workdir group, otherwise All bookmarks. A single scope selector switches between these and other accessible projects or groups, distinguishing remote hosts. Re-evaluate on each open; never persist the filter as a workspace preference.
 - **Workdirs group header:** the same dialog, limited to local Workdirs. Start on the active folder group, otherwise All workdirs. Groups are distinguished by ID, not just path.
 - **Each remote host header:** scope the dialog to this host’s chosen projects and Workdirs, even when the host row is folded. The host-wide read is a gateway-filtered index, never a passthrough or fallback to local data. A thread read still requires its chosen project.
 - **Project Overview → Bookmarks:** a tab beside Threads and Library, scoped permanently to this project. Include both the coordinator conversation and every thread. No separate thread index, project-title shortcut or dedicated bookmarks route. The project star still controls project ordering only.
