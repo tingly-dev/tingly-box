@@ -52,8 +52,9 @@ it had no page. The user asked for three things:
   (`localStorage` `tingly.homepage.product` / `tingly.homepage.lang`). Only a click counts; arriving by a link does not.
   - **Only the site root redirects.** It starts with a small inline script, generated from the registry, that runs
     before anything paints.
-  - The script picks the remembered product (else Tingly Box) in the remembered language. With no language picked,
-    it uses the first of the browser's languages that the site has (a zh-CN browser gets `/zh/`), else English.
+  - The script picks the remembered product (else Tingly Box) in the remembered language (else English). The
+    browser's language is not asked: the English copy is the better one, so it is the default, and Chinese is the
+    reader's own pick in the switcher (the user; a zh-CN browser used to get `/zh/`).
   - It stays on the root for a link to a section (`/#start`, as the README's links are), for unknown ids, and when
     storage throws.
   - `/projects/`, `/zh/` and the other pages are explicit deep links and never redirect.
@@ -122,8 +123,7 @@ it had no page. The user asked for three things:
 - **Tests:** `pnpm test` (`node --test` with type stripping, no new dependency) covers:
   - the registry;
   - root math under `/tingly-box/` and `/zh/`;
-  - browser-language matching;
-  - that the inlined redirect script gives the same answer as `redirectFor` for every stored and browser combination;
+  - that the inlined redirect script gives the same answer as `redirectFor` for every stored combination;
   - the hero: layer order, the threads' lives (rising, falling, leaving and refilling), and that every line runs
     down or across and crosses no tile it does not connect.
 
@@ -150,6 +150,7 @@ Tingly Design (the Design power-up) got `/design/` and `/zh/design/` as a third 
 - In-page tabs, or a language toggle that swaps strings at runtime: there would be no URL per page, search engines
   would see one language, and the content would flash.
 - A product menu (dropdown): it hides the other product behind a click. Two or three products fit in one control.
+- Picking the language from the browser: a visitor got the weaker translation without asking for it.
 - Redirecting every page by the stored choice: a shared `/projects/` or `/zh/` link has to open what it names.
 - A literal scene (a project window typing a goal, a decision card, a phone getting notifications): too concrete.
   The user wants the higher-level picture of nodes working together.

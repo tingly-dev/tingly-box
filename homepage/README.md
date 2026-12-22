@@ -11,7 +11,7 @@ pnpm test              # node --test: registry, root redirect, Projects hero sto
 
 The nav's two switchers move between products and languages (`/`, `/projects/`,
 `/design/`, `/zh/`, `/zh/projects/`, `/zh/design/`). The site root opens the last product and language picked
-in this browser (else the browser's language), unless the URL names a section
+in this browser (else Tingly Box in English), unless the URL names a section
 (`/#start`). Decisions: `.design/homepage-switcher.md`.
 
 ## Layout
