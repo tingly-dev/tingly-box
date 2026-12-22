@@ -23,9 +23,11 @@ const save = (id: string, at: string | null) => unwrap(at
  *
  * A browser's pins from before they were the server's (`overview.pinned.<scope>`)
  * are sent once when the page first has its threads, then the old key goes:
- * pins are only added, so a second browser can only add its own.
+ * pins are only added, so a second browser can only add its own. Only a page
+ * with the scope's whole list migrates (`migrate`); a single thread's panel
+ * would otherwise drop the old pins it does not show and clear the key.
  */
-export function useThreadPins(scope: string, threads: Thread[]): [(th: Thread) => string | null, (id: string) => void] {
+export function useThreadPins(scope: string, threads: Thread[], { migrate = true } = {}): [(th: Thread) => string | null, (id: string) => void] {
     const notify = useNotify();
     const [overrides, setOverrides] = useState<Overrides>({});
 
@@ -44,7 +46,7 @@ export function useThreadPins(scope: string, threads: Thread[]): [(th: Thread) =
 
     useEffect(() => {
         // Wait for the page's threads: the old pins name threads that must exist here.
-        if (threads.length === 0 || migrated.has(scope)) return;
+        if (!migrate || threads.length === 0 || migrated.has(scope)) return;
         migrated.add(scope);
         const key = `overview.pinned.${scope}`;
         const raw = readLocal(key);
@@ -68,7 +70,7 @@ export function useThreadPins(scope: string, threads: Thread[]): [(th: Thread) =
                 if (Object.keys(sent).length > 0) setOverrides((cur) => ({ ...cur, ...sent }));
                 removeLocal(key);
             });
-    }, [scope, threads]);
+    }, [scope, threads, migrate]);
 
     const pinnedAt = (th: Thread) => (th.id in overrides ? overrides[th.id] : th.pinned_at ?? null);
 

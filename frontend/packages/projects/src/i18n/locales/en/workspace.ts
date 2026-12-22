@@ -1,6 +1,22 @@
 // Workspace shell: landing page, navigation, sidebar/rail, layout chrome,
 // shared labels.
 export const workspace = {
+    bookmarks: {
+        allWorkdirs: 'All workdirs',
+        title: 'Bookmarks',
+        project: 'Project bookmarks',
+        all: 'All bookmarks',
+        add: 'Bookmark message',
+        remove: 'Remove bookmark',
+        user: 'Instruction',
+        assistant: 'AI reply',
+        empty: 'Star a message in a session to find it here.',
+        unavailable: 'Message unavailable',
+        saved: 'Saved /btw',
+        conversation: 'Conversation',
+        workdir: 'Workdir',
+        partial: 'Some remote bookmarks are unavailable.',
+    },
     common: {
         loading: 'Loading…',
         cancel: 'Cancel', save: 'Save', close: 'Close', delete: 'Delete', edit: 'Edit', rename: 'Rename',

@@ -244,11 +244,11 @@ In `pkg/sshclient` v0.1.0, `parseKnownHosts` was a stub that ignored
 
 - Workspace sidebar, after Projects and Workdirs: **Remote** (远程主机), whose
   header carries **Add remote**. Inside it, each host is a **group header of
-  the same line as the local "Projects" header** — title `Remote · dev-box`
-  linking to the host page, a status dot and `N projects` at its right, and a
-  **+** for the picker. Expanding the host (remembered per browser, open by
-  default) lists **only the projects the user chose** (D12); a host with none
-  shows an **Add projects** row instead. Depth stops at host → projects: a
+  the same line as the local "Projects" header** — status dot first, host name
+  linking to the host page, fold button last. Add or remove projects and
+  Workdirs only on the host page, including when none are chosen. Expanding
+  the host (remembered per browser, open by default) lists **only the
+  projects the user chose** (D12). Depth stops at host → projects: a
   project row opens its page, which lists the threads; the sidebar does not
   expand to threads (that would mean a remote read per project on every load).
 - Why a separate section rather than putting host headers inside the local
@@ -848,7 +848,7 @@ mock mode, not mockups). Each state is reachable in the mock fixtures:
 
 | State | Host header | Host page |
 |---|---|---|
-| `online` | green dot, `N projects`, chosen rows under it | chosen projects, picker |
+| `online` | green dot, chosen rows under it | chosen projects, picker |
 | `connecting` / `reconnecting` | amber dot, "Reconnecting…", Retry | last data dimmed, banner "Reconnecting to dev-box…" |
 | `needs_trust` | amber dot, "Host key not trusted" | add/edit dialog shows the fingerprint and Trust |
 | `auth_failed` | red dot, "Authentication failed" | edit dialog; the token, password or key-passphrase field for `auth` |

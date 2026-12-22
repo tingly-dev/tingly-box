@@ -458,10 +458,22 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 	if err != nil {
 		return SideAnswer{}, err
 	}
+	var ans SideAnswer
 	if t.Agent == db.AgentLLM {
-		return s.Coordinator.SideQuestion(ctx, t.ProjectID, question)
+		ans, err = s.Coordinator.SideQuestion(ctx, t.ProjectID, question)
+	} else {
+		ans, err = s.Threads.SideQuestion(ctx, threadID, question)
 	}
-	return s.Threads.SideQuestion(ctx, threadID, question)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	q := db.ThreadEvent{ThreadID: threadID, Content: question}
+	src.stamp(&q)
+	ans.QuestionID, ans.AnswerID, err = s.Store.RecordSideExchange(q, ans.Answer, ans.Synthetic)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	return ans, nil
 }
 
 // runCommand runs a slash command a person typed to thread t. Unsupported

@@ -15,14 +15,16 @@ export interface SidebarGroupHeaderProps {
     linkComponent?: ElementType;
     /** The page open is this header's. */
     selected?: boolean;
-    /** Right of the title: a count, a status mark. */
+    /** Status before the title. */
+    start?: ReactNode;
+    /** Count or extra controls before the header actions. */
     end?: ReactNode;
     /** A "+" at the end of the line. */
     action?: { label: string; onClick: () => void };
     /** A gear before the "+". */
     settings?: { label: string; onClick: () => void };
-    /** A caret before the title that folds the rows below. */
-    fold?: { folded: boolean; toggle: () => void; label: string };
+    /** A caret before the title or after all actions that folds the rows below. */
+    fold?: { atEnd?: boolean; folded: boolean; toggle: () => void; label: string };
     onNavigate?: () => void;
 }
 
@@ -31,7 +33,18 @@ export interface SidebarGroupHeaderProps {
  * headers, and Tingly Box's own grouped sidebars (Design), so a header looks
  * the same in each.
  */
-export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, end, action, settings, fold, onNavigate }: SidebarGroupHeaderProps) {
+export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, start, end, action, settings, fold, onNavigate }: SidebarGroupHeaderProps) {
+    const caret = fold && (
+        <IconButton
+            size="small"
+            aria-label={fold.label}
+            aria-expanded={!fold.folded}
+            onClick={fold.toggle}
+            sx={{ p: fold.atEnd ? 0.5 : 0, mr: fold.atEnd ? 0 : 0.5, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
+        >
+            {fold.folded ? <ChevronRight sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
+        </IconButton>
+    );
     const titleNode = (
         <Typography noWrap sx={{ flex: 1, fontSize: fontSizes.sm, fontWeight: 600, color: selected ? 'text.primary' : 'text.secondary' }}>
             {title}
@@ -39,17 +52,8 @@ export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, e
     );
     return (
         <Box className="sidebar-group-header" sx={{ display: 'flex', alignItems: 'center', pl: fold ? 1.5 : 3, pr: 1.5, minHeight: 32 }}>
-            {fold && (
-                <IconButton
-                    size="small"
-                    aria-label={fold.label}
-                    aria-expanded={!fold.folded}
-                    onClick={fold.toggle}
-                    sx={{ p: 0, mr: 0.5, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
-                >
-                    {fold.folded ? <ChevronRight sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
-                </IconButton>
-            )}
+            {!fold?.atEnd && caret}
+            {start != null && <Box sx={{ display: 'flex', alignItems: 'center', mr: 1 }}>{start}</Box>}
             {to && linkComponent ? (
                 <Box
                     component={linkComponent}
@@ -77,6 +81,7 @@ export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, e
                     </IconButton>
                 </Tooltip>
             )}
+            {fold?.atEnd && caret}
         </Box>
     );
 }

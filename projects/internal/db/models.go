@@ -425,14 +425,16 @@ type Thread struct {
 
 // Thread event kinds.
 const (
-	EvUser       = "user"        // a message to the thread (from the user or the coordinator)
-	EvAssistant  = "assistant"   // the thread's text
-	EvFile       = "file"        // a file published by the thread
-	EvToolUse    = "tool_use"    // a tool call (content: tool name, payload: input)
-	EvToolResult = "tool_result" // a tool's output
-	EvApproval   = "approval"    // a permission request (payload: request + answer)
-	EvAsk        = "ask"         // a question for the user
-	EvSystem     = "system"      // lifecycle notes
+	EvBtwUser      = "btw_user"
+	EvBtwAssistant = "btw_assistant"
+	EvUser         = "user"        // a message to the thread (from the user or the coordinator)
+	EvAssistant    = "assistant"   // the thread's text
+	EvFile         = "file"        // a file published by the thread
+	EvToolUse      = "tool_use"    // a tool call (content: tool name, payload: input)
+	EvToolResult   = "tool_result" // a tool's output
+	EvApproval     = "approval"    // a permission request (payload: request + answer)
+	EvAsk          = "ask"         // a question for the user
+	EvSystem       = "system"      // lifecycle notes
 	// EvQueued is a message the user chose to send after the running turn,
 	// held until then (payload: state "held", "sent" or "removed", and the
 	// attachments). A held one shows above the composer; sending it adds the
@@ -456,11 +458,12 @@ const (
 
 // ThreadEvent is one step of a thread's transcript.
 type ThreadEvent struct {
-	ID       string `gorm:"primaryKey;size:36" json:"id"`
-	ThreadID string `gorm:"size:36;index;not null" json:"thread_id"`
-	Kind     string `gorm:"size:20;not null" json:"kind"`
-	Content  string `gorm:"type:text" json:"content"`
-	Payload  string `gorm:"type:text" json:"payload,omitempty"`
+	StarredAt *time.Time `json:"-"` // Shared bookmark metadata, independent of transcript synchronization.
+	ID        string     `gorm:"primaryKey;size:36" json:"id"`
+	ThreadID  string     `gorm:"size:36;index;not null" json:"thread_id"`
+	Kind      string     `gorm:"size:20;not null" json:"kind"`
+	Content   string     `gorm:"type:text" json:"content"`
+	Payload   string     `gorm:"type:text" json:"payload,omitempty"`
 	// Source says where a user event came from: empty for the web, im,
 	// thread (SourceRef is the sending thread) or system.
 	Source         string `gorm:"size:10" json:"source,omitempty"`

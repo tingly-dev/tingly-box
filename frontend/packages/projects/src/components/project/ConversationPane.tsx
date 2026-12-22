@@ -1,3 +1,4 @@
+import { MessageBookmarks } from '../MessageBookmarks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Chip, Collapse, Paper, Stack, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -410,6 +411,8 @@ interface Props {
     more?: boolean;
     /** The conversation is reading from the server: a loading pill floats above the composer. */
     loading?: boolean;
+    bookmark?: string;
+    locateMessage?: (id: string) => Promise<void>;
     onLoadEarlier?: () => Promise<void>;
     /** Reads a call that was read clipped in full, when it is opened. */
     onReadWhole?: (call: string) => Promise<void>;
@@ -480,7 +483,7 @@ interface Props {
 const noRespond = async () => false;
 const imMessageSource = (message: TranscriptEntry) => message.imSource ? <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} /> : null;
 
-export function ConversationPane({ projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
+export function ConversationPane({ bookmark, locateMessage, projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -658,7 +661,8 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
     }, [revealFile, messages, more, onLoadEarlier, onFileRevealed, pause, scrollRef, notify, t]);
 
     return (
-        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+        <Box sx={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+        <MessageBookmarks project={projectId} thread={threadId} target={bookmark} locate={locateMessage} ready={true} scroller={scrollRef} prepare={pause}>
             <Box
                 ref={scrollRef}
                 data-testid="conversation-scroll"
@@ -757,6 +761,7 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
                 />
                 </Box>
             </Box>
+        </MessageBookmarks>
         </Box>
     );
 }

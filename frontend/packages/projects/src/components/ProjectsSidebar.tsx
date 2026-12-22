@@ -13,6 +13,7 @@ import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { readLocal, writeLocal } from '../utils/storage';
 import { useProjectsHost } from '../host/ProjectsHost';
+import { BookmarksMenu } from './BookmarksMenu';
 import { NavTree } from './NavTree';
 import { ICON_SLOT_SX, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
@@ -62,6 +63,7 @@ export interface ProjectsSidebarSection {
     to?: string;
     /** A "+" next to the title. */
     action?: { label: string; onClick: () => void };
+    end?: ReactNode;
     /** A gear before the "+": the section's default settings. */
     settings?: { label: string; onClick: () => void };
     rows: ProjectsSidebarRow[];
@@ -87,6 +89,8 @@ export interface ProjectsSidebarGroup {
     to?: string;
     /** The page open is this group's. */
     selected?: boolean;
+    start?: ReactNode;
+    foldAtEnd?: boolean;
     /** Right of the title: a count, a status mark. */
     end?: ReactNode;
     /** A "+" beside the header, after `end`. */
@@ -303,9 +307,10 @@ function GroupView({ group, onNavigate }: { group: ProjectsSidebarGroup; onNavig
                 hint={group.hint}
                 to={group.to}
                 selected={group.selected}
+                start={group.start}
                 end={group.end}
                 action={group.action}
-                fold={{ folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
+                fold={{ atEnd: group.foldAtEnd, folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
                 onNavigate={onNavigate}
             />
             {!folded && (
@@ -396,7 +401,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
     return (
         <Box component="section" aria-label={section.title || undefined}>
             {section.title && (
-                <GroupHeader title={section.title} to={section.to} settings={section.settings} action={section.action} onNavigate={onNavigate} />
+                <GroupHeader title={section.title} to={section.to} end={section.end} settings={section.settings} action={section.action} onNavigate={onNavigate} />
             )}
             <List disablePadding>
                 {section.content}
@@ -448,6 +453,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         key: 'projects',
         title: t('nav.projects'),
         to: paths.list,
+        end: <BookmarksMenu onNavigate={onNavigate} />,
         action: {
             label: t('projects.new'),
             onClick: () => {
@@ -490,6 +496,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         key: 'workdirs',
         title: t('workdir.title'),
         to: paths.folder(),
+        end: <BookmarksMenu workdirs onNavigate={onNavigate} />,
         action: {
             label: t('workdir.add'),
             onClick: () => {

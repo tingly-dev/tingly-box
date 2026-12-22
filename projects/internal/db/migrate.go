@@ -148,6 +148,11 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &WorkerInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	if m.HasTable("message_bookmarks") {
+		if err = migrateBookmarks(tx); err != nil {
+			return fmt.Errorf("migrate bookmarks: %w", err)
+		}
+	}
 	// Columns added to old rows are NULL, not "".
 	for _, q := range []string{
 		"UPDATE projects SET type = 'project' WHERE type IS NULL OR type = ''",
@@ -207,6 +212,7 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		// path names the directory, not the group, so it is no longer unique.
 		// Existing folders keep their one group, and path look-ups their result.
 		"DROP INDEX IF EXISTS idx_projects_path",
+		"CREATE INDEX IF NOT EXISTS idx_thread_events_starred ON thread_events(starred_at DESC, id DESC) WHERE starred_at IS NOT NULL",
 		"CREATE INDEX IF NOT EXISTS idx_projects_folder_path ON projects(path) WHERE path <> ''",
 		// Inputs from before they were keyed by thread were all the
 		// coordinator's: the project's main thread.

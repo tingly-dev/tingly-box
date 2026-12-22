@@ -65,10 +65,23 @@ func (h *Handler) Gateway(c *gin.Context) {
 			c.Abort()
 			return
 		}
-		if _, err := h.mgr.Status(host); err != nil {
+		st, err := h.mgr.Status(host)
+		if err != nil {
 			apierr.Message(c, http.StatusNotFound, "remote host not found")
 			c.Abort()
 			return
+		}
+		// Unlike projects and threads, a scoped bookmark read also returns
+		// saved side messages. Never forward a host-wide query. The source
+		// verifies the thread belongs to this project on reads and writes.
+		if strings.Contains(c.FullPath(), "/bookmarks") {
+			ids := c.Request.URL.Query()["project"]
+			_, allowed := chosen(st)[remotehost.StripHost(host, c.Query("project"))]
+			if len(ids) != 1 || !allowed {
+				apierr.Message(c, http.StatusForbidden, "project unavailable")
+				c.Abort()
+				return
+			}
 		}
 		h.forward(c, host, remotePath, class)
 		c.Abort()
@@ -80,6 +93,11 @@ func (h *Handler) Gateway(c *gin.Context) {
 		case "/api/v1/projects":
 			if r.URL.Query().Get("archived") != "true" {
 				h.mergeList(c, "projects")
+				return
+			}
+		case "/api/v1/projects/bookmarks":
+			if !r.URL.Query().Has("project") && !r.URL.Query().Has("thread") && c.Query("local") != "true" {
+				h.mergeList(c, "bookmarks")
 				return
 			}
 		case threadsPrefix:
@@ -138,7 +156,10 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 				h.fail(c, remotehost.ErrBodyTooLarge)
 				return
 			}
-			raw = remotehost.StripJSON(host, raw)
+			// Side questions are literal strings, not entity IDs.
+			if !strings.HasSuffix(c.FullPath(), "/btw") {
+				raw = remotehost.StripJSON(host, raw)
+			}
 			body, length = bytes.NewReader(raw), int64(len(raw))
 		} else {
 			// Uploads stream through untouched.
@@ -295,6 +316,7 @@ func (h *Handler) mergeList(c *gin.Context, key string) {
 
 	hosts := h.mgr.List()
 	extra := make([][]json.RawMessage, len(hosts))
+	missing := make([]bool, len(hosts))
 	var wg sync.WaitGroup
 	for i, st := range hosts {
 		refs := chosen(st)
@@ -304,11 +326,14 @@ func (h *Handler) mergeList(c *gin.Context, key string) {
 		wg.Add(1)
 		go func(i int, st remotehost.RemoteHostStatus) {
 			defer wg.Done()
-			extra[i] = h.remoteItems(c.Request.Context(), st, refs, key, c.Request.URL.RawQuery)
+			extra[i], missing[i] = h.remoteItems(c.Request.Context(), st, refs, key, c.Request.URL.RawQuery)
 		}(i, st)
 	}
 	wg.Wait()
-	for _, e := range extra {
+	for i, e := range extra {
+		if key == "bookmarks" && missing[i] {
+			local["partial"] = json.RawMessage(`true`)
+		}
 		items = append(items, e...)
 	}
 	merged, _ := json.Marshal(items)
@@ -320,22 +345,26 @@ func (h *Handler) mergeList(c *gin.Context, key string) {
 	_, _ = c.Writer.Write(out)
 }
 
-func (h *Handler) remoteItems(ctx context.Context, st remotehost.RemoteHostStatus, refs map[string]remotehost.ProjectRef, key, rawQuery string) []json.RawMessage {
+func (h *Handler) remoteItems(ctx context.Context, st remotehost.RemoteHostStatus, refs map[string]remotehost.ProjectRef, key, rawQuery string) ([]json.RawMessage, bool) {
 	origin := Origin{HostID: st.ID, HostName: st.Name, State: string(st.State)}
 	var items []map[string]any
 	if st.State == remotehost.StateOnline {
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		path := "/api/v1/projects"
-		if key == "threads" {
+		if key == "bookmarks" {
+			path += "/bookmarks"
+		} else if key == "threads" {
 			path = h.remotePath(rctx, st.ID, threadsPrefix)
 		}
 		resp, err := h.mgr.RoundTrip(rctx, st.ID, http.MethodGet, path, rawQuery, http.Header{"Accept": {"application/json"}}, nil, 0)
 		if err == nil {
 			defer resp.Body.Close()
-			var body map[string][]map[string]any
+			var body map[string]json.RawMessage
 			if resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&body) == nil {
-				items = body[key]
+				if json.Unmarshal(body[key], &items) != nil {
+					items = nil
+				}
 			}
 		}
 	}
@@ -375,7 +404,7 @@ func (h *Handler) remoteItems(ctx context.Context, st remotehost.RemoteHostStatu
 			out = append(out, b)
 		}
 	}
-	return out
+	return out, items == nil
 }
 
 // mergeEvents is the all-projects stream: this box's, with each connected

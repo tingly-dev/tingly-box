@@ -496,7 +496,9 @@ const MaxBtwQuestion = 8000
 
 // SideAnswer is the answer to a /btw question.
 type SideAnswer struct {
-	Answer string `json:"answer"`
+	QuestionID string `json:"question_id"`
+	AnswerID   string `json:"answer_id"`
+	Answer     string `json:"answer"`
 	// Synthetic is set when the agent could not answer directly (it tried to
 	// call a tool, say) and Answer is the CLI's placeholder instead.
 	Synthetic bool `json:"synthetic,omitempty"`

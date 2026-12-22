@@ -18,7 +18,7 @@
     "token_limit_units": "context / max_output 一律写十进制整数：K=1000、M=1000000（1M=1000000、256K=256000、128K=128000、64K=64000），不写 2 的幂（1048576/262144/131072/65536）。官方给出的精确非整数值（如 gpt-3.5-turbo 的 16385）保持原样。"
   },
   "version": "2.10.0",
-  "last_updated": "2026-12-10T00:00:00Z",
+  "last_updated": "2026-12-22T00:00:00Z",
   "providers": {
     "aws-bedrock": {
       "id": "aws-bedrock",
@@ -370,6 +370,20 @@
             "https://developers.openai.com/api/docs/changelog"
           ]
         },
+        {
+          "id": "gpt-6.2-cyber",
+          "context": 1050000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "openai_endpoints": [
+            "responses"
+          ],
+          "note": "Requires Daybreak Red approval and access_programs.cyber set to daybreak_red.",
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.2-cyber",
+            "https://developers.openai.com/api/docs/changelog"
+          ]
+        },
         {"id": "gpt-6.2-sol", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/guides/latest-model", "https://developers.openai.com/api/docs/changelog"], "created": "2026-11-17", "recommended": true},
         {"id": "gpt-6.2-astra", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/guides/latest-model", "https://developers.openai.com/api/docs/changelog"], "created": "2026-11-17"},
         {"id": "gpt-6.1-terra", "context": 1050000, "max_output": 128000, "sources": ["https://developers.openai.com/api/docs/models/gpt-6.1-terra", "https://developers.openai.com/api/docs/changelog"], "created": "2026-10-26"},
@@ -534,7 +548,7 @@
           "id": "o3",
           "context": 200000,
           "max_output": 100000,
-          "deprecated": "shutdown scheduled 2026-12-11",
+          "deprecated": "shut down 2026-12-11",
           "note": "replaced by gpt-6.2-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -566,7 +580,7 @@
       "supports_models_endpoint": true,
       "icon": "openai",
       "openai_endpoint_mode": "both",
-      "last_updated": "2026-12-12",
+      "last_updated": "2026-12-22",
       "sources": [
         "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
         "https://developers.openai.com/api/docs/models/gpt-6-astra",
@@ -594,6 +608,24 @@
       "base_url_openai": null,
       "base_url_anthropic": "https://api.anthropic.com",
       "models": [
+        {
+          "id": "claude-opus-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
         {"id": "claude-fable-5-2", "context": 1000000, "max_output": 128000, "sources": ["https://platform.claude.com/docs/en/models/overview"]},
         {
           "id": "claude-haiku-5-5",
@@ -696,6 +728,7 @@
         },
         {
           "id": "claude-sonnet-4-5-20250929",
+          "deprecated": "retired 2026-11-30",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -713,6 +746,7 @@
         },
         {
           "id": "claude-opus-4-5-20251101",
+          "deprecated": "retirement scheduled 2027-01-22",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -772,8 +806,9 @@
       "supports_models_endpoint": true,
       "web_search_schema": "web_search_anthropic",
       "icon": "anthropic",
-      "last_updated": "2026-10-08",
+      "last_updated": "2026-12-22",
       "sources": [
+        "https://platform.claude.com/docs/en/build-with-claude/effort",
         "https://platform.claude.com/docs/en/models/overview",
         "https://platform.claude.com/docs/en/about-claude/model-deprecations",
         "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
@@ -798,6 +833,32 @@
       "base_url_openai": null,
       "base_url_anthropic": "https://api.anthropic.com",
       "models": [
+        {
+          "id": "claude-opus-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
+        {
+          "id": "claude-fable-5-2",
+          "context": 1000000,
+          "max_output": 128000,
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
         {
           "id": "claude-haiku-5-5",
           "context": 1000000,
@@ -827,6 +888,7 @@
         },
         {
           "id": "claude-sonnet-4-5",
+          "deprecated": "retired 2026-11-30",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -841,6 +903,7 @@
         },
         {
           "id": "claude-opus-4-5",
+          "deprecated": "retirement scheduled 2027-01-22",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -889,8 +952,10 @@
       "oauth_provider": "claude_code",
       "web_search_schema": "web_search_anthropic",
       "icon": "claudecode",
-      "last_updated": "2026-10-08",
+      "last_updated": "2026-12-22",
       "sources": [
+        "https://platform.claude.com/docs/en/build-with-claude/effort",
+        "https://platform.claude.com/docs/en/about-claude/model-deprecations",
         "https://www.anthropic.com/claude-fable-and-mythos-5-1",
         "https://www.anthropic.com/claude-opus-5-5",
         "https://platform.claude.com/docs/en/models/overview",
@@ -1146,7 +1211,7 @@
       "oauth_provider": "codex",
       "icon": "codex",
       "openai_endpoint_mode": "responses",
-      "last_updated": "2026-12-12",
+      "last_updated": "2026-12-22",
       "sources": [
         "https://learn.chatgpt.com/docs/models",
         "https://learn.chatgpt.com/docs/changelog?type=codex-cli",
