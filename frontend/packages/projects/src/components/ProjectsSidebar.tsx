@@ -90,7 +90,7 @@ export interface ProjectsSidebarGroup {
     /** The page open is this group's. */
     selected?: boolean;
     start?: ReactNode;
-    hostId?: string;
+    foldAtEnd?: boolean;
     /** Right of the title: a count, a status mark. */
     end?: ReactNode;
     /** A "+" beside the header, after `end`. */
@@ -308,9 +308,9 @@ function GroupView({ group, onNavigate }: { group: ProjectsSidebarGroup; onNavig
                 to={group.to}
                 selected={group.selected}
                 start={group.start}
-                end={group.hostId ? <>{group.end}<BookmarksMenu host={group.hostId} hostName={group.title} onNavigate={onNavigate} /></> : group.end}
+                end={group.end}
                 action={group.action}
-                fold={{ atEnd: !!group.hostId, folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
+                fold={{ atEnd: group.foldAtEnd, folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
                 onNavigate={onNavigate}
             />
             {!folded && (

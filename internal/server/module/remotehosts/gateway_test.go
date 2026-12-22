@@ -356,7 +356,7 @@ func TestGatewayChoosesAProjectItCreates(t *testing.T) {
 func TestBookmarkScope(t *testing.T) {
 	local, _, _ := gatewayEnv(t)
 	base := local.URL + "/api/v1/projects/bookmarks"
-	for q, n := range map[string]int{"": 2, "?host=dev": 1, "?project=L1": 1, "?host=dev&project=dev~p1&thread=dev~t1": 1} {
+	for q, n := range map[string]int{"": 2, "?project=L1": 1, "?host=dev&project=dev~p1&thread=dev~t1": 1} {
 		code, b := getJSON(t, base+q)
 		data, _ := json.Marshal(b)
 		rows, _ := b["bookmarks"].([]any)
@@ -364,14 +364,12 @@ func TestBookmarkScope(t *testing.T) {
 			t.Errorf("%s: %d %s", q, code, data)
 		}
 	}
-	for _, q := range []string{"?local=true", "?host=off"} {
-		code, b := getJSON(t, base+q)
-		rows, ok := b["bookmarks"].([]any)
-		if code != 200 || !ok || (q == "?local=true" && (len(rows) != 1 || rows[0].(map[string]any)["id"] != "a")) || (q == "?host=off" && (len(rows) != 0 || b["partial"] != true)) {
-			t.Errorf("%s: %d %v", q, code, b)
-		}
+	code, localList := getJSON(t, base+"?local=true")
+	rows, ok := localList["bookmarks"].([]any)
+	if code != 200 || !ok || len(rows) != 1 || rows[0].(map[string]any)["id"] != "a" {
+		t.Errorf("local only: %d %v", code, localList)
 	}
-	for _, q := range []string{"?host=dev&thread=dev~t1", "?host=dev&project=dev~p2", "?host=dev&project=dev~p1&project=p2"} {
+	for _, q := range []string{"?host=dev", "?host=off", "?host=dev&thread=dev~t1", "?host=dev&project=dev~p2", "?host=dev&project=dev~p1&project=p2"} {
 		if code, _ := getJSON(t, base+q); code != 403 {
 			t.Errorf("%s got %d", q, code)
 		}

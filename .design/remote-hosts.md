@@ -245,10 +245,10 @@ In `pkg/sshclient` v0.1.0, `parseKnownHosts` was a stub that ignored
 - Workspace sidebar, after Projects and Workdirs: **Remote** (远程主机), whose
   header carries **Add remote**. Inside it, each host is a **group header of
   the same line as the local "Projects" header** — status dot first, host name
-  linking to the host page, [host bookmarks](session-message-bookmarks.md),
-  **+** for the picker, and the fold button last. Expanding the host (remembered per browser, open by
-  default) lists **only the projects the user chose** (D12); a host with none
-  shows an **Add projects** row instead. Depth stops at host → projects: a
+  linking to the host page, fold button last. Add or remove projects and
+  Workdirs only on the host page, including when none are chosen. Expanding
+  the host (remembered per browser, open by default) lists **only the
+  projects the user chose** (D12). Depth stops at host → projects: a
   project row opens its page, which lists the threads; the sidebar does not
   expand to threads (that would mean a remote read per project on every load).
 - Why a separate section rather than putting host headers inside the local

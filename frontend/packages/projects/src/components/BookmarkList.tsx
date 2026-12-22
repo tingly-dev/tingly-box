@@ -18,10 +18,10 @@ export function bookmarkHref(paths: ProjectsHost['paths'], b: SavedMessage) {
     return `${base}${base.includes('?') ? '&' : '?'}${params}`;
 }
 
-export function BookmarkList({ project, onNavigate, host, workdirs }: { project?: string; host?: string; workdirs?: boolean; onNavigate?: () => void }) {
+export function BookmarkList({ project, onNavigate, workdirs }: { project?: string; workdirs?: boolean; onNavigate?: () => void }) {
     const { t, i18n } = useTranslation('projects');
     const { paths, hostName } = useProjectsHost();
-    const { rows: saved, error, partial, refresh } = useBookmarks(project, undefined, host, workdirs);
+    const { rows: saved, error, partial, refresh } = useBookmarks(project, undefined, workdirs);
     const rows = workdirs ? saved?.filter(b => b.folder && !hostOf(b.project_id)) : saved;
     return <Box sx={{ px: 1 }}>
         {(error || partial) && <Box sx={{ py: 2 }}>{t(error ? 'bookmarks.unavailable' : 'bookmarks.partial')} <Button color="inherit" onClick={refresh}>{t('common.retry')}</Button></Box>}

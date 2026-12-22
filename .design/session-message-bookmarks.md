@@ -8,11 +8,11 @@ Add a neutral outline/filled star beside Copy in `Transcript.tsx` → `MessageFo
 
 ## Discovery: project first, workspace on demand
 
-Use Tabler `IconBook` (`ti-book`) for the Projects, Workdirs and host group headers, matching the other header actions. Keep stars for individual messages.
+Use Tabler `IconBook` (`ti-book`) for the Projects and Workdirs group headers, matching the other header actions. Keep stars for individual messages.
 
 - **Projects group header:** book icon before Settings and Add, not another sidebar item. Open a dialog (full-screen on phones). Default to the open project or Workdir group, otherwise All bookmarks. A single scope selector switches between these and other accessible projects or groups, distinguishing remote hosts. Re-evaluate on each open; never persist the filter as a workspace preference.
 - **Workdirs group header:** the same dialog, limited to local Workdirs. Start on the active folder group, otherwise All workdirs. Groups are distinguished by ID, not just path.
-- **Each remote host header:** scope the dialog to this host’s chosen projects and Workdirs, even when the host row is folded. The host-wide read is a gateway-filtered index, never a passthrough or fallback to local data. A thread read still requires its chosen project.
+- **Remote hosts:** no host-level bookmark menu. Open a subscribed remote project or Workdir from the Projects selector, or use the remote project’s Overview tab. Direct remote bookmark reads require a chosen project.
 - **Project Overview → Bookmarks:** a tab beside Threads and Library, scoped permanently to this project. Include both the coordinator conversation and every thread. No separate thread index, project-title shortcut or dedicated bookmarks route. The project star still controls project ordering only.
 - **One list, one action:** all Projects sessions (coordinator, thread and Workdir) use the same message stars, including `/btw`. All entry points share the same newest-first list, with role, excerpt, save time and source. The row opens the original; the trailing star removes the shared bookmark without navigating. Close any covering drawer or dialog on jump. Changing filters never shows the previous scope's excerpts.
 

@@ -90,24 +90,17 @@ describe('ProjectsSidebar', () => {
         expect(screen.queryByRole('option', { name: 'Alpha' })).toBeNull();
     });
 
-    it('keeps host status first and folding last, with a host-only bookmark picker even when folded', async () => {
-        const projects = [summary('a', 'Alpha', 0), ...folders, { ...summary('dev~p', 'Remote project', 0), origin: { host_id: 'dev', host_name: 'Dev' } }];
-        const h = host(projects);
-        list.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/bookmarks') ? { bookmarks: [] } : { projects }, response: new Response() }));
-        show(h, '/p/a', { sections: [{ key: 'remote', title: 'Remote', rows: [], groups: [{
-            key: 'dev', title: 'Dev', to: '/hosts/dev', rows: [], hostId: 'dev', start: <span data-testid="state" />,
-            action: { label: 'add', onClick: vi.fn() }, startFolded: true,
+    it('keeps host status first and only the fold control after the management link', () => {
+        show(host([]), '/p/a', { sections: [{ key: 'remote', title: 'Remote', rows: [], groups: [{
+            key: 'dev', title: 'Dev', to: '/hosts/dev', rows: [], foldAtEnd: true, start: <span data-testid="state" />,
         }] }] });
-        await screen.findByText('Alpha');
         const group = within(screen.getByRole('region', { name: 'Remote' }));
         const title = group.getByRole('link', { name: 'Dev' });
         expect(group.getByTestId('state').compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(group.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['bookmarks.title', 'add', 'sidebar.unfold']);
-        fireEvent.click(group.getByRole('button', { name: 'bookmarks.title' }));
-        fireEvent.mouseDown(await screen.findByRole('combobox'));
-        expect(screen.getAllByRole('option')).toHaveLength(2);
-        expect(screen.getByRole('option', { name: /Remote project/ })).toBeVisible();
-        expect(list.mock.calls.find(([url]) => url.endsWith('/bookmarks'))?.[1].fetch).toBeTypeOf('function');
+        const fold = group.getByRole('button');
+        expect(title.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(title);
+        expect(screen.getByTestId('where')).toHaveTextContent('/hosts/dev');
     });
 
     it('lists projects in server order, marks the open one and dots what waits', async () => {

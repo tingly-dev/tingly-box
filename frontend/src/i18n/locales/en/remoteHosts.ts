@@ -22,7 +22,6 @@ export default {
         workdir: 'Workdir',
         waiting: 'waiting',
         working: 'working',
-        chooseProjects: 'Choose projects',
         addProjects: 'Add projects',
         manageProjects: 'Manage projects',
         newProject: 'New project',

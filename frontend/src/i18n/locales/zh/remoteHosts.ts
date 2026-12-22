@@ -22,7 +22,6 @@ export default {
         workdir: '工作目录',
         waiting: '等你处理',
         working: '进行中',
-        chooseProjects: '选择项目',
         addProjects: '添加项目',
         manageProjects: '管理项目',
         newProject: '新建项目',
