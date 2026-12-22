@@ -144,6 +144,9 @@ func (s *Store) DeleteProjectCascade(projectID string) error {
 		if err := tx.Where("target_project_id = ? OR thread_id IN (?) OR target_thread_id IN (?)", projectID, threads, threads).Delete(&ChannelBinding{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("thread_id IN (?)", threads).Delete(&MessageBookmark{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("thread_id IN (?)", threads).Delete(&CoordinatorSettingsDelivery{}).Error; err != nil {
 			return err
 		}
@@ -175,6 +178,9 @@ func (s *Store) DeleteThreadCascade(threadID string) error {
 	var bound int64
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("thread_id = ?", threadID).Delete(&ThreadEvent{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("thread_id = ?", threadID).Delete(&MessageBookmark{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("thread_id = ?", threadID).Delete(&CoordinatorSettingsDelivery{}).Error; err != nil {

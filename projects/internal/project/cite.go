@@ -102,8 +102,8 @@ type Cite struct {
 	SupersededBy string `json:"superseded_by,omitempty"`
 }
 
-// stripCites takes any CITES line out of a reply.
-func stripCites(text string) string {
+// StripCites takes any CITES line out of a reply.
+func StripCites(text string) string {
 	return strings.TrimSpace(citesLineRe.ReplaceAllString(text, ""))
 }
 
@@ -199,7 +199,7 @@ func (m *Threads) turnCites(t *db.Thread, quoted [][]string) []Cite {
 // without its CITES line (a reply stored before the line was taken out of it
 // still has one).
 func repeatsReply(prev readEntry, report string) bool {
-	return prev.head == db.EvAssistant && stripCites(prev.body) == strings.TrimSpace(report)
+	return prev.head == db.EvAssistant && StripCites(prev.body) == strings.TrimSpace(report)
 }
 
 // renderCites writes a report's cites for the coordinator. The text is the

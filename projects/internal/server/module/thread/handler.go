@@ -7,6 +7,7 @@ package thread
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"net/http"
@@ -142,7 +143,11 @@ type BtwRequest struct {
 // BtwResponse is the side question's answer. It is not part of the thread's
 // transcript.
 type BtwResponse struct {
-	Answer string `json:"answer"`
+	QuestionID      string `json:"question_id"`
+	AnswerID        string `json:"answer_id"`
+	QuestionReceipt string `json:"question_receipt"`
+	AnswerReceipt   string `json:"answer_receipt"`
+	Answer          string `json:"answer"`
 	// Synthetic is set when the agent could not answer directly (it tried to
 	// call a tool, say).
 	Synthetic bool `json:"synthetic,omitempty"`
@@ -312,11 +317,16 @@ func (t threadRoutes) DELETE(path string, h swagger.Handler, opts ...func(*swagg
 
 // Handler is the thread HTTP module.
 type Handler struct {
-	svc *rt.Service
+	svc        *rt.Service
+	receiptKey [32]byte
 }
 
 // NewHandler builds the module.
-func NewHandler(svc *rt.Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *rt.Service) *Handler {
+	h := &Handler{svc: svc}
+	rand.Read(h.receiptKey[:])
+	return h
+}
 
 var _ module.Module = (*Handler)(nil)
 
@@ -326,6 +336,17 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api := r.API
 	th := threadRoutes{api}
 	tag := swagger.WithTags("threads")
+	projectScope := swagger.WithQuery("project", "string", "Restrict access to this source project")
+	api.GET("/projects/bookmarks", h.bookmarks, tag, projectScope,
+		swagger.WithDescription("Shared bookmarks of readable sessions, newest saved first"),
+		swagger.WithQuery("thread", "string", "Restrict to this thread and include its saved side messages"),
+		swagger.WithResponseModel(BookmarksResponse{}))
+	api.PUT("/projects/threads/:id/bookmarks/:target", h.changeBookmark, tag, projectScope,
+		swagger.WithDescription("Bookmark a message by event id or an authenticated /btw side by its issued id"),
+		swagger.WithRequestModel(BookmarkRequest{}), swagger.WithResponseModel(OKResponse{}))
+	api.DELETE("/projects/threads/:id/bookmarks/:target", h.changeBookmark, tag, projectScope,
+		swagger.WithDescription("Remove a shared bookmark and its saved side text, if any"),
+		swagger.WithResponseModel(OKResponse{}))
 	api.GET("/projects/:id/threads", h.list, tag,
 		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
@@ -607,7 +628,15 @@ func fail(c *gin.Context, err error) {
 
 // thread loads the thread named in the path.
 func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
-	t, err := h.svc.Store.GetThread(c.Param("id"))
+	t, ok := h.visibleThread(c, c.Param("id"))
+	if ok {
+		h.svc.Threads.AnnotateOne(t)
+	}
+	return t, ok
+}
+
+func (h *Handler) visibleThread(c *gin.Context, id string) (*db.Thread, bool) {
+	t, err := h.svc.Store.GetThread(id)
 	if err == nil {
 		// A deleted project's threads are gone from the app with it.
 		_, err = h.svc.Store.GetProject(t.ProjectID)
@@ -616,7 +645,6 @@ func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
 		fail(c, err)
 		return nil, false
 	}
-	h.svc.Threads.AnnotateOne(t)
 	return t, true
 }
 
@@ -938,7 +966,8 @@ func (h *Handler) btw(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, h.btwResponse(cur.ID, req.Question, ans))
 }
 
 // commands lists the composer skills for the thread's composer: the project's

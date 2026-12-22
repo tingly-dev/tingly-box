@@ -99,10 +99,10 @@ func TestChooseRefusesWhatIsNotADecisionOrAnOption(t *testing.T) {
 }
 
 func TestStripCitesTakesTheLineOut(t *testing.T) {
-	assert.Equal(t, "Done.\nNEEDS_INPUT: ok?", stripCites("Done.\nCITES: ab12cd34, [m:9f00aa11]\nNEEDS_INPUT: ok?"))
-	assert.Equal(t, "no cites", stripCites("no cites"))
+	assert.Equal(t, "Done.\nNEEDS_INPUT: ok?", StripCites("Done.\nCITES: ab12cd34, [m:9f00aa11]\nNEEDS_INPUT: ok?"))
+	assert.Equal(t, "no cites", StripCites("no cites"))
 	for _, none := range []string{"CITES: none", "CITES: None.", "CITES:", "  CITES: -"} {
-		assert.Equal(t, "Done.", stripCites("Done.\n\n"+none), none)
+		assert.Equal(t, "Done.", StripCites("Done.\n\n"+none), none)
 	}
 }
 

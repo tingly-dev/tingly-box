@@ -1676,7 +1676,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	}
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
 	if !session {
-		report.Text = stripCites(report.Text)
+		report.Text = StripCites(report.Text)
 		report.quoted = tally.quoted
 		since := m.sinceReport(threadID)
 		report.UserWords = userWordsOf(since)
