@@ -25,7 +25,8 @@ split into the basics, which always come along, and parts the person chooses.
 A part the source does not have (an empty library, no memory, no schedules)
 cannot be chosen. The preview (`GET /projects/:id/fork`) walks the library
 with the same rule as the copy, so the size shown is what will be copied.
-Copied schedules are labelled `fork:<source id>` (`created_by`). A deleted
+A source with no library directory at all has an empty library: the
+fork succeeds and no copy starts. Copied schedules are labelled `fork:<source id>` (`created_by`). A deleted
 project is not found: it cannot be previewed or forked until it is
 restored. The API takes `library`, `memory`, `schedules` as optional
 booleans; left out they keep the old behaviour (library and memory, no
@@ -58,7 +59,9 @@ the background.
   wrote it before.
 - **Resumable.** `library-copy.json` in the fork's directory names the source
   while the copy runs. `Service.Stop` cancels the copy and leaves the marker;
-  the next `Start` resumes it. Done or failed, the marker goes (a failure such
+  the next `Start` resumes it. A file is copied in 64 MiB pieces and the copy
+  stops between them, so a shutdown does not wait for a large file (the
+  half-copied staging file is removed and copied again on resume). Done or failed, the marker goes (a failure such
   as a full disk would only fail again).
 - **Nothing outside the two libraries.** The copy is written by the server,
   not inside a thread's sandbox, while the fork's threads may already be
@@ -77,3 +80,8 @@ the background.
 
 The in-memory status is lost on restart (the marker is not): after a restart
 a finished copy reads as an empty state, which the dialog treats as done.
+
+On a remote host the gateway forwards the preview, the fork and the copy
+status (`remotehosts/routes_table.go`); ids are prefixed recursively, so the
+nested `project.id` and `library_copy.source_project_id` name the host's
+projects.

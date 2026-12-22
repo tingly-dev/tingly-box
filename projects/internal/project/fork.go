@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -296,7 +297,7 @@ func copyTree(srcRoot, dstRoot string) error {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if _, err = copyRootFile(src, rel, dst, rel, ""); errors.Is(err, ErrInvalidLibraryPath) {
+		if _, err = copyRootFile(context.Background(), src, rel, dst, rel, ""); errors.Is(err, ErrInvalidLibraryPath) {
 			return nil // a link now: links are not copied
 		}
 		return err
@@ -315,9 +316,11 @@ func copyTree(srcRoot, dstRoot string) error {
 // reader never sees a half-written file; without it dstRel is written
 // directly. io.Copy between two files uses copy_file_range on Linux, so a
 // filesystem that can share extents (btrfs, XFS) clones the data instead of
-// writing it again. Hard links are never used: a thread edits library files
+// writing it again. The copy goes in copyChunk pieces and stops between them
+// when ctx is done, so a server shutting down does not wait for a large file.
+// Hard links are never used: a thread edits library files
 // in place, and the copy must not change with the source.
-func copyRootFile(src *os.Root, rel string, dst *os.Root, dstRel, tmpRel string) (int64, error) {
+func copyRootFile(ctx context.Context, src *os.Root, rel string, dst *os.Root, dstRel, tmpRel string) (int64, error) {
 	in, _, err := openRootFile(src, rel)
 	if err != nil {
 		return 0, err
@@ -349,7 +352,7 @@ func copyRootFile(src *os.Root, rel string, dst *os.Root, dstRel, tmpRel string)
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(out, in)
+	n, err := copyChunks(ctx, out, in)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
@@ -360,4 +363,28 @@ func copyRootFile(src *os.Root, rel string, dst *os.Root, dstRel, tmpRel string)
 		_ = dst.Remove(filepath.FromSlash(tmpRel))
 	}
 	return n, err
+}
+
+// copyChunk is how much copyChunks copies between two looks at its context
+// (a variable so a test can make it small).
+var copyChunk int64 = 64 << 20
+
+// copyChunks copies in to out until EOF, copyChunk bytes at a time, and stops
+// with ctx's error between chunks. io.CopyN from a file to a file still uses
+// copy_file_range (os.File.ReadFrom takes the limited reader).
+func copyChunks(ctx context.Context, out *os.File, in *os.File) (int64, error) {
+	var total int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		n, err := io.CopyN(out, in, copyChunk)
+		total += n
+		if errors.Is(err, io.EOF) {
+			return total, nil
+		}
+		if err != nil {
+			return total, err
+		}
+	}
 }

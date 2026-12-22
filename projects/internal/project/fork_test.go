@@ -605,3 +605,71 @@ func TestForkOfADeletedProjectIsNotFound(t *testing.T) {
 	_, err = svc.Fork(p.ID, ForkOptions{Library: true})
 	require.ErrorIs(t, err, db.ErrNotFound)
 }
+
+// TestForkOfAProjectWithNoLibraryDirectory forks a project whose library
+// directory is missing (never made, or removed by hand) with the default
+// options: the preview says the library is empty, so the fork must succeed
+// with an empty library and no copy, not roll back.
+func TestForkOfAProjectWithNoLibraryDirectory(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	require.NoError(t, os.RemoveAll(layout.LibraryDir(p.ID)))
+
+	preview, err := svc.ForkPreview(p.ID)
+	require.NoError(t, err)
+	require.Zero(t, preview.LibraryFiles)
+	fork, err := svc.Fork(p.ID, ForkOptions{Library: true, Memory: true})
+	require.NoError(t, err)
+	svc.libraryCopies.wait()
+	require.Equal(t, LibraryCopyStatus{}, svc.LibraryCopyStatus(fork.ID))
+	_, err = os.Stat(filepath.Join(layout.Dir(fork.ID), libraryCopyMarker))
+	require.True(t, os.IsNotExist(err), "no copy was started")
+}
+
+// ctxAfter is a context that is done after its Err has been asked n times.
+type ctxAfter struct {
+	context.Context
+	n int
+}
+
+func (c *ctxAfter) Err() error {
+	if c.n--; c.n < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// TestCopyChunksStopsBetweenChunks: a copy whose context ends while a large
+// file is going stops at the next chunk instead of finishing the file, so a
+// server shutting down does not wait for it; an uncancelled one copies all.
+func TestCopyChunksStopsBetweenChunks(t *testing.T) {
+	old := copyChunk
+	copyChunk = 4
+	t.Cleanup(func() { copyChunk = old })
+	dir := realTempDir(t)
+	src := filepath.Join(dir, "src")
+	require.NoError(t, os.WriteFile(src, []byte("0123456789abcdef"), 0o644))
+	copyWith := func(ctx context.Context) (int64, string, error) {
+		in, err := os.Open(src)
+		require.NoError(t, err)
+		defer in.Close()
+		out, err := os.Create(filepath.Join(dir, "dst"))
+		require.NoError(t, err)
+		n, cerr := copyChunks(ctx, out, in)
+		require.NoError(t, out.Close())
+		b, err := os.ReadFile(filepath.Join(dir, "dst"))
+		require.NoError(t, err)
+		return n, string(b), cerr
+	}
+
+	n, got, err := copyWith(&ctxAfter{Context: context.Background(), n: 2})
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, int64(8), n, "two chunks, then it stopped")
+	require.Equal(t, "01234567", got)
+
+	n, got, err = copyWith(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, int64(16), n)
+	require.Equal(t, "0123456789abcdef", got)
+}

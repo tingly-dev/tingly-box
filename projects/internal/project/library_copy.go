@@ -78,10 +78,14 @@ func (c *libraryCopies) status(projectID string) LibraryCopyStatus {
 }
 
 // start writes the marker and copies the source's library into the fork's
-// in the background. It refuses a source whose library is missing, so Fork
-// can roll the fork back instead of reporting a copy that cannot succeed.
+// in the background. A source with no library directory has nothing to copy
+// (ForkPreview counts it as empty): no copy starts and the status stays empty.
+// Any other error reading it is returned, so Fork can roll the fork back
+// instead of reporting a copy that cannot succeed.
 func (c *libraryCopies) start(l Layout, srcID, dstID string) error {
-	if _, err := os.Stat(l.LibraryDir(srcID)); err != nil {
+	if _, err := os.Stat(l.LibraryDir(srcID)); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	b, _ := json.Marshal(map[string]string{"source": srcID})
@@ -195,10 +199,13 @@ func (c *libraryCopies) copy(l Layout, srcID, dstID string, st *LibraryCopyStatu
 		// A file (or link) already there is the fork's own: it wins.
 		if _, err := dst.Lstat(it.rel); errors.Is(err, fs.ErrNotExist) {
 			tmp := libraryCopyStaging + "/" + strconv.Itoa(i)
-			if _, err := copyRootFile(src, rel, dst, rel, tmp); err != nil {
+			if _, err := copyRootFile(c.ctx, src, rel, dst, rel, tmp); err != nil {
 				// A file the source removed while the copy ran, or a path that
 				// is a link now (on either side), is skipped like any link:
 				// links are never copied or written through.
+				if errors.Is(err, context.Canceled) {
+					return err // stopped with the process; the marker resumes it
+				}
 				if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrInvalidLibraryPath) {
 					return fmt.Errorf("%s: %w", rel, err)
 				}
