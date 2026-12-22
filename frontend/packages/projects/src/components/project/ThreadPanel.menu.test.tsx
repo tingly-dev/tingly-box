@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { ThreadPanel } from './ThreadPanel';
+import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 
 const host = { paths: { list: '/', project: () => '/', folder: () => '/' } };
@@ -189,5 +190,29 @@ describe('forking from the thread menu', () => {
     it('forks a resolved thread too', async () => {
         render(<ThreadPanel {...props(th({ seq: 3, turns: 1, status: 'resolved' }), { onForked: vi.fn() })} />);
         expect(await menuRows()).toContain('thread.fork');
+    });
+});
+
+describe('the header star', () => {
+    const pins = (scope: string) => JSON.parse(localStorage.getItem(`tingly-project.overview.pinned.${scope}`) ?? '[]');
+
+    it('pins and unpins the thread the list pins', () => {
+        render(<ThreadPanel {...props(th({}))} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.pin' }));
+        expect(pins('p')).toEqual(['t']);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.unpin' }));
+        expect(pins('p')).toEqual([]);
+    });
+
+    it('stays in step with a list on screen beside it', () => {
+        function Row() {
+            const [ids, toggle] = usePinnedThreads('folders');
+            return <button onClick={() => toggle('t')}>{ids.includes('t') ? 'row pinned' : 'row unpinned'}</button>;
+        }
+        render(<><Row /><ThreadPanel {...props(th({}), { pinScope: 'folders' })} /></>);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.pin' }));
+        expect(screen.getByRole('button', { name: 'row pinned' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'row pinned' }));
+        expect(screen.getByRole('button', { name: 'overview.pin' })).toBeInTheDocument();
     });
 });

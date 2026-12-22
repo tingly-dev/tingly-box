@@ -9,6 +9,7 @@ import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, 
 import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, splitQuote, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { useHandler } from '../../hooks/useHandler';
 import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { ControlTooltip } from '../ControlTooltip';
@@ -19,7 +20,7 @@ import { useReferences } from '../../transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Star, StarBorder, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { contextGlance } from '../../utils/usage';
@@ -89,6 +90,8 @@ function MetaLine({ items }: { items: React.ReactNode[] }) {
 export interface ThreadPanelProps {
     /** The project (or folder) the thread belongs to. */
     projectId: string;
+    /** Where the list beside the panel keeps its pins (`ThreadsView`'s scope), when that is not `projectId`. */
+    pinScope?: string;
     /** The thread is a working folder's: no branch, review or merge, and it can be handed off to a terminal. */
     folder?: boolean;
     threadId: string;
@@ -176,10 +179,11 @@ const imMessageSource = (message: TranscriptEntry) => message.imSource && <ImSou
 
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto, onForked }: ThreadPanelProps) {
+export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto, onForked, pinScope = projectId }: ThreadPanelProps) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
+    const [pinnedIds, togglePin] = usePinnedThreads(pinScope);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [checklistOpen, setChecklistOpen] = useState(false);
     const { copy: copyRef } = useCopyThreadRef(thread ?? { seq: 0, title: '' });
@@ -200,6 +204,8 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
     const rail = wide && railOn;
     const sheet = detailsOpen && !wide && !phone;
     const detailsVisible = phone ? detailsOpen : rail || sheet;
+    const pinned = pinnedIds.includes(threadId);
+    const pinLabel = t(pinned ? 'overview.unpin' : 'overview.pin');
     const detailsLabel = wide && !phone ? t(railOn ? 'rail.hide' : 'rail.show') : t(detailsVisible ? 'rail.close' : 'rail.title');
     const moreLabel = t(folder ? 'common.more' : 'thread.actions');
     // Chat and Trajectory read the same transcript; the choice and whether
@@ -753,6 +759,12 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                             </span>
                         </Tooltip>
                     )}
+                    {/* The same star as the thread's card and list row, kept in step with them. */}
+                    <Tooltip title={pinLabel}>
+                        <IconButton size="small" onClick={() => togglePin(threadId)} aria-label={pinLabel} sx={{ flexShrink: 0 }}>
+                            {pinned ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}
+                        </IconButton>
+                    </Tooltip>
                     <Tooltip title={detailsLabel}>
                         <IconButton size="small" onClick={() => wide && !phone ? toggleRail() : setDetailsOpen((open) => !open)}
                             aria-expanded={detailsVisible} aria-haspopup={phone ? 'dialog' : undefined} aria-label={detailsLabel}

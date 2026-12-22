@@ -421,6 +421,7 @@ function WorkdirPageBody() {
                         key={sessionId}
                         projectId={selected?.project_id ?? folder?.id ?? ''}
                         folder
+                        pinScope={folder?.id ?? 'folders'}
                         threadId={sessionId}
                         thread={selected}
                         events={events}
