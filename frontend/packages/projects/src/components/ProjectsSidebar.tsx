@@ -10,9 +10,10 @@ import { useProjectList } from '../hooks/useProjectList';
 import { setProjectStarred } from '../hooks/projectListStore';
 import { isLocal } from '../utils/hosts';
 import { useNotify } from '../hooks/useNotify';
-import { Add, Bookmark, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
+import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { readLocal, writeLocal } from '../utils/storage';
 import { useProjectsHost } from '../host/ProjectsHost';
+import { BookmarksMenu } from './BookmarksMenu';
 import { NavTree } from './NavTree';
 import { ICON_SLOT_SX, StatusDots, statusWords, VISUALLY_HIDDEN } from './StatusDots';
 import { endProjectDrag, startProjectDrag, type DraggedProject } from './workspace/projectDrag';
@@ -62,6 +63,7 @@ export interface ProjectsSidebarSection {
     to?: string;
     /** A "+" next to the title. */
     action?: { label: string; onClick: () => void };
+    end?: ReactNode;
     /** A gear before the "+": the section's default settings. */
     settings?: { label: string; onClick: () => void };
     rows: ProjectsSidebarRow[];
@@ -396,7 +398,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
     return (
         <Box component="section" aria-label={section.title || undefined}>
             {section.title && (
-                <GroupHeader title={section.title} to={section.to} settings={section.settings} action={section.action} onNavigate={onNavigate} />
+                <GroupHeader title={section.title} to={section.to} end={section.end} settings={section.settings} action={section.action} onNavigate={onNavigate} />
             )}
             <List disablePadding>
                 {section.content}
@@ -448,6 +450,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         key: 'projects',
         title: t('nav.projects'),
         to: paths.list,
+        end: <BookmarksMenu onNavigate={onNavigate} />,
         action: {
             label: t('projects.new'),
             onClick: () => {
@@ -527,13 +530,6 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
                     <Divider sx={SIDEBAR_DIVIDER_SX} />
                 </Box>
             )}
-            {(showProjects || showWorkdirs) && <>
-                <SectionView section={{ key: 'bookmarks', title: '', rows: [{
-                    key: 'bookmarks', label: t('bookmarks.title'), icon: <Bookmark />,
-                    to: paths.bookmarks ?? '/bookmarks', selected: location.pathname === (paths.bookmarks ?? '/bookmarks'),
-                }] }} onNavigate={onNavigate} />
-                <Divider sx={SIDEBAR_DIVIDER_SX} />
-            </>}
             {[...(projectSection ? [projectSection] : []), ...(workdirSection ? [workdirSection] : []), ...sections].map((s, i) => (
                 <Box key={s.key}>
                     {i > 0 && <Divider sx={SIDEBAR_DIVIDER_SX} />}

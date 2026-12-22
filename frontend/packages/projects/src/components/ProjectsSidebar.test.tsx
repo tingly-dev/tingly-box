@@ -56,6 +56,25 @@ const projectNames = (region: HTMLElement) => within(region).getAllByRole('link'
 const pinOf = (row: HTMLElement) => row.parentElement!.querySelector<HTMLElement>('.row-pin')!;
 
 describe('ProjectsSidebar', () => {
+    it('opens bookmarks from the Projects heading, scoped to the current project, then switches to all', async () => {
+        const projects = [summary('a', 'Alpha', 0), summary('b', 'Beta', 0)];
+        const h = host(projects);
+        list.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/bookmarks') ? { bookmarks: [] } : { projects }, response: new Response() }));
+        show(h, '/p/b');
+        await screen.findByText('Beta');
+        expect(screen.queryByRole('link', { name: 'bookmarks.title' })).toBeNull();
+        const group = screen.getByRole('region', { name: 'nav.projects' });
+        fireEvent.click(within(group).getByRole('button', { name: 'bookmarks.title' }));
+        const dialog = await screen.findByRole('dialog');
+        const filter = within(dialog).getByRole('combobox');
+        expect(filter).toHaveTextContent('Beta');
+        const reads = () => list.mock.calls.filter(([url]) => url.endsWith('/bookmarks')).map(([, options]) => options.params.query.project);
+        await waitFor(() => expect(reads()).toEqual(['b']));
+        fireEvent.mouseDown(filter);
+        fireEvent.click(await screen.findByRole('option', { name: 'bookmarks.all' }));
+        await waitFor(() => expect(reads()).toEqual(['b', undefined]));
+    });
+
     it('lists projects in server order, marks the open one and dots what waits', async () => {
         show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 2), ...folders]), '/p/a');
         const projects = await screen.findByRole('region', { name: 'nav.projects' });
@@ -395,8 +414,8 @@ describe('ProjectsSidebar', () => {
         show(host([summary('a', 'Alpha', 0), ...folders]), '/p/a', { showWorkdirs: true });
         const projects = await screen.findByRole('region', { name: 'nav.projects' });
         const buttons = within(projects).getAllByRole('button').filter((b) => !b.classList.contains('row-pin'));
-        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['projectDefaults.open', 'projects.new']);
-        fireEvent.click(buttons[0]);
+        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['bookmarks.title', 'projectDefaults.open', 'projects.new']);
+        fireEvent.click(buttons[1]);
         expect(screen.getByTestId('where')).toHaveTextContent('/p?defaults=1');
         const workdirs = screen.getByRole('region', { name: 'workdir.title' });
         expect(within(workdirs).queryByRole('button', { name: 'projectDefaults.open' })).toBeNull();

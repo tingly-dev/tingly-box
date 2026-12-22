@@ -86,7 +86,6 @@ const projectsRoute = <P extends object>(load: () => Promise<{ default: Componen
 });
 const WorkspaceHome = projectsRoute(projectsPages.home, {});
 const ProjectsList = projectsRoute(projectsPages.list, {});
-const ProjectsBookmarks = projectsRoute(projectsPages.bookmarks, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsProject = projectsRoute(projectsPages.project, {});
 const RemoteHostPage = lazy(() => import('@/pages/remoteHosts/RemoteHostPage'));
@@ -223,7 +222,6 @@ export const appRoutes = (
                 rail item (useActivityItems). */}
             <Route path="/workspace" element={<ExperimentalFeatureGate feature="projects"><WorkspaceHome /></ExperimentalFeatureGate>} />
             <Route path="/projects" element={<ExperimentalFeatureGate feature="projects"><ProjectsList /></ExperimentalFeatureGate>} />
-            <Route path="/projects/bookmarks" element={<ExperimentalFeatureGate feature="projects"><ProjectsBookmarks /></ExperimentalFeatureGate>} />
             <Route path="/projects/folder" element={<ExperimentalFeatureGate feature="projects"><ProjectsFolder /></ExperimentalFeatureGate>} />
             {/* Bind moved onto the bot page: each bot lists its chats and binds them there. */}
             <Route path="/projects/im" element={<LegacyBotsRedirect />} />

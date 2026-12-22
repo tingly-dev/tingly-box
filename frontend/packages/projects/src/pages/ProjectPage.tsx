@@ -20,7 +20,6 @@ import { primaryPath, projectDirectories } from '../components/project/RepoField
 import { useElementWidth } from '../hooks/useElementWidth';
 import { ProjectImTags, useProjectIm, type ProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
-import { Bookmark } from '../components/icons';
 import { OpenThreadPanel, type OpenThreadFeed } from '../components/project/OpenThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { WaitNotice } from '../components/project/WaitNotice';
@@ -769,6 +768,11 @@ function ProjectPaneBody() {
     const docked = !pane.narrow && overviewAt === 'side';
     const overviewEl = (initialTab?: OverviewOpen, libraryFocus?: { path: string; n: number } | null) => (
         <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} libraryFocus={libraryFocus} selectedId={threadId} initialTab={initialTab}
+            onBookmark={() => {
+                setBandWindow(null);
+                if (pane.narrow) pane.setDrawerOpen(false);
+                if (overviewAt === 'window') setWindowOpen(false);
+            }}
             projectFiles={!!project?.config?.project_files}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
@@ -801,9 +805,6 @@ function ProjectPaneBody() {
                         <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={t('session.loadLocal')}>
                             <IconButton size="small" onClick={() => setImporting(true)} aria-label={t('session.loadLocal')}><Terminal fontSize="small" /></IconButton>
-                        </Tooltip>
-                        <Tooltip title={t('bookmarks.project')}>
-                            <IconButton size="small" component={RouterLink} to={`${routes.bookmarks ?? '/bookmarks'}?project=${encodeURIComponent(project.id)}`} aria-label={t('bookmarks.project')}><Bookmark fontSize="small" /></IconButton>
                         </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>

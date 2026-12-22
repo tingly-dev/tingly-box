@@ -27,7 +27,6 @@ export interface ProjectsHost {
     /** Where the Projects pages live in the host's router. */
     paths: {
         list: string;
-        bookmarks?: string;
         project: (id: string) => string;
         /** A working folder, optionally scoped to a path and an open session (the page reads `path`, `session`, `new`, `add` and `host` from its query); `host` names a remote host's folder (D14). */
         folder: (path?: string, host?: string) => string;

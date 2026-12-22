@@ -2,12 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider } from '../host/ProjectsHost';
-import BookmarksPage, { bookmarkHref } from './BookmarksPage';
+import { BookmarkList, bookmarkHref } from './BookmarkList';
 import type { SavedMessage } from '../hooks/useBookmarks';
 
 const m = vi.hoisted(() => ({ GET: vi.fn(), DELETE: vi.fn() }));
 vi.mock('../client', async orig => ({ ...(await orig<typeof import('../client')>()), api: m }));
-vi.mock('../hooks/useProjectList', () => ({ useProjectList: () => ({ all: [] }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 const paths = { list: '/', project: (id: string) => `/project/${id}`, folder: (path?: string, host?: string) => `/folder?host=${host}&path=${path}` };
 const item: SavedMessage = {
@@ -27,8 +26,8 @@ it('scopes reads and removals to a project and clears excerpts after access is r
     m.GET.mockResolvedValueOnce({ data: { bookmarks: [item] }, response: new Response() })
         .mockResolvedValue({ error: {}, response: new Response(null, { status: 403 }) });
     m.DELETE.mockResolvedValue({ data: { ok: true }, response: new Response() });
-    render(<MemoryRouter initialEntries={['/bookmarks?project=p']}>
-        <ProjectsHostProvider host={{ paths }}><BookmarksPage /></ProjectsHostProvider>
+    render(<MemoryRouter>
+        <ProjectsHostProvider host={{ paths }}><BookmarkList project="p" /></ProjectsHostProvider>
     </MemoryRouter>);
     expect(await screen.findByText(item.excerpt)).toBeVisible();
     expect(m.GET.mock.calls[0][1].params.query.project).toBe('p');
