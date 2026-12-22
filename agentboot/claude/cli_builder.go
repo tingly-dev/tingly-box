@@ -25,6 +25,10 @@ type CommonOptions struct {
 	StrictMcpConfig      bool
 	PermissionMode       string
 	SettingsPath         string
+	// Tools is --tools; SafeMode is --safe-mode with no setting sources
+	// (agentboot.ExecutionOptions).
+	Tools    []string
+	SafeMode bool
 	// AddDirs become one --add-dir each (agentboot.ExecutionOptions.AddDirs).
 	AddDirs []string
 
@@ -103,6 +107,13 @@ func BuildCommonArgs(config Config, opts CommonOptions) []string {
 	}
 	if opts.Resume != "" {
 		args = append(args, "--resume", opts.Resume)
+	}
+
+	if opts.SafeMode {
+		args = append(args, "--safe-mode", "--setting-sources", "")
+	}
+	if len(opts.Tools) > 0 {
+		args = append(args, "--tools", strings.Join(opts.Tools, ","))
 	}
 
 	// Tool filtering - both config and opts can contribute

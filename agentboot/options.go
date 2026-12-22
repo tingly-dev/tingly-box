@@ -107,6 +107,17 @@ type ExecutionOptions struct {
 	AllowedTools    []string
 	DisallowedTools []string
 
+	// Tools, when not empty, names the only built-in tools that exist in the
+	// run (Claude Code's --tools). AllowedTools only skips the prompt for
+	// what it names; it takes nothing away.
+	Tools []string
+	// SafeMode starts without the user's and project's own customizations and
+	// settings files, so that their permission rules, hooks, plugins and MCP
+	// servers cannot widen what the host allows. SettingsPath still applies.
+	// Claude Code: --safe-mode with --setting-sources "", since --safe-mode
+	// alone keeps the settings files' allow rules (checked on 2.1.337).
+	SafeMode bool
+
 	// ToolsOff turns groups of the agent's own tools off, in order (after
 	// DisallowedTools, which names the agent's tools directly).
 	ToolsOff []ToolGroup

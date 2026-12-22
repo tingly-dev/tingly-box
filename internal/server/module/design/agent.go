@@ -42,6 +42,8 @@ var ErrNoRequest = errors.New("design agent: no such request")
 var (
 	// ErrAgentDir is a working directory that is not a Design project.
 	ErrAgentDir = errors.New("design agent: not a project folder")
+	// ErrAgentScope is a run without the module's file boundary.
+	ErrAgentScope = errors.New("design agent: the run has no file boundary")
 	// ErrAgentNotInjectable: the turn takes no input once started; the caller
 	// queues the message for the next turn.
 	ErrAgentNotInjectable = errors.New("design agent: the running turn takes no messages")
@@ -104,6 +106,12 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 	if !resume {
 		session = uuid.NewString()
 	}
+	// The module's file boundary (tingly-design .design/agent-scope.md) is
+	// passed on as given. A run that lacks it, or would widen it, does not
+	// start.
+	if run.PermissionMode != "default" || len(run.Tools) == 0 {
+		return nil, ErrAgentScope
+	}
 	for _, d := range run.AddDirs {
 		if !filepath.IsAbs(d) || filepath.Clean(d) != d {
 			return nil, fmt.Errorf("design agent: bad directory %q", d)
@@ -113,30 +121,16 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 		SessionID: session, Resume: resume,
 		OutputFormat:       agentboot.OutputFormatStreamJSON,
 		AppendSystemPrompt: run.SystemPrompt,
-		// What the standalone app runs with: edits in the project without
-		// asking, other tools only when allowed. Anything else is asked of
-		// the person through the editor's request card (Respond below).
-		PermissionMode: "acceptEdits",
-		AllowedTools:   run.AllowedTools,
-	}
-	// Extra readable directories go in a settings file for this turn only.
-	var settings string
-	if len(run.AddDirs) > 0 {
-		b, err := a.svc.RenderSessionConfig(agentboot.AgentTypeClaude, agentboot.SessionConfig{Readable: run.AddDirs})
-		if err != nil {
-			return nil, err
-		}
-		f, err := os.CreateTemp("", "tb-design-agent-*.json")
-		if err != nil {
-			return nil, err
-		}
-		settings = f.Name()
-		_, werr := f.Write(b)
-		if err := errors.Join(werr, f.Close()); err != nil {
-			os.Remove(settings)
-			return nil, err
-		}
-		opts.SettingsPath = settings
+		// Anything outside these is asked of the person through the editor's
+		// request card (Respond below); the module refuses what reaches
+		// outside the project before anyone is asked.
+		PermissionMode:  run.PermissionMode,
+		Tools:           run.Tools,
+		AllowedTools:    run.AllowedTools,
+		DisallowedTools: run.DisallowedTools,
+		AddDirs:         run.AddDirs,
+		// The user's own allow rules, hooks and MCP servers would widen it.
+		SafeMode: true,
 	}
 	if a.env != nil {
 		opts.Env, opts.Model = a.env(ctx)
@@ -146,26 +140,22 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 	h, err := a.svc.Execute(turnCtx, agentboot.AgentTypeClaude, dir, run.Prompt, opts)
 	if err != nil {
 		cancel()
-		if settings != "" {
-			os.Remove(settings)
-		}
 		return nil, err
 	}
-	t := &turn{h: h, cancel: cancel, settings: settings, events: make(chan json.RawMessage, 64), done: make(chan struct{}), asked: map[string]string{}}
+	t := &turn{h: h, cancel: cancel, events: make(chan json.RawMessage, 64), done: make(chan struct{}), asked: map[string]string{}}
 	go t.pump()
 	return t, nil
 }
 
 type turn struct {
-	h        agentboot.ExecutionHandle
-	cancel   context.CancelFunc
-	settings string
-	events   chan json.RawMessage
-	done     chan struct{}
-	once     sync.Once
-	err      error
-	mu       sync.Mutex
-	asked    map[string]string // request id -> "approval" | "ask", until answered
+	h      agentboot.ExecutionHandle
+	cancel context.CancelFunc
+	events chan json.RawMessage
+	done   chan struct{}
+	once   sync.Once
+	err    error
+	mu     sync.Mutex
+	asked  map[string]string // request id -> "approval" | "ask", until answered
 }
 
 func (t *turn) pump() {
@@ -191,9 +181,6 @@ func (t *turn) pump() {
 	}
 	_, t.err = t.h.Wait()
 	t.cancel()
-	if t.settings != "" {
-		os.Remove(t.settings)
-	}
 	close(t.events)
 }
 

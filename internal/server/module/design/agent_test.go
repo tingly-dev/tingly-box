@@ -38,6 +38,12 @@ func agentFixture(t *testing.T, script func(*enginetest.Turn) error) (*Agent, *e
 	return a, fake, root
 }
 
+// bounded is run with the boundary the module sends.
+func bounded(run AgentRun) AgentRun {
+	run.PermissionMode, run.Tools = "default", []string{"Read", "Edit", "Write", "Glob", "Grep"}
+	return run
+}
+
 func drain(t *testing.T, turn AgentTurn) []map[string]any {
 	t.Helper()
 	var out []map[string]any
@@ -69,7 +75,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		return nil
 	})
 	session := "3f2c3c0e-6a4f-4d8e-9b1a-2f6c1d1e5a7b"
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "Change the heading", SystemPrompt: "design rules", Resume: session, AllowedTools: []string{"Read", "Edit"}})
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "Change the heading", SystemPrompt: "design rules", Resume: session, AllowedTools: []string{"Edit(//p/**)"}, DisallowedTools: []string{"Edit(//d/**)"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,9 +109,9 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		t.Fatalf("cwd %q, want %q", opts.ProjectPath, want)
 	case opts.SessionID != session || !opts.Resume:
 		t.Fatalf("did not continue the project's session: %q resume=%v", opts.SessionID, opts.Resume)
-	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Read,Edit":
+	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Edit(//p/**)" || strings.Join(opts.DisallowedTools, ",") != "Edit(//d/**)":
 		t.Fatal("system prompt not passed")
-	case opts.PermissionMode != "acceptEdits":
+	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !opts.SafeMode:
 		t.Fatalf("permission mode %q", opts.PermissionMode)
 	case opts.Model != "tb-model" || len(opts.Env) == 0 || opts.Env[0] != "ANTHROPIC_BASE_URL=http://gateway":
 		t.Fatal("not routed through the TB gateway")
@@ -114,7 +120,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 
 func TestAgentStartsANewSessionWhenNoneIsKept(t *testing.T) {
 	a, fake, root := agentFixture(t, func(turn *enginetest.Turn) error { return nil })
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "two"), Prompt: "hi"})
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "two"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,14 +144,14 @@ func TestAgentRefusesFoldersOutsideTheProjects(t *testing.T) {
 		root, outside, filepath.Join(root, "linked"), filepath.Join(root, ".trash"), filepath.Join(root, ".trash", "old"),
 		filepath.Join(root, "missing"), filepath.Join(root, "file"), filepath.Join(root, "one", ".."), "one", "",
 	} {
-		if _, err := a.Start(context.Background(), AgentRun{Dir: dir, Prompt: "hi"}); !errors.Is(err, ErrAgentDir) {
+		if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi"})); !errors.Is(err, ErrAgentDir) {
 			t.Errorf("%q: got %v, want ErrAgentDir", dir, err)
 		}
 	}
-	if _, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", Resume: "../../etc"}); err == nil {
+	if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", Resume: "../../etc"})); err == nil {
 		t.Error("accepted a malformed session id")
 	}
-	if _, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "  "}); err == nil {
+	if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "  "})); err == nil {
 		t.Error("accepted an empty prompt")
 	}
 	if n := len(fake.Launches()); n != 0 {
@@ -164,11 +170,11 @@ func TestAgentStopEndsOnlyThatTurn(t *testing.T) {
 			return nil
 		}
 	})
-	first, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "slow"})
+	first, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "slow"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "two"), Prompt: "slow"})
+	second, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "two"), Prompt: "slow"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +218,7 @@ func TestAgentHandsRequestsOnAndAnswersThem(t *testing.T) {
 		}
 		return nil
 	})
-	run, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
+	run, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +329,7 @@ func TestWorkspaceAgentRequestRoundTrip(t *testing.T) {
 
 func TestAgentSendQueuesForTheNextTurn(t *testing.T) {
 	a, _, root := agentFixture(t, func(*enginetest.Turn) error { return nil })
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,15 +339,15 @@ func TestAgentSendQueuesForTheNextTurn(t *testing.T) {
 	drain(t, turn)
 }
 
-func TestAgentAddDirsAreReadableOnly(t *testing.T) {
+func TestAgentPassesAddDirsAndNeedsTheBoundary(t *testing.T) {
 	skills := t.TempDir()
-	var settings string
-	a, _, root := agentFixture(t, func(turn *enginetest.Turn) error {
-		b, err := os.ReadFile(turn.Opts.SettingsPath)
-		settings = string(b)
-		return err
+	var opts agentboot.ExecutionOptions
+	a, fake, root := agentFixture(t, func(turn *enginetest.Turn) error {
+		opts = turn.Opts
+		return nil
 	})
-	turn, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", AddDirs: []string{skills}})
+	dir := filepath.Join(root, "one")
+	turn, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi", AddDirs: []string{skills}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,11 +355,21 @@ func TestAgentAddDirsAreReadableOnly(t *testing.T) {
 	if err := turn.Wait(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(settings, skills) {
-		t.Fatalf("extra directory not granted: %s", settings)
+	if len(opts.AddDirs) != 1 || opts.AddDirs[0] != skills || opts.SettingsPath != "" {
+		t.Fatalf("added directories: %+v", opts)
 	}
-	if _, err := a.Start(context.Background(), AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi", AddDirs: []string{"relative"}}); err == nil {
+	if _, err := a.Start(context.Background(), bounded(AgentRun{Dir: dir, Prompt: "hi", AddDirs: []string{"relative"}})); err == nil {
 		t.Fatal("accepted a relative directory")
+	}
+	wide := bounded(AgentRun{Dir: dir, Prompt: "hi"})
+	wide.PermissionMode = "acceptEdits"
+	for _, run := range []AgentRun{{Dir: dir, Prompt: "hi"}, wide} {
+		if _, err := a.Start(context.Background(), run); !errors.Is(err, ErrAgentScope) {
+			t.Fatalf("started without the boundary: %v", err)
+		}
+	}
+	if got := len(fake.Launches()); got != 1 {
+		t.Fatalf("launches: %d", got)
 	}
 }
 
@@ -363,7 +379,7 @@ func TestAgentTurnEndsWithItsContext(t *testing.T) {
 		return turn.Ctx.Err()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	turn, err := a.Start(ctx, AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"})
+	turn, err := a.Start(ctx, bounded(AgentRun{Dir: filepath.Join(root, "one"), Prompt: "hi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
