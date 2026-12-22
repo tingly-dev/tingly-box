@@ -18,7 +18,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/history"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
@@ -51,12 +50,23 @@ type CreateThreadRequest struct {
 	Profile string `json:"profile,omitempty"`
 }
 
-// LocalSessionsResponse lists Claude histories in the folder.
+// LocalSessionsResponse lists the Claude Code sessions of one of the
+// project's directories, most recently written first.
 type LocalSessionsResponse struct {
-	Sessions []history.SessionMetadata `json:"sessions"`
+	// Dir is the directory read: the folder, or the project directory asked
+	// for (its primary when none was).
+	Dir      string            `json:"dir"`
+	Sessions []rt.LocalSession `json:"sessions"`
 }
+
+// LoadLocalSessionRequest imports a Claude Code session as a thread.
 type LoadLocalSessionRequest struct {
 	SessionID string `json:"session_id" binding:"required"`
+	// Dir is the session's directory: one of the project's shared
+	// directories (empty for the primary); ignored for a folder.
+	Dir string `json:"dir,omitempty"`
+	// Force imports a session that looks open in Claude Code.
+	Force bool `json:"force,omitempty"`
 }
 
 // ThreadDetailResponse is a thread as it is now.
@@ -331,8 +341,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Start a thread in a folder project"),
 		swagger.WithRequestModel(CreateThreadRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
-	api.GET("/projects/:id/local-sessions", h.localSessions, tag, swagger.WithDescription("List Claude Code sessions in a folder"), swagger.WithResponseModel(LocalSessionsResponse{}))
-	api.POST("/projects/:id/local-sessions", h.loadLocalSession, tag, swagger.WithDescription("Load a Claude Code session in a folder"), swagger.WithRequestModel(LoadLocalSessionRequest{}), swagger.WithResponseModel(db.Thread{}))
+	api.GET("/projects/:id/local-sessions", h.localSessions, tag,
+		swagger.WithDescription("List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400"),
+		swagger.WithQuery("dir", "string", "One of the project's directories (default its primary); ignored for a folder"),
+		swagger.WithResponseModel(LocalSessionsResponse{}))
+	api.POST("/projects/:id/local-sessions", h.loadLocalSession, tag,
+		swagger.WithDescription("Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory"),
+		swagger.WithRequestModel(LoadLocalSessionRequest{}), swagger.WithResponseModel(db.Thread{}))
 	th.GET("/threads/permission-modes", h.permissionModes, tag,
 		swagger.WithDescription("The Claude Code permission modes a thread can run in"),
 		swagger.WithResponseModel(PermissionModesResponse{}))
@@ -462,6 +477,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Rename the thread"),
 		swagger.WithRequestModel(TitleRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
+	th.POST("/threads/:id/fork", h.fork, tag,
+		swagger.WithDescription("Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs"),
+		swagger.WithResponseModel(db.Thread{}))
 	th.POST("/threads/:id/handoff", h.handoff, tag,
 		swagger.WithDescription("Release the thread to a terminal: closes its process and returns the command that resumes it"),
 		swagger.WithResponseModel(HandoffResponse{}))
@@ -576,7 +594,8 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, rt.ErrPaused), errors.Is(err, rt.ErrArchived), errors.Is(err, rt.ErrThreadArchived), errors.Is(err, rt.ErrResolved), errors.Is(err, rt.ErrNoPrompt), errors.Is(err, rt.ErrRestarting),
 		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn),
 		errors.Is(err, rt.ErrNotQueued), errors.Is(err, rt.ErrNotInsertable),
-		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported):
+		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported), errors.Is(err, rt.ErrNothingToFork), errors.Is(err, rt.ErrForkPending),
+		errors.Is(err, rt.ErrSessionLive):
 		apierr.Message(c, http.StatusConflict, err.Error())
 	case errors.Is(err, rt.ErrTaskOutputUnset), errors.Is(err, os.ErrNotExist):
 		// The output file may be gone; never echo its path.
@@ -696,22 +715,19 @@ func (h *Handler) create(c *gin.Context) {
 }
 
 func (h *Handler) localSessions(c *gin.Context) {
-	sessions, err := h.svc.Threads.LocalSessions(c.Request.Context(), c.Param("id"))
+	dir, sessions, err := h.svc.Threads.LocalSessions(c.Request.Context(), c.Param("id"), c.Query("dir"))
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	if sessions == nil {
-		sessions = []history.SessionMetadata{}
-	}
-	c.JSON(http.StatusOK, LocalSessionsResponse{Sessions: sessions})
+	c.JSON(http.StatusOK, LocalSessionsResponse{Dir: dir, Sessions: sessions})
 }
 func (h *Handler) loadLocalSession(c *gin.Context) {
 	var req LoadLocalSessionRequest
 	if !apierr.Bind(c, &req) {
 		return
 	}
-	t, err := h.svc.Threads.LoadLocalSession(c.Request.Context(), c.Param("id"), req.SessionID)
+	t, err := h.svc.Threads.LoadLocalSession(c.Request.Context(), c.Param("id"), rt.LocalImport{SessionID: req.SessionID, Dir: req.Dir, Force: req.Force})
 	if err != nil {
 		fail(c, err)
 		return
@@ -1434,6 +1450,20 @@ func (h *Handler) setTitle(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) fork(c *gin.Context) {
+	t, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	fork, err := h.svc.Threads.ForkThread(c.Request.Context(), t.ID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	h.svc.Threads.AnnotateOne(fork)
+	c.JSON(http.StatusOK, fork)
 }
 
 func (h *Handler) handoff(c *gin.Context) {

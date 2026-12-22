@@ -16,32 +16,35 @@ import (
 // keeps its value on any machine. A field the Projects API gains is not in
 // here, and TestIDFieldsAreClassified fails until it is.
 var idFields = map[string]bool{
-	"Project.id":                    true,
-	"Project.main_thread_id":        true,
-	"ProjectSummary.id":             true,
-	"ProjectSummary.main_thread_id": true,
-	"ProjectLeftovers.project_id":   true,
-	"Thread.id":                     true,
-	"Thread.parent_id":              true,
-	"Thread.project_id":             true,
-	"Thread.session_id":             false, // Claude Code's session
-	"ThreadEvent.id":                true,
-	"ThreadEvent.thread_id":         true,
-	"ThreadEvent.source_ref":        true, // a thread when source is "thread"
-	"ThreadEvent.request_id":        false,
-	"ThreadEvent.source_chat_id":    false,
-	"ThreadGrant.id":                true,
-	"ThreadUsage.thread_id":         true,
-	"Schedule.id":                   true,
-	"Schedule.project_id":           true,
-	"PublishedFile.thread_id":       true,
-	"PublishedFile.event_id":        true,
-	"Subagent.event_id":             true,
-	"CleanupReport.thread_id":       true,
-	"Event.project_id":              true,
-	"BackgroundTask.task_id":        false,
-	"LiveTask.task_id":              false,
-	"SessionMetadata.session_id":    false,
+	"Project.id":                     true,
+	"Project.main_thread_id":         true,
+	"ProjectSummary.id":              true,
+	"ProjectSummary.main_thread_id":  true,
+	"ProjectLeftovers.project_id":    true,
+	"Thread.id":                      true,
+	"Thread.parent_id":               true,
+	"Thread.project_id":              true,
+	"Thread.session_id":              false, // Claude Code's session
+	"ThreadEvent.id":                 true,
+	"ThreadEvent.thread_id":          true,
+	"ThreadEvent.source_ref":         true, // a thread when source is "thread"
+	"ThreadEvent.request_id":         false,
+	"ThreadEvent.source_chat_id":     false,
+	"ThreadGrant.id":                 true,
+	"ThreadUsage.thread_id":          true,
+	"Schedule.id":                    true,
+	"Schedule.project_id":            true,
+	"PublishedFile.thread_id":        true,
+	"PublishedFile.event_id":         true,
+	"Subagent.event_id":              true,
+	"CleanupReport.thread_id":        true,
+	"Event.project_id":               true,
+	"BackgroundTask.task_id":         false,
+	"LiveTask.task_id":               false,
+	"SessionMetadata.session_id":     false,
+	"LocalSession.session_id":        false, // a terminal's Claude Code session
+	"LocalSession.thread_id":         true,
+	"LocalSession.thread_project_id": true,
 }
 
 var idName = regexp.MustCompile(`(^id$|_id$|^ids$|_ids$|uuid|^source_ref$)`)

@@ -808,6 +808,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/threads/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
+         * @description Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
+         */
+        post: operations["apiV1ProjectsThreadsIdForkPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/threads/{id}/handoff": {
         parameters: {
             query?: never;
@@ -1820,14 +1840,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Claude Code sessions in a folder
-         * @description List Claude Code sessions in a folder
+         * List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
+         * @description List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
          */
         get: operations["apiV1ProjectsIdLocal-sessionsGet"];
         put?: never;
         /**
-         * Load a Claude Code session in a folder
-         * @description Load a Claude Code session in a folder
+         * Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
+         * @description Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
          */
         post: operations["apiV1ProjectsIdLocal-sessionsPost"];
         delete?: never;
@@ -2860,12 +2880,45 @@ export interface components {
             task_type: string;
         };
         LoadLocalSessionRequest: {
+            /** @description Field dir */
+            dir?: string;
+            /** @description Field force */
+            force?: boolean;
             /** @description Field session_id */
             session_id: string;
         };
+        LocalSession: {
+            /** @description Field live */
+            live?: boolean;
+            /**
+             * Format: int64
+             * @description Field pid
+             */
+            pid?: number;
+            /** @description Field session_id */
+            session_id: string;
+            /**
+             * Format: date-time
+             * @description Field started_at
+             */
+            started_at: string;
+            /** @description Field thread_id */
+            thread_id?: string;
+            /** @description Field thread_project_id */
+            thread_project_id?: string;
+            /** @description Field title */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Field updated_at
+             */
+            updated_at: string;
+        };
         LocalSessionsResponse: {
+            /** @description Field dir */
+            dir: string;
             /** @description Field sessions */
-            sessions: components["schemas"]["SessionMetadata"][];
+            sessions: components["schemas"]["LocalSession"][];
         };
         MemoryFile: {
             /** @description Field name */
@@ -3604,64 +3657,6 @@ export interface components {
             /** @description Field mode */
             mode?: string;
         };
-        SessionMetadata: {
-            /**
-             * Format: int64
-             * @description Field cache_read_tokens
-             */
-            cache_read_tokens?: number;
-            /**
-             * Format: int64
-             * @description Field duration_ms
-             */
-            duration_ms?: number;
-            /**
-             * Format: date-time
-             * @description Field end_time
-             */
-            end_time?: string;
-            /** @description Field error */
-            error?: string;
-            /** @description Field first_message */
-            first_message?: string;
-            /**
-             * Format: int64
-             * @description Field input_tokens
-             */
-            input_tokens?: number;
-            /** @description Field last_assistant_message */
-            last_assistant_message?: string;
-            /** @description Field last_result */
-            last_result?: string;
-            /** @description Field last_user_message */
-            last_user_message?: string;
-            /**
-             * Format: int64
-             * @description Field num_turns
-             */
-            num_turns?: number;
-            /**
-             * Format: int64
-             * @description Field output_tokens
-             */
-            output_tokens?: number;
-            /** @description Field project_path */
-            project_path: string;
-            /** @description Field session_id */
-            session_id: string;
-            /**
-             * Format: date-time
-             * @description Field start_time
-             */
-            start_time: string;
-            /** @description Field status */
-            status: string;
-            /**
-             * Format: double
-             * @description Field total_cost_usd
-             */
-            total_cost_usd?: number;
-        };
         SetCommandsRequest: {
             /** @description Field commands */
             commands: components["schemas"]["CustomCommand"][];
@@ -3869,6 +3864,8 @@ export interface components {
             head_branch?: string;
             /** @description Field id */
             id: string;
+            /** @description Field imported_from */
+            imported_from?: string;
             /**
              * Format: int64
              * @description Field input_tokens
@@ -5574,6 +5571,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsThreadsIdForkPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
     apiV1ProjectsThreadsIdHandoffPost: {
         parameters: {
             query?: never;
@@ -7043,7 +7063,10 @@ export interface operations {
     };
     "apiV1ProjectsIdLocal-sessionsGet": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description One of the project's directories (default its primary); ignored for a folder */
+                dir?: string;
+            };
             header?: never;
             path: {
                 /** @description Resource ID */
