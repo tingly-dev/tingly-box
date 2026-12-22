@@ -73,7 +73,19 @@ func TestWorkspaceGit(t *testing.T) {
 			if !strings.Contains(health, `"git":true`) {
 				t.Fatalf("health: %s", health)
 			}
-			if st := do("GET", "/api/projects/demo/git", "", 200); !strings.Contains(st, `"repo":null`) {
+			// the projects folder is itself a repository: it is never used
+			git := func(args ...string) string {
+				out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput()
+				if err != nil {
+					t.Fatalf("git %v: %v %s", args, err, out)
+				}
+				return strings.TrimSpace(string(out))
+			}
+			git("init", "-q")
+			git("add", "-A")
+			git("commit", "-q", "-m", "outer")
+			outer := git("log", "--format=%H")
+			if st := do("GET", "/api/projects/demo/git", "", 200); !strings.Contains(st, `"repo":null`) || !strings.Contains(st, `"outer":"`) {
 				t.Fatalf("state: %s", st)
 			}
 			if out := do("POST", "/api/projects/demo/commit", `{"message":"first","init":true}`, 200); !strings.Contains(out, `"ok":true`) {
@@ -84,6 +96,9 @@ func TestWorkspaceGit(t *testing.T) {
 			}
 			if st := do("GET", "/api/projects/demo/git/stages", "", 200); !strings.Contains(st, `"message":"first"`) {
 				t.Fatalf("stages: %s", st)
+			}
+			if git("log", "--format=%H") != outer {
+				t.Fatal("the outer repository got a commit")
 			}
 		})
 	}
