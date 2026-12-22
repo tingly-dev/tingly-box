@@ -10664,8 +10664,8 @@
         "tags": [
           "remote-hosts"
         ],
-        "summary": "Add a remote host and start connecting",
-        "description": "Add a remote host and start connecting",
+        "summary": "Save a remote host for on-demand access",
+        "description": "Save a remote host for on-demand access",
         "operationId": "apiV1Remote-hostsPost",
         "requestBody": {
           "description": "Request body",
@@ -10805,8 +10805,8 @@
         "tags": [
           "remote-hosts"
         ],
-        "summary": "Update a remote host and reconnect; empty secret fields keep the stored values",
-        "description": "Update a remote host and reconnect; empty secret fields keep the stored values",
+        "summary": "Update a remote host and disconnect it. Empty secret fields keep the stored values",
+        "description": "Update a remote host and disconnect it. Empty secret fields keep the stored values",
         "operationId": "apiV1Remote-hostsIdPatch",
         "parameters": [
           {

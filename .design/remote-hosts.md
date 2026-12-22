@@ -75,7 +75,7 @@ like `imbot`), never a bare `remote` package. UI: the section is **Remote**
  └──────────────────────────────────────────────────────┼────┘
                                                         │ SSH (one multiplexed
                                                         │ connection per host,
-                                                        │ keepalive + reconnect)
+                                                        │ on-demand access)
                                                         ▼
  ┌──────────────────────────────────────────────────────────┐
  │ remote machine                                            │
@@ -195,28 +195,18 @@ credential or an SSH password to it would widen its exposure. A separate file
 also makes it obvious what to back up or rotate, and keeps key material and
 passwords out of the config the browser edits.
 
-### D6 — Lifecycle: one connection per enabled host, keepalive, bounded reconnect
+### D6 — On-demand connections and idle expiry
 
-State machine per host:
-
-```
-disabled ─▶ idle ─▶ connecting ─▶ online
-                     │              │
-                     ├─▶ needs_trust (first connect: fingerprint shown)
-                     ├─▶ auth_failed / host_key_changed  (fatal; needs the user)
-                     └─▶ reconnecting ──▶ online        (network/keepalive loss)
-```
-
-- Connect at boot when `enabled`, concurrently, without blocking server start;
-  also on first use. tingly-ssh bounds a connect at 30 s and lets `Disconnect`
-  cancel it.
-- Keepalive is tingly-ssh's: `keepalive@openssh.com` every 15 s with a 10 s
-  reply timeout. A failed keepalive or the server closing the connection calls
-  `ConnectionListener.OnConnectionLost`, which puts the host in `reconnecting`.
-- Reconnect is tb's loop over tingly-ssh's client: exponential backoff 1 s →
-  60 s with jitter, each attempt a fresh `Connect`. Auth, token and host-key
-  errors (`ErrAuthFailed`, `ErrKeyInvalid`, a host-key mismatch) are **fatal**
-  and stop retrying until the config is edited.
+- Enabled hosts start idle. Opening a remote project or folder connects
+  only its host. Concurrent requests share one connection attempt. Connect
+  and Trust also start a connection explicitly.
+- The last foreground request to finish starts a 15-minute idle timer.
+  A new request holds the tunnel open until it finishes. Status polling,
+  merged lists, sidebar refreshes and SSE retries use existing connections
+  without starting or extending them.
+- Expiry, manual disconnect and SSH loss return the host to idle. The next
+  foreground access can reconnect. Authentication and host-key errors
+  require user action. Editing a host closes the old connection.
 - On connect, `GET /api/v1/info/health` (public) confirms it is a tingly-box and
   records its version; `GET /api/v1/projects` with the token distinguishes
   "token rejected" (`401`) from "Projects is off" (`404`).
@@ -282,7 +272,7 @@ state).
 - `internal/remotehost/` (root module): config types, `Manager`, `Host`, the
   proxy client and status. SSH comes from
   `github.com/tingly-dev/tingly-ssh/pkg/sshclient`; tb adds only the host-key
-  store and trust prompt, the reconnect loop and the HTTP/SSE dialer. It needs
+  store and trust prompt, idle expiry and the HTTP/SSE dialer. It needs
   the root config and never imports `projects/`. `go.mod` pins tingly-ssh at
   the pseudo-version of the integration branch (D11); tb does not import
   `golang.org/x/crypto/ssh` directly.

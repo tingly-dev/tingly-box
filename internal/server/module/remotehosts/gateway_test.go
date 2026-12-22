@@ -384,3 +384,34 @@ func TestBookmarkScope(t *testing.T) {
 		t.Fatal(res.Status)
 	}
 }
+
+func TestPassiveReadsLeaveDisconnectedHostIdle(t *testing.T) {
+	local, _, mgr := gatewayEnv(t)
+	h := NewHandler(nil, mgr, func() bool { return true })
+	r := gin.New()
+	r.GET("/remote-hosts", h.gate, h.list)
+	if _, err := mgr.Disconnect("off"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote-hosts", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatal(rec.Code)
+		}
+		for _, path := range []string{"/projects", "/projects/dev~p1", "/projects/off~q1?_background=1", "/projects/off~q1/events"} {
+			getJSON(t, local.URL+"/api/v1"+path)
+			st, err := mgr.Status("off")
+			if err != nil || st.State != remotehost.StateIdle {
+				t.Fatalf("%s woke host: %+v %v", path, st, err)
+			}
+		}
+	}
+	// The first foreground read must attempt the connection and wait for
+	// the outcome. This fixture deliberately points to an unavailable port.
+	code, _ := getJSON(t, local.URL+"/api/v1/projects/off~q1")
+	st, _ := mgr.Status("off")
+	if code != http.StatusServiceUnavailable || st.State == remotehost.StateIdle || st.State == remotehost.StateConnecting {
+		t.Fatalf("foreground read: HTTP %d host %+v", code, st)
+	}
+}

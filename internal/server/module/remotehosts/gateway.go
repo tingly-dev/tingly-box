@@ -49,7 +49,6 @@ func (h *Handler) Gateway(c *gin.Context) {
 		c.Next()
 		return
 	}
-	h.mgr.StartEnabled()
 	host, remotePath, err := target(c.Request)
 	if err != nil {
 		apierr.Message(c, http.StatusBadRequest, err.Error())
@@ -140,6 +139,8 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 	r := c.Request
 	q := r.URL.Query()
 	q.Del("host")
+	background := q.Get("_background") == "1"
+	q.Del("_background")
 	for k, vs := range q {
 		for i, v := range vs {
 			vs[i] = remotehost.StripHost(host, v)
@@ -165,6 +166,16 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 			// Uploads stream through untouched.
 			body = limited
 		}
+	}
+	// The sidebar and automatic SSE retries must not wake or pin a host.
+	stream := c.FullPath() == "/api/v1/projects/:id/events" || remotePath == "/api/v1/projects/events"
+	if r.Method != http.MethodGet || (!stream && !background) {
+		release, err := h.mgr.Access(r.Context(), host)
+		if err != nil {
+			h.fail(c, err)
+			return
+		}
+		defer release()
 	}
 	resp, err := h.mgr.RoundTrip(r.Context(), host, r.Method, h.remotePath(r.Context(), host, remotePath), q.Encode(), r.Header, body, length)
 	if err != nil {
