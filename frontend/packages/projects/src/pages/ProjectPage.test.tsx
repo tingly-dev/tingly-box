@@ -369,6 +369,8 @@ it('puts the host\'s quota ring in a worker\'s composer, for the route the worke
             : url.endsWith('permission-modes') ? { modes: ['auto'] } : { thread: worker, running: false }, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={{ ...host, session: { quotaRing } }}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     expect(await within(await screen.findByTestId('thread')).findByTestId('ring')).toHaveTextContent('worker-profile/worker-model');
+    act(() => vi.mocked(useProjectEvents).mock.lastCall![1]({ type: 'thread_models_reset', project_id: 'p', data: null }));
+    expect(screen.getByTestId('ring')).toHaveTextContent('/project-choice');
 });
 
 it('leaves a worker\'s composer without a ring when the host has none', async () => {

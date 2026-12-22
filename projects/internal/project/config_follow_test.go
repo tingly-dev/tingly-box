@@ -126,7 +126,7 @@ func TestResetThreadModelsDuringTurn(t *testing.T) {
 	fc.next(t)
 	f.project.ThreadModel = "new"
 	require.NoError(t, f.store.SaveProject(f.project))
-	_, err = f.store.ResetThreadModels(f.project.ID, &db.ThreadModelReset{Affected: 1, Model: "new"})
+	_, err = f.threads.ResetThreadModels(f.project.ID, &db.ThreadModelReset{Affected: 1, Model: "new"})
 	require.NoError(t, err)
 	require.True(t, f.threads.Running(th.ID))
 	fc.endTurn(t, "done")

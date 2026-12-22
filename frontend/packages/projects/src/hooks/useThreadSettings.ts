@@ -33,7 +33,8 @@ export function useThreadSettings(thread: Thread | undefined, folder: boolean, o
         if (folder && next.profile !== (saved.profile ?? '')) {
             saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/profile', { ...path, body: { profile: next.profile } })));
         }
-        if (next.model !== (folder ? saved.model ?? '' : saved.model_override ?? '')) {
+        // On a reset worker even choosing the empty connection default pins it.
+        if ((!folder && saved.profile_override === null) || next.model !== (folder ? saved.model ?? '' : saved.model_override ?? '')) {
             saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/model', { ...path, body: { model: next.model } })));
         }
         return saved;
@@ -41,7 +42,12 @@ export function useThreadSettings(thread: Thread | undefined, folder: boolean, o
     const setWorkerLaunch = (profile: string | null, model: string) => save(async (current) => {
         const path = { params: { path: { id: current.id } } };
         let saved = current;
-        if (profile !== (saved.profile_override ?? null)) saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/profile', { ...path, body: { profile: profile ?? '', inherit: profile === null } })));
+        const inherit = profile === null && model === '';
+        if (inherit || profile !== (saved.profile_override ?? null)) {
+            saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/profile', { ...path, body: { profile: profile ?? '', inherit: profile === null } })));
+            // Inherit already copied both fields; the picker sends an empty placeholder.
+            if (inherit) return saved;
+        }
         if (model !== (saved.model_override ?? '')) saved = changed(await unwrap(api.PUT('/api/v1/projects/threads/{id}/model', { ...path, body: { model } })));
         return saved;
     });

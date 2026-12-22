@@ -346,7 +346,12 @@ function ProjectPaneBody() {
                 break;
             }
             case 'thread_models_reset':
-                void load(false);
+                // Only the two worker choices changed. Reloading the project also
+                // replaces the directories backing an open settings draft.
+                keptDetails.delete(id);
+                // The API sends null for a nil profile despite the generated string type.
+                setThreads((list) => list.map((th) => th.id === mainThreadId ? th :
+                    { ...th, profile_override: null as string | null, model_override: '' } as Thread));
                 break;
             case 'thread': {
                 const th = ev.data as Thread;
@@ -417,7 +422,7 @@ function ProjectPaneBody() {
                 break;
             }
         }
-    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread]);
+    }, [id, threadId, mainThreadId, observeRequest, applyMain, editMain, load, loadThread]);
 
     const resolveRecovery = async () => {
         if (!recovery || !recoveryAction) return;

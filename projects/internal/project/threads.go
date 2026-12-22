@@ -114,6 +114,9 @@ const (
 // what makes it a thread: its queue, the per-project limit, approvals in the
 // thread view, and the report to the coordinator after each turn.
 type Threads struct {
+	// Order read-modify-publish operations against a bulk launch reset.
+	launchMu sync.RWMutex
+
 	// remoteDiff lets a PR's diff be read from GitHub when its branches are not in
 	// the checkout. Off: that read costs requests and a token, so for now such a PR
 	// says so and links to GitHub (see "A PR's diff" in github-tools.md).
@@ -690,6 +693,8 @@ func (m *Threads) updateWith(threadID string, save func(*db.Thread) error, fn fu
 	l := m.rowLock(threadID)
 	l.Lock()
 	defer l.Unlock()
+	m.launchMu.RLock()
+	defer m.launchMu.RUnlock()
 	t, err := m.store.GetThread(threadID)
 	if err != nil {
 		return nil, err

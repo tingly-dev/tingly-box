@@ -99,6 +99,21 @@ func (m *Threads) SetProfile(ctx context.Context, id, profile string) (*db.Threa
 	return out, err
 }
 
+// ResetThreadModels publishes the reset before another update can publish a
+// worker snapshot. Preview only reads the store and needs no event ordering.
+func (m *Threads) ResetThreadModels(id string, confirm *db.ThreadModelReset) (db.ThreadModelReset, error) {
+	if confirm == nil {
+		return m.store.ResetThreadModels(id, nil)
+	}
+	m.launchMu.Lock()
+	defer m.launchMu.Unlock()
+	result, err := m.store.ResetThreadModels(id, confirm)
+	if err == nil && result.Affected > 0 {
+		m.hub.Publish(Event{Type: EventThreadModelsReset, ProjectID: id})
+	}
+	return result, err
+}
+
 // SetWorkerProfile selects a profile for a project worker. inherit copies the
 // project's current profile and model onto it again (a reset, not a link).
 func (m *Threads) SetWorkerProfile(ctx context.Context, id, profile string, inherit bool) (*db.Thread, error) {
@@ -174,15 +189,17 @@ func (m *Threads) SetModel(ctx context.Context, id, model string) (*db.Thread, e
 		return nil, err
 	}
 	folder := p.Type == db.ProjectFolder
-	if l, ok := m.env.(Launcher); ok && model != "" {
-		profile := threadProfile(p, t, folder)
-		if err := l.CheckLaunch(ctx, profile, model); err != nil {
-			return nil, err
+	// Validate the exact profile being pinned, under the row lock.
+	save := func(current *db.Thread) error {
+		if l, ok := m.env.(Launcher); ok && model != "" {
+			if err := l.CheckLaunch(ctx, threadProfile(p, current, folder), model); err != nil {
+				return err
+			}
 		}
-	}
-	save := m.store.SaveThread
-	if !folder {
-		save = m.store.SaveWorkerLaunch
+		if folder {
+			return m.store.SaveThread(current)
+		}
+		return m.store.SaveWorkerLaunch(current)
 	}
 	out, err := m.updateWith(id, save, func(t *db.Thread) {
 		if folder {

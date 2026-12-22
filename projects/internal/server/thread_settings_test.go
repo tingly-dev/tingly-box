@@ -150,3 +150,15 @@ func TestResetThreadModels(t *testing.T) {
 	require.Equal(t, 409, c.do("POST", path, preview, nil))
 	require.Equal(t, 404, c.do("GET", "/projects/missing/thread-model-reset", nil, nil))
 }
+
+func TestResetRejectsUnavailableProjectProfile(t *testing.T) {
+	store, c := newServerAt(t, nil, t.TempDir())
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]string{"name": "P"}, &p))
+	p.ThreadProfile = "missing"
+	require.NoError(t, store.SaveProject(&p))
+	path := "/projects/" + p.ID + "/thread-model-reset"
+	var preview db.ThreadModelReset
+	require.Equal(t, 200, c.do("GET", path, nil, &preview))
+	require.Equal(t, 400, c.do("POST", path, preview, nil))
+}

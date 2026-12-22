@@ -410,6 +410,10 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [resetResult, setResetResult] = useState('');
     const modelsDirty = threadModel !== project.thread_model || threadProfile !== (project.thread_profile || '')
         || coord !== project.coordinator_model || coordProfile !== (project.coordinator_profile || '');
+    useEffect(() => {
+        if (modelsDirty) setPreview(null);
+    }, [modelsDirty, preview]);
+
     const resetModels = async (confirmed?: Reset) => {
         if (modelsDirty || resetting) return;
         setResetting(true);
@@ -568,13 +572,13 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         effortLabel={t('projectSettings.threadEffort')}
                         value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
                         launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
-                    {!defaults && project.type === 'project' && <Stack sx={{ alignItems: 'flex-start' }}>
+                    {!defaults && !project.archived_at && project.type === 'project' && <Stack sx={{ alignItems: 'flex-start' }}>
                         <Button size="small" color="inherit" startIcon={<Refresh />} disabled={modelsDirty || resetting}
                             onClick={() => void resetModels()}>{t('projectSettings.resetModels')}</Button>
                         <Typography variant="caption" color="text.secondary" role="status">
                             {modelsDirty ? t('projectSettings.resetSave') : resetResult}
                         </Typography>
-                        <ConfirmDialog open={!!preview} title={t('projectSettings.resetModels')}
+                        <ConfirmDialog open={!!preview && !modelsDirty} title={t('projectSettings.resetModels')}
                             description={preview && t('projectSettings.resetBody', {
                                 project: project.name, count: preview.affected,
                                 model: [preview.profile, preview.model || t('projectSettings.modelDefault')].filter(Boolean).join(' / '),

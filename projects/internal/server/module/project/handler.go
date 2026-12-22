@@ -971,6 +971,13 @@ func (h *Handler) get(c *gin.Context) {
 }
 
 func (h *Handler) threadModelReset(c *gin.Context) {
+	var confirm *db.ThreadModelReset
+	if c.Request.Method == http.MethodPost {
+		confirm = new(db.ThreadModelReset)
+		if !apierr.Bind(c, confirm) {
+			return
+		}
+	}
 	h.updateMu.Lock()
 	defer h.updateMu.Unlock()
 	p, ok := h.project(c)
@@ -981,20 +988,20 @@ func (h *Handler) threadModelReset(c *gin.Context) {
 		apierr.Message(c, http.StatusForbidden, "only active projects can reset thread models")
 		return
 	}
-	var confirm *db.ThreadModelReset
-	if c.Request.Method == http.MethodPost {
-		confirm = new(db.ThreadModelReset)
-		if !apierr.Bind(c, confirm) {
+	if confirm != nil {
+		l, available := h.svc.Host.(rt.Launcher)
+		if !available && p.ThreadProfile != "" {
+			apierr.BadRequest(c, "profile unavailable")
 			return
 		}
-		if l, ok := h.svc.Host.(rt.Launcher); ok && p.ThreadProfile != "" {
+		if available && (p.ThreadProfile != "" || p.ThreadModel != "") {
 			if err := l.CheckLaunch(c.Request.Context(), p.ThreadProfile, p.ThreadModel); err != nil {
 				apierr.BadRequest(c, err.Error())
 				return
 			}
 		}
 	}
-	result, err := h.svc.Store.ResetThreadModels(p.ID, confirm)
+	result, err := h.svc.Threads.ResetThreadModels(p.ID, confirm)
 	if errors.Is(err, db.ErrResetChanged) {
 		apierr.Message(c, http.StatusConflict, err.Error())
 		return
@@ -1002,9 +1009,6 @@ func (h *Handler) threadModelReset(c *gin.Context) {
 	if err != nil {
 		apierr.Store(c, err, "project")
 		return
-	}
-	if confirm != nil && result.Affected > 0 {
-		h.svc.Hub.Publish(rt.Event{Type: rt.EventThreadModelsReset, ProjectID: p.ID})
 	}
 	c.JSON(http.StatusOK, result)
 }

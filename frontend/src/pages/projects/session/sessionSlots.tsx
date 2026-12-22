@@ -17,7 +17,7 @@ export const sessionSlots: SessionSlots = {
     workerLaunchPickers: ({profileOverride, projectProfile, model, onChange, disabled}) => (
         <ModelProfileSelect disabled={disabled} profile={profileOverride ?? projectProfile} model={model}
             onProfileChange={onChange}
-            onModelChange={(next) => onChange(profileOverride, next)}/>
+            onModelChange={(next) => onChange(next ? profileOverride : profileOverride ?? projectProfile, next)}/>
     ),
     quotaRing: ({session, events}) => <SessionQuotaRing session={session} events={events}/>,
     railCards: ({thread, launch}) => <QuotaCard thread={thread} launch={launch}/>,
