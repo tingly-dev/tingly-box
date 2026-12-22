@@ -15,7 +15,7 @@ import (
 // TinglyBoxFetcher reads the quota a central tingly-box relays to this
 // provider's credential, from GET /tingly/<scenario>/quota on the same host
 // the provider already sends model traffic to. The reply is a ProviderUsage
-// and is stored as is. See .design/quota-relay.md.
+// with the original reading time. See .design/quota-relay.md.
 type TinglyBoxFetcher struct{}
 
 func NewTinglyBoxFetcher() *TinglyBoxFetcher {
@@ -81,7 +81,14 @@ func (f *TinglyBoxFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	usage.ProviderUUID = provider.UUID
 	usage.ProviderName = provider.Name
 	usage.ProviderType = quota.ProviderTypeTinglyBox
-	if usage.FetchedAt.IsZero() {
+	// A relay dates the whole response by its oldest contributing reading.
+	// Date successful pulls locally for display and history. A last-known
+	// reading keeps its timestamp so its error still follows the reading.
+	usage.UpstreamFetchedAt = nil
+	if usage.LastError == "" && (usage.Freshness == "" || usage.Freshness == quota.FreshnessFresh) {
+		if source := usage.FetchedAt; !source.IsZero() {
+			usage.UpstreamFetchedAt = &source
+		}
 		usage.FetchedAt = now
 	}
 	usage.ExpiresAt = now.Add(5 * time.Minute)
