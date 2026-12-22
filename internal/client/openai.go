@@ -85,7 +85,7 @@ func anthropicProviderTransportChain(base http.RoundTripper, provider *typ.Provi
 	if t, ok := rf.(*ruleFlagTransport); ok {
 		t.forwardAnthropicHeaders = t.applyExtraHeaders
 	}
-	return wrapWithLogging(wrapWithAdvisorLoopback(rf), provider)
+	return wrapWithLogging(rf, provider)
 }
 
 // newOpenAIClientWithTransport builds the SDK client for baseURL on an already
