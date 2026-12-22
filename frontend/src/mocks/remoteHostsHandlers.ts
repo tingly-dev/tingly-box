@@ -135,12 +135,14 @@ const toLocal = async (request: Request, host: string) => {
 const connected = () => hosts.filter((h) => h.state === 'online' && h.projects.length > 0)
 
 /** A list answered by the local mock, plus each connected host's chosen entries. */
-const mergeList = async (request: Request, key: 'projects' | 'threads') => {
+const mergeList = async (request: Request, key: 'projects' | 'threads' | 'bookmarks') => {
     const headers = new Headers(request.headers)
     headers.set(LOCAL, '1')
     const local = (await (await fetch(request.url, { headers })).json()) as Record<string, Record<string, unknown>[]>
-    const items = [...(local[key] ?? [])]
+    const onlyHost = new URL(request.url).searchParams.get('host')
+    const items = onlyHost && key === 'bookmarks' ? [] : [...(local[key] ?? [])]
     for (const host of hosts) {
+        if (key === 'bookmarks' && onlyHost && onlyHost !== host.id) continue
         const chosen = new Set(host.projects.map((p) => p.id))
         if (chosen.size === 0) continue
         const origin = { host_id: host.id, host_name: host.name, state: host.state }
@@ -159,6 +161,11 @@ const mergeList = async (request: Request, key: 'projects' | 'threads') => {
 }
 
 export const remoteGatewayHandlers = [
+    http.get('/api/v1/projects/bookmarks', ({ request }) => {
+        const q = new URL(request.url).searchParams
+        if (request.headers.get(LOCAL) || q.has('project') || q.has('thread') || q.has('local')) return undefined
+        return mergeList(request, 'bookmarks')
+    }),
     http.get('/api/v1/projects', ({ request }) => {
         if (request.headers.get(LOCAL) || new URL(request.url).searchParams.get('archived') === 'true') return undefined
         return mergeList(request, 'projects')

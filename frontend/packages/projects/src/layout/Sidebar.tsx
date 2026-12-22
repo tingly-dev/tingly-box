@@ -156,7 +156,7 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
                     </Section>
                 )}
                 {sideFolders.length > 0 && (
-                    <Section title={t('workdir.title')}>
+                    <Section title={t('workdir.title')} end={<BookmarksMenu workdirs />}>
                         {sideFolders.map((f) => {
                             const path = f.path ?? '';
                             return (

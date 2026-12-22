@@ -59,13 +59,12 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                 to: hostPath,
                 selected: pathname === hostPath,
                 foldKey: `remote.${host.id}`,
+                hostId: host.id,
+                start: <StatusDot tone={remoteStateTone(host.state)} />,
                 end: (
-                    <>
-                        <StatusDot tone={remoteStateTone(host.state)} />
-                        <Typography component="span" sx={{ fontSize: fontSizes.micro, color: 'text.disabled', whiteSpace: 'nowrap' }}>
-                            {t('remoteHosts.projectsCount', { count: chosen.length })}
-                        </Typography>
-                    </>
+                    <Typography component="span" title={t('remoteHosts.projectsCount', { count: chosen.length })} sx={{ fontSize: fontSizes.micro, color: 'text.disabled' }}>
+                        {chosen.length}
+                    </Typography>
                 ),
                 action: { label: t('remoteHosts.chooseProjects'), onClick: () => setPicker(host) },
                 rows: chosen.map((project) => {

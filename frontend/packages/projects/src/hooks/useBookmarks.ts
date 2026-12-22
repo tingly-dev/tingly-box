@@ -15,8 +15,8 @@ export async function saveBookmark(project: string, id: string, target: string, 
 }
 
 // No persistent cache: never display another scope's excerpts during a switch.
-export function useBookmarks(project?: string, thread?: string) {
-    const scope = JSON.stringify([project, thread]);
+export function useBookmarks(project?: string, thread?: string, host?: string, localOnly?: boolean) {
+    const scope = JSON.stringify([project, thread, host, localOnly]);
     const [state, setState] = useState<{ scope: string; rows?: SavedMessage[]; error?: boolean; partial?: boolean }>({ scope });
     const [version, setVersion] = useState(0);
     const refresh = useCallback(() => setVersion(n => n + 1), []);
@@ -25,14 +25,14 @@ export function useBookmarks(project?: string, thread?: string) {
         const controller = new AbortController();
         const { signal } = controller;
         unwrap(api.GET('/api/v1/projects/bookmarks', {
-            params: { query: { project, thread } }, ...onHost(hostOf(project)), signal, cache: 'no-store',
+            params: { query: { project, thread, ...(localOnly && !project && { local: true }) } }, ...onHost(host ?? hostOf(project)), signal, cache: 'no-store',
         })).then(result => {
             if (signal.aborted) return;
             const rows = [...result.bookmarks].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
             setState({ scope, rows, partial: 'partial' in result && result.partial === true });
         }).catch(() => { if (!signal.aborted) setState({ scope, error: true }); });
         return () => controller.abort();
-    }, [project, thread, scope, version]);
+    }, [project, thread, scope, version, host, localOnly]);
     useEffect(() => {
         window.addEventListener(changed, refresh);
         window.addEventListener('focus', refresh);

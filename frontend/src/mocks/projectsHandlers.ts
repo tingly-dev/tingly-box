@@ -679,6 +679,7 @@ function forkCopyStatus(id: string) {
 const savedMessages = new Map<string, { thread: string; created_at: string; side?: string; text?: string }>()
 if (!isMockNewcomer()) {
     savedMessages.set('m2', { thread: 'main-p-latency', created_at: ago(65) })
+    savedMessages.set('s-readme-e1', { thread: 's-readme', created_at: ago(50) })
     savedMessages.set('s-dark-e1', { thread: 's-dark', created_at: ago(42) })
     savedMessages.set('m1', { thread: 'main-p-latency', created_at: ago(30) })
     savedMessages.set('d1', { thread: 'main-p-docs', created_at: ago(9) })

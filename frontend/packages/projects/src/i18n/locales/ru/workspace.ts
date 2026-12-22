@@ -3,6 +3,7 @@ import type { workspace as en } from '../en/workspace';
 
 export const workspace: PluralDict<typeof en> = {
     bookmarks: {
+        allWorkdirs: 'Все рабочие папки',
         title: 'Закладки',
         project: 'Закладки проекта',
         all: 'Все закладки',

@@ -89,6 +89,8 @@ export interface ProjectsSidebarGroup {
     to?: string;
     /** The page open is this group's. */
     selected?: boolean;
+    start?: ReactNode;
+    hostId?: string;
     /** Right of the title: a count, a status mark. */
     end?: ReactNode;
     /** A "+" beside the header, after `end`. */
@@ -305,9 +307,10 @@ function GroupView({ group, onNavigate }: { group: ProjectsSidebarGroup; onNavig
                 hint={group.hint}
                 to={group.to}
                 selected={group.selected}
-                end={group.end}
+                start={group.start}
+                end={group.hostId ? <>{group.end}<BookmarksMenu host={group.hostId} hostName={group.title} onNavigate={onNavigate} /></> : group.end}
                 action={group.action}
-                fold={{ folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
+                fold={{ atEnd: !!group.hostId, folded, toggle, label: t(folded ? 'sidebar.unfold' : 'sidebar.fold', { name: group.title }) }}
                 onNavigate={onNavigate}
             />
             {!folded && (
@@ -493,6 +496,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         key: 'workdirs',
         title: t('workdir.title'),
         to: paths.folder(),
+        end: <BookmarksMenu workdirs onNavigate={onNavigate} />,
         action: {
             label: t('workdir.add'),
             onClick: () => {

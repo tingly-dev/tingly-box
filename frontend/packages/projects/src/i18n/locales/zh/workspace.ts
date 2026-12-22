@@ -5,6 +5,7 @@ import type { workspace as workspaceEn } from '../en/workspace';
 // shared labels.
 export const workspace: Dict<typeof workspaceEn> = {
     bookmarks: {
+        allWorkdirs: '全部工作目录',
         title: '书签',
         project: '项目书签',
         all: '全部书签',

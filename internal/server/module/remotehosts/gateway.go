@@ -71,6 +71,22 @@ func (h *Handler) Gateway(c *gin.Context) {
 			c.Abort()
 			return
 		}
+		// A host heading is a filtered index, never a passthrough. Do not
+		// forward arbitrary query parameters (thread would include side text).
+		q := c.Request.URL.Query()
+		if remotePath == "/api/v1/projects/bookmarks" && c.Request.Method == http.MethodGet && !q.Has("project") && !q.Has("thread") {
+			refs := chosen(st)
+			rows := make([]json.RawMessage, 0)
+			partial := false
+			if len(refs) != 0 {
+				items, missing := h.remoteItems(c.Request.Context(), st, refs, "bookmarks", "")
+				rows = append(rows, items...)
+				partial = missing
+			}
+			c.Header("Cache-Control", "no-store")
+			c.AbortWithStatusJSON(http.StatusOK, gin.H{"bookmarks": rows, "partial": partial})
+			return
+		}
 		// Unlike projects and threads, a scoped bookmark read also returns
 		// saved side messages. Never forward a host-wide query. The source
 		// verifies the thread belongs to this project on reads and writes.
@@ -96,7 +112,7 @@ func (h *Handler) Gateway(c *gin.Context) {
 				return
 			}
 		case "/api/v1/projects/bookmarks":
-			if !r.URL.Query().Has("project") && !r.URL.Query().Has("thread") {
+			if !r.URL.Query().Has("project") && !r.URL.Query().Has("thread") && c.Query("local") != "true" {
 				h.mergeList(c, "bookmarks")
 				return
 			}

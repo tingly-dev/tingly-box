@@ -2,6 +2,7 @@
 // shared labels.
 export const workspace = {
     bookmarks: {
+        allWorkdirs: 'All workdirs',
         title: 'Bookmarks',
         project: 'Project bookmarks',
         all: 'All bookmarks',
