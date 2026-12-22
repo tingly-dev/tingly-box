@@ -1,3 +1,4 @@
+import { editableFlags } from './upstreamEndpoint';
 import { buildRuleUpdatePayload } from './ruleUpdatePayload';
 import type { ConfigRecord, Rule } from '@/components/RoutingGraphTypes';
 
@@ -105,5 +106,53 @@ describe('tier normalization', () => {
         const payload = buildRuleUpdatePayload(baseRule, withIncomplete);
 
         expect(payload.services.map((s) => s.tier)).toEqual([0, 1]);
+    });
+});
+
+describe('upstream endpoint presets', () => {
+    const provider = {
+        uuid: 'prov-1', name: 'relay', api_style: 'openai', enabled: true,
+        api_base: '', token: '', no_key_required: false, model_endpoint_modes: {'old-model': 'responses'},
+    };
+
+    it('saves the model preset independently of the downstream scenario', () => {
+        const payload = buildRuleUpdatePayload(baseRule, makeConfig(), [provider]);
+        expect(payload.scenario).toBe('anthropic');
+        expect(payload.flags).toEqual({cursor_compat: true, skip_usage: true, openai_endpoint_override: 'responses'});
+    });
+
+    it('forces Anthropic for an Anthropic upstream and preserves explicit choices', () => {
+        const providers = [{...provider, api_style: 'anthropic'}];
+        expect(buildRuleUpdatePayload(baseRule, makeConfig(), providers).flags.anthropic_endpoint_override).toBe('anthropic');
+        const config = makeConfig({flags: {openaiEndpointOverride: 'chat'}});
+        expect(buildRuleUpdatePayload(baseRule, config, providers).flags).toEqual({openai_endpoint_override: 'chat'});
+    });
+
+    it('replaces a saved preset on rebind but keeps a manual selection', () => {
+        const providers = [provider, {...provider, uuid: 'new', api_style: 'anthropic'}];
+        const config = makeConfig({flags: {openaiEndpointOverride: 'responses'}});
+        config.flags = editableFlags(config, providers);
+        expect(config.flags).toEqual({});
+        config.providers[0].provider = 'new';
+        expect(buildRuleUpdatePayload(baseRule, config, providers).flags).toEqual({anthropic_endpoint_override: 'anthropic'});
+        config.flags = {openaiEndpointOverride: 'responses', anthropicEndpointOverride: 'auto'};
+        expect(editableFlags(config, providers)).toEqual(config.flags);
+        expect(buildRuleUpdatePayload(baseRule, config, providers).flags.openai_endpoint_override).toBe('responses');
+    });
+
+    it('uses only enabled smart routes when deciding whether the preset is safe', () => {
+        const config = makeConfig({smartRouting: [{
+            uuid: 'smart', description: '', ops: [],
+            services: [{uuid: 'other', provider: provider.uuid, model: 'unknown'}],
+        }]});
+        expect(buildRuleUpdatePayload(baseRule, config, [provider]).flags.openai_endpoint_override).toBe('responses');
+        config.smartEnabled = true;
+        expect(buildRuleUpdatePayload(baseRule, config, [provider]).flags.openai_endpoint_override).toBeUndefined();
+    });
+
+    it('does not force the primary preset on unknown fallback models', () => {
+        const config = makeConfig();
+        config.providers.push({...config.providers[0], model: 'unknown', tier: 1});
+        expect(buildRuleUpdatePayload(baseRule, config, [provider]).flags.openai_endpoint_override).toBeUndefined();
     });
 });

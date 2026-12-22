@@ -1,11 +1,14 @@
 import type { Rule } from '@/components/RoutingGraphTypes.ts';
 import { api } from '@/services/api.ts';
-import type { ProviderModelsDataByUuid } from '@/types/provider.ts';
+import { endpointFlags } from '@/components/rule-card/upstreamEndpoint';
+import { flagsToApi } from '@/components/rule-card/flagHelpers';
+import type { Provider, ProviderModelsDataByUuid } from '@/types/provider.ts';
 import { useCallback, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface UseTemplatePageRulesParams {
     rules: Rule[];
+    providers?: Provider[];
     onRulesChange?: (updatedRules: Rule[]) => void;
     showNotification: (message: string, severity: 'success' | 'info' | 'warning' | 'error') => void;
     scenario?: string;
@@ -33,6 +36,7 @@ export const resolveRuleName = (desiredName: string, existingNames: Set<string>)
 
 export const useTemplatePageRules = ({
     rules,
+    providers = [],
     onRulesChange,
     showNotification,
     scenario,
@@ -94,12 +98,14 @@ export const useTemplatePageRules = ({
         const failures: string[] = [];
         for (const { providerUuid, model } of options) {
             try {
+                const services = [{ provider: providerUuid, model, weight: 0, active: true, time_window: 0 }];
                 const newRuleData = {
                     scenario: scenario,
                     request_model: resolveRuleName(model, existingNames),
                     response_model: '',
                     active: true,
-                    services: [{ provider: providerUuid, model, weight: 0, active: true, time_window: 0 }],
+                    services,
+                    flags: flagsToApi(endpointFlags({ providers: services }, providers)),
                 };
 
                 // Create rule via API (empty string for UUID signals backend to generate new UUID)
@@ -147,7 +153,7 @@ export const useTemplatePageRules = ({
             );
         }
         return created.map(r => r.uuid);
-    }, [scenario, rules, onRulesChange, showNotification, loadRules]);
+    }, [scenario, rules, providers, onRulesChange, showNotification, loadRules]);
 
     return {
         providerModelsByUuid,

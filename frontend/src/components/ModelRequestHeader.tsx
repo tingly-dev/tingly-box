@@ -137,14 +137,14 @@ export interface ModelRequestHeaderProps {
     context1M?: boolean;
     onContext1MToggle?: () => void;
     // Rule-level upstream endpoint choice. Auto follows model catalog and
-    // provider declarations; Responses is checked before it is forced.
+    // provider declarations. Only undeclared Responses support needs a check.
     endpointSelection?: OpenAIEndpointSelection;
     responsesProbing?: boolean;
     onEndpointSelect?: (selection: OpenAIEndpointSelection) => void;
     // Scenario-selected limit fields share one capsule.
     limits?: readonly LimitField[];
     limitsSaving?: boolean;
-    // False when none of the rule's services is OpenAI-compatible: the chip stays
+    // False when no service supports OpenAI or Anthropic. The chip stays
     // (and works) but its tooltip says it has no effect there.
     endpointApplicable?: boolean;
     // Plugins are low-frequency: a "Plugins N" tag shows only when the rule
@@ -388,7 +388,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
 
                 {onEndpointSelect && (
                     <Box sx={{ml: 0.5}} onClick={(e) => e.stopPropagation()}>
-                        <Tooltip title={endpointApplicable ? 'Choose the upstream endpoint for this rule' : t('ruleHeader.endpointNotApplicable')}>
+                        <Tooltip title={endpointApplicable ? 'Choose which API this rule uses to reach the upstream provider. Downstream clients keep using their own protocol.' : t('ruleHeader.endpointNotApplicable')}>
                             <span>
                                 <Button
                                     size="small"
@@ -402,7 +402,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                     onClick={(e) => setEndpointMenuAnchor(e.currentTarget)}
                                     sx={endpointSelection === 'auto' ? strategyButtonSx : highlightedStrategyButtonSx}
                                 >
-                                    Endpoint: {endpointSelection === 'auto' ? 'Auto' : endpointSelection === 'chat' ? 'Chat' : endpointSelection === 'anthropic' ? 'Anthropic' : 'Responses'}
+                                    Upstream Endpoint: {endpointSelection === 'auto' ? 'Auto' : endpointSelection === 'chat' ? 'Chat' : endpointSelection === 'anthropic' ? 'Anthropic' : 'Responses'}
                                 </Button>
                             </span>
                         </Tooltip>
@@ -416,7 +416,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             {([
                                 ['auto', 'Auto', 'Use the model Catalog, then the provider setting; default to Chat. When both are supported, follow the client request.'],
                                 ['chat', 'Chat', 'Always send Chat Completions to the upstream provider.'],
-                                ['responses', 'Responses', 'Always send Responses to the upstream provider. Support is checked before saving.'],
+                                ['responses', 'Responses', 'Always send Responses to the upstream provider. Undeclared support is checked before saving.'],
                                 ['anthropic', 'Anthropic', 'Always send Anthropic Messages to the upstream provider, converting OpenAI clients. Providers without an Anthropic endpoint fall back to Auto.'],
                             ] as const).map(([value, label, description]) => (
                                 <MenuChoiceItem

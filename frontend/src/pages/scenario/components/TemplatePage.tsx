@@ -139,6 +139,7 @@ const TemplatePage: React.FC<TemplatePageProps> = (props) => {
         handleRefreshModels,
         handleCreateRules: createRules,
     } = useTemplatePageRules({
+        providers,
         rules,
         onRulesChange,
         showNotification,

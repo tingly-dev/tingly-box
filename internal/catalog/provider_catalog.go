@@ -926,6 +926,25 @@ func (tm *ProviderCatalogManager) EffectiveThinkingLevels(ruleLevels string, pro
 	return tm.ThinkingLevelsForModel(provider, model)
 }
 
+// OpenAIEndpointModesForProvider returns only explicit model declarations
+// for the routing panel, using the same template match as the runtime.
+func (tm *ProviderCatalogManager) OpenAIEndpointModesForProvider(provider *typ.Provider) map[string]ai.OpenAIEndpointMode {
+	if tm == nil || provider == nil {
+		return nil
+	}
+	tmpl := tm.findTemplateByProvider(provider)
+	if tmpl == nil {
+		return nil
+	}
+	modes := make(map[string]ai.OpenAIEndpointMode)
+	for _, model := range tmpl.Models {
+		if mode := model.OpenAIEndpointMode(); mode != ai.EndpointModeUnknown {
+			modes[model.ID] = mode
+		}
+	}
+	return modes
+}
+
 // GetOpenAIEndpointOverrideForModel looks up ModelInfo.OpenAIEndpoints for
 // this model on this provider's template and returns the mode it declares.
 // ai.EndpointModeUnknown means no declaration — resolve exactly as if this

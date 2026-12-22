@@ -25376,6 +25376,13 @@
           "limits": {
             "$ref": "#/components/schemas/Limits"
           },
+          "model_endpoint_modes": {
+            "type": "object",
+            "description": "Field model_endpoint_modes",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "name": {
             "type": "string",
             "description": "Field name",
@@ -25388,6 +25395,10 @@
           },
           "oauth_detail": {
             "$ref": "#/components/schemas/OAuthDetail"
+          },
+          "openai_endpoint_mode": {
+            "type": "string",
+            "description": "Field openai_endpoint_mode"
           },
           "proxy_url": {
             "type": "string",

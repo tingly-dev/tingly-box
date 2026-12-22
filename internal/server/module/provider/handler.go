@@ -47,8 +47,11 @@ func badRequest(c *gin.Context, format string, args ...any) {
 }
 
 // maskForResponse masks sensitive data and returns a safe ProviderResponse.
-func maskForResponse(p *typ.Provider) ProviderResponse {
+func (h *Handler) maskForResponse(p *typ.Provider) ProviderResponse {
 	resp := ProviderResponse{
+		OpenAIEndpointMode: p.OpenAIEndpointMode,
+		ModelEndpointModes: h.config.GetTemplateManager().OpenAIEndpointModesForProvider(p.ResolveStyle(ai.APIStyleOpenAI)),
+
 		UUID:             p.UUID,
 		Name:             p.Name,
 		APIBase:          p.APIBase,
@@ -101,7 +104,7 @@ func (h *Handler) GetProviders(c *gin.Context) {
 
 	maskedProviders := make([]ProviderResponse, len(providers))
 	for i, p := range providers {
-		maskedProviders[i] = maskForResponse(p)
+		maskedProviders[i] = h.maskForResponse(p)
 	}
 
 	c.JSON(http.StatusOK, ProvidersResponse{Success: true, Data: maskedProviders})
@@ -124,7 +127,7 @@ func (h *Handler) GetProvider(c *gin.Context) {
 	c.JSON(http.StatusOK, struct {
 		Success bool             `json:"success"`
 		Data    ProviderResponse `json:"data"`
-	}{Success: true, Data: maskForResponse(p)})
+	}{Success: true, Data: h.maskForResponse(p)})
 }
 
 // CreateProvider adds a new provider.
@@ -404,7 +407,7 @@ func (h *Handler) UpdateProvider(c *gin.Context) {
 	c.JSON(http.StatusOK, UpdateProviderResponse{
 		Success: true,
 		Message: "Provider updated successfully",
-		Data:    maskForResponse(p),
+		Data:    h.maskForResponse(p),
 	})
 }
 
