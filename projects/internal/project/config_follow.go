@@ -119,7 +119,7 @@ func (m *Threads) refreshLaunchOf(ctx context.Context, p *db.Project, t *db.Thre
 	// A profile that is gone would make turnLaunch mark the thread failed (the
 	// right answer for its next turn, not for a background refresh of a turn
 	// that may be running): skip it here and leave that to the next turn.
-	if profile := threadProfile(t, folder); profile != "" && !m.Launchable(profile) {
+	if profile := threadProfile(p, t, folder); profile != "" && !m.Launchable(profile) {
 		logrus.WithField("thread_id", t.ID).Debug("projects: skip a configuration refresh; the thread's profile is unavailable")
 		return
 	}

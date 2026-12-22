@@ -426,6 +426,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
+	api.GET("/projects/:id/thread-model-reset", h.threadModelReset, tag,
+		swagger.WithDescription("Preview resetting worker profiles and models to follow this project."), swagger.WithResponseModel(db.ThreadModelReset{}))
+	api.POST("/projects/:id/thread-model-reset", h.threadModelReset, tag,
+		swagger.WithDescription("Confirm the preview and reset this project's workers without interrupting turns."), swagger.WithRequestModel(db.ThreadModelReset{}), swagger.WithResponseModel(db.ThreadModelReset{}))
 	api.PATCH("/projects/:id", h.update, tag,
 		swagger.WithDescription("Update project settings; pause, resume, archive, unarchive, star. A folder has no repos or thread model: setting either on a folder is a 400."),
 		swagger.WithRequestModel(UpdateProjectRequest{}),
@@ -964,6 +968,49 @@ func (h *Handler) get(c *gin.Context) {
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
 	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue, GitHubRepos: rt.GitHubRepos(p)})
+}
+
+func (h *Handler) threadModelReset(c *gin.Context) {
+	var confirm *db.ThreadModelReset
+	if c.Request.Method == http.MethodPost {
+		confirm = new(db.ThreadModelReset)
+		if !apierr.Bind(c, confirm) {
+			return
+		}
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if p.Type != db.ProjectProject || p.ArchivedAt != nil {
+		apierr.Message(c, http.StatusForbidden, "only active projects can reset thread models")
+		return
+	}
+	if confirm != nil {
+		l, available := h.svc.Host.(rt.Launcher)
+		if !available && p.ThreadProfile != "" {
+			apierr.BadRequest(c, "profile unavailable")
+			return
+		}
+		if available && (p.ThreadProfile != "" || p.ThreadModel != "") {
+			if err := l.CheckLaunch(c.Request.Context(), p.ThreadProfile, p.ThreadModel); err != nil {
+				apierr.BadRequest(c, err.Error())
+				return
+			}
+		}
+	}
+	result, err := h.svc.Threads.ResetThreadModels(p.ID, confirm)
+	if errors.Is(err, db.ErrResetChanged) {
+		apierr.Message(c, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		apierr.Store(c, err, "project")
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 func (h *Handler) update(c *gin.Context) {

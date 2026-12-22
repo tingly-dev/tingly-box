@@ -8,7 +8,7 @@ export interface ProjectEvent {
      * the page reads its list again. `next_prompt` carries a thread's
      * suggested next prompt ({ thread_id, text }; empty text takes it back).
      */
-    type: 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator' | 'channel_bindings' | 'schedules' | 'next_prompt';
+    type: 'thread_models_reset' | 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator' | 'channel_bindings' | 'schedules' | 'next_prompt';
     project_id: string;
     data: unknown;
     /** On a thread event: the project's thread counts after the change. */

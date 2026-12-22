@@ -684,3 +684,50 @@ it('will not save an empty or too long custom style', async () => {
     expect(screen.getByText(/projectSettings.promptTooLong/)).toBeTruthy();
     expect(save()).toBeDisabled();
 });
+
+it('previews thread model reset, cancels without writing and confirms once', async () => {
+    open();
+    const data = { affected: 2, model: '', profile: '' };
+    m.get.mockResolvedValue({ data, response: new Response() });
+    const reset = screen.getByText('projectSettings.resetModels');
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByText('common.cancel'));
+    expect(m.post).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('projectSettings.resetConfirm')).toBeNull());
+    m.post.mockResolvedValue({ data, response: new Response() });
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByText('projectSettings.resetConfirm'));
+    expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/thread-model-reset', { params: { path: { id: 'p' } }, body: data });
+    expect(await screen.findByText('projectSettings.resetDone')).toBeTruthy();
+});
+
+it('requires saved models and recovers from a failed reset', async () => {
+    open();
+    const reset = screen.getByText('projectSettings.resetModels');
+    m.get.mockResolvedValue({ data: { affected: 1, model: '', profile: '' }, response: new Response() });
+    m.post.mockRejectedValueOnce(new Error('conflict'));
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByText('projectSettings.resetConfirm'));
+    expect(await screen.findByText('projectSettings.resetFailed')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('projectSettings.resetConfirm')).toBeNull());
+    fireEvent.change(screen.getByRole('combobox', { name: 'projectSettings.threadModel' }), { target: { value: 'new' } });
+    expect(reset).toBeDisabled();
+    expect(screen.getByText('projectSettings.resetSave')).toBeTruthy();
+});
+
+it('does not offer a reset for an archived project', () => {
+    open({ ...project, archived_at: '2026-01-01' });
+    expect(screen.queryByText('projectSettings.resetModels')).toBeNull();
+});
+
+it('discards a preview if a model was edited while loading', async () => {
+    open();
+    let finish!: (response: unknown) => void;
+    m.get.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    fireEvent.click(screen.getByText('projectSettings.resetModels'));
+    const model = screen.getByRole('combobox', { name: 'projectSettings.threadModel' });
+    fireEvent.change(model, { target: { value: 'new' } });
+    finish({ data: { affected: 2, profile: '', model: '' }, response: new Response() });
+    await waitFor(() => expect(screen.getByText('projectSettings.resetSave')).toBeTruthy());
+    expect(screen.queryByText('projectSettings.resetConfirm')).toBeNull();
+});

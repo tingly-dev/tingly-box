@@ -117,3 +117,24 @@ func TestStopKeepsTheProcessForTheNextTurn(t *testing.T) {
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
 	assert.Len(t, fc.factory.Starts(), 1, "the stopped thread's process survived and took the next turn")
 }
+
+func TestResetThreadModelsDuringTurn(t *testing.T) {
+	fc := newFakeClaude(t)
+	f := liveThreads(t, fc)
+	th, err := f.threads.Start(t.Context(), f.project, StartSpec{Task: "do it"})
+	require.NoError(t, err)
+	fc.next(t)
+	f.project.ThreadModel = "new"
+	require.NoError(t, f.store.SaveProject(f.project))
+	_, err = f.threads.ResetThreadModels(f.project.ID, &db.ThreadModelReset{Affected: 1, Model: "new"})
+	require.NoError(t, err)
+	require.True(t, f.threads.Running(th.ID))
+	fc.endTurn(t, "done")
+	waitStatus(t, f.store, th.ID, db.ThreadIdle)
+	_, err = f.threads.Send(t.Context(), th.ID, "again", Source{}, nil)
+	require.NoError(t, err)
+	fc.next(t)
+	assert.Equal(t, "new", fc.nextControl(t, "set_model")["model"])
+	fc.endTurn(t, "done")
+	waitStatus(t, f.store, th.ID, db.ThreadIdle)
+}

@@ -36,6 +36,7 @@ type Proj = {
     id: string; type: 'project' | 'folder'; path?: string; main_thread_id?: string
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
     repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
+    thread_profile?: string
     coordinator_effort: string; thread_effort: string; coordinator_auto_answer?: string
     thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string; deleted_at?: string
     config?: { notifications: Notifications; project_files?: boolean }
@@ -122,7 +123,7 @@ const thread = (o: Partial<Record<string, unknown>> & { id: string; title: strin
 // A worker owns the launch settings copied from its project's defaults when it started.
 const pinned = (projectId: string) => {
     const p = projects.find((x) => x.id === projectId)
-    return { profile_override: '', model_override: p?.thread_model ?? '', effort_override: p?.thread_effort ?? '', permission_mode: p?.thread_permission_mode || 'acceptEdits' }
+    return { profile_override: p?.thread_profile ?? '', model_override: p?.thread_model ?? '', effort_override: p?.thread_effort ?? '', permission_mode: p?.thread_permission_mode || 'acceptEdits' }
 }
 const threadWithUsage = (o: Parameters<typeof thread>[0]) => { const t = { ...thread(o), ...pinned((o.project_id as string | undefined) ?? 'p-latency') }; return { ...t, ...usageOf(t), ...o } }
 
@@ -624,6 +625,10 @@ const openDecisions = (p: Proj) => {
 const summary = (p: Proj) => ({ ...p, threads: counts(p.id), decisions: openDecisions(p) })
 // A deleted project is gone from the app: only findAny (leftovers, restore) sees it.
 const find = (id: string) => projects.find((p) => p.id === id && !p.deleted_at)
+const resetWorkers = (p: Proj) => threads.filter(t => t.project_id === p.id && t.id !== p.main_thread_id && t.agent === 'claude-code'
+    && (t.profile_override != null || t.model_override))
+const resetPreview = (p: Proj) => ({ affected: resetWorkers(p).length, model: p.thread_model, profile: p.thread_profile ?? '' })
+
 const findAny = (id: string) => projects.find((p) => p.id === id)
 // What a project still has on disk, as GET /projects/:id/leftovers reports it.
 const leftoversOf = (p: Proj) => {
@@ -914,7 +919,7 @@ export const projectsHandlers = [
         const body = (await request.json()) as { profile: string; inherit?: boolean }
         if (th.parent_id) {
             const project = projects.find((x) => x.id === th.project_id)
-            th.profile_override = body.inherit ? '' : body.profile; th.model_override = body.inherit ? project?.thread_model ?? '' : ''
+            th.profile_override = body.inherit ? project?.thread_profile ?? '' : body.profile; th.model_override = body.inherit ? project?.thread_model ?? '' : ''
         }
         else th.profile = body.profile
         return HttpResponse.json(th)
@@ -923,7 +928,10 @@ export const projectsHandlers = [
         const th = findThread(params.tid as string) as Record<string, unknown> | undefined
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         const model = ((await request.json()) as { model: string }).model
-        if (th.parent_id) th.model_override = model
+        if (th.parent_id) {
+            th.profile_override ??= find(String(th.project_id))?.thread_profile ?? ''
+            th.model_override = model
+        }
         else th.model = model
         return HttpResponse.json(th)
     }),
@@ -1244,6 +1252,22 @@ export const projectsHandlers = [
         return new HttpResponse(emptyZip, { headers: { 'Content-Type': 'application/zip' } })
     }),
     http.get('/api/v1/projects/:id/memory', ({ params }) => HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/memory`, files: [] })),
+    http.get('/api/v1/projects/:id/thread-model-reset', ({ params }) => {
+        const p = find(String(params.id))
+        if (!p) return notFound()
+        if (p.type !== 'project' || p.archived_at) return HttpResponse.json({ error: 'only active projects can reset thread models' }, { status: 403 })
+        return HttpResponse.json(resetPreview(p))
+    }),
+    http.post('/api/v1/projects/:id/thread-model-reset', async ({ params, request }) => {
+        const body = await request.json() as ReturnType<typeof resetPreview>
+        const p = find(String(params.id))
+        if (!p) return notFound()
+        if (p.type !== 'project' || p.archived_at) return HttpResponse.json({ error: 'only active projects can reset thread models' }, { status: 403 })
+        const preview = resetPreview(p)
+        if (body?.affected !== preview.affected || body.profile !== preview.profile || body.model !== preview.model) return HttpResponse.json({ error: 'thread model reset preview changed' }, { status: 409 })
+        for (const t of resetWorkers(p)) Object.assign(t, { profile_override: null, model_override: '' })
+        return HttpResponse.json(preview)
+    }),
     http.get('/api/v1/projects/:id/usage', () => HttpResponse.json({ by_model: [], by_thread: [] })),
     http.get('/api/v1/projects/defaults/output-style', () => HttpResponse.json(outputStyleView('defaults'))),
     http.put('/api/v1/projects/defaults/output-style', async ({ request }) => {

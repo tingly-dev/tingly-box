@@ -6,7 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
-import { api, onHost, unwrap, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
+import { api, onHost, unwrap, type components, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
 import { Add, Close, Delete, Description, Info, Pencil, PlayArrow, Refresh } from '../icons';
@@ -404,6 +404,38 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadModel, setThreadModel] = useState(project.thread_model);
     const [coordProfile, setCoordProfile] = useState(project.coordinator_profile || '');
     const [threadProfile, setThreadProfile] = useState(project.thread_profile || '');
+    type Reset = components['schemas']['ThreadModelReset'];
+    const [preview, setPreview] = useState<Reset | null>(null);
+    const [resetting, setResetting] = useState(false);
+    const [resetResult, setResetResult] = useState('');
+    const modelsDirty = threadModel !== project.thread_model || threadProfile !== (project.thread_profile || '')
+        || coord !== project.coordinator_model || coordProfile !== (project.coordinator_profile || '');
+    useEffect(() => {
+        if (modelsDirty) setPreview(null);
+    }, [modelsDirty, preview]);
+
+    const resetModels = async (confirmed?: Reset) => {
+        if (modelsDirty || resetting) return;
+        setResetting(true);
+        setResetResult('');
+        setPreview(null);
+        const params = { path: { id: project.id } };
+        try {
+            if (confirmed) {
+                const result = await unwrap(api.POST('/api/v1/projects/{id}/thread-model-reset', { params, body: confirmed }));
+                setResetResult(t('projectSettings.resetDone', { count: result.affected }));
+            } else {
+                const result = await unwrap(api.GET('/api/v1/projects/{id}/thread-model-reset', { params }));
+                if (result.affected) setPreview(result);
+                else setResetResult(t('projectSettings.resetNone'));
+            }
+        } catch (e) {
+            setResetResult(t('projectSettings.resetFailed'));
+            notify((e as Error).message, 'error');
+        } finally {
+            setResetting(false);
+        }
+    };
     const [coordEffort, setCoordEffort] = useState<Effort>((project.coordinator_effort || '') as Effort);
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
@@ -540,6 +572,20 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         effortLabel={t('projectSettings.threadEffort')}
                         value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
                         launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
+                    {!defaults && !project.archived_at && project.type === 'project' && <Stack sx={{ alignItems: 'flex-start' }}>
+                        <Button size="small" color="inherit" startIcon={<Refresh />} disabled={modelsDirty || resetting}
+                            onClick={() => void resetModels()}>{t('projectSettings.resetModels')}</Button>
+                        <Typography variant="caption" color="text.secondary" role="status">
+                            {modelsDirty ? t('projectSettings.resetSave') : resetResult}
+                        </Typography>
+                        <ConfirmDialog open={!!preview && !modelsDirty} title={t('projectSettings.resetModels')}
+                            description={preview && t('projectSettings.resetBody', {
+                                project: project.name, count: preview.affected,
+                                model: [preview.profile, preview.model || t('projectSettings.modelDefault')].filter(Boolean).join(' / '),
+                            })}
+                            confirmLabel={t('projectSettings.resetConfirm')} cancelLabel={t('common.cancel')}
+                            onClose={() => setPreview(null)} onConfirm={() => preview && void resetModels(preview)} />
+                    </Stack>}
                 </Card>
 
                 <Box ref={automationRef}>

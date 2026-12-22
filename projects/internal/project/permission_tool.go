@@ -290,8 +290,9 @@ func (m *Threads) turnSettingsFile(ctx context.Context, p *db.Project, t *db.Thr
 		}
 		return path, nil
 	}
-	if l, ok := m.env.(Launcher); ok && workerProfile(t) != "" {
-		_, host, err := l.LaunchEnv(ctx, workerProfile(t))
+	profile, _ := workerLaunch(p, t)
+	if l, ok := m.env.(Launcher); ok && profile != "" {
+		_, host, err := l.LaunchEnv(ctx, profile)
 		if err != nil {
 			return "", err
 		}

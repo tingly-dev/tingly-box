@@ -488,10 +488,9 @@ func (s *Store) GetThread(id string) (*Thread, error) {
 	return &t, nil
 }
 
-// SaveThread writes all fields of t except its links and grants (see
-// UpdateThreadLinks, UpdateThreadGrants).
+// SaveThread cannot restore stale links, grants or worker launch choices.
 func (s *Store) SaveThread(t *Thread) error {
-	return s.db.Omit("Links", "Grants").Save(t).Error
+	return s.db.Omit("Links", "Grants", "ProfileOverride", "ModelOverride").Save(t).Error
 }
 
 // SaveThreadUsage writes only what a turn's usage changed. A caller holding an
