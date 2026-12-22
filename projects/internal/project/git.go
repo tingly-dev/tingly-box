@@ -21,8 +21,9 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 
 // GitRaw runs a git command in dir and returns its stdout untouched, for a
 // caller that reads file contents (an embedded Design's commits and stages).
-// An error is git's own message, without the command line. It drops the variables that would point git at another repository than
-// dir's own (GIT_DIR, GIT_WORK_TREE, …), which the host's environment may hold.
+// An error is git's own message, without the command line. It drops the
+// variables that would point git at another repository than dir's own
+// (GIT_DIR, GIT_WORK_TREE, …), which the host's environment may hold.
 func GitRaw(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	return gitRun(ctx, dir, true, args...)
 }
