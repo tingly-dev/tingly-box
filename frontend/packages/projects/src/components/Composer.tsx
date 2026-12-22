@@ -35,9 +35,7 @@ const BTW_RE = /^\/btw(?:\s+([\s\S]*))?$/i;
 /** What a side question answers. */
 export interface BtwAnswer {
     question_id?: string;
-    question_receipt?: string;
     answer_id?: string;
-    answer_receipt?: string;
     answer: string;
     /** Set when the agent could not answer directly (it tried to call a tool, say). */
     synthetic?: boolean;
@@ -780,7 +778,7 @@ export function Composer({
                         {btw.question}
                     </Typography>
                 )}
-                {btw.kind === 'answer' && btw.question_receipt && <BookmarkButton target={btw.question_id} side={{ side: 'question', text: btw.question, receipt: btw.question_receipt }} />}
+                {btw.kind === 'answer' && btw.question_id && <BookmarkButton target={btw.question_id} />}
                 <IconButton size="small" onClick={closeBtw} aria-label={t('composer.btwClose')} sx={{ p: 0.25, ml: 'auto' }}>
                     <Close sx={{ fontSize: 16 }} />
                 </IconButton>
@@ -798,7 +796,7 @@ export function Composer({
             {btw.kind === 'answer' && (
                 <>
                     <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{btw.answer}</Typography>
-                    {btw.answer_receipt && <BookmarkButton target={btw.answer_id} side={{ side: 'answer', text: btw.answer, receipt: btw.answer_receipt }} />}
+                    {btw.answer_id && <BookmarkButton target={btw.answer_id} />}
                     {btw.synthetic && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('composer.btwSynthetic')}</Typography>}
                 </>
             )}

@@ -3,14 +3,13 @@ import { api, onHost, unwrap, type components } from '../client';
 import { hostOf } from '../utils/hosts';
 
 export type SavedMessage = components['schemas']['Bookmark'];
-export type SideMessage = { side: 'question' | 'answer'; text: string; receipt: string };
 const changed = 'projects:bookmarks-changed';
 
-export async function saveBookmark(project: string, id: string, target: string, remove: boolean, side?: SideMessage) {
+export async function saveBookmark(project: string, id: string, target: string, remove: boolean) {
     const params = { path: { id, target }, query: { project } };
     const route = '/api/v1/projects/threads/{id}/bookmarks/{target}';
     if (remove) await unwrap(api.DELETE(route, { params }));
-    else await unwrap(api.PUT(route, { params, body: side ?? {} }));
+    else await unwrap(api.PUT(route, { params }));
     window.dispatchEvent(new Event(changed));
 }
 

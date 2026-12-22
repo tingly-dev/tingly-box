@@ -1,18 +1,11 @@
 package thread
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
@@ -38,52 +31,16 @@ type BookmarksResponse struct {
 	Bookmarks []Bookmark `json:"bookmarks"`
 }
 
-// BookmarkRequest is empty for an event. A completed /btw response issues
-// a separate id and receipt for each side; send only the chosen side's text.
-type BookmarkRequest struct {
-	Side    string `json:"side,omitempty" enum:"question,answer"`
-	Text    string `json:"text,omitempty"`
-	Receipt string `json:"receipt,omitempty"`
-}
-
-// The signing key lives only as long as this server. A dismissed /btw has
-// no server-side state; an already saved bookmark needs no receipt to read.
-func (h *Handler) receipt(threadID, target, side, text string) string {
-	mac := hmac.New(sha256.New, h.receiptKey[:])
-	_ = json.NewEncoder(mac).Encode([4]string{threadID, target, side, text})
-	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-}
-
-func (h *Handler) btwResponse(threadID, question string, ans rt.SideAnswer) BtwResponse {
-	q, a := uuid.NewString(), uuid.NewString()
-	return BtwResponse{QuestionID: q, AnswerID: a, Answer: ans.Answer, Synthetic: ans.Synthetic,
-		QuestionReceipt: h.receipt(threadID, q, "question", question),
-		AnswerReceipt:   h.receipt(threadID, a, "answer", ans.Answer)}
-}
-
 func (h *Handler) changeBookmark(c *gin.Context) {
 	t, ok := h.visibleThread(c, c.Param("id"))
 	if !ok {
 		return
 	}
-	b := db.MessageBookmark{ThreadID: t.ID, ID: c.Param("target")}
-	save := c.Request.Method == http.MethodPut
-	if save {
-		var req BookmarkRequest
-		if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
-			apierr.BadRequest(c, "invalid bookmark request")
-			return
-		}
-		if req != (BookmarkRequest{}) {
-			if (req.Side != "answer" && req.Side != "question") || strings.TrimSpace(req.Text) == "" ||
-				!hmac.Equal([]byte(req.Receipt), []byte(h.receipt(t.ID, b.ID, req.Side, req.Text))) {
-				apierr.BadRequest(c, "invalid or expired side message")
-				return
-			}
-			b.Side, b.Text = req.Side, req.Text
-		}
+	if c.Request.ContentLength != 0 {
+		apierr.BadRequest(c, "bookmark changes take only an event ID")
+		return
 	}
-	if err := h.svc.Store.SetMessageBookmark(c.Query("project"), b, save); err != nil {
+	if err := h.svc.Store.SetMessageBookmark(c.Query("project"), t.ID, c.Param("target"), c.Request.Method == http.MethodPut); err != nil {
 		fail(c, err)
 		return
 	}
@@ -106,15 +63,21 @@ func (h *Handler) bookmarks(c *gin.Context) {
 	out := make([]Bookmark, 0, len(rows))
 	for _, r := range rows {
 		b := Bookmark{ID: r.ID, ThreadID: r.ThreadID, ProjectID: r.ProjectID, ProjectName: r.ProjectName, ThreadTitle: r.ThreadTitle,
-			Main: r.Main, Folder: r.Folder, Path: r.Path, Role: db.EvAssistant, Side: r.Side, CreatedAt: r.CreatedAt}
-		if r.Kind == db.EvUser || r.Side == "question" {
+			Main: r.Main, Folder: r.Folder, Path: r.Path, Role: db.EvAssistant, CreatedAt: r.CreatedAt}
+		switch r.Kind {
+		case db.EvBtwUser:
+			b.Side = "question"
+		case db.EvBtwAssistant:
+			b.Side = "answer"
+		}
+		if r.Kind == db.EvUser || b.Side == "question" {
 			b.Role = db.EvUser
 		}
-		if r.Side != "" && threadID != "" {
+		if b.Side != "" && threadID != "" {
 			b.Text = r.Text
 		}
 		text := r.Text
-		if b.Role == db.EvAssistant && r.Side == "" {
+		if b.Role == db.EvAssistant && b.Side == "" {
 			text = rt.StripCites(text)
 		}
 		preview := []rune(strings.Join(strings.Fields(text), " "))

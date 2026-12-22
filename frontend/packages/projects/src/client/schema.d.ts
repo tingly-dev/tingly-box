@@ -613,14 +613,14 @@ export interface paths {
         };
         get?: never;
         /**
-         * Bookmark a message by event id or an authenticated /btw side by its issued id
-         * @description Bookmark a message by event id or an authenticated /btw side by its issued id
+         * Bookmark an existing message or side event by ID
+         * @description Bookmark an existing message or side event by ID
          */
         put: operations["apiV1ProjectsThreadsIdBookmarksTargetPut"];
         post?: never;
         /**
-         * Remove a shared bookmark and its saved side text, if any
-         * @description Remove a shared bookmark and its saved side text, if any
+         * Clear the shared star without deleting the event
+         * @description Clear the shared star without deleting the event
          */
         delete: operations["apiV1ProjectsThreadsIdBookmarksTargetDelete"];
         options?: never;
@@ -638,8 +638,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
-         * @description Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         * Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         * @description Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
          */
         post: operations["apiV1ProjectsThreadsIdBtwPost"];
         delete?: never;
@@ -2364,17 +2364,6 @@ export interface components {
             /** @description Field thread_title */
             thread_title: string;
         };
-        BookmarkRequest: {
-            /** @description Field receipt */
-            receipt?: string;
-            /**
-             * @description Field side
-             * @enum {string}
-             */
-            side?: "question" | "answer";
-            /** @description Field text */
-            text?: string;
-        };
         BookmarksResponse: {
             /** @description Field bookmarks */
             bookmarks: components["schemas"]["Bookmark"][];
@@ -2406,12 +2395,8 @@ export interface components {
             answer: string;
             /** @description Field answer_id */
             answer_id: string;
-            /** @description Field answer_receipt */
-            answer_receipt: string;
             /** @description Field question_id */
             question_id: string;
-            /** @description Field question_receipt */
-            question_receipt: string;
             /** @description Field synthetic */
             synthetic?: boolean;
         };
@@ -5462,12 +5447,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Request body */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BookmarkRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful response */
             200: {

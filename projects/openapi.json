@@ -1252,8 +1252,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "Bookmark a message by event id or an authenticated /btw side by its issued id",
-        "description": "Bookmark a message by event id or an authenticated /btw side by its issued id",
+        "summary": "Bookmark an existing message or side event by ID",
+        "description": "Bookmark an existing message or side event by ID",
         "operationId": "apiV1ProjectsThreadsIdBookmarksTargetPut",
         "parameters": [
           {
@@ -1284,17 +1284,6 @@
             }
           }
         ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BookmarkRequest"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -1312,8 +1301,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "Remove a shared bookmark and its saved side text, if any",
-        "description": "Remove a shared bookmark and its saved side text, if any",
+        "summary": "Clear the shared star without deleting the event",
+        "description": "Clear the shared star without deleting the event",
         "operationId": "apiV1ProjectsThreadsIdBookmarksTargetDelete",
         "parameters": [
           {
@@ -1363,8 +1352,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
-        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
         "operationId": "apiV1ProjectsThreadsIdBtwPost",
         "parameters": [
           {
@@ -5496,27 +5485,6 @@
           "created_at"
         ]
       },
-      "BookmarkRequest": {
-        "type": "object",
-        "properties": {
-          "receipt": {
-            "type": "string",
-            "description": "Field receipt"
-          },
-          "side": {
-            "type": "string",
-            "description": "Field side",
-            "enum": [
-              "question",
-              "answer"
-            ]
-          },
-          "text": {
-            "type": "string",
-            "description": "Field text"
-          }
-        }
-      },
       "BookmarksResponse": {
         "type": "object",
         "properties": {
@@ -5606,17 +5574,9 @@
             "type": "string",
             "description": "Field answer_id"
           },
-          "answer_receipt": {
-            "type": "string",
-            "description": "Field answer_receipt"
-          },
           "question_id": {
             "type": "string",
             "description": "Field question_id"
-          },
-          "question_receipt": {
-            "type": "string",
-            "description": "Field question_receipt"
           },
           "synthetic": {
             "type": "boolean",
@@ -5626,8 +5586,6 @@
         "required": [
           "question_id",
           "answer_id",
-          "question_receipt",
-          "answer_receipt",
           "answer"
         ]
       },

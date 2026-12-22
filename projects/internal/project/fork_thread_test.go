@@ -84,9 +84,16 @@ func TestForkWorktreeThreadForksTheSessionOntoANewBranch(t *testing.T) {
 	before, err := os.ReadFile(srcFile)
 	require.NoError(t, err)
 
+	sourceEvents, err := f.store.ListThreadEvents(src.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, sourceEvents)
+	require.NoError(t, f.store.SetMessageBookmark(src.ProjectID, src.ID, sourceEvents[0].ID, true))
 	fork, err := f.threads.ForkThread(ctx, src.ID)
 	require.NoError(t, err)
 
+	forkStars, err := f.store.ListMessageBookmarks(src.ProjectID, fork.ID)
+	require.NoError(t, err)
+	require.Empty(t, forkStars)
 	assert.NotEqual(t, src.ID, fork.ID)
 	assert.Equal(t, "Draft (fork)", fork.Title)
 	assert.Equal(t, src.ParentID, fork.ParentID)

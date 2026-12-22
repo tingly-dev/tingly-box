@@ -4,12 +4,12 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Close, Star, StarBorder } from './icons';
 import { useNotify } from '../hooks/useNotify';
-import { saveBookmark, useBookmarks, type SavedMessage, type SideMessage } from '../hooks/useBookmarks';
+import { saveBookmark, useBookmarks, type SavedMessage } from '../hooks/useBookmarks';
 
 const Scope = createContext<{ project: string; thread: string; saved: Set<string> } | null>(null);
 
-export function BookmarkButton({ target, aliases, side, thread, project }: {
-    target?: string; aliases?: string[]; side?: SideMessage; thread?: string; project?: string;
+export function BookmarkButton({ target, aliases, thread, project }: {
+    target?: string; aliases?: string[]; thread?: string; project?: string;
 }) {
     const scope = useContext(Scope);
     const { t } = useTranslation('projects');
@@ -21,13 +21,13 @@ export function BookmarkButton({ target, aliases, side, thread, project }: {
     // A report may have been saved before its preceding reply was loaded.
     const savedId = !scope || scope.saved.has(target) ? target : aliases?.find(id => scope.saved.has(id));
     const saved = !!savedId;
-    const label = t(saved ? 'bookmarks.remove' : side ? 'bookmarks.share' : 'bookmarks.add');
+    const label = t(saved ? 'bookmarks.remove' : 'bookmarks.add');
     return <Tooltip title={label}>
         <IconButton size="small" disabled={pending} aria-label={label} aria-pressed={saved}
             sx={{ color: 'text.secondary', '@media (pointer: coarse)': { width: 44, height: 44 } }}
             onClick={async () => {
                 setPending(true);
-                try { await saveBookmark(pid, tid, savedId ?? target, saved, side); }
+                try { await saveBookmark(pid, tid, savedId ?? target, saved); }
                 catch (e) { notify((e as Error).message, 'error'); }
                 finally { setPending(false); }
             }}>

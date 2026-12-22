@@ -13,7 +13,6 @@ export const workspace: PluralDict<typeof en> = {
         assistant: 'Ответ ИИ',
         empty: 'Отметьте сообщение звёздочкой, чтобы увидеть его здесь.',
         unavailable: 'Сообщение недоступно',
-        share: 'Сохранить это сообщение в общем рабочем пространстве',
         saved: 'Сохранённое /btw',
         conversation: 'Беседа',
         workdir: 'Рабочая папка',

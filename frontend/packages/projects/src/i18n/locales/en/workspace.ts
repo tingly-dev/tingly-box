@@ -12,7 +12,6 @@ export const workspace = {
         assistant: 'AI reply',
         empty: 'Star a message in a session to find it here.',
         unavailable: 'Message unavailable',
-        share: 'Save this side message in the shared workspace',
         saved: 'Saved /btw',
         conversation: 'Conversation',
         workdir: 'Workdir',

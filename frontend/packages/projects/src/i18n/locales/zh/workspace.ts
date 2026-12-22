@@ -15,7 +15,6 @@ export const workspace: Dict<typeof workspaceEn> = {
         assistant: 'AI 回复',
         empty: '在会话中为消息加星，即可在这里查看。',
         unavailable: '消息不可用',
-        share: '将这条侧问消息保存到共享工作区',
         saved: '已保存的 /btw',
         conversation: '主对话',
         workdir: '工作目录',

@@ -399,23 +399,22 @@ describe('Composer slash menu', () => {
     });
 
     describe('/btw', () => {
-        it.each([false, true])('saves only the selected answer through the send button (mobile: %s)', async phone => {
+        it.each([false, true])('stars only the selected event by ID without submitting its text (mobile: %s)', async phone => {
             mobile.value = phone;
             const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: { bookmarks: [] }, response: new Response() });
             const put = vi.spyOn(api, 'PUT').mockResolvedValue({ data: { ok: true }, response: new Response() });
             try {
-                const btw = vi.fn().mockResolvedValue({ answer: 'Roll back.', question_id: 'q', answer_id: 'a', question_receipt: 'qr', answer_receipt: 'ar' });
+                const btw = vi.fn().mockResolvedValue({ answer: 'Roll back.', question_id: 'q', answer_id: 'a' });
                 render(<MessageBookmarks project="p" thread="t" ready scroller={{ current: null }} prepare={vi.fn()}>
                     <Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />
                 </MessageBookmarks>);
                 fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: '/btw What now?' } });
                 fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-                const stars = await screen.findAllByRole('button', { name: 'bookmarks.share' });
+                const stars = await screen.findAllByRole('button', { name: 'bookmarks.add' });
                 expect(stars).toHaveLength(2);
                 fireEvent.click(stars[1]);
                 await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/bookmarks/{target}', {
                     params: { path: { id: 't', target: 'a' }, query: { project: 'p' } },
-                    body: { side: 'answer', text: 'Roll back.', receipt: 'ar' },
                 }));
             } finally {
                 get.mockRestore();

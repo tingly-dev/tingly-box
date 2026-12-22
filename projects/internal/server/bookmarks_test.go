@@ -39,7 +39,7 @@ func TestWorkspaceBookmarks(t *testing.T) {
 	require.True(t, first[0].Main)
 	require.Equal(t, "Check this.", first[0].Excerpt)
 	require.Equal(t, "API", first[0].ProjectName)
-	require.Equal(t, 200, writer.do("PUT", path(session.ID, instruction), map[string]string{}, nil))
+	require.Equal(t, 200, writer.do("PUT", path(session.ID, instruction), nil, nil))
 	require.Equal(t, 200, reader.do("PUT", path(p.MainThreadID, message.ID), nil, nil))
 	all := list("")
 	require.Len(t, all, 2)

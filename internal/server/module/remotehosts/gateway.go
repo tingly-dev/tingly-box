@@ -156,8 +156,8 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 				h.fail(c, remotehost.ErrBodyTooLarge)
 				return
 			}
-			// Side messages and their receipts are literal strings, not entity IDs.
-			if !strings.Contains(c.FullPath(), "/bookmarks") && !strings.HasSuffix(c.FullPath(), "/btw") {
+			// Side questions are literal strings, not entity IDs.
+			if !strings.HasSuffix(c.FullPath(), "/btw") {
 				raw = remotehost.StripJSON(host, raw)
 			}
 			body, length = bytes.NewReader(raw), int64(len(raw))
