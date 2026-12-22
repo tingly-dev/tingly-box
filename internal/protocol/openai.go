@@ -40,7 +40,10 @@ func (r *OpenAIChatCompletionRequest) MarshalJSON() ([]byte, error) {
 
 func (r *OpenAIChatCompletionRequest) UnmarshalJSON(data []byte) error {
 	aux := &struct {
-		Stream bool `json:"stream"`
+		Stream   bool `json:"stream"`
+		Messages []struct {
+			ReasoningContent json.RawMessage `json:"reasoning_content"`
+		} `json:"messages"`
 	}{}
 	if err := json.Unmarshal(data, aux); err != nil {
 		return err
@@ -51,6 +54,27 @@ func (r *OpenAIChatCompletionRequest) UnmarshalJSON(data []byte) error {
 
 	if err := json.Unmarshal(data, r.ChatCompletionNewParams); err != nil {
 		return err
+	}
+	// The SDK does not retain unknown request members on decode. Preserve
+	// this supported assistant extension explicitly, including empty/null,
+	// so tool-call history survives both ingress and failover cloning.
+	// Attach extras to the assistant variant: union-level extras are not
+	// emitted by the SDK's MarshalUnion. Do not forward arbitrary fields.
+	for i, message := range aux.Messages {
+		if len(message.ReasoningContent) == 0 || i >= len(r.Messages) || r.Messages[i].OfAssistant == nil {
+			continue
+		}
+		var reasoning *string
+		if err := json.Unmarshal(message.ReasoningContent, &reasoning); err != nil {
+			return fmt.Errorf("messages[%d].reasoning_content must be a string or null", i)
+		}
+		assistant := r.Messages[i].OfAssistant
+		extras := assistant.ExtraFields()
+		if extras == nil {
+			extras = make(map[string]any)
+		}
+		extras["reasoning_content"] = message.ReasoningContent
+		assistant.SetExtraFields(extras)
 	}
 	return nil
 }
