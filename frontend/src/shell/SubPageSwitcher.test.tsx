@@ -72,8 +72,8 @@ describe('phone sub-pages', () => {
         }
     });
 
-    it('has no switcher on the Workspace, on More, or on a single-page activity', () => {
-        for (const path of ['/workspace', '/more', '/credentials']) {
+    it('has no switcher on the Workspace or on More', () => {
+        for (const path of ['/workspace', '/more']) {
             render(
                 <MemoryRouter initialEntries={[path]}>
                     <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>

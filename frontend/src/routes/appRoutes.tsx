@@ -50,6 +50,8 @@ const ImageLibraryPage = lazy(() => import('@/pages/image/ImageLibraryPage'));
 const ImageToPromptPage = lazy(() => import('@/pages/image/ImageToPromptPage'));
 const IdeaToPromptPage = lazy(() => import('@/pages/image/IdeaToPromptPage'));
 const CredentialPage = lazy(() => import('@/pages/credential/CredentialPage'));
+const SystemCredentialsPage = lazy(() => import('@/pages/credential/SystemCredentialsPage'));
+const ToolCredentialsPage = lazy(() => import('@/pages/credential/ToolCredentialsPage'));
 const System = lazy(() => import('@/pages/system/System'));
 const AccessControl = lazy(() => import('@/pages/system/AccessControl'));
 const LogsPage = lazy(() => import('@/pages/LogsPage'));
@@ -170,6 +172,8 @@ export const appRoutes = (
             <Route path="/agent/imagegen" element={<Navigate to="/image/api" replace />} />
             {/* Credential routes - new unified page */}
             <Route path="/credentials" element={<CredentialPage />} />
+            <Route path="/credentials/system" element={<SystemCredentialsPage />} />
+            <Route path="/credentials/tools" element={<ToolCredentialsPage />} />
             {/* Virtual Models page - peer of Model Key and Sharing */}
             <Route path="/credentials/virtual-models" element={<VirtualModelsPage />} />
             {/* Other routes */}

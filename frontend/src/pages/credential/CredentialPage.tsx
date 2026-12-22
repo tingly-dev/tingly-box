@@ -10,6 +10,7 @@ import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import Surface from '@tingly/ui/components/Surface';
 import { MenuChoiceItem } from '@tingly/ui';
+import { SectionTitle } from '@/components/credential/SectionTitle';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
 import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
 import { useProviderProxy } from '@/pages/credential/useProviderProxy';
@@ -21,7 +22,6 @@ import {
     Alert,
     Box,
     Button,
-    Chip,
     Dialog,
     DialogActions,
     DialogContent,
@@ -40,7 +40,6 @@ import { useTranslation, Trans } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useNotify } from '@/hooks/useNotify';
-import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 type CredentialView = 'table' | 'list' | 'card';
@@ -55,13 +54,6 @@ const readCredentialView = (): CredentialView => {
         return 'table';
     }
 };
-
-const SectionTitle = ({ label, count }: { label: string; count: number }) => (
-    <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1.5 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>{label}</Typography>
-        <Chip label={count} size="small" color="primary" variant="outlined" sx={{ height: 20, minWidth: 20, fontSize: fontSizes.micro }}/>
-    </Stack>
-);
 
 const CredentialPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -185,7 +177,7 @@ const CredentialPage = () => {
         <PageLayout loading={loading}>
             <Stack spacing={2.5}>
                 <PageHeader
-                    title={t('layout.credentials')}
+                    title={t('layout.credentialsAiKeys')}
                     subtitle={credentialCounts.total === 0
                         ? t('credentialPage.empty')
                         : t('credentialPage.managing', { count: credentialCounts.total })}

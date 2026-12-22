@@ -202,6 +202,10 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		mods = append(mods, sharing.NewHandler(nil), team.NewHandler(nil, nil))
 	}
 
+	// Credentials → System / Tools (.design/credentials-section.md): reads
+	// every secret's metadata; values only through the audited reveal.
+	mods = append(mods, s.credentialsModule(schema))
+
 	// Remote hosts (.design/remote-hosts.md): schema generation registers the
 	// routes with a nil manager (the gate keeps them unreachable); runtime
 	// builds the manager only when the config dir is known. It opens no SSH

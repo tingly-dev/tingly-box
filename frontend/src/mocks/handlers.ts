@@ -4,6 +4,7 @@ import { projectsHandlers } from './projectsHandlers'
 import { remoteGatewayHandlers, remoteHostsHandlers } from './remoteHostsHandlers'
 import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
+import { credentialsHandlers } from './credentialsHandlers'
 import { createSkillHandlers } from './skillHandlers'
 import providerCatalog from '../../../internal/catalog/providers.json'
 
@@ -2208,6 +2209,7 @@ mockGroupInvites.set(mockInviteKey('mock-bot-001', 'group-1'), makeMockInvite('m
 export const handlers = [
     ...newcomerHandlers,
     ...systemHandlers,
+    ...credentialsHandlers,
     ...createSkillHandlers(),
     // Remote Agents / Remote Graphs API endpoints
     http.get('/api/remote-agents', () => {
