@@ -45,6 +45,9 @@ var idFields = map[string]bool{
 	"LocalSession.session_id":        false, // a terminal's Claude Code session
 	"LocalSession.thread_id":         true,
 	"LocalSession.thread_project_id": true,
+
+	// A fork's library copy names its source project, on the same host.
+	"LibraryCopyStatus.source_project_id": true,
 }
 
 var idName = regexp.MustCompile(`(^id$|_id$|^ids$|_ids$|uuid|^source_ref$)`)

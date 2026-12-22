@@ -74,7 +74,7 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 		"/projects", "/projects?archived=true", "/projects/channel-bindings", "/projects/runtime", "/projects/models", "/projects/defaults",
 		"/projects/" + p.ID, "/projects/" + f.ID, "/projects/" + p.ID + "/threads", "/projects/" + f.ID + "/threads", "/projects/" + f.ID + "/requests",
 		"/projects/" + p.ID + "/memory", "/projects/" + p.ID + "/library", "/projects/" + p.ID + "/library/tree", "/projects/" + p.ID + "/dirs/tree", "/projects/" + p.ID + "/library/search?q=x", "/projects/" + p.ID + "/usage",
-		"/projects/" + p.ID + "/schedules", "/projects/" + f.ID + "/local-sessions", "/projects/" + p.ID + "/coordinator-prompt", "/projects/" + p.ID + "/output-style",
+		"/projects/" + p.ID + "/schedules", "/projects/" + f.ID + "/local-sessions", "/projects/" + p.ID + "/fork", "/projects/" + p.ID + "/library/copy", "/projects/" + p.ID + "/coordinator-prompt", "/projects/" + p.ID + "/output-style",
 		"/projects/" + p.ID + "/thread-model-reset",
 		"/projects/" + p.ID + "/leftovers", "/projects/deleted",
 		"/projects/threads/permission-modes", "/conversations", "/settings",
