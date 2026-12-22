@@ -111,12 +111,16 @@ type ExecutionOptions struct {
 	// run (Claude Code's --tools). AllowedTools only skips the prompt for
 	// what it names; it takes nothing away.
 	Tools []string
-	// SafeMode starts without the user's and project's own customizations and
-	// settings files, so that their permission rules, hooks, plugins and MCP
-	// servers cannot widen what the host allows. SettingsPath still applies.
-	// Claude Code: --safe-mode with --setting-sources "", since --safe-mode
-	// alone keeps the settings files' allow rules (checked on 2.1.337).
+	// SafeMode starts without the user's and project's own customizations,
+	// hooks, plugins and MCP servers among them (Claude Code's --safe-mode).
+	// It keeps the allow rules of their settings files: SettingSources is
+	// what leaves those out.
 	SafeMode bool
+	// SettingSources, when not nil, names the settings files to load (Claude
+	// Code's --setting-sources). Empty loads none, so no user or project
+	// permission rule or hook applies; SettingsPath still does, and the host
+	// supplies what else it needs (Env, Model). Nil keeps the CLI's default.
+	SettingSources *string
 
 	// ToolsOff turns groups of the agent's own tools off, in order (after
 	// DisallowedTools, which names the agent's tools directly).

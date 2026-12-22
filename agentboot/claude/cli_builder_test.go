@@ -35,21 +35,20 @@ func TestBuildCommonArgsLetsSettingsOwnPermissionMode(t *testing.T) {
 func TestDriverBuildArgsBoundsTools(t *testing.T) {
 	d := NewDriver(DefaultConfig())
 	args, err := d.buildArgs(agentboot.OutputFormatStreamJSON, "hi", agentboot.ExecutionOptions{
-		Tools: []string{"Read", "Edit"}, SafeMode: true,
+		Tools: []string{"Read", "Edit"}, SafeMode: true, SettingSources: new(string),
 	}, DefaultConfig(), false)
 	require.NoError(t, err)
 	at := slices.Index(args, "--tools")
 	require.GreaterOrEqual(t, at, 0, args)
 	assert.Equal(t, "Read,Edit", args[at+1])
 	assert.Contains(t, args, "--safe-mode")
-	at = slices.Index(args, "--setting-sources")
-	require.GreaterOrEqual(t, at, 0, args)
-	assert.Empty(t, args[at+1])
+	assert.Contains(t, args, "--setting-sources=")
 
 	args, err = d.buildArgs(agentboot.OutputFormatStreamJSON, "hi", agentboot.ExecutionOptions{}, DefaultConfig(), false)
 	require.NoError(t, err)
 	assert.NotContains(t, args, "--tools")
 	assert.NotContains(t, args, "--safe-mode")
+	assert.NotContains(t, strings.Join(args, " "), "--setting-sources")
 }
 
 // TestCompareVersions tests version comparison

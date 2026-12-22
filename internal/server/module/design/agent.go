@@ -109,7 +109,7 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 	// The module's file boundary (tingly-design .design/agent-scope.md) is
 	// passed on as given. A run that lacks it, or would widen it, does not
 	// start.
-	if run.PermissionMode != "default" || len(run.Tools) == 0 {
+	if run.SettingSources != "" || run.PermissionMode != "default" || len(run.Tools) == 0 {
 		return nil, ErrAgentScope
 	}
 	for _, d := range run.AddDirs {
@@ -129,7 +129,10 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 		AllowedTools:    run.AllowedTools,
 		DisallowedTools: run.DisallowedTools,
 		AddDirs:         run.AddDirs,
-		// The user's own allow rules, hooks and MCP servers would widen it.
+		// No user or project settings file: their allow rules and hooks would
+		// widen the boundary. The gateway and model are set below.
+		SettingSources: &run.SettingSources,
+		// Nor their hooks, plugins and MCP servers.
 		SafeMode: true,
 	}
 	if a.env != nil {

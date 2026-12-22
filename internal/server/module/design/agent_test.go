@@ -111,7 +111,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		t.Fatalf("did not continue the project's session: %q resume=%v", opts.SessionID, opts.Resume)
 	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Edit(//p/**)" || strings.Join(opts.DisallowedTools, ",") != "Edit(//d/**)":
 		t.Fatal("system prompt not passed")
-	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !opts.SafeMode:
+	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !opts.SafeMode || opts.SettingSources == nil || *opts.SettingSources != "":
 		t.Fatalf("permission mode %q", opts.PermissionMode)
 	case opts.Model != "tb-model" || len(opts.Env) == 0 || opts.Env[0] != "ANTHROPIC_BASE_URL=http://gateway":
 		t.Fatal("not routed through the TB gateway")
@@ -363,7 +363,9 @@ func TestAgentPassesAddDirsAndNeedsTheBoundary(t *testing.T) {
 	}
 	wide := bounded(AgentRun{Dir: dir, Prompt: "hi"})
 	wide.PermissionMode = "acceptEdits"
-	for _, run := range []AgentRun{{Dir: dir, Prompt: "hi"}, wide} {
+	loose := bounded(AgentRun{Dir: dir, Prompt: "hi"})
+	loose.SettingSources = "user"
+	for _, run := range []AgentRun{{Dir: dir, Prompt: "hi"}, wide, loose} {
 		if _, err := a.Start(context.Background(), run); !errors.Is(err, ErrAgentScope) {
 			t.Fatalf("started without the boundary: %v", err)
 		}
