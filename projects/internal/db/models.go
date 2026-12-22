@@ -349,6 +349,15 @@ type Thread struct {
 	// project directory for a main thread.
 	Cwd       string `gorm:"type:text" json:"cwd"`
 	SessionID string `gorm:"size:64" json:"session_id,omitempty"`
+	// ForkFrom and ForkAt are set on a fork until its first turn: that
+	// launch creates SessionID as a fork of the session ForkFrom, cut at its
+	// message ForkAt (agentboot ExecutionOptions.ForkFrom / ForkAt).
+	ForkFrom string `gorm:"size:64" json:"-"`
+	ForkAt   string `gorm:"size:64" json:"-"`
+	// ImportedFrom is the Claude Code session, started in a terminal, this
+	// thread was imported from (see project.LoadLocalSession): its own
+	// session is a fork of that one. Empty otherwise.
+	ImportedFrom string `gorm:"size:64;index" json:"imported_from,omitempty"`
 	// Model is the observed model for a project worker, or a folder thread's
 	// selected launch model. Never use a worker's observation as its choice.
 	Model string `gorm:"size:200" json:"model,omitempty"`

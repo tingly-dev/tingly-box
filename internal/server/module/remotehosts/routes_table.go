@@ -67,6 +67,7 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/threads/{id}/events/{eid}/choose":            routeRewrite,
 	"POST /api/v1/projects/threads/{id}/events/{eid}/start":             routeRewrite,
 	"GET /api/v1/projects/threads/{id}/files":                           routeRewrite,
+	"POST /api/v1/projects/threads/{id}/fork":                           routeRewrite,
 	"POST /api/v1/projects/threads/{id}/handoff":                        routeRewrite,
 	"POST /api/v1/projects/threads/{id}/links/refresh":                  routeRewrite,
 	"POST /api/v1/projects/threads/{id}/merge":                          routeRewrite,

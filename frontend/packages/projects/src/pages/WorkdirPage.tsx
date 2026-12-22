@@ -122,7 +122,7 @@ function WorkdirPageBody() {
     const [localOpen, setLocalOpen] = useState(false);
     const [localLoading, setLocalLoading] = useState(false);
     const [localError, setLocalError] = useState('');
-    const [localSessions, setLocalSessions] = useState<{session_id: string; first_message?: string; start_time: string}[]>([]);
+    const [localSessions, setLocalSessions] = useState<{session_id: string; title: string; started_at: string}[]>([]);
     const showLocal = async () => {
         if (!folder) return;
         setLocalOpen(true); setLocalLoading(true); setLocalError('');
@@ -390,7 +390,7 @@ function WorkdirPageBody() {
                     {localLoading && <Skeleton height={48} />}
                     {!localLoading && !localError && localSessions.length === 0 && <Typography color="text.secondary">{t('session.noLocal')}</Typography>}
                     <List>{localSessions.map((s) => <ListItemButton key={s.session_id} disabled={localLoading} onClick={() => void loadLocal(s.session_id)}>
-                        <ListItemText primary={s.first_message || s.session_id} secondary={`${s.start_time ? new Date(s.start_time).toLocaleString() : ''} · ${s.session_id}`} />
+                        <ListItemText primary={s.title || s.session_id} secondary={`${s.started_at ? new Date(s.started_at).toLocaleString() : ''} · ${s.session_id}`} />
                     </ListItemButton>)}</List>
                 </DialogContent>
             </Dialog>
