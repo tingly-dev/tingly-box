@@ -111,7 +111,7 @@
 
 | Token | Light | Dark | 说明 |
 |---|---|---|---|
-| `bg.canvas` | `#f6f7f9` | `#07090f` | 页面底 |
+| `bg.canvas` | 同 `bg.surface` | 同 `bg.surface` | 页面底。页面与卡片同色，靠卡片边框区分；由主题的 `body` 底色统一给出，各外壳和页面不自己铺底（ds 保留渐变底） |
 | `bg.surface` | `#ffffff` | `#11141c` | 卡片、表格、对话框 |
 | `bg.subtle` | `#f3f4f6` | `rgba(255,255,255,.04)` | 代码块、分段控件底、表头（可选） |
 | `bg.raised` | `#ffffff` | `#181c26` | 菜单、弹层 |
