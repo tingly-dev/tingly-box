@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { GuideButton, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { api, onHost, unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
+import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
@@ -120,27 +121,9 @@ function WorkdirPageBody() {
     const adding = params.get('add') === '1';
     const [error, setError] = useState<string | null>(null);
     const [localOpen, setLocalOpen] = useState(false);
-    const [localLoading, setLocalLoading] = useState(false);
-    const [localError, setLocalError] = useState('');
-    const [localSessions, setLocalSessions] = useState<{session_id: string; title: string; started_at: string}[]>([]);
-    const showLocal = async () => {
-        if (!folder) return;
-        setLocalOpen(true); setLocalLoading(true); setLocalError('');
-        try {
-            const result = await unwrap(api.GET('/api/v1/projects/{id}/local-sessions', {params: {path: {id: folder.id}}}));
-            setLocalSessions((result.sessions ?? []).filter((s) => !!s.session_id));
-        } catch (e) { setLocalError((e as Error).message); }
-        finally { setLocalLoading(false); }
-    };
-    const loadLocal = async (id: string) => {
-        if (!folder) return;
-        setLocalLoading(true); setLocalError('');
-        try {
-            const thread = await unwrap(api.POST('/api/v1/projects/{id}/local-sessions', {params: {path: {id: folder.id}}, body: {session_id: id}}));
-            setSessions((list) => upsert(list ?? [], thread));
-            setLocalOpen(false); openSession(thread.id); refresh(); reloadList();
-        } catch (e) { setLocalError((e as Error).message); }
-        finally { setLocalLoading(false); }
+    const openLocal = (thread: Thread | { id: string }) => {
+        if ('session_id' in thread) setSessions((list) => upsert(list ?? [], thread));
+        openSession(thread.id); refresh(); reloadList();
     };
 
     useEffect(() => {
@@ -382,18 +365,7 @@ function WorkdirPageBody() {
 
     return (
         <ReferenceProvider value={references}>
-            <Dialog open={localOpen} onClose={() => setLocalOpen(false)} fullWidth maxWidth="sm">
-                <DialogTitle>{t('session.loadLocal')}</DialogTitle>
-                <DialogContent>
-                    <Typography color="text.secondary" variant="body2">{t('session.localHint')}</Typography>
-                    {localError && <Alert severity="error">{localError}</Alert>}
-                    {localLoading && <Skeleton height={48} />}
-                    {!localLoading && !localError && localSessions.length === 0 && <Typography color="text.secondary">{t('session.noLocal')}</Typography>}
-                    <List>{localSessions.map((s) => <ListItemButton key={s.session_id} disabled={localLoading} onClick={() => void loadLocal(s.session_id)}>
-                        <ListItemText primary={s.title || s.session_id} secondary={`${s.started_at ? new Date(s.started_at).toLocaleString() : ''} · ${s.session_id}`} />
-                    </ListItemButton>)}</List>
-                </DialogContent>
-            </Dialog>
+            {folder && <LocalSessionsDialog key={folder.id} open={localOpen} onClose={() => setLocalOpen(false)} projectId={folder.id} onOpen={openLocal} />}
             <WorkspaceLayout
                 pane={pane}
                 hideHeader={phone && !!sessionId}
@@ -413,7 +385,7 @@ function WorkdirPageBody() {
                         <Tooltip title={t('workdir.actions')}><IconButton size="small" aria-label={t('workdir.actions')} aria-haspopup="menu" onClick={(e) => setFolderMenu(e.currentTarget)}><MoreVert fontSize="small" /></IconButton></Tooltip>
                         <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)}>
                             <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>{t('session.new')}</MenuItem>
-                            {folder && <MenuItem onClick={() => { setFolderMenu(null); void showLocal(); }}>{t('session.loadLocal')}</MenuItem>}
+                            {folder && <MenuItem onClick={() => { setFolderMenu(null); setLocalOpen(true); }}>{t('session.loadLocal')}</MenuItem>}
                             {folder && <MenuItem onClick={() => { setFolderMenu(null); setRenaming(true); }}>{t('common.rename')}</MenuItem>}
                             {removable && <MenuItem onClick={() => { setFolderMenu(null); if (stopCount > 0) setConfirmRemove(true); else void removeFolder(); }}>{t('workdir.remove')}</MenuItem>}
                         </Menu>
@@ -458,6 +430,7 @@ function WorkdirPageBody() {
                         canSend={settings.canSend}
                         permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.defaultPermissions')} · ${t(`session.mode.${selectedFolder?.thread_permission_mode || 'auto'}`)}`}
                         onBack={() => openNew()}
+                        onForked={(fork) => openSession(fork.id)}
                         backLabel={t('session.new')}
                         liveTasks={liveTasks}
                         railExtra={selected && slots?.railCards?.({ thread: selected, launch: { profile: selected.profile ?? '', model: selected.model ?? '' } })}

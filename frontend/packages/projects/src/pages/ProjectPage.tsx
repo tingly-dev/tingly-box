@@ -28,7 +28,8 @@ import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecisi
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { Close, ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
+import { Close, ExpandMore, FloatWindow, Folder, Pause, Settings, Terminal } from '../components/icons';
+import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
 import { usePaneRoute } from '../components/workspace/paneScope';
 import { ProjectFilesDialog } from '../components/project/PublishedFiles';
@@ -208,6 +209,7 @@ function ProjectPaneBody() {
         reply?.(choice);
     };
     const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+    const [importing, setImporting] = useState(false);
     // A project card's gear lands here with ?settings=<tab>: open the settings on it.
     useEffect(() => {
         const tab = params.get('settings');
@@ -726,6 +728,7 @@ function ProjectPaneBody() {
                         onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
                 )}
                 onBack={closeThread}
+                onForked={(fork) => openThread(fork.id)}
                 backLabel={threadAt === 'side' && overviewAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
                 hideTitle={threadAt === 'float'}
                 initialFocus={params.get('focus') ?? undefined}
@@ -792,6 +795,9 @@ function ProjectPaneBody() {
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
+                        <Tooltip title={t('session.loadLocal')}>
+                            <IconButton size="small" onClick={() => setImporting(true)} aria-label={t('session.loadLocal')}><Terminal fontSize="small" /></IconButton>
+                        </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
@@ -1047,6 +1053,10 @@ function ProjectPaneBody() {
                 )}
             </Popover>
 
+            {project && (
+                <LocalSessionsDialog open={importing} onClose={() => setImporting(false)} projectId={project.id}
+                    dirs={project.repos ?? []} primary={project.primary_repo_path} onOpen={(th) => openThread(th.id)} />
+            )}
             {project && settingsTab && (
                 <ProjectSettingsDialog
                     project={project}
