@@ -746,8 +746,9 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                     {!phone && liveTasks.length > 0 && !rail && (
                         <Tooltip title={t('session.backgroundTasks')}>
                             <Button size="small" variant="outlined" color="inherit" startIcon={<Stream sx={{ fontSize: '16px !important' }} />} onClick={(e) => setTasksAnchor(e.currentTarget)}
-                                sx={{ borderRadius: radius.pill, borderColor: 'divider', color: 'text.secondary', py: 0, px: 1.25, minWidth: 0, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                                {t('session.tasksRunning', { count: liveTasks.length })}
+                                sx={{ borderRadius: radius.pill, borderColor: 'divider', color: 'text.secondary', py: 0, px: 1.25, minWidth: 0, whiteSpace: 'nowrap' }}>
+                                {/* In a narrow header the words give way, so the buttons after it stay on screen. */}
+                                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t('session.tasksRunning', { count: liveTasks.length })}</Box>
                             </Button>
                         </Tooltip>
                     )}
