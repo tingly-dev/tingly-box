@@ -53,6 +53,7 @@ agentboot 让宿主（今天是 Projects，IM 经 Projects 线程接入）用七
 | `Open` 不开轮打开（预热）一个会话的进程，和侧问共用打开路径；没池时返回 `ErrNoPool` | 宿主可以在用户要用之前把进程起好 |
 | 进程在两轮之间被池回收、或自己退出时，engine 在时间线上留一条系统说明（`ProcessClosedIdleNote`、`ProcessExitedNote`）；engine 自己关的、轮中出的、预热后没用过也不是续接的，不记 | 用户看到下一轮变慢时知道为什么；没有对话的进程没什么可说 |
 | `SessionStateEvent` 只在进程结束时发，带 `Closed`（宿主关的）和 `DuringTurn`（有轮在跑）；`ConductorHooks.OnExit` 把它交给 engine | 分得清谁关的、轮中还是轮间，才能决定要不要记说明 |
+| **fork 是启动选项**（`ExecutionOptions.ForkFrom` / `ForkAt`），不是控制：新会话第一次启动时由 agent 自己从源会话复制（Claude：`--resume <源> --resume-session-at <消息> --fork-session --session-id <新 id>`），之后像普通会话一样续接 | 源会话只读；新 id 由我们定，事先就知道；截到 `ForkAt`，源会话之后再走的轮不进来；不手工复制会话文件，否则宿主被绑在 agent 的文件格式上，也带不全旁边的文件（子 agent 记录、`tool-results`） |
 | 会话配置 `SessionConfig` 中立，由适配层写成 settings 文件（`ConfigRenderer`） | 宿主不认识 Claude 的 settings 格式 |
 | `ExecutionOptions.Entrypoint` 写成 `CLAUDE_CODE_ENTRYPOINT`；Projects 传 `tingly-box` | CLI 的 `/resume` 列表会隐藏 `sdk-*` 入口的会话 |
 
@@ -154,4 +155,3 @@ agentboot 让宿主（今天是 Projects，IM 经 Projects 线程接入）用七
 - **R8**：轮次结束以谁为准，我们的推断（`result`）还是 CLI 的 `idle`。后台 agent 运行期间 CLI 一直是 running，以 `idle` 为准会让线程在整段时间里显示忙。先看真实使用中 R4b 的计数。
 - 第二个 agent（Codex app-server 或通用 ACP）接入时，`AgentDriver` / `AgentTransport` 这一层是否适合 JSON-RPC 型 agent（它们的会话、轮次和审批都是请求而不是流）；用不上的抽象删掉。
 - 宿主何时用上 `Engine.Open`（预热）和 `State.Process`、`Mode`、`Model`（显示进程状态）：接口已有，Projects 和 IM 暂不接。
-- 会话 fork（从某个会话的某一点复制出一个新会话）尚未实现；中立选项的形状随实现再定。
