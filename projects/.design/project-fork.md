@@ -1,7 +1,8 @@
 # Forking a project: what the copy takes
 
-> Status: implemented. Settings → General → Fork project. Shared libraries,
-> the next step, are designed in [library-sharing.md](library-sharing.md).
+> Status: implemented. Settings → General → Fork project. Sharing one
+> library between a project and its fork is not part of this: it is to be
+> discussed separately.
 
 A fork is a new project made from an existing one. It starts like a new
 project — no threads, an empty conversation, active even if the source was
