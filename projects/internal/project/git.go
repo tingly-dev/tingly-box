@@ -3,7 +3,6 @@ package project
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,49 +14,17 @@ import (
 
 // git runs a git command in dir and returns trimmed stdout.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := gitRun(ctx, dir, false, args...)
-	return strings.TrimRight(string(out), "\n"), err
-}
-
-// GitRaw runs a git command in dir and returns its stdout untouched, for a
-// caller that reads file contents (an embedded Design's commits and stages).
-// An error is git's own message, without the command line. It drops the
-// variables that would point git at another repository than dir's own
-// (GIT_DIR, GIT_WORK_TREE, …), which the host's environment may hold.
-func GitRaw(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	return gitRun(ctx, dir, true, args...)
-}
-
-// Variables that redirect git away from the folder it runs in.
-var gitRedirects = []string{"GIT_DIR=", "GIT_WORK_TREE=", "GIT_INDEX_FILE=", "GIT_COMMON_DIR=", "GIT_OBJECT_DIRECTORY=", "GIT_ALTERNATE_OBJECT_DIRECTORIES=", "GIT_NAMESPACE="}
-
-func gitRun(ctx context.Context, dir string, own bool, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	// core.fsmonitor names a command git runs; a repository a sandboxed thread
 	// could write must not get the host to run it (thread-runtime.md §10.5).
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
-	env := os.Environ()
-	if own {
-		env = env[:0:0]
-		for _, kv := range os.Environ() {
-			redirect := false
-			for _, p := range gitRedirects {
-				redirect = redirect || strings.HasPrefix(kv, p)
-			}
-			if !redirect {
-				env = append(env, kv)
-			}
-		}
-		// nothing it runs may wait on a prompt nobody sees
-		env = append(env, "GIT_TERMINAL_PROMPT=0")
-	}
 	// Git diagnostics are interpreted by directory inspection; keep them stable
 	// even when the user's shell uses another locale. GIT_OPTIONAL_LOCKS=0
 	// keeps the status probes from refreshing the index: that takes
 	// index.lock, and an agent's or the user's commit in the same work tree
 	// would fail on it meanwhile.
-	cmd.Env = append(env, "LC_ALL=C", "LANGUAGE=C", "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C", "GIT_OPTIONAL_LOCKS=0")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -65,13 +32,9 @@ func gitRun(ctx context.Context, dir string, own bool, args ...string) ([]byte, 
 		if msg == "" {
 			msg = err.Error()
 		}
-		if own {
-			// git's own words: a caller shows them to a person as they are
-			return nil, errors.New(msg)
-		}
-		return nil, fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
+		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
 	}
-	return out.Bytes(), nil
+	return strings.TrimRight(out.String(), "\n"), nil
 }
 
 // RepoInfo describes a local repository.

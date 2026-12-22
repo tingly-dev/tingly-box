@@ -1,6 +1,8 @@
 package design
 
 import (
+	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,10 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
-// The workspace serves the editor's Commit and Stages through Projects' git,
-// and only when it is given a runner.
+// The workspace serves the editor's Commit and Stages only when it is given a
+// git runner.
 func TestWorkspaceGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
@@ -101,5 +104,43 @@ func TestWorkspaceGit(t *testing.T) {
 				t.Fatal("the outer repository got a commit")
 			}
 		})
+	}
+}
+
+// A status probe leaves the index alone, so it takes no index.lock.
+func TestGitStatusDoesNotRefreshTheIndex(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if _, err := Git().Git(context.Background(), dir, args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	file := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(file, []byte("a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run("init", "-q")
+	run("add", "a.txt")
+	// stale stat data, which a plain `git status` writes back to the index
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(file, later, later); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(dir, ".git", "index")
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run("status", "--porcelain")
+	after, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("git status rewrote the index")
 	}
 }
