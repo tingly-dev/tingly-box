@@ -19,13 +19,7 @@ export default {
   },
   "provider": {
     "pageTitle": "Credentials",
-    "subtitleWithCount": "Managing {{count}} providers and API keys",
-    "subtitleEmpty": "No API keys configured yet",
     "addButton": "Connect AI",
-    "emptyCardTitle": "No Model API Key Configured",
-    "emptyCardSubtitle": "Get started by connecting your first AI provider",
-    "emptyCardButton": "Connect Your First Provider",
-    "emptyCardContent": "Configure your API tokens and keys to access AI services",
     "notifications": {
       "loadFailed": "Failed to load providers: {{error}}",
       "added": "Provider added successfully!",
@@ -35,7 +29,6 @@ export default {
       "updateFailed": "Failed to update provider: {{error}}",
       "deleteFailed": "Failed to delete provider: {{error}}",
       "toggleFailed": "Failed to toggle provider: {{error}}",
-      "loadDetailFailed": "Failed to load provider details: {{error}}"
     }
   },
   "cloudDialog": {
@@ -109,7 +102,6 @@ export default {
       "oauthHint": "Account information and automatically managed credentials"
     },
     "addTitle": "Connect AI",
-    "addDescription": "Select a provider and enter your API key to connect AI services. Multiple protocols can be enabled for providers that support them.",
     "editTitle": "Edit AI Config",
     "addButton": "Connect",
     "protocol": {
@@ -140,7 +132,6 @@ export default {
       "label": "API Key",
       "placeholderAdd": "Your API key",
       "placeholderEdit": "Type to replace the saved key",
-      "helperEdit": "Type to replace the saved key"
     },
     "enabled": "Enabled",
     "export": {
@@ -169,21 +160,15 @@ export default {
       "networkError": "Unable to connect. Please check your network and proxy settings.",
       "cancelled": "Connection test cancelled",
       "timedOut": "Connection test timed out (30s) and was stopped",
-      "failureHint": "You can still add this provider using the 'Add Anyway' button if you're sure the configuration is correct.",
       "responseTime": "Response time: {{time}}ms",
-      "modelsAvailable": "{{count}} models available",
-      "testResult": "Test result: {{result}}"
     },
     "forceAdd": {
       "title": "Add Provider Anyway?",
       "providerInfo": "Please confirm your provider configuration:",
       "message": "The connection check failed. This could be due to network issues, incorrect API key, or the provider not supporting standard verification methods.",
       "explanation": "Some providers may not pass standard checks but still work correctly.",
-      "whyFailed": "Connection check failed:",
       "errorDetails": "Error details",
       "noKey": "Not provided",
-      "confirmNoteTitle": "Are you sure you want to continue?",
-      "confirmNote": "Please verify that your Base URL and API Key are correct before adding. You can still add this provider, but it may not work properly if the configuration is incorrect.",
       "cancel": "Go Back",
       "confirm": "Confirm to Add"
     },
@@ -197,6 +182,7 @@ export default {
   },
   "providerTable": {
     "quota": {
+      "refreshAction": "Refresh quota",
       "used": "{{value}} used",
       "balance": "Balance",
       "leftOf": "{{value}} left of {{limit}}",
@@ -240,21 +226,15 @@ export default {
     "token": {
       "notSet": "Not set",
       "view": "View Token",
-      "viewTooltip": "View Token"
     },
     "deleteModal": {
       "title": "Delete Provider",
       "description": "Are you sure you want to delete provider \"{{name}}\"? This action cannot be undone.",
-      "cancelButton": "Cancel",
-      "confirmButton": "Delete"
     },
     "tokenModal": {
       "title": "API Key - {{providerName}}",
       "loading": "Loading API key...",
-      "failedToLoad": "Failed to load token",
       "copyButton": "Copy Token",
-      "loadingTooltip": "Loading...",
-      "closeTooltip": "Close"
     }
   },
   "credentialPage": {
@@ -276,9 +256,8 @@ export default {
     "managing_one": "Managing {{count}} credential",
     "managing_other": "Managing {{count}} credentials",
     "emptyTitle": "Connect your first AI",
-    "emptyDescription": "Sign in with a subscription you already have (Claude Code, Codex, Gemini CLI…) or paste an API key (OpenAI, Anthropic, DeepSeek…). Every credential lands here, and routing rules pick models from them.",
+    "emptyDescription": "Sign in with a subscription you already have (Claude Code, Codex…) or paste an API key (OpenAI, Anthropic, DeepSeek…). Every credential lands here, and routing rules pick models from them.",
     "sectionOAuth": "OAuth",
-    "oauthProtocolLabel": "Protocol",
     "oauthProtocolDual": "Serves OpenAI and Anthropic clients natively, no translation needed",
     "oauthProtocolSingle": "Native to {{style}} clients; other protocols are converted on the fly",
     "sectionApiKeys": "API Keys",
@@ -288,6 +267,17 @@ export default {
     "deleted": "Provider deleted successfully!",
     "deleteFailed": "Failed to delete provider: {{error}}",
     "toggleFailed": "Failed to toggle provider: {{error}}",
+    "proxySwitchLabel": "Proxy for {{name}}",
+    "proxyOnHint": "Proxy on: {{url}}. Click to turn it off (this clears the URL).",
+    "proxyOffHint": "No proxy. Click to turn one on.",
+    "proxyEnabledToast": "Proxy on for {{name}}",
+    "proxyDisabledToast": "Proxy off for {{name}}",
+    "proxyToggleFailed": "Couldn't change the proxy for {{name}}: {{error}}",
+    "proxyEnableTitle": "Turn on proxy for {{name}}",
+    "proxyEnableConfirm": "Turn on",
+    "proxyUrlInvalid": "Enter a URL like http://host:port, https://host:port or socks5://host:port.",
+    "proxyFromGlobal": "Prefilled with the quick proxy from System Settings.",
+    "proxyEnterUrl": "The proxy this credential should connect through.",
     "tokenRefreshed": "Token refreshed successfully!",
     "reauthorized": "Provider reauthorized successfully!",
     "reauthorizeUnknownIssuer": "Cannot reauthorize: provider issuer is unknown",
@@ -303,8 +293,19 @@ export default {
     "copyButton": "Copy Token"
   },
   "sharingKeys": {
+    "permission": {
+      "column": "Permission",
+      "quotaRead": "Read quota",
+      "quotaReadHint": "Allow this account to read the quota relay at /tingly/team/quota. Per account, off by default.",
+      "unknownHint": "Granted by a newer version; not editable here.",
+      "granted": "Permission granted",
+      "revoked": "Permission revoked",
+      "updateFailed": "Failed to update permission"
+    },
+    "phone": {
+      "keyActions": "Actions for {{name}}"
+    },
     "title": "Team Keys",
-    "titleForTeam": "Team Keys · {{team}}",
     "createToken": "Create Token",
     "createDialogTitle": "Create Team Key",
     "displayName": "Display Name",
@@ -463,6 +464,23 @@ export default {
       "saved": "I've Updated My Clients",
       "pullToken": "Pull latest token from server"
     },
+    "mcpToken": {
+      "title": "MCP Token (MCP Profiles)",
+      "description": "Give this token to agents (Claude Code, Codex, OpenCode) that connect to an MCP profile. It opens the MCP profile endpoints and nothing else.",
+      "resetToken": "Reset MCP Token",
+      "resetTitle": "Reset MCP Token",
+      "resetConfirm": "Are you sure you want to reset the MCP token?",
+      "resetPoints": {
+        "new": "A new random token will be generated",
+        "stop": "The old token will immediately stop working - every agent registered with it needs the new one"
+      },
+      "resetWarning": "Re-register the MCP profile in your agents after resetting.",
+      "resetCancel": "Cancel",
+      "resetConfirmButton": "Reset",
+      "resetSuccess": "MCP Token Reset Successfully",
+      "resetSuccessMessage": "Your new MCP token has been generated. Copy the registration command from the MCP profile page again.",
+      "saved": "I've Updated My Agents"
+    },
     "securityInfo": {
       "title": "Token Security",
       "description": "Understanding the difference between User Token and Model Token:",
@@ -486,5 +504,139 @@ export default {
       "message": "Your new user token has been generated and saved to your session. Make sure to save it securely.",
       "saved": "I've Saved My Token"
     }
+  },
+  "credentialsSection": {
+    "system": {
+      "title": "System",
+      "subtitle": "Tokens and secrets Tingly Box issues to people, clients and agents",
+      "emptyTitle": "No system credentials",
+      "emptyDescription": "Tingly Box creates its access tokens on first start."
+    },
+    "tools": {
+      "title": "Tools",
+      "subtitle": "Keys your tools, bots and MCP servers use",
+      "emptyTitle": "No tool credentials yet",
+      "emptyDescription": "Keys appear here once web search, a bot or an MCP server is set up.",
+      "setUpWebSearch": "Set up web search",
+      "connectBot": "Connect a bot"
+    },
+    "count_one": "{{count}} credential",
+    "count_other": "{{count}} credentials",
+    "groups": {
+      "access": "Access tokens",
+      "sharing": "Sharing keys",
+      "remote": "Remote hosts",
+      "signing": "Signing secrets",
+      "webtool": "Web search",
+      "mcp": "MCP servers",
+      "bot": "IM bots",
+      "github": "Projects"
+    },
+    "columns": {
+      "status": "Status",
+      "name": "Name",
+      "usedBy": "Used by",
+      "value": "Value",
+      "lastUsed": "Last used",
+      "actions": "Actions"
+    },
+    "status": {
+      "set": "Set",
+      "unset": "Not set",
+      "invalid": "Invalid"
+    },
+    "names": {
+      "user_token": "User token",
+      "model_token": "Model token",
+      "mcp_token": "MCP token",
+      "jwt_secret": "JWT secret",
+      "api_token_secret": "Sharing-key signing secret",
+      "sharing_key": "Sharing key",
+      "github": "GitHub (gh login)",
+      "mcp_oauth_secret": "OAuth client secret"
+    },
+    "usedBy": {
+      "user_token": "Web UI login, control API",
+      "model_token": "Gateway: agents, Claude Code, Projects",
+      "mcp_token": "MCP clients",
+      "jwt_secret": "Legacy token endpoint",
+      "api_token_secret": "Sharing keys",
+      "sharing_key": "Team access to the gateway",
+      "remote_host": "Projects on {{name}}",
+      "webtool_key": "Web Tool",
+      "mcp_header": "MCP server {{name}}",
+      "mcp_env": "MCP server {{name}}",
+      "mcp_oauth_secret": "MCP server {{name}}",
+      "bot_secret": "{{platform}} bot",
+      "github": "Push, pull requests, issues"
+    },
+    "botFields": {
+      "token": "Bot token",
+      "clientId": "App ID",
+      "clientSecret": "App secret"
+    },
+    "flags": {
+      "token": "Token",
+      "password": "password",
+      "passphrase": "key passphrase"
+    },
+    "value": {
+      "unset": "Not set",
+      "set": "Set, never shown",
+      "hidden": "Hidden, never shown",
+      "github": "Signed in with gh",
+      "flags": "{{flags}} set"
+    },
+    "lastUsedAt": "Used {{when}}",
+    "actions": {
+      "reveal": "Reveal",
+      "copy": "Copy",
+      "rotate": "Rotate",
+      "edit": "Edit",
+      "set": "Set",
+      "test": "Test",
+      "testing": "Testing…",
+      "more": "More actions for {{name}}"
+    },
+    "openIn": {
+      "access": "Open in Access control",
+      "sharing": "Open in Team keys",
+      "remote": "Open remote host",
+      "mcp": "Open in MCP tools",
+      "bot": "Open bot page"
+    },
+    "revealConfirm": {
+      "title": "Reveal {{name}}?",
+      "copyTitle": "Copy {{name}}?",
+      "description": "The full value is sent to this browser once, and the reveal is recorded in the audit log."
+    },
+    "revealing": "Revealing…",
+    "revealedNote": "Revealed just now · recorded in the audit log",
+    "rotateConfirm": {
+      "title": "Rotate {{name}}?",
+      "body": "A new value is generated and shown once.",
+      "usedBy": "Used by: {{usedBy}}",
+      "stops": "Anything still using the old value stops working",
+      "userToken": "This browser switches to the new token; other signed-in browsers are signed out",
+      "audit": "The rotation is recorded in the audit log."
+    },
+    "rotating": "Rotating…",
+    "rotated": {
+      "title": "{{name}} rotated",
+      "message": "This is the only time the full value is shown here. Save it where it is needed.",
+      "saved": "I've saved it"
+    },
+    "test": {
+      "ok": "Test passed ({{ms}} ms)",
+      "connected": "Test passed",
+      "failed": "Test failed: {{error}}"
+    },
+    "copied": "Copied",
+    "copyFailed": "Could not copy",
+    "close": "Close",
+    "cancel": "Cancel",
+    "loadFailed": "Could not load credentials",
+    "revealFailed": "Could not reveal this credential",
+    "rotateFailed": "Could not rotate this credential"
   }
 };

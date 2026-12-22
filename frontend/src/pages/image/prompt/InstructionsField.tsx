@@ -70,8 +70,8 @@ function InstructionsField<K extends string>({ value, onChange, starters, defaul
                         sx={{ maxWidth: 360 }}
                     >
                         <ListItemText
-                            primary={t(`${i18nGroup}.starters.${key}`)}
-                            secondary={t(`${i18nGroup}.starters.${key}Hint`)}
+                            primary={t(`${i18nGroup}.starters.${String(key)}`)}
+                            secondary={t(`${i18nGroup}.starters.${String(key)}Hint`)}
                             slotProps={{ secondary: { sx: { whiteSpace: 'normal' } } }}
                         />
                         {starter === key && <Check sx={{ fontSize: 16, ml: 1, color: 'primary.main' }} />}

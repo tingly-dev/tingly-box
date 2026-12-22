@@ -112,7 +112,7 @@ Normalizes existing configs:
   position too; that store was removed with the phantom CurrentServiceID
   pointer — the orphaned `rule_service_index` table is left in old DBs.)
 
-### Usage path (`tingly-box cc --profile`)
+### Usage path (`tingly-box profile <id>`, formerly `cc --profile`)
 
 `generateCCEnv` (internal/command/cc_command.go) resolves the per-tier
 `ANTHROPIC_*_MODEL` env vars from the rules the request will actually hit,
@@ -135,7 +135,7 @@ advertised to Claude Code with a `[1m]` model-name suffix (the client
 strips it back off and sends the `context-1m` beta header). Both
 `generateCCEnv` and `tbclient.resolveClaudeCodeModels` append the suffix
 when the canonical rule carries the flag, so toggling 1M on a profile
-rule takes effect on the next `cc --profile` launch without any modal.
+rule takes effect on the next `profile <id>` launch without any modal.
 The 1M auto-detection (`context_1m_integration.go`) matches on the base
 scenario, so profiled scenarios are covered.
 

@@ -21,6 +21,9 @@ export interface TranscriptEntry {
     // Who sent a user message, when the host knows more than "the user"
     // (a Projects thread is also written to by its coordinator).
     author?: string;
+    // A line the host puts in front of a user message, in its own words, not
+    // the user's: which decision card a picked option answers.
+    context?: string;
     // Origin of a message written through an IM bot, when known by the host.
     imSource?: {platform: string; chatId: string};
     // Files attached to a user message.
@@ -32,6 +35,9 @@ export interface TranscriptEntry {
     autoAt?: string;
     // The suggestion answered it, not the user (ask_response).
     auto?: boolean;
+    // The host cut a long tool input or output (tool_use, tool_result); its
+    // SubagentSteps.whole reads the call in full when the call is opened.
+    clipped?: boolean;
     timestamp: string;
 }
 
@@ -71,6 +77,8 @@ export interface ToolStep {
     request?: RequestBlock;
     // When the call was made.
     timestamp?: string;
+    // Its input or output was cut by the host (TranscriptEntry.clipped).
+    clipped?: boolean;
 }
 
 // TaskEvent is the payload of a "task" transcript entry (agentboot/engine
@@ -145,7 +153,8 @@ export type TranscriptBlock =
 // tokens_reported is set: otherwise the agent did not say.
 export interface CommandPayload {
     name: string;
-    state: 'running' | 'ok' | 'failed';
+    // stopped: the turn (or the app) ended before the agent said how it went.
+    state: 'running' | 'ok' | 'failed' | 'stopped';
     trigger?: 'manual' | 'auto';
     tokens_before?: number;
     tokens_after?: number;
@@ -154,6 +163,11 @@ export interface CommandPayload {
     summary?: string;
     reason?: string;
 }
+
+const isUnsettledCompaction = (m: TranscriptEntry): boolean => {
+    const pl = m.payload as CommandPayload | undefined;
+    return pl?.name === 'compact' && (pl.state === 'running' || pl.state === 'stopped');
+};
 
 export type RequestBlock = Extract<TranscriptBlock, {type: 'request'}>;
 
@@ -279,7 +293,7 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
                 continue;
             case 'tool_use': {
                 const id = m.request_id ?? '';
-                const tool: ToolStep = {type: 'tool', id, name: m.content, input: m.payload, isError: false, task: tasks.get(id), timestamp: m.timestamp};
+                const tool: ToolStep = {type: 'tool', id, name: m.content, input: m.payload, isError: false, task: tasks.get(id), timestamp: m.timestamp, clipped: m.clipped};
                 if (id) tools.set(id, tool);
                 if (isAgentTool(m.content)) {
                     // A subagent is a unit of work of its own, not one more
@@ -297,8 +311,9 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
                 if (tool) {
                     tool.result = m.content;
                     tool.isError = isError;
+                    tool.clipped = tool.clipped || m.clipped;
                 } else {
-                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp});
+                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp, clipped: m.clipped});
                 }
                 continue;
             }
@@ -336,9 +351,16 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
             case 'error':
                 blocks.push({type: 'error', message: m});
                 break;
-            case 'command':
+            case 'command': {
+                // A compaction card left unsettled right before another
+                // compaction card is the same compaction announced twice (an
+                // older build opened a card on every "compacting" heartbeat):
+                // the later card stands for both.
+                const last = blocks[blocks.length - 1];
+                if (last?.type === 'command' && isUnsettledCompaction(last.message) && (m.payload as CommandPayload | undefined)?.name === 'compact') blocks.pop();
                 blocks.push({type: 'command', message: m});
                 break;
+            }
             case 'system':
                 if (!m.content.startsWith(SESSION_INIT_PREFIX)) blocks.push({type: 'system', message: m});
                 break;
@@ -367,7 +389,7 @@ export const agentStatus = (block: Extract<TranscriptBlock, {type: 'agent'}>, tu
 export const agentReport = (block: Extract<TranscriptBlock, {type: 'agent'}>): string | undefined => {
     for (let i = block.children.length - 1; i >= 0; i--) {
         const c = block.children[i];
-        if (c.type === 'assistant' && c.message.content.trim()) return c.message.content;
+        if (c.type === 'assistant' && !hasFiles(c.message) && c.message.content.trim()) return c.message.content;
     }
     return block.task?.summary;
 };
@@ -384,6 +406,21 @@ export const blockTime = (block: TranscriptBlock): string | undefined => {
     }
 };
 
+// hasFiles is whether an entry carries files: for an assistant entry, a file the
+// agent sent (send_file), whose text is its caption, not something said.
+export const hasFiles = (m: TranscriptEntry): boolean => (m.attachments?.length ?? 0) > 0;
+
+// uniqueFiles is the files of some entries in order, each path once.
+export const uniqueFiles = (messages: TranscriptEntry[]): TranscriptAttachment[] => {
+    const seen = new Set<string>();
+    return messages.flatMap((m) => m.attachments ?? []).filter((f) => !seen.has(f.path) && !!seen.add(f.path));
+};
+
+// blockAttachments is every file the loaded conversation carries, in order:
+// what a preview steps through.
+export const blockAttachments = (blocks: TranscriptBlock[]): TranscriptAttachment[] =>
+    uniqueFiles(blocks.flatMap((b) => (b.type === 'user' || b.type === 'assistant' ? [b.message] : [])));
+
 // firstNewBlock is the index of the first block that began after seenAt,
 // the place for a "New" divider; -1 when nothing is new or everything is
 // (a divider above the whole transcript says nothing).
@@ -399,7 +436,7 @@ export const firstNewBlock = (blocks: TranscriptBlock[], seenAt?: string): numbe
 };
 
 // WorkingVerb is what the live turn is doing, for the line under it.
-export type WorkingVerb = 'thinking' | 'running' | 'reading' | 'editing' | 'searching' | 'delegating' | 'working';
+export type WorkingVerb = 'thinking' | 'running' | 'reading' | 'editing' | 'searching' | 'delegating' | 'working' | 'waiting' | 'background';
 
 const VERB_BY_TOOL: Record<string, WorkingVerb> = {
     Bash: 'running', BashOutput: 'running',

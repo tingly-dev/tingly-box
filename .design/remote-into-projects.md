@@ -53,6 +53,7 @@ YZ（2026-10-21）：Remote 原有的行为迁到 Projects 的**项目**或**文
 | `/project`（`/p`） | 列本 chat 用过的目录，点选切换 | 改名 `/dir`（YZ：project、folders 都不是好词，命令名不用复数）：不带参数列出本 chat 用过的目录，`/dir N` 或 `/dir <路径>` 切过去（= `/cd`）；`/project`、`/p` 留作别名 | 只列文件夹，不列项目 |
 | `/clear`、`/stop`、`/interrupt` | 清会话 / 停 | 已在 M2b 接管：`/clear` = 停 + 下一条开新会话 | 无 |
 | `/new` | 无 | M2b | 新增 |
+| `/mute` | 无 | 解绑本 chat：和 Web 的“删除绑定”是同一个删除，按 `(platform, chat_id)` 定位。之后 chat 在 Projects 里没有落点，下条消息按“未绑定”处理。见下“`/mute`：解绑当前 chat” | 新增 |
 | `/status` | 当前 agent、会话、目录 | 绑在哪（项目或文件夹）、线程 `#N`、状态、模型、权限模式 | 内容换成 Projects 的 |
 | `/resume [n]` | 列 Claude Code 磁盘会话，选一个续上 | 同样列出；选中后开一个文件夹线程，`SessionID` 用选中的那个（线程本来就用 `--resume <SessionID>` 续接） | 无 |
 | `/yolo` | 切换本 chat 自动批准 | 切换绑定线程的权限模式（`bypassPermissions` ↔ 文件夹默认） | 作用在线程上，Web 上看得见 |
@@ -236,3 +237,23 @@ Remote 页面保留，只去掉 SmartGuide 模型和“常驻会话”这类作�
 4. 运行中再发消息：排队（Projects 现状）。
 5. 审批与提问：只有权限审批是按钮，其余都在聊天里回答（见“要补的能力”①）。
 
+
+## `/mute`：解绑当前 chat
+
+`/mute` 就是 Web 上的“删除绑定”，只是能从 IM 里发起：用 `(platform, chat_id)` 定位，
+调用与 `DELETE /projects/channel-bindings/:id` 相同的删除。**它只做解绑，不引入额外的静默/mute 状态。**
+
+- **一个 chat 只有一个绑定**：`channel_bindings` 以 `(platform, chat_id)` 唯一（可能指向项目、文件夹或某个线程，
+  含“只有文件夹、等第一条消息开线程”的待绑定行）。所以 `/mute` 解绑的是这一行，不需要参数。
+- **幂等**：没有绑定时回“not bound”，不报错。`/mute` 本身不先自动落点——否则未绑定的 chat 会先被
+  `ToFolder(ifNew)` 拉进默认文件夹、再被删掉，等于凭空建了一个文件夹。
+- **之后**：与在 Web 上删除绑定完全一致——Projects 里不再有这一行，Relay 投递前重新查绑定
+  （`relay.go`）所以旧线程的回复不再发来；chat 下一条消息按“未绑定”处理（`adoptChat` 照常给它默认文件夹）。
+- **恢复**：重新绑定即可，入口是 `/cd <路径>`、`/project` 或 Web 的 `PUT /projects/channel-bindings`。
+- **权限**：群里 `/mute` 要求 `remote_control.privileged`（“Any folder and files”，与 `/cd`、`/project` 同级），
+  私聊只要求 `remote_control.start`。判定在 `bot.inboundAction` 的 `commandAction`，由 `AuthorizationGate` 在进 handler 前拦截；
+  handler 里再按同一个 checker 兜底（无访问策略的宿主任由所有人）。
+- **审计**：成功/幂等都以结构化日志写一条 `action=imbot.channel.unbind`，字段含 `sender_id`、`bot_uuid`、`platform`、
+  `chat_id`、`was_bound`、被解绑的 `thread_id` / `project_id` / `folder`。
+- **Web 同步**：解绑就是删行，`GET /projects/channel-bindings` 下次读取即不含该项。
+- **没做**：单独的 `/unmute`、chat 级静默状态、群成员级的更细权限。

@@ -21,6 +21,7 @@ type FileLock struct {
 	pid         int
 	portFile    *PortFile
 	versionFile *VersionFile
+	hostFile    *HostFile
 }
 
 // NewFileLock creates a new file lock instance.
@@ -31,6 +32,7 @@ func NewFileLock(configDir string) *FileLock {
 		pidFile:     filepath.Join(configDir, "tingly-server.pid"), // Separate PID file
 		portFile:    NewPortFile(configDir),
 		versionFile: NewVersionFile(configDir),
+		hostFile:    NewHostFile(configDir),
 	}
 }
 

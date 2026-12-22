@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/toolnamespace"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -102,12 +102,6 @@ func WithContext(c context.Context) TransformOption {
 	return func(ctx *TransformContext) { ctx.Context = c }
 }
 
-// WithIsAdvisorRequest marks whether this is an advisor loopback request.
-// This is used to prevent recursive MCP tool injection.
-func WithIsAdvisorRequest(isAdvisor bool) TransformOption {
-	return func(ctx *TransformContext) { ctx.IsAdvisorRequest = isAdvisor }
-}
-
 // Transform defines the interface for a single transformation step
 type Transform interface {
 	// Name returns the unique identifier for this transform
@@ -137,16 +131,14 @@ type TransformContext struct {
 	// ScenarioFlags contains configuration flags for the scenario
 	ScenarioFlags *typ.ScenarioFlags
 
+	// RuleFlags is the request's resolved rule flags (rule + scenario
+	// inheritance). Carried for transforms that need a rule-level decision the
+	// scenario flags cannot express, e.g. the MCP injection transform's
+	// web_tool opt-in. Zero when no rule is bound.
+	RuleFlags typ.RuleFlags
+
 	// IsStreaming indicates if this is a streaming request
 	IsStreaming bool
-
-	// IsAdvisorRequest indicates if this is an advisor loopback request
-	// Used to prevent recursive MCP tool injection
-	IsAdvisorRequest bool
-
-	// HasNativeAdvisor indicates Claude Code native advisor semantics are already
-	// present in the request, so tingly-box must not inject or bridge a second advisor.
-	HasNativeAdvisor bool
 
 	// OriginalRequest stores the original request before any transformations
 	OriginalRequest interface{}

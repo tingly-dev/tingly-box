@@ -10,8 +10,10 @@ import type {ReactNode} from 'react';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import PairingCodePanel from './PairingCodePanel';
+import GroupInvitePanel from './GroupInvitePanel';
 import type {RemoteAccess} from './useRemoteAccess';
-import { fontMono } from '@/theme/fonts';
+import {PRIVILEGED, remoteRows} from './chatAccessActions';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { EntityLabel } from '@tingly/ui';
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
 import { radius } from '@tingly/ui/theme/radius';
@@ -41,8 +43,6 @@ interface Props {
 
 type ChatControl = 'control' | 'none' | 'blocked';
 
-// The one grant above start + approve: switching to a free path, sending files.
-const PRIVILEGED = 'remote_control.privileged';
 const privilegedOn = (chat: DirectChatDetail) => chatPermissionAllowed(chat, 'remote_control', PRIVILEGED);
 
 const rowSx = {p: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card} as const;
@@ -60,21 +60,6 @@ const section = (title: string, hint: string, body: ReactNode) => (
     </Box>
 );
 
-// Remote rows are always written as one atomic batch: a partial failure must
-// never leave start=allow with approve=deny, which silently breaks permission
-// replies. "Any folder and files" (privileged) has its own switch: giving
-// control back keeps whatever the chat already has, taking control away takes
-// the grant with it, and it is never turned on as a side effect.
-const remoteRows = (allow: boolean, keepPrivileged: boolean) => {
-    const effect = allow ? 'allow' as const : 'deny' as const;
-    return [
-        {capability: 'remote_control', action: 'access', effect},
-        {capability: 'remote_control', action: 'remote_control.start', effect},
-        {capability: 'remote_control', action: 'remote_control.approve', effect},
-        {capability: 'remote_control', action: PRIVILEGED, effect: allow && keepPrivileged ? 'allow' as const : 'deny' as const},
-    ];
-};
-
 const BotAccessDialog = ({open, bot, onClose, onChanged, scope = 'all', remoteAccess, inline = false}: Props) => {
     const {t} = useTranslation();
     const entities = useEntityLabels();
@@ -87,6 +72,7 @@ const BotAccessDialog = ({open, bot, onClose, onChanged, scope = 'all', remoteAc
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [actorGroup, setActorGroup] = useState<BotGroupDetail | null>(null);
+    const [inviteGroupID, setInviteGroupID] = useState<string | null>(null);
     const [externalActorID, setExternalActorID] = useState('');
     const [actorName, setActorName] = useState('');
     const [rename, setRename] = useState<{kind: 'chat' | 'group'; id: string; alias: string; label: string} | null>(null);
@@ -357,8 +343,12 @@ const BotAccessDialog = ({open, bot, onClose, onChanged, scope = 'all', remoteAc
                         }}>
                             {t('botAccess.addActor', {defaultValue: 'Add actor'})}
                         </Button>
+                        <Button size="small" onClick={() => setInviteGroupID(inviteGroupID === group.id ? null : group.id)}>
+                            {t('botAccess.inviteByCode', {defaultValue: 'Invite by code'})}
+                        </Button>
                     </Stack>
                 )}
+                {inviteGroupID === group.id && <GroupInvitePanel botUUID={bot!.uuid!} groupID={group.id}/>}
                 {remoteAllowed && actors.length > 0 && (
                     <Box sx={{mt: 0.5}}>
                         {actors.map((member) => (

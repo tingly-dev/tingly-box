@@ -7,60 +7,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/constant"
-	builtinserver "github.com/tingly-dev/tingly-box/internal/mcp/builtin_server"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
-
-const webtoolsFixtureEnv = "TINGLY_WEBTOOLS_E2E_FIXTURE"
-
-// The registered builtin source launches os.Executable() with mcp-builtin.
-// Re-execute the test binary as the *real* builtin stdio server, replacing only
-// its outbound HTTP boundary. No endpoint override exists in production.
-func maybeRunWebtoolsFixture() {
-	if len(os.Args) != 2 || os.Args[1] != "mcp-builtin" {
-		return
-	}
-	fixture, err := url.Parse(os.Getenv(webtoolsFixtureEnv))
-	if err != nil || fixture.Scheme != "http" || !strings.HasPrefix(fixture.Host, "127.0.0.1:") {
-		fmt.Fprintln(os.Stderr, "builtin test subprocess requires a loopback fixture")
-		os.Exit(2)
-	}
-	http.DefaultTransport = &webtoolsFixtureTransport{fixture: fixture, transport: &http.Transport{}}
-	if err := builtinserver.Serve(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	os.Exit(0)
-}
-
-type webtoolsFixtureTransport struct {
-	fixture   *url.URL
-	transport *http.Transport
-}
-
-func (t *webtoolsFixtureTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	if request.URL.Scheme != "https" || (request.URL.Host != "google.serper.dev" && request.URL.Host != "r.jina.ai") {
-		return nil, fmt.Errorf("webtools E2E blocked non-fixture destination %s", request.URL)
-	}
-	clone := request.Clone(request.Context())
-	endpoint := *request.URL
-	endpoint.Path = "/" + request.URL.Host + endpoint.Path
-	endpoint.Scheme, endpoint.Host = t.fixture.Scheme, t.fixture.Host
-	clone.URL, clone.Host = &endpoint, t.fixture.Host
-	return t.transport.RoundTrip(clone)
-}
 
 // TestServerWebtoolsGatewayE2E reuses the owned-tool model scenario and real HTTP
 // gateway. Unlike the generic echo cases, discovery and calls cross a stdio
@@ -84,13 +41,16 @@ func TestServerWebtoolsGatewayE2E(t *testing.T) {
 			}
 		}
 	}
-	for _, state := range []string{"source-disabled", "tool-disabled", "unconfigured"} {
-		t.Run(state, func(t *testing.T) {
-			runServerWebtoolsGateway(t, pairs[1], false, mcptools.BuiltinWebSearchToolName, state)
+	// Web tools follow the rule's web_tool flag only: a rule that does not
+	// select them gets none even with the source and its policies on, and a
+	// selected tool without a configured backend is not offered either.
+	for _, tool := range mcptools.DefaultBuiltinWebtoolNames() {
+		t.Run("not-selected/"+tool, func(t *testing.T) {
+			runServerWebtoolsGateway(t, pairs[1], false, tool, "not-selected")
 		})
 	}
-	t.Run("fetch-disabled", func(t *testing.T) {
-		runServerWebtoolsGateway(t, pairs[1], false, mcptools.BuiltinWebFetchToolName, "tool-disabled")
+	t.Run("unconfigured", func(t *testing.T) {
+		runServerWebtoolsGateway(t, pairs[1], false, mcptools.BuiltinWebSearchToolName, "unconfigured")
 	})
 }
 
@@ -122,15 +82,26 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 	if state == "unconfigured" {
 		key = ""
 	}
+	// The rule's web_tool selects the tool except in "not-selected", which
+	// turns the old global source switch and policies on to show they no longer
+	// offer anything; elsewhere the source stays disabled to show they are not needed.
+	notSelected := state == "not-selected"
+	// The fixture transport only intercepts serper/jina HTTP, so pin those
+	// backends; the product default (DeepSeek) would target api.deepseek.com,
+	// which this fixture does not serve.
 	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{
 		{ID: mcptools.BuiltinWebtoolsSourceID, Enabled: typ.BoolPtr(false)},
-		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(state != "source-disabled"),
-			Tools: []string{tool}, Env: map[string]string{"SERPER_API_KEY": key, webtoolsFixtureEnv: fixture.URL},
-			ToolPolicies: map[string]typ.MCPToolPolicy{tool: {Enabled: typ.BoolPtr(state != "tool-disabled")}}},
+		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(notSelected),
+			Tools: []string{tool}, Env: map[string]string{
+				"SERPER_API_KEY": key, "WEB_SEARCH_BACKEND": "serper", "WEB_FETCH_BACKEND": "jina",
+				webtoolsFixtureEnv: fixture.URL},
+			ToolPolicies: map[string]typ.MCPToolPolicy{tool: {Enabled: typ.BoolPtr(true)}}},
 	}}
-	// Seed config without enabling MCP: this is the central regression contract.
-	env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
-	require.False(t, env.appConfig.GetGlobalConfig().GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP))
+	var flags typ.RuleFlags
+	if !notSelected {
+		flags.WebTool = tool
+	}
+		env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
 	wire := runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, tool)
 	args := `{"query":"gateway-query","allowed_domains":["example.test"],"blocked_domains":["blocked.test"]}`
 	marker := "fixture-search-snippet"
@@ -170,7 +141,7 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 		}
 		scenario.MockResponses[format] = builder
 	}
-	path, body, _ := routedRequest(env, pair.Source, pair.Target, scenario, streaming)
+	path, body, _ := routedRequestWithFlags(env, pair.Source, pair.Target, scenario, streaming, flags)
 	var request map[string]any
 	require.NoError(t, json.Unmarshal(body, &request))
 	if pair.Source == protocol.TypeOpenAIChat {
@@ -204,8 +175,8 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 		native, otherNative = otherNative, native
 	}
 	if state != "ready" {
-		require.Len(t, captured, 1, "disabled/unconfigured tools must not start a model continuation")
-		require.Zero(t, calls.Load(), "disabled/unconfigured tools must not contact services")
+		require.Len(t, captured, 1, "unselected/unconfigured tools must not start a model continuation")
+		require.Zero(t, calls.Load(), "unselected/unconfigured tools must not contact services")
 		require.NotContains(t, string(toolsJSON), wire)
 		require.Contains(t, string(toolsJSON), `"name":"`+native+`"`, "native tool must survive without a ready replacement")
 		return

@@ -43,6 +43,19 @@ func NewRemoteChatStore(db *gorm.DB) *RemoteChatStore {
 
 func (s *RemoteChatStore) ready() bool { return s != nil && s.db != nil }
 
+// rekeyWeixinChatOwners replaces the bot id that older weixin SDKs reported
+// as every WeChat sender (see rekeyWeixinDirectPeers) in owner_id and
+// paired_sender_id. A WeChat chat is one-to-one and its chat id is the user,
+// so the user is the chat id. Idempotent.
+func rekeyWeixinChatOwners(db *gorm.DB) error {
+	for _, column := range []string{"owner_id", "paired_sender_id"} {
+		if err := db.Exec(`UPDATE remote_chats SET `+column+` = chat_id WHERE platform = ? AND `+column+` <> '' AND `+column+` <> chat_id`, "weixin").Error; err != nil {
+			return fmt.Errorf("re-key weixin %s: %w", column, err)
+		}
+	}
+	return nil
+}
+
 // ---------- mapping ----------
 
 func encodeProjectHistory(paths []string) string {
@@ -214,8 +227,9 @@ func (s *RemoteChatStore) UpdateChat(chatID string, fn func(*bot.Chat)) error {
 	}
 
 	// No SELECT ... FOR UPDATE here: SQLite has no row locks, and the write
-	// at the end of the transaction is what serializes concurrent updaters
-	// (busy_timeout covers the upgrade contention).
+	// at the end of the transaction is what serializes concurrent updaters.
+	// The transaction begins as a writer (_txlock=immediate in OpenSQLite):
+	// busy_timeout alone does not cover a reader-to-writer upgrade.
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var rec RemoteChatRecord
 		err := tx.Where("chat_id = ?", chatID).First(&rec).Error

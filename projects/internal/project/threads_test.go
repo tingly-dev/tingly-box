@@ -57,6 +57,19 @@ type testFixture struct {
 // newFixture runs every thread turn through script, a stand-in for Claude
 // Code (one-shot turns: no pool).
 func newFixture(t *testing.T, script func(turn *enginetest.Turn) error) *testFixture {
+	a := &enginetest.Agent{Script: script}
+	return newFixtureWith(t, a, Agents{Service: a.Service()})
+}
+
+// newFixtureWith is newFixture over the given agents (a is what the fixture
+// reports launches of).
+func newFixtureWith(t *testing.T, a *enginetest.Agent, agents Agents) *testFixture {
+	return newFixtureWithHost(t, a, agents, staticEnv{})
+}
+
+// newFixtureWithHost is newFixtureWith over host, for tests that change what
+// threads launch with.
+func newFixtureWithHost(t *testing.T, a *enginetest.Agent, agents Agents, host ThreadEnv) *testFixture {
 	store, err := db.Open(":memory:")
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
@@ -65,8 +78,7 @@ func newFixture(t *testing.T, script func(turn *enginetest.Turn) error) *testFix
 	p := &db.Project{Name: "Demo", Goal: "Ship it", Instructions: "Be careful.", Repos: []db.Repo{{Path: repo, BaseBranch: "main"}}}
 	mkProject(t, store, p)
 	require.NoError(t, layout.Ensure(p.ID))
-	a := &enginetest.Agent{Script: script}
-	th := NewThreads(store, layout, NewHub(), Agents{Service: a.Service()}, staticEnv{})
+	th := NewThreads(store, layout, NewHub(), agents, host)
 	t.Cleanup(func() { shutdownAndSettle(th) })
 	f := &testFixture{store: store, threads: th, agent: a, project: p, repo: repo, reports: make(chan Report, 10)}
 	th.OnReport = func(rep Report) { f.reports <- rep }
@@ -167,12 +179,16 @@ func TestThreadCommitsBecomeReady(t *testing.T) {
 	assert.Equal(t, "Added feature.txt and committed it.", rep.Text)
 	assert.EqualValues(t, 5, got.OutputTokens)
 
-	d, err := f.threads.Diff(context.Background(), th.ID)
+	_, err = f.threads.PRDiff(context.Background(), th.ID, 12)
+	require.Error(t, err, "a PR the thread does not hold has no diff")
+	addOpenPR(t, f, th, 12)
+	d, err := f.threads.PRDiff(context.Background(), th.ID, 12)
 	require.NoError(t, err)
+	assert.Equal(t, "local", d.Source)
 	require.Len(t, d.Files, 1)
 	assert.Equal(t, "feature.txt", d.Files[0].Path)
 	assert.Equal(t, "added", d.Files[0].Status)
-	fd, err := f.threads.DiffFile(context.Background(), th.ID, "feature.txt", "")
+	fd, err := f.threads.PRDiffFile(context.Background(), th.ID, 12, "feature.txt", "")
 	require.NoError(t, err)
 	assert.Contains(t, fd.Patch, "+x")
 }
@@ -191,7 +207,7 @@ func TestMergeNeedsOneOfTwoMethods(t *testing.T) {
 // origin that git pushes to a local bare repository, and a fake GitHub.
 func mergeFixture(t *testing.T) (*testFixture, *db.Thread, *fakeGitHub, string) {
 	t.Helper()
-	f := newFixture(t, func(turn *enginetest.Turn) error {
+	return mergeFixtureWith(t, func(turn *enginetest.Turn) error {
 		dir := turn.Opts.ProjectPath
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "feature.txt"), []byte("x\n"), 0o644))
 		run(t, dir, "git", "add", ".")
@@ -199,12 +215,20 @@ func mergeFixture(t *testing.T) (*testFixture, *db.Thread, *fakeGitHub, string) 
 		turn.Say("Added feature.txt.", 1, 1)
 		return nil
 	})
+}
+
+// mergeFixtureWith is mergeFixture with the thread's turns run by script; the
+// first turn must commit something.
+func mergeFixtureWith(t *testing.T, script func(turn *enginetest.Turn) error) (*testFixture, *db.Thread, *fakeGitHub, string) {
+	t.Helper()
+	f := newFixture(t, script)
 	remote := t.TempDir()
 	run(t, remote, "git", "init", "-q", "--bare", "-b", "main")
 	run(t, f.repo, "git", "remote", "add", "origin", "https://github.com/acme/widgets.git")
 	run(t, f.repo, "git", "config", "url."+remote+".insteadOf", "https://github.com/acme/widgets.git")
 	run(t, f.repo, "git", "push", "-q", "origin", "main")
 	gh := newFakeGitHub()
+	gh.gitURL = remote
 	links := NewLinks(f.store, gh, f.threads.republish)
 	f.threads.links = func() *Links { return links }
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Add feature", Task: "add feature.txt"})
@@ -214,7 +238,7 @@ func mergeFixture(t *testing.T) (*testFixture, *db.Thread, *fakeGitHub, string) 
 	return f, th, gh, remote
 }
 
-func TestSquashMergesThePROnGitHubAndResolvesTheThread(t *testing.T) {
+func TestSquashMergesThePROnGitHubAndLeavesTheThreadOpen(t *testing.T) {
 	f, th, gh, remote := mergeFixture(t)
 	head := run(t, f.repo, "git", "rev-parse", "HEAD")
 	sha := run(t, f.repo, "git", "rev-parse", th.Branch)
@@ -225,7 +249,8 @@ func TestSquashMergesThePROnGitHubAndResolvesTheThread(t *testing.T) {
 	calls := strings.Join(gh.called(), "\n")
 	assert.Contains(t, calls, fmt.Sprintf(`create-pr acme/widgets "Add the feature" head=%s base=main draft=false`, th.Branch), "a PR is opened first, titled by the message")
 	assert.Contains(t, calls, fmt.Sprintf(`squash-pr acme/widgets #11 sha=%s title="Add the feature" message="Body."`, sha), "then squash-merged at the pushed commit")
-	assert.Equal(t, db.ThreadResolved, got.Status)
+	assert.Equal(t, db.ThreadIdle, got.Status, "merged work rests: nothing waits for review, and the user decides whether the thread is done")
+	assert.Nil(t, got.ResolvedAt)
 	assert.NotNil(t, got.MergedAt)
 	require.Len(t, got.Links, 1)
 	assert.Equal(t, db.LinkStateMerged, got.Links[0].State)
@@ -244,8 +269,8 @@ func TestSquashMergesAnAlreadyOpenPR(t *testing.T) {
 	calls := strings.Join(gh.called(), "\n")
 	assert.NotContains(t, calls, "create-pr", "no second PR")
 	assert.Contains(t, calls, fmt.Sprintf("squash-pr acme/widgets #%d", existing.Number))
-	assert.Contains(t, calls, `title="" message=""`, "an empty message leaves GitHub's default")
-	assert.Equal(t, db.ThreadResolved, got.Status)
+	assert.Contains(t, calls, `title="Already open (#11)" message=""`, "an empty message is the PR's own title and number, and its description, as gh pr merge words it")
+	assert.Equal(t, db.ThreadIdle, got.Status)
 }
 
 func TestSquashRefusedByGitHubLeavesThePROpenAndTheThreadAlone(t *testing.T) {
@@ -263,7 +288,7 @@ func TestSquashRefusedByGitHubLeavesThePROpenAndTheThreadAlone(t *testing.T) {
 	assert.Equal(t, db.LinkStateOpen, got.Links[0].State)
 }
 
-func TestSquashAfterTheMergeToolOnlyClosesTheThread(t *testing.T) {
+func TestSquashAfterTheMergeToolOnlyRecordsTheMerge(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
 	require.NoError(t, err)
@@ -273,7 +298,8 @@ func TestSquashAfterTheMergeToolOnlyClosesTheThread(t *testing.T) {
 
 	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
 	require.NoError(t, err)
-	assert.Equal(t, db.ThreadResolved, got.Status)
+	assert.Equal(t, db.ThreadIdle, got.Status)
+	assert.NotNil(t, got.MergedAt)
 	assert.Len(t, gh.called(), before, "GitHub is not asked again")
 	_, err = f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
 	assert.ErrorContains(t, err, "already merged")
@@ -300,11 +326,24 @@ func TestMergeRequestPushesTheBranchOpensAPRAndLinksIt(t *testing.T) {
 	assert.Equal(t, head, run(t, f.repo, "git", "rev-parse", "HEAD"), "the main checkout is untouched")
 }
 
-func TestMergeRequestDefaultsTitleAndBodyFromTheThread(t *testing.T) {
+func TestMergeRequestDefaultsTitleAndBodyFromTheCommits(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	_, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest})
 	require.NoError(t, err)
-	assert.Contains(t, gh.called(), fmt.Sprintf(`create-pr acme/widgets "Add feature" head=%s base=main draft=false`, th.Branch))
+	// The branch has one commit: its subject is the title, as gh pr create --fill takes it.
+	subject := run(t, f.repo, "git", "log", "-1", "--format=%s", th.Branch)
+	assert.Contains(t, gh.called(), fmt.Sprintf(`create-pr acme/widgets %q head=%s base=main draft=false`, subject, th.Branch))
+}
+
+// A description given without a title is kept; only the title comes from the commits.
+func TestMergeRequestKeepsAGivenBodyWithoutATitle(t *testing.T) {
+	f, th, gh, _ := mergeFixture(t)
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeMergeRequest, Body: "Written by hand."})
+	require.NoError(t, err)
+	require.Len(t, got.Links, 1)
+	gh.mu.Lock()
+	defer gh.mu.Unlock()
+	assert.Equal(t, "Written by hand.", gh.items[got.Links[0].Number].Body)
 }
 
 func TestMergeRequestLinksAnExistingPRInsteadOfOpeningAnother(t *testing.T) {
@@ -769,7 +808,7 @@ func TestThreadsShareRepositoryWhenWorktreesDisabled(t *testing.T) {
 	assert.Contains(t, threadSystemPrompt(f.threads.layout, f.project, first), "shared repository checkout")
 	_, err = f.threads.Merge(context.Background(), first.ID, MergeSpec{Method: MergeSquash})
 	require.Error(t, err)
-	_, err = f.threads.Diff(context.Background(), first.ID)
+	_, err = f.threads.PRDiff(context.Background(), first.ID, 1)
 	require.Error(t, err)
 	f.project.DisableWorktree = false
 	third, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Third", Task: "z"})
@@ -814,4 +853,43 @@ func TestSetTitle(t *testing.T) {
 
 	_, err = f.threads.SetTitle(th.ID, "   ")
 	assert.ErrorIs(t, err, ErrEmptyTitle)
+}
+
+// addOpenPR records an open PR for the thread's branch, as a refresh would.
+func addOpenPR(t *testing.T, f *testFixture, th *db.Thread, number int) {
+	t.Helper()
+	require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
+		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: number, State: db.LinkStateOpen, Head: th.Branch, Base: th.BaseBranch, Role: db.LinkOpened})
+	}))
+}
+
+func TestParseAutoAnswer(t *testing.T) {
+	cases := []struct {
+		in    string
+		mode  string
+		after time.Duration
+		ok    bool
+	}{
+		{"", "", 0, true},
+		{"off", "off", 0, true},
+		{"now", "now", 0, true},
+		{"delay", "delay", AutoAnswerAfter, true},
+		{"delay:1", "delay", time.Minute, true},
+		{"delay:45", "delay", 45 * time.Minute, true},
+		{"delay:60", "delay", time.Hour, true},
+		{"delay:0", "", 0, false},
+		{"delay:61", "", 0, false},
+		{"delay:-5", "", 0, false},
+		{"delay:05", "", 0, false},
+		{"delay:1.5", "", 0, false},
+		{"delay:", "", 0, false},
+		{"off:5", "", 0, false},
+	}
+	for _, c := range cases {
+		mode, after, ok := parseAutoAnswer(c.in)
+		assert.Equal(t, c.ok, ok, c.in)
+		assert.Equal(t, c.mode, mode, c.in)
+		assert.Equal(t, c.after, after, c.in)
+		assert.Equal(t, c.ok, ValidAutoAnswer(c.in), c.in)
+	}
 }

@@ -15,6 +15,8 @@ import (
 type ListResponse struct {
 	Success  bool          `json:"success"`
 	Settings []db.Settings `json:"settings"`
+	// Statuses is each configured bot's runtime status, keyed by UUID.
+	Statuses map[string]BotStatus `json:"statuses,omitempty"`
 }
 
 // SettingsResponse represents the response for a single ImBot settings

@@ -30,7 +30,7 @@ import {
     RULE_PROTOCOLS,
 } from './probeConfig';
 import { ProbeControls } from './ProbeControls';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import api from '@/services/api';
 import { ProbeDevControls } from './ProbeDialogDevControls';
 import {
@@ -160,14 +160,14 @@ export const ProbeDialog: React.FC<ProbeDialogProps> = ({
             return { value, options: RULE_PROTOCOLS, locked: false, disabled: false };
         }
         if (providerInfo?.api_style === 'google') {
-            return { value: axes.protocol, options: [], locked: true, disabled: true, lockHint: t('probe.protocolGoogle') };
+            return { value: axes.protocol, options: [], locked: true, disabled: true, lockHint: t('probe.protocolGoogle'), fallbackLabel: 'Google SDK' };
         }
         return {
             value: axes.protocol,
             options: protoAvail.options,
             locked: protoAvail.locked,
             disabled: false,
-            lockHint: t('probe.protocolLockedProvider'),
+            lockHint: protoAvail.locked ? t('probe.protocolLockedProvider') : undefined,
         };
     }, [targetType, scenario, providerInfo, axes.protocol, protoAvail, t]);
 

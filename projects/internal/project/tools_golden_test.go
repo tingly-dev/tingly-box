@@ -54,6 +54,10 @@ func TestToolListGolden(t *testing.T) {
 				desc = regexp.MustCompile(`(?s)Publish a file to this conversation so the user can see it\..*`).ReplaceAllString(desc, "Publish a file to this conversation so the user can see it. <guidance>")
 			}
 			fmt.Fprintf(&b, "[%s] %s\n  description: %s\n  schema: %s\n", c.name, tool.Name, desc, schema)
+			if tool.Annotations != nil && tool.Annotations.ReadOnlyHint {
+				// Claude Code runs read-only tools of one response in parallel.
+				b.WriteString("  readOnly: true\n")
+			}
 			if tool.OutputSchema != nil {
 				output, err := json.Marshal(tool.OutputSchema)
 				require.NoError(t, err)
@@ -174,6 +178,7 @@ func TestCoordinatorToolOutputsGolden(t *testing.T) {
 	call("request_decision", map[string]any{"question": "Ship now?", "options": []map[string]string{{"label": "Yes", "consequence": "ships"}, {"label": "No"}}, "recommended": 1, "reason": "safer"})
 	call("request_decision", map[string]any{"question": "One option?", "options": []map[string]string{{"label": "Only"}}, "recommended": 0})
 	call("request_decision", map[string]any{"question": "Bad index?", "options": []map[string]string{{"label": "A"}, {"label": "B"}}, "recommended": 5})
+	call("request_decision", map[string]any{"question": "Drop it?", "options": []map[string]string{{"label": "A"}, {"label": "B"}}, "recommended": 0, "thread_id": "nope"})
 	call("propose_threads", map[string]any{"threads": []map[string]string{{"title": "Plan A", "task": "do a"}, {"title": "Plan B", "task": "do b", "base": "main"}}})
 	call("propose_threads", map[string]any{"threads": []map[string]string{}})
 
@@ -217,6 +222,12 @@ func TestCoordinatorToolOutputsGolden(t *testing.T) {
 	call("message_thread", map[string]any{"thread_id": first[:8], "message": "The user's own words, quoted by the system: yes"})
 	call("message_thread", map[string]any{"thread_id": "zzzz", "message": "hi"})
 
+	call("stop_thread", map[string]any{"thread_id": first[:8]})
+	call("stop_thread", map[string]any{"thread_id": first[:8], "cite": []string{"nope"}})
+	call("stop_thread", map[string]any{"thread_id": "zzzz", "cite": []string{user.ID[:8]}})
+	call("stop_thread", map[string]any{"thread_id": first[:8], "cite": []string{user.ID[:8]}})
+	call("stop_thread", map[string]any{"thread_id": first[:8], "cite": []string{user.ID[:8]}})
+
 	// Renaming and resolving.
 	call("rename_thread", map[string]any{"thread_id": second[:8], "title": "Renamed second"})
 	call("rename_thread", map[string]any{"thread_id": second[:8], "title": "   "})
@@ -259,7 +270,7 @@ func TestCoordinatorToolOutputsGolden(t *testing.T) {
 	// starts here). This pins that as it is today.
 	current, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
-	turn.begin(current, false)
+	turn.begin(current, false, ToolOrigin{})
 	call("update_instructions", map[string]any{"instructions": "Be brief."})
 	call("list_threads", map[string]any{})
 

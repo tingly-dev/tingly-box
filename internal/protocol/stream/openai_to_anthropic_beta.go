@@ -1,8 +1,8 @@
 package stream
 
 import (
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
 )
 
 // NewOpenAIChatToAnthropicBetaConverter creates the transport-free beta stream

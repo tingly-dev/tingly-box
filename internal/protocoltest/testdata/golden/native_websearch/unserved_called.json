@@ -1,0 +1,44 @@
+{
+  "container": null,
+  "content": [
+    {
+      "id":"<ID1>",
+      "input": {
+        "query": "gateway-query"
+      },
+      "name": "web_search",
+      "type": "server_tool_use"
+    },
+    {
+      "content": {
+        "error_code": "unavailable",
+        "type": "web_search_tool_result_error"
+      },
+      "tool_use_id":"<ID1>",
+      "type": "web_search_tool_result"
+    },
+    {
+      "text": "owned-tool-final",
+      "type": "text"
+    }
+  ],
+  "diagnostics": null,
+  "id":"<ID2>",
+  "model": "pv-anthropic_beta-to-openai_chat-native_web_case",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": null,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": null,
+    "input_tokens": 12,
+    "output_tokens": 5,
+    "output_tokens_details": null,
+    "server_tool_use": null,
+    "service_tier": null
+  }
+}

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/internal/otel"
 	"github.com/tingly-dev/tingly-box/internal/otel/tracker"
 	"github.com/tingly-dev/tingly-box/internal/protocolserver"
@@ -33,6 +34,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/obs"
 	"github.com/tingly-dev/tingly-box/internal/probe"
 	"github.com/tingly-dev/tingly-box/internal/protocolserver/servertool"
+	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/hooks"
 	guardrailsmodule "github.com/tingly-dev/tingly-box/internal/server/module/guardrails"
 	imbotmodule "github.com/tingly-dev/tingly-box/internal/server/module/imbot"
@@ -57,6 +59,11 @@ type Server struct {
 	httpServer *http.Server
 	watcher    *config.Watcher
 
+	// schema is true only for the route-description server GenerateOpenAPI
+	// builds: route registration must then skip anything that touches disk
+	// or starts work (see engineModules / apiModules).
+	schema bool
+
 	// multi-mode logger for text + JSON + memory output
 	multiLogger *obs.MultiLogger
 
@@ -80,6 +87,11 @@ type Server struct {
 	// using the interface keeps the seam narrow and replaces the previous
 	// untyped interface{} that required inline type assertions everywhere.
 	imbotSettingsHandler imbotmodule.LifecycleController
+
+	// remoteHosts owns the SSH connections to other tingly-box instances
+	// (.design/remote-hosts.md). Nil when the feature's config dir is unknown
+	// or its secrets file is unusable.
+	remoteHosts *remotehost.Manager
 
 	// remote middle-layer state. The channel registry holds running
 	// imbot Channel adapters; the interaction registry stores pending
@@ -116,8 +128,8 @@ type Server struct {
 	// servertool pipeline — owns virtual tool providers and hook list
 	servertoolPipeline *servertool.Pipeline
 	// servertoolProviders are extra in-process server tools supplied through
-	// WithServertoolProviders; registerAdviserFromConfig re-registers them on
-	// every pipeline rebuild (startup and config hot reload).
+	// WithServertoolProviders; registerServertoolPipeline registers them at
+	// startup.
 	servertoolProviders []servertool.ToolProvider
 
 	// guardrails runtime state (owned by protocolserver; constructed in
@@ -157,12 +169,16 @@ type Server struct {
 	// projects is nil when it could not open its store; Stop closes it so
 	// no thread's Claude Code process outlives the server.
 	projects *projectsapp.App
+	// designAgents runs the Design editor's agent; nil uses the Claude Code CLI.
+	designAgents *agentboot.AgentService
 
 	// options
 	enableUI    bool
 	openBrowser bool
 	host        string
 	debug       bool
+	// listenPort is the port Start listens on; 0 before Start.
+	listenPort int
 
 	// httpTimeouts overrides the http.Server ReadHeaderTimeout/ReadTimeout/
 	// WriteTimeout/IdleTimeout values Start() otherwise hardcodes. Zero
@@ -198,6 +214,11 @@ type Server struct {
 
 	// launchSource is how this process was itself invoked ("", "binary", "npx", "npm") — see WithLaunchSource.
 	launchSource string
+
+	// instanceToken is echoed on the health endpoint so a launcher can prove
+	// the response came from the server it just started (see
+	// WithInstanceToken and internal/command/readiness).
+	instanceToken string
 
 	// webHandler serves the status, log, request-trace and token endpoints
 	// (log_handler.go, model_request_handler.go, status_handler.go,
@@ -239,6 +260,8 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	for _, opt := range allOpts {
 		opt(server)
 	}
+	// Config apply points local clients at the listen address (LocalBaseURL).
+	cfg.SetServerListenHost(server.host)
 
 	// Set gin mode based on debug flag
 	if server.debug {
@@ -298,7 +321,6 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 
 	// Auto-load guardrails if enabled and not injected explicitly.
 	server.initGuardrailsRuntime()
-	server.guardrailsState.RefreshCredentialCacheOrWarn("server init")
 
 	// Initialize multi-mode memory log middleware for HTTP request logging
 	// Logs are written to both multi-mode logger (persistence) and memory (quick access)
@@ -415,9 +437,10 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	}
 	server.mcpRuntime = mcpruntime.NewRuntime(cfg.GetMCPRuntimeConfig)
 	server.mcpRuntime.SetClientPool(server.clientPool)
+	server.registerImageMCP()
+	server.registerAdvisorMCP()
 
-	// Register adviser as virtual tool if configured
-	server.registerAdviserFromConfig()
+	server.registerServertoolPipeline()
 
 	// E2E probe service handles /api/v2/probe end-to-end without touching *Server.
 	server.probeE2e = probe.NewE2EProber(cfg, server.clientPool)
@@ -526,6 +549,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 		GetOrCreateScenarioSink: server.GetOrCreateScenarioSink,
 		GuardrailsState:         server.guardrailsState,
 		QuotaReader:             server.quotaManager,
+		AccountPermissions:      accountPermissions(server.config),
 	})
 
 	// Setup middleware
@@ -588,26 +612,10 @@ func (s *Server) Cancel() context.CancelFunc {
 	return s.cancel
 }
 
-// registerAdviserFromConfig reads the MCP config and registers the adviser
-// virtual tool if an enabled advisor source is found.
-func (s *Server) registerAdviserFromConfig() {
+// registerServertoolPipeline registers the in-process server tools supplied
+// through WithServertoolProviders into the runtime's virtual registry.
+func (s *Server) registerServertoolPipeline() {
 	pipeline := servertool.NewPipeline()
-	if mcpCfg := s.mcpRuntime.GetConfig(); mcpCfg != nil {
-		for _, source := range mcpCfg.Sources {
-			if source.Advisor == nil || source.Enabled == nil || !*source.Enabled {
-				continue
-			}
-			advisorCfg := *source.Advisor
-
-			if advisorCfg.ProviderResolver == nil {
-				advisorCfg.ProviderResolver = s.config.GetProviderByUUID
-			}
-
-			pipeline.Register(servertool.NewProvider(advisorCfg, s.clientPool, s.mcpRuntime.SessionStore()))
-			logrus.Info("mcp: registered adviser via servertool pipeline")
-			break
-		}
-	}
 	for _, provider := range s.servertoolProviders {
 		if provider != nil {
 			pipeline.Register(provider)
@@ -635,6 +643,13 @@ func (s *Server) setupConfigWatcher() {
 
 	s.watcher = watcher
 
+	// Projects is built in setupRoutes, before this watcher exists; tell it
+	// here that a saved config (rules, profiles, the listen address, the
+	// token, a hand edit) changes what its resident sessions launch with.
+	if !s.schema {
+		watcher.AddCallback(func(*config.Config) { s.projectsConfigChanged() })
+	}
+
 	// Add callback for configuration changes
 	watcher.AddCallback(func(newConfig *config.Config) {
 		logrus.Debugln("Configuration updated, reloading...")
@@ -644,9 +659,6 @@ func (s *Server) setupConfigWatcher() {
 
 		// Re-sync guardrails based on updated config flags.
 		s.syncGuardrailsFromConfig()
-
-		// Re-register adviser with expanded env vars in case advisor config changed.
-		s.registerAdviserFromConfig()
 	})
 }
 
@@ -689,4 +701,21 @@ func initQuotaManager(cfg *config.Config) (*quota.Manager, error) {
 // .design/vision-proxy.md for the design.
 func (s *Server) applyVisionProxy(c *gin.Context, scenarioType typ.RuleScenario, rule *typ.Rule, typedRequest any) {
 	s.visionProxyService.Apply(c.Request.Context(), s.config, scenarioType, rule, typedRequest)
+}
+
+// accountPermissions exposes the API token store's permission checks to the
+// model handler. nil means every permission is denied, which is what a config
+// without a store manager (tests, schema-only runs) should get.
+func accountPermissions(cfg *config.Config) protocolserver.AccountPermissionReader {
+	if cfg == nil {
+		return nil
+	}
+	sm := cfg.StoreManager()
+	if sm == nil {
+		return nil
+	}
+	if store := sm.APIToken(); store != nil {
+		return store
+	}
+	return nil
 }

@@ -25,6 +25,13 @@ type Launcher interface {
 	CheckLaunch(ctx context.Context, profile, model string) error
 }
 
+// MCPLauncher supplies the host's MCP configuration for a Claude Code profile
+// ("" for the host's default launch). A blank path means there is no available
+// MCP connection.
+type MCPLauncher interface {
+	LaunchMCP(ctx context.Context, profile string) (path string, err error)
+}
+
 // Handoffer names the program that starts Claude Code in a terminal the way
 // the host's turns do under profile, when that is not plain `claude`. Projects
 // adds the session, its model and the folder, quoted for the user's shell.
@@ -85,11 +92,30 @@ func (m *Threads) SetProfile(ctx context.Context, id, profile string) (*db.Threa
 	out, err := m.update(id, func(t *db.Thread) { t.Profile, t.Model = profile, model })
 	if err == nil {
 		m.addEvent(out, &db.ThreadEvent{Kind: db.EvSystem, Content: "profile: " + orDefault(profile)})
+		// A profile is a launch-time setting: apply it now (the engine closes
+		// an idle process, or leaves the next turn to restart it).
+		m.refreshLaunchNow(id)
 	}
 	return out, err
 }
 
-// SetWorkerProfile selects a profile for a project worker, or restores inheritance.
+// ResetThreadModels publishes the reset before another update can publish a
+// worker snapshot. Preview only reads the store and needs no event ordering.
+func (m *Threads) ResetThreadModels(id string, confirm *db.ThreadModelReset) (db.ThreadModelReset, error) {
+	if confirm == nil {
+		return m.store.ResetThreadModels(id, nil)
+	}
+	m.launchMu.Lock()
+	defer m.launchMu.Unlock()
+	result, err := m.store.ResetThreadModels(id, confirm)
+	if err == nil && result.Affected > 0 {
+		m.hub.Publish(Event{Type: EventThreadModelsReset, ProjectID: id})
+	}
+	return result, err
+}
+
+// SetWorkerProfile selects a profile for a project worker. inherit copies the
+// project's current profile and model onto it again (a reset, not a link).
 func (m *Threads) SetWorkerProfile(ctx context.Context, id, profile string, inherit bool) (*db.Thread, error) {
 	t, err := m.store.GetThread(id)
 	if err != nil {
@@ -108,24 +134,47 @@ func (m *Threads) SetWorkerProfile(ctx context.Context, id, profile string, inhe
 			return nil, err
 		}
 	}
-	return m.update(id, func(t *db.Thread) {
-		if inherit {
-			t.ProfileOverride = nil
-		} else {
-			t.ProfileOverride = &profile
-		}
-		t.ModelOverride = ""
-	})
-}
-func workerProfile(p *db.Project, t *db.Thread) string {
-	if t.ProfileOverride != nil {
-		return *t.ProfileOverride
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return nil, err
 	}
-	return p.ThreadProfile
+	out, err := m.updateWith(id, m.store.SaveWorkerLaunch, func(t *db.Thread) {
+		if inherit {
+			profile = p.ThreadProfile
+			t.ModelOverride = p.ThreadModel
+		} else {
+			t.ModelOverride = ""
+		}
+		t.ProfileOverride = &profile
+	})
+	if err == nil {
+		m.refreshLaunchNow(id)
+	}
+	return out, err
 }
 
-// SetModel sets the model the thread's next turn asks for. Empty restores
-// the project's model for a worker, or the host profile's default for a folder.
+// A nil profile and empty model together mark a reset worker. A pinned
+// empty profile instead means the connection, even if the project changes.
+func workerLaunch(p *db.Project, t *db.Thread) (string, string) {
+	if t.ProfileOverride != nil {
+		return *t.ProfileOverride, t.ModelOverride
+	}
+	if t.ModelOverride != "" {
+		return "", t.ModelOverride
+	}
+	return p.ThreadProfile, p.ThreadModel
+}
+
+func threadProfile(p *db.Project, t *db.Thread, folder bool) string {
+	if folder {
+		return t.Profile
+	}
+	profile, _ := workerLaunch(p, t)
+	return profile
+}
+
+// SetModel sets the model the thread's next turn asks for. Empty is the
+// default model of the thread's profile (the connection's when it has none).
 func (m *Threads) SetModel(ctx context.Context, id, model string) (*db.Thread, error) {
 	model = strings.TrimSpace(model)
 	t, err := m.store.GetThread(id)
@@ -135,34 +184,43 @@ func (m *Threads) SetModel(ctx context.Context, id, model string) (*db.Thread, e
 	if t.Agent == db.AgentLLM {
 		return nil, errors.New("not available on a project's main thread; use the project's own settings")
 	}
-	folder := m.isFolder(t.ProjectID)
-	if l, ok := m.env.(Launcher); ok && model != "" {
-		profile := t.Profile
-		if !folder {
-			p, err := m.store.GetProject(t.ProjectID)
-			if err != nil {
-				return nil, err
-			}
-			profile = workerProfile(p, t)
-		}
-		if err := l.CheckLaunch(ctx, profile, model); err != nil {
-			return nil, err
-		}
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return nil, err
 	}
-	out, err := m.update(id, func(t *db.Thread) {
+	folder := p.Type == db.ProjectFolder
+	// Validate the exact profile being pinned, under the row lock.
+	save := func(current *db.Thread) error {
+		if l, ok := m.env.(Launcher); ok && model != "" {
+			if err := l.CheckLaunch(ctx, threadProfile(p, current, folder), model); err != nil {
+				return err
+			}
+		}
+		if folder {
+			return m.store.SaveThread(current)
+		}
+		return m.store.SaveWorkerLaunch(current)
+	}
+	out, err := m.updateWith(id, save, func(t *db.Thread) {
 		if folder {
 			t.Model = model
 		} else {
+			profile, _ := workerLaunch(p, t)
+			t.ProfileOverride = &profile
 			t.ModelOverride = model
 		}
 	})
 	if err == nil {
 		m.addEvent(out, &db.ThreadEvent{Kind: db.EvSystem, Content: "model: " + orDefault(model)})
+		// The model is a live control (it takes effect from the next turn):
+		// push it now so that turn asks for it.
+		m.refreshLaunchNow(id)
 	}
 	return out, err
 }
 
-// SetEffort configures the next turn without changing project defaults.
+// SetEffort configures the thread's next turn; empty is the endpoint's default.
+// The project's defaults are never changed or consulted.
 func (m *Threads) SetEffort(id, effort string) (*db.Thread, error) {
 	effort = strings.TrimSpace(effort)
 	if !ValidEffort(effort) {
@@ -195,42 +253,31 @@ func (m *Threads) Handoff(id string) (string, error) {
 	if m.Running(id) {
 		return "", ErrBusy
 	}
+	if t.ForkFrom != "" {
+		return "", ErrForkPending
+	}
 	if err := m.engine.Release(m.sessionOf(id)); errors.Is(err, engine.ErrBusy) {
 		return "", ErrBusy
 	} else if err != nil {
 		return "", err
 	}
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	profile, model := t.Profile, t.Model
+	if p.Type != db.ProjectFolder {
+		profile, model = workerLaunch(p, t)
+	}
 	argv := []string{"claude"}
 	if h, ok := m.env.(Handoffer); ok {
-		profile := t.Profile
-		if !m.isFolder(t.ProjectID) {
-			if p, err := m.store.GetProject(t.ProjectID); err == nil {
-				profile = workerProfile(p, t)
-			}
-		}
 		argv = h.HandoffLaunch(profile)
 	}
 	argv = append(argv, "--resume", t.SessionID)
-	model := t.Model
-	if !m.isFolder(t.ProjectID) {
-		// A worker's Model is the model that last answered, not its next
-		// launch choice. Handoff must preserve the configured override/default.
-		model = t.ModelOverride
-		if model == "" && t.ProfileOverride == nil {
-			if p, err := m.store.GetProject(t.ProjectID); err == nil {
-				model = p.ThreadModel
-			}
-		}
-	}
 	if model != "" {
 		argv = append(argv, "--model", model)
 	}
 	effort := t.EffortOverride
-	if effort == "" && !m.isFolder(t.ProjectID) {
-		if p, err := m.store.GetProject(t.ProjectID); err == nil {
-			effort = p.ThreadEffort
-		}
-	}
 	if effort != "" {
 		argv = append(argv, "--effort", effort)
 	}

@@ -8,10 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -353,6 +356,78 @@ func TestDuplicateProfileEndpoint(t *testing.T) {
 	assert.Len(t, cfg.GetProfiles(typ.ScenarioClaudeCode), 5)
 }
 
+func TestProfileClaudeConfigKeepsSelectedValuesEqualToBase(t *testing.T) {
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
+	mainDir := filepath.Join(homeDir, ".claude")
+	require.NoError(t, os.Mkdir(mainDir, 0700))
+	mainSettings := filepath.Join(mainDir, "settings.json")
+	// Settings tb applied (they route through it), with telemetry cleared: a
+	// profile inherits them as Apply wrote them.
+	require.NoError(t, os.WriteFile(mainSettings, []byte(`{
+		"env":{"ANTHROPIC_BASE_URL":"http://localhost:12580/tingly/claude_code","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000","MCP_TIMEOUT":"1000"},
+		"permissions":{"defaultMode":"plan"}
+	}`), 0600))
+
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	profile, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "work")
+	require.NoError(t, err)
+	handler := NewHandler(cfg, &mockRemoteControlController{})
+	router := gin.New()
+	route := "/scenario/:scenario/profiles/:id/claude-config"
+	router.GET(route, handler.GetProfileClaudeConfig)
+	router.PUT(route, handler.UpdateProfileClaudeConfig)
+	endpoint := "/scenario/claude_code/profiles/" + profile.ID + "/claude-config"
+	request := func(method, body string) ProfileClaudeConfigData {
+		t.Helper()
+		req := httptest.NewRequest(method, endpoint, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		result := httptest.NewRecorder()
+		router.ServeHTTP(result, req)
+		require.Equal(t, http.StatusOK, result.Code, result.Body.String())
+		var response ProfileClaudeConfigResponse
+		require.NoError(t, json.Unmarshal(result.Body.Bytes(), &response))
+		return response.Data
+	}
+
+	keys := []string{"CLAUDE_CODE_MAX_OUTPUT_TOKENS", "DISABLE_TELEMETRY", "defaultMode"}
+	saved := request(http.MethodPut, `{
+		"preferences":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000","DISABLE_TELEMETRY":""},
+		"defaultMode":"plan",
+		"overrideKeys":["CLAUDE_CODE_MAX_OUTPUT_TOKENS","DISABLE_TELEMETRY","defaultMode"]
+	}`)
+	assert.True(t, saved.HasOverrides)
+	assert.Equal(t, keys, saved.OverrideKeys)
+	assert.Equal(t, saved.BasePreferences, saved.Preferences)
+	assert.Equal(t, saved.InheritedDefaultMode, saved.DefaultMode)
+
+	stored, ok := cfg.GetProfile(typ.ScenarioClaudeCode, profile.ID)
+	require.True(t, ok)
+	require.NotNil(t, stored.ClaudeCode)
+	assert.Equal(t, map[string]string{"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000"}, stored.ClaudeCode.Env)
+	assert.Equal(t, []string{"DISABLE_TELEMETRY"}, stored.ClaudeCode.UnsetEnv)
+	assert.Equal(t, "plan", stored.ClaudeCode.DefaultMode)
+
+	require.NoError(t, os.WriteFile(mainSettings, []byte(`{
+		"env":{"ANTHROPIC_BASE_URL":"http://localhost:12580/tingly/claude_code","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"32000","DISABLE_TELEMETRY":"1","MCP_TIMEOUT":"2000"},
+		"permissions":{"defaultMode":"auto"}
+	}`), 0600))
+	reloaded := request(http.MethodGet, "")
+	assert.Equal(t, keys, reloaded.OverrideKeys)
+	assert.Equal(t, "64000", reloaded.Preferences.ClaudeCodeMaxOutputTokens)
+	assert.Empty(t, reloaded.Preferences.DisableTelemetry)
+	assert.Equal(t, "2000", reloaded.Preferences.McpTimeout)
+	assert.Equal(t, "plan", reloaded.DefaultMode)
+
+	cleared := request(http.MethodPut, `{"preferences":{},"overrideKeys":[]}`)
+	assert.False(t, cleared.HasOverrides)
+	assert.Equal(t, []string{}, cleared.OverrideKeys)
+	assert.Equal(t, cleared.BasePreferences, cleared.Preferences)
+	assert.Equal(t, cleared.InheritedDefaultMode, cleared.DefaultMode)
+}
+
 func TestScenarioTypes(t *testing.T) {
 	// Test ScenarioFlagUpdateRequest
 	flagReq := ScenarioFlagUpdateRequest{
@@ -529,4 +604,43 @@ func TestUseClaudeCodeProfileEndpoint(t *testing.T) {
 	if assert.NotNil(t, mainRule) && assert.NotEmpty(t, mainRule.Services) {
 		assert.Equal(t, "work-model", mainRule.Services[0].Model)
 	}
+}
+
+// A Claude Code profile names the MCP profile its launches connect to; the
+// choice is validated and kept across other edits.
+func TestUpdateProfileMCPProfile(t *testing.T) {
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	require.NoError(t, cfg.SetToolConfig(config.ToolTypeMCPRuntime, &typ.MCPRuntimeConfig{Profiles: []typ.MCPProfile{{ID: "prof-1a2b3c4d", Name: "Work"}}}))
+	profile, err := cfg.CreateProfile(typ.ScenarioClaudeCode, "work")
+	require.NoError(t, err)
+	handler := NewHandler(cfg, &mockRemoteControlController{})
+	router := gin.New()
+	router.PUT("/scenario/:scenario/profiles/:id", handler.UpdateProfile)
+	put := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/scenario/claude_code/profiles/"+profile.ID, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	stored := func() string {
+		p, _ := cfg.GetProfile(typ.ScenarioClaudeCode, profile.ID)
+		return p.MCPProfile
+	}
+
+	require.Equal(t, "", stored(), "nothing is connected until the user chooses")
+	require.Equal(t, http.StatusOK, put(`{"mcp_profile":"prof-1a2b3c4d"}`).Code)
+	require.Equal(t, "prof-1a2b3c4d", stored())
+	require.Equal(t, http.StatusBadRequest, put(`{"mcp_profile":"prof-missing"}`).Code)
+	require.Equal(t, "prof-1a2b3c4d", stored(), "a refused choice changes nothing")
+	require.Equal(t, http.StatusOK, put(`{"name":"work"}`).Code)
+	require.Equal(t, "prof-1a2b3c4d", stored(), "an edit without the field keeps the choice")
+	require.Equal(t, http.StatusOK, put(`{"mcp_profile":"default"}`).Code)
+	require.Equal(t, "default", stored())
+	require.Equal(t, http.StatusOK, put(`{"mcp_profile":""}`).Code)
+	require.Equal(t, "", stored())
 }

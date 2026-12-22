@@ -23,6 +23,10 @@ type Tool struct {
 	ThreadOnly bool
 	// Strict refuses input properties the schema does not list.
 	Strict bool
+	// ReadOnly marks a tool that changes nothing (MCP readOnlyHint). Claude
+	// Code runs read-only tools of one response in parallel; every other MCP
+	// tool runs one at a time.
+	ReadOnly bool
 	// Output is the JSON Schema of the structured result, for a tool whose
 	// handler returns one (StructuredContent).
 	Output map[string]any
@@ -62,7 +66,37 @@ type ToolCall struct {
 	Project *db.Project
 	// Input is the validated JSON arguments.
 	Input json.RawMessage
+	// Origin is where the coordinator turn making the call came from. It is
+	// audit and permission input (an IM group's sender), never model input.
+	Origin ToolOrigin
 }
+
+// ToolOrigin is the source of a coordinator turn: the event that started it.
+// Its zero value is the local web, the owner of the app.
+type ToolOrigin struct {
+	// Kind is the event source (db.SourceIM, empty for the web).
+	Kind string
+	// Platform, ChatID, Actor and Group name the IM sender when Kind is im.
+	Platform string
+	ChatID   string
+	Actor    string
+	Group    bool
+	// Role is the sender's role at delivery (db.SourceRole*). RoleUnknown
+	// means it could not be determined.
+	Role string
+	// EventKind is the triggering event's kind (db.EvUser for a person's
+	// message). A turn started by a thread report, a system notice or any
+	// other automated event can read schedules but not write them.
+	EventKind string
+	// EventID is the conversation event that started the turn, and SessionID
+	// the coordinator session that answers it.
+	EventID   string
+	SessionID string
+}
+
+// IMGroup reports whether this is an IM group chat, where writes that change
+// the project for everyone need a privileged sender.
+func (o ToolOrigin) IMGroup() bool { return o.Kind == db.SourceIM && o.Group }
 
 func textResult(text string, isErr bool) *mcp.CallToolResult {
 	return &mcp.CallToolResult{IsError: isErr, Content: []mcp.Content{&mcp.TextContent{Text: text}}}

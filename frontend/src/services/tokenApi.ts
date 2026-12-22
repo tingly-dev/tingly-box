@@ -13,6 +13,7 @@ import {
     errorMessage,
     getControlApiClient as getClient,
     getControlApiHeaders as getAuthHeaders,
+    revalidate,
 } from './openapi';
 
 async function teamApiCall<T>(
@@ -99,7 +100,7 @@ export const tokenApi = {
         })),
 
     listTeams: async (): Promise<any> =>
-        teamApiCall((client, headers) => client.GET('/api/v1/teams', {headers})),
+        teamApiCall((client, headers) => client.GET('/api/v1/teams', {headers, ...revalidate})),
 
     createTeam: async (data: {name: string}): Promise<any> =>
         teamApiCall((client, headers) => client.POST('/api/v1/teams', {headers, body: data})),
@@ -128,5 +129,20 @@ export const tokenApi = {
         teamApiCall((client, headers) => client.DELETE('/api/v1/teams/{team_id}', {
             headers,
             params: {path: {team_id: teamId}},
+        })),
+
+    // Account permissions. A sharing key is one account; keys are stable
+    // strings and unknown ones are preserved server-side, so only the UI's
+    // known set is toggled here.
+    grantAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.PUT('/api/v1/tokens/{token_id}/permissions/{permission}', {
+            headers,
+            params: {path: {token_id: tokenId, permission}},
+        })),
+
+    revokeAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.DELETE('/api/v1/tokens/{token_id}/permissions/{permission}', {
+            headers,
+            params: {path: {token_id: tokenId, permission}},
         })),
 };

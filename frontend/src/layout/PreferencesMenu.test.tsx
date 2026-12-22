@@ -26,7 +26,7 @@ it('opens the log page from the gear menu and closes the menu', () => {
         </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('menuitem', { name: 'layout.logs' }));
-    expect(screen.getByTestId('location').textContent).toBe('/system/logs');
+    expect(screen.getByTestId('location').textContent).toBe('/dashboard/logs');
     expect(onClose).toHaveBeenCalled();
 });
 

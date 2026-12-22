@@ -9,6 +9,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	typ "github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -65,6 +66,8 @@ var migrationSteps = []migrationStep{
 	{"20260712-drop-unsupported-smart-routing", kindDated, "2026-07-12", migrate20260712},
 	{"20260606-xcode-skip-usage", kindOnce, "2026-06-06", defaultXcodeSkipUsageOnce},
 	{"20260610-builtin-rule-flags", kindOnce, "2026-06-10", defaultBuiltinRuleFlagsOnce},
+	{"20261203-remove-advisor-config", kindOnce, "2026-12-03", migrateRemoveAdvisorConfigOnce},
+	{"20261203-retire-default-mcp-profile", kindOnce, "2026-12-03", retireDefaultMCPProfileOnce},
 }
 
 // Migrate runs every registered migration step in order and persists the
@@ -291,7 +294,7 @@ func normalizeLegacyConfigBaseline(c *Config) bool {
 	if dropSmartGuideWildcardRules(c) {
 		needsSave = true
 	}
-	if normalizeCodexEndpointMode(c) {
+	if normalizeOAuthEndpointModes(c) {
 		needsSave = true
 	}
 
@@ -553,6 +556,14 @@ func ensureCurrentBuiltinRules(c *Config) bool {
 		logrus.Info("Added Claude Desktop haiku-4-5 built-in rule")
 	}
 
+	// Amp's wildcard rule. Seeded for existing configs too so the amp scenario
+	// always has the "*" rule to point at a provider, like the other scenario
+	// defaults it starts with no services until the user attaches one.
+	if _, ok := c.seedBuiltinRuleIfMissing(RuleUUIDAmp, nil); ok {
+		needsSave = true
+		logrus.Info("Added Amp wildcard built-in rule")
+	}
+
 	if needsSave {
 		logrus.Info("Migration current-builtin-rules completed: ensured current built-in rules")
 	}
@@ -646,36 +657,33 @@ func dropSmartGuideWildcardRules(c *Config) bool {
 	return needsSave
 }
 
-// normalizeCodexEndpointMode sets OpenAIEndpointMode=responses on existing
-// Codex OAuth providers. Codex's API only exposes /responses (no
-// /chat/completions); the mode is declared on Codex providers at OAuth
-// instantiation, but providers created before that don't carry it. Without
-// the backfill, the resolver's default-Chat semantics would silently send
-// /chat/completions requests to Codex and fail.
-//
-// Idempotent: only flips the mode when issuer is Codex and the mode is unset.
-// Unlike the other baseline sub-steps, this never reports dirty: providers
-// live in SQLite (db.ProviderStore) and are backfilled directly there, so
-// there is no Config JSON state for the caller to persist.
-// Folded from the dated migrate20260518 migration (2026-05-18).
-func normalizeCodexEndpointMode(c *Config) bool {
+// normalizeOAuthEndpointModes backfills issuer-declared capabilities: Codex
+// serves Responses only, Grok serves Chat and Responses. Endpoint mode is a
+// capability declaration, not a user preference. Providers live in SQLite,
+// so this idempotent repair never marks Config JSON dirty.
+func normalizeOAuthEndpointModes(c *Config) bool {
 	// Providers live in SQLite (the JSON c.Providers slice is legacy backup).
 	// Backfill the DB-stored ones directly so the resolver sees the right mode.
 	if c.providerStore != nil {
 		if oauthProviders, err := c.providerStore.ListOAuth(); err == nil {
 			for _, p := range oauthProviders {
-				if p.OAuthDetail == nil || p.OAuthDetail.GetIssuer() != ai.IssuerCodex {
+				if p.OAuthDetail == nil {
 					continue
 				}
-				if p.OpenAIEndpointMode == ai.EndpointModeResponses {
+				issuer := p.OAuthDetail.GetIssuer()
+				if issuer != ai.IssuerCodex && issuer != ai.IssuerXAI {
 					continue
 				}
-				p.OpenAIEndpointMode = ai.EndpointModeResponses
+				mode := ai.OpenAIEndpointModeForIssuer(issuer)
+				if p.OpenAIEndpointMode == mode {
+					continue
+				}
+				p.OpenAIEndpointMode = mode
 				if err := c.providerStore.Save(p); err != nil {
-					logrus.WithError(err).WithField("provider_uuid", p.UUID).Warn("Failed to backfill openai_endpoint_mode on Codex provider")
+					logrus.WithError(err).WithField("provider_uuid", p.UUID).Warn("Failed to backfill OAuth openai_endpoint_mode")
 					continue
 				}
-				logrus.WithField("provider_uuid", p.UUID).Info("Backfilled openai_endpoint_mode=responses on Codex provider (db)")
+				logrus.WithFields(logrus.Fields{"provider_uuid": p.UUID, "issuer": issuer, "mode": mode}).Info("Backfilled OAuth openai_endpoint_mode (db)")
 			}
 		} else {
 			logrus.WithError(err).Warn("Failed to list OAuth providers for openai_endpoint_mode backfill")
@@ -873,7 +881,7 @@ func (c *Config) foldCCDefaultRuleLocked(scenario typ.RuleScenario, wasSeparate 
 // "tingly/cc", "tingly/cc-sonnet", ... to the short names profiles already use
 // ("cc", "sonnet", ...). Only a rule still carrying its seeded name is renamed,
 // and never onto a name another rule of the scenario already answers to. Old
-// settings files keep routing through legacyCCRequestAlias.
+// settings files keep routing through ccFixedRequestNames.
 func shortenClaudeCodeRequestModelsOnce(c *Config) bool {
 	const marker = "20261024"
 	if c.hasMigrationCompleted(marker) {
@@ -902,4 +910,149 @@ func (c *Config) ccNameTakenLocked(name string) bool {
 		}
 	}
 	return false
+}
+
+// migrateRemoveAdvisorConfigOnce deletes the old built-in Advisor source and
+// its tool policy. Nothing from the old source is preserved. One-time
+// (marker). Boot then seeds the in-process Advisor MCP source in its place
+// (registerBuiltinAdvisor, .design/advisor-mcp.md), which also repairs a
+// record this migration missed.
+func migrateRemoveAdvisorConfigOnce(c *Config) bool {
+	const marker = "20261203-remove-advisor-config"
+	if c.hasMigrationCompleted(marker) {
+		return false
+	}
+	mcp := c.GetMCPRuntimeConfig()
+	if mcp == nil {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	hasAdvisor := false
+	for _, s := range mcp.Sources {
+		if s.ID == "advisor" || s.Transport == "advisor" {
+			hasAdvisor = true
+			break
+		}
+	}
+	if !hasAdvisor {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	if _, err := c.UpdateMCPRuntimeConfig(func(m *typ.MCPRuntimeConfig) error {
+		m.Sources = slices.DeleteFunc(m.Sources, func(s typ.MCPSourceConfig) bool {
+			return s.ID == "advisor" || s.Transport == "advisor"
+		})
+		for i := range m.Sources {
+			delete(m.Sources[i].ToolPolicies, "advisor")
+		}
+		return nil
+	}); err != nil {
+		logrus.WithError(err).Warn("migration: failed to remove the Advisor configuration; will retry")
+		return false
+	}
+
+	c.markMigrationCompleted(marker)
+	return true
+}
+
+// retireDefaultMCPProfileOnce turns the Default MCP profile into the implicit
+// "All tools" endpoint. Its endpoint switch is preserved in
+// DefaultEndpointEnabled; its off-exceptions fold into global tool policies.
+// A tool that a custom profile still enables is a conflict: folding it would
+// silently remove it there, so it stays globally available and is reported in
+// DefaultRetirementConflicts for a one-time notice.
+func retireDefaultMCPProfileOnce(c *Config) bool {
+	const marker = "20261203-retire-default-mcp-profile"
+	if c.hasMigrationCompleted(marker) {
+		return false
+	}
+	mcp := c.GetMCPRuntimeConfig()
+	if mcp == nil {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	var def typ.MCPProfile
+	found := false
+	for i := range mcp.Profiles {
+		if mcp.Profiles[i].ID == typ.MCPDefaultProfileID {
+			def = mcp.Profiles[i]
+			found = true
+			break
+		}
+	}
+	if !found {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	if _, err := c.UpdateMCPRuntimeConfig(func(m *typ.MCPRuntimeConfig) error {
+		m.DefaultEndpointEnabled = def.Enabled
+
+		custom := make([]typ.MCPProfile, 0, len(m.Profiles))
+		for _, p := range m.Profiles {
+			if p.ID != typ.MCPDefaultProfileID {
+				custom = append(custom, p)
+			}
+		}
+
+		conflicts := map[string]struct{}{}
+		for _, tool := range def.Tools {
+			if tool.Enabled == nil || *tool.Enabled {
+				continue // only switched-off entries need folding
+			}
+			name := tool.Name
+			conflict := false
+			for _, p := range custom {
+				for _, pt := range p.Tools {
+					if pt.Name == name && (pt.Enabled == nil || *pt.Enabled) {
+						conflict = true
+						break
+					}
+				}
+				if conflict {
+					break
+				}
+			}
+			if conflict {
+				conflicts[name] = struct{}{}
+				continue
+			}
+			srcID, rawTool, ok := coretool.ParseNormalizedToolName(name)
+			if !ok {
+				continue
+			}
+			for i := range m.Sources {
+				if m.Sources[i].ID != srcID {
+					continue
+				}
+				if m.Sources[i].ToolPolicies == nil {
+					m.Sources[i].ToolPolicies = map[string]typ.MCPToolPolicy{}
+				}
+				policy := m.Sources[i].ToolPolicies[rawTool]
+				policy.Enabled = typ.BoolPtr(false)
+				m.Sources[i].ToolPolicies[rawTool] = policy
+				break
+			}
+		}
+
+		if len(conflicts) > 0 {
+			list := make([]string, 0, len(conflicts))
+			for name := range conflicts {
+				list = append(list, name)
+			}
+			slices.Sort(list)
+			m.DefaultRetirementConflicts = list
+		}
+		m.Profiles = custom
+		return nil
+	}); err != nil {
+		logrus.WithError(err).Warn("migration: failed to retire the Default MCP profile; will retry")
+		return false
+	}
+
+	c.markMigrationCompleted(marker)
+	return true
 }

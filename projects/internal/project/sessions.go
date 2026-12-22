@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
@@ -22,7 +23,7 @@ import (
 // PermissionModes lists the Claude Code permission modes a session can run in.
 var PermissionModes = []string{"default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"}
 
-// ValidPermissionMode reports whether m is empty (inherit) or a known mode.
+// ValidPermissionMode reports whether m is empty (reset to the default) or a known mode.
 func ValidPermissionMode(m string) bool {
 	if m == "" {
 		return true
@@ -146,6 +147,9 @@ func (m *Threads) startFolderThread(spec FolderThreadSpec, beforeStart func(*db.
 		Model: model, EffortOverride: spec.Effort, PermissionMode: spec.PermissionMode, Profile: profile,
 		HeadBranch: HeadBranch(context.Background(), folder),
 	}
+	if t.PermissionMode == "" {
+		t.PermissionMode = permissionMode(p)
+	}
 	if err := m.store.CreateThread(t); err != nil {
 		return nil, err
 	}
@@ -163,31 +167,54 @@ func (m *Threads) startFolderThread(spec FolderThreadSpec, beforeStart func(*db.
 
 // SetPermissionMode saves the mode for the thread's next started turn.
 // The engine applies it live then, or reopens with --resume if that fails.
+// Empty resets the thread to its project's (or folder's) current mode: a
+// copy, not a link.
 func (m *Threads) SetPermissionMode(id, mode string) (*db.Thread, error) {
 	if !ValidPermissionMode(mode) {
 		return nil, ErrBadPermission
 	}
-	if _, err := m.store.GetThread(id); err != nil {
+	t, err := m.store.GetThread(id)
+	if err != nil {
 		return nil, err
+	}
+	if mode == "" && t.Agent != db.AgentLLM {
+		p, err := m.store.GetProject(t.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		mode = permissionMode(p)
 	}
 	out, err := m.update(id, func(t *db.Thread) { t.PermissionMode = mode })
 	if err == nil {
 		m.addEvent(out, &db.ThreadEvent{Kind: db.EvSystem, Content: "permission mode: " + orDefault(mode)})
+		// The mode is a live control: apply it to a running turn now, not only
+		// to the next one.
+		m.refreshLaunchNow(id)
 	}
 	return out, err
 }
 
 // SetAutoAnswer sets when the thread's questions with a suggested answer
 // are answered without the user. A question already waiting is timed
-// again under the new setting.
+// again under the new setting, but turning it on from off applies only to
+// questions asked from then on: one already waiting stays for the user.
 func (m *Threads) SetAutoAnswer(id, mode string) (*db.Thread, error) {
 	if !ValidAutoAnswer(mode) {
 		return nil, ErrBadAutoAnswer
 	}
-	if _, err := m.store.GetThread(id); err != nil {
+	cur, err := m.store.GetThread(id)
+	if err != nil {
 		return nil, err
 	}
-	out, err := m.update(id, func(t *db.Thread) { t.AutoAnswer = mode })
+	folder := m.isFolder(cur.ProjectID)
+	out, err := m.update(id, func(t *db.Thread) {
+		was, _ := autoAnswerMode(t, folder)
+		t.AutoAnswer = mode
+		if now, _ := autoAnswerMode(t, folder); !autoAnswerOn(was) && autoAnswerOn(now) {
+			at := time.Now()
+			t.AutoAnswerSince = &at
+		}
+	})
 	if err == nil {
 		m.prompter(id).retime()
 	}

@@ -162,6 +162,24 @@ matters if the one above is true.
            unregistered on stop; it has no mount of its own
 ```
 
+Consumers are attached once, when the bot starts, so a mount that changes
+while the bot runs needs a restart. `Manager.Remount` restarts a running bot
+whose mounted set differs from the one it started with; `Sync` calls it for
+every running bot, and the capability switch (`PUT
+/bots/:bot/capabilities/:capability`) calls it at once. Before this, turning
+Remote Control on for a bot already running for Notify left its chats with no
+handler until the server restarted: messages passed the gate and nothing
+answered.
+
+A running bot can also be **paused**: still connected, but holding off its
+platform until a set time. Today only WeChat does this — on errcode -14
+(session expired) it stops polling and sending for `sessionPauseSeconds`
+(default 1h, as openclaw-weixin does), then polls again. The pause is in the
+platform bot's `core.BotStatus` (`Error` + `PausedUntil`); `remote/bot.Manager.BotStatus`
+exposes it, `GET /imbot-settings` returns it under `statuses`, and the bot
+table shows "Session expired · retrying at …" under the bot. Restarting the
+bot retries at once: `Connect` drops any pause the SDK still holds.
+
 ## 4. Mount semantics + decision table
 
 Each consumer decides for itself whether it is mounted, from the bot's
@@ -518,7 +536,8 @@ disabled (§4) — not a stored boolean like `remote_agent`. There is no
 existing UI or API for creating/editing those route rows (they're
 currently CLI/config-only), so `NotifyPage` reads real status
 (`isNotifyMounted` / `notifyRoutes` in `types/bot.ts`, parsed client-side
-from the same `scenarios` JSON the backend already returns) but the
+from the same `scenarios` JSON the backend already returns; the page and
+these helpers were later deleted as dead code) but the
 "attach a route" action is a disabled placeholder. Making that real needs
 a backend endpoint + swagger definition for outbound route CRUD — not done
 in this pass; do that before promising notify configuration in-product.

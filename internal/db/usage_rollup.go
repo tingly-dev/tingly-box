@@ -71,7 +71,7 @@ func (us *UsageStore) aggregatedStatsFromRollups(q UsageStatsQuery) ([]Aggregate
 		return nil, false, nil
 	}
 
-	segs := planRollupSegments(q.StartTime, q.EndTime, time.Now(), q.GroupBy == "hourly")
+	segs := planRollupSegments(q.StartTime, q.EndTime, us.now(), q.GroupBy == "hourly")
 	if segs == nil {
 		return nil, false, nil
 	}
@@ -229,11 +229,19 @@ func sortAggBuckets(list []aggBucket, sortBy, sortOrder string) {
 		}
 	}
 	asc := sortOrder == "asc"
-	sort.SliceStable(list, func(i, j int) bool {
-		if asc {
-			return metric(list[i]) < metric(list[j])
+	sort.Slice(list, func(i, j int) bool {
+		if mi, mj := metric(list[i]), metric(list[j]); mi != mj {
+			if asc {
+				return mi < mj
+			}
+			return mi > mj
 		}
-		return metric(list[i]) > metric(list[j])
+		// Ties break on the bucket identity, as in rawAggBuckets; otherwise
+		// map order would pick which tied buckets survive the limit.
+		if list[i].Key != list[j].Key {
+			return list[i].Key < list[j].Key
+		}
+		return list[i].ProviderUUID < list[j].ProviderUUID
 	})
 }
 
@@ -257,7 +265,7 @@ func (us *UsageStore) timeSeriesFromRollups(interval string, start, end time.Tim
 		}
 	}
 
-	segs := planRollupSegments(start, end, time.Now(), interval == "hour")
+	segs := planRollupSegments(start, end, us.now(), interval == "hour")
 	if segs == nil {
 		return nil, false, nil
 	}

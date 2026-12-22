@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tingly-dev/spii"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
@@ -113,9 +114,17 @@ var (
 // serverToolCases lists every case of the section, in output order.
 func serverToolCases() []serverToolCase {
 	var cases []serverToolCase
+	// The owned-tool fixtures speak Chat/Responses/Messages, not Google.
+	// Google provider coverage is in the separate protocol/Antigravity matrices.
+	var fixturePairs []ProtocolPair
+	for _, pair := range DefaultPairs() {
+		if pair.Target != protocol.TypeGoogle {
+			fixturePairs = append(fixturePairs, pair)
+		}
+	}
 	add := func(cs ...serverToolCase) { cases = append(cases, cs...) }
 
-	add(pairCases("TestMCPOwnedToolLoop", "owned_tool_loop", DefaultPairs(), bothStreamModes, ownedToolLoopCase)...)
+	add(pairCases("TestMCPOwnedToolLoop", "owned_tool_loop", fixturePairs, bothStreamModes, ownedToolLoopCase)...)
 	add(serverToolCase{
 		test: "TestMCPOwnedToolNotOfferedWhenDisabled", scenario: "owned_tool_disabled",
 		source: protocol.TypeAnthropicBeta, target: protocol.TypeAnthropicBeta,
@@ -125,13 +134,13 @@ func serverToolCases() []serverToolCase {
 	add(pairCases("TestMCPServerToolError", "server_tool_error", toolLoop, bothStreamModes, serverToolErrorCase)...)
 	add(pairCases("TestMCPToolLoopBounded", "round_limit", toolLoop, bothStreamModes, toolLoopBoundedCase)...)
 	add(pairCases("TestMCPMixedToolContinuation", "mixed_tool_continuation", toolLoop, bothStreamModes, mixedToolContinuationCase)...)
-	add(pairCases("TestMCPTruncatedToolStream", "truncated_tool_stream", DefaultPairs(), streamOnly, truncatedToolStreamCase)...)
+	add(pairCases("TestMCPTruncatedToolStream", "truncated_tool_stream", fixturePairs, streamOnly, truncatedToolStreamCase)...)
 	add(pairCases("TestMCPToolInputOnBlockStart", "tool_input_on_block_start", pairsWithTarget(protocol.TypeAnthropicBeta), streamOnly, toolInputOnBlockStartCase)...)
-	add(pairCases("TestMCPNoFailoverAfterServerTool", "no_failover_after_server_tool", DefaultPairs(), bothStreamModes, noFailoverAfterServerToolCase)...)
+	add(pairCases("TestMCPNoFailoverAfterServerTool", "no_failover_after_server_tool", fixturePairs, bothStreamModes, noFailoverAfterServerToolCase)...)
 
 	add(pairCases("TestGuardrailsBlocksServerTool", "guardrails_blocks_server_tool", crossPairs(anthropicSources, guardrailsMCPTargets), bothStreamModes, guardrailsBlocksServerToolCase)...)
 	add(pairCases("TestGuardrailsBlocksClientToolAfterServerRound", "guardrails_blocks_client_tool", crossPairs(anthropicSources, guardrailsMCPTargets), bothStreamModes, guardrailsBlocksClientToolAfterServerRoundCase)...)
-	add(pairCases("TestGuardrailsCredentialAliasClientTool", "credential_alias_client_tool", crossPairs(anthropicSources, guardrailsTargets), bothStreamModes, credentialAliasClientToolCase)...)
+	add(pairCases("TestGuardrailsSensitiveAliasClientTool", "sensitive_alias_client_tool", crossPairs(anthropicSources, guardrailsTargets), bothStreamModes, sensitiveAliasClientToolCase)...)
 	add(remoteMCPHarnessCases()...)
 	add(routingMCPHarnessCases()...)
 	return cases
@@ -245,6 +254,14 @@ func newCaseEnv(t flagTB, opts ...TestEnvOption) *TestEnv {
 func routedRequest(env *TestEnv, source, target protocol.APIType, scenario Scenario, streaming bool) (string, []byte, string) {
 	env.SetupRoute(source, target, scenario)
 	model := env.findRouteModel(source, target, scenario.Name)
+	path, body := buildRequest(source, model, streaming)
+	return path, body, model
+}
+
+// routedRequestWithFlags is routedRequest with rule flags stamped on the route,
+// for flags that change what the gateway offers/does (e.g. web_tool).
+func routedRequestWithFlags(env *TestEnv, source, target protocol.APIType, scenario Scenario, streaming bool, flags typ.RuleFlags) (string, []byte, string) {
+	model := env.SetupRouteWithFlags(source, target, scenario, flags)
 	path, body := buildRequest(source, model, streaming)
 	return path, body, model
 }
@@ -747,29 +764,28 @@ func guardrailsBlocksClientToolAfterServerRoundCase(t flagTB, source, target pro
 	return failures, "client response:\n" + raw
 }
 
-const (
-	credentialSecret = "sk-protocoltest-secret"
-	credentialAlias  = "TINGLY_CRED_TOKEN_PROTOCOLTEST"
-)
+// sensitiveValue is an auto-detected value (an email address) used by the
+// case below: masking is auto-detection-driven, not keyed off a registered
+// credential, so any pii-shaped string exercises the same path.
+const sensitiveValue = "alice@protocoltest.test"
 
-// credentialAliasClientToolCase pins how credential masking composes with
-// response checks and the tool loop. The client sends a protected
-// credential, which Guardrails masks before it goes upstream; after a server
-// tool round the model calls a client tool with the alias as input; a
-// response policy blocks the real secret. The check must see what the model
-// produced (the alias), so the response is not blocked, and the client's
-// tool input must carry the real value, restored after the check.
-func credentialAliasClientToolCase(t flagTB, source, target protocol.APIType, streaming bool) ([]string, string) {
+// sensitiveAliasClientToolCase pins how auto-detected masking composes with
+// response checks and the tool loop. The client sends a sensitive value,
+// which Guardrails masks before it goes upstream; after a server tool round
+// the model calls a client tool with the alias as input; a response policy
+// blocks the real value. The check must see what the model produced (the
+// alias), so the response is not blocked, and the client's tool input must
+// carry the real value, restored after the check.
+func sensitiveAliasClientToolCase(t flagTB, source, target protocol.APIType, streaming bool) ([]string, string) {
 	echo := NewEchoServertoolProvider()
 	env := newCaseEnv(t,
 		NewTestEnvOptionWithServertoolProviders(echo),
-		NewTestEnvOptionWithGuardrails(newBlockResponseContainingGuardrails(credentialSecret)),
+		NewTestEnvOptionWithGuardrails(newBlockResponseContainingGuardrails(sensitiveValue)),
 	)
-	installProtectedCredential(env, credentialSecret, credentialAlias)
-	path, body, _ := routedRequest(env, source, target, CredentialAliasClientToolScenario(credentialAlias), streaming)
-	// The alias is only registered once the request actually carries the
-	// secret and request-side guardrails mask it.
-	body = []byte(strings.Replace(string(body), "What is the capital of France?", "use "+credentialSecret+" for the weather", 1))
+	path, body, _ := routedRequest(env, source, target, SensitiveAliasClientToolScenario(), streaming)
+	// The alias is only produced once the request actually carries the
+	// sensitive value and request-side guardrails mask it.
+	body = []byte(strings.Replace(string(body), "What is the capital of France?", "use "+sensitiveValue+" for the weather", 1))
 
 	status, raw := sendRaw(t, env, path, body)
 	var failures []string
@@ -780,20 +796,20 @@ func credentialAliasClientToolCase(t flagTB, source, target protocol.APIType, st
 	if last := env.virtual.LastRequest(cacheControlEndpoint(target)); last != nil {
 		upstream = string(last.Body)
 	}
-	if strings.Contains(upstream, credentialSecret) {
-		failures = append(failures, "secret reached upstream unmasked")
+	if strings.Contains(upstream, sensitiveValue) {
+		failures = append(failures, "sensitive value reached upstream unmasked")
 	}
 	if strings.Contains(raw, "Blocked by guardrails") {
-		failures = append(failures, "response blocked: the check saw the restored secret instead of the model's masked output")
+		failures = append(failures, "response blocked: the check saw the restored value instead of the model's masked output")
 	}
 	if !strings.Contains(raw, clientToolName) {
 		failures = append(failures, "client tool call missing from client response")
 	}
-	if !strings.Contains(raw, credentialSecret) {
-		failures = append(failures, "client tool input does not carry the real credential")
+	if !strings.Contains(raw, sensitiveValue) {
+		failures = append(failures, "client tool input does not carry the real value")
 	}
-	if strings.Contains(raw, credentialAlias) {
-		failures = append(failures, "credential alias leaked to client")
+	if strings.Contains(raw, spii.AliasTokenPrefix) {
+		failures = append(failures, "sensitive alias leaked to client")
 	}
 	if strings.Contains(raw, OwnedToolWireName) {
 		failures = append(failures, "server tool call leaked to client")

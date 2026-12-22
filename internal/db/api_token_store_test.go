@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 func setupTestAPITokenStore(t *testing.T) (*APITokenStore, string) {
@@ -92,4 +94,137 @@ func TestAPITokenStore_UpdateLastUsed_WritesAgainAfterWindow(t *testing.T) {
 	refreshed, err := store.GetToken("token-1")
 	assert.NoError(t, err)
 	assert.True(t, refreshed.LastUsedAt.After(stale))
+}
+
+func TestAPITokenStore_PermissionGrantRevoke(t *testing.T) {
+	store, _ := setupTestAPITokenStore(t)
+	defer store.Close()
+
+	if _, err := store.CreateTokenWithTokenID("user-1", "token-1", "display", "admin", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// Existing keys hold no permissions: default deny.
+	if granted, err := store.HasPermission("token-1", typ.PermissionQuotaRead); err != nil || granted {
+		t.Fatalf("new key quota.read = %v, %v", granted, err)
+	}
+
+	updated, err := store.SetPermission("token-1", typ.PermissionQuotaRead, true)
+	if err != nil {
+		t.Fatalf("grant: %v", err)
+	}
+	if !updated.HasPermission(typ.PermissionQuotaRead) {
+		t.Fatalf("grant did not return the permission: %#v", updated.Permissions)
+	}
+	if granted, _ := store.HasPermission("token-1", typ.PermissionQuotaRead); !granted {
+		t.Fatal("permission not visible after grant")
+	}
+
+	// Granting twice is idempotent.
+	if _, err := store.SetPermission("token-1", typ.PermissionQuotaRead, true); err != nil {
+		t.Fatalf("re-grant: %v", err)
+	}
+	if current, _ := store.GetToken("token-1"); len(current.Permissions) != 1 {
+		t.Fatalf("re-grant duplicated the key: %#v", current.Permissions)
+	}
+
+	if _, err := store.SetPermission("token-1", typ.PermissionQuotaRead, false); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	if granted, _ := store.HasPermission("token-1", typ.PermissionQuotaRead); granted {
+		t.Fatal("permission still granted after revoke")
+	}
+}
+
+func TestAPITokenStore_PermissionsArePerAccount(t *testing.T) {
+	store, _ := setupTestAPITokenStore(t)
+	defer store.Close()
+
+	for _, id := range []string{"token-a", "token-b"} {
+		if _, err := store.CreateTokenForTeam(id+"-user", id, DefaultTeamID, "display", "admin", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := store.SetPermission("token-a", typ.PermissionQuotaRead, true); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := store.HasPermission("token-a", typ.PermissionQuotaRead)
+	if err != nil || !a {
+		t.Fatalf("granted account = %v, %v", a, err)
+	}
+	b, err := store.HasPermission("token-b", typ.PermissionQuotaRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b {
+		t.Fatal("permission leaked to another account on the same team")
+	}
+
+	// Moving the key does not move the permission with someone else.
+	if err := store.MoveTokenToTeam("token-b", DefaultTeamID); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := store.HasPermission("token-b", typ.PermissionQuotaRead); b {
+		t.Fatal("permission appeared after moving the key")
+	}
+}
+
+func TestAPITokenStore_PermissionsRejectUnknownAndPreserveFutureKeys(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewAPITokenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTokenWithTokenID("user-1", "token-1", "display", "admin", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SetPermission("token-1", AccountPermission("future_permission"), true); err == nil {
+		t.Fatal("unknown permission was accepted")
+	}
+
+	// Simulate a value written by a newer version, then restart.
+	if err := store.db.Exec(`UPDATE api_tokens SET permissions = ? WHERE token_id = ?`,
+		`["future_permission"]`, "token-1").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = NewAPITokenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	future := AccountPermission("future_permission")
+	if granted, _ := store.HasPermission("token-1", future); !granted {
+		t.Fatal("future key was lost on load")
+	}
+	if _, err := store.SetPermission("token-1", typ.PermissionQuotaRead, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = NewAPITokenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := store.GetToken("token-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !current.HasPermission(future) {
+		t.Fatalf("future key dropped on write: %#v", current.Permissions)
+	}
+	if !current.HasPermission(typ.PermissionQuotaRead) {
+		t.Fatalf("granted permission missing: %#v", current.Permissions)
+	}
+	if len(current.Permissions) != 2 {
+		t.Fatalf("permissions = %#v, want both keys", current.Permissions)
+	}
 }

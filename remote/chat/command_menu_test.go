@@ -32,19 +32,19 @@ func TestShortcutHelpAndRegistration(t *testing.T) {
 	}
 	group := helpText("u", "c", false, true)
 	assert.NotContains(t, group, "/d ")
-	assert.NotContains(t, group, "/project [N] (/p)")
+	assert.NotContains(t, group, "/project [N|name] (/p)")
 	direct := helpText("u", "c", false, false)
 	assert.Contains(t, direct, "/d")
-	assert.Contains(t, direct, "/project [N] (/p)")
+	assert.Contains(t, direct, "/project [N|name] (/p)")
 }
 
 func TestHelpText(t *testing.T) {
-	const tail = `@N <message>: say one thing to session #N
+	const tail = `#N <message>: say one thing to session #N
 
 Your ID: u1
 Chat ID: c1`
 	session := strings.Join([]string{
-		"/session [N] (/s): List the sessions here, or switch to #N",
+		"/session [N|title] (/s): List the sessions here, or switch to #N",
 		"/new [message] (/n): Start a new session",
 		"/stop [#N]: Stop the running session",
 		"/clear (/cls): Stop, and start a new session with the next message",
@@ -52,7 +52,9 @@ Chat ID: c1`
 		"/verbose on|off (/v): Also see each step, not only the reply",
 		"/yolo: Use every tool without asking, or back",
 		"/compact [instructions]: Shrink the conversation to free up context",
+		"/btw <question>: Ask beside the session without adding to it",
 	}, "\n")
+	const mute = "/mute: Unbind this chat and stop it receiving replies"
 	intro := "Send a message to talk to Claude Code.\n/h: Shortcut for /help"
 
 	tests := []struct {
@@ -64,17 +66,17 @@ Chat ID: c1`
 		{"privileged direct", true, false, strings.Join([]string{intro,
 			"/cd <path>: Work in another folder",
 			"/dir [N|path] (/d): List registered folders, or switch to one",
-			"/project [N] (/p): List projects, or switch to a project's coordinator",
-			session, tail}, "\n")},
+			"/project [N|name] (/p): List projects, or switch to a project's coordinator",
+			session, mute, tail}, "\n")},
 		{"privileged group", true, true, strings.Join([]string{intro,
 			"/cd <path>: Work in another folder",
 			"/dir [N|path] (/d): List registered folders, or switch to one",
-			"/project [N] (/p): List projects, or switch to a project's coordinator",
-			session, tail}, "\n")},
+			"/project [N|name] (/p): List projects, or switch to a project's coordinator",
+			session, mute, tail}, "\n")},
 		{"direct picker only", false, false, strings.Join([]string{intro,
 			"/dir [N] (/d): List registered folders, or switch to one",
-			"/project [N] (/p): List projects, or switch to a project's coordinator",
-			session, tail}, "\n")},
+			"/project [N|name] (/p): List projects, or switch to a project's coordinator",
+			session, mute, tail}, "\n")},
 		{"group without permission", false, true, strings.Join([]string{intro, session, tail}, "\n")},
 	}
 	for _, tt := range tests {
@@ -107,7 +109,9 @@ func TestBuiltinCommandMenu(t *testing.T) {
 		"verbose|session|75|hidden=false|Also see each step, not only the reply",
 		"yolo|session|74|hidden=false|Use every tool without asking, or back",
 		"compact|session|73|hidden=false|Shrink the conversation to free up context",
-		"join|system|30|hidden=true|Add group to whitelist (Telegram only)",
+		"btw|session|72|hidden=false|Ask beside the session without adding to it",
+		"mute|project|71|hidden=false|Unbind this chat and stop it receiving replies",
+		"join|system|30|hidden=true|Enable this group for the bot (Telegram only)",
 	}, got)
 }
 

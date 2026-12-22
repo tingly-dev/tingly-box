@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Box, Collapse, LinearProgress, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Collapse, LinearProgress, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../client';
 import { Check } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
-import { useCopyFeedback } from '../../hooks/useCopyFeedback';
+import { useCopyFeedback } from '@tingly/ui';
 import { ThreadStateMark } from './threadStatus';
 import { formatTokens, timeAgo } from '../../utils/format';
-import { cacheHitPct, contextFill, formatTurnDuration } from '../../utils/usage';
+import { cacheHitPct, contextFill, contextGlance, formatTurnDuration } from '../../utils/usage';
 import { readLocal, writeLocal } from '../../utils/storage';
 
 /** How wide a thread panel must be to carry the rail beside the conversation. */
@@ -57,7 +57,36 @@ export function InfoRailFrame({ label, children, sheet = false }: { label: strin
 }
 
 /** A card of the rail: a title the user can fold, remembered per browser. */
-export function RailCard({ id, title, aside, defaultOpen = true, children }: { id: string; title: string; aside?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+/** The most an open rail card grows (px) before its content scrolls. */
+const RAIL_CARD_MAX = 360;
+/** How many rows a list card shows before its "show all". */
+export const RAIL_LIST_FIRST = 5;
+
+/**
+ * The rows a rail list card shows: the first few, and all of them once the
+ * user asks. Every list card (PRs, issues, files, subagents) goes by it, so
+ * they read alike; the card's height cap scrolls whatever is shown.
+ */
+export function useRailList<T>(items: T[]): { shown: T[]; more: number; showAll: () => void } {
+    const [all, setAll] = useState(false);
+    const more = all ? 0 : Math.max(0, items.length - RAIL_LIST_FIRST);
+    return { shown: more > 0 ? items.slice(0, RAIL_LIST_FIRST) : items, more, showAll: () => setAll(true) };
+}
+
+/** The "show all" under a list card's first rows; nothing once every row shows. */
+export function RailShowAll({ total, more, onClick }: { total: number; more: number; onClick: () => void }) {
+    const { t } = useTranslation('projects');
+    if (more <= 0) return null;
+    return <Button size="small" onClick={onClick} sx={{ mt: 0.5, px: 0.5, minWidth: 0 }}>{t('rail.showAll', { count: total })}</Button>;
+}
+
+/**
+ * One folding card of the details rail. `aside` sums the card up in its
+ * header, so a folded card still says something (Usage's total, Status's
+ * state and context); a long one ends in an ellipsis, whole in `asideTitle`.
+ * Whether it is open is remembered per card.
+ */
+export function RailCard({ id, title, aside, asideTitle, defaultOpen = true, children }: { id: string; title: string; aside?: ReactNode; asideTitle?: string; defaultOpen?: boolean; children: ReactNode }) {
     const key = `thread.rail.${id}`;
     const [open, setOpen] = useState(() => (readLocal(key) ?? (defaultOpen ? '1' : '0')) === '1');
     const toggle = () => {
@@ -67,12 +96,18 @@ export function RailCard({ id, title, aside, defaultOpen = true, children }: { i
     return (
         <Box component="section" aria-label={title} sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden' }}>
             <DisclosureRow open={open} onToggle={toggle}>
-                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary' }}>{title}</Typography>
-                <Box sx={{ flex: 1 }} />
-                {aside != null && <Typography component="span" sx={{ fontSize: fontSizes.sm, color: 'inherit' }}>{aside}</Typography>}
+                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary', flexShrink: 0 }}>{title}</Typography>
+                <Box sx={{ flex: 1, minWidth: 8 }} />
+                {aside != null && (
+                    <Typography component="span" title={asideTitle ?? (typeof aside === 'string' ? aside : undefined)}
+                        sx={{ fontSize: fontSizes.sm, color: 'inherit', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {aside}
+                    </Typography>
+                )}
             </DisclosureRow>
             <Collapse in={open}>
-                <Box sx={{ px: 1.5, pb: 1.25 }}>{children}</Box>
+                {/* An open card has a height cap and scrolls inside past it, so one long card (a thread's files) never pushes the rest of the rail away. */}
+                <Box data-testid="rail-card-body" sx={{ px: 1.5, pb: 1.25, maxHeight: RAIL_CARD_MAX, overflowY: 'auto' }}>{children}</Box>
             </Collapse>
         </Box>
     );
@@ -210,32 +245,48 @@ export function TurnFacts({ thread }: { thread: Thread }) {
  * How a thread stands: its state, how full its context is, its turns. The
  * coordinator's main thread, a project thread and a folder session all read
  * through this card; `children` are facts only one of them has (the coordinator's queue).
+ * `showState` is false where the state is already in view (the coordinator's composer).
  */
-export function StatusCard({ thread, children }: { thread: Thread; children?: ReactNode }) {
+export function StatusCard({ thread, showState = true, defaultOpen, detailsOnly, children }: { thread: Thread; detailsOnly?: boolean; showState?: boolean; defaultOpen?: boolean; children?: ReactNode }) {
     const { t } = useTranslation('projects');
-    return (
-        <RailCard id="status" title={t('rail.status')}>
-            <Fact label={t('rail.state')}>
-                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                    <ThreadStateMark status={thread.status} queued={thread.queued} />
-                    {t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`)}
-                </Box>
-            </Fact>
+    const state = t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`);
+    // Folded, the header still says how the thread stands, at a glance and
+    // with no hover: its state and how full its context is ("Working · 43% ·
+    // 200k"), as the thread's own header does. The card opens to the full numbers.
+    const summary = [showState ? state : '', ...contextGlance(thread)].filter(Boolean).join(' · ');
+    const aside = summary && (
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+            {showState && <ThreadStateMark status={thread.status} queued={thread.queued} />}
+            <span>{summary}</span>
+        </Box>
+    );
+    const details = (
+        <>
+            {showState && (
+                <Fact label={t('rail.state')}>
+                    {/* The word, not the mark, gives the row its baseline: an icon-first box would line its bottom edge up with the label and push the row taller than its neighbours. */}
+                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                        <ThreadStateMark status={thread.status} queued={thread.queued} />
+                        <Box component="span" sx={{ alignSelf: 'baseline' }}>{state}</Box>
+                    </Box>
+                </Fact>
+            )}
             {children}
             <ContextMeter thread={thread} />
             <TurnFacts thread={thread} />
-        </RailCard>
+        </>
     );
+    return detailsOnly ? details : <RailCard id="status" title={t('rail.status')} aside={aside || undefined} defaultOpen={defaultOpen}>{details}</RailCard>;
 }
 
 /** What a thread has spent: prompt and reply tokens, and how much of the prompt the cache served. */
-export function UsageCard({ thread }: { thread: Thread }) {
+export function UsageCard({ thread, defaultOpen, detailsOnly }: { thread: Thread; detailsOnly?: boolean; defaultOpen?: boolean }) {
     const { t } = useTranslation('projects');
     const total = thread.input_tokens + thread.output_tokens;
-    if (total === 0) return null;
+    if (!detailsOnly && total === 0) return null;
     const hit = cacheHitPct(thread);
-    return (
-        <RailCard id="usage" title={t('rail.usage')} aside={formatTokens(total)}>
+    const details = (
+        <>
             <Fact label={t('rail.tokens')}>{formatTokens(thread.input_tokens)} / {formatTokens(thread.output_tokens)}</Fact>
             {(thread.cache_read_tokens > 0 || thread.cache_write_tokens > 0) && (
                 <>
@@ -243,8 +294,9 @@ export function UsageCard({ thread }: { thread: Thread }) {
                     {hit != null && <Fact label={t('rail.cacheHitLabel')} title={t('rail.cacheHitTitle')}>{hit}%</Fact>}
                 </>
             )}
-        </RailCard>
+        </>
     );
+    return detailsOnly ? details : <RailCard id="usage" title={t('rail.usage')} aside={formatTokens(total)} defaultOpen={defaultOpen}>{details}</RailCard>;
 }
 
 /** A session id is a long uuid: its first eight characters tell sessions apart, the rest is in the tooltip. */

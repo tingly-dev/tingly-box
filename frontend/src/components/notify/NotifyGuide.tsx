@@ -16,7 +16,7 @@ import {loadNotifyTargets} from '@/components/notify/notifyTargets';
 import {EntityLabel} from '@tingly/ui';
 import {useEntityLabels} from '@/components/entity/useEntityLabels';
 import {api} from '@/services/api';
-import {fontMono, fontSizes} from '@/theme/fonts';
+import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import type {BotSettings, NotifyTarget} from '@/types/bot';
 import {capabilityEnabled, isPairingRequired} from '@/types/bot';
 import {getApiBaseUrl} from '@/utils/protocol';
@@ -54,6 +54,7 @@ import {useTranslation} from 'react-i18next';
 export interface NotifyGuideProps {
     /** Bots to offer targets from; only those with Notify on contribute. */
     bots: BotSettings[];
+    target?: Pick<NotifyTarget, 'kind' | 'id'>;
 }
 
 interface TargetOption {
@@ -92,7 +93,7 @@ const Step: React.FC<{n: number; title: string; area: string; children: ReactNod
     </Box>
 );
 
-const NotifyGuide: React.FC<NotifyGuideProps> = ({bots}) => {
+const NotifyGuide: React.FC<NotifyGuideProps> = ({bots, target: selectedTarget}) => {
     const {t} = useTranslation();
     const entities = useEntityLabels();
 
@@ -126,7 +127,7 @@ const NotifyGuide: React.FC<NotifyGuideProps> = ({bots}) => {
         setLoading(true);
         setLoadError(null);
         Promise.all(notifyBots.map(async (bot) => {
-            const targets = await loadNotifyTargets(bot.uuid!);
+            const targets = await loadNotifyTargets(bot.uuid!, selectedTarget);
             return targets
                 .filter((target) => !target.blocked)
                 .map((target): TargetOption => ({key: `${bot.uuid}:${target.id}`, bot, target}));
@@ -137,7 +138,7 @@ const NotifyGuide: React.FC<NotifyGuideProps> = ({bots}) => {
         return () => { cancelled = true; };
         // botKey is the stable identity of notifyBots.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [botKey]);
+    }, [botKey, selectedTarget]);
 
     // Default to the first target that can actually receive, so the sample is
     // runnable the moment the guide opens.

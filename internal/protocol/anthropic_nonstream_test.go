@@ -2,12 +2,13 @@ package protocol
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,13 +24,13 @@ import (
 // ANTHROPIC_BASE_URL is optional and may point at an Anthropic-compatible
 // gateway. Pass the API root without /v1; a trailing /v1 is normalized below.
 func TestAnthropicNonStreamRequest(t *testing.T) {
-	apiKey := "tingly-box-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjbGllbnRfaWQiOiJ0ZXN0LWNsaWVudCIsImV4cCI6MTc2NjQwMzQwNSwiaWF0IjoxNzY2MzE3MDA1fQ.AHtmsHxGGJ0jtzvrTZMHC3kfl3Os94HOhMA-zXFtHXQ"
-	model := "cc"
+	apiKey := os.Getenv("ANTHROPIC_API_KEY")
+	model := os.Getenv("ANTHROPIC_MODEL")
 	if apiKey == "" || model == "" {
 		t.Skip("ANTHROPIC_API_KEY and ANTHROPIC_MODEL must be set")
 	}
 
-	baseURL := "http://localhost:12580/tingly/claude_code:p5"
+	baseURL := os.Getenv("ANTHROPIC_BASE_URL")
 	if baseURL == "" {
 		baseURL = "https://api.anthropic.com"
 	}

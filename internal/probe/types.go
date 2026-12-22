@@ -25,9 +25,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/responses"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
@@ -197,11 +197,8 @@ func (p ProbeProtocol) Family() protocol.APIStyle {
 // knob (Anthropic budget_tokens, OpenAI reasoning_effort, Gemini
 // thinking_budget) via thinking.BudgetMapping / the effort value.
 //
-// Mirrors the rule flag's thinking_effort options (.design/rule-flags.md):
-// low/medium/high/max. "minimal"/"xhigh" are deliberately excluded — outside
-// a handful of the newest OpenAI/Anthropic models they collapse onto
-// low/high/max anyway, so probing them wouldn't exercise anything the
-// low/high/max probes don't already cover.
+// This controls the generated client request. Rule flag overrides use the
+// independent FlagOverlay and its registry options.
 type ThinkingLevel = thinking.Level
 
 const (
@@ -368,6 +365,9 @@ func (req *E2ERequest) parseRawRequest() (any, error) {
 		if err := json.Unmarshal(req.Request, &p); err != nil {
 			return nil, fmt.Errorf("request is not an Anthropic Messages request: %w", err)
 		}
+		// The v2 params no longer model temperature/top_p/top_k; restore them
+		// from the same bytes, as the handler's decode wrapper does.
+		protocol.RestoreSamplingExtras(&p, req.Request)
 		if len(p.Messages) == 0 {
 			return nil, fmt.Errorf("request.messages must contain at least one message")
 		}

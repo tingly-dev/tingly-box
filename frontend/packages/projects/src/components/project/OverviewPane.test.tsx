@@ -1,7 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Thread } from '../../client';
+import type { Thread, ThreadEvent } from '../../client';
 import { OverviewPane } from './OverviewPane';
+
+const m = vi.hoisted(() => ({ ops: vi.fn(), finish: vi.fn(), archiveSession: vi.fn() }));
+vi.mock('./threadOps', () => ({ threadOps: (id: string) => { m.ops(id); return { finish: m.finish, archiveSession: m.archiveSession }; } }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(() => {
@@ -21,8 +24,8 @@ const threads = [
 
 const show = (onOpen = vi.fn(), selectedId?: string) => render(<OverviewPane projectId="p" threads={threads} onOpen={onOpen} libraryKey={0} selectedId={selectedId} />);
 const lane = (status: string) => screen.getByRole('group', { name: `overview.group.${status}` });
-// The card's own button carries no aria-label; the pin star on it does.
-const cards = (status: string) => within(lane(status)).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null);
+// The card's own button carries no aria-label; the pin star on it does. Folded lanes (Resolved) still hold their cards.
+const cards = (status: string) => within(lane(status)).getAllByRole('button', { hidden: true }).filter((b) => b.getAttribute('aria-label') == null);
 
 describe('OverviewPane view', () => {
     it('starts as the status list and switches to a board with a lane per status', () => {
@@ -44,7 +47,7 @@ describe('OverviewPane view', () => {
         // The wait reason shows on the card, as in the list.
         expect(within(lane('waiting')).getByText('Which one?')).toBeInTheDocument();
         // Lanes follow the statuses: what runs first, then what needs the user, then what waits for review.
-        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.view.label', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
+        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.by.label', 'overview.view.label', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
     });
 
     it('never scrolls sideways: the pane clips x and the board is one width-bound grid', () => {
@@ -98,7 +101,7 @@ describe('OverviewPane view', () => {
         // It leaves its status for the pinned section, which sits above every group.
         const pinnedLane = () => screen.getByRole('group', { name: 'overview.pinned' });
         expect(within(pinnedLane()).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Approve the plan')]);
-        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.view.label', 'overview.pinned', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
+        expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.by.label', 'overview.view.label', 'overview.pinned', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
         // A second pin, from another status, joins above it: newest pin first.
         fireEvent.click(within(lane('failed')).getByRole('button', { name: 'overview.pin' }));
         expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.p') ?? '[]')).toEqual(['f1', 'w2']);
@@ -133,8 +136,9 @@ describe('OverviewPane view', () => {
         expect(getComputedStyle(star).opacity).toBe('0');
         fireEvent.click(star);
         // The pinned card now lives in the pinned section above every status.
+        // It is running, so its slot is labelled for both: pinned and running.
         const pinned = screen.getByRole('group', { name: 'overview.pinned' });
-        expect(getComputedStyle(within(pinned).getByRole('button', { name: 'overview.unpin' })).opacity).toBe('1');
+        expect(getComputedStyle(within(pinned).getByRole('button', { name: 'overview.pinnedWorking' })).opacity).toBe('1');
     });
 });
 
@@ -143,7 +147,8 @@ describe('OverviewPane toolbar', () => {
         const onTasks = vi.fn();
         const withTasks = [...threads.slice(0, 4), th('k2', 'SDK retries', 'working', { running_tasks: 2 }), th('k3', 'Other', 'working', { running_tasks: 1 })];
         render(<OverviewPane projectId="p" threads={withTasks} onOpen={vi.fn()} onTasks={onTasks} libraryKey={0} />);
-        expect(screen.getByText('overview.threadCount:6')).toBeInTheDocument();
+        // The count is on the view switch that leads the toolbar.
+        expect(screen.getByRole('button', { name: 'overview.by.threads:6' })).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(screen.getByRole('button', { name: 'thread.tasksBadge:3' }));
         expect(onTasks).toHaveBeenCalledTimes(1);
         expect(onTasks.mock.calls[0][0].map((x: Thread) => x.id)).toEqual(['k2', 'k3']);
@@ -156,10 +161,21 @@ describe('OverviewPane toolbar', () => {
 });
 
 describe('OverviewPane tabs', () => {
-    it('has Threads, Library and Issues & PRs, and no Status tab: the coordinator\'s status is atop its conversation', () => {
+    it('has Threads and Library, and no Status tab: the coordinator\'s status is atop its conversation', () => {
         show();
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['overview.threads3', 'overview.library', 'links.title']);
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['overview.threads3', 'overview.library']);
         expect(screen.queryByRole('tab', { name: 'overview.status' })).not.toBeInTheDocument();
+    });
+
+    it('has a Project files tab only when the project turned it on, and a remembered pick of it falls back to Threads', () => {
+        localStorage.setItem('tingly-project.overview.tab', 'files');
+        const { unmount } = show();
+        expect(screen.queryByRole('tab', { name: 'overview.projectFiles' })).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', { selected: true }).textContent).toBe('overview.threads3');
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} projectFiles />);
+        expect(screen.getByRole('tab', { name: 'overview.projectFiles', selected: true })).toBeInTheDocument();
+        localStorage.clear();
     });
 
     it('opens on the tab asked for, as a window does', () => {
@@ -167,14 +183,131 @@ describe('OverviewPane tabs', () => {
         expect(screen.getByRole('tab', { name: 'overview.library', selected: true })).toBeInTheDocument();
     });
 
-    it('keeps the issues and PRs on a tab of their own, not under the thread list, with the open count on the tab', () => {
+    it('shows the issues and PRs as the Threads tab\'s other view, switched in its toolbar and remembered', () => {
         const link = { repo: 'acme/pay', kind: 'pr', number: 7, title: 'Cache keys', state: 'open', url: 'https://github.com/acme/pay/pull/7', created_at: '2026-10-22T00:00:00Z', refreshed_at: '2026-10-22T00:00:00Z' };
+        const own = { ...link, number: 9, title: 'Bump Go', url: 'https://github.com/acme/pay/pull/9' };
         const onOpen = vi.fn();
-        render(<OverviewPane projectId="p" threads={[th('r1', 'Cache keys', 'ready', { links: [link] } as Partial<Thread>)]} onOpen={onOpen} libraryKey={0} />);
+        const props = { projectId: 'p', threads: [th('r1', 'Cache keys', 'ready', { links: [link], seq: 2 } as Partial<Thread>)], coordinator: th('main', 'Payments', 'idle', { links: [own], seq: 0 } as Partial<Thread>), onOpen, libraryKey: 0 };
+        const { unmount } = render(<OverviewPane {...props} />);
         expect(screen.queryByRole('region', { name: 'links.prs' })).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('tab', { name: 'links.tabOpen:1' }));
-        expect(screen.getByRole('region', { name: 'links.prs' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Cache keys' }));
+        // The open count counts the coordinator's own PR too.
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:2' }));
+        expect(localStorage.getItem('tingly-project.overview.by')).toBe('links');
+        const prs = screen.getByRole('region', { name: 'links.prs' });
+        expect(within(prs).getByText('links.coordinator')).toBeInTheDocument();
+        // Still the Threads tab, with the switch where the thread count was.
+        expect(screen.getByRole('tab', { name: /^overview\.threads/, selected: true })).toBeInTheDocument();
+        fireEvent.click(within(prs).getByRole('button', { name: '#2Cache keys' }));
         expect(onOpen).toHaveBeenCalledWith('r1');
+        unmount();
+        render(<OverviewPane {...props} />);
+        expect(screen.getByRole('button', { name: 'overview.by.links:2' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.threads:1' }));
+        expect(screen.getByRole('group', { name: 'overview.view.label' })).toBeInTheDocument();
+    });
+
+    it('reads an old Issues & PRs tab choice as the Threads tab on its issues and PRs', () => {
+        localStorage.setItem('tingly-project.overview.tab', 'links');
+        show();
+        expect(screen.getByRole('tab', { name: /^overview\.threads/, selected: true })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^overview\.by\.links/ })).toHaveAttribute('aria-pressed', 'true');
+        // Reading writes nothing: the old value stays until the user picks again.
+        expect(localStorage.getItem('tingly-project.overview.tab')).toBe('links');
+        fireEvent.click(screen.getByRole('button', { name: /^overview\.by\.threads/ }));
+        expect(localStorage.getItem('tingly-project.overview.by')).toBe('threads');
+    });
+});
+
+describe('OverviewPane bulk actions', () => {
+    it('archives only title matches after narrowing a selection, including a pinned match once', async () => {
+        m.ops.mockClear();
+        m.archiveSession.mockReset().mockResolvedValue({});
+        localStorage.setItem('tingly-project.overview.pinned.p', JSON.stringify(['b']));
+        render(<OverviewPane projectId="p" onOpen={vi.fn()} libraryKey={0} threads={[
+            th('a', '修复缓存', 'waiting'), th('b', '缓存刷新', 'waiting'), th('c', '重试', 'working'),
+            th('d', '旧缓存', 'waiting', { archived_at: '2026-10-01' }),
+        ]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByText('重试'));
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: '缓存' } });
+        expect(screen.getByText('overview.selectedCount:0')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkArchive' }));
+        await screen.findByText('overview.bulkArchiveConfirm:2');
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'overview.bulkArchive' }));
+        await waitFor(() => expect(m.archiveSession).toHaveBeenCalledTimes(2));
+        expect(m.ops.mock.calls).toEqual([['a'], ['b']]);
+    });
+
+    it('resolves the picked threads one by one, keeping going past a refusal', async () => {
+        m.finish.mockReset().mockImplementation((id: unknown) => (id === 'p-w1' ? Promise.reject(new Error('busy')) : Promise.resolve({})));
+        m.archiveSession.mockReset();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.selectAll' }));
+        expect(screen.getByText('overview.selectedCount:6')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkResolve' }));
+        await screen.findByText('overview.bulkResolveConfirm:6');
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'overview.bulkResolve' }));
+        await waitFor(() => expect(m.finish).toHaveBeenCalledTimes(6));
+        expect(m.archiveSession).not.toHaveBeenCalled();
+    });
+
+    it('archives the picked threads after the confirm says what archive frees', async () => {
+        m.finish.mockReset();
+        m.archiveSession.mockReset().mockResolvedValue({});
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByText('Pick a backoff'));
+        fireEvent.click(screen.getByText('Cache keys'));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkArchive' }));
+        await screen.findByText('overview.bulkArchiveConfirm:2');
+        expect(screen.getByText('overview.bulkArchiveBody')).toBeInTheDocument();
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'overview.bulkArchive' }));
+        await waitFor(() => expect(m.archiveSession).toHaveBeenCalledTimes(2));
+        expect(m.finish).not.toHaveBeenCalled();
+    });
+});
+
+describe('OverviewPane Needs you tab', () => {
+    const card = { id: 'd1', kind: 'decision', content: '', created_at: '', updated_at: '', payload: JSON.stringify({ question: 'Tag 2.4?', options: [{ label: 'Yes' }, { label: 'Wait' }], recommended: 0 }) } as ThreadEvent;
+    const none = { project: { id: 'p' } as never, decisions: [] as ThreadEvent[], proposals: [] as ThreadEvent[], threadMap: new Map(), onChooseDecision: vi.fn(async () => {}), onShowDecision: vi.fn(), onCardAction: vi.fn(async () => {}) };
+    const needs = { ...none, decisions: [card] };
+    const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
+
+    it('leads with Needs you, carries the waiting count there, and opens on it while something waits', () => {
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        const names = screen.getAllByRole('tab').map((t) => t.textContent);
+        expect(names[0]).toBe('needsYou.title1');
+        expect(names[1]).toBe('overview.threads');
+        expect(tab('needsYou')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('region', { name: 'needsYou.decisions' })).toBeInTheDocument();
+    });
+
+    it('opens on Threads when no card waits, even with threads waiting or failed', () => {
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={none} />);
+        expect(screen.getAllByRole('tab')[0].textContent).toBe('needsYou.title');
+        expect(tab('overview.threads')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('remembers the tab the user picked, per browser', () => {
+        const { unmount } = render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        fireEvent.click(tab('overview.library'));
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        expect(tab('overview.library')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('opens a band window on its own tab without remembering it', () => {
+        const { unmount } = render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} initialTab="links" />);
+        // Issues & PRs opens the Threads tab on its issues and PRs.
+        expect(tab('overview.threads')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('button', { name: /^overview\.by\.links/ })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: /^overview\.by\.threads/ }));
+        fireEvent.click(tab('overview.library'));
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        expect(tab('needsYou')).toHaveAttribute('aria-selected', 'true');
+        expect(localStorage.getItem('tingly-project.overview.by')).toBeNull();
     });
 });

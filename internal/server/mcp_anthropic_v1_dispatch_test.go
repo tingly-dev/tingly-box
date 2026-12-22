@@ -66,6 +66,7 @@ func TestDispatchGenericOpenAIChat_FeatureFlagIndependence(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg, _ := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	s := NewServer(cfg)
+	t.Cleanup(s.Cancel()) // stops the limits sweeper, which reads clock.Now
 
 	// Enable only O→O paths
 	s.config.GenericMCP.UseGenericOpenAIChatNonStream = true
@@ -85,6 +86,7 @@ func TestAllGenericPaths_CanBeEnabledIndependently(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg, _ := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	s := NewServer(cfg)
+	t.Cleanup(s.Cancel()) // stops the limits sweeper, which reads clock.Now
 
 	// Test enabling each path independently
 	testCases := []struct {
@@ -199,6 +201,7 @@ func TestDispatchGenericAnthropicV1NonStream_FeatureFlagChecks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg, _ := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	s := NewServer(cfg)
+	t.Cleanup(s.Cancel()) // stops the limits sweeper, which reads clock.Now
 
 	tests := []struct {
 		name             string

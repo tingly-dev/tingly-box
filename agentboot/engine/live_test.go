@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -27,9 +28,33 @@ type liveProc struct {
 func newLiveProc(t *testing.T, script func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any)) *liveProc {
 	p := &liveProc{factory: process.NewFakeFactory(), in: make(chan map[string]any, 16)}
 	p.factory.OnStart = func(_ context.Context, _ process.LaunchSpec, h *process.FakeHandle) {
-		go script(h, json.NewDecoder(h.StdinR), p.in)
+		go script(h, json.NewDecoder(withoutHandshake(h.StdinR)), p.in)
 	}
 	return p
+}
+
+// withoutHandshake is r without the handshake a session writes first at
+// Open (an initialize control request, observed only), which these scripted
+// processes leave unanswered.
+func withoutHandshake(r io.Reader) io.Reader {
+	pr, pw := io.Pipe()
+	go func() {
+		dec, enc := json.NewDecoder(r), json.NewEncoder(pw)
+		for {
+			var v map[string]any
+			if err := dec.Decode(&v); err != nil {
+				_ = pw.CloseWithError(err)
+				return
+			}
+			if req, _ := v["request"].(map[string]any); v["type"] == "control_request" && req["subtype"] == "initialize" {
+				continue
+			}
+			if err := enc.Encode(v); err != nil {
+				return
+			}
+		}
+	}()
+	return pr
 }
 
 func send(t *testing.T, h *process.FakeHandle, v map[string]any) {
@@ -105,6 +130,9 @@ func TestEngine_InjectJoinsTheRunningTurn(t *testing.T) {
 	if first := next(t, p.in); first["type"] != "user" {
 		t.Fatalf("first message = %v", first)
 	}
+	if !e.Injectable("id") {
+		t.Fatal("a running turn on a Claude process must be injectable")
+	}
 	if err := e.Inject("id", "also this"); err != nil {
 		t.Fatalf("Inject: %v", err)
 	}
@@ -120,8 +148,104 @@ func TestEngine_InjectJoinsTheRunningTurn(t *testing.T) {
 		t.Fatalf("started %d processes, want 1", len(p.factory.Starts()))
 	}
 	// Nothing runs now: there is no turn to join.
+	if e.Injectable("id") {
+		t.Fatal("no turn runs, so nothing is injectable")
+	}
 	if err := e.Inject("id", "late"); err == nil {
 		t.Fatal("Inject with no turn running must not succeed")
+	}
+}
+
+// A host is told the moment a session can take a mid-turn message: OnLive
+// fires once the resident process is registered, and the running turn is
+// injectable then, so a page need not keep a stale "cannot insert" until the
+// turn ends (a reload used to be the only way to see the live value).
+func TestEngine_OnLiveFiresOnceTheTurnIsInjectable(t *testing.T) {
+	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {
+		read(dec, in) // the turn's own message
+		send(t, h, map[string]any{"type": "system", "subtype": "init", "session_id": "s1"})
+		result(t, h)
+		read(dec, in) // stdin closes on shutdown
+		h.FinishOutput()
+		h.SignalExit(nil)
+	})
+	store := newMemStore()
+	svc, err := agentboot.NewAgentService(agentboot.DefaultConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithFactory(claude.Config{}, p.factory))
+	live := make(chan bool, 4)
+	var e *Engine
+	e = New(Config{Agent: svc, Store: store, Pool: pool.New(pool.Config{}), OnLive: func(id string) {
+		if id == "id" {
+			live <- e.Injectable(id)
+		}
+	}})
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	if !e.Start("id", t.TempDir(), "first", false, nil) {
+		t.Fatal("Start refused")
+	}
+	select {
+	case injectable := <-live:
+		if !injectable {
+			t.Fatal("OnLive fired before the running turn could take a message")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnLive never fired for a resident process")
+	}
+}
+
+func TestEngine_RestartClosesProcessBlockedOnApproval(t *testing.T) {
+	var started atomic.Int32
+	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {
+		first := started.Add(1) == 1
+		read(dec, in)
+		if first {
+			send(t, h, map[string]any{
+				"type": "control_request", "request_id": "stuck",
+				"request": map[string]any{"subtype": "can_use_tool", "tool_name": "Bash", "input": map[string]any{}},
+			})
+			// The CLI does not read any more input, even an interrupt.
+			<-h.Done()
+			return
+		}
+		result(t, h)
+		read(dec, in)
+		h.FinishOutput()
+		h.SignalExit(nil)
+	})
+	e, rec := p.engine(t)
+	dir := t.TempDir()
+	if !e.Start("id", dir, "first", false, nil) {
+		t.Fatal("Start refused")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !e.AwaitingInput("id") {
+		if time.Now().After(deadline) {
+			t.Fatal("approval not received")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if err := e.Restart("id"); err != nil {
+		t.Fatal(err)
+	}
+	if end := rec.wait(t); !end.Stopped || end.Err != nil {
+		t.Fatalf("turn end = %+v, want stopped", end)
+	}
+	if e.Busy("id") || e.AwaitingInput("id") || e.pool.Len() != 0 {
+		t.Fatal("restart left the old turn or process active")
+	}
+	if !e.Start("id", dir, "again", true, nil) {
+		t.Fatal("resume refused")
+	}
+	if end := rec.wait(t); end.Err != nil || end.Stopped {
+		t.Fatalf("resumed turn end = %+v", end)
+	}
+	launches := p.factory.Starts()
+	if len(launches) != 2 || !strings.Contains(strings.Join(launches[1].Command, " "), "--resume id") {
+		t.Fatalf("launches = %+v, want a fresh process resuming id", launches)
 	}
 }
 

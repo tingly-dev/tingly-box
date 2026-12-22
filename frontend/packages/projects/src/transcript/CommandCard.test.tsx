@@ -5,6 +5,7 @@ import type {TranscriptBlock} from './model';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({
+        i18n: {language: 'en'},
         t: (_key: string, opts: {defaultValue: string} & Record<string, unknown>) => opts.defaultValue.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(opts[name])),
     }),
 }));
@@ -49,6 +50,13 @@ describe('command card', () => {
     it('shows a failed new session with its reason', () => {
         show(card({name: 'clear', state: 'failed', reason: 'Session is busy.'}));
         expect(screen.getByRole('status')).toHaveTextContent('Could not start a new session: Session is busy');
+    });
+
+    it('shows a compaction cut off before it finished as stopped, not spinning', () => {
+        show(card({state: 'stopped', trigger: 'auto'}));
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent('Compaction stopped before it finished');
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 
     it('says why a compaction could not run', () => {

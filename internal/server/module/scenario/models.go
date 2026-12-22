@@ -130,6 +130,12 @@ type RouteQuotaSegment struct {
 	UsedPercent  float64    `json:"used_percent"`
 	ResetsAt     *time.Time `json:"resets_at,omitempty"`
 	LimitReached bool       `json:"limit_reached"`
+	// Freshness is "fresh", or why the figure is only last-known: "stale"
+	// (older than a day), "failed" or "unauthorized" (the newest fetch failed
+	// or was refused). Show a non-fresh segment as last-known, not current.
+	Freshness string `json:"freshness,omitempty" example:"fresh"`
+	// FetchedAt is when the figure was last read successfully.
+	FetchedAt *time.Time `json:"fetched_at,omitempty"`
 }
 
 // GetClaudeCodeRoute resolves where a Claude Code session's next request
@@ -182,11 +188,20 @@ func (h *Handler) GetClaudeCodeRoute(c *gin.Context) {
 				resp.Quota = append(resp.Quota, RouteQuotaSegment{
 					Type: q.Type, Balance: q.Balance, Text: q.Text,
 					UsedPercent: q.UsedPercent, ResetsAt: q.ResetsAt, LimitReached: q.LimitReached,
+					Freshness: string(q.Freshness), FetchedAt: timePtr(q.FetchedAt),
 				})
 			}
 		}
 	}
 	c.JSON(http.StatusOK, resp)
+}
+
+// timePtr is nil for the zero time, so an unknown time is left out.
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 func envMap(list []string) map[string]string {

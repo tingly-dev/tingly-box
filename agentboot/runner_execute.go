@@ -43,6 +43,11 @@ func (r *Runner) Execute(ctx context.Context, prompt string, opts ExecutionOptio
 	if len(spec.Command) == 0 {
 		return nil, errors.New("empty launch command")
 	}
+	if spec.Sandbox == nil {
+		// Every driver's process is confined the same way; the factory
+		// refuses to start one it cannot confine.
+		spec.Sandbox = opts.Sandbox
+	}
 
 	if r.transportFactory == nil {
 		return nil, errors.New("agentboot: transport factory is nil")
@@ -60,6 +65,9 @@ func (r *Runner) Execute(ctx context.Context, prompt string, opts ExecutionOptio
 	if opts.Timeout > 0 {
 		runCtx, cancel = context.WithTimeout(runCtx, opts.Timeout)
 	}
+
+	stderr := newStderrTail(spec.Stderr)
+	spec.Stderr = stderr
 
 	logrus.Infof("runner.Execute: starting %s", r.driver.Type())
 	proc, err := r.procFactory.Start(runCtx, *spec)
@@ -186,7 +194,16 @@ func (r *Runner) Execute(ctx context.Context, prompt string, opts ExecutionOptio
 		defer pumpWG.Done()
 		defer handle.closeStream()
 
+		states, _ := transport.(agentStateReader)
 		for ev := range decoderEvents {
+			if states != nil {
+				// The agent's own state report belongs to no turn; a
+				// persistent session compares it with its own, a one-shot
+				// run has no use for it.
+				if _, _, ok := states.AgentState(ev); ok {
+					continue
+				}
+			}
 			// Always append the raw event to result.Events for back-compat
 			// helpers (TextOutput, GetSessionID, …).
 			state.mu.Lock()
@@ -273,6 +290,7 @@ func (r *Runner) Execute(ctx context.Context, prompt string, opts ExecutionOptio
 		// grace-period Kill is cleanup rather than a process failure.
 		if processWaitErr != nil && !terminalSucceeded {
 			state.processErr = newProcessError(r.driver.Type(), processWaitErr)
+			state.processErr.Stderr = stderr.String()
 			state.exitCode = state.processErr.ExitCode
 		}
 		if dErr != nil && !errors.Is(dErr, context.Canceled) && !errors.Is(dErr, context.DeadlineExceeded) {

@@ -21,22 +21,19 @@ import (
 func setupTestRouter(cfg *config.Config) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	_ = NewHandler(cfg, "localhost")
+	_ = NewHandler(cfg)
 	return router
 }
 
 func TestNewHandler(t *testing.T) {
 	cfg, _ := config.NewConfig(config.WithConfigDir(t.TempDir()))
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	if handler == nil {
 		t.Fatal("expected non-nil handler")
 	}
 	if handler.config != cfg {
 		t.Error("expected config to be set")
-	}
-	if handler.host != "localhost" {
-		t.Errorf("expected host 'localhost', got %q", handler.host)
 	}
 }
 
@@ -54,7 +51,7 @@ func TestGetClaudeConfig_RestoresAppliedPreferences(t *testing.T) {
 		"statusLine":{"type":"command","command":"status.sh"}
 	}`), 0644))
 
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 	router := gin.New()
 	router.GET("/config/claude", handler.GetClaudeConfig)
 	w := httptest.NewRecorder()
@@ -96,7 +93,7 @@ base_url = "http://localhost:12580/tingly/codex"
 wire_api = "responses"
 `), 0644))
 
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 	router := gin.New()
 	router.GET("/config/codex", handler.GetCodexConfig)
 	w := httptest.NewRecorder()
@@ -122,7 +119,7 @@ func TestGetCodexConfig_NotAppliedFallsBackToDefaults(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	// No ~/.codex/config.toml at all.
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 	router := gin.New()
 	router.GET("/config/codex", handler.GetCodexConfig)
 	w := httptest.NewRecorder()
@@ -140,7 +137,7 @@ func TestGetCodexConfig_NotAppliedFallsBackToDefaults(t *testing.T) {
 }
 
 func TestApplyClaudeConfig_NilConfig(t *testing.T) {
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -165,7 +162,9 @@ func TestApplyClaudeConfig_SucceedsWithoutRules(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
+	changed := 0
+	handler.OnAgentConfigChanged(func() { changed++ })
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -189,6 +188,7 @@ func TestApplyClaudeConfig_SucceedsWithoutRules(t *testing.T) {
 	}
 	resp := w.Body.String()
 	assert.Contains(t, resp, `"success":true`)
+	assert.Equal(t, 1, changed, "a successful apply tells the host, so its agent sessions can follow")
 }
 
 // preferences is required: missing it (or sending nil) is a client error,
@@ -198,7 +198,7 @@ func TestApplyClaudeConfig_RequiresPreferences(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -221,7 +221,7 @@ func TestApplyClaudeConfig_MalformedBodyReturns400(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -284,7 +284,7 @@ func TestApplyClaudeConfigRequest_JSONShape(t *testing.T) {
 }
 
 func TestApplyOpenCodeConfig_NilConfig(t *testing.T) {
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -307,7 +307,7 @@ func TestApplyOpenCodeConfig_SucceedsWithoutRules(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -335,7 +335,7 @@ func TestGetOpenCodeConfigPreview_IncludesRuleModelsAndModalities(t *testing.T) 
 		{UUID: "oc2", Scenario: typ.ScenarioOpenCode, RequestModel: "inactive-model", Active: false},
 		{UUID: "cc1", Scenario: typ.ScenarioClaudeCode, RequestModel: "other-scenario-model", Active: true},
 	}
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -375,7 +375,7 @@ func TestGetOpenCodeConfigPreview_IncludesRuleModelsAndModalities(t *testing.T) 
 }
 
 func TestGetOpenCodeConfigPreview_NilConfig(t *testing.T) {
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -398,7 +398,7 @@ func TestGetOpenCodeConfigPreview_SucceedsWithoutRules(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -589,30 +589,54 @@ func indexOf(s, substr string) int {
 	return -1
 }
 
-// The user's settings.json wins: only a real flip, or a file with no choice,
-// rewrites the Co-Authored-By keys.
-func TestCoAuthoredByToWrite(t *testing.T) {
-	on, off := true, false
-	cases := []struct {
-		name               string
-		requested, current *bool
-		wantInclude        bool
-		wantWrite          bool
+func TestApplyClaudeConfig_WebFetchPreflight(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want, initial string
 	}{
-		{"fresh file, no choice: tb default off", nil, nil, false, true},
-		{"fresh file, user turns on", &on, nil, true, true},
-		{"no choice keeps the file's on", nil, &on, false, false},
-		{"no choice keeps the file's off", nil, &off, false, false},
-		{"same as file: untouched", &off, &off, false, false},
-		{"flip on to off", &off, &on, false, true},
-		{"flip off to on", &on, &off, true, true},
-	}
-	for _, tc := range cases {
+		{"leave unset", `{"preferences":{}}`, "", ""},
+		{"preserve existing", `{"preferences":{}}`, "true", `,"skipWebFetchPreflight":true`},
+		{"enable", `{"preferences":{},"skipWebFetchPreflight":true}`, "true", ""},
+		{"disable", `{"preferences":{},"skipWebFetchPreflight":false}`, "false", `,"skipWebFetchPreflight":true`},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			include, write := coAuthoredByToWrite(tc.requested, tc.current)
-			assert.Equal(t, tc.wantWrite, write)
-			if write {
-				assert.Equal(t, tc.wantInclude, include)
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			dir := filepath.Join(home, ".claude")
+			require.NoError(t, os.MkdirAll(dir, 0755))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"permissions":{"allow":["WebFetch"]},"other":"keep"`+tc.initial+`}`), 0644))
+			cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+			require.NoError(t, err)
+			h := NewHandler(cfg)
+			router := gin.New()
+			router.POST("/apply", h.ApplyClaudeConfig)
+			router.GET("/config", h.GetClaudeConfig)
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/apply", strings.NewReader(tc.input))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(w, req)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+			require.NoError(t, err)
+			var settings map[string]any
+			require.NoError(t, json.Unmarshal(data, &settings))
+			assert.Equal(t, "keep", settings["other"])
+			assert.Equal(t, []any{"WebFetch"}, settings["permissions"].(map[string]any)["allow"])
+			if tc.want == "" {
+				assert.NotContains(t, settings, "skipWebFetchPreflight")
+			} else {
+				assert.Equal(t, tc.want == "true", settings["skipWebFetchPreflight"])
+			}
+			w = httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/config", nil))
+			require.Equal(t, http.StatusOK, w.Code)
+			var response ClaudeConfigResponse
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+			if tc.want == "" {
+				assert.Nil(t, response.SkipWebFetchPreflight)
+			} else {
+				require.NotNil(t, response.SkipWebFetchPreflight)
+				assert.Equal(t, tc.want == "true", *response.SkipWebFetchPreflight)
 			}
 		})
 	}

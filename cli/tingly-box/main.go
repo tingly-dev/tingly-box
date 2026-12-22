@@ -38,6 +38,7 @@ type CLI struct {
 	Status  command.StatusCmdKong  `kong:"cmd,help='Show status'"`
 	Restart command.RestartCmdKong `kong:"cmd,help='Restart the server'"`
 	Open    command.OpenCmdKong    `kong:"cmd,help='Open web UI'"`
+	VModel  command.VModelCmdKong  `kong:"cmd,name='vmodel',help='Run a standalone virtual-model API from JSON/YAML definitions'"`
 
 	// Create a double-click shortcut (desktop / start menu) to launch Tingly Box
 	Shortcut command.ShortcutCmdKong `kong:"cmd,help='Create a desktop/start-menu shortcut to launch Tingly Box'"`
@@ -57,12 +58,14 @@ type CLI struct {
 	Token command.TokenCmdKong `kong:"cmd,name='token',help='View or refresh tingly-box auth/model tokens'"`
 
 	// Claude Code
-	CC      command.CCmdKong       `kong:"cmd,help='Launch Claude Code'"`
-	Profile command.ProfileCmdKong `kong:"cmd,aliases='use',help='Manage and use Claude Code profiles'"`
+	Profile command.ProfileCmdKong `kong:"cmd,aliases='use',help='Launch Claude Code (profile default, or a named profile) and manage profiles'"`
+	// Removed: only points at `profile`.
+	CC command.CCmdKong `kong:"cmd,hidden,help='Removed: use tingly-box profile default / profile <name>'"`
 
 	// Other commands
 	Swagger    command.SwaggerCmdKong    `kong:"cmd,hidden,help='Generate OpenAPI schema'"`
 	Quota      command.QuotaCmdKong      `kong:"cmd,help='Quota information'"`
+	Image      command.ImageCmdKong      `kong:"cmd,help='Maintain locally saved generated images'"`
 	Bot        command.BotCmdKong        `kong:"cmd,help='Manage IM bots (chat with Claude Code from Telegram, Feishu, ...)'"`
 	TUI        command.TUICmdKong        `kong:"cmd,name='tui',help='Interactive console (QuickStart / Provider / Rule / Agent)'"`
 	Quickstart command.QuickstartCmdKong `kong:"cmd,name='quickstart',hidden,help='Jump straight to the QuickStart wizard'"`

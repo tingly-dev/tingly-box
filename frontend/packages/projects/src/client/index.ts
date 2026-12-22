@@ -12,8 +12,12 @@ export type ProjectSummary = S['ProjectSummary'];
 export type ProjectDetail = S['ProjectDetailResponse'];
 export type ThreadCounts = S['ThreadCounts'];
 export type Thread = S['Thread'];
+export type CleanupReport = S['CleanupResponse']['report'];
+export type ProjectLeftovers = S['ProjectLeftovers'];
+export type ProjectLeftover = S['ProjectLeftover'];
 export type ThreadLink = S['ThreadLink'];
 export type LinkChecks = S['LinkChecks'];
+export type MergeDraft = S['MergeDraft'];
 export type RefreshLinks = S['RefreshLinksResponse'];
 export type ThreadEvent = S['ThreadEvent'];
 export type Subagent = S['Subagent'];
@@ -22,10 +26,15 @@ export type Diff = S['Diff'];
 export type DiffFile = S['DiffFile'];
 export type FileDiff = S['FileDiff'];
 export type MemoryFile = S['MemoryFile'];
+export type CoordinatorPrompt = S['CoordinatorPromptResponse'];
+export type OutputStyle = S['OutputStyleResponse'];
 export type LibraryFile = S['LibraryFile'];
 export type LibraryEntry = S['LibraryEntry'];
+export type PublishedFile = S['PublishedFile'];
 export type LibraryTree = S['LibraryTreeResponse'];
 export type Attachment = S['Attachment'];
+export type CustomCommandInfo = S['CustomCommandInfo'];
+export type CustomCommand = S['CustomCommand'];
 export type Usage = S['UsageResponse'];
 export type Conversation = S['Conversation'];
 export type ConversationDetail = S['ConversationDetailResponse'];
@@ -43,6 +52,10 @@ export type ProjectType = NonNullable<S['CreateProjectRequest']['type']>;
 export const isFolder = (p: { type: string }): boolean => p.type === 'folder';
 
 export type ProjectRuntime = S['ProjectRuntimeResponse'];
+export type SandboxRuntime = S['SandboxRuntime'];
+
+/** A scheduled prompt sent to a project's coordinator. */
+export type Schedule = S['Schedule'];
 
 export type BackgroundTask = S['BackgroundTask'];
 
@@ -69,6 +82,24 @@ export function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
 }
 
 export const api = createClient<paths>({ baseUrl: '', fetch: (req) => observedFetch(req) });
+
+/**
+ * Options for a typed call that names no entity (models, permission modes,
+ * defaults, a new project or folder) but is meant for a remote host: Tingly
+ * Box's gateway sends it there by `?host=` (.design/remote-hosts.md D14).
+ * Nothing for this machine. Calls that name an id need nothing: the id says
+ * where it lives.
+ */
+export function onHost(host: string | undefined): { fetch?: (req: Request) => Promise<Response> } {
+    if (!host) return {};
+    return {
+        fetch: (req) => {
+            const url = new URL(req.url, globalThis.location?.href);
+            url.searchParams.set('host', host);
+            return observedFetch(new Request(url, req));
+        },
+    };
+}
 
 /** Error carrying the server's `{"error": "..."}` message. */
 export class ApiError extends Error {

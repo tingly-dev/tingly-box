@@ -7,7 +7,6 @@
 //   - lb: Load-balancing scenario simulator (tier/failover/breaker/affinity)
 //   - duo: Two-instance e2e verification (tb2 gateway → tb1 vmodel), function + memory
 //   - catalog: Offline validity check of providers.json / claude.models.json
-//   - provider: Real provider API e2e tests (live API compatibility) - Phase 3
 package main
 
 import (
@@ -30,20 +29,21 @@ var (
 type CLI struct {
 	Version    VersionCmd    `kong:"cmd,help='Show version'"`
 	Matrix     MatrixCmd     `kong:"cmd,help='Run protocol validation matrix tests'"`
-	Agent      AgentCmd      `kong:"cmd,help='Run agent e2e tests (use --mock or --config <file>)'"`
+	Agent      AgentCmd      `kong:"cmd,help='Run agent e2e tests (use --mock or --providers <file>)'"`
 	Replay     ReplayCmd     `kong:"cmd,help='Replay a captured agent request fixture through the gateway'"`
 	Lb         LbCmd         `kong:"cmd,help='Simulate load-balancing (tier/failover/breaker/affinity) over a request sequence'"`
 	Duo        DuoCmd        `kong:"cmd,help='Two-instance e2e verification: tb2 gateway routed to tb1 vmodel (function + memory)'"`
 	Routing    RoutingCmd    `kong:"cmd,help='Smart-routing e2e scenarios on the duo topology (rules via API, wire + trace assertions)'"`
 	Catalog    CatalogCmd    `kong:"cmd,help='Check the validity of the provider / model catalogs'"`
-	Provider   ProviderCmd   `kong:"cmd,help='Real provider API tests (Phase 3 - not yet implemented)'"`
-	InitConfig InitConfigCmd `kong:"cmd,name='init-config',help='Create a providers config file template for agent --config'"`
+	InitConfig InitConfigCmd `kong:"cmd,name='init-config',help='Create a providers config file template for agent --providers'"`
 }
 
 func main() {
-	// Duo child mode: when the parent (harness duo) re-executes this binary
-	// under the TINGLY_DUO_SPEC contract, run a full server instance instead
-	// of the CLI. Never returns in that case.
+	// Child modes: when this binary is re-executed by a parent into a server
+	// role, run that role instead of the CLI. Both never return in that case.
+	//   - mcp-builtin: real builtin web-tool stdio server for the webtools matrix.
+	//   - TINGLY_DUO_SPEC: a full server instance for the duo topology.
+	protocoltest.MaybeRunWebtoolsFixture()
 	protocoltest.MaybeRunDuoServe()
 
 	var cli CLI

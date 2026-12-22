@@ -2,16 +2,14 @@ import { useState } from 'react';
 import { Box, Button, Stack, Tooltip } from '@mui/material';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import ChoiceToggle from '@/components/ChoiceToggle';
-import ConfigRow from '@/components/ConfigRow';
-import PageHeader from '@/components/PageHeader';
-import PageLayout from '@/components/PageLayout';
+import PageHeader from '@tingly/ui/components/PageHeader';
+import PageLayout from '@tingly/ui/components/PageLayout';
 import ProviderConfigCard from '@/components/ProviderConfigCard.tsx';
 import ScenarioLogDialog from '@/components/RuleLogDialog';
 import type { EnvironmentMode } from '@/components/EnvironmentModeSwitcher';
 import { transformUrlByMode } from '@/utils/tokenUtils';
-import { type ClientConfigTool, useClientConfigStatus } from '@/hooks/useClientConfigStatus';
-import { ScenarioPageModalProvider } from '@/pages/scenario/context/ScenarioPageContext';
+import { type ClientConfigTool, useClientConfigStatus } from '@/pages/scenario/hooks/useClientConfigStatus';
+import { ScenarioPageModalProvider } from '@/features/scenario/ScenarioPageContext';
 import { useContext1MToggle } from '@/pages/scenario/hooks/useContext1MToggle';
 import { useScenarioPageInternal } from '@/pages/scenario/hooks/useScenarioPageInternal.ts';
 import { useSlotRouting } from '@/pages/scenario/hooks/useSlotRouting';
@@ -20,11 +18,12 @@ import { EntryGuideDialog } from '@/components/tier/EntryGuideDialog';
 import { AgentInstallRow } from './components/AgentInstallRow';
 import AgentAccessSection, { useAccessExpanded } from './components/AgentAccessSection';
 import AgentStatusRow, { AgentLogButton } from './components/AgentStatusRow';
-import { type AgentApplyResult, type AgentInstallAction, hasModelOnAnyRule } from './components/agentSetup';
+import { type AgentApplyResult, type AgentInstallAction, hasModelOnAnyRule, hasRenamedRule } from './components/agentSetup';
+import type { Rule } from '@/components/RoutingGraphTypes.ts';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, ScenarioCardHeader, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/components/PluginFeatures';
-import { usePluginsActive } from '@/hooks/usePluginsActive';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
+import ClaudeCodeLaunchCommandRow from './components/ClaudeCodeLaunchCommandRow';
 import ClaudeCodeUseProfile from './components/ClaudeCodeUseProfile';
 import TemplatePage from './components/TemplatePage.tsx';
 
@@ -34,7 +33,7 @@ import TemplatePage from './components/TemplatePage.tsx';
  * §3.3):
  * - `none`: nothing to configure on the client side (SDKs) — no button;
  * - `guide`: manual steps in a dialog — "Setup Guide";
- * - `auto`: the gateway writes the client's config files — "Auto Config".
+ * - `auto`: the gateway writes the client's config files — "Apply Config".
  */
 export type AgentSetup =
     | { kind: 'none' }
@@ -51,6 +50,8 @@ export type AgentSetup =
          * Absent: the toggle opens the setup dialog.
          */
         applyContext1M?: (t: TFunction, ctx: AgentApplyContext, change: { enabled: boolean; ruleUuid?: string }) => Promise<AgentApplyResult>;
+        /** A slot rule was renamed and saved: re-apply so the client's config names it as it is called now (only if applied). */
+        applyRuleRename?: (t: TFunction, ctx: AgentApplyContext) => Promise<AgentApplyResult>;
         renderDialog: (slot: AgentPageSlot) => React.ReactNode;
     };
 
@@ -106,6 +107,8 @@ export interface AgentPageDescriptor {
     setup: AgentSetup;
     install?: AgentInstall;
     headerLinks?: AgentHeaderLink[];
+    /** Direct model catalogs expose connection info without gateway rules or plugins. */
+    directModels?: boolean;
     /** Title of the routing rules card when it is not the default. */
     rulesTitleKey?: string;
 	/** Optional scenario-specific content shown immediately above routing rules. */
@@ -120,6 +123,8 @@ export interface AgentPageDescriptor {
     slotRouting?: { unifiedRuleUuid: string };
     /** Offer the "Use profile" row on the default config (Claude Code's main scenario only). */
     useProfileRow?: boolean;
+    /** Show the `tingly-box profile default` launch command (Claude Code's main scenario only). */
+    launchCommandRow?: boolean;
 }
 
 /** What an agent's setup dialog gets from the page. */
@@ -147,17 +152,6 @@ export interface AgentPageSlot {
     isApplyLoading: boolean;
 }
 
-/** One more row of the connection list: a ConfigRow whose content is a control, not a value. */
-const ToggleRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-    <Box sx={{ py: 0.5 }}>
-        <ConfigRow
-            activeTab="row"
-            onTabChange={() => undefined}
-            tabs={[{ key: 'row', label, content: <Box sx={{ display: 'flex', alignItems: 'center' }}>{children}</Box> }]}
-        />
-    </Box>
-);
-
 const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) => {
     const { t } = useTranslation();
     const { scenario, setup, install, headerLinks, slotRouting, connection } = agent;
@@ -165,7 +159,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     // Rules: the scenario's own, or — with slot routing — the set for the current mode.
     const slots = useSlotRouting(scenario, slotRouting?.unifiedRuleUuid ?? '', !!slotRouting);
     const slotList = slotRouting ? slots.slots : undefined;
-    const internal = useScenarioPageInternal(scenario, { skipRules: !!slotRouting });
+    const internal = useScenarioPageInternal(scenario, { skipRules: !!slotRouting || !!agent.directModels });
     const { notification, showNotification, copyToClipboard, baseUrl, loadRules } = internal;
     const rules = slotRouting ? slots.rules : internal.rules;
     const isLoading = internal.isLoading || (!!slotRouting && slots.loading);
@@ -176,7 +170,10 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     const [logOpen, setLogOpen] = useState(false);
     const observation = useAgentObservation(scenario);
     const [guideOpen, setGuideOpen] = useState(false);
-    const { status: clientConfigStatus } = useClientConfigStatus(agent.clientConfigTool ?? null, [rules, dialogOpen, slotList]);
+    // Waits for the rules/slots it compares against, so a load reads the status
+    // once instead of once now and again when the rules arrive.
+    const { status: clientConfigStatus, refresh: refreshConfigStatus } = useClientConfigStatus(
+        agent.clientConfigTool ?? null, [rules, dialogOpen, slotList], !isLoading);
     const configApplied = clientConfigStatus?.state === 'applied';
     const context1M = useContext1MToggle(() => setDialogOpen(true));
     // Auto-config agents apply a 1M toggle straight away: no dialog, a toast says so.
@@ -198,7 +195,25 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
             return await apply();
         } finally {
             setIsApplyLoading(false);
+            // A rule edit re-reads the status before its apply has written the
+            // file; read it again now that the apply is done.
+            void refreshConfigStatus();
         }
+    };
+    // Clients send a rule's name (its request model): after a slot rule is
+    // renamed, re-apply so the config names it as it is called now.
+    const handleSlotRulesChange = (updated: Rule[]) => {
+        const renamed = hasRenamedRule(rules, updated);
+        slots.setRules(updated);
+        const reapply = setup.kind === 'auto' ? setup.applyRuleRename : undefined;
+        if (!renamed || !reapply) return;
+        void runApply(() => reapply(t, { rules: updated, slots: slotList })).then((result) => {
+            if (result.success) {
+                showNotification(t('ruleRename.applied', { client: agent.title }), 'success');
+            } else if (result.error) {
+                showNotification(result.error, 'error');
+            }
+        });
     };
     const applyContext: AgentApplyContext = { rules, slots: slotList };
     const closeDialog = () => {
@@ -242,15 +257,12 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     // The connection section: open until connected, or while the client's config is
     // out of date; the user's own open / close (kept locally) wins over that.
     const [envMode, setEnvMode] = useState<EnvironmentMode>('local');
-    // Whether any plugin is on, read independently of the connection card's
-    // fold state, so the folded card can surface the row only when it matters.
-    const pluginsActive = usePluginsActive(scenario);
     const pluginsRow = <PluginFeatures scenario={scenario} />;
     const accessUrl = transformUrlByMode(`${baseUrl}/tingly/${scenario}`, envMode);
     const access = useAccessExpanded(scenario, !connected || clientConfigStatus?.state === 'outdated');
 
     // The Log look-in leads; the key actions (Quick Start,
-    // header links, Auto Config / Setup Guide) follow, with the config button
+    // header links, Apply Config / Setup Guide) follow, with the config button
     // always filled and rightmost so the next step is where the eye lands.
     const configButton = setup.kind !== 'none' && (
         <Button onClick={openDialog} variant="contained" size="small">
@@ -259,7 +271,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     );
     const headerActions = (
         <>
-            <AgentLogButton onOpenLog={() => setLogOpen(true)} />
+            {!agent.directModels && <AgentLogButton onOpenLog={() => setLogOpen(true)} />}
             {install && (
                 <Button onClick={() => setGuideOpen(true)} variant="outlined" size="small">
                     {t('agentSetup.quickStart')}
@@ -287,7 +299,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                             addon={agent.titleAddon}
                         />
                     }
-                    meta={(
+                    meta={!agent.directModels && (
                         <AgentStatusRow
                             observation={observation.data}
                             connected={connected}
@@ -300,17 +312,12 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                 {/* Connection: always here, between the status row and the rules; open
                     until the agent is connected (or while its config is out of date),
                     then folded to just the URL. Slots and plugins are part of the
-                    connection; folded, they surface only when they deviate from the
-                    default (a plugin on). Slots stay in the expanded card. */}
+                    connection; plugins show folded and open alike, slots only open. */}
                 <AgentAccessSection
                     expanded={access.expanded}
                     onToggle={access.toggle}
                     url={accessUrl}
-                    foldedExtras={(
-                        <>
-                            {pluginsActive && pluginsRow}
-                        </>
-                    )}
+                    plugins={!agent.directModels && pluginsRow}
                 >
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                         <ProviderConfigCard
@@ -334,21 +341,22 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                                 onCopy={copyToClipboard}
                             />
                         )}
-                        {/* Slots and plugins live in the connection card: they are
-                            per-connection settings, set alongside the URL. Rows
-                            use pt:1 so the gaps match the card's edge rhythm. */}
+                        {/* Slots live in the connection card (plugins are added
+                            by the section itself): they are per-connection settings,
+                            set alongside the URL. Rows use pt:1 so the gaps match
+                            the card's edge rhythm. */}
+                        {agent.launchCommandRow && <ClaudeCodeLaunchCommandRow onCopy={copyToClipboard} />}
                         {slotRouting && agent.useProfileRow && (
                             <ClaudeCodeUseProfile onChanged={slots.reload} />
                         )}
                         {slotRouting && (
                             <Box sx={{ px: 2, pt: 1 }}>{slots.slotsRow}</Box>
                         )}
-                        <Box sx={{ px: 2, pt: 1 }}>{pluginsRow}</Box>
                     </Box>
                 </AgentAccessSection>
 
                 {agent.renderBeforeRules?.(slot)}
-                <TemplatePage
+                {!agent.directModels && <TemplatePage
                     scenario={scenario}
                     // One copy of the providers too: the rule toolbar's
                     // Connect AI and Quick Start's both refresh it.
@@ -360,7 +368,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                     {...(slotRouting
                         // Each slot rule backs a model slot: it can't be added, removed,
                         // switched off or reordered — the slot precedence is product-defined.
-                        ? { onRulesChange: slots.setRules, allowAddRule: false, allowToggleRule: false, allowDeleteRule: false }
+                        ? { onRulesChange: handleSlotRulesChange, allowAddRule: false, allowToggleRule: false, allowDeleteRule: false }
                         : {
                             loadRules,
                             onRulesChange: internal.handleRulesChange,
@@ -373,7 +381,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                     collapsible={true}
                     hideTroubleshoot
                     {...(agent.context1M ? { onContext1MToggle: handleContext1MToggle } : {})}
-                />
+                />}
 
                 {agent.renderAfterRules?.(slot)}
                 <ScenarioLogDialog open={logOpen} onClose={() => setLogOpen(false)} scenario={scenario} title={t('agentStatus.log')} />

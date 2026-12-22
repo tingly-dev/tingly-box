@@ -1,4 +1,5 @@
 import {Box, MenuItem, Stack, TextField, Typography} from '@mui/material';
+import {formatDurationShort} from '@tingly/ui/utils/duration';
 import {useTranslation} from 'react-i18next';
 import type {components} from '@/client';
 import AmountField from './AmountField';
@@ -39,13 +40,9 @@ function numField(v?: number): string {
 export default function LimitsEditor({value, onChange, showQuota = false, showSoft = true, disabled}: LimitsEditorProps) {
     const {t} = useTranslation();
     const v = value ?? {};
-    const hasBudget = !!(v.max_requests || v.max_tokens);
     const set = (patch: Partial<Limits>) => onChange({...v, ...patch});
     const windowSeconds = v.window_seconds || DEFAULT_WINDOW_SECONDS;
-    const windowOptions = WINDOW_OPTIONS.some((o) => o.seconds === windowSeconds)
-        ? WINDOW_OPTIONS.map((o) => ({seconds: o.seconds, label: t(`limits.${o.key}`)}))
-        : [...WINDOW_OPTIONS.map((o) => ({seconds: o.seconds, label: t(`limits.${o.key}`)})),
-            {seconds: windowSeconds, label: `${windowSeconds}s`}];
+    const isPreset = WINDOW_OPTIONS.some(({seconds}) => seconds === windowSeconds);
 
     return (
         <Stack spacing={2} data-testid="limits-editor">
@@ -58,11 +55,17 @@ export default function LimitsEditor({value, onChange, showQuota = false, showSo
             />
             <Box sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', sm: '1fr 1fr 1fr'}, gap: 1.5}}>
                 <TextField
-                    select size="small" disabled={disabled || !hasBudget}
+                    select size="small" disabled={disabled}
                     label={t('limits.window')} value={windowSeconds}
                     onChange={(e) => set({window_seconds: Number(e.target.value)})}
                 >
-                    {windowOptions.map((o) => <MenuItem key={o.seconds} value={o.seconds}>{o.label}</MenuItem>)}
+                    {WINDOW_OPTIONS.map(({seconds, key}) => (
+                        <MenuItem key={seconds} value={seconds}>{t(`limits.${key}`)}</MenuItem>
+                    ))}
+                    {/* Show a previously saved duration without offering it as a choice. */}
+                    {!isPreset && (
+                        <MenuItem value={windowSeconds} disabled hidden>{formatDurationShort(windowSeconds)}</MenuItem>
+                    )}
                 </TextField>
                 <TextField
                     size="small" type="number" disabled={disabled}

@@ -2,14 +2,22 @@
 export default {
   "logViewer": {
     "views": "日志视图",
+    "debugMode": "调试模式",
     "tabs": {
-      "requests": "请求",
+      "requests": "模型请求",
       "usage": "用量",
-      "system": "系统"
+      "system": "HTTP 请求"
     },
     "search": "搜索请求",
     "errorsOnly": "只看错误",
     "load": "加载",
+    "customLimit": "自定义…",
+    "customLimitTitle": "加载的行数",
+    "customLimitInput": "行数",
+    "customLimitHelp": "整数，1 到 {{max}}。",
+    "customLimitInvalid": "请输入 1 到 {{max}} 之间的整数。",
+    "customLimitApply": "应用",
+    "customLimitCancel": "取消",
     "latest_other": "最近 {{count}} 条",
     "refreshing": "刷新中…",
     "count_other": "{{count}} 个请求",
@@ -22,7 +30,10 @@ export default {
     "autoRefresh": "自动刷新",
     "refreshNow": "立即刷新",
     "refreshRequests": "刷新请求",
+    "newRequests_other": "{{count}} 个新请求",
     "columns": {
+      "level": "级别",
+      "message": "消息",
       "time": "时间",
       "agent": "Agent",
       "model": "模型",
@@ -98,6 +109,9 @@ export default {
     "subPages": {
       "switch": "切换{{title}}的页面"
     },
+    "modelPicker": {
+      "backToProviders": "返回凭证列表"
+    },
     "more": {
       "title": "更多",
       "tab": "更多",
@@ -109,19 +123,50 @@ export default {
       "useDesktopHint": "切回完整界面"
     }
   },
+  "designWorkspace": {
+    "importArchive": "导入 ZIP 或 PowerPoint",
+    "archive": "下载 ZIP",
+    "archiveFull": "下载完整 ZIP",
+    "claudeDesign": "下载 Claude Design 包",
+    "claudeDesignNotes": "已保存为 Claude Design 包。部分内容无法带过去（实时数据、本机设计系统或缺失的文件），分享前请检查。",
+    "pptxRefused": "无法转换这个 PowerPoint 文件，请检查文件后重试。",
+    "claudeDesignUnsupported": "此服务器不支持 Claude Design 包，请改用项目 ZIP 或 PowerPoint 文件。",
+    "importInvalid": "这个文件不是此服务器可导入的项目 ZIP。",
+    "archiveJournalSkipped": "已跳过变更日志。",
+    "archiveSystemsSkipped": "已跳过独立设计系统。",
+    "archiveFilesSkipped": "已跳过 {{count}} 个文件。",
+    "archivePartial": "部分内容未导入。",
+    "enable": "启用",
+    "enableOpen": "启用并打开",
+    "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
+    "title": "设计",
+    "projects": "全部设计",
+    "error": "无法打开 Tingly-Design，请检查连接后重试。",
+    "retry": "重试",
+    "move": "移入回收站",
+    "trash": "回收站",
+    "conflict": "项目名称已被占用，请刷新列表后重试。",
+    "actionError": "操作失败，请核对项目状态后重试。",
+    "refreshError": "操作已完成，但项目列表未刷新。",
+    "new": "新建设计",
+    "recent": "Design",
+    "unavailable": "当前服务不支持此操作。"
+  },
   "layout": {
-    "workspace": "工作区",
-    "workspaceRail": "工作区",
-    "workspaceTip": { "title": "认识工作区", "text": "在一处管理项目、工作目录和 IM 聊天。" },
-    "workspaceGate": { "title": "开启工作区", "text": "开启工作区扩展功能后，即可使用项目、工作目录和 IM 聊天。", "enable": "开启工作区", "error": "无法开启工作区，请重试。" },
+    "workspace": "项目",
+    "workspaceRail": "项目",
+    "workspaceTip": { "title": "认识「项目」", "text": "在一处管理项目、工作目录和 IM 聊天。" },
+    "workspaceGate": { "title": "开启「项目」", "text": "开启「项目」扩展功能后，即可使用项目、工作目录和 IM 聊天。", "enable": "开启「项目」", "error": "无法开启「项目」，请重试。" },
     "projects": "项目",
     "projectsWaiting": "有线程或会话在等你处理",
-    "appTitle": "Tingly Box",
     "slogan": "智能，尽在掌握。",
     "version": "版本<br/>{{version}}",
     "settings": "设置",
     "nav": {
-      "home": "智能应用",
+      "home": "智能网关",
+      "gatewayRail": "智能网关",
+      "railAgent": "智能应用",
+      "workspaceGroup": "工作区",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.
       "useOpenAI": "OpenAI SDK",
@@ -130,6 +175,7 @@ export default {
       "useClaudeCode": "Claude Code",
       "useClaudeDesktop": "Claude Desktop",
       "useOpenCode": "OpenCode",
+      "useAmp": "Amp",
       "usePi": "Pi",
       "useWorkBuddy": "WorkBuddy",
       "useDsh": "DeepSeek",
@@ -147,19 +193,28 @@ export default {
       "prompt": "提示词"
     },
     "sidebar": {
+      "fold": "收起 {{name}}",
+      "unfold": "展开 {{name}}",
       "pinToTop": "置顶",
       "unpin": "取消置顶",
       "newProfile": "新建方案",
       "newTeam": "新建 Team",
       "profileName": "方案名称",
-      "createProfileTooltip": "创建一个新的 Claude Code 配置方案，自定义设置",
-      "createTeamTooltip": "创建一个独立鉴权的 Team 工作区",
+      "profileHowTooltip": "什么是方案？",
+      "profileHowTitle": "Claude Code 方案",
+      "profileHowLead": "在默认配置之外，用别的模型运行 Claude Code，比如日常任务用低成本模型，难题用 Claude。默认配置保持不变。",
+      "profileHowStep1": "点「新建方案」创建；想沿用默认配置的模型，就复制默认配置。",
+      "profileHowStep2": "在方案的模型规则里选择模型。",
+      "profileHowStep3": "在终端启动：",
+      "profileHowStep3b": "也可以在 Projects 线程或机器人聊天里选用它。",
+      "profileHowNote": "不会修改你的 ~/.claude/settings.json；每个方案有自己的设置文件。",
+      "createTeamTooltip": "创建一个独立鉴权的 Team 空间",
       "sloganTooltip": "致，所有独立开发者、开发团队和智能应用。",
       "collapse": "收起侧边栏",
       "doneEditing": "完成",
       "expand": "展开侧边栏"
     },
-    "featureSwitch": { "disable": "关闭 {{name}}", "disabledTitle": "{{name}} 已关闭", "disabledText": "你可以在偏好设置 → 扩展中重新开启。", "teamTitle": "Team 已开启", "teamText": "Team 默认开启，可以点击此按钮关闭。" },
+    "featureSwitch": { "disable": "关闭 {{name}}", "disabledTitle": "{{name}} 已关闭", "disabledText": "你可以在偏好设置 → 扩展中重新开启。" },
     "coachMarks": {
       "gotIt": "知道了",
       "agentVisibility": {
@@ -168,15 +223,12 @@ export default {
       },
       "powerUps": {
         "title": "扩展功能的开关移到了这里",
-        "text": "Team、Image、项目、Bench 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
+        "text": "VModel、项目、护栏 等可选项，现在在这个菜单的「扩展」里开启或关闭。"
       }
     },
     "activityBar": {
       "disconnected": "已断开",
-      "disconnectedDebug": "已断开（调试）",
       "offline": "离线",
-      "devMode": "开发",
-      "newVersionAvailable": "更新",
       "error": "错误",
       "theme": "主题",
       "light": "浅色",
@@ -186,7 +238,6 @@ export default {
       "ds": "DeepSeek",
       "click": "点击",
       "feedback": "反馈",
-      "feedbackTooltip": "发送反馈（跳转到 GitHub Issues）",
       "preferences": "偏好设置",
       "allSettings": "全部设置"
     },
@@ -205,7 +256,10 @@ export default {
     // 标题继续用 nav.useTeam（全局统一保留英文 "Team"，见 .design/team.md §3）。
     "team": "团队",
     "usage": "用量",
+    "experimentalBadge": "实验性",
     "bench": "测试台",
+    "dashboardOverview": "总览",
+    "allTeams": "所有团队",
     "userUsage": "团队用量",
     "quotaHistory": "Quota 历史",
     "heatmap": "热力图",
@@ -215,7 +269,6 @@ export default {
     "remote": "IM",
     "image": "Image",
     "imageRail": "Image",
-    "imagePlayground": "Playground",
     "remoteControl": "远程控制",
     "notify": "IM 通知",
     "imBots": "IM 机器人",
@@ -233,11 +286,12 @@ export default {
     "policyGroups": "策略组",
     "policies": "策略",
     "guardrailsHistory": "历史",
-    "protectedCredentials": "密钥保护",
     "mcp": "MCP",
     "sources": "来源",
-    "localMode": "本地模式",
     "credentials": "凭证",
+    "credentialsAiKeys": "AI 密钥",
+    "credentialsSystem": "系统",
+    "credentialsTools": "工具",
     "virtualModels": "虚拟模型",
     "virtualModelsNavLabel": "VModel",
     "virtualModelsTooltip": "内置的合成模型 Provider，用于上手演示与本地试跑——无需联网即在进程内返回响应。",
@@ -257,10 +311,8 @@ export default {
     "help": "帮助与技巧",
     "helpShort": "帮助",
     "powerUps": "扩展",
-    "powerUpsRail": "扩展",
     "tools": "工具",
     "servertool": "服务端工具",
-    "botsRunning": "{{total}} 个 bot 中 {{active}} 个在运行"
   },
   "system": {
     "pageTitle": "服务器状态",
@@ -274,13 +326,6 @@ export default {
       "lastUpdated": "最后更新：{{time}}",
       "loading": "加载中...",
       "unavailable": "不可用"
-    },
-    "prompts": {
-      "enterPort": "输入服务器端口：",
-      "enterClientId": "输入客户端 ID（web）："
-    },
-    "confirmations": {
-      "stopServer": "您确定要停止服务器吗？"
     },
     "notifications": {
       "startSuccess": "{{message}}",
@@ -314,14 +359,10 @@ export default {
     "accessControl": {
       "userToken": "用户令牌（控制面板）",
       "modelToken": "模型令牌（API 代理）",
-      "userTokenDesc": "此令牌保护对 Web 控制面板的访问。请与 API 用户分享模型令牌。",
-      "modelTokenDesc": "与需要 API 访问权限的用户分享此令牌。",
       "copy": "复制",
       "copied": "已复制！",
       "resetToken": "重置令牌",
       "resetting": "重置中...",
-      "viewFullToken": "查看完整令牌",
-      "fullTokenWarning": "请保护好您的令牌。任何拥有此令牌的人都可以访问您的控制面板。",
       "secure": "令牌是安全的（随机生成）",
       "warning": {
         "default": "您正在使用默认的用户令牌。这是一个安全风险！请重置为安全的随机令牌。",
@@ -359,22 +400,20 @@ export default {
       "projects": "项目",
       "enableProjects": "在 Web 和 IM 聊天里使用 Claude Code：在你选择的目录里直接运行，或把工作交给项目，由协调者为每个任务开一个线程，各自在独立的 git worktree 里运行。",
       "projectsEnabledInfo": "现在，任何能登录这个 tingly-box、或能通过它的 bot 使用远程控制的人，都可以在这台机器上、在其选择的目录和仓库里运行 Claude Code，并批准它的工具调用。",
+      "remoteHosts": "远程主机",
+      "enableRemoteHosts": "通过 SSH 浏览另一台机器上 tingly-box 的项目与线程。只读；回复与审批在那台机器上进行。",
       "title": "实验性功能",
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
+      "gearNote": "与左下角齿轮菜单（偏好设置 → 扩展）里的开关相同，在任一处切换，两处同步。",
       "skills": "Skills",
       "guardrails": "Guardrails",
-      "mcp": "MCP",
-      "bench": "Bench",
       "enableIdeSkills": "管理来自 IDE 的代码片段和技能",
       "enableGuardrails": "阻止有风险的工具调用并过滤敏感输出",
-      "enableMCP": "MCP（Model Context Protocol）工具，如网页搜索和网页获取",
-      "enableBench": "探针测试工作台 —— 原始客户端请求、flag 覆盖与 payload 编辑",
       "on": "On",
       "off": "Off",
       "enabled": "已启用",
       "disabled": "已禁用 - 点击启用",
       "guardrailsEnabledInfo": "Guardrails 已启用。侧边栏中提供了「Guardrails」页面用于规则管理。",
-      "mcpEnabledInfo": "MCP Tools 已启用。侧边栏 System 下方提供了「MCP Tools」页面进行配置。",
       "requiredMessage": "{{feature}} 尚未开启，请在下方启用后继续。",
       "enableFailed": "无法启用此功能，请检查服务器连接后重试。"
     },
@@ -383,7 +422,6 @@ export default {
       "version": "版本",
       "license": "许可证",
       "github": "GitHub",
-      "devMode": "开发模式",
       "available": "可用",
       "copyVersion": "复制版本号",
       "versionCopied": "版本号已复制到剪贴板",
@@ -437,8 +475,6 @@ export default {
     }
   },
   "update": {
-    "newVersionAvailable": "新版本可用",
-    "versionAvailable": "最新：{{latest}}（您当前使用 {{current}}）",
     "download": "下载",
     "close": "关闭",
     "checking": "正在检查更新...",
@@ -471,6 +507,12 @@ export default {
       }
     }
   },
+  "appError": {
+    "title": "页面无法加载",
+    "updated": "此标签页打开期间 Tingly Box 已更新，重新加载即可使用新版本。",
+    "text": "显示此页面时出错。",
+    "reload": "重新加载"
+  },
   "health": {
     "connected": "已连接",
     "disconnected": "已断开",
@@ -488,15 +530,11 @@ export default {
     "tokenHelper": "输入您的用户身份验证令牌以访问 UI 和管理功能",
     "loginButton": "登录",
     "validating": "验证中...",
-    "generateTokenButton": "生成新令牌",
     "errors": {
       "invalidToken": "令牌无效。请检查您的令牌后重试。",
       "validationFailed": "令牌验证失败。请检查您的连接后重试。",
       "enterValidToken": "请输入有效的令牌"
     },
-    "success": {
-      "loginSuccess": "登录成功！正在重定向..."
-    }
   },
   "home": {
     "tabs": {
@@ -512,7 +550,6 @@ export default {
     "token": {
       "generated": "{{label}} 已复制到剪贴板！",
       "copyFailed": "复制到剪贴板失败",
-      "generationFailed": "生成令牌失败：{{error}}",
       "refresh": {
         "title": "确认刷新令牌",
         "alert": "重要提醒",
@@ -520,24 +557,16 @@ export default {
         "button": "确认刷新"
       }
     },
-    "notifications": {
-      "providerAdded": "提供商添加成功！",
-      "providerAddFailed": "添加提供商失败：{{error}}"
-    }
   },
   "onboarding": {
     "title": "欢迎使用 Tingly Box",
     "subtitle": "添加你的第一个 AI 提供商。可以从清单里挑一个，也可以用「粘贴并识别」贴入一段配置文本让系统自动识别。",
     "hint": "识别完全在本地完成，粘贴的内容不会发送到任何第三方。",
     "browse": {
-      "searchPlaceholder": "搜索提供商",
       "empty": "没有匹配的提供商。",
       "selectProvider": "选择此提供商",
-      "customProvider": "自定义提供商",
-      "customProviderHint": "使用自定义接入地址",
       "section": {
         "global": "国际",
-        "china": "中国大陆",
         "custom": "自定义"
       }
     },
@@ -558,8 +587,8 @@ export default {
     "success": "服务商添加成功！现在可以创建场景了。",
     "dialog": {
       "title": "服务商已添加",
-      "message": "你的 AI 服务商已成功添加。要前往智能应用页面开始使用吗？",
-      "goToAgents": "前往智能应用",
+      "message": "你的 AI 服务商已成功添加。要前往智能网关页面开始使用吗？",
+      "goToAgents": "前往智能网关",
       "stay": "留在本页"
     }
   },
@@ -568,12 +597,10 @@ export default {
     "openAI": {
       "label": "OpenAI 基础 URL",
       "copyTooltip": "复制 OpenAI 基础 URL",
-      "copyCurlTooltip": "复制 OpenAI cURL 示例"
     },
     "anthropic": {
       "label": "Anthropic 基础 URL",
       "copyTooltip": "复制 Anthropic 基础 URL",
-      "copyCurlTooltip": "复制 Anthropic cURL 示例"
     },
     "docker": {
       "tooltip": "Docker 模式。要从容器访问，请配置网络：Linux 上使用 --network=host，或在 Docker Desktop（Mac/Windows）上使用 host.docker.internal"
@@ -581,15 +608,10 @@ export default {
     "authentication": {
       "title": "身份验证",
       "apiKeyLabel": "API 密钥",
-      "showTokenTooltip": "显示令牌",
-      "hideTokenTooltip": "隐藏令牌",
-      "copyTokenTooltip": "复制令牌",
-      "generateTooltip": "生成新令牌"
     },
     "notifications": {
       "copied": "{{label}} 已复制到剪贴板！",
       "copyFailed": "复制到剪贴板失败",
-      "generateFailed": "生成令牌失败：{{error}}"
     }
   },
   "hub": {

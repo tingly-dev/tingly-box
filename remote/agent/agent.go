@@ -6,7 +6,12 @@
 // an implementation lives in another module.
 package agent
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
+)
 
 // ChatRef identifies the IM chat an inbound call comes from, and the bot it
 // came through.
@@ -24,6 +29,15 @@ type ChatRef struct {
 	// AuthorizeStart prevents a message admitted as a possible answer from
 	// starting or continuing a session if its request has settled meanwhile.
 	AuthorizeStart func() bool
+	// AuthorizePrivileged reports whether the current sender may use privileged
+	// actions (the same check a privileged command passes). Nil means the role
+	// cannot be determined; a schedule write from a group then fails closed.
+	AuthorizePrivileged func() bool
+	// Group says the message came from a group chat, and ActorID / ActorName
+	// identify the sender for audit.
+	Group     bool
+	ActorID   string
+	ActorName string
 }
 
 // ChatPlace says where a chat is. The zero value is a chat with no place yet.
@@ -39,6 +53,18 @@ type ChatPlace struct {
 	ProjectID string
 }
 
+// UnbindInfo says what a chat was bound to when Unbind removed it. The zero
+// value is a chat that had no binding.
+type UnbindInfo struct {
+	// Bound is false when the chat had no binding, so nothing was removed.
+	Bound bool
+	// Folder, ProjectID and ThreadID describe the removed binding for an audit
+	// line; empty when not applicable.
+	Folder    string
+	ProjectID string
+	ThreadID  string
+}
+
 // File is a file a chat sent, saved on local disk at Path under its own Name.
 type File struct {
 	Name string
@@ -47,8 +73,9 @@ type File struct {
 
 // ProjectChoice is a project a chat can switch to.
 type ProjectChoice struct {
-	ID   string
-	Name string
+	ID      string
+	Name    string
+	Starred bool
 }
 
 // Chat is how Remote hands a chat to an agent.
@@ -70,6 +97,11 @@ type Chat interface {
 	ToFolder(ref ChatRef, folder string, ifNew bool) error
 	// ToProject moves the chat to a project's coordinator.
 	ToProject(ref ChatRef, projectID string) error
+	// Unbind removes the chat's binding: its messages stop routing to the
+	// thread, folder or project, and that thread's replies stop coming here.
+	// It is idempotent — a chat with no binding reports Bound=false and is not
+	// an error.
+	Unbind(ref ChatRef) (UnbindInfo, error)
 	// Folders lists the existing working folders.
 	Folders() ([]string, error)
 	// Projects lists the projects, excluding working folders.
@@ -93,6 +125,13 @@ type CommandSpec struct {
 	Help string
 	// Order places it among all commands; higher is listed first.
 	Order int
+	// Web: the web composer offers it as a built-in too (Projects), so a
+	// skill or custom command may not take its name. One table for both.
+	Web bool
+	// Control is the kind of control the command runs on the session, ""
+	// when it runs none (it reads or moves the chat, or starts a session). A
+	// host can hide a command whose control its agent lacks.
+	Control agentboot.ControlKind
 }
 
 // The session commands an agent runs for a chat.
@@ -107,21 +146,37 @@ const (
 	// CommandCompact compacts the session's conversation; the result comes
 	// back as the session's next reply.
 	CommandCompact = "compact"
+	// CommandBtw asks a quick question beside the session, without adding it
+	// to the conversation; the answer comes back as a chat message.
+	CommandBtw = "btw"
 )
 
 var commands = []CommandSpec{
-	{CommandSession, "/session [N]", "List the sessions here, or switch to #N", 80},
-	{CommandNew, "/new [message]", "Start a new session", 79},
-	{CommandStop, "/stop [#N]", "Stop the running session", 78},
-	{CommandClear, "/clear", "Stop, and start a new session with the next message", 77},
-	{CommandStatus, "/status", "Where this chat is and how its session runs", 76},
-	{CommandVerbose, "/verbose on|off", "Also see each step, not only the reply", 75},
-	{CommandYolo, "/yolo", "Use every tool without asking, or back", 74},
-	{CommandCompact, "/compact [instructions]", "Shrink the conversation to free up context", 73},
+	{CommandSession, msgcat.Text(msgcat.KeyCmdSessionUsage), msgcat.Text(msgcat.KeyCmdSessionHelp), 80, false, ""},
+	{CommandNew, msgcat.Text(msgcat.KeyCmdNewUsage), msgcat.Text(msgcat.KeyCmdNewHelp), 79, false, ""},
+	{CommandStop, msgcat.Text(msgcat.KeyCmdStopUsage), msgcat.Text(msgcat.KeyCmdStopHelp), 78, false, agentboot.ControlInterrupt},
+	{CommandClear, msgcat.Text(msgcat.KeyCmdClearUsage), msgcat.Text(msgcat.KeyCmdClearHelp), 77, true, ""},
+	{CommandStatus, msgcat.Text(msgcat.KeyCmdStatusUsage), msgcat.Text(msgcat.KeyCmdStatusHelp), 76, false, ""},
+	{CommandVerbose, msgcat.Text(msgcat.KeyCmdVerboseUsage), msgcat.Text(msgcat.KeyCmdVerboseHelp), 75, false, ""},
+	{CommandYolo, msgcat.Text(msgcat.KeyCmdYoloUsage), msgcat.Text(msgcat.KeyCmdYoloHelp), 74, false, agentboot.ControlSetPermissionMode},
+	{CommandCompact, msgcat.Text(msgcat.KeyCmdCompactUsage), msgcat.Text(msgcat.KeyCmdCompactHelp), 73, true, agentboot.ControlCompact},
+	{CommandBtw, msgcat.Text(msgcat.KeyCmdBtwUsage), msgcat.Text(msgcat.KeyCmdBtwHelp), 72, true, agentboot.ControlSideQuestion},
 }
 
 // Commands are the session commands, in listing order.
 func Commands() []CommandSpec { return slices.Clone(commands) }
+
+// WebCommandNames are the commands the web composer offers as built-ins, in
+// listing order.
+func WebCommandNames() []string {
+	var names []string
+	for _, c := range commands {
+		if c.Web {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
 
 // IsCommand reports whether name is one of Commands.
 func IsCommand(name string) bool {

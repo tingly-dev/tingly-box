@@ -2,6 +2,7 @@ package project
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -37,6 +38,12 @@ func askShip(t *testing.T, svc *Service, projectID string) db.ThreadEvent {
 	}
 	t.Fatal("no decision card was posted")
 	return db.ThreadEvent{}
+}
+
+// echoAnswer is what the echoing coordinator says back to an answer of
+// shipDecision: its input, the system's line naming the card, then the pick.
+func echoAnswer(card db.ThreadEvent, option int, label string) string {
+	return fmt.Sprintf("Echo: (System: answer to your decision card %s, \"Ship it now?\". The user picked option %d:)\n%s\n\n[Demo]", short(card.ID), option, label)
 }
 
 func chosen(t *testing.T, svc *Service, card db.ThreadEvent) *int {
@@ -120,7 +127,7 @@ func TestPressingADecisionButtonAnswersTheCoordinator(t *testing.T) {
 	require.NotNil(t, chosen(t, svc, card))
 	assert.Equal(t, 0, *chosen(t, svc, card))
 	assert.Contains(t, sink.nextRestate(t).text, "Answered in a chat: Ship")
-	assert.Equal(t, "Echo: Ship\n\n[Demo]", sink.next(t).text, "the coordinator got the label as the user's message")
+	assert.Equal(t, echoAnswer(card, 1, "Ship"), sink.next(t).text, "the coordinator got the label as the user's message, after the system's line naming the card")
 
 	var user *db.ThreadEvent
 	events, _ := f.store.ListThreadEvents(f.project.MainThreadID)
@@ -184,7 +191,7 @@ func TestRepliesChooseADecisionOptionInAPlainChat(t *testing.T) {
 	require.True(t, handled)
 	require.NotNil(t, chosen(t, svc, card))
 	assert.Equal(t, 1, *chosen(t, svc, card), "the label, in any case")
-	assert.ElementsMatch(t, []string{"[Demo] Re: Ship it now?\nAnswered in a chat: Wait", "Echo: Wait\n\n[Demo]"}, []string{sink.next(t).text, sink.next(t).text}, "the answer is confirmed, and the coordinator replies")
+	assert.ElementsMatch(t, []string{"[Demo] Re: Ship it now?\nAnswered in a chat: Wait", echoAnswer(card, 2, "Wait")}, []string{sink.next(t).text, sink.next(t).text}, "the answer is confirmed, and the coordinator replies")
 	_, _, waiting = awaitingOf(svc.Relay, "dingtalk", "dt")
 	assert.False(t, waiting, "answered: the next message is a message again")
 
@@ -194,7 +201,7 @@ func TestRepliesChooseADecisionOptionInAPlainChat(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, chosen(t, svc, card2))
 	assert.Equal(t, 0, *chosen(t, svc, card2), "the number")
-	assert.ElementsMatch(t, []string{"[Demo] Re: Ship it now?\nAnswered in a chat: Ship", "Echo: Ship\n\n[Demo]"}, []string{sink.next(t).text, sink.next(t).text})
+	assert.ElementsMatch(t, []string{"[Demo] Re: Ship it now?\nAnswered in a chat: Ship", echoAnswer(card2, 1, "Ship")}, []string{sink.next(t).text, sink.next(t).text})
 }
 
 // A card answered on the web is restated in the chats, and a later "1" in
@@ -220,16 +227,36 @@ func TestADecisionAnsweredOnTheWebIsRestatedInChats(t *testing.T) {
 	assert.False(t, waiting)
 }
 
+// An auto answer is restated in the chats as the coordinator's suggestion,
+// not as something the user answered on the web.
+func TestAnAutoAnsweredDecisionIsRestatedAsASuggestion(t *testing.T) {
+	f, svc, sink := promptFixture(t, approveScript)
+	_, err := svc.BindChannel("telegram", "up", "", "", f.project.ID)
+	require.NoError(t, err)
+	_, err = svc.BindChannel("telegram", "plain", "", "", f.project.ID)
+	require.NoError(t, err)
+	sink.plain["plain"] = true
+	card := askShip(t, svc, f.project.ID)
+	sink.nextPrompt(t)
+	sink.next(t)
+
+	d := decisionNow(t, svc.Coordinator, card.ID)
+	_, err = svc.Coordinator.answerDecisionAuto(t.Context(), f.project.MainThreadID, card.ID, d.Recommended)
+	require.NoError(t, err)
+
+	line := sink.nextRestate(t).text
+	assert.Contains(t, line, "Answered with its suggestion: Wait")
+	assert.NotContains(t, line, "on the web")
+}
+
 // A card the chat left open does not take the answer to a later approval.
 func TestAnOpenDecisionDoesNotBlockALaterApprovalInTheSameChat(t *testing.T) {
 	f, svc, sink := promptFixture(t, approveScript)
 	sink.plain["up"] = true
-	card := askShip(t, svc, f.project.ID)
 	_, err := svc.BindChannel("telegram", "up", "", "", f.project.ID)
 	require.NoError(t, err)
-	// The chat was bound after the card, so ask again now that it listens.
-	card = askShip(t, svc, f.project.ID)
-	sink.next(t)
+	card := askShip(t, svc, f.project.ID)
+	assert.Contains(t, sink.next(t).text, "Ship it now?")
 	th := startDeploy(t, f, svc)
 	assert.Contains(t, sink.next(t).text, "Approve: Run `make deploy`")
 
@@ -289,12 +316,12 @@ func TestAPlainChatIsToldWhichQuestionItAnswered(t *testing.T) {
 	sink.plain["dt"] = true
 	_, err := svc.BindChannel("dingtalk", "dt", "", "", f.project.ID)
 	require.NoError(t, err)
-	askShip(t, svc, f.project.ID)
+	card := askShip(t, svc, f.project.ID)
 	sink.next(t)
 
 	_, err = svc.PostFromChannel("dingtalk", "dt", "2", nil)
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"[Demo] Re: Ship it now?\nAnswered in a chat: Wait", "Echo: Wait\n\n[Demo]"}, []string{sink.next(t).text, sink.next(t).text})
+	assert.ElementsMatch(t, []string{"[Demo] Re: Ship it now?\nAnswered in a chat: Wait", echoAnswer(card, 2, "Wait")}, []string{sink.next(t).text, sink.next(t).text})
 }
 
 // awaitingOf is the oldest request a chat was asked that is not settled.
@@ -339,4 +366,27 @@ func TestAReplyToACardAnsweredAMomentAgoIsToldSo(t *testing.T) {
 		}
 	}
 	t.Fatal("the chat was not told the card was answered")
+}
+
+// A card closed unanswered is restated in the chats with why, and a later "1"
+// in a chat is no longer its answer.
+func TestAClosedDecisionIsRestatedInChats(t *testing.T) {
+	f, svc, sink := promptFixture(t, approveScript)
+	_, err := svc.BindChannel("telegram", "up", "", "", f.project.ID)
+	require.NoError(t, err)
+	_, err = svc.BindChannel("telegram", "plain", "", "", f.project.ID)
+	require.NoError(t, err)
+	sink.plain["plain"] = true
+	card := askShip(t, svc, f.project.ID)
+	sink.nextPrompt(t)
+	sink.next(t)
+
+	_, err = svc.Coordinator.DismissDecisions(f.project.MainThreadID, []string{card.ID}, DecisionHandled)
+	require.NoError(t, err)
+
+	assert.Contains(t, sink.nextRestate(t).text, "Marked as handled.")
+	_, _, waiting := awaitingOf(svc.Relay, "telegram", "plain")
+	assert.False(t, waiting)
+	_, _, waiting = awaitingOf(svc.Relay, "telegram", "up")
+	assert.False(t, waiting)
 }

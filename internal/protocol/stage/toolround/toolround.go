@@ -24,12 +24,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
 
 // DefaultMaxRounds bounds how many rounds may execute owned tools in one
@@ -89,6 +90,24 @@ type Config struct {
 	Owner     Owner
 	Gate      Gate
 	MaxRounds int
+	// WebSearchTool, when set, is the owned tool that serves the client's
+	// native web_search: each run is also shown to the client as server_tool_use,
+	// web_search_tool_result and usage.server_tool_use.web_search_requests. A
+	// failed run is shown as a web_search_tool_result_error and fails only that call.
+	WebSearchTool string
+	// Placeholders are function tools offered to the model in place of native
+	// web tools tingly-box cannot run. A call to one fails that call only, and
+	// is shown to the client as a server tool run with an unavailable error.
+	Placeholders map[string]Placeholder
+	// OnPlaceholderCall is told when the model calls a placeholder.
+	OnPlaceholderCall func(ctx context.Context, name string)
+}
+
+func (e *endpoint) owns(name string) bool {
+	if _, ok := e.config.Placeholders[name]; ok {
+		return true
+	}
+	return e.config.Owner != nil && e.config.Owner.Owns(name)
 }
 
 // New returns the Tool Round Stage.
@@ -106,7 +125,7 @@ func (*toolRoundStage) Name() string { return "tool_round" }
 func (*toolRoundStage) Protocol() protocol.APIType { return protocol.TypeAnthropicBeta }
 
 func (s *toolRoundStage) Wrap(next stage.Endpoint) stage.Endpoint {
-	if s.config.Owner == nil && s.config.Gate == nil {
+	if s.config.Owner == nil && s.config.Gate == nil && len(s.config.Placeholders) == 0 {
 		return next
 	}
 	return &endpoint{config: s.config, next: next}
@@ -184,7 +203,7 @@ func (e *endpoint) decide(ctx context.Context, request *anthropic.BetaMessageNew
 
 	var owned, client []ToolCall
 	for _, call := range calls {
-		if e.config.Owner != nil && e.config.Owner.Owns(call.Name) {
+		if e.owns(call.Name) {
 			owned = append(owned, call)
 		} else {
 			client = append(client, call)
@@ -215,13 +234,24 @@ func (e *endpoint) decide(ctx context.Context, request *anthropic.BetaMessageNew
 // tool sees the conversation before turn, as in the existing tool loops; the
 // Gate screens each result against the conversation including turn, the
 // assistant message whose calls it answers.
-func (e *endpoint) execute(ctx context.Context, request *anthropic.BetaMessageNewParams, turn anthropic.BetaMessageParam, calls []ToolCall) (context.Context, []anthropic.BetaToolResultBlockParam) {
+func (e *endpoint) execute(ctx context.Context, request *anthropic.BetaMessageNewParams, turn anthropic.BetaMessageParam, calls []ToolCall) (context.Context, []anthropic.BetaToolResultBlockParam, []searchRun) {
 	results := make([]anthropic.BetaToolResultBlockParam, 0, len(calls))
 	var screened *anthropic.BetaMessageNewParams
 	if e.config.Gate != nil {
 		screened = withTurn(request, turn)
 	}
 	for _, call := range calls {
+		if ph, ok := e.config.Placeholders[call.Name]; ok {
+			if e.config.OnPlaceholderCall != nil {
+				e.config.OnPlaceholderCall(ctx, call.Name)
+			}
+			results = append(results, anthropic.BetaToolResultBlockParam{
+				ToolUseID: call.ID,
+				IsError:   anthropic.Bool(true),
+				Content:   []anthropic.BetaToolResultBlockParamContentUnion{{OfText: &anthropic.BetaTextBlockParam{Text: ph.Message}}},
+			})
+			continue
+		}
 		if e.config.Gate != nil {
 			call.Input = e.config.Gate.Restore(call.Input)
 		}
@@ -237,7 +267,7 @@ func (e *endpoint) execute(ctx context.Context, request *anthropic.BetaMessageNe
 		}
 		results = append(results, result)
 	}
-	return ctx, results
+	return ctx, results, e.searchRuns(calls, results)
 }
 
 // continued returns request extended with the assistant turn and its results.
@@ -369,12 +399,13 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 	var usage *protocol.TokenUsage
 	committed := false
 	executedRounds := 0
+	var searches []searchRun
 	for {
 		response, err := e.next.Complete(ctx, stage.Call{Request: request, State: call.State})
 		if err != nil {
 			return nil, stage.WrapCommitted(err, committed)
 		}
-		usage = addUsage(usage, response.Usage)
+		usage = protocolusage.Add(usage, response.Usage)
 		message, ok := response.Value.(*anthropic.BetaMessage)
 		if !ok {
 			return nil, stage.WrapCommitted(fmt.Errorf("tool round: response has type %T, want *anthropic.BetaMessage", response.Value), committed)
@@ -384,14 +415,18 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 		if len(p.execute) > 0 {
 			turn := assistantTurn(message)
 			var results []anthropic.BetaToolResultBlockParam
-			ctx, results = e.execute(ctx, request, turn, p.execute)
+			var runs []searchRun
+			ctx, results, runs = e.execute(ctx, request, turn, p.execute)
 			committed = true
 			executedRounds++
+			searches = append(searches, runs...)
 			if p.continueLoop {
 				request = continued(request, turn, results)
 				continue
 			}
-			e.config.Owner.Suspend(ctx, turn, results)
+			if e.config.Owner != nil {
+				e.config.Owner.Suspend(ctx, turn, results)
+			}
 		}
 
 		// The Gate's response check restores credentials itself once the
@@ -403,27 +438,12 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 		if e.config.Gate != nil {
 			e.config.Gate.Response(ctx, request, out)
 		}
+		if out, err = withSearchBlocks(out, searches); err != nil {
+			return nil, stage.WrapCommitted(err, committed)
+		}
 		return &stage.Response{
 			Value: out,
 			Usage: usage,
 		}, nil
 	}
-}
-
-func addUsage(total, round *protocol.TokenUsage) *protocol.TokenUsage {
-	if round == nil {
-		return total
-	}
-	if total == nil {
-		copied := *round
-		return &copied
-	}
-	sum := *total
-	sum.InputTokens += round.InputTokens
-	sum.OutputTokens += round.OutputTokens
-	sum.CacheReadTokens += round.CacheReadTokens
-	sum.CacheWriteTokens += round.CacheWriteTokens
-	sum.ReasoningTokens += round.ReasoningTokens
-	sum.SystemTokens += round.SystemTokens
-	return &sum
 }

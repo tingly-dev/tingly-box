@@ -1,0 +1,48 @@
+name: schedule-run
+description: >
+  The user asks for a daily summary; the coordinator creates a schedule with
+  schedule_create. Run now (twice) sends its prompt to the coordinator, which
+  answers each run once: a schedule's run is one coordinator turn, never a
+  leftover timer that keeps firing. Covers schedules end to end with the real
+  CLI.
+project:
+  name: Demo
+  goal: Ship the demo app
+model:
+  id: schedule-run
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__schedule_create"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: create
+            expect: {last_text_contains: "every morning"}
+            reply:
+              tool_calls:
+                - id: create
+                  name: mcp__tingly-projects__schedule_create
+                  arguments: {prompt: "Summarize what the threads did yesterday.", cron: "0 9 * * *", timezone: "UTC"}
+                  expect_result: {is_error: false}
+          - id: created
+            reply: {content: "Scheduled: every day at 09:00 UTC I will summarize the threads."}
+          - id: run1
+            expect: {last_user_contains: "Summarize what the threads did yesterday."}
+            reply: {content: "Summary 1: nothing ran yesterday."}
+          - id: run2
+            expect: {last_user_contains: "Summarize what the threads did yesterday."}
+            reply: {content: "Summary 2: still nothing ran."}
+steps:
+  - say: Send me a summary every morning.
+  - served: coordinator.created
+  - settle: true
+  - run_schedule: true
+  - served: coordinator.run1
+  - settle: true
+  - run_schedule: true
+  - served: coordinator.run2
+  - settle: true
+expect:
+  threads: 0
+  conversation_contains: ["Summary 1", "Summary 2"]

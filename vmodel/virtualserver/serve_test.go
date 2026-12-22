@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	anthropicsdk "github.com/anthropics/anthropic-sdk-go"
-	anthropicopt "github.com/anthropics/anthropic-sdk-go/option"
-	"github.com/openai/openai-go/v3"
-	openaiopt "github.com/openai/openai-go/v3/option"
+	anthropicsdk "github.com/anthropics/anthropic-sdk-go/v2"
+	anthropicopt "github.com/anthropics/anthropic-sdk-go/v2/option"
+	"github.com/openai/openai-go/v4"
+	openaiopt "github.com/openai/openai-go/v4/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -34,6 +34,7 @@ func openAISDK(t *testing.T) openai.Client {
 	return openai.NewClient(
 		openaiopt.WithBaseURL("http://vmodel.internal/openai/v1"),
 		openaiopt.WithAPIKey("EMPTY"),
+		openaiopt.WithUnsafeAllowPlainHTTP(), // in-memory listener, no TLS
 		openaiopt.WithHTTPClient(hc),
 		openaiopt.WithMaxRetries(0),
 	)
@@ -175,7 +176,8 @@ func TestServe_UnsimulatedEndpointsReturn501(t *testing.T) {
 	var oaiErr *openai.Error
 	require.ErrorAs(t, err, &oaiErr)
 	assert.Equal(t, http.StatusNotImplemented, oaiErr.StatusCode)
-	assert.Contains(t, err.Error(), "not supported by vmodel")
+	// v4's Error() is a status summary only; the server's message is in Message.
+	assert.Contains(t, oaiErr.Message, "not supported by vmodel")
 
 	ac := anthropicSDK(t)
 	_, err = ac.Messages.CountTokens(context.Background(), anthropicsdk.MessageCountTokensParams{

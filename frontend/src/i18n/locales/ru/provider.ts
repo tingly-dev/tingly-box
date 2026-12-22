@@ -19,13 +19,7 @@ export default {
   },
   "provider": {
     "pageTitle": "Учётные данные",
-    "subtitleWithCount": "Управление провайдерами и API-ключами: {{count}}",
-    "subtitleEmpty": "API-ключи ещё не настроены",
     "addButton": "Подключить ИИ",
-    "emptyCardTitle": "API-ключ модели не настроен",
-    "emptyCardSubtitle": "Начните с подключения первого провайдера ИИ",
-    "emptyCardButton": "Подключить первого провайдера",
-    "emptyCardContent": "Настройте токены и ключи, чтобы получить доступ к сервисам ИИ",
     "notifications": {
       "loadFailed": "Не удалось загрузить провайдеров: {{error}}",
       "added": "Провайдер успешно добавлен!",
@@ -35,7 +29,6 @@ export default {
       "updateFailed": "Не удалось обновить провайдера: {{error}}",
       "deleteFailed": "Не удалось удалить провайдера: {{error}}",
       "toggleFailed": "Не удалось переключить провайдера: {{error}}",
-      "loadDetailFailed": "Не удалось загрузить данные провайдера: {{error}}"
     }
   },
   "cloudDialog": {
@@ -109,7 +102,6 @@ export default {
       "oauthHint": "Аккаунт и автоматически управляемые учётные данные"
     },
     "addTitle": "Подключить ИИ",
-    "addDescription": "Выберите провайдера и введите API-ключ, чтобы подключить сервисы ИИ. Для провайдеров, которые это поддерживают, можно включить несколько протоколов.",
     "editTitle": "Изменить настройки ИИ",
     "addButton": "Подключить",
     "protocol": {
@@ -140,7 +132,6 @@ export default {
       "label": "API-ключ",
       "placeholderAdd": "Ваш API-ключ",
       "placeholderEdit": "Введите новый ключ, чтобы заменить сохранённый",
-      "helperEdit": "Введите новый ключ, чтобы заменить сохранённый"
     },
     "enabled": "Включено",
     "export": {
@@ -169,21 +160,15 @@ export default {
       "networkError": "Не удалось подключиться. Проверьте сеть и настройки прокси.",
       "cancelled": "Проверка подключения отменена",
       "timedOut": "Время ожидания проверки подключения истекло (30 с) — проверка остановлена",
-      "failureHint": "Если вы уверены, что конфигурация верна, провайдера всё равно можно добавить кнопкой «Добавить всё равно».",
       "responseTime": "Время ответа: {{time}} мс",
-      "modelsAvailable": "Доступно моделей: {{count}}",
-      "testResult": "Результат проверки: {{result}}"
     },
     "forceAdd": {
       "title": "Всё равно добавить провайдера?",
       "providerInfo": "Проверьте настройки провайдера:",
       "message": "Проверка подключения не прошла. Возможные причины: проблемы с сетью, неверный API-ключ или отсутствие у провайдера стандартных методов проверки.",
       "explanation": "Некоторые провайдеры не проходят стандартную проверку, но работают корректно.",
-      "whyFailed": "Проверка подключения не прошла:",
       "errorDetails": "Детали ошибки",
       "noKey": "Не указан",
-      "confirmNoteTitle": "Точно продолжить?",
-      "confirmNote": "Перед добавлением убедитесь, что Base URL и API-ключ верны. Провайдера можно добавить и так, но при неверной конфигурации он может не работать.",
       "cancel": "Вернуться",
       "confirm": "Подтвердить добавление"
     },
@@ -197,6 +182,7 @@ export default {
   },
   "providerTable": {
     "quota": {
+      "refreshAction": "Обновить квоту",
       "used": "израсходовано {{value}}",
       "balance": "Баланс",
       "leftOf": "осталось {{value}} из {{limit}}",
@@ -240,21 +226,15 @@ export default {
     "token": {
       "notSet": "Не задан",
       "view": "Показать токен",
-      "viewTooltip": "Показать токен"
     },
     "deleteModal": {
       "title": "Удалить провайдера",
       "description": "Удалить провайдера «{{name}}»? Это действие нельзя отменить.",
-      "cancelButton": "Отмена",
-      "confirmButton": "Удалить"
     },
     "tokenModal": {
       "title": "API-ключ — {{providerName}}",
       "loading": "Загрузка API-ключа...",
-      "failedToLoad": "Не удалось загрузить токен",
       "copyButton": "Копировать токен",
-      "loadingTooltip": "Загрузка...",
-      "closeTooltip": "Закрыть"
     }
   },
   "credentialPage": {
@@ -278,9 +258,8 @@ export default {
     "managing_many": "Управление {{count}} ключами",
     "managing_other": "Управление {{count}} ключами",
     "emptyTitle": "Подключите свой первый ИИ",
-    "emptyDescription": "Войдите по имеющейся подписке (Claude Code, Codex, Gemini CLI…) или вставьте API-ключ (OpenAI, Anthropic, DeepSeek…). Все ключи появляются здесь, а правила маршрутизации выбирают из них модели.",
+    "emptyDescription": "Войдите по имеющейся подписке (Claude Code, Codex…) или вставьте API-ключ (OpenAI, Anthropic, DeepSeek…). Все ключи появляются здесь, а правила маршрутизации выбирают из них модели.",
     "sectionOAuth": "OAuth",
-    "oauthProtocolLabel": "Протокол",
     "oauthProtocolDual": "Нативно обслуживает клиентов OpenAI и Anthropic без конвертации",
     "oauthProtocolSingle": "Нативно для клиентов {{style}}; остальные протоколы конвертируются на лету",
     "sectionApiKeys": "API-ключи",
@@ -290,6 +269,17 @@ export default {
     "deleted": "Провайдер удалён",
     "deleteFailed": "Не удалось удалить провайдера: {{error}}",
     "toggleFailed": "Не удалось переключить провайдера: {{error}}",
+    "proxySwitchLabel": "Прокси для {{name}}",
+    "proxyOnHint": "Прокси включён: {{url}}. Нажмите, чтобы выключить (адрес будет удалён).",
+    "proxyOffHint": "Прокси нет. Нажмите, чтобы включить.",
+    "proxyEnabledToast": "Прокси включён для {{name}}",
+    "proxyDisabledToast": "Прокси выключен для {{name}}",
+    "proxyToggleFailed": "Не удалось изменить прокси для {{name}}: {{error}}",
+    "proxyEnableTitle": "Включить прокси для {{name}}",
+    "proxyEnableConfirm": "Включить",
+    "proxyUrlInvalid": "Введите адрес вида http://host:port, https://host:port или socks5://host:port.",
+    "proxyFromGlobal": "Подставлен быстрый прокси из настроек системы.",
+    "proxyEnterUrl": "Прокси, через который будет подключаться этот ключ.",
     "tokenRefreshed": "Токен обновлён",
     "reauthorized": "Провайдер повторно авторизован",
     "reauthorizeUnknownIssuer": "Невозможно повторно авторизовать: издатель провайдера неизвестен",
@@ -305,8 +295,19 @@ export default {
     "copyButton": "Копировать токен"
   },
   "sharingKeys": {
+    "permission": {
+      "column": "Разрешение",
+      "quotaRead": "Читать квоту",
+      "quotaReadHint": "Разрешить этому аккаунту читать ретрансляцию квоты /tingly/team/quota. Для каждого аккаунта отдельно, по умолчанию выключено.",
+      "unknownHint": "Выдано более новой версией; здесь не редактируется.",
+      "granted": "Разрешение выдано",
+      "revoked": "Разрешение отозвано",
+      "updateFailed": "Не удалось обновить разрешение"
+    },
+    "phone": {
+      "keyActions": "Действия для {{name}}"
+    },
     "title": "Ключи команд",
-    "titleForTeam": "Ключи команды · {{team}}",
     "createToken": "Создать токен",
     "createDialogTitle": "Создать ключ команды",
     "displayName": "Отображаемое имя",
@@ -467,6 +468,23 @@ export default {
       "saved": "Я обновил клиентов",
       "pullToken": "Получить актуальный токен с сервера"
     },
+    "mcpToken": {
+      "title": "Токен MCP (профили MCP)",
+      "description": "Передайте этот токен агентам (Claude Code, Codex, OpenCode), которые подключаются к профилю MCP. Он открывает только эндпоинты профилей MCP.",
+      "resetToken": "Сбросить токен MCP",
+      "resetTitle": "Сброс токена MCP",
+      "resetConfirm": "Сбросить токен MCP?",
+      "resetPoints": {
+        "new": "Будет сгенерирован новый случайный токен",
+        "stop": "Старый токен сразу перестанет работать — всем агентам, зарегистрированным с ним, нужен новый"
+      },
+      "resetWarning": "После сброса заново зарегистрируйте профиль MCP в агентах.",
+      "resetCancel": "Отмена",
+      "resetConfirmButton": "Сбросить",
+      "resetSuccess": "Токен MCP успешно сброшен",
+      "resetSuccessMessage": "Новый токен MCP сгенерирован. Скопируйте команду регистрации со страницы профиля MCP заново.",
+      "saved": "Я обновил агентов"
+    },
     "securityInfo": {
       "title": "Безопасность токенов",
       "description": "Чем пользовательский токен отличается от токена модели:",
@@ -490,5 +508,141 @@ export default {
       "message": "Новый пользовательский токен сгенерирован и сохранён в вашей сессии. Обязательно сохраните его в надёжном месте.",
       "saved": "Я сохранил токен"
     }
+  },
+  "credentialsSection": {
+    "system": {
+      "title": "Система",
+      "subtitle": "Токены и секреты, которые Tingly Box выдаёт людям, клиентам и агентам",
+      "emptyTitle": "Нет системных ключей",
+      "emptyDescription": "Tingly Box создаёт токены доступа при первом запуске."
+    },
+    "tools": {
+      "title": "Инструменты",
+      "subtitle": "Ключи, которые используют инструменты, боты и MCP-серверы",
+      "emptyTitle": "Пока нет ключей инструментов",
+      "emptyDescription": "Ключи появятся здесь после настройки веб-поиска, бота или MCP-сервера.",
+      "setUpWebSearch": "Настроить веб-поиск",
+      "connectBot": "Подключить бота"
+    },
+    "count_one": "{{count}} ключ",
+    "count_few": "{{count}} ключа",
+    "count_many": "{{count}} ключей",
+    "count_other": "{{count}} ключа",
+    "groups": {
+      "access": "Токены доступа",
+      "sharing": "Общие ключи",
+      "remote": "Удалённые хосты",
+      "signing": "Секреты подписи",
+      "webtool": "Веб-поиск",
+      "mcp": "MCP-серверы",
+      "bot": "IM-боты",
+      "github": "Projects"
+    },
+    "columns": {
+      "status": "Статус",
+      "name": "Название",
+      "usedBy": "Где используется",
+      "value": "Значение",
+      "lastUsed": "Последнее использование",
+      "actions": "Действия"
+    },
+    "status": {
+      "set": "Задан",
+      "unset": "Не задан",
+      "invalid": "Недействителен"
+    },
+    "names": {
+      "user_token": "Токен пользователя",
+      "model_token": "Токен моделей",
+      "mcp_token": "Токен MCP",
+      "jwt_secret": "Секрет JWT",
+      "api_token_secret": "Секрет подписи общих ключей",
+      "sharing_key": "Общий ключ",
+      "github": "GitHub (вход через gh)",
+      "mcp_oauth_secret": "Секрет клиента OAuth"
+    },
+    "usedBy": {
+      "user_token": "Вход в веб-интерфейс, API управления",
+      "model_token": "Шлюз: агенты, Claude Code, Projects",
+      "mcp_token": "MCP-клиенты",
+      "jwt_secret": "Устаревший эндпоинт токенов",
+      "api_token_secret": "Общие ключи",
+      "sharing_key": "Доступ команды к шлюзу",
+      "remote_host": "Projects на {{name}}",
+      "webtool_key": "Веб-инструмент",
+      "mcp_header": "MCP-сервер {{name}}",
+      "mcp_env": "MCP-сервер {{name}}",
+      "mcp_oauth_secret": "MCP-сервер {{name}}",
+      "bot_secret": "Бот {{platform}}",
+      "github": "Push, pull request, issue"
+    },
+    "botFields": {
+      "token": "Токен бота",
+      "clientId": "App ID",
+      "clientSecret": "App Secret"
+    },
+    "flags": {
+      "token": "Токен",
+      "password": "пароль",
+      "passphrase": "пароль ключа"
+    },
+    "value": {
+      "unset": "Не задан",
+      "set": "Задан, не показывается",
+      "hidden": "Скрыт, не показывается",
+      "github": "Вход через gh выполнен",
+      "flags": "Задано: {{flags}}"
+    },
+    "lastUsedAt": "Использован {{when}}",
+    "actions": {
+      "reveal": "Показать",
+      "copy": "Копировать",
+      "rotate": "Заменить",
+      "edit": "Изменить",
+      "set": "Задать",
+      "test": "Проверить",
+      "testing": "Проверка…",
+      "more": "Другие действия для {{name}}"
+    },
+    "openIn": {
+      "access": "Открыть в управлении доступом",
+      "sharing": "Открыть ключи команды",
+      "remote": "Открыть удалённый хост",
+      "mcp": "Открыть в MCP-инструментах",
+      "bot": "Открыть страницу бота"
+    },
+    "revealConfirm": {
+      "title": "Показать «{{name}}»?",
+      "copyTitle": "Скопировать «{{name}}»?",
+      "description": "Полное значение один раз отправляется в этот браузер, и показ записывается в журнал аудита."
+    },
+    "revealing": "Получение…",
+    "revealedNote": "Показано только что · записано в журнал аудита",
+    "rotateConfirm": {
+      "title": "Заменить «{{name}}»?",
+      "body": "Будет создано новое значение, оно покажется один раз.",
+      "usedBy": "Где используется: {{usedBy}}",
+      "stops": "Всё, что использует старое значение, перестанет работать",
+      "userToken": "Этот браузер перейдёт на новый токен, другие браузеры выйдут из системы",
+      "audit": "Замена записывается в журнал аудита."
+    },
+    "rotating": "Замена…",
+    "rotated": {
+      "title": "«{{name}}» заменён",
+      "message": "Полное значение показывается здесь только один раз. Сохраните его там, где оно нужно.",
+      "saved": "Я сохранил"
+    },
+    "test": {
+      "ok": "Проверка пройдена ({{ms}} мс)",
+      "connected": "Проверка пройдена",
+      "failed": "Проверка не пройдена: {{error}}"
+    },
+    "copied": "Скопировано",
+    "copyFailed": "Не удалось скопировать",
+    "close": "Закрыть",
+    "cancel": "Отмена",
+    "loadFailed": "Не удалось загрузить ключи",
+    "revealFailed": "Не удалось показать этот ключ",
+    "rotateFailed": "Не удалось заменить этот ключ"
   }
 };

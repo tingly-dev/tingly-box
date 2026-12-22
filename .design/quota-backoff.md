@@ -16,7 +16,7 @@
 | 失败处理 | 失败只被写成一条 `LastError` 记录，**下个 tick 原样再来**，永远不变慢。`Config.RetryOnFailure` / `MaxRetries` 是**无人读取的死配置** | `manager.go` `fetchProviderQuota` |
 | 失败的副作用 | 失败记录整行覆盖 `provider_usage`（上一次成功的 windows 丢失），并向 `provider_usage_history` 追加一行 —— 每 5 分钟一行，无休止 | `store.go` `Save` |
 | 触发来源 | 自动：ticker → `Manager.Refresh`。手动：`POST /provider-quota/:uuid/refresh`、`POST /provider-quota/refresh`、CLI `internal/command/quota.go`；其中"全部刷新"与 ticker **共用 `Manager.Refresh`**，目前无法区分 | `providerquota/handler.go` |
-| 可复用的退避 | **没有可直接用的**：`mcp/runtime.ExponentialBackoffStrategy`、`task.BackoffFor`、`loadbalance` 熔断器各自独立，量级与语义不同 | — |
+| 可复用的退避 | **没有可直接用的**：`mcp/runtime.ExponentialBackoffStrategy`、`task.BackoffFor`（`internal/task` 现已删除）、`loadbalance` 熔断器各自独立，量级与语义不同 | — |
 
 结论：一个持续 403 的 provider（key 过期、套餐无权限、上游拒绝）会**每 5 分钟打一次上游，永远如此**，
 同时每天向历史表写 288 行无信息量的失败记录。
@@ -70,9 +70,10 @@ provider 变为不支持（无 fetcher）时丢弃其状态。
 - **历史表照旧记录这次失败**（无读数的失败行）：历史是尝试的日志，`QuotaHistoryView` 也靠它标出失败点；
   不能用带旧读数的行冒充一次新的采样。
 - `Manager.fetchProviderQuota` 失败时返回**落库后的那条记录**（旧读数 + 错误），所以手动刷新的响应与之后的读取一致。
-- **只展示，不用于决策**：带 `LastError` 的记录里的读数可能已是数小时前的，所以智能路由（`service_quota`）、状态栏、
-  `Summary` 的"接近用尽"计数都把它当作**未知**——与以前失败即无读数时的行为完全一致。展示面（Credentials 列表、
-  `QuotaCell`、`ProviderQuotaContext`）显示旧读数，并把它变暗（与过期快照同一种处理），tooltip 里仍显示"Updated N ago"
+- **只展示，不用于决策**：带 `LastError` 的记录里的读数可能已是数小时前的，决策路径（智能路由、`quota_percent` 限额、
+  中继、状态栏、`Summary`）一律当作**未知**。统一规则见 [quota-freshness.md](./quota-freshness.md)：每条读数有
+  `freshness`（fresh / stale / failed / unauthorized，成功后 1 天内且无更新的失败才算 fresh），决策只走
+  `Manager.CurrentQuota`。展示面显示旧读数，变暗并标"Last known, not current"，tooltip 里仍显示"Updated N ago"
   （取自上次成功时间）和错误原文。点击单元格 = 强制刷新，不变。
 - 前端 `ProviderQuotaContext.refresh`：响应里带 `last_error` 但仍有 windows 时，用它替换旧记录并标记 failed；
   只有"从未成功过"（无 windows）时才保留旧快照不动。

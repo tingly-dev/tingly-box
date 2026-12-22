@@ -18,7 +18,7 @@
 //	  deepinfra-com, novita-ai, fireworks-ai, openrouter-ai, ...
 //	  -> NOT handled here; client.OpenAIClient serves these natively.
 //
-//	OpenAI Responses API (image_generation tool, no /images/generations):
+//	OpenAI Responses API (image_generation tool) or native JSON Images for GIF:
 //	  codex (ChatGPT OAuth).
 //	  -> NOT handled here; client.CodexClient.ImagesGenerate serves these.
 //
@@ -42,8 +42,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -88,7 +88,8 @@ type Request struct {
 	ResponseFormat string
 	// Background is transparent|opaque|auto (GPT image models).
 	Background string
-	// OutputFormat is png|jpeg|webp (GPT image models).
+	// OutputFormat is png|jpeg|webp for these adapters. Native GPT Image and
+	// Codex GIF/SVG routes validate their SDK parameters before adapter dispatch.
 	OutputFormat string
 	// User is an opaque end-user identifier for abuse monitoring.
 	User string

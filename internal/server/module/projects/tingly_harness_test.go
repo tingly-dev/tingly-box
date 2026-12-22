@@ -54,6 +54,7 @@ type tinglyProjectsHarness struct {
 	dataDir           string
 	enabled           *atomic.Bool
 	registry          *channel.Registry
+	manager           *bot.Manager
 	call              func(string, string, any, any)
 }
 
@@ -175,7 +176,7 @@ for line in sys.stdin:
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), out))
 		}
 	}
-	return &tinglyProjectsHarness{env: env, bridge: bridge, stores: stores, otherID: otherID, chosenID: chosenID, workdir: workdir, dataDir: dataDir, enabled: enabled, registry: reg, call: call}
+	return &tinglyProjectsHarness{env: env, bridge: bridge, stores: stores, otherID: otherID, chosenID: chosenID, workdir: workdir, dataDir: dataDir, enabled: enabled, registry: reg, manager: manager, call: call}
 }
 
 func TestTinglySessionIMRoundTrip(t *testing.T) {
@@ -197,7 +198,7 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 				WaitReason string `json:"wait_reason"`
 			} `json:"thread"`
 		}
-		call("GET", "/threads/"+thread.ID, nil, &detail)
+		call("GET", "/projects/threads/"+thread.ID, nil, &detail)
 		lastDetail, _ = json.Marshal(detail)
 		return detail.Thread.Status == "idle"
 	}, 3*time.Second, 25*time.Millisecond, "last thread state: %s", &lastDetail)
@@ -207,7 +208,7 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 	call("PUT", "/projects/channel-bindings", map[string]any{"platform": "tingly", "chat_id": selected.ChatID, "bot_uuid": chosenID, "thread_id": thread.ID}, nil)
 	// A stale remembered bot must not override the explicit web binding.
 	bridge.RememberBot("tingly", selected.ChatID, otherID)
-	call("POST", "/threads/"+thread.ID+"/messages", map[string]any{"content": "from web"}, nil)
+	call("POST", "/projects/threads/"+thread.ID+"/messages", map[string]any{"content": "from web"}, nil)
 	selected.WaitText(10*time.Second).AssertContains(t, "Harness reply: from web")
 	other.ExpectNoEvent(200*time.Millisecond, tingly.EventSend)
 	selected.SendText("from IM")
@@ -218,7 +219,7 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 			Source  string `json:"source"`
 		} `json:"events"`
 	}
-	call("GET", "/threads/"+thread.ID+"/events", nil, &events)
+	call("GET", "/projects/threads/"+thread.ID+"/events", nil, &events)
 	found := false
 	for _, event := range events.Events {
 		if event.Content == "from IM" && event.Source == "im" {
@@ -229,7 +230,7 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 
 	// Approval cards travel to the selected bot, and a button response goes
 	// through the real bot authorization gate back into the running session.
-	call("POST", "/threads/"+thread.ID+"/messages", map[string]any{"content": "request approval"}, nil)
+	call("POST", "/projects/threads/"+thread.ID+"/messages", map[string]any{"content": "request approval"}, nil)
 	prompt := selected.WaitText(10 * time.Second)
 	prompt.AssertContains(t, "echo harness")
 	button, ok := prompt.ButtonByLabel("Allow")
@@ -238,7 +239,7 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 	selected.WaitText(10*time.Second).AssertContains(t, "Harness reply: request approval approved")
 	selected.WaitRestate(prompt.MessageID, 10*time.Second)
 
-	call("POST", "/threads/"+thread.ID+"/messages", map[string]any{"content": "request denial"}, nil)
+	call("POST", "/projects/threads/"+thread.ID+"/messages", map[string]any{"content": "request denial"}, nil)
 	denied := selected.WaitText(10 * time.Second)
 	denyButton, ok := denied.ButtonByLabel("Deny")
 	require.True(t, ok)
@@ -248,7 +249,7 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 
 	// A text answer to AskUserQuestion is consumed by the pending request,
 	// not enqueued as another user turn.
-	call("POST", "/threads/"+thread.ID+"/messages", map[string]any{"content": "ask question"}, nil)
+	call("POST", "/projects/threads/"+thread.ID+"/messages", map[string]any{"content": "ask question"}, nil)
 	selected.WaitText(10*time.Second).AssertContains(t, "Pick a color")
 	selected.SendText("2")
 	selected.WaitText(10*time.Second).AssertContains(t, "Harness reply: answered Blue")
@@ -256,7 +257,7 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 	// Rebinding the same chat to another bot must move outbound delivery even
 	// though the first bot was the last one to receive an inbound message.
 	call("PUT", "/projects/channel-bindings", map[string]any{"platform": "tingly", "chat_id": other.ChatID, "bot_uuid": otherID, "thread_id": thread.ID}, nil)
-	call("POST", "/threads/"+thread.ID+"/messages", map[string]any{"content": "after rebind"}, nil)
+	call("POST", "/projects/threads/"+thread.ID+"/messages", map[string]any{"content": "after rebind"}, nil)
 	other.WaitText(10*time.Second).AssertContains(t, "Harness reply: after rebind")
 	selected.ExpectNoEvent(200*time.Millisecond, tingly.EventSend)
 	call("PUT", "/projects/channel-bindings", map[string]any{"platform": "tingly", "chat_id": selected.ChatID, "bot_uuid": chosenID, "thread_id": thread.ID}, nil)
@@ -266,11 +267,11 @@ func TestTinglySessionIMRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, stores.RemoteChats().SetChatDisabled(selected.ChatID, true))
 	require.True(t, stores.RemoteChats().IsChatDisabled(selected.ChatID))
-	call("POST", "/threads/"+thread.ID+"/messages", map[string]any{"content": "blocked output"}, nil)
+	call("POST", "/projects/threads/"+thread.ID+"/messages", map[string]any{"content": "blocked output"}, nil)
 	selected.ExpectNoEvent(300*time.Millisecond, tingly.EventSend)
 	selected.SendText("blocked input")
 	selected.ExpectNoEvent(300*time.Millisecond, tingly.EventSend)
-	call("GET", "/threads/"+thread.ID+"/events", nil, &events)
+	call("GET", "/projects/threads/"+thread.ID+"/events", nil, &events)
 	for _, event := range events.Events {
 		require.NotEqual(t, "blocked input", event.Content)
 	}
@@ -296,7 +297,7 @@ func TestTinglyNewChatAndSessionCommands(t *testing.T) {
 	require.NotEmpty(t, first)
 	require.Equal(t, h.chosenID, list.Bindings[0].BotUUID)
 	h.bridge.ForgetBots()
-	h.call("POST", "/threads/"+first+"/messages", map[string]any{"content": "after restart"}, nil)
+	h.call("POST", "/projects/threads/"+first+"/messages", map[string]any{"content": "after restart"}, nil)
 	chat.WaitText(10*time.Second).AssertContains(t, "Harness reply: after restart")
 	chat.SendText("/new")
 	chat.WaitText(10*time.Second).AssertContains(t, "next message")
@@ -397,7 +398,7 @@ func TestTinglyCoordinatorIMRoundTrip(t *testing.T) {
 	}
 	h.call("POST", "/projects", map[string]any{"name": "Harness project"}, &project)
 	h.call("PUT", "/projects/channel-bindings", map[string]any{"platform": "tingly", "chat_id": chat.ChatID, "bot_uuid": h.chosenID, "project_id": project.ID}, nil)
-	h.call("POST", "/threads/"+project.MainThreadID+"/messages", map[string]any{"content": "coordinator web"}, nil)
+	h.call("POST", "/projects/threads/"+project.MainThreadID+"/messages", map[string]any{"content": "coordinator web"}, nil)
 	chat.WaitText(10*time.Second).AssertContains(t, "You said: coordinator web")
 	chat.SendText("coordinator IM")
 	chat.WaitText(10*time.Second).AssertContains(t, "You said: coordinator IM")
@@ -431,14 +432,14 @@ func TestTinglyBlockedAccessStopsSessionDelivery(t *testing.T) {
 	h.call("GET", "/projects/channel-bindings", nil, &list)
 	require.Len(t, list.Bindings, 1)
 	id := list.Bindings[0].ThreadID
-	h.call("POST", "/threads/"+id+"/messages", map[string]any{"content": "must not be delivered"}, nil)
+	h.call("POST", "/projects/threads/"+id+"/messages", map[string]any{"content": "must not be delivered"}, nil)
 	require.Eventually(t, func() bool {
 		var events struct {
 			Events []struct {
 				Content string `json:"content"`
 			} `json:"events"`
 		}
-		h.call("GET", "/threads/"+id+"/events", nil, &events)
+		h.call("GET", "/projects/threads/"+id+"/events", nil, &events)
 		for _, e := range events.Events {
 			if strings.Contains(e.Content, "Harness reply: must not be delivered") {
 				return true
@@ -600,7 +601,7 @@ func TestTinglyChatFilesKeepTheirNames(t *testing.T) {
 			Payload string `json:"payload"`
 		} `json:"events"`
 	}
-	h.call("GET", "/threads/"+threadID+"/events", nil, &events)
+	h.call("GET", "/projects/threads/"+threadID+"/events", nil, &events)
 	var names, paths []string
 	for _, e := range events.Events {
 		var p struct {
@@ -621,7 +622,7 @@ func TestTinglyChatFilesKeepTheirNames(t *testing.T) {
 			ProjectID string `json:"project_id"`
 		} `json:"thread"`
 	}
-	h.call("GET", "/threads/"+threadID, nil, &detail)
+	h.call("GET", "/projects/threads/"+threadID, nil, &detail)
 	stored := filepath.Join(h.dataDir, "projects", detail.Thread.ProjectID, "library", filepath.FromSlash(paths[0]))
 	require.Contains(t, firstReply, stored, "the actual process received the persistent path")
 	body, err := os.ReadFile(stored)

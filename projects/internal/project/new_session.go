@@ -18,14 +18,12 @@ func (m *Threads) NewSession(threadID string, src Source) (*db.Thread, error) {
 	if err != nil {
 		return nil, err
 	}
-	prompter := m.prompter(threadID)
-	prompter.mu.Lock()
-	pending := len(prompter.pending) != 0
-	prompter.mu.Unlock()
+	pending := m.engine.AsksOpen(threadID)
 	m.mu.Lock()
 	heldReport := m.held[threadID] != nil
 	m.mu.Unlock()
-	if pending || heldReport || m.Running(threadID) || len(m.engine.BackgroundTasks(t.SessionID)) != 0 {
+	st := m.stateOf(threadID)
+	if pending || heldReport || m.runningWith(threadID, st) || len(st.Tasks) != 0 {
 		return nil, fmt.Errorf("cannot start a new session while work or a request is pending; finish or stop it first: %w", ErrBusy)
 	}
 	if err := m.engine.Release(t.SessionID); err != nil {
@@ -50,9 +48,8 @@ func (m *Threads) NewSession(threadID string, src Source) (*db.Thread, error) {
 	if err := m.store.RotateThreadSession(threadID, t.SessionID, newID, event); err != nil {
 		return nil, err
 	}
+	m.forgetSession(threadID, t.SessionID)
 	m.mu.Lock()
-	delete(m.threadOfSession, t.SessionID)
-	m.sessionOfThread[threadID], m.threadOfSession[newID] = newID, threadID
 	delete(m.allowed, threadID)
 	m.mu.Unlock()
 	fresh, err = m.store.GetThread(threadID)
@@ -62,4 +59,13 @@ func (m *Threads) NewSession(threadID string, src Source) (*db.Thread, error) {
 	m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: event})
 	m.publish(fresh)
 	return fresh, nil
+}
+
+// forgetSession drops the cached session of a thread whose session was
+// rotated away from old: the next lookup reads the new one.
+func (m *Threads) forgetSession(threadID, old string) {
+	m.mu.Lock()
+	delete(m.threadOfSession, old)
+	delete(m.sessionOfThread, threadID)
+	m.mu.Unlock()
 }

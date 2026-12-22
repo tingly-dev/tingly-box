@@ -1,0 +1,75 @@
+package project
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
+	"github.com/tingly-dev/tingly-box/projects/internal/db"
+)
+
+// NewSession rotates the project coordinator's Claude Code session in place,
+// as Threads.NewSession does for a worker: the conversation, its events and
+// the project stay, the next input starts a session with no resume and gets
+// the project context again. Like a worker it refuses, rather than waits for
+// or discards, a turn that is running or queued and an input that needs
+// recovery.
+func (c *Coordinator) NewSession(projectID string, src Source) (*db.Thread, error) {
+	if !c.live() {
+		return nil, errNoSessions
+	}
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return nil, err
+	}
+	if p.ArchivedAt != nil {
+		return nil, ErrArchived
+	}
+	if p.Paused {
+		return nil, ErrPaused
+	}
+	main, err := c.store.GetThread(p.MainThreadID)
+	if err != nil {
+		return nil, err
+	}
+	// Holding the claim lock keeps the loop from taking up a message posted
+	// meanwhile until the new session is in place; its turn then starts in it.
+	c.threads.claimMu.Lock()
+	defer c.threads.claimMu.Unlock()
+	if c.threads.Running(main.ID) {
+		return nil, fmt.Errorf("cannot start a new session while the coordinator is working; wait for it or stop it first: %w", ErrBusy)
+	}
+	if pending, err := c.store.PendingWorkerInputs(main.ID); err != nil {
+		return nil, err
+	} else if pending != 0 {
+		return nil, fmt.Errorf("cannot start a new session while messages are waiting for the coordinator: %w", ErrBusy)
+	}
+	// A new session is going on, as a new message is: an interrupted input
+	// counts as skipped (worker-loop.md Q4).
+	if _, err := c.store.SkipUncertainWorkerInputs(main.ID); err != nil {
+		return nil, err
+	}
+	old := main.SessionID
+	if old != "" {
+		if err := c.sessions.engine.Release(old); err != nil {
+			if errors.Is(err, engine.ErrBusy) {
+				return nil, fmt.Errorf("cannot start a new session while work is running; finish or stop it first: %w", ErrBusy)
+			}
+			return nil, fmt.Errorf("could not close the current session: %w", err)
+		}
+	}
+	event := &db.ThreadEvent{}
+	src.stamp(event)
+	if err := c.store.RotateThreadSession(main.ID, old, uuid.NewString(), event); err != nil {
+		return nil, err
+	}
+	c.threads.forgetSession(main.ID, old)
+	fresh, err := c.store.GetThread(main.ID)
+	if err != nil {
+		return nil, err
+	}
+	c.publishEvent(projectID, event)
+	c.threads.publish(fresh)
+	return fresh, nil
+}

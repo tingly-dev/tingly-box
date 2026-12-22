@@ -179,6 +179,23 @@ func (b *BaseBot) ClearError() {
 	b.status.Error = ""
 }
 
+// MarkPaused records that the bot stays connected but holds off its platform
+// until the given time, with reason as the status error.
+func (b *BaseBot) MarkPaused(reason string, until time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.status.Error = reason
+	b.status.PausedUntil = until.Unix()
+}
+
+// ClearPause undoes MarkPaused.
+func (b *BaseBot) ClearPause() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.status.Error = ""
+	b.status.PausedUntil = 0
+}
+
 // Logger returns the logger
 func (b *BaseBot) Logger() Logger {
 	return b.logger

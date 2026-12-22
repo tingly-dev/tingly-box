@@ -38,6 +38,12 @@ func (ph *ProtocolHandler) debugHeaderGuard(c *gin.Context) {
 // modelAuthChain builds the standard per-route handler prefix: modelAuth
 // itself, then debugHeaderGuard (which depends on modelAuth having already
 // set the auth-kind context key), then any route-specific middleware.
+// anthropicAuthChain is modelAuthChain for the Anthropic-protocol endpoints:
+// the error conventions wrap everything after them, including model auth.
+func (ph *ProtocolHandler) anthropicAuthChain(modelAuth gin.HandlerFunc, extra ...gin.HandlerFunc) []gin.HandlerFunc {
+	return append([]gin.HandlerFunc{anthropicErrorConventions}, ph.modelAuthChain(modelAuth, extra...)...)
+}
+
 func (ph *ProtocolHandler) modelAuthChain(modelAuth gin.HandlerFunc, extra ...gin.HandlerFunc) []gin.HandlerFunc {
 	chain := make([]gin.HandlerFunc, 0, 2+len(extra))
 	chain = append(chain, modelAuth, ph.debugHeaderGuard)
@@ -52,6 +58,10 @@ func (ph *ProtocolHandler) modelAuthChain(modelAuth gin.HandlerFunc, extra ...gi
 // The host server owns the gin engine and the auth middleware; this package
 // owns the route shape and the handlers behind it.
 func (ph *ProtocolHandler) RegisterRoutes(engine *gin.Engine, modelAuth gin.HandlerFunc) {
+	// Raw DeepSeek-compatible entrypoints also work outside a model scenario.
+	for _, op := range []string{"search", "fetch"} {
+		engine.POST("/v1/tools/"+op, ph.modelAuthChain(modelAuth, ph.deepSeekWebHandler(op))...)
+	}
 	// scenario routes with middleware to inject scenario into context.
 	// legacyScenarioAliasMiddleware runs first so a deprecated scenario id
 	// (e.g. "agent" -> "custom") is rewritten before profileAliasMiddleware
@@ -89,36 +99,39 @@ func (ph *ProtocolHandler) RegisterRoutes(engine *gin.Engine, modelAuth gin.Hand
 // SetupMixinEndpoints registers the protocol-mixed endpoint set (OpenAI +
 // Anthropic surfaces on one group), each gated by modelAuth.
 func (ph *ProtocolHandler) SetupMixinEndpoints(group *gin.RouterGroup, modelAuth gin.HandlerFunc) {
+	for _, op := range []string{"search", "fetch"} {
+		group.POST("/tools/"+op, ph.modelAuthChain(modelAuth, ph.deepSeekWebHandler(op))...)
+	}
 	// Chat completions endpoint (OpenAI compatible)
 	group.POST("/chat/completions", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, ph.HandleOpenAIChatCompletions)...)
 
 	// Responses API endpoints (OpenAI compatible)
-	group.POST("/responses", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, ph.HandleResponsesCreate)...)
-	group.GET("/responses/:id", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, ph.HandleResponsesGet)...)
+	group.POST("/responses", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation(OperationResponses), ph.HandleResponsesCreate)...)
+	group.GET("/responses/:id", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation(OperationResponses), ph.HandleResponsesGet)...)
 
 	// Chat completions endpoint (Anthropic compatible)
-	group.POST("/messages", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, ph.HandleAnthropicMessages)...)
+	group.POST("/messages", ph.anthropicAuthChain(modelAuth, ph.teamScopeMiddleware, ph.HandleAnthropicMessages)...)
 	// Count tokens endpoint (Anthropic compatible)
-	group.POST("/messages/count_tokens", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, ph.AnthropicCountTokens)...)
+	group.POST("/messages/count_tokens", ph.anthropicAuthChain(modelAuth, ph.teamScopeMiddleware, ph.AnthropicCountTokens)...)
 
 	// Embeddings endpoint (OpenAI compatible)
-	group.POST("/embeddings", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation("embeddings"), ph.HandleOpenAIEmbeddings)...)
+	group.POST("/embeddings", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation(OperationEmbeddings), ph.HandleOpenAIEmbeddings)...)
 
 	// Decisions endpoint (OpenAI Decisions API, opaque passthrough)
-	group.POST("/decisions", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation("decisions"), ph.HandleOpenAIDecisions)...)
-	group.POST("/systemone", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation("decisions"), ph.HandleOpenAIDecisions)...)
+	group.POST("/decisions", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation(OperationDecisions), ph.HandleOpenAIDecisions)...)
+	group.POST("/systemone", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation(OperationDecisions), ph.HandleOpenAIDecisions)...)
 
 	// Image generation endpoint (OpenAI compatible).
 	// Routed directly to upstream POST /v1/images/generations; the Responses API
 	// (POST /responses with the image_generation tool) is exposed in parallel via
 	// the same scenario, with the caller choosing which surface to use.
-	group.POST("/images/generations", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation("image_generation"), ph.HandleOpenAIImageGeneration)...)
+	group.POST("/images/generations", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation(OperationImageGeneration), ph.HandleOpenAIImageGeneration)...)
 
 	// Image edit endpoint (OpenAI compatible). Accepts the standard multipart
 	// wire format plus a JSON mirror with inline base64/data-URL images; the
 	// client layer adapts per vendor (Codex uses its native JSON edits
 	// endpoint, everyone else gets the SDK's multipart /images/edits).
-	group.POST("/images/edits", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation("image_edit"), ph.HandleOpenAIImageEdit)...)
+	group.POST("/images/edits", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, DeclareOperation(OperationImageEdit), ph.HandleOpenAIImageEdit)...)
 
 	// Models endpoint (routed by scenario: openai -> OpenAIListModels, anthropic/claude_code -> AnthropicListModels)
 	group.GET("/models", ph.modelAuthChain(modelAuth, ph.teamScopeMiddleware, ph.ListModelsByScenario)...)
@@ -136,16 +149,16 @@ func (ph *ProtocolHandler) SetupOpenAIEndpoints(group *gin.RouterGroup, modelAut
 	group.GET("/models", ph.modelAuthChain(modelAuth, ph.HandleOpenAIListModels)...)
 
 	// Responses API endpoints (OpenAI compatible)
-	group.POST("/responses", ph.modelAuthChain(modelAuth, ph.HandleResponsesCreate)...)
-	group.GET("/responses/:id", ph.modelAuthChain(modelAuth, ph.HandleResponsesGet)...)
+	group.POST("/responses", ph.modelAuthChain(modelAuth, DeclareOperation(OperationResponses), ph.HandleResponsesCreate)...)
+	group.GET("/responses/:id", ph.modelAuthChain(modelAuth, DeclareOperation(OperationResponses), ph.HandleResponsesGet)...)
 }
 
 // SetupAnthropicEndpoints registers the Anthropic-only endpoint set on group.
 func (ph *ProtocolHandler) SetupAnthropicEndpoints(group *gin.RouterGroup, modelAuth gin.HandlerFunc) {
 	// Chat completions endpoint (Anthropic compatible)
-	group.POST("/messages", ph.modelAuthChain(modelAuth, ph.HandleAnthropicMessages)...)
+	group.POST("/messages", ph.anthropicAuthChain(modelAuth, ph.HandleAnthropicMessages)...)
 	// Count tokens endpoint (Anthropic compatible)
-	group.POST("/messages/count_tokens", ph.modelAuthChain(modelAuth, ph.AnthropicCountTokens)...)
+	group.POST("/messages/count_tokens", ph.anthropicAuthChain(modelAuth, ph.AnthropicCountTokens)...)
 	// Models endpoint (Anthropic compatible)
-	group.GET("/models", ph.modelAuthChain(modelAuth, ph.HandleAnthropicListModels)...)
+	group.GET("/models", ph.anthropicAuthChain(modelAuth, ph.HandleAnthropicListModels)...)
 }

@@ -17,11 +17,14 @@ type (
 	// ChatPlace says where a chat is in Projects. The zero value is a chat with
 	// no place yet.
 	ChatPlace = agent.ChatPlace
+	// UnbindInfo says what a chat was bound to when Unbind removed it.
+	UnbindInfo = agent.UnbindInfo
 	// ProjectChoice is a non-archived project offered to an IM chat.
 	ProjectChoice = agent.ProjectChoice
 	// Chat is how an IM host hands a chat to Projects: its messages, commands and
-	// answers go in, and it is told where the chat is. The outbound half
-	// (replies, reports, approvals) is the agent.Outbox the host offers (OutboxHost).
+	// answers go in, it is told where the chat is and can move or unbind it. The
+	// outbound half (replies, reports, approvals) is the agent.Outbox the host
+	// offers (OutboxHost).
 	Chat = agent.Chat
 )
 
@@ -52,7 +55,18 @@ func (a *App) Post(ref ChatRef, text string, files []ChannelFile) (bool, error) 
 			return ref.AuthorizeAnswer()
 		}
 	}
-	return a.svc.PostFromChannel(ref.Platform, ref.ChatID, text, files, project.ChannelAuthorization{Answer: checkAnswer, Start: ref.AuthorizeStart})
+	actor := actorLabel(ref)
+	return a.svc.PostFromChannel(ref.Platform, ref.ChatID, text, files, project.ChannelAuthorization{
+		Answer: checkAnswer, Start: ref.AuthorizeStart, Privileged: ref.AuthorizePrivileged, Group: ref.Group, Actor: actor,
+	})
+}
+
+// actorLabel is the sender's audit identity for a chat action.
+func actorLabel(ref ChatRef) string {
+	if ref.ActorName != "" {
+		return ref.ActorName + " (" + ref.ActorID + ")"
+	}
+	return ref.ActorID
 }
 
 // Command runs a chat command for a bound IM chat; handled is false when the
@@ -65,7 +79,9 @@ func (a *App) Command(ref ChatRef, name, arg string) (bool, string, error) {
 // pressed (see agent.Prompt). reply, when set, is what to tell the chat;
 // otherwise the prompt is restated with the outcome.
 func (a *App) Answer(ref ChatRef, threadID, requestID, value string) (string, error) {
-	return a.svc.AnswerFromChannel(ref.Platform, ref.ChatID, threadID, requestID, value)
+	return a.svc.AnswerFromChannel(ref.Platform, ref.ChatID, threadID, requestID, value, project.ChannelAuthorization{
+		Privileged: ref.AuthorizePrivileged, Group: ref.Group, Actor: actorLabel(ref),
+	})
 }
 
 // Place says where a chat is: on a project, or on a folder (the one it is on,
@@ -115,6 +131,19 @@ func (a *App) ToProject(ref ChatRef, projectID string) error {
 	return err
 }
 
+// Unbind removes a chat's binding (the same delete the Web's unbind performs).
+// It is idempotent: a chat with no binding reports Bound=false, not an error.
+func (a *App) Unbind(ref ChatRef) (UnbindInfo, error) {
+	b, err := a.svc.UnbindChannel(ref.Platform, ref.ChatID)
+	if err != nil {
+		return UnbindInfo{}, err
+	}
+	if b == nil {
+		return UnbindInfo{}, nil
+	}
+	return UnbindInfo{Bound: true, Folder: b.Folder, ProjectID: b.TargetProjectID, ThreadID: b.ThreadID}, nil
+}
+
 // Folders lists existing, non-archived working folders. Projects'
 // repositories are not independent folder registrations.
 func (a *App) Folders() ([]string, error) {
@@ -122,13 +151,17 @@ func (a *App) Folders() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A folder with several groups is one choice here: a chat moves to a
+	// path, and the path names the folder's oldest live group.
 	folders := make([]string, 0)
+	seen := map[string]bool{}
 	for _, p := range projects {
-		if p.Type != db.ProjectFolder {
+		if p.Type != db.ProjectFolder || seen[db.PathKey(p.Path)] {
 			continue
 		}
 		path, err := project.CleanFolder(p.Path)
 		if err == nil {
+			seen[db.PathKey(p.Path)] = true
 			folders = append(folders, path)
 		}
 	}
@@ -144,7 +177,7 @@ func (a *App) Projects() ([]ProjectChoice, error) {
 	out := make([]ProjectChoice, 0)
 	for _, p := range projects {
 		if p.Type == db.ProjectProject {
-			out = append(out, ProjectChoice{ID: p.ID, Name: p.Name})
+			out = append(out, ProjectChoice{ID: p.ID, Name: p.Name, Starred: p.Starred})
 		}
 	}
 	return out, nil

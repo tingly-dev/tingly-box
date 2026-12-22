@@ -3,10 +3,10 @@ import {api} from '@/services/api';
 import {notify} from '@/utils/notify';
 import {capabilityEnabled, isPairingRequired} from '@/types/bot';
 import type {BotSettings, NotifyTarget} from '@/types/bot';
-import { fontMono, fontSizes } from '@/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import {loadNotifyTargets} from '@/components/notify/notifyTargets';
 import NotifyTestDialog from '@/components/notify/NotifyTestDialog';
-import ConfirmDialog from '@/components/ConfirmDialog';
+import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import {CHAT_CAPABILITIES} from '@/components/notify/chatCapabilities';
 import useChatProbe, {type ChatCapability, type ChatProbeResult} from '@/components/notify/useChatProbe';
 import {ApiEntryNode, ArrowNode, ChatNode, ImBotNode, NodeContainer, graphRowStyles} from '@/components/nodes';
@@ -26,7 +26,7 @@ import {
 } from '@mui/material';
 import {useCallback, useEffect, useState} from 'react';
 import {PLATFORM_BRAND_ICONS} from '@/constants/platformGuides';
-import {writeToClipboard} from '@/utils/clipboard';
+import {writeToClipboard} from '@tingly/ui/utils/clipboard';
 import {useTranslation} from 'react-i18next';
 import {EntityLabel, aliasOrName, bareId} from '@tingly/ui';
 import {useEntityLabels} from '@/components/entity/useEntityLabels';
@@ -48,6 +48,7 @@ import { radius } from '@tingly/ui/theme/radius';
 // graph's empty fork explain why (the "Bot is off" leaf text).
 export interface BotNotifyGroupProps {
     bot: BotSettings;
+    target: Pick<NotifyTarget, 'kind' | 'id'>;
     onToggle: (uuid: string, enabled: boolean) => void;
     isToggling?: boolean;
 }
@@ -113,7 +114,7 @@ const ProbeResultLine: React.FC<{result: ChatProbeResult; onDismiss: () => void}
 
 
 
-const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isToggling}) => {
+const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, target: selectedTarget, onToggle, isToggling}) => {
     const {t} = useTranslation();
     const entities = useEntityLabels();
     const targetText = useCallback((target: NotifyTarget) => entities.text(entities.target(target)), [entities]);
@@ -124,7 +125,7 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [testTargetID, setTestTargetID] = useState<string | null>(null);
-    const [showDisabled, setShowDisabled] = useState(false);
+    const [showDisabled, setShowDisabled] = useState(true);
     const [busyTarget, setBusyTarget] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
     const deleteTargetItem = targets.find((candidate) => candidate.id === deleteTarget);
@@ -134,13 +135,13 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
         setLoading(true);
         setError(null);
         try {
-            setTargets(await loadNotifyTargets(bot.uuid));
+            setTargets(await loadNotifyTargets(bot.uuid, selectedTarget));
         } catch (loadError) {
             setError((loadError as Error).message);
         } finally {
             setLoading(false);
         }
-    }, [bot.uuid]);
+    }, [bot.uuid, selectedTarget]);
 
     // Eager-load only when the bot is enabled (a stopped bot has no reachable
     // chats). Re-fetch on enable transitions so toggling on surfaces fresh chats.
@@ -248,8 +249,6 @@ const BotNotifyGroup: React.FC<BotNotifyGroupProps> = ({bot, onToggle, isTogglin
     const activeTargets = targets.filter(target => !target.blocked);
     const disabledCount = targets.length - activeTargets.length;
     const visibleTargets = showDisabled ? targets : activeTargets;
-    const directCount = activeTargets.filter(target => target.kind === 'direct_chat').length;
-    const groupCount = activeTargets.filter(target => target.kind === 'group').length;
 
     // One sentence answering "can this bot deliver right now?" — the same
     // status-line shape as a Remote Control card, replacing the old chip +

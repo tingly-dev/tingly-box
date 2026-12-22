@@ -13,7 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	anthropic "github.com/anthropics/anthropic-sdk-go"
+	anthropic "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
 )
@@ -44,6 +44,23 @@ func (a *Agent) Service() *agentboot.AgentService {
 // CompactRefused.
 func (a *Agent) CompactPrompt(instructions string) string {
 	return (&claude.Agent{}).CompactPrompt(instructions)
+}
+
+// NewTranscript records the script's turns as the Claude agent records Claude
+// Code's: the script emits Claude messages (agentboot.Transcriber).
+func (a *Agent) NewTranscript() agentboot.Transcript { return claude.NewTranscript() }
+
+// Support reports what Claude Code supports, the agent this stands in for;
+// the script can send prompt suggestions (Turn.Suggest).
+func (a *Agent) Support(context.Context) agentboot.Support {
+	s := agentboot.AgentCapabilities(a, agentboot.TransportSupport(claude.NewTransport()))
+	return s.WithEvent(agentboot.EventPromptSuggestion)
+}
+
+// RenderSessionConfig writes session configs as Claude Code's settings files,
+// the agent this stands in for.
+func (a *Agent) RenderSessionConfig(c agentboot.SessionConfig) ([]byte, error) {
+	return (&claude.Agent{}).RenderSessionConfig(c)
 }
 
 // Launches returns the options of every turn started so far, in order.
@@ -123,10 +140,22 @@ func (t *Turn) Say(text string, inputTokens, outputTokens int64) {
 	}})
 }
 
+// Suggest emits the next prompt Claude Code predicts the user will type, as
+// it does after a turn when started with --prompt-suggestions.
+func (t *Turn) Suggest(text string) {
+	t.send(&claude.PromptSuggestionMessage{Type: claude.SDKPromptSuggestionMessage, Suggestion: text})
+}
+
 // Compacted reports a finished compaction, as the CLI does for /compact.
 func (t *Turn) Compacted(res agentboot.CompactResult) {
 	t.send(agentboot.CompactEvent{Phase: agentboot.CompactStarted})
 	t.send(agentboot.CompactEvent{Phase: agentboot.CompactDone, Result: res})
+}
+
+// CompactStarting reports only that a compaction began: call it again for a
+// repeated start, or end the turn without an outcome for one cut off.
+func (t *Turn) CompactStarting() {
+	t.send(agentboot.CompactEvent{Phase: agentboot.CompactStarted})
 }
 
 // CompactRefused reports a compaction the agent declined.
@@ -138,6 +167,11 @@ func (t *Turn) CompactRefused(reason string) {
 // Use emits a tool call, as Claude Code reports one it makes.
 func (t *Turn) Use(id, tool string, input map[string]any) {
 	t.send(&claude.ToolUseMessage{Type: "tool_use", Name: tool, Input: input, ToolUseID: id})
+}
+
+// Result emits the result of tool call id, as Claude Code reports one.
+func (t *Turn) Result(id, output string, isError bool) {
+	t.send(&claude.ToolResultMessage{Type: "tool_result", Output: output, ToolUseID: id, IsError: isError})
 }
 
 // ErrNoAnswer is returned by Approve and Ask when the turn ended first.

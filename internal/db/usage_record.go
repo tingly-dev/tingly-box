@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -176,9 +177,8 @@ func (UsageDailyScenarioRecord) TableName() string {
 // UsageStore persists usage records in SQLite using GORM.
 type UsageStore struct {
 	storeConn
-	// mu guards the database: writes take the write lock, queries the read
-	// lock (WAL mode supports concurrent readers), so dashboard queries do
-	// not serialize behind proxy usage writes or each other.
+	// mu coordinates writes and rollup operations. Single-statement raw
+	// dashboard reads can use SQLite's WAL snapshots directly.
 	mu sync.RWMutex
 
 	// perf caches GetPerformanceSummary for perfCacheTTL (see
@@ -186,6 +186,19 @@ type UsageStore struct {
 	// resets it.
 	perf         perfCache
 	perfCacheTTL time.Duration
+	// Bound concurrent full-range percentile scans and sorts.
+	performanceQuery chan struct{}
+	// clock tells the rollup planner what time it is; nil means time.Now.
+	// Tests pin it so plans do not depend on the time of day.
+	clock func() time.Time
+}
+
+// now is the store's current time: the injected clock, or time.Now.
+func (us *UsageStore) now() time.Time {
+	if us.clock != nil {
+		return us.clock()
+	}
+	return time.Now()
 }
 
 // PerformanceMetricSummary describes the typical and tail values for one
@@ -224,7 +237,7 @@ func newUsageStore(conn storeConn) (*UsageStore, error) {
 	if err := migrateUsageTables(conn.db); err != nil {
 		return nil, err
 	}
-	return &UsageStore{storeConn: conn, perfCacheTTL: defaultPerfCacheTTL}, nil
+	return &UsageStore{storeConn: conn, perfCacheTTL: defaultPerfCacheTTL, performanceQuery: make(chan struct{}, 1)}, nil
 }
 
 // migrateUsageTables aligns and auto-migrates usage_records, usage_daily and
@@ -344,7 +357,7 @@ func (us *UsageStore) RenameRuleUUID(oldUUID, newUUID string) error {
 
 // GetAggregatedStats returns aggregated usage statistics based on query parameters
 type UsageStatsQuery struct {
-	GroupBy   string // model, provider, scenario, rule, user, daily, hourly
+	GroupBy   string // model, provider, scenario, rule, user, team_user, daily, hourly
 	StartTime time.Time
 	EndTime   time.Time
 	Provider  string
@@ -355,6 +368,7 @@ type UsageStatsQuery struct {
 	TeamID    string
 	Status    string
 	Limit     int
+	Offset    int    // team_user pages only
 	SortBy    string // total_tokens, request_count, avg_latency
 	SortOrder string // asc, desc
 }
@@ -518,6 +532,10 @@ func (us *UsageStore) GetAggregatedStats(query UsageStatsQuery) ([]AggregatedSta
 	}
 	stats := make([]AggregatedStat, len(buckets))
 	for i, b := range buckets {
+		if query.GroupBy == "team_user" {
+			// SQLite returns arbitrary values for dimensions outside the group.
+			b.ProviderUUID, b.ProviderName, b.Model, b.Scenario = "", "", "", ""
+		}
 		stats[i] = b.toAggregatedStat()
 	}
 	return stats, nil
@@ -575,9 +593,6 @@ func (b aggBucket) toAggregatedStat() AggregatedStat {
 // false, sorting/limiting is left to the caller (used for edge-day scans that
 // are merged with usage_daily results afterwards).
 func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]aggBucket, error) {
-	us.mu.RLock()
-	defer us.mu.RUnlock()
-
 	db := us.db.Model(&UsageRecord{}).Scopes(
 		withinTimeRange(query.StartTime, query.EndTime),
 		withStatsFilters(query),
@@ -596,6 +611,10 @@ func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]a
 	case "rule":
 		groupBy = "rule_uuid"
 		keyField = "rule_uuid"
+	case "team_user":
+		// Team ownership is historical: the same key can move between teams.
+		groupBy = "team_id, user_id"
+		keyField = "team_id"
 	case "user":
 		groupBy = "user_id"
 		keyField = "user_id"
@@ -634,6 +653,14 @@ func (us *UsageStore) rawAggBuckets(query UsageStatsQuery, applyLimit bool) ([]a
 	db = db.Select(selectClause).Group(groupBy)
 	if applyLimit {
 		db = db.Order(buildOrderBy(query.SortBy, query.SortOrder)).Limit(query.Limit)
+		if query.GroupBy == "team_user" {
+			// Stable tie-breakers keep equal totals on separate pages.
+			db = db.Order("team_id, user_id").Offset(query.Offset)
+		} else {
+			// Same tie-breakers as sortAggBuckets, so the raw and rollup
+			// paths keep the same buckets when equal totals straddle the limit.
+			db = db.Order(`"key", provider_uuid`)
+		}
 	}
 	if err := db.Scan(&results).Error; err != nil {
 		return nil, err
@@ -683,21 +710,29 @@ func (us *UsageStore) rawTimeSeries(interval string, startTime, endTime time.Tim
 // rawSeriesBuckets groups usage_records into time buckets keyed by the Unix
 // seconds of the bucket start.
 func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.Time, filters map[string]string) ([]aggBucket, error) {
-	us.mu.RLock()
-	defer us.mu.RUnlock()
-
-	var timeFormat string
-	switch interval {
-	case "minute":
-		timeFormat = "%Y-%m-%d %H:%M:00"
-	case "hour":
-		timeFormat = "%Y-%m-%d %H:00:00"
-	case "day":
-		timeFormat = "%Y-%m-%d"
-	case "week":
-		timeFormat = "%Y-%W"
-	default:
-		timeFormat = "%Y-%m-%d %H:00:00" // default to hour
+	var keyExpr, groupExpr string
+	if interval == "5m" {
+		// Five-minute buckets: what the dashboard's "today"/"yesterday" chart
+		// draws. It used to fetch every minute and fold them client-side, five
+		// times the points for a chart that keeps one in five.
+		groupExpr = "CAST(strftime('%s', timestamp) AS INTEGER) / 300"
+		keyExpr = "CAST(strftime('%s', timestamp) AS INTEGER) / 300 * 300"
+	} else {
+		var timeFormat string
+		switch interval {
+		case "minute":
+			timeFormat = "%Y-%m-%d %H:%M:00"
+		case "hour":
+			timeFormat = "%Y-%m-%d %H:00:00"
+		case "day":
+			timeFormat = "%Y-%m-%d"
+		case "week":
+			timeFormat = "%Y-%W"
+		default:
+			timeFormat = "%Y-%m-%d %H:00:00" // default to hour
+		}
+		groupExpr = fmt.Sprintf("strftime('%s', timestamp)", timeFormat)
+		keyExpr = fmt.Sprintf("strftime('%%s', %s)", groupExpr)
 	}
 
 	if err := validateFilterColumns(filters); err != nil {
@@ -711,7 +746,7 @@ func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.
 	// The key is the Unix timestamp of the time bucket (the grouped time), not
 	// the original timestamp.
 	selectClause := fmt.Sprintf(`
-		strftime('%%s', strftime('%s', timestamp)) as key,
+		%s as key,
 		COUNT(*) as request_count,
 		COALESCE(SUM(total_tokens), 0) as total_tokens,
 		COALESCE(SUM(input_tokens), 0) as input_tokens,
@@ -722,12 +757,12 @@ func (us *UsageStore) rawSeriesBuckets(interval string, startTime, endTime time.
 		COALESCE(SUM(system_tokens), 0) as system_tokens,
 		COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) as error_count,
 		COALESCE(SUM(latency_ms), 0) as latency_sum
-	`, timeFormat)
+	`, keyExpr)
 
 	var buckets []aggBucket
 	if err := db.
 		Select(selectClause).
-		Group(fmt.Sprintf("strftime('%s', timestamp)", timeFormat)).
+		Group(groupExpr).
 		Scan(&buckets).Error; err != nil {
 		return nil, err
 	}
@@ -792,6 +827,11 @@ func TokensPerSecond(outputTokens, latencyMs, ttftMs int) float64 {
 // range. Only successful requests participate: failures and cancellations have
 // different completion semantics and would distort the user-experience view.
 func (us *UsageStore) GetPerformanceSummary(startTime, endTime time.Time, filters map[string]string) (PerformanceSummary, error) {
+	return us.GetPerformanceSummaryContext(context.Background(), startTime, endTime, filters)
+}
+
+// GetPerformanceSummaryContext cancels waiting and reading when the caller leaves.
+func (us *UsageStore) GetPerformanceSummaryContext(ctx context.Context, startTime, endTime time.Time, filters map[string]string) (PerformanceSummary, error) {
 	if err := validateFilterColumns(filters); err != nil {
 		return PerformanceSummary{}, err
 	}
@@ -799,8 +839,21 @@ func (us *UsageStore) GetPerformanceSummary(startTime, endTime time.Time, filter
 	if cached, ok := us.perf.get(key, us.perfCacheTTL); ok {
 		return cached, nil
 	}
+	select {
+	case us.performanceQuery <- struct{}{}:
+		defer func() { <-us.performanceQuery }()
+	case <-ctx.Done():
+		return PerformanceSummary{}, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return PerformanceSummary{}, err
+	}
+	// A request that owned the scan slot may have just filled this entry.
+	if cached, ok := us.perf.get(key, us.perfCacheTTL); ok {
+		return cached, nil
+	}
 	gen := us.perf.generation()
-	summary, err := us.queryPerformanceSummary(startTime, endTime, filters)
+	summary, err := us.queryPerformanceSummary(ctx, startTime, endTime, filters)
 	if err != nil {
 		return PerformanceSummary{}, err
 	}
@@ -808,15 +861,13 @@ func (us *UsageStore) GetPerformanceSummary(startTime, endTime time.Time, filter
 	return summary, nil
 }
 
-func (us *UsageStore) queryPerformanceSummary(startTime, endTime time.Time, filters map[string]string) (PerformanceSummary, error) {
-	us.mu.RLock()
-	defer us.mu.RUnlock()
-
-	// Stream plain ints instead of materializing a UsageRecord per row: this
-	// runs over every successful request in the range (hundreds of thousands
-	// on a 30-day window), where gorm's per-row reflection dominated.
-	rows, err := us.db.Model(&UsageRecord{}).
-		Select("latency_ms", "ttft_ms", "output_tokens", "streamed").
+func (us *UsageStore) queryPerformanceSummary(ctx context.Context, startTime, endTime time.Time, filters map[string]string) (PerformanceSummary, error) {
+	// A single SELECT reads a consistent WAL snapshot while proxy writes
+	// proceed. Exhausting the rows releases the snapshot before sorting.
+	// Check cancellation between rows. Passing a cancellable context to the
+	// SQLite driver would start a goroutine for each row in this scan.
+	rows, err := us.db.WithContext(context.WithoutCancel(ctx)).Model(&UsageRecord{}).
+		Select("COALESCE(latency_ms, 0), COALESCE(ttft_ms, 0), output_tokens, COALESCE(streamed, false)").
 		Where("+status = ?", "success").
 		Scopes(
 			withinTimeRange(startTime, endTime),
@@ -828,9 +879,12 @@ func (us *UsageStore) queryPerformanceSummary(startTime, endTime time.Time, filt
 	defer rows.Close()
 
 	var completion, ttft, tps []float64
+	var latencyMs, ttftMs, outputTokens int
+	var streamed bool
 	for rows.Next() {
-		var latencyMs, ttftMs, outputTokens int
-		var streamed bool
+		if err := ctx.Err(); err != nil {
+			return PerformanceSummary{}, err
+		}
 		if err := rows.Scan(&latencyMs, &ttftMs, &outputTokens, &streamed); err != nil {
 			return PerformanceSummary{}, err
 		}
@@ -848,6 +902,9 @@ func (us *UsageStore) queryPerformanceSummary(startTime, endTime time.Time, filt
 		}
 	}
 	if err := rows.Err(); err != nil {
+		return PerformanceSummary{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return PerformanceSummary{}, err
 	}
 

@@ -1,13 +1,9 @@
 package project
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
-	"os"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,7 +21,16 @@ type Links struct {
 	gh    GitHub
 	// changed is told which thread's links changed; it publishes the thread.
 	changed func(threadID string)
-	now     func() time.Time
+	// approve asks the user about a call that is outside what a thread may do
+	// on its own (see approval.go); nil means there is nobody to ask.
+	approve Approver
+	// events is told which of a thread's PRs were merged or closed, once each
+	// (see links_events.go); nil in a host without a coordinator.
+	events func([]prChange)
+	// transitions serialises reading a record's state and writing the new one,
+	// so a sweep and a manual refresh cannot both see the same change.
+	transitions sync.Mutex
+	now         func() time.Time
 	// sweeping keeps two sweeps from overlapping.
 	sweeping sync.Mutex
 	// views are the last answers of View, for linkMinGap.
@@ -40,6 +45,12 @@ type Links struct {
 	rateMu       sync.Mutex
 	rate         GitHubRate
 	projectAsked map[string]time.Time
+	// files are the files of the PRs whose diff was asked for, for prFilesCacheFor.
+	filesMu sync.Mutex
+	files   map[string]prFilesEntry
+	// followDue is when each thread's pending followUp reading is due.
+	followMu  sync.Mutex
+	followDue map[string]time.Time
 }
 
 // Refresh timing (see the design doc): an open item is read again after
@@ -91,7 +102,7 @@ func NewLinks(store *db.Store, gh GitHub, changed func(threadID string)) *Links 
 	if gh == nil {
 		gh = ghCLI{}
 	}
-	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}}
+	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}}
 }
 
 // linkContext is where a thread's call lands: decided from the thread, never
@@ -101,6 +112,8 @@ type linkContext struct {
 	repo GitHubRepo
 	// head is the branch the thread's work is on; empty outside a branch.
 	head string
+	// git is how a push reaches the repository; set by the calls that push.
+	git githubRemote
 }
 
 // resolve finds the thread's GitHub repository (its origin) and branch.
@@ -108,11 +121,7 @@ func (l *Links) resolve(ctx context.Context, t *db.Thread) (*linkContext, error)
 	if t.Cwd == "" {
 		return nil, errors.New("this thread has no working directory, so there is no repository to use")
 	}
-	remote, err := git(ctx, t.Cwd, "config", "--get", "remote.origin.url")
-	if err != nil {
-		return nil, errors.New("this thread's repository has no origin remote")
-	}
-	repo, err := parseGitHubRemote(remote)
+	repo, err := originRepo(ctx, t.Cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -123,30 +132,22 @@ func (l *Links) resolve(ctx context.Context, t *db.Thread) (*linkContext, error)
 	return &linkContext{t: t, repo: repo, head: head}, nil
 }
 
-// parseGitHubRemote reads owner and name from a github.com remote URL in any
-// of its spellings. Credentials in the URL are dropped, never kept or shown.
-func parseGitHubRemote(remote string) (GitHubRepo, error) {
-	remote = strings.TrimSpace(remote)
-	var host, path string
-	switch {
-	case strings.Contains(remote, "://"):
-		u, err := url.Parse(remote)
-		if err != nil {
-			return GitHubRepo{}, errors.New("origin is not a GitHub repository")
-		}
-		host, path = u.Hostname(), u.Path
-	case strings.Contains(remote, "@") && strings.Contains(remote, ":"):
-		// scp-like: git@github.com:owner/name.git
-		rest := remote[strings.Index(remote, "@")+1:]
-		host, path, _ = strings.Cut(rest, ":")
-	default:
-		return GitHubRepo{}, errors.New("origin is not a GitHub repository")
+// remote is how the tools' git reaches the thread's repository: over https
+// with the tools' credential, not over origin (see githubRemote).
+func (l *Links) remote(ctx context.Context, repo GitHubRepo) (githubRemote, error) {
+	auth, ok := l.gh.(GitHubAuth)
+	if !ok {
+		return githubRemote{}, ErrGitHubUnavailable
 	}
-	parts := strings.Split(strings.Trim(strings.TrimSuffix(strings.Trim(path, "/"), ".git"), "/"), "/")
-	if !strings.EqualFold(host, "github.com") || len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return GitHubRepo{}, errors.New("origin is not a github.com repository; the issue and PR tools only work with github.com")
+	cred, err := auth.Credential(ctx, repo)
+	if err != nil {
+		return githubRemote{}, err
 	}
-	return GitHubRepo{Owner: parts[0], Name: parts[1]}, nil
+	gr := githubRemote{repo: repo, cred: cred, url: repo.URL() + ".git"}
+	if u, ok := l.gh.(gitURLer); ok {
+		gr.url = u.GitURL(repo)
+	}
+	return gr, nil
 }
 
 // checkLength refuses text longer than max characters.
@@ -168,6 +169,9 @@ func checkText(what, s string, max int) error {
 // record writes what GitHub said about an item as the thread's link to it and
 // tells open pages.
 func (l *Links) record(t *db.Thread, repo GitHubRepo, kind, role string, it GitHubItem) (*db.ThreadLink, error) {
+	if cur, err := l.store.FindThreadLink(t.ID, repo.Slug(), it.Number); err == nil {
+		keepMergeState(cur, &it)
+	}
 	link := db.ThreadLink{Kind: kind, Repo: repo.Slug(), Number: it.Number, Role: role}
 	fillLink(&link, it, l.now())
 	stored, err := l.store.UpsertThreadLink(t.ID, link)
@@ -176,6 +180,16 @@ func (l *Links) record(t *db.Thread, repo GitHubRepo, kind, role string, it GitH
 	}
 	l.publish(t.ID)
 	return &stored, nil
+}
+
+// keepMergeState keeps the merge state of the record before when GitHub says
+// unknown of a PR that is still open: it says so while it works mergeability
+// out again (main moved, an edit), and a conflict that is still there would
+// otherwise be entered again on the next reading (links_events.go).
+func keepMergeState(before *db.ThreadLink, it *GitHubItem) {
+	if it.State == db.LinkStateOpen && before.State == db.LinkStateOpen && (it.MergeState == "unknown" || it.MergeState == "") {
+		it.MergeState = before.MergeState
+	}
 }
 
 // fillLink sets what GitHub said about an item on its record, as read at now:
@@ -220,6 +234,13 @@ func (l *Links) CreateIssue(ctx context.Context, t *db.Thread, title, body strin
 	if err != nil {
 		return "", err
 	}
+	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
+		Tool:    githubToolRule(toolCreateIssue),
+		Summary: fmt.Sprintf("Open an issue in %s: %q", lc.repo.Slug(), clip(strings.TrimSpace(title), 80)),
+		Input:   map[string]any{"title": strings.TrimSpace(title), "body": clip(body, 500)},
+	}); err != nil {
+		return "", err
+	}
 	it, err := l.gh.CreateIssue(ctx, lc.repo, strings.TrimSpace(title), body)
 	if err != nil {
 		return "", err
@@ -247,34 +268,70 @@ func (l *Links) Comment(ctx context.Context, t *db.Thread, number int, body stri
 	if err != nil {
 		return "", err
 	}
+	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
+		Tool:    githubToolRule(toolComment),
+		Summary: fmt.Sprintf("Comment on %s #%d %q", kind, number, clip(it.Title, 80)),
+		Input:   map[string]any{"number": number, "body": clip(body, 500)},
+	}); err != nil {
+		return "", err
+	}
 	commentURL, err := l.gh.Comment(ctx, lc.repo, number, body)
 	if err != nil {
 		return "", err
 	}
 	l.forgetView(t, number)
-	_, rerr := l.record(t, lc.repo, kind, db.LinkCommented, it)
+	_, rerr := l.recordAndTell(ctx, t, lc.repo, kind, db.LinkCommented, it)
 	return fmt.Sprintf("commented on %s #%d %s%s", kind, number, commentURL, saved(rerr)), nil
 }
 
 // CreatePR pushes a branch of the thread's checkout and opens a PR from it. The
 // head is the thread's own branch unless one is named: a thread may work on
 // several branches (a stack), and base may be any branch on GitHub, including
-// another stack branch. The push is the same plain one either way.
-func (l *Links) CreatePR(ctx context.Context, t *db.Thread, title, body, head, base string, draft bool) (string, error) {
-	r, err := l.createPR(ctx, t, title, body, head, base, draft)
+// another stack branch. The push is a plain fast-forward one unless force is
+// set, which is --force-with-lease (see pushBranch). What is beyond the
+// thread's own say (another thread's branch, the default or a protected branch,
+// a force on a branch it did not create or open a PR from) is put to the user,
+// not refused. A force over commits this checkout has not seen is an error: the
+// lease is never overridden.
+func (l *Links) CreatePR(ctx context.Context, t *db.Thread, title, body, head, base string, draft, force bool) (string, error) {
+	r, err := l.createPR(ctx, t, title, body, head, base, draft, true, force, nil, "")
 	if err != nil {
 		return "", err
 	}
+	var b strings.Builder
 	if r.existed {
-		return fmt.Sprintf("PR #%d is already open for branch %s (the branch was pushed again, so it has your latest commits): %s%s", r.item.Number, r.head, r.item.URL, saved(r.recordErr)), nil
+		fmt.Fprintf(&b, "PR #%d is already open for branch %s (the branch was pushed again, so it has your latest commits): %s", r.item.Number, r.head, r.item.URL)
+		switch {
+		case len(r.amended) > 0:
+			fmt.Fprintf(&b, "; updated its %s", strings.Join(r.amended, ", "))
+		case r.notEdited:
+			b.WriteString("; its title, description and base were not edited, because this thread had not recorded it as its own (it is now: call create_pr or update again to change them)")
+		}
+	} else {
+		fmt.Fprintf(&b, "opened PR #%d %s (%s → %s)", r.item.Number, r.item.URL, r.head, r.base)
 	}
-	return fmt.Sprintf("opened PR #%d %s (%s → %s)%s", r.item.Number, r.item.URL, r.head, r.base, saved(r.recordErr)), nil
+	b.WriteString(saved(r.recordErr))
+	for _, n := range r.closed {
+		fmt.Fprintf(&b, "\nPR #%d was closed on GitHub, so it is recorded as closed; this is a new PR for the branch.", n)
+	}
+	if r.rival != nil {
+		fmt.Fprintf(&b, "\nPR #%d (%s → %s) is still open against the same base. If this one replaces it, close it with the close tool (the user is asked).", r.rival.Number, r.rival.Head, r.rival.Base)
+	}
+	return b.String(), nil
 }
+
+// MergeCommit merges a PR with a merge commit, keeping its commits. Only the
+// thread's merge tool offers it: a stack whose lower PR is merged this way
+// leaves the upper PR's history intact, where a squash needs a rebase.
+const MergeCommit = "merge"
 
 // MergeInput says how a thread's branch is merged on GitHub.
 type MergeInput struct {
-	// Method is MergeSquash or MergeMergeRequest.
+	// Method is MergeSquash, MergeCommit or MergeMergeRequest.
 	Method string
+	// Head is the local branch whose PR is merged; empty is the thread's own
+	// branch. It follows create_pr's rules for a head.
+	Head string
 	// Message is the squash commit's message (its first line is the title);
 	// empty leaves it to GitHub's default.
 	Message string
@@ -289,7 +346,7 @@ type MergeOutcome struct {
 	Item GitHubItem
 	// Existed is set when the PR was already open (its branch was pushed again).
 	Existed bool
-	// Merged is set when the PR was squash-merged.
+	// Merged is set when the PR was merged (squash or merge commit).
 	Merged bool
 }
 
@@ -299,26 +356,38 @@ type MergeOutcome struct {
 // is irreversible and is only ever made at a user's request: the thread's tool
 // asks for approval on every call, and the Review dialog is the user's click.
 func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOutcome, error) {
-	if in.Method != MergeSquash && in.Method != MergeMergeRequest {
-		return MergeOutcome{}, ErrBadMergeMethod
+	if in.Method != MergeSquash && in.Method != MergeCommit && in.Method != MergeMergeRequest {
+		return MergeOutcome{}, errors.New(`method must be "squash", "merge" or "merge_request"`)
 	}
 	if err := checkLength("message", in.Message, bodyMax); err != nil {
 		return MergeOutcome{}, err
 	}
+	// A new PR is worded the way `gh pr create --fill` would: from the commits.
 	title, body := strings.TrimSpace(in.Title), in.Body
 	if title == "" {
 		title, _, _ = strings.Cut(strings.TrimSpace(in.Message), "\n")
 		title = strings.TrimSpace(title)
 	}
-	if title == "" {
-		title = t.Title
+	if title == "" && in.Head != "" && in.Head != t.Branch {
+		title = in.Head
 	}
-	if strings.TrimSpace(body) == "" {
-		if body = strings.TrimSpace(t.LastReport); body == "" {
-			body = strings.TrimSpace(t.Task)
+	if title == "" {
+		var filled string
+		title, filled, _ = fillPR(ctx, t)
+		if strings.TrimSpace(body) == "" {
+			body = filled
 		}
 	}
-	r, err := l.createPR(ctx, t, title, body, "", "", false)
+	// One card for the push and the merge: the merge's group joins the push's.
+	var also []string
+	then := ""
+	switch in.Method {
+	case MergeSquash:
+		also, then = []string{GitHubMerge}, ", then squash-merge its PR"
+	case MergeCommit:
+		also, then = []string{GitHubMerge}, ", then merge its PR with a merge commit"
+	}
+	r, err := l.createPR(ctx, t, title, body, in.Head, "", false, false, false, also, then)
 	if err != nil {
 		return MergeOutcome{}, err
 	}
@@ -326,13 +395,23 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 	if in.Method == MergeMergeRequest {
 		return out, nil
 	}
+	if below := l.mergedBelow(ctx, t, r.repo, r.item); below != nil {
+		into := orBranch(below.Base)
+		return out, fmt.Errorf("PR #%d (%s → %s) was not merged: its base %s is the branch of PR #%d, already merged into %s, so this merge would land in %s and never reach %s. Point it at %s first with update (number %d, base %s), then merge again. The branch was pushed; nothing was merged",
+			r.item.Number, r.item.Head, r.item.Base, r.item.Base, below.Number, into, r.item.Base, into, into, r.item.Number, into)
+	}
 	sha, err := git(ctx, t.Cwd, "rev-parse", "refs/heads/"+r.head)
 	if err != nil {
 		return out, err
 	}
 	msgTitle, msgBody, _ := strings.Cut(strings.TrimSpace(in.Message), "\n")
 	msgTitle, msgBody = strings.TrimSpace(msgTitle), strings.TrimSpace(msgBody)
-	if err := l.gh.SquashPR(ctx, r.repo, r.item.Number, sha, msgTitle, msgBody); err != nil {
+	if msgTitle == "" && in.Method == MergeSquash {
+		// As `gh pr merge --squash` words it: the PR's title and (#number), and
+		// its description. A merge commit keeps GitHub's own wording.
+		msgTitle, msgBody = fmt.Sprintf("%s (#%d)", r.item.Title, r.item.Number), strings.TrimSpace(r.item.Body)
+	}
+	if err := l.gh.MergePR(ctx, r.repo, r.item.Number, in.Method, sha, msgTitle, msgBody); err != nil {
 		return out, fmt.Errorf("PR #%d (%s) is open but was not merged, and stays open: %w", r.item.Number, r.item.URL, err)
 	}
 	// The record says what GitHub says now; if that read fails the merge still happened.
@@ -342,12 +421,41 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 		it.State, it.MergeState, it.CI = db.LinkStateMerged, "", ""
 	}
 	l.forgetView(t, it.Number)
-	_, rerr := l.record(t, r.repo, db.LinkPR, db.LinkOpened, it)
-	if rerr != nil {
+	if _, rerr := l.recordAndTell(ctx, t, r.repo, db.LinkPR, db.LinkOpened, it); rerr != nil {
 		logrus.WithError(rerr).Warn("projects: cannot record a merged PR")
 	}
 	out.Item, out.Merged = it, true
 	return out, nil
+}
+
+// mergedBelow is the thread's PR whose head is pr's base when GitHub says it
+// is merged: pr is the upper PR of a stack whose lower PR has gone in, and
+// merging it as it is would put it into that dead branch instead of the
+// lower PR's base (the incident behind this check). nil when pr's base is
+// not such a branch, or GitHub cannot say.
+func (l *Links) mergedBelow(ctx context.Context, t *db.Thread, repo GitHubRepo, pr GitHubItem) *GitHubItem {
+	if pr.Base == "" {
+		return nil
+	}
+	links, err := l.store.ThreadLinks(t.ID)
+	if err != nil {
+		return nil
+	}
+	for _, k := range links {
+		if k.Kind != db.LinkPR || k.Head != pr.Base || k.Number == pr.Number || k.Repo != repo.Slug() {
+			continue
+		}
+		it := GitHubItem{Number: k.Number, Head: k.Head, Base: k.Base, State: k.State}
+		if k.State != db.LinkStateMerged {
+			read, err := l.gh.Read(ctx, repo, k.Number)
+			if err != nil || read.State != db.LinkStateMerged {
+				continue
+			}
+			it = read
+		}
+		return &it
+	}
+	return nil
 }
 
 // prResult is what createPR did: the PR, whether it was already open, and the
@@ -359,9 +467,22 @@ type prResult struct {
 	head, base string
 	// recordErr is why the thread's link to the PR could not be written.
 	recordErr error
+	// amended are the fields of an already open PR that were changed to what
+	// the call said (title, description, base); notEdited is set when the call
+	// asked for edits but the PR is not one this thread has recorded as its own.
+	amended   []string
+	notEdited bool
+	// closed are the thread's records for this branch that GitHub no longer
+	// has open; rival is another open PR of the thread against the same base.
+	closed []int
+	rival  *db.ThreadLink
 }
 
-func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, base string, draft bool) (prResult, error) {
+// createPR pushes the branch and opens its PR, or finds the one that is open.
+// With amend set, the open PR is put right to what title, body and base say
+// (only for a PR the thread has recorded as its own, and only the fields given
+// that differ); Merge passes it unset, as its title is only a default.
+func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, base string, draft, amend, force bool, also []string, then string) (prResult, error) {
 	if err := checkText("title", title, titleMax); err != nil {
 		return prResult{}, err
 	}
@@ -382,50 +503,85 @@ func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, b
 		}
 		lc.head = head
 	}
+	// gc is what the project's settings say about this call: its groups, and
+	// what makes it never automatic.
+	gc := gateCall{groups: append([]string{GitHubPublish}, also...)}
+	var why []string
+	if lc.head != "" && lc.head != own {
+		other, err := l.anothersBranch(t, lc)
+		if err != nil {
+			return prResult{}, err
+		}
+		if other != nil {
+			gc.groups = append(gc.groups, GitHubOthers)
+			why = append(why, fmt.Sprintf("branch %s belongs to another thread (%q)", lc.head, other.Title))
+		}
+	}
 	if lc.head == "" {
 		return prResult{}, errors.New("this thread is not on a branch (detached HEAD or no repository): commit your work to a branch first")
+	}
+	if lc.git, err = l.remote(ctx, lc.repo); err != nil {
+		return prResult{}, err
 	}
 	def, err := l.gh.DefaultBranch(ctx, lc.repo)
 	if err != nil {
 		return prResult{}, err
 	}
 	base = strings.TrimSpace(base)
+	asked := base
 	if base == "" && (head == "" || head == own) {
 		base = t.BaseBranch
 	}
 	if base == "" {
 		base = def
 	}
-	if lc.head == base || lc.head == def {
-		return prResult{}, fmt.Errorf("branch %s is the base or the repository's default branch: a PR comes from a work branch, and the default branch is never pushed to", lc.head)
+	if lc.head == base {
+		return prResult{}, fmt.Errorf("branch %s is the base of its own PR: a PR comes from a branch other than its base", lc.head)
+	}
+	if lc.head == def {
+		gc.never = append(gc.never, fmt.Sprintf("branch %s is the repository's default branch", lc.head))
 	}
 	if protected, err := l.gh.Protected(ctx, lc.repo, lc.head); err != nil {
 		return prResult{}, err
 	} else if protected {
-		return prResult{}, fmt.Errorf("branch %s is protected on GitHub: it is never pushed to", lc.head)
+		gc.never = append(gc.never, fmt.Sprintf("branch %s is protected on GitHub", lc.head))
 	}
 	if bad := checkBranchName(ctx, t.Cwd, base); bad != nil {
 		return prResult{}, bad
 	}
-	if existing, err := l.gh.OpenPR(ctx, lc.repo, lc.head); err != nil {
-		return prResult{}, err
-	} else if existing != nil {
-		// Publish what the thread has done since: the PR is its branch.
-		if err := pushBranch(ctx, t.Cwd, lc.head); err != nil {
+	if force {
+		if ok, err := l.mayForce(t, lc); err != nil {
 			return prResult{}, err
+		} else if ok {
+			gc.groups = append(gc.groups, GitHubRewrite)
+		} else {
+			gc.never = append(gc.never, fmt.Sprintf("a force push of branch %s, which this thread neither created nor opened a PR from", lc.head))
 		}
-		_, rerr := l.record(t, lc.repo, db.LinkPR, db.LinkOpened, *existing)
-		return prResult{item: *existing, existed: true, repo: lc.repo, head: lc.head, base: base, recordErr: rerr}, nil
 	}
+	// The one gate before the first push: everything that could be refused
+	// outright has been checked by now, so the user is asked about a call that
+	// would otherwise go through.
+	push := &pusher{l: l, t: t, git: lc.git, branch: lc.head, force: force, gc: gc, why: why, then: then, base: base, title: title}
+	existing, err := l.gh.OpenPR(ctx, lc.repo, lc.head)
+	if err != nil {
+		return prResult{}, err
+	}
+	if existing != nil {
+		return l.openPR(ctx, t, lc, *existing, title, body, asked, amend, push)
+	}
+	// GitHub has no open PR for the branch: a record that says there is one is
+	// out of date (its PR was closed or merged), and would be mistaken for the
+	// new PR's twin.
+	closed := l.settleClosed(ctx, t, lc.repo, lc.head)
 	// Before anything is pushed: a base that GitHub does not have fails the PR
 	// after its head is already published, and this call never pushes the base.
-	if !onOrigin(ctx, t.Cwd, base) {
+	if !onOrigin(ctx, t.Cwd, lc.git, base) {
 		return prResult{}, fmt.Errorf("base branch %s is not on GitHub: open its PR with create_pr first (that pushes it), or choose a base that is", base)
 	}
 	if n, ok := commitsAhead(ctx, t.Cwd, base, lc.head); ok && n == 0 {
 		return prResult{}, fmt.Errorf("branch %s has no commit beyond %s: commit your work first", lc.head, base)
 	}
-	if err := pushBranch(ctx, t.Cwd, lc.head); err != nil {
+	if err := push.run(ctx); err != nil {
 		return prResult{}, err
 	}
 	it, err := l.gh.CreatePR(ctx, lc.repo, strings.TrimSpace(title), body, lc.head, base, draft)
@@ -433,20 +589,264 @@ func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, b
 		return prResult{}, fmt.Errorf("the branch %s was pushed but the PR was not created: %w", lc.head, err)
 	}
 	_, rerr := l.record(t, lc.repo, db.LinkPR, db.LinkOpened, it)
-	return prResult{item: it, repo: lc.repo, head: lc.head, base: base, recordErr: rerr}, nil
+	return prResult{item: it, repo: lc.repo, head: lc.head, base: base, recordErr: rerr, closed: closed, rival: l.rivalOf(t, lc.repo, it)}, nil
 }
 
-// onOrigin is whether origin has the branch (asked of the remote itself, as the
-// push would be). A remote that cannot be reached counts as having it: the
-// push or GitHub then says what is wrong.
-func onOrigin(ctx context.Context, dir, branch string) bool {
-	out, err := git(ctx, dir, "ls-remote", "--heads", "origin", "refs/heads/"+branch)
-	return err != nil || strings.TrimSpace(out) != ""
+// openPR is createPR when the branch already has an open PR: the branch is
+// pushed again (the PR is its branch) and, when the call asks for it, the PR is
+// put right: the fields that differ from what the call said (a base only when
+// one was named) are edited, all before anything is pushed if one is refused.
+func (l *Links) openPR(ctx context.Context, t *db.Thread, lc *linkContext, existing GitHubItem, title, body, base string, amend bool, push *pusher) (prResult, error) {
+	r := prResult{item: existing, existed: true, repo: lc.repo, head: lc.head, base: existing.Base}
+	own, err := l.store.FindThreadLink(t.ID, lc.repo.Slug(), existing.Number)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		return prResult{}, err
+	}
+	mine := own != nil && own.Role == db.LinkOpened
+	var newTitle, newBody, newBase *string
+	if amend && mine {
+		if s := strings.TrimSpace(title); s != existing.Title {
+			newTitle = &s
+		}
+		if body != "" && !sameText(body, existing.Body) {
+			newBody = &body
+		}
+		if base != "" && base != existing.Base {
+			if base == lc.head {
+				return prResult{}, fmt.Errorf("branch %s cannot be the base of its own PR", base)
+			}
+			if bad := checkBranchName(ctx, t.Cwd, base); bad != nil {
+				return prResult{}, bad
+			}
+			if !onOrigin(ctx, t.Cwd, lc.git, base) {
+				return prResult{}, fmt.Errorf("base branch %s is not on GitHub: open its PR with create_pr first (that pushes it), or choose a base that is", base)
+			}
+			newBase = &base
+		}
+	}
+	// Publish what the thread has done since: the PR is its branch.
+	if err := push.run(ctx); err != nil {
+		return prResult{}, err
+	}
+	if newTitle != nil || newBody != nil || newBase != nil {
+		it, err := l.gh.UpdatePR(ctx, lc.repo, existing.Number, newTitle, newBody, newBase)
+		if err != nil {
+			return prResult{}, fmt.Errorf("the branch %s was pushed but PR #%d was not edited: %w", lc.head, existing.Number, err)
+		}
+		// The edit's answer has no CI and no settled mergeability: keep the last reading.
+		if own != nil {
+			it.CI, it.Checks = own.CI, own.Checks
+			if it.MergeState == "unknown" || it.MergeState == "" {
+				it.MergeState = own.MergeState
+			}
+		}
+		l.forgetView(t, it.Number)
+		r.item, r.base = it, it.Base
+		for _, f := range []struct {
+			set  bool
+			name string
+		}{{newTitle != nil, "title"}, {newBody != nil, "description"}, {newBase != nil, "base"}} {
+			if f.set {
+				r.amended = append(r.amended, f.name)
+			}
+		}
+	}
+	r.notEdited = amend && !mine
+	_, r.recordErr = l.record(t, lc.repo, db.LinkPR, db.LinkOpened, r.item)
+	return r, nil
+}
+
+// sameText is whether two descriptions read the same: GitHub stores a body
+// with CRLF line ends and may trim it, which is not a change.
+func sameText(a, b string) bool {
+	norm := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	return norm(a) == norm(b)
+}
+
+// settleClosed corrects the thread's records of PRs from branch that say open
+// though GitHub has no open PR for it: each is read again (merged or closed as
+// GitHub says) and, if GitHub cannot be read, marked closed, as it cannot be
+// open. It returns the numbers of the records that changed.
+func (l *Links) settleClosed(ctx context.Context, t *db.Thread, repo GitHubRepo, branch string) []int {
+	links, err := l.store.ThreadLinks(t.ID)
+	if err != nil {
+		return nil
+	}
+	var changed []int
+	for _, k := range links {
+		if k.Repo != repo.Slug() || k.Kind != db.LinkPR || k.Head != branch || k.State != db.LinkStateOpen {
+			continue
+		}
+		_, it, err := l.read(ctx, repo, k.Number)
+		var rerr error
+		if err != nil || it.State == db.LinkStateOpen {
+			// An open reading against OpenPR's answer is GitHub catching up, not a
+			// reason to keep the record open: it is closed here and a refresh corrects it.
+			// That is a guess, not GitHub's word, so nobody is told of it.
+			it = GitHubItem{Number: k.Number, URL: k.URL, Title: k.Title, Head: k.Head, Base: k.Base, State: db.LinkStateClosed, IsPR: true}
+			_, rerr = l.record(t, repo, db.LinkPR, k.Role, it)
+		} else {
+			_, rerr = l.recordAndTell(ctx, t, repo, db.LinkPR, k.Role, it)
+		}
+		if rerr != nil {
+			logrus.WithError(rerr).Warn("projects: cannot record a closed PR")
+			continue
+		}
+		l.forgetView(t, k.Number)
+		changed = append(changed, k.Number)
+	}
+	return changed
+}
+
+// rivalOf is another open PR the thread opened against the same base as the new
+// PR it, from a different branch: the usual look of a PR opened from the wrong
+// branch and opened again from the right one. A stack's PRs have other bases.
+func (l *Links) rivalOf(t *db.Thread, repo GitHubRepo, it GitHubItem) *db.ThreadLink {
+	links, err := l.store.ThreadLinks(t.ID)
+	if err != nil {
+		return nil
+	}
+	for _, k := range links {
+		if k.Repo == repo.Slug() && k.Kind == db.LinkPR && k.Role == db.LinkOpened && k.State == db.LinkStateOpen &&
+			k.Number != it.Number && k.Base == it.Base && k.Head != it.Head {
+			return &k
+		}
+	}
+	return nil
+}
+
+// holdsHead is whether links has a PR from branch head in repo.
+func holdsHead(links []db.ThreadLink, repo, head string) bool {
+	for _, k := range links {
+		if k.Kind == db.LinkPR && k.Repo == repo && k.Head == head {
+			return true
+		}
+	}
+	return false
+}
+
+// anothersBranch is the thread that owns head when it is not this one, else
+// nil: a thread that was started on it, or one that opened a PR from it (a stack
+// branch) unless this thread has a PR from it too. Every worktree of a
+// repository sees every local branch, so the checkout alone does not tell whose
+// a branch is.
+func (l *Links) anothersBranch(t *db.Thread, lc *linkContext) (*db.Thread, error) {
+	if t.RepoPath != "" {
+		other, err := l.store.OtherThreadOnBranch(t.RepoPath, lc.head, t.ID)
+		if err == nil {
+			return other, nil
+		} else if !errors.Is(err, db.ErrNotFound) {
+			return nil, err
+		}
+	}
+	mine, err := l.store.ThreadLinks(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	if holdsHead(mine, lc.repo.Slug(), lc.head) {
+		return nil, nil
+	}
+	linked, err := l.store.LinkedThreads()
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range linked {
+		if o.ID != t.ID && holdsHead(o.Links, lc.repo.Slug(), lc.head) {
+			return l.store.GetThread(o.ID)
+		}
+	}
+	return nil, nil
+}
+
+// mayForce is whether the thread may force-push the head on its own: it created
+// it (its own branch) or opened a PR from it. A branch merely found in the
+// checkout is not the thread's to rewrite without the user's say.
+func (l *Links) mayForce(t *db.Thread, lc *linkContext) (bool, error) {
+	if lc.head == t.Branch {
+		return true, nil
+	}
+	mine, err := l.store.ThreadLinks(t.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, k := range mine {
+		if k.Kind == db.LinkPR && k.Role == db.LinkOpened && k.Repo == lc.repo.Slug() && k.Head == lc.head {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// pusher is the push of one head for one create_pr call: it asks the user once
+// when needs says the call is beyond the thread's own work, then pushes.
+type pusher struct {
+	l      *Links
+	t      *db.Thread
+	git    githubRemote
+	branch string
+	force  bool
+	// gc is the call's gate, why what the card adds to it, then what the call
+	// does after the push (a merge).
+	gc          gateCall
+	why         []string
+	then        string
+	base, title string
+}
+
+func (p *pusher) run(ctx context.Context) error {
+	verb, tool := "Push", toolCreatePR
+	if p.force {
+		verb = "Force-push (--force-with-lease)"
+	}
+	if p.then != "" {
+		tool = toolMerge
+	}
+	slug := ""
+	if lc, err := p.l.resolve(ctx, p.t); err == nil {
+		slug = lc.repo.Slug()
+	}
+	if err := p.l.gate(ctx, p.t, p.gc, Approval{
+		Tool:    githubToolRule(tool),
+		Summary: fmt.Sprintf("%s branch %s to GitHub and open or update its PR (base %s)%s", verb, p.branch, p.base, p.then),
+		Reason:  strings.Join(p.why, "; "),
+		Input:   map[string]any{"head": p.branch, "base": p.base, "force": p.force, "title": p.title},
+		Key:     fmt.Sprintf("%s\x00%s\x00%s\x00force=%t", tool, slug, p.branch, p.force),
+	}); err != nil {
+		return err
+	}
+	if !p.force {
+		return pushBranch(ctx, p.t.Cwd, p.git, p.branch, nil)
+	}
+	seen := trackedOrigin(ctx, p.t.Cwd, p.branch)
+	return pushBranch(ctx, p.t.Cwd, p.git, p.branch, &seen)
+}
+
+// trackedOrigin is the commit this checkout last saw on origin's branch (its
+// remote-tracking ref); empty when it never saw one.
+func trackedOrigin(ctx context.Context, dir, branch string) string {
+	out, _ := git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch)
+	return strings.TrimSpace(out)
+}
+
+// lsRemote is what GitHub says about the branch ("<sha>\trefs/heads/<b>"),
+// asked the push's way; empty when it has none or cannot be reached.
+func lsRemote(ctx context.Context, dir string, gr githubRemote, branch string) string {
+	out, _ := gr.run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.url, "refs/heads/"+branch)
+	return out
+}
+
+// onOrigin is whether GitHub has the branch (asked of the repository itself,
+// the way the push goes). A repository that cannot be reached counts as having
+// it: the push or GitHub then says what is wrong.
+func onOrigin(ctx context.Context, dir string, gr githubRemote, branch string) bool {
+	out, err := gr.run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.url, "refs/heads/"+branch)
+	return err != nil || out != ""
 }
 
 // Update changes the title and description of an issue, or the title,
-// description and base of a PR, that this thread opened. It cannot close or
-// merge anything.
+// description and base of a PR. One the thread opened is edited as asked; any
+// other is put to the user first, who sees the change on the card. It cannot
+// close or merge anything.
 func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, body, base *string) (string, error) {
 	if title == nil && body == nil && base == nil {
 		return "", errors.New("nothing to change: pass title, body or base")
@@ -474,7 +874,23 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 	if err != nil {
 		return "", err
 	}
-	link, err := l.ownItem(t, lc.repo.Slug(), number, true)
+	var what []string
+	if title != nil {
+		what = append(what, "title")
+	}
+	if body != nil {
+		what = append(what, "description")
+	}
+	if base != nil {
+		what = append(what, "base")
+	}
+	shown := map[string]any{"number": number}
+	for k, v := range map[string]*string{"title": title, "body": body, "base": base} {
+		if v != nil {
+			shown[k] = clip(*v, 500)
+		}
+	}
+	link, role, err := l.editTarget(ctx, t, lc, number, what, shown)
 	if err != nil {
 		return "", err
 	}
@@ -482,6 +898,9 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 		return "", fmt.Errorf("#%d is an issue: base only applies to a PR", link.Number)
 	}
 	if link.State != db.LinkStateOpen {
+		if link.Kind == db.LinkPR {
+			return "", fmt.Errorf("PR #%d is %s: only an open one can be edited. To carry on from its branch, commit and call create_pr: it opens a new PR for the branch", link.Number, link.State)
+		}
 		return "", fmt.Errorf("%s #%d is %s: only an open one can be edited", link.Kind, link.Number, link.State)
 	}
 	var it GitHubItem
@@ -505,18 +924,168 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 		return "", err
 	}
 	l.forgetView(t, link.Number)
-	_, rerr := l.record(t, lc.repo, link.Kind, db.LinkOpened, it)
-	var what []string
-	if title != nil {
-		what = append(what, "title")
-	}
-	if body != nil {
-		what = append(what, "description")
-	}
-	if base != nil {
-		what = append(what, "base")
-	}
+	_, rerr := l.recordAndTell(ctx, t, lc.repo, link.Kind, role, it)
 	return fmt.Sprintf("updated %s #%d %s (%s)%s", link.Kind, it.Number, it.URL, strings.Join(what, ", "), saved(rerr)), nil
+}
+
+// Close closes an issue or PR of the thread's repository, after the user
+// approves this one call on a card that says who opened it: this thread,
+// another thread of Projects, or someone on GitHub. Closing is outward-facing,
+// so the card is the gate whoever opened the item, and it is asked by the tool
+// itself because a permission rule cannot show the item. A merged or already
+// closed one is left as it is. Nothing is merged and no branch is deleted.
+func (l *Links) Close(ctx context.Context, t *db.Thread, number int) (string, error) {
+	lc, err := l.resolve(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	slug := lc.repo.Slug()
+	if number <= 0 {
+		link, err := l.ownItem(t, slug, 0, true)
+		if err != nil {
+			return "", err
+		}
+		number = link.Number
+	}
+	own, err := l.store.FindThreadLink(t.ID, slug, number)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		return "", err
+	}
+	role := db.LinkCommented
+	if own != nil && own.Role == db.LinkOpened {
+		role = db.LinkOpened
+	}
+	// Read first: the record may be stale, a merged PR must not be recorded as
+	// closed, and the card shows the title and who opened it.
+	kind, cur, err := l.read(ctx, lc.repo, number)
+	if err != nil {
+		return "", err
+	}
+	if cur.State != db.LinkStateOpen {
+		var rerr error
+		if own != nil {
+			l.forgetView(t, number)
+			_, rerr = l.recordAndTell(ctx, t, lc.repo, kind, own.Role, cur)
+		}
+		return fmt.Sprintf("%s #%d is already %s, nothing to do: %s%s", kind, cur.Number, cur.State, cur.URL, saved(rerr)), nil
+	}
+	opener := l.openerOf(t, role, slug, number, cur)
+	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubClose}}, Approval{
+		Tool:    githubToolRule(toolClose),
+		Summary: fmt.Sprintf("Close %s #%d %q, opened by %s", kind, number, clip(cur.Title, 80), opener),
+		Reason:  fmt.Sprintf("closing %s #%d on GitHub is the user's call (opened by %s)", kind, number, opener),
+		Input:   map[string]any{"number": number, "title": cur.Title, "url": cur.URL, "opened_by": opener},
+	}); err != nil {
+		return "", err
+	}
+	it, err := l.gh.Close(ctx, lc.repo, number)
+	if err != nil {
+		return "", err
+	}
+	if it.State == "" || it.State == db.LinkStateOpen {
+		return "", fmt.Errorf("GitHub did not close %s #%d", kind, number)
+	}
+	// The answer is the issues API's: no branches, checks or mergeability.
+	it.IsPR, it.Draft, it.Head, it.Base, it.CI, it.Checks, it.MergeState = cur.IsPR, cur.Draft, cur.Head, cur.Base, cur.CI, cur.Checks, ""
+	l.forgetView(t, number)
+	_, rerr := l.recordAndTell(ctx, t, lc.repo, kind, role, it)
+	return fmt.Sprintf("closed %s #%d (opened by %s; not merged, no branch deleted): %s%s", kind, it.Number, opener, it.URL, saved(rerr)), nil
+}
+
+// recordAndTell records it on thread t, like record, and delivers the change
+// when it moved a PR the thread opened from open to merged or closed (see
+// links_events.go): the merge, close, comment and update tools write the record
+// themselves, not through a reading, and may be the first to see a merge made
+// on GitHub. Conflicts are left to readings. The user's own Merge dialog
+// (byUser) is recorded only.
+func (l *Links) recordAndTell(ctx context.Context, t *db.Thread, repo GitHubRepo, kind, role string, it GitHubItem) (*db.ThreadLink, error) {
+	l.transitions.Lock()
+	prev, _ := l.store.FindThreadLink(t.ID, repo.Slug(), it.Number)
+	rec, err := l.record(t, repo, kind, role, it)
+	l.transitions.Unlock()
+	if err != nil || prev == nil || isByUser(ctx) {
+		return rec, err
+	}
+	if ch := changeOf(t.ID, *prev, rec); ch != nil && (ch.Kind == EventPRMerged || ch.Kind == EventPRClosed) {
+		l.deliver(ch)
+	}
+	return rec, err
+}
+
+// openerOf says who opened item number of repo, for the card: this thread,
+// another thread (by title) when one has it recorded as opened, else its
+// GitHub author.
+func (l *Links) openerOf(t *db.Thread, role, repo string, number int, it GitHubItem) string {
+	if role == db.LinkOpened {
+		return "this thread"
+	}
+	if linked, err := l.store.LinkedThreads(); err == nil {
+		for _, o := range linked {
+			if o.ID == t.ID {
+				continue
+			}
+			for _, k := range o.Links {
+				if k.Repo == repo && k.Number == number && k.Role == db.LinkOpened {
+					if ot, err := l.store.GetThread(o.ID); err == nil {
+						return fmt.Sprintf("another thread, %q", clip(ot.Title, 60))
+					}
+					return "another thread"
+				}
+			}
+		}
+	}
+	if it.Author != "" {
+		return "@" + it.Author + " on GitHub, not a thread"
+	}
+	return "someone on GitHub, not a thread"
+}
+
+// gateOwnEdit is the gate of an edit of what the thread opened.
+func (l *Links) gateOwnEdit(ctx context.Context, t *db.Thread, link *db.ThreadLink, what []string, input map[string]any) error {
+	return l.gate(ctx, t, gateCall{groups: []string{GitHubPublish}}, Approval{
+		Tool:    githubToolRule(toolUpdate),
+		Summary: fmt.Sprintf("Edit the %s of %s #%d %q", strings.Join(what, ", "), link.Kind, link.Number, clip(link.Title, 80)),
+		Input:   input,
+	})
+}
+
+// editTarget is the item an edit means and the role the thread's record of it
+// gets. One the thread opened needs nothing more. Any other (not recorded, or
+// one the thread only commented on) is read, shown to the user with what is to
+// change, and edited only if they allow it; it is recorded as touched, not
+// opened, so the next edit asks again unless they allowed it for the thread.
+func (l *Links) editTarget(ctx context.Context, t *db.Thread, lc *linkContext, number int, what []string, input map[string]any) (*db.ThreadLink, string, error) {
+	slug := lc.repo.Slug()
+	if number <= 0 {
+		link, err := l.ownItem(t, slug, 0, true)
+		if err != nil {
+			return nil, "", err
+		}
+		return link, db.LinkOpened, l.gateOwnEdit(ctx, t, link, what, input)
+	}
+	link, err := l.store.FindThreadLink(t.ID, slug, number)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		return nil, "", err
+	}
+	if err == nil && link.Role == db.LinkOpened {
+		return link, db.LinkOpened, l.gateOwnEdit(ctx, t, link, what, input)
+	}
+	kind, it, err := l.read(ctx, lc.repo, number)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := l.gate(ctx, t, gateCall{groups: []string{GitHubOthers}}, Approval{
+		Tool:    githubToolRule(toolUpdate),
+		Summary: fmt.Sprintf("Edit the %s of %s #%d %q, which this thread did not open", strings.Join(what, ", "), kind, number, clip(it.Title, 80)),
+		Reason:  fmt.Sprintf("%s #%d was not opened by this thread", kind, number),
+		Input:   input,
+		Key:     fmt.Sprintf("%s\x00%s\x00%d", toolUpdate, slug, number),
+	}); err != nil {
+		return nil, "", err
+	}
+	fresh := &db.ThreadLink{Kind: kind, Repo: slug, Number: number, Role: db.LinkCommented}
+	fillLink(fresh, it, l.now())
+	return fresh, db.LinkCommented, nil
 }
 
 // ownItem is the link a call means: the numbered one, or, with no number, the
@@ -621,9 +1190,11 @@ func (l *Links) View(ctx context.Context, t *db.Thread, number int) (string, err
 		return "", err
 	}
 	if link != nil {
-		if err := l.applyReading(t.ID, link, it); err != nil {
+		ch, err := l.applyReading(t.ID, link, it)
+		if err != nil {
 			logrus.WithError(err).Warn("projects: cannot save a link's reading")
 		}
+		l.deliver(ch)
 	}
 	text := describeItem(kind, it)
 	l.viewMu.Lock()
@@ -684,10 +1255,10 @@ func describeItem(kind string, it GitHubItem) string {
 
 // refresh reads one record from GitHub. A failure keeps the last good reading,
 // and counts toward its back-off.
-func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) error {
+func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) (*prChange, error) {
 	repo, err := repoOfLink(k)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, it, err := l.read(ctx, repo, k.Number)
 	if err != nil {
@@ -701,23 +1272,42 @@ func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) 
 			// The card shows "could not refresh" from now on.
 			l.publish(threadID)
 		}
-		return err
+		return nil, err
 	}
 	return l.applyReading(threadID, k, it)
 }
 
 // applyReading stores what GitHub just said about a linked item and tells open
-// pages when it changed anything they show.
-func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) error {
+// pages when it changed anything they show. It returns the change when a PR
+// the thread opened was merged or closed, or entered or left conflicts: the
+// caller delivers it.
+func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (*prChange, error) {
+	l.transitions.Lock()
+	defer l.transitions.Unlock()
+	// What the store says, not the caller's copy: it may have been read since.
+	before := *k
+	if cur, err := l.store.FindThreadLink(threadID, k.Repo, k.Number); err == nil {
+		before, k.Role = *cur, cur.Role
+		k.ConflictsToldAt = cur.ConflictsToldAt
+	}
+	// A merge is final: a reading that says otherwise was taken before it (a
+	// sweep racing the merge tool) and would bring the record back to open, to
+	// be "merged" a second time by the next reading.
+	if before.State == db.LinkStateMerged && it.State != db.LinkStateMerged {
+		return nil, nil
+	}
+	keepMergeState(&before, &it)
 	changed := k.State != it.State || k.Draft != it.Draft || k.CI != it.CI || k.MergeState != it.MergeState || k.Title != it.Title || (it.Head != "" && (k.Head != it.Head || k.Base != it.Base)) || k.LastError != ""
 	fillLink(k, it, l.now())
 	if err := l.store.SaveThreadLinkReading(threadID, *k); err != nil {
-		return err
+		return nil, err
 	}
 	if changed {
 		l.publish(threadID)
 	}
-	return nil
+	ch := changeOf(threadID, before, k)
+	l.capConflicts(ch)
+	return ch, nil
 }
 
 // due is when an open record may be read again.
@@ -762,6 +1352,9 @@ func (l *Links) Sweep(ctx context.Context) {
 			}
 		}
 	}
+	// What the sweep saw merged or closed goes out together when it ends.
+	var changes []*prChange
+	defer func() { l.deliver(changes...) }()
 	// The ones read longest ago go first when the cap leaves some for later.
 	sort.SliceStable(open, func(i, j int) bool { return open[i].link.RefreshedAt.Before(open[j].link.RefreshedAt) })
 	now := l.now()
@@ -774,22 +1367,29 @@ func (l *Links) Sweep(ctx context.Context) {
 			continue
 		}
 		done++
-		if err := l.refresh(ctx, open[i].threadID, &open[i].link); err != nil {
+		ch, err := l.refresh(ctx, open[i].threadID, &open[i].link)
+		changes = append(changes, ch)
+		if err != nil {
 			logrus.WithField("link", fmt.Sprintf("%s#%d", open[i].link.Repo, open[i].link.Number)).Debug("projects: link refresh failed: ", redact(err.Error()))
 		}
 	}
 }
 
-// Run sweeps every minute until ctx ends.
+// Run sweeps every minute, and makes the followUp readings as they fall due,
+// until ctx ends.
 func (l *Links) Run(ctx context.Context) {
 	tick := time.NewTicker(linkSweepEvery)
 	defer tick.Stop()
+	follow := time.NewTicker(followUpEvery)
+	defer follow.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 			l.Sweep(ctx)
+		case <-follow.C:
+			l.followUps(ctx)
 		}
 	}
 }
@@ -836,7 +1436,7 @@ func (l *Links) RefreshThread(ctx context.Context, threadID string, only *LinkRe
 	if err != nil {
 		return nil, err
 	}
-	var out []RefreshResult
+	out := []RefreshResult{}
 	found := only == nil
 	for _, k := range links {
 		if only != nil && !(k.Repo == only.Repo && k.Number == only.Number && (only.Kind == "" || k.Kind == only.Kind)) {
@@ -945,11 +1545,12 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 	if err != nil {
 		return fail(err)
 	}
-	fillLink(&k, it, l.now())
-	if err := l.store.SaveThreadLinkReading(threadID, k); err != nil {
+	ch, err := l.applyReading(threadID, &k, it)
+	if err != nil {
 		return fail(err)
 	}
 	l.publish(threadID)
+	l.deliver(ch)
 	res.Status = RefreshDone
 	return res
 }
@@ -977,27 +1578,67 @@ func commitsAhead(ctx context.Context, dir, base, head string) (int, bool) {
 	return 0, false
 }
 
-// pushBranch publishes the thread's own branch. The refspec names only that
-// branch and has no "+", so it can neither touch another branch nor force.
-func pushBranch(ctx context.Context, dir, branch string) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	spec := "refs/heads/" + branch + ":refs/heads/" + branch
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", "origin", spec)
-	// A push may never wait for a password.
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "LANGUAGE=C")
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
-		msg := redact(strings.TrimSpace(out.String()))
+// pushBranch publishes one branch of the thread to GitHub the tools' way (gr:
+// https, the tools' credential, none of the user's git setup), not over
+// origin; origin's remote-tracking branch is then moved as a push to origin
+// would. The refspec names only that branch's commit, so it can neither touch
+// another branch nor delete one. With lease nil it is a plain push, which can
+// only fast-forward. Otherwise it is --force-with-lease on the commit *lease
+// names (empty: the branch must not be on GitHub), so it overwrites that commit
+// and whatever the thread pushed before it, and nothing a person or another
+// thread added since.
+func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string, lease *string) error {
+	sha, err := git(ctx, dir, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
+	if err != nil {
+		return fmt.Errorf("pushing %s failed: %w", branch, err)
+	}
+	args := []string{"push", "--quiet"}
+	if lease != nil {
+		args = append(args, "--force-with-lease=refs/heads/"+branch+":"+*lease)
+	}
+	if msg, err := gr.run(ctx, dir, 2*time.Minute, append(args, gr.url, sha+":refs/heads/"+branch)...); err != nil {
+		if msg == "" {
+			msg = err.Error()
+		}
+		switch {
+		case lease != nil && (strings.Contains(msg, "stale info") || strings.Contains(msg, "[rejected]")):
+			seen := "never saw the branch"
+			if *lease != "" {
+				seen = "last saw it at " + (*lease)[:min(len(*lease), 10)]
+			}
+			now := ""
+			if f := strings.Fields(lsRemote(ctx, dir, gr, branch)); len(f) > 0 {
+				now = f[0][:min(len(f[0]), 10)]
+			}
+			if now == "" && *lease != "" {
+				// The branch is gone from GitHub (deleted after a merge, say) but this
+				// checkout still has its tracking ref.
+				return fmt.Errorf("force-pushing %s was refused: GitHub no longer has branch %s, but this checkout still remembers it at %s. Nothing was pushed. Run `git fetch --prune origin` and call create_pr again (without force, a new branch needs none). git said: %s", branch, branch, (*lease)[:min(len(*lease), 10)], clip(msg, 400))
+			}
+			if now == "" {
+				now = "unknown"
+			}
+			return fmt.Errorf("force-pushing %s was refused to protect commits on GitHub: origin/%s is at %s, this checkout %s, so a force would overwrite commits you have not seen. Nothing was pushed. Run `git fetch origin`, look at `git log %s..origin/%s`, rebase onto origin/%s and call create_pr with force=true again. git said: %s", branch, branch, now, seen, branch, branch, branch, clip(msg, 400))
 		// Only a push that lost to newer commits earns the rebase advice; a
 		// hook or a protected branch rejects for other reasons.
-		if strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") {
-			return fmt.Errorf("pushing %s was rejected because origin has commits it does not: rebase onto origin/%s and try again (a force push is not available): %s", branch, branch, clip(msg, 400))
+		case strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first"):
+			return fmt.Errorf("pushing %s was rejected because GitHub has commits it does not: rebase onto origin/%s and try again (after a rebase, create_pr with force=true): %s", branch, branch, clip(msg, 400))
+		case strings.Contains(msg, "Authentication failed") || strings.Contains(msg, "could not read Username") || strings.Contains(msg, "returned error: 403"):
+			return fmt.Errorf("pushing %s failed: GitHub did not accept the %s sign-in for it (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", branch, orGH(gr.cred.Source), clip(msg, 400))
 		}
 		return fmt.Errorf("pushing %s failed: %s", branch, clip(msg, 600))
 	}
+	if _, err := git(ctx, dir, "update-ref", "refs/remotes/origin/"+branch, sha); err != nil {
+		logrus.WithError(err).Warn("projects: cannot move origin's tracking branch after a push")
+	}
 	return nil
+}
+
+func orGH(source string) string {
+	if source == "" {
+		return "gh"
+	}
+	return source
 }
 
 // linksNote is the short form of a thread's links for a line in a list:

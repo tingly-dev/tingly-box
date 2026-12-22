@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { identityQuery } from '@/features/dashboard/identityScope';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, CircularProgress, Paper, Typography } from '@mui/material';
 import api from '@/services/api';
-import { fontSizes } from '@/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { formatLatency } from '@/utils/formatLatency';
 
 interface MetricPercentiles {
     sample_count: number;
@@ -29,11 +31,6 @@ export interface PerformanceQueryParams {
     scenario?: string;
 }
 
-const fmtLatency = (ms: number) => {
-    if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`;
-    return `${ms}ms`;
-};
-
 type PercentileKey = 'p99' | 'p95' | 'p90' | 'p50' | 'p10';
 
 const PERCENTILES: Array<{ key: PercentileKey; label: string }> = [
@@ -51,18 +48,21 @@ function formatMetricValue(metric: MetricPercentiles | undefined, kind: 'latency
     if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
     return kind === 'tps'
         ? value.toFixed(1)
-        : fmtLatency(Math.round(value));
+        : formatLatency(Math.round(value));
 }
 
 export default function PerformanceSummary({ queryParams }: { queryParams: PerformanceQueryParams | null }) {
     const { t } = useTranslation();
     const [data, setData] = useState<PerformanceSummaryData | null>(null);
     const [loading, setLoading] = useState(false);
-    const requestSeq = useRef(0);
-
     useEffect(() => {
-        if (!queryParams) return;
-        const seq = ++requestSeq.current;
+        if (!queryParams) {
+            setData(null);
+            setLoading(false);
+            return;
+        }
+        const controller = new AbortController();
+        const { signal } = controller;
         setLoading(true);
         setData(null);
         (async () => {
@@ -73,16 +73,17 @@ export default function PerformanceSummary({ queryParams }: { queryParams: Perfo
                 };
                 if (queryParams.provider !== 'all') filters.provider = queryParams.provider;
                 if (queryParams.model !== 'all') filters.model = queryParams.model;
-                if (queryParams.user !== 'all') filters.user_id = queryParams.user;
+                Object.assign(filters, identityQuery(queryParams.user));
                 if (queryParams.scenario && queryParams.scenario !== 'all') filters.scenario = queryParams.scenario;
-                const result = await api.getUsagePerformance(filters);
-                if (seq === requestSeq.current && result?.ttft) setData(result);
+                const result = await api.getUsagePerformance(filters, signal);
+                if (!signal.aborted && result?.ttft) setData(result);
             } catch (error) {
-                console.error('Failed to load performance summary:', error);
+                if (!signal.aborted) console.error('Failed to load performance summary:', error);
             } finally {
-                if (seq === requestSeq.current) setLoading(false);
+                if (!signal.aborted) setLoading(false);
             }
         })();
+        return () => controller.abort();
     }, [queryParams]);
 
     const metrics = [

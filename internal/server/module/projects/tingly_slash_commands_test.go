@@ -168,14 +168,13 @@ func TestTinglyDirectChatReadsPlainCommandsOnly(t *testing.T) {
 	}
 }
 
-// newGroupSlashChat is a whitelisted group where alice is an authorized
+// newGroupSlashChat is an enabled group where alice is an authorized
 // controller (start and approve, no privileged).
 func newGroupSlashChat(t *testing.T) (h *tinglyProjectsHarness, chat *testenv.Chat, setPrivileged func(bool)) {
 	t.Helper()
 	h = newTinglyProjectsHarness(t)
 	alice, bob := h.env.NewUser("alice"), h.env.NewUser("bob")
 	chat = h.env.NewGroup("eng", alice, bob).Chat(h.chosenID)
-	require.NoError(t, h.stores.RemoteChats().AddToWhitelist(chat.ChatID, "tingly", alice.ID))
 
 	// A new group starts with no access; its first message only records it.
 	ctx, store := context.Background(), h.stores.BotAccess()
@@ -193,6 +192,11 @@ func newGroupSlashChat(t *testing.T) (h *tinglyProjectsHarness, chat *testenv.Ch
 	require.NoError(t, store.SetGroupCapability(ctx, h.chosenID, group.ID, access.CapabilityRemoteControl, access.EffectAllow))
 	actor, err := store.AddGroupActor(ctx, h.chosenID, group.ID, alice.ID, "alice", "Controller")
 	require.NoError(t, err)
+
+	// A group's folder is shared, so it is bound explicitly (the same write
+	// the Web does) rather than adopted from the bot's default on an ordinary
+	// message: adopting a group's place is privileged, and alice is not.
+	require.NoError(t, h.bridge.ToFolder(agent.ChatRef{Platform: "tingly", BotUUID: h.chosenID, ChatID: chat.ChatID}, h.workdir, true))
 
 	chat.SendText("start")
 	chat.WaitText(10*time.Second).AssertContains(t, "Harness reply: start")

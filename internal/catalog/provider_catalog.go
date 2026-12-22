@@ -17,6 +17,7 @@ import (
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -52,6 +53,13 @@ type ModelInfo struct {
 	// any subset of "chat", "responses"; unrecognized entries are ignored so
 	// a typo degrades to "no declaration" rather than a wrong route.
 	OpenAIEndpoints []string `json:"openai_endpoints,omitempty"`
+
+	// ThinkingLevels lists the thinking levels this model accepts: values of
+	// thinking.Ladder (off, none, minimal … max, ultra) or custom tokens
+	// (thinking.IsLevelToken). "off" / "none" mean thinking can be turned off.
+	// Empty = unknown: requests are not clamped and nothing is advertised.
+	// A rule's thinking_levels flag replaces it (.design/thinking-levels.md).
+	ThinkingLevels []string `json:"thinking_levels,omitempty"`
 }
 
 // NamingRules defines the naming conventions for provider IDs
@@ -837,64 +845,36 @@ func (tm *ProviderCatalogManager) findEmbeddedTemplateByProvider(provider *typ.P
 	return matchProviderTemplate(provider, tm.searchEmbedded)
 }
 
-// GetMaxTokensForModel returns the maximum allowed tokens for a specific model
-// using the provider templates. If templates are not available, falls back to
-// the global default.
-// It checks in order:
-// 1. Exact match in Models array (ModelInfo.MaxOutput)
-// 2. ModelCapacities override (for capacity-based limits)
-// 3. Global default
-func (tm *ProviderCatalogManager) GetMaxTokensForModel(provider, model string) int {
-	// Try templates first if available
-	if tm != nil {
-		tmpl, _ := tm.GetTemplate(provider)
-		if tmpl != nil {
-			// NEW: Check Models array for MaxOutput
-			for _, m := range tmpl.Models {
-				if m.ID == model && m.MaxOutput > 0 {
-					return m.MaxOutput
-				}
-			}
-			// Fallback to ModelCapacities (for capacity-based limits)
-			if tmpl.ModelCapacities != nil {
-				if maxTokens, ok := tmpl.ModelCapacities[model]; ok {
-					return maxTokens
-				}
-			}
+// maxTokensFromTemplate returns the output-token limit tmpl declares for
+// model, or 0 when it does not know one. 0 means "unknown", never a default:
+// a caller must not turn it into a hard cap (#2842).
+//
+// Only ModelInfo.MaxOutput is consulted. ModelCapacities is a load-balancing
+// seat count (see ProviderCatalog), not an output-token limit.
+func maxTokensFromTemplate(tmpl *ProviderCatalog, model string) int {
+	for _, m := range tmpl.Models {
+		if m.ID == model && m.MaxOutput > 0 {
+			return m.MaxOutput
 		}
 	}
-
-	// Fallback to global default
-	return constant.DefaultMaxTokens
+	return 0
 }
 
-// GetMaxTokensForModelByProvider returns the maximum allowed tokens for a specific model
-// using the provider templates matched by APIBase or OAuthProvider.
-// This is the preferred method as it correctly matches templates regardless of user-defined provider name.
+// GetMaxTokensForModelByProvider returns the maximum output tokens declared
+// for a specific model, using the provider templates matched by APIBase or
+// OAuthProvider. This is the preferred method as it correctly matches
+// templates regardless of user-defined provider name.
+// It returns 0 when the provider has no matching template or the model's
+// limit is unknown; 0 means "unknown" and must stay uncapped (#2842).
 func (tm *ProviderCatalogManager) GetMaxTokensForModelByProvider(provider *typ.Provider, model string) int {
 	if tm == nil || provider == nil {
-		return constant.DefaultMaxTokens
+		return 0
 	}
-
-	// Find matching template
 	tmpl := tm.findTemplateByProvider(provider)
-	if tmpl != nil {
-		// NEW: Check Models array for MaxOutput
-		for _, m := range tmpl.Models {
-			if m.ID == model && m.MaxOutput > 0 {
-				return m.MaxOutput
-			}
-		}
-		// Fallback to ModelCapacities (for capacity-based limits)
-		if tmpl.ModelCapacities != nil {
-			if maxTokens, ok := tmpl.ModelCapacities[model]; ok {
-				return maxTokens
-			}
-		}
+	if tmpl == nil {
+		return 0
 	}
-
-	// Fallback to global default
-	return constant.DefaultMaxTokens
+	return maxTokensFromTemplate(tmpl, model)
 }
 
 // GetModelInfoForProvider returns the catalog entry for model on the
@@ -916,6 +896,36 @@ func (tm *ProviderCatalogManager) GetModelInfoForProvider(provider *typ.Provider
 	return ModelInfo{}, false
 }
 
+// ThinkingLevelsForModel is the catalog's thinking level set for model on
+// provider, in ladder order: the template's ModelInfo.ThinkingLevels first,
+// then the Claude capability catalog (matched by model name, like the vendor
+// stage does). nil when the catalog knows nothing.
+func (tm *ProviderCatalogManager) ThinkingLevelsForModel(provider *typ.Provider, model string) []string {
+	if info, ok := tm.GetModelInfoForProvider(provider, model); ok {
+		if levels := thinking.NormalizeLevels(info.ThinkingLevels); len(levels) > 0 {
+			return levels
+		}
+	}
+	if caps, ok := LookupClaudeThinkingCaps(model); ok {
+		return caps.ThinkingLevels()
+	}
+	return nil
+}
+
+// EffectiveThinkingLevels is the level set a route enforces and advertises:
+// the rule's thinking_levels flag when set (it replaces the catalog, the user
+// knows their upstream), else ThinkingLevelsForModel. nil = no restriction.
+// tm may be nil (rule flag only).
+func (tm *ProviderCatalogManager) EffectiveThinkingLevels(ruleLevels string, provider *typ.Provider, model string) []string {
+	if levels := thinking.ParseLevels(ruleLevels); len(levels) > 0 {
+		return levels
+	}
+	if tm == nil {
+		return nil
+	}
+	return tm.ThinkingLevelsForModel(provider, model)
+}
+
 // GetOpenAIEndpointOverrideForModel looks up ModelInfo.OpenAIEndpoints for
 // this model on this provider's template and returns the mode it declares.
 // ai.EndpointModeUnknown means no declaration — resolve exactly as if this
@@ -923,20 +933,14 @@ func (tm *ProviderCatalogManager) GetModelInfoForProvider(provider *typ.Provider
 // GetMaxTokensForModelByProvider, so it works regardless of the provider's
 // display name.
 func (tm *ProviderCatalogManager) GetOpenAIEndpointOverrideForModel(provider *typ.Provider, model string) ai.OpenAIEndpointMode {
-	if tm == nil || provider == nil || model == "" {
-		return ai.EndpointModeUnknown
-	}
-	tmpl := tm.findTemplateByProvider(provider)
-	if tmpl == nil {
-		return ai.EndpointModeUnknown
-	}
-	for _, m := range tmpl.Models {
-		if m.ID != model {
-			continue
-		}
-		return openAIEndpointModeFromList(m.OpenAIEndpoints)
-	}
-	return ai.EndpointModeUnknown
+	info, _ := tm.GetModelInfoForProvider(provider, model)
+	return info.OpenAIEndpointMode()
+}
+
+// OpenAIEndpointMode returns the model's declaration, or EndpointModeUnknown
+// when the provider default should apply.
+func (m ModelInfo) OpenAIEndpointMode() ai.OpenAIEndpointMode {
+	return openAIEndpointModeFromList(m.OpenAIEndpoints)
 }
 
 // openAIEndpointModeFromList folds a ModelInfo.OpenAIEndpoints list into the

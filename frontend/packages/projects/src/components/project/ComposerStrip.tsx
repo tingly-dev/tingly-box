@@ -1,191 +1,119 @@
-import { useState } from 'react';
-import { Box, ButtonBase, Collapse, Link, ListItemText, Menu, MenuItem } from '@mui/material';
+import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread, ThreadLink } from '../../client';
-import { CopyIconButton } from '@tingly/ui';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { AutoFixHigh, Branch, Check, ExpandMore, FolderOpen } from '../icons';
-import { DisclosureRow } from '../common/Disclosure';
-import { ControlTooltip } from '../ControlTooltip';
-import { folderName } from '../../utils/format';
-import { readLocal, writeLocal } from '../../utils/storage';
-import { colorOf, keyParts, LinkIcon, stripLinks } from './linkView';
-import { peekRowSx, useLinkPeek } from './useLinkPeek';
+import { fontSizes } from '@tingly/ui/theme/fonts';
+import { linkKey, stripLinks } from './linkView';
 import { radius } from '@tingly/ui/theme/radius';
+import { mobile } from '@tingly/ui/theme/mobile';
+import { DisclosureChevron, DisclosureRow } from '../common/Disclosure';
+import { ViewList } from '../icons';
+import { useGroupFolds } from '../../hooks/useGroupFolds';
+import { useElementWidth } from '../../hooks/useElementWidth';
+import { LinkItem, LinkPill, pill } from './LinkItem';
 
-export type AutoAnswer = 'off' | 'delay' | 'now';
-const AUTO_ANSWERS: AutoAnswer[] = ['off', 'delay', 'now'];
-const OPEN_KEY = 'thread.strip.open';
-
-/**
- * The setting a thread's questions follow: its own, else delay for a
- * project thread (its owner is usually away) and off for a folder session
- * (its owner is usually watching). Mirrors the server's autoAnswerMode.
- */
-export function autoAnswerOf(thread: Thread, folder = false): AutoAnswer {
-    const own = thread.auto_answer as AutoAnswer | undefined;
-    if (own && AUTO_ANSWERS.includes(own)) return own;
-    return folder ? 'off' : 'delay';
-}
-
-const clip = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } as const;
 const ROW_H = 30;
-
-/** One fact on its own line: icon, name, value, and its action at the end. */
-function Row({ icon, name, children, action, boxProps }: { icon: React.ReactNode; name: string; children: React.ReactNode; action?: React.ReactNode; boxProps?: object }) {
-    return (
-        <Box {...boxProps} sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: ROW_H, px: 1.25, minWidth: 0, '& > svg': { fontSize: 15, flexShrink: 0, color: 'text.secondary' }, ...(boxProps ? peekRowSx : {}) }}>
-            {icon}
-            <Box component="span" sx={{ width: 84, flexShrink: 0, color: 'text.secondary', whiteSpace: 'nowrap' }}>{name}</Box>
-            <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.primary' }}>{children}</Box>
-            {action}
-        </Box>
-    );
-}
-
-/** The most items the open strip lists; the rest are in the Issues & PRs tab. */
-const LINKS_SHOWN = 3;
-const linkKey = (l: ThreadLink) => `${l.repo}/${l.kind}/${l.number}`;
-
-/** One of the thread's issues or PRs as a line of the open strip: number and title as a link to GitHub, where it stands, and the refresh and details buttons. */
-function LinkLine({ link, threadId }: { link: ThreadLink; threadId: string }) {
-    const { t } = useTranslation('projects');
-    // The strip sits above the message box, at the bottom of the screen: the details open upward.
-    const peek = useLinkPeek(link, threadId, true);
-    return (
-        <Row icon={<Box component="span" sx={{ display: 'inline-flex', '& svg': { mt: 0 } }}><LinkIcon link={link} /></Box>} name={t(link.kind === 'pr' ? 'strip.pr' : 'strip.issue')} action={peek.actions} boxProps={peek.row}>
-            {/* The title keeps a readable width and the state wraps under it where the strip is narrow (a phone, with its big touch buttons). */}
-            <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75 }}>
-                <Link href={link.url.startsWith('https://') ? link.url : undefined} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" title={`${link.repo}#${link.number} ${link.title}`}
-                    sx={{ ...clip, flex: '1 1 7rem' }}>
-                    #{link.number} {link.title}
-                </Link>
-                {keyParts(link, t).map((part) => <Box key={part.text} component="span" sx={{ flexShrink: 0, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
-            </Box>
-            {peek.overlay}
-        </Row>
-    );
-}
 
 interface Props {
     thread: Thread;
-    /** The thread sits in a working folder (not a project's thread). */
-    folder?: boolean;
-    /** Saves the auto-answer setting; the row is left out without it. */
-    onAutoAnswer?: (mode: AutoAnswer) => void;
-    /** When the question waiting now answers itself, if it will. */
-    autoAt?: string;
+    /** The controls of the row above the message box (the message-detail switch), at its right end. */
+    trailing?: React.ReactNode;
 }
 
-/**
- * What a thread runs in and how it treats its questions, in a panel right
- * above the message box: one fact per line, so a new one (a pull request,
- * CI) is one more line. Folded, it shows one line, the fact that matters
- * most right now, and counts the rest: something about to happen without
- * the user (a question answering itself), then what changes (the branch),
- * and the folder only when there is nothing else. Folded or open is
- * remembered per browser.
- */
-export function ComposerStrip({ thread, folder = false, onAutoAnswer, autoAt }: Props) {
+/** The folded strip's one-line summary: how many are listed, how many PRs are open, and a red dot when one of those has failing checks or conflicts. */
+function Summary({ links }: { links: ThreadLink[] }) {
     const { t } = useTranslation('projects');
-    const [open, setOpenState] = useState(() => readLocal(OPEN_KEY) === '1');
-    const setOpen = (v: boolean) => {
-        setOpenState(v);
-        writeLocal(OPEN_KEY, v ? '1' : '0');
-    };
-    const [menu, setMenu] = useState<HTMLElement | null>(null);
-    const branch = thread.branch || thread.head_branch;
-    const mode = autoAnswerOf(thread, folder);
-    const own = (thread.auto_answer ?? '') !== '';
-    const showAuto = !!onAutoAnswer && thread.status !== 'resolved';
-    const links = stripLinks(thread.links);
-    const shownLinks = links.slice(0, LINKS_SHOWN);
-    if (!thread.cwd && !branch && !showAuto && links.length === 0) return null;
-
-    const rows = [!!thread.cwd, !!branch, showAuto].filter(Boolean).length + shownLinks.length;
-    const item = (icon: React.ReactNode, text: React.ReactNode, mono = false, color?: string) => (
-        <Box component="span" sx={{ ...clip, display: 'inline-flex', alignItems: 'center', gap: 0.5, color, '& svg': { fontSize: 14, flexShrink: 0 } }}>
-            {icon}<Box component="span" sx={{ ...clip, fontFamily: mono ? fontMono : undefined }}>{text}</Box>
+    const openPrs = links.filter((l) => l.kind === 'pr' && l.state === 'open');
+    const broken = openPrs.some((l) => l.ci === 'failing' || l.merge_state === 'conflicts');
+    return (
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontWeight: 400, minWidth: 0 }}>
+            <span>{links.length}</span>
+            {openPrs.length > 0 && <span>· {t('strip.openPrs', { count: openPrs.length })}</span>}
+            {broken && <Box component="span" role="img" aria-label={t('strip.needsLook')} title={t('strip.needsLook')} sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: 'error.main' }} />}
         </Box>
     );
-    const time = autoAt ? new Date(autoAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-    const lead = autoAt && showAuto && mode !== 'off'
-        ? item(<AutoFixHigh />, t('strip.autoAt', { time }), false, 'primary.main')
-        : links.length > 0
-            ? (
-                <Box component="span" sx={{ ...clip, display: 'inline-flex', alignItems: 'center', gap: 0.75, '& svg': { fontSize: 14, mt: 0 } }}>
-                    <LinkIcon link={links[0]} />
-                    <Box component="span" sx={{ flexShrink: 0, color: 'text.primary' }}>#{links[0].number}</Box>
-                    {keyParts(links[0], t).map((part) => <Box key={part.text} component="span" sx={{ ...clip, color: (theme) => colorOf(theme, part.tone) }}>{part.text}</Box>)}
-                </Box>
-            )
-        : branch
-            ? item(<Branch />, branch, true)
-            : thread.cwd ? item(<FolderOpen />, folderName(thread.cwd), true) : null;
-    const summary = (
-        <>
-            {lead}
-            {rows > 1 && <Box component="span" sx={{ flexShrink: 0, color: 'text.secondary' }}>+{rows - 1}</Box>}
-        </>
+}
+
+const GAP = 8;
+
+/**
+ * The thread's issues and PRs, right above the message box, in one of two
+ * shapes picked by measured width (not the screen's):
+ *
+ * - chips: where every link as a chip (the thread rows' pill: kind and state
+ *   in the icon, `#number`, a red dot when it needs a look; opens it on
+ *   GitHub), a leading list chip and the row's controls fit side by side on
+ *   one line, they sit at the left of that row and take no line of their own.
+ *   The list chip opens the strip's full list under the row (folded by
+ *   default);
+ * - strip: otherwise, a panel of its own under the controls, one line per
+ *   link, whose title row folds it to one summary line (kept for the browser,
+ *   not per thread), scrolling inside a capped height so many links never
+ *   crowd out the conversation.
+ *
+ * Where the thread runs is the details rail's, and how it treats its
+ * questions is a picker in the message box: this panel repeats neither.
+ * Without a link it is not there.
+ */
+export function ComposerStrip({ thread, trailing }: Props) {
+    const { t } = useTranslation('projects');
+    const [folds, setFolds] = useGroupFolds('composer-strip');
+    const { ref: rowRef, width: rowWidth } = useElementWidth<HTMLDivElement>();
+    const { ref: chipsRef, width: chipsWidth } = useElementWidth<HTMLSpanElement>();
+    const { ref: trailingRef, width: trailingWidth } = useElementWidth<HTMLDivElement>();
+    const links = stripLinks(thread.links);
+    const controls = trailing ? <Box ref={trailingRef} data-measure="trailing" sx={{ flexShrink: 0 }}>{trailing}</Box> : null;
+    if (links.length === 0) return controls && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>{controls}</Box>;
+
+    // Chips when the row holds them all and the controls with a gap between; before the first measure (and in jsdom) the strip.
+    const chipMode = rowWidth > 0 && chipsWidth > 0 && rowWidth >= chipsWidth + (trailing ? GAP + trailingWidth : 0);
+    // The chips' list folds by default (the chips already say what is there); the strip's opens by default. Each choice is kept for the browser.
+    const open = chipMode ? folds.chips === false : !folds.links;
+    const toggle = () => setFolds([chipMode ? 'chips' : 'links'], open);
+    const list = open && (
+        <Box id="composer-strip-body" sx={{ maxHeight: `calc(${ROW_H}px * 5.5)`, overflowY: 'auto' }}>
+            {links.map((l) => <LinkItem key={linkKey(l)} link={l} thread={thread} surface="strip" />)}
+        </Box>
     );
+    const panelSx = { mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' } as const;
+    // The leading chip opens the full list, with each link's Files changed, refresh and details.
+    const listChip = (measure: boolean) => (
+        <Box component={measure ? 'span' : 'button'} type={measure ? undefined : 'button'} data-strip-list={measure ? undefined : ''}
+            aria-label={measure ? undefined : t('links.titleCount', { count: links.length })} aria-expanded={measure ? undefined : open} aria-controls={measure ? undefined : 'composer-strip-body'}
+            title={measure ? undefined : t('strip.title')} onClick={measure ? undefined : toggle}
+            sx={{ font: 'inherit', bgcolor: 'transparent', ...pill, ...(open && !measure ? { borderColor: 'text.disabled', color: 'text.primary' } : {}) }}>
+            <ViewList />{links.length}<DisclosureChevron open={open} fontSize={13} />
+        </Box>
+    );
+    const chips = links.map((l) => <LinkPill key={linkKey(l)} link={l} thread={thread} above />);
 
     return (
-        <Box data-testid="composer-strip" sx={{ mb: 0.75, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' }}>
-            {/* Folded: the one fact that matters now; the whole line unfolds it. */}
-            <DisclosureRow
-                open={open}
-                onToggle={() => setOpen(!open)}
-                aria-label={t(open ? 'strip.collapse' : 'strip.expand')}
-                sx={{ gap: 1.25, minHeight: ROW_H, px: 1.25, py: 0 }}
-            >
-                {open
-                    ? <Box component="span" sx={{ flex: 1, fontWeight: 600 }}>{t(folder ? 'strip.sessionTitle' : 'strip.title')}</Box>
-                    : <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.75, overflow: 'hidden' }}>{summary}</Box>}
-            </DisclosureRow>
-            <Collapse in={open} unmountOnExit>
-                <Box sx={{ pb: 0.5 }}>
-                    {thread.cwd && (
-                        <Row icon={<FolderOpen />} name={t('strip.folder')}
-                            action={<CopyIconButton value={`cd ${thread.cwd}`} label={t('strip.copyCd')} copiedLabel={t('common.copied')} iconSize={14} sx={{ p: 0.25 }} />}>
-                            {/* A long path keeps its end, the part that tells folders apart. */}
-                            <Box component="span" title={thread.cwd} sx={{ ...clip, fontFamily: fontMono, direction: 'rtl', textAlign: 'left' }}><bdi>{thread.cwd}</bdi></Box>
-                        </Row>
-                    )}
-                    {branch && (
-                        <Row icon={<Branch />} name={t('strip.branch')}
-                            action={<CopyIconButton value={branch} label={t('strip.copyBranch')} copiedLabel={t('common.copied')} iconSize={14} sx={{ p: 0.25 }} />}>
-                            <Box component="span" sx={{ ...clip, fontFamily: fontMono }}>{branch}</Box>
-                            {thread.branch && thread.base_branch && <Box component="span" sx={{ ...clip, flexShrink: 0, color: 'text.secondary' }}>{t('thread.fromBase', { base: thread.base_branch })}</Box>}
-                        </Row>
-                    )}
-                    {shownLinks.map((l) => <LinkLine key={linkKey(l)} link={l} threadId={thread.id} />)}
-                    {links.length > shownLinks.length && <Box sx={{ px: 1.25, minHeight: ROW_H, display: 'flex', alignItems: 'center' }}>{t('strip.moreLinks', { count: links.length - shownLinks.length })}</Box>}
-                    {showAuto && (
-                        <Row icon={<AutoFixHigh sx={{ color: mode === 'off' ? undefined : 'primary.main' }} />} name={t('strip.autoAnswer.title')}>
-                            <ControlTooltip title={t(`strip.autoAnswer.${mode}Help`)} suppressed={!!menu}>
-                                <ButtonBase onClick={(e) => setMenu(e.currentTarget)} aria-label={t('strip.autoAnswer.change')}
-                                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, px: 0.75, ml: -0.75, py: 0.25, borderRadius: radius.row, font: 'inherit', color: 'text.primary', '&:hover': { bgcolor: 'action.selected' } }}>
-                                    {t(`strip.autoAnswer.${mode}`)}
-                                    <ExpandMore sx={{ fontSize: 15, color: 'text.secondary' }} />
-                                </ButtonBase>
-                            </ControlTooltip>
-                        </Row>
-                    )}
-                </Box>
-            </Collapse>
-            {onAutoAnswer && (
-                <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}
-                    anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                    slotProps={{ paper: { sx: { maxWidth: 340 } } }}>
-                    <Box sx={{ px: 2, pt: 0.5, pb: 0.75, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('strip.autoAnswer.menuTitle')}</Box>
-                    {AUTO_ANSWERS.map((m) => (
-                        <MenuItem key={m} selected={m === mode} onClick={() => { setMenu(null); if (m !== mode || !own) onAutoAnswer(m); }} sx={{ alignItems: 'flex-start', gap: 1 }}>
-                            <Box sx={{ width: 16, pt: 0.25, flexShrink: 0 }}>{m === mode && <Check sx={{ fontSize: 16 }} />}</Box>
-                            <ListItemText primary={t(`strip.autoAnswer.${m}`)} secondary={t(`strip.autoAnswer.${m}Help`)}
-                                slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { whiteSpace: 'normal', fontSize: fontSizes.sm } } }} />
-                        </MenuItem>
-                    ))}
-                </Menu>
+        <Box ref={rowRef} data-measure="row" sx={{ position: 'relative' }}>
+            {/* An inert copy of the chips, read for their natural width whichever shape shows. */}
+            <Box ref={chipsRef} component="span" data-measure="chips" aria-hidden inert
+                sx={{ position: 'absolute', visibility: 'hidden', pointerEvents: 'none', display: 'inline-flex', gap: 0.5, whiteSpace: 'nowrap' }}>
+                {listChip(true)}{chips}
+            </Box>
+            {chipMode ? (
+                <>
+                    <Box data-testid="composer-strip" data-shape="chips" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pb: 0.5, minHeight: ROW_H }}>
+                        <Box role="group" aria-label={t('strip.title')} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{listChip(false)}{chips}</Box>
+                        <Box sx={{ flex: 1, minWidth: GAP }} />
+                        {controls && <Box sx={{ display: 'flex', '& > * > *': { pb: 0 } }}>{controls}</Box>}
+                    </Box>
+                    {list && <Box sx={panelSx}>{list}</Box>}
+                </>
+            ) : (
+                <>
+                    {controls && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>{controls}</Box>}
+                    <Box data-testid="composer-strip" data-shape="strip" sx={panelSx}>
+                        <DisclosureRow open={open} onToggle={toggle} variant="header" aria-controls="composer-strip-body"
+                            sx={{ px: 1.25, py: 0, minHeight: ROW_H, fontWeight: 600, '@media (pointer: coarse)': { minHeight: mobile.tapMin } }}>
+                            <span>{t('strip.title')}</span>
+                            {!open && <Summary links={links} />}
+                        </DisclosureRow>
+                        {list}
+                    </Box>
+                </>
             )}
         </Box>
     );

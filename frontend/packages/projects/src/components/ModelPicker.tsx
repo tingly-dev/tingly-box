@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Box, Button, Divider, ListItemText, Menu, MenuItem, TextField, Typography } from '@mui/material';
+import { Box, Button, Divider, Menu, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { MenuChoiceItem } from '@tingly/ui';
 import type { Model } from '../client';
-import { Check, ExpandMore } from './icons';
+import { ExpandMore } from './icons';
 import { useModels, type ModelSource } from '../hooks/useModels';
+import { TailText } from './TailText';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -55,11 +57,13 @@ export function ModelPicker({ value, onChange, disabled, label, defaultLabel, de
                 color="inherit"
                 disabled={disabled}
                 onClick={(e) => setAnchor(e.currentTarget)}
+                title={shown || inheritedDisplay || t('model.auto')}
                 endIcon={<ExpandMore fontSize="small" />}
-                sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, maxWidth: 260, px: 0.75, minWidth: 0, borderRadius: radius.row }}
+                sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, maxWidth: 320, px: 0.75, minWidth: 0, borderRadius: radius.row }}
             >
-                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={shown}>
-                    {label ? `${label} · ` : ''}{shown || inheritedDisplay || t('model.auto')}
+                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1, textAlign: 'left' }}>
+                    {label && <Box component="span" sx={{ flexShrink: 0 }}>{`${label} · `}</Box>}
+                    <TailText value={shown || inheritedDisplay || t('model.auto')} mono />
                 </Box>
             </Button>
             <Menu
@@ -70,22 +74,17 @@ export function ModelPicker({ value, onChange, disabled, label, defaultLabel, de
                 transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 slotProps={{ paper: { sx: { maxHeight: 420, minWidth: 280 } } }}
             >
-                {(defaultLabel !== undefined || source === 'projects') && <MenuItem selected={value === ''} onClick={() => { if (!disabled) onChange(''); close(); }}>
-                    <ListItemText primary={inheritedLabel || t('model.auto')} />
-                    {value === '' && <Check fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                </MenuItem>}
+                {(defaultLabel !== undefined || source === 'projects') && <MenuChoiceItem selected={value === ''} onClick={() => { if (!disabled) onChange(''); close(); }}
+                    label={inheritedLabel || t('model.auto')} />}
                 {models.map((m) => {
                     const routed = routedTo(m);
                     const real = routed && [routed, m.provider_name].filter(Boolean).join(' @ ');
                     return (
-                        <MenuItem key={m.id} selected={m.id === value} onClick={() => { if (!disabled) { onChange(m.id); close(); } }}>
-                            <ListItemText
-                                primary={m.id}
-                                secondary={real ?? (m.display_name && m.display_name !== m.id ? m.display_name : undefined)}
-                                slotProps={{ primary: { sx: { fontFamily: fontMono, fontSize: fontSizes.base } }, secondary: { sx: { fontFamily: real ? fontMono : undefined, fontSize: fontSizes.sm } } }}
-                            />
-                            {m.id === value && <Check fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                        </MenuItem>
+                        <MenuChoiceItem key={m.id} selected={m.id === value} onClick={() => { if (!disabled) { onChange(m.id); close(); } }}
+                            label={m.id}
+                            description={real ?? (m.display_name && m.display_name !== m.id ? m.display_name : undefined)}
+                            labelSx={{ fontFamily: fontMono, fontSize: fontSizes.base }}
+                            descriptionSx={{ fontFamily: real ? fontMono : undefined, fontSize: fontSizes.sm }} />
                     );
                 })}
                 {error && (

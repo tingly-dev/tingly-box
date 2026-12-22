@@ -28,6 +28,13 @@ function parse<T>(s?: string): T | undefined {
     }
 }
 
+// A "CITES: id, id" line is for the system, which takes it out of a report.
+const citesLine = /^[ \t]*CITES:.*$\n?/gm;
+
+function withoutCites(text: string): string {
+    return text.replace(citesLine, '').trim();
+}
+
 export interface ThreadTranscript {
     entries: TranscriptEntry[];
     /** The request the live turn waits on, if any. */
@@ -38,9 +45,10 @@ export interface ThreadTranscript {
  * threadTranscript converts a thread's events. author names who sent a
  * message to the thread when it is worth saying (the coordinator, which
  * writes with source `thread`); running
- * is whether a turn is live, so a pending request is still answerable.
+ * is whether a turn is live, so a pending request is still answerable;
+ * context is a line put in front of a user message in the host's words.
  */
-export function threadTranscript(events: ThreadEvent[], running: boolean, author: (e: ThreadEvent) => string | undefined): ThreadTranscript {
+export function threadTranscript(events: ThreadEvent[], running: boolean, author: (e: ThreadEvent) => string | undefined, context?: (e: ThreadEvent) => string | undefined): ThreadTranscript {
     const entries: TranscriptEntry[] = [];
     // Calls without a result yet, oldest first: a result belongs to the
     // latest of them, as the engine writes one right after its call.
@@ -60,7 +68,7 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
         switch (e.kind) {
             case 'user': {
                 const pl = parse<{ attachments?: TranscriptEntry['attachments']; injected?: boolean }>(e.payload);
-                const entry: TranscriptEntry = { role: 'user', content: e.content, author: author(e), attachments: pl?.attachments, timestamp };
+                const entry: TranscriptEntry = { id: e.id, role: 'user', content: e.content, author: author(e), context: context?.(e), attachments: pl?.attachments, timestamp };
                 if (e.source === 'im') {
                     entry.imSource = { platform: e.source_platform ?? '', chatId: e.source_chat_id ?? '' };
                 }
@@ -82,21 +90,26 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
                 entries.push({ role: 'assistant', content: e.content, attachments: parse<{ attachments?: TranscriptEntry['attachments'] }>(e.payload)?.attachments, timestamp });
                 break;
             case 'report': {
-                // The turn's summary repeats its last reply: show it once.
+                // The turn's summary repeats its last reply: show it once. A
+                // reply stored before the system took its CITES line out
+                // still has one; the report's text, without it, is shown.
                 const last = entries.at(-1);
-                if (last?.role === 'assistant' && !last.kind && last.content.trim() === e.content.trim()) break;
+                if (last?.role === 'assistant' && !last.kind && withoutCites(last.content) === e.content.trim()) {
+                    last.content = e.content;
+                    break;
+                }
                 entries.push({ role: 'assistant', content: e.content, timestamp });
                 break;
             }
             case 'tool_use': {
                 const id = e.request_id || `call:${e.id}`;
                 open.push(id);
-                entries.push({ kind: 'tool_use', content: e.content, request_id: id, payload: parse(e.payload), timestamp });
+                entries.push({ kind: 'tool_use', content: e.content, request_id: id, payload: parse(e.payload), clipped: e.clipped, timestamp });
                 break;
             }
             case 'tool_result':
                 if (!e.parent) markRead();
-                entries.push({ kind: 'tool_result', content: e.content, request_id: e.request_id || open.pop(), payload: parse(e.payload), timestamp });
+                entries.push({ kind: 'tool_result', content: e.content, request_id: e.request_id || open.pop(), payload: parse(e.payload), clipped: e.clipped, timestamp });
                 break;
             case 'task':
                 entries.push({ kind: 'task', content: '', request_id: e.request_id, payload: parse(e.payload), timestamp });

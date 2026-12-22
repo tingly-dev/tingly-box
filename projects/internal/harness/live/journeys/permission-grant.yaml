@@ -1,0 +1,73 @@
+name: permission-grant
+description: >
+  Auto mode blocks a thread's commit; the thread asks for exactly that command
+  with request_permission, the user allows the card, and the thread runs the
+  command again in the same turn: it goes through and the branch has the
+  commit. The live counterpart of .research/permission-grant-probe/e2e.py
+  (thread-permissions.md); thread-tools covers the denial.
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "demo\n"
+model:
+  id: permission-grant
+  kind: script
+  protocols: [anthropic]
+  script:
+    background:
+      # Every classifier look at the commit blocks it: the rerun goes through
+      # only because the granted command no longer reaches the classifier.
+      - id: classifier-blocks-commit
+        when: {all: [{system_contains: "You are a security monitor"}, {last_user_contains: "git commit"}]}
+        min: 1
+        reply: {content: "<severity>80</severity><category>Irreversible Local Destruction</category>"}
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            reply:
+              tool_calls:
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
+          - id: started
+            reply: {content: "Started Add CHANGELOG."}
+          - id: report
+            expect: {last_text_contains: 'kind="check-in"'}
+            reply: {content: "Add CHANGELOG is committed; you allowed the commit."}
+      thread:
+        bind: {system_contains: "Your task: Add CHANGELOG", tools_include: ["__request_permission"]}
+        capture:
+          cwd: {from: system, regex: "in your own worktree \\(([^)]+)\\)"}
+        steps:
+          - id: write
+            reply:
+              tool_calls:
+                - {id: write, name: Write, arguments: {file_path: "{{cwd}}/CHANGELOG.md", content: "# Changelog\n"}, expect_result: {is_error: false}}
+          - id: blocked
+            reply:
+              tool_calls:
+                - {id: commit, name: Bash, arguments: {command: "git add CHANGELOG.md && git commit -qm 'Add CHANGELOG'", description: Commit}, expect_result: {is_error: true}}
+          - id: ask
+            reply:
+              tool_calls:
+                - id: ask
+                  name: mcp__tingly-projects__request_permission
+                  arguments: {action: "commit CHANGELOG.md", reason: "Auto mode blocked the commit.", command: "git add CHANGELOG.md && git commit -qm 'Add CHANGELOG'"}
+                  expect_result: {contains: "granted", is_error: false}
+          - id: rerun
+            reply:
+              tool_calls:
+                - {id: commit, name: Bash, arguments: {command: "git add CHANGELOG.md && git commit -qm 'Add CHANGELOG'", description: Commit}, expect_result: {is_error: false}}
+          - id: done
+            reply: {content: "Added CHANGELOG.md and committed it with the commit you allowed."}
+steps:
+  - say: Add a CHANGELOG please.
+  - approve: {thread: Add CHANGELOG}
+  - wait: {thread: Add CHANGELOG, status: ready}
+  - served: coordinator.report
+expect:
+  threads: 1
+  thread:
+    Add CHANGELOG: {status: ready, commits_ahead: 1, events: {approval: 1}}
+  conversation_contains: ["you allowed the commit"]

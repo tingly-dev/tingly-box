@@ -10,6 +10,7 @@ import (
 	"github.com/tingly-dev/tingly-box/imbot"
 	"github.com/tingly-dev/tingly-box/remote/ask"
 	"github.com/tingly-dev/tingly-box/remote/channel/imchannel"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // disabledChatGate builds the bot-host-level inbound handler that drops all
@@ -32,7 +33,8 @@ func DisabledChatGate(chatStore ChatStoreInterface) OnMessage {
 			return false
 		}
 		if chatStore.IsChatDisabled(chatID) {
-			logrus.Debugf("chat %s is disabled, dropping message before dispatch", chatID)
+			logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "chat_id": chatID}).
+				Info("dropping inbound message: the chat is disabled")
 			return true
 		}
 		return false
@@ -131,7 +133,7 @@ func HandlePromptCallback(prompter *imchannel.IMPrompter, send func(string), sen
 			return false
 		}
 		logrus.WithField("request_id", requestID).Warn("Permission request not found or expired")
-		send("⚠️ This permission request has expired or already been answered.")
+		send(msgcat.Text(msgcat.KeyPromptExpired))
 		return true
 	}
 
@@ -170,14 +172,14 @@ func HandlePromptCallback(prompter *imchannel.IMPrompter, send func(string), sen
 		}
 		if questionText == "" || optionLabel == "" {
 			logrus.WithField("payload", payload).Warn("Could not resolve question or option from callback data")
-			send("⚠️ Failed to process selection.")
+			send(msgcat.Text(msgcat.KeyPromptSelectionFailed))
 			return true
 		}
 
 		done, err := prompter.SubmitPartialAnswer(requestID, questionText, optionLabel)
 		if err != nil {
 			logrus.WithError(err).WithField("request_id", requestID).Error("Failed to submit partial answer")
-			send(fmt.Sprintf("Failed to process option selection: %v", err))
+			send(msgcat.Text(msgcat.KeyPromptOptionFailed, err))
 			return true
 		}
 
@@ -196,7 +198,7 @@ func HandlePromptCallback(prompter *imchannel.IMPrompter, send func(string), sen
 		// shows the final result — sending anything here too would
 		// duplicate it.
 		if !done {
-			send(fmt.Sprintf("✅ Q: %s → %s", questionText, optionLabel))
+			send(msgcat.Text(msgcat.KeyPromptOptionProgress, questionText, optionLabel))
 		}
 		return true
 
@@ -210,7 +212,7 @@ func HandlePromptCallback(prompter *imchannel.IMPrompter, send func(string), sen
 
 		if err := prompter.SubmitDecision(requestID, permOpt.Approved, permOpt.Remember, permOpt.Label); err != nil {
 			logrus.WithError(err).WithField("request_id", requestID).Error("Failed to submit permission decision")
-			send(fmt.Sprintf("Failed to process permission response: %v", err))
+			send(msgcat.Text(msgcat.KeyPromptPermissionFailed, err))
 			return true
 		}
 		logrus.WithFields(logrus.Fields{
@@ -302,7 +304,7 @@ func HandlePromptTextReply(prompter *imchannel.IMPrompter, send func(string), ch
 	// Submit the decision
 	if err := prompter.SubmitDecision(latestReq.ID, approved, remember, ""); err != nil {
 		logrus.WithError(err).WithField("request_id", latestReq.ID).Error("Failed to submit permission decision")
-		send(fmt.Sprintf("Failed to process permission response: %v", err))
+		send(msgcat.Text(msgcat.KeyPromptPermissionFailed, err))
 		return true
 	}
 
@@ -358,7 +360,17 @@ func persistWeixinContextToken(chatStore ChatStoreInterface) OnMessage {
 			return false
 		}
 		target := msg.GetReplyTarget()
-		if target == "" {
+		if target == "" || chatStore == nil {
+			return false
+		}
+		// A chat that reaches Projects through its DirectChat may have no chat
+		// row yet, and UpdateChat skips a missing row without an error: create
+		// it first, or the token is never kept.
+		if _, err := chatStore.GetOrCreateChat(target, string(platform)); err != nil {
+			logrus.WithError(err).WithFields(logrus.Fields{
+				"bot_uuid": botUUID,
+				"target":   target,
+			}).Warn("Failed to persist weixin context token")
 			return false
 		}
 		if err := chatStore.UpdateChat(target, func(c *Chat) {

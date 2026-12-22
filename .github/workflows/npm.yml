@@ -289,7 +289,7 @@ jobs:
         run: |
           # Zero runtime deps in the published package (see .design/npm.md).
           # @aws-sdk/client-s3 is unzipper's optional lazy S3 support — unused.
-          npx --yes esbuild@0.25.9 bin.js --bundle --platform=node --target=node18 \
+          npx --yes esbuild@0.25.9 bin.js --bundle --minify --platform=node --target=node18 \
             --format=esm --external:@aws-sdk/client-s3 \
             --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
             --outfile=bin.bundled.js
@@ -703,7 +703,7 @@ jobs:
         working-directory: ${{ env.PKG_DIR }}
         run: |
           # Same as the cli package: zero runtime deps (see .design/npm.md).
-          npx --yes esbuild@0.25.9 bin.js --bundle --platform=node --target=node18 \
+          npx --yes esbuild@0.25.9 bin.js --bundle --minify --platform=node --target=node18 \
             --format=esm --external:@aws-sdk/client-s3 \
             --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
             --outfile=bin.bundled.js

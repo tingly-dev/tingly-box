@@ -22,7 +22,7 @@ import {useInRouterContext, useNavigate} from 'react-router-dom';
 import {type UniqueProvider, useProviderCatalogs, useCloudProviders, searchProviders} from '../services/serviceProviders';
 import ProviderIcon from './ProviderIcon';
 import {FALLBACK_OAUTH_PROVIDERS, type OAuthProvider} from './oauth/fallbackProviders';
-import { fontSizes } from '@/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 // What the picker emits when a card is chosen. The parent routes each kind to
@@ -302,7 +302,7 @@ export const ProviderListContent: React.FC<ProviderListContentProps> = ({
 
     const oauthProviders = useMemo(
         () => FALLBACK_OAUTH_PROVIDERS.filter(
-            (p: OAuthProvider) => p.enabled !== false && (!p.dev || import.meta.env.DEV)
+            (p: OAuthProvider) => p.enabled !== false && !p.hiddenFromPicker && (!p.dev || import.meta.env.DEV)
         ),
         []
     );

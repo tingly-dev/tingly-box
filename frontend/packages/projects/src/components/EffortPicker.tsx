@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Box, Button, ListItemText, Menu, MenuItem } from '@mui/material';
+import { Box, Button, Menu } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { Check, ExpandMore } from './icons';
+import { MenuChoiceItem } from '@tingly/ui';
+import { ExpandMore } from './icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -58,14 +59,11 @@ export function EffortPicker({ value, onChange, disabled, label, defaultLabel, d
                 slotProps={{ paper: { sx: { minWidth: 240 } } }}
             >
                 {CHOICES.map(([level, key]) => (
-                    <MenuItem key={key} selected={level === value} onClick={() => { if (!disabled) { onChange(level); close(); } }}>
-                        <ListItemText
-                            primary={level === '' && defaultLabel ? defaultLabel : t(key)}
-                            secondary={t(`${key}Hint`)}
-                            slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }}
-                        />
-                        {level === value && <Check fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                    </MenuItem>
+                    <MenuChoiceItem key={key} selected={level === value} onClick={() => { if (!disabled) { onChange(level); close(); } }}
+                        label={level === '' && defaultLabel ? defaultLabel : t(key)}
+                        description={t(`${key}Hint`)}
+                        labelSx={{ fontSize: fontSizes.base }}
+                        descriptionSx={{ fontSize: fontSizes.sm }} />
                 ))}
             </Menu>
         </>

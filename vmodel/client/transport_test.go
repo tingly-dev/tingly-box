@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/openai/openai-go/v3"
-	openaiopt "github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4"
+	openaiopt "github.com/openai/openai-go/v4/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,6 +25,7 @@ func TestNewTransport_SDKRoundTrip(t *testing.T) {
 	client := openai.NewClient(
 		openaiopt.WithBaseURL(vmodelclient.HTTPBase(apiBase, protocol.APIStyleOpenAI)),
 		openaiopt.WithAPIKey("EMPTY"),
+		openaiopt.WithUnsafeAllowPlainHTTP(), // in-memory listener, no TLS
 		openaiopt.WithHTTPClient(&http.Client{Transport: vmodelclient.NewTransport(srv.DialContext)}),
 		openaiopt.WithMaxRetries(0),
 	)

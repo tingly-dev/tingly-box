@@ -33,12 +33,28 @@ type attemptPlan struct {
 	PreBase   []transform.Transform
 	PreVendor []transform.Transform
 
-	// MaxAllowed is the model's output-token limit on this provider, applied
-	// to the upstream-bound request (OutputLimitTransform).
+	// MaxAllowed is the effective rule override or model output-token limit, applied
+	// to the upstream-bound request (OutputLimitTransform). It is 0 when the
+	// catalog does not know the limit and no fallback cap applies; 0 caps
+	// nothing, so the client's value passes through (the transform still
+	// repairs Anthropic's budget wire rule) (#2842).
 	MaxAllowed int
+	// MaxOutputTokens is the rule's configured output limit (0 = unset). When
+	// set it becomes MaxAllowed, overrides the request budget in either direction,
+	// and fills a missing Anthropic max_tokens.
+	MaxOutputTokens int
 	// DefaultMaxTokens fills an Anthropic client's missing max_tokens
 	// (MaxTokensDefaultTransform).
 	DefaultMaxTokens int
+}
+
+// FillMaxTokens returns the value used to fill a missing Anthropic max_tokens:
+// the rule's max_output_tokens when set, otherwise the server-wide default.
+func (p *attemptPlan) FillMaxTokens() int {
+	if p.MaxOutputTokens > 0 {
+		return p.MaxOutputTokens
+	}
+	return p.DefaultMaxTokens
 }
 
 // planAttempt resolves the attempt plan for one candidate. It stores the
@@ -61,6 +77,14 @@ func (ph *ProtocolHandler) planAttempt(c *gin.Context, rule *typ.Rule, provider 
 		return nil, err
 	}
 	flags := ResolveRuleFlagsWithScenario(c, rule, scenarioType, scenarioConfig, source, target, provider)
+	// The fill value must never be 0: it is written into Anthropic's required
+	// max_tokens when the client omitted it. Config load normalizes 0 to the
+	// built-in default, but a Config built another way (tests, future loaders)
+	// could still be 0, so clamp here (#2842).
+	defaultMaxTokens := ph.deps.Config.GetDefaultMaxTokens()
+	if defaultMaxTokens <= 0 {
+		defaultMaxTokens = constant.DefaultMaxTokens
+	}
 	return &attemptPlan{
 		Source:           source,
 		Target:           target,
@@ -68,10 +92,40 @@ func (ph *ProtocolHandler) planAttempt(c *gin.Context, rule *typ.Rule, provider 
 		Model:            model,
 		Flags:            flags,
 		PreBase:          RulePreBaseTransforms(flags),
-		PreVendor:        RulePreVendorTransforms(flags),
-		MaxAllowed:       ph.deps.TemplateManager.GetMaxTokensForModelByProvider(provider, model),
-		DefaultMaxTokens: ph.deps.Config.GetDefaultMaxTokens(),
+		PreVendor:        ph.preVendorTransforms(flags, provider, model),
+		MaxAllowed:       ph.resolveMaxAllowed(flags, provider, model),
+		MaxOutputTokens:  flags.MaxOutputTokens,
+		DefaultMaxTokens: defaultMaxTokens,
 	}, nil
+}
+
+// preVendorTransforms is the rule's preVendor list plus, last, the clamp into
+// the route's thinking levels (rule flag, else the catalog entry of the model
+// this attempt actually sends to; .design/thinking-levels.md).
+func (ph *ProtocolHandler) preVendorTransforms(flags typ.RuleFlags, provider *typ.Provider, model string) []transform.Transform {
+	preVendor := RulePreVendorTransforms(flags)
+	if levels := ph.deps.TemplateManager.EffectiveThinkingLevels(flags.ThinkingLevels, provider, model); len(levels) > 0 {
+		preVendor = append(preVendor, transform.NewThinkingLevelsTransform(levels))
+	}
+	return preVendor
+}
+
+// resolveMaxAllowed returns the output-token limit to impose on the
+// upstream-bound request.
+//
+// A rule-level max_output_tokens is an explicit per-route decision, so it wins
+// over both the provider catalog's limit and the global unknown_model_max_tokens
+// fallback. Without it, a catalog-known limit is authoritative; an unknown
+// model falls back to the global setting, else 0 — uncapped — and the client's
+// value passes through (#2842).
+func (ph *ProtocolHandler) resolveMaxAllowed(flags typ.RuleFlags, provider *typ.Provider, model string) int {
+	if flags.MaxOutputTokens > 0 {
+		return flags.MaxOutputTokens
+	}
+	if known := ph.deps.TemplateManager.GetMaxTokensForModelByProvider(provider, model); known > 0 {
+		return known
+	}
+	return ph.deps.Config.GetUnknownModelMaxTokens()
 }
 
 // resolveAttemptStyle picks the provider style ResolveStyle resolves the
@@ -105,9 +159,6 @@ func (ph *ProtocolHandler) resolveAttemptTarget(c *gin.Context, rule *typ.Rule, 
 		}
 		return protocol.TypeAnthropicBeta, nil
 	case protocol.APIStyleGoogle:
-		if source == protocol.TypeOpenAIResponses {
-			return "", fmt.Errorf("Responses API does not support Google-style providers yet. Provider: %s", provider.Name)
-		}
 		return protocol.TypeGoogle, nil
 	case protocol.APIStyleOpenAI:
 		incoming := IncomingAPIResponses

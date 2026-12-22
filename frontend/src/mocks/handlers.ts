@@ -1,8 +1,10 @@
 import { http, HttpResponse } from 'msw'
 import { mockClaudeCodeModels } from './claudeCodeModels'
 import { projectsHandlers } from './projectsHandlers'
-import { resolveMockDataProfile } from './mockConfig'
+import { remoteGatewayHandlers, remoteHostsHandlers } from './remoteHostsHandlers'
+import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
+import { credentialsHandlers } from './credentialsHandlers'
 import { createSkillHandlers } from './skillHandlers'
 import providerCatalog from '../../../internal/catalog/providers.json'
 
@@ -92,13 +94,13 @@ const MOCK_TRACE_BASE = Date.now() - 6000
 // offsets in ms from the trace start, converted at request time.
 const mockTraceSpans: Record<string, Array<{ span_id: string; parent_span_id?: string; name: string; kind: string; start: number; end: number; status_code: string; status_message?: string; attributes?: Record<string, string> }>> = {
     a1b2c3d4e5f60718293a4b5c6d7e8f90: [
-        { span_id: 'r000000000000001', name: 'chat gpt-5.6-sol', kind: 'client', start: 0, end: 2210, status_code: 'Unset', attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': 'gpt-5.6-sol', 'gen_ai.response.model': 'claude-sonnet-5', 'gen_ai.provider.name': 'Anthropic', 'gen_ai.usage.input_tokens': '1204', 'gen_ai.usage.output_tokens': '388', 'tingly.scenario': 'openai', 'http.response.status_code': '200' } },
+        { span_id: 'r000000000000001', name: 'chat gpt-5.6-sol', kind: 'client', start: 0, end: 2210, status_code: 'Unset', attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': 'gpt-5.6-sol', 'gen_ai.response.model': 'claude-sonnet-5', 'gen_ai.provider.name': 'Anthropic', 'http.request.method': 'POST', 'url.path': '/openai/v1/chat/completions', 'tingly.protocol.inbound': 'openai.chat', 'tingly.protocol.upstream': 'anthropic.messages', 'gen_ai.usage.input_tokens': '1204', 'gen_ai.usage.output_tokens': '388', 'tingly.scenario': 'openai', 'http.response.status_code': '200' } },
         { span_id: 's000000000000001', parent_span_id: 'r000000000000001', name: 'routing', kind: 'internal', start: 2, end: 14, status_code: 'Unset', attributes: { 'tingly.lb.service_id': 'openai-uuid/gpt-5.6-sol', 'tingly.lb.tactic': 'tier' } },
         { span_id: 'a000000000000001', parent_span_id: 'r000000000000001', name: 'failover.attempt', kind: 'internal', start: 40, end: 620, status_code: 'Error', status_message: 'upstream status 529', attributes: { 'tingly.failover.attempt': '1', 'tingly.lb.service_id': 'openai-uuid/gpt-5.6-sol', 'http.response.status_code': '529' } },
         { span_id: 'a000000000000002', parent_span_id: 'r000000000000001', name: 'failover.attempt', kind: 'internal', start: 640, end: 2180, status_code: 'Ok', attributes: { 'tingly.failover.attempt': '2', 'tingly.lb.service_id': 'anthropic-uuid/claude-sonnet-5' } },
     ],
     ffee1122334455667788990011223344: [
-        { span_id: 'r000000000000002', name: 'chat gpt-5.6-sol', kind: 'client', start: 0, end: 740, status_code: 'Error', status_message: 'Bad Gateway', attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': 'gpt-5.6-sol', 'gen_ai.provider.name': 'OpenAI', 'error.type': '502', 'http.response.status_code': '502', 'tingly.scenario': 'openai' } },
+        { span_id: 'r000000000000002', name: 'chat gpt-5.6-sol', kind: 'client', start: 0, end: 740, status_code: 'Error', status_message: 'Bad Gateway', attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': 'gpt-5.6-sol', 'gen_ai.provider.name': 'OpenAI', 'http.request.method': 'POST', 'url.path': '/openai/v1/chat/completions', 'tingly.protocol.inbound': 'openai.chat', 'tingly.protocol.upstream': 'openai.chat', 'error.type': '502', 'http.response.status_code': '502', 'tingly.scenario': 'openai' } },
         { span_id: 's000000000000002', parent_span_id: 'r000000000000002', name: 'routing', kind: 'internal', start: 1, end: 9, status_code: 'Unset', attributes: { 'tingly.lb.service_id': 'openai-uuid/gpt-5.6-sol', 'tingly.lb.tactic': 'random' } },
     ],
 }
@@ -283,6 +285,15 @@ const mockStandardProviderCatalog: MockProviderCatalogEntry[] = [
             'deepseek/deepseek-v4-pro', 'qwen/qwen3.5-plus',
             'google/gemini-3.1-pro-preview',
         ],
+    },
+    {
+        provider: {
+            uuid: 'mock-provider-fireworks', name: 'Fireworks',
+            api_base: 'https://api.fireworks.ai/inference/v1', api_style: 'openai', auth_type: 'api_key',
+            token: 'fw_****wxyz', enabled: true, proxy_url: '',
+            api_base_openai: 'https://api.fireworks.ai/inference/v1', api_base_anthropic: 'https://api.fireworks.ai/inference',
+        },
+        models: ['kimi-k3', 'glm-5p3', 'deepseek-v4-flash'],
     },
 ]
 
@@ -711,6 +722,12 @@ const mockV1Rules: Record<string, any[]> = {
                     services: [{ uuid: 'svc-sm-cc-bi-cmp', provider: 'mock-provider-zai', model: 'glm-5.1', weight: 1, active: true }],
                 },
                 {
+                    uuid: 'smart-cc-bi-first',
+                    description: 'Initial prompt mentions refactor → Deepseek Pro',
+                    ops: [{ uuid: 'op-cc-bi-first', position: 'first_user', operation: 'contains', value: 'refactor' }],
+                    services: [{ uuid: 'svc-sm-cc-bi-first', provider: 'mock-provider-deepseek', model: 'deepseek-v4-pro', weight: 1, active: true }],
+                },
+                {
                     uuid: 'smart-cc-bi-tok',
                     description: 'Large context ≥ 60k tokens → Gemini',
                     ops: [{ uuid: 'op-cc-bi-tok', position: 'token', operation: 'ge', value: '60000' }],
@@ -1066,8 +1083,9 @@ validateMockRuleCatalog()
 // ?mockData=newcomer (see mockConfig.ts): a fresh install. It keeps the
 // built-in rules — a real first run has them too, just with no services — and
 // empties everything the user would have added. Runs after validation so the
-// populated catalog is still checked on every load.
-const isNewcomer = resolveMockDataProfile() === 'newcomer'
+// populated catalog is still checked on every load. The other data sets are
+// emptied where they are defined (search for isNewcomer).
+const isNewcomer = isMockNewcomer()
 if (isNewcomer) {
     mockStandardProviderCatalog.length = 0
     mockOAuthProviderCatalog.length = 0
@@ -1190,6 +1208,8 @@ const mockQuotas: Record<string, any> = {
         expires_at: inOneHour,
         last_error: 'unexpected status code: 403: {"error":{"type":"permission_denied","message":"api key is disabled"}}',
         last_error_at: new Date(now.getTime() - 4 * 60 * 1000).toISOString(),
+        freshness: 'unauthorized',
+        freshness_reason: 'unexpected status code: 403: {"error":{"type":"permission_denied","message":"api key is disabled"}}',
         backoff: { failures: 3, next_attempt_at: new Date(now.getTime() + 36 * 60 * 1000).toISOString() },
         windows: [
             {
@@ -1254,6 +1274,65 @@ const mockQuotas: Record<string, any> = {
                 { currency: 'USD', total_balance: '2.50', granted_balance: '1.00', topped_up_balance: '1.50' },
             ],
         },
+    },
+
+    // Month-to-date spend against the monthly-spend-usd quota, the account's
+    // other quotas as resources, and the billing summary's cost per model
+    // (build/Taskfile.quota.yml, ai/quota/fetcher/testdata/fireworks_sample.json).
+    'mock-provider-fireworks': {
+        provider_uuid: 'mock-provider-fireworks',
+        provider_name: 'Fireworks',
+        provider_type: 'fireworks',
+        fetched_at: now.toISOString(),
+        expires_at: inOneHour,
+        windows: [
+            {
+                key: 'monthly', type: 'monthly', kind: 'limit', unlimited: true,
+                used: 249118.73, limit: 0, used_percent: 0,
+                window_minutes: 43200, unit: 'currency', currency_code: 'USD',
+                label: 'Monthly Spend', description: '$249118.73 this month (no spend limit)',
+            },
+        ],
+        account: { id: 'acme', tier: '3' },
+        breakdowns: [
+            ...[
+                ['rpm', 1840, 6000],
+                ['tpm', 410000, 2000000],
+                ['h100-us-iowa-1', 2, 8],
+                ['h100-us-virginia-1', 4, 8],
+                ['h200-us-ohio-1', 1, 4],
+                ['b200-global-1', 0, 8],
+            ].map(([id, used, value]) => ({
+                key: id, label: id, group: 'quota',
+                windows: [{
+                    type: 'custom', kind: 'resource', used: ((used as number) / (value as number)) * 100, limit: 100,
+                    used_percent: ((used as number) / (value as number)) * 100,
+                    available: 100 - ((used as number) / (value as number)) * 100,
+                    unit: 'percent', label: id, description: `${used} of ${value}`,
+                }],
+            })),
+            ...[
+                ['DeepSeek V4.1 Flash 1017', 'LLM input tokens (cached)', 1028847673198, 0],
+                ['GLM 5.3', 'LLM input tokens (cached)', 54948565, 14.29],
+                ['GLM 5.3 Flash', 'LLM input tokens (cached)', 7415804, 0.22],
+                ['Kimi K3', 'LLM input tokens (cached)', 1930477400, 579.14],
+                ['Kimi K3.1 Pro', 'LLM input tokens (cached)', 603062407930, 0],
+                ['DeepSeek V4.1 Flash', 'LLM input tokens (uncached)', 3573, 0],
+                ['GLM 5.3', 'LLM input tokens (uncached)', 1670747, 2.34],
+                ['GLM 5.3 Flash', 'LLM input tokens (uncached)', 494066, 0.07],
+                ['Kimi K3', 'LLM input tokens (uncached)', 748074305, 2244.22],
+                ['Kimi K3 (Fast)', 'LLM input tokens (uncached)', 13567, 0.06],
+                ['GLM 5.3', 'LLM output tokens', 332464, 1.46],
+                ['Kimi K3', 'LLM output tokens', 108215598, 1623.23],
+            ].map(([model, category, quantity, cost], i) => ({
+                key: `billed-${i}`, label: model, group: 'billing',
+                windows: [{
+                    type: 'custom', unlimited: true, used: cost, limit: 0, used_percent: 0,
+                    unit: 'currency', currency_code: 'USD', label: category,
+                    description: `${category} · ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(quantity as number)} · $${(cost as number).toFixed(2)}`,
+                }],
+            })),
+        ],
     },
 
     // The balance is the account's credits (/api/v1/credits), not the key's
@@ -1944,6 +2023,8 @@ const mockRemoteGraphs: any[] = [
     }
 ]
 
+if (isNewcomer) mockRemoteGraphs.length = 0
+
 // ============================================
 // Mock Claude Code Profiles
 // ============================================
@@ -1989,9 +2070,10 @@ const mockMainClaudeCodePreferences: Record<string, string> = {
     DISABLE_TELEMETRY: '1',
     DISABLE_ERROR_REPORTING: '1',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    CLAUDE_CODE_AUTO_MODE_SERVER: '0',
 }
 
-const mockProfileClaudeConfigs: Record<string, { preferences: Record<string, string>; defaultMode: string; hasOverrides: boolean }> = {}
+const mockProfileClaudeConfigs: Record<string, { preferences: Record<string, string>; defaultMode?: string; overrideKeys: string[] }> = {}
 
 const mockProfileClaudeConfigData = (profileId: string) => {
     const profile = mockClaudeCodeProfiles.find(item => item.id === profileId)
@@ -2006,12 +2088,21 @@ const mockProfileClaudeConfigData = (profileId: string) => {
         CLAUDE_CODE_SUBAGENT_MODEL: profile?.unified ? model : 'subagent',
     }
     const stored = mockProfileClaudeConfigs[profileId]
+    const overrideKeys = stored?.overrideKeys ?? []
+    const preferences: Record<string, string> = { ...basePreferences }
+    for (const key of overrideKeys) {
+        if (key === 'defaultMode') continue
+        const value = stored?.preferences[key]
+        if (value) preferences[key] = value
+        else delete preferences[key]
+    }
     return {
         basePreferences,
-        preferences: stored?.preferences || basePreferences,
+        preferences,
         inheritedDefaultMode: 'auto',
-        defaultMode: stored?.defaultMode || 'auto',
-        hasOverrides: stored?.hasOverrides || false,
+        defaultMode: overrideKeys.includes('defaultMode') ? stored?.defaultMode || 'auto' : 'auto',
+        overrideKeys,
+        hasOverrides: overrideKeys.length > 0,
         // Mirrors the backend contract: derive from current profile metadata;
         // never remember the path in the stored override object.
         settingsPath: `/Users/demo/.tingly-box/claude/${profileId}--${profile?.name}/settings.json`,
@@ -2033,9 +2124,16 @@ let mockLimitPolicies: Array<{ kind: string; ref: string; limits: Record<string,
     { kind: 'user', ref: 'user-design', limits: { max_concurrent: 1, max_requests: 200, window_seconds: 3600 }, overflow: 'reject' },
 ]
 let mockSharingKeys = [
-    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z' },
-    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z' },
+    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z', permissions: [] as string[] },
+    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z', permissions: ['quota.read'] as string[] },
 ]
+
+// A fresh install has the default team only, and no keys or limits.
+if (isNewcomer) {
+    mockTeams = mockTeams.filter((team) => team.is_default)
+    mockLimitPolicies = []
+    mockSharingKeys = []
+}
 
 // Shared by the imagegen fixtures below: SVG source -> data URL.
 const svgDataUrl = (svg: string): string =>
@@ -2056,14 +2154,62 @@ const newcomerHandlers = isNewcomer ? [
     http.get('/api/v1/requests', () => HttpResponse.json({ total: 0, requests: [] })),
 ] : []
 
+// MCP sources a fresh install ships with; the newcomer has only these.
+const mockBuiltinMcpSources = new Set(['server-webtools', 'advisor'])
+
 const mockUiPrefs: Record<string, unknown> = {};
+
+// Scenario bool flags switched during this mock session (unset = on).
+const mockScenarioBoolFlags = new Map<string, boolean>()
 
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
 
+const mockWebTool: { backends: Record<string, string>; keys: Record<string, string> } = {
+    backends: { mcp_web_search: 'deepseek', mcp_web_fetch: 'deepseek' },
+    keys: {},
+};
+const mockWebToolSetup = () => {
+    const keyEnv: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY', jina: 'JINA_API_KEY' };
+    const backends: Record<string, string[]> = { mcp_web_search: ['deepseek', 'serper', 'keenable', 'duckduckgo'], mcp_web_fetch: ['deepseek', 'jina'] };
+    return {
+        tools: Object.keys(backends).map((name) => {
+            const backend = mockWebTool.backends[name];
+            const env = keyEnv[backend] ?? '';
+            return { name, backend, backends: backends[name], state: env && backend !== 'jina' && !mockWebTool.keys[env] ? 'needs_key' : 'ready' };
+        }),
+        keys: Object.fromEntries(['DEEPSEEK_API_KEY', 'SERPER_API_KEY', 'KEENABLE_API_KEY', 'JINA_API_KEY'].map((key) => {
+            const value = mockWebTool.keys[key];
+            return [key, value ? { set: true, hint: value.length >= 12 ? `${value.slice(0, 3)}…${value.slice(-4)}` : undefined } : { set: false }];
+        })),
+    };
+};
+
+// Group invite codes are in-memory like the backend's; seeded for the mock
+// group so the panel has something to show without a click.
+const mockGroupInvites = new Map<string, {
+    id: string; code: string; bot_uuid: string; group_id: string;
+    created_by: string; created_at: string; expires_at: string;
+}>()
+const mockInviteKey = (bot: string, group: string) => `${bot}:${group}`
+const makeMockInvite = (bot: string, group: string) => {
+    const now = Date.now()
+    return {
+        id: `invite-${mockGroupInvites.size + 1}`,
+        code: 'K7Q2-M9XA',
+        bot_uuid: bot,
+        group_id: group,
+        created_by: 'operator',
+        created_at: new Date(now).toISOString(),
+        expires_at: new Date(now + 15 * 60 * 1000).toISOString(),
+    }
+}
+mockGroupInvites.set(mockInviteKey('mock-bot-001', 'group-1'), makeMockInvite('mock-bot-001', 'group-1'))
+
 export const handlers = [
     ...newcomerHandlers,
     ...systemHandlers,
+    ...credentialsHandlers,
     ...createSkillHandlers(),
     // Remote Agents / Remote Graphs API endpoints
     http.get('/api/remote-agents', () => {
@@ -2328,9 +2474,10 @@ export const handlers = [
     // the mock UI keeps popping the "Connection Lost" dialog.
     http.get('/api/v1/info/health', () => HttpResponse.json({ health: true })),
 
+    // A real dev server reports "dev"; the UI swaps in the build commit.
     http.get('/api/v1/info/version', () => HttpResponse.json({
         success: true,
-        data: { version: 'mock-dev', launch_source: 'npm' },
+        data: { version: 'dev', launch_source: 'npm' },
     })),
 
     // Exercises the update panel / quick-start command panel default-method
@@ -2339,8 +2486,8 @@ export const handlers = [
     http.get('/api/v1/info/version/check', () => HttpResponse.json({
         success: true,
         data: {
-            current_version: 'mock-dev',
-            latest_version: 'mock-dev',
+            current_version: 'dev',
+            latest_version: 'dev',
             has_update: false,
             release_url: 'https://github.com/tingly-dev/tingly-box/releases',
             should_notify: false,
@@ -2441,7 +2588,7 @@ export const handlers = [
                 headersOut[name] = value
             }
         }
-        const visionDataURL = 'data:image/png;base64,' + 'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAAB+0lEQVR42u3TQQkAAAjAwPUvrX8reHAJBmsK3pIAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgAJMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAyAASTAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADADHAllMDvLkz2XNAAAAAElFTkSuQmCC'
+        const visionDataURL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAAB+0lEQVR42u3TQQkAAAjAwPUvrX8reHAJBmsK3pIAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgAJMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAyAASTAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADADHAllMDvLkz2XNAAAAAElFTkSuQmCC'
         const messages =
             body?.vision === 'user'
                 ? [{ role: 'user', content: [{ type: 'text', text: 'What color is this image? Answer with one word.' }, { type: 'image_url', image_url: { url: visionDataURL } }] }]
@@ -2481,7 +2628,23 @@ export const handlers = [
     // ============================================
     // v2 Provider Catalog API (for ConnectProviderDialog)
     // ============================================
-    http.get('/api/v2/provider-catalog', () => {
+    http.get('/api/v2/provider-catalog', ({ request }) => {
+        const data = getMockProviderCatalogs()
+        // ?view=icons is the slim logo projection the real backend serves; the
+        // mock answers in the same shape so icon-only pages read it too.
+        if (new URL(request.url).searchParams.get('view') === 'icons') {
+            return HttpResponse.json({
+                success: true,
+                data: Object.fromEntries(Object.entries(data).map(([key, p]: [string, any]) => [key, {
+                    id: p.id,
+                    icon: p.icon,
+                    auth_type: p.auth_type,
+                    canonical_domain: p.canonical_domain,
+                    base_url_openai: p.base_url_openai,
+                    base_url_anthropic: p.base_url_anthropic,
+                }])),
+            })
+        }
         return HttpResponse.json({
             success: true,
             data: getMockProviderCatalogs(),
@@ -2509,7 +2672,7 @@ export const handlers = [
     http.get('/api/v1/limits/status', () => {
         return HttpResponse.json({
             success: true,
-            data: [
+            data: isNewcomer ? [] : [
                 { scope: 'team', key: 'team:00000000-0000-0000-0000-000000000002', ref: '00000000-0000-0000-0000-000000000002', label: 'Platform',
                   limits: { max_concurrent: 6, max_tokens: 5000000, window_seconds: 18000 }, inflight: 3, requests: 212, tokens: 3900000, pressure: 0.78, state: 'ok' },
                 { scope: 'user', key: 'user:user-platform', ref: 'user-platform', label: 'Platform CI', inherited_from: 'team_member',
@@ -2638,27 +2801,70 @@ export const handlers = [
     http.get('/api/v1/provider-quota/history', ({ request }) => {
         const searchParams = new URL(request.url).searchParams
         const providerFilter = searchParams.get('provider')
-        const startTime = Date.parse(searchParams.get('start_time') || '') || 0
-        const endTime = Date.parse(searchParams.get('end_time') || '') || Number.MAX_SAFE_INTEGER
+        const daily = searchParams.get('daily') === 'true'
         const now = Date.now()
-        const ages = [20, 75, 180, 300]
+        let startTime = Date.parse(searchParams.get('start_time') || '')
+        let endTime = Date.parse(searchParams.get('end_time') || '')
+        if (!Number.isFinite(startTime)) startTime = now - 6 * 60 * 60 * 1000
+        if (!Number.isFinite(endTime) || endTime <= startTime) endTime = now
+        const span = endTime - startTime
+
+        // Deterministic wobble so mock screenshots are reproducible.
+        const wobble = (seed: number) => Math.sin(seed * 12.9898) * 43758.5453 % 1
+
+        // Older samples sit at a smaller share of the window's current usage
+        // (the allowance has been draining toward "now"); balances were higher.
+        const shrink = (window: any, frac: number, seed: number) => {
+            const jitter = 1 + (wobble(seed) - 0.5) * 0.06
+            if (window.limit > 0 && !window.unknown && !window.unlimited) {
+                const usedPercent = Math.max(0, Math.min(100, window.used_percent * (0.55 + 0.45 * frac) * jitter))
+                return { ...window, used_percent: usedPercent, used: window.limit * usedPercent / 100, available: window.limit - window.limit * usedPercent / 100 }
+            }
+            if (window.available != null) {
+                const available = Math.max(0, window.available * (1 + (1 - frac) * 0.5) * jitter)
+                return { ...window, available, used: 0 }
+            }
+            return window
+        }
+
+        // Sample times: long ranges give one morning + one evening sample per
+        // day (so the UI has a real daily low/high); short ranges sample ~every
+        // 30 minutes across the range.
+        const timePoints = (): number[] => {
+            if (daily) {
+                const out: number[] = []
+                const cursor = new Date(startTime)
+                cursor.setHours(0, 0, 0, 0)
+                for (let day = cursor.getTime(); day < endTime; day += 24 * 60 * 60 * 1000) {
+                    const morning = new Date(day); morning.setHours(9, 0, 0, 0)
+                    const evening = new Date(day); evening.setHours(20, 0, 0, 0)
+                    for (const t of [morning.getTime(), evening.getTime()]) if (t >= startTime && t < endTime) out.push(t)
+                }
+                if (!out.length) out.push(endTime - 1)
+                return out
+            }
+            const count = Math.max(2, Math.min(60, Math.round(span / (30 * 60 * 1000)) || 60))
+            return Array.from({ length: count }, (_, i) => Math.min(startTime + (span * i) / (count - 1), endTime - 1))
+        }
+
         const data = Object.values(mockQuotas)
-            .filter((quota: any) => !providerFilter || quota.provider_uuid === providerFilter)
-            .flatMap((quota: any, providerIndex) => ages.map((minutesAgo, index) => ({
-                ...quota,
-                fetched_at: new Date(now - (minutesAgo + providerIndex * 10) * 60_000).toISOString(),
-                windows: (quota.windows || []).map((window: any) => {
-                    if (!window.limit || window.unknown || window.unlimited) return window
-                    // Older samples have consumed less of the same quota window;
-                    // the remaining allowance should fall toward the latest sample.
-                    const usedPercent = Math.max(0, window.used_percent - index * 7)
-                    return {
-                        ...window,
-                        used_percent: usedPercent,
-                        used: window.limit * usedPercent / 100,
-                    }
-                }),
-            })))
+            .filter((quota: any) => (!providerFilter || quota.provider_uuid === providerFilter)
+                && !quota.last_error && (quota.windows || []).length)
+            .flatMap((quota: any, providerIndex: number) => {
+                const times = timePoints()
+                return times.flatMap((t, index) => {
+                    const frac = span > 0 ? (t - startTime) / span : 1
+                    // Codex carries a deliberate coverage gap mid-range so the
+                    // "no data" treatment is visible in mock mode.
+                    if (quota.provider_uuid === 'mock-oauth-codex' && frac > 0.3 && frac < 0.65) return []
+                    return [{
+                        ...quota,
+                        fetched_at: new Date(t).toISOString(),
+                        windows: (quota.windows || []).map((window: any, wi: number) =>
+                            shrink(window, frac, providerIndex * 31 + index * 7 + wi)),
+                    }]
+                })
+            })
             .filter((snapshot: any) => {
                 const fetchedAt = Date.parse(snapshot.fetched_at)
                 return fetchedAt >= startTime && fetchedAt < endTime
@@ -2728,7 +2934,12 @@ export const handlers = [
     // --- Playground (imagegen) mocks ---
 
     http.get('/api/v1/auth/validate', () => {
-        return HttpResponse.json({ valid: true, user: { username: 'admin', role: 'admin' } })
+        // The boot flags match the flag reads below: every power-up on.
+        return HttpResponse.json({
+            success: true,
+            valid: true,
+            flags: { skill_ide: true, guardrails: true, projects: true, design: true, remote_hosts: true },
+        })
     }),
 
     http.get('/api/v1/auth/token', () => {
@@ -2753,6 +2964,17 @@ export const handlers = [
         return HttpResponse.json({
             success: true,
             data: { token: `mock-model-token-${Math.random().toString(36).slice(2, 14)}` },
+        })
+    }),
+
+    http.get('/api/v1/auth/mcp-token', () => {
+        return HttpResponse.json({ success: true, data: { token: 'tb-mcp-mock-token' } })
+    }),
+
+    http.post('/api/v1/auth/mcp-token/reset', () => {
+        return HttpResponse.json({
+            success: true,
+            data: { token: `tb-mcp-mock-token-${Math.random().toString(36).slice(2, 14)}` },
         })
     }),
 
@@ -2827,16 +3049,32 @@ export const handlers = [
         return HttpResponse.json({ success: true, data: { scenario, ...body } })
     }),
 
-    // Experimental feature flags (guardrails, mcp, skill_ide) —
+    // Every flag of a scenario in one read (the batch the pages use).
+    http.get('/api/v1/scenario/:scenario/flags', ({ params }) => {
+        const { scenario } = params as { scenario: string }
+        const stringFlags = ['thinking_effort', 'recording_v2', 'custom_user_agent', 'web_tool', 'mcp_profile']
+        return HttpResponse.json({
+            success: true,
+            data: {
+                scenario,
+                // Mock mode keeps the gated features on so their pages are screenshot-able.
+                flags: { unified: true, separate: false, skip_usage: false, guardrails: true, skill_ide: true, projects: true },
+                string_flags: Object.fromEntries(stringFlags.map((flag) => [flag, mockScenarioStringFlags.get(`${scenario}/${flag}`) ?? ''])),
+            },
+        })
+    }),
+
+    // Experimental feature flags (guardrails, skill_ide) —
     // enable them all in mock mode so their gated pages are screenshot-able.
     http.get('/api/v1/scenario/:scenario/flag/:flag', ({ params }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
-        return HttpResponse.json({ success: true, data: { scenario, flag, value: true } })
+        return HttpResponse.json({ success: true, data: { scenario, flag, value: mockScenarioBoolFlags.get(`${scenario}/${flag}`) ?? true } })
     }),
 
     http.put('/api/v1/scenario/:scenario/flag/:flag', async ({ params, request }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
         const body = await request.json() as { value?: boolean }
+        mockScenarioBoolFlags.set(`${scenario}/${flag}`, body.value ?? true)
         return HttpResponse.json({ success: true, data: { scenario, flag, value: body.value ?? true } })
     }),
 
@@ -2955,6 +3193,8 @@ export const handlers = [
             success: true,
             data: [
                 { key: 'extra_headers', label: 'Custom Headers', description: 'Append custom HTTP headers to the outbound upstream request for this rule. API-key providers only.', type: 'headers', category: 'request' },
+                { key: 'grok_cli_version', label: 'Grok CLI version', description: 'Override the Grok OAuth CLI version and matching User-Agent. Empty uses the built-in version.', type: 'string', category: 'request_openai', placeholder: 'e.g. 1.0.98' },
+                { key: 'max_output_tokens', label: 'Max output tokens', description: 'Rule-level output-token limit (0 = unset, max 1000000). Overrides outgoing output budgets in either direction and fills a missing Anthropic max_tokens.', type: 'int', category: 'request', placeholder: 'e.g. 8192 (0 = unset, max 1000000)' },
                 { key: 'custom_user_agent', label: 'Custom User-Agent', description: 'Override the outbound User-Agent header.', type: 'string', category: 'request_openai', placeholder: 'e.g. MyApp/1.0', suggestions: [{ value: 'claude-cli/2.1.86 (external, cli)', label: 'Claude Code (CLI)' }], shared: true, inheritance_mode: 'override' },
                 { key: 'openai_endpoint_override', label: 'OpenAI endpoint override', description: 'Auto follows the model Catalog, then the provider setting, and defaults to Chat. Force Chat or Responses overrides those defaults.', type: 'enum', category: 'request_openai', options: [{ value: 'auto', label: 'Auto (Catalog, then provider default)' }, { value: 'chat', label: 'Force Chat' }, { value: 'responses', label: 'Force Responses' }] },
                 { key: 'anthropic_endpoint_override', label: 'Anthropic endpoint override', description: 'Choose the upstream Anthropic endpoint style for this rule. Auto follows the inbound client protocol; Force Anthropic style always sends the request in Anthropic form (converted if needed). Only providers that support the Anthropic style can be forced; others fall back to Auto with a warning.', type: 'enum', category: 'request_anthropic', options: [{ value: 'auto', label: 'Auto (follow inbound client)' }, { value: 'anthropic', label: 'Force Anthropic style' }] },
@@ -2964,7 +3204,9 @@ export const handlers = [
                 { key: 'skip_usage', label: 'Skip usage in response', description: 'Strip usage from responses.', type: 'bool', category: 'response', shared: true, inheritance_mode: 'or' },
                 { key: 'disable_thinking_budget', label: 'Remove thinking budget', description: 'Remove thinking.budget_tokens from Anthropic-compatible upstream requests while retaining the thinking mode. Use for providers that reject a budget; Anthropic’s enabled thinking requires one.', type: 'bool', category: 'reasoning' },
                 { key: 'thinking_effort', label: 'Thinking', description: 'Extended thinking control.', type: 'enum', category: 'reasoning', options: [{ value: '', label: 'By Client' }, { value: 'off', label: 'Off' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'max', label: 'Max' }], shared: true, inheritance_mode: 'override' },
+                { key: 'thinking_levels', label: 'Thinking levels', description: 'Thinking levels this route\'s model accepts, using the vendors\' own names. Other levels can be typed in and are sent as written.', type: 'multi_enum', category: 'reasoning', allow_custom: true, options: [{ value: 'off', label: 'Off (no thinking parameters)' }, { value: 'none', label: 'None (OpenAI)' }, { value: 'minimal', label: 'Minimal (OpenAI, Gemini)' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'xhigh', label: 'XHigh' }, { value: 'max', label: 'Max (Anthropic, OpenAI)' }, { value: 'ultra', label: 'Ultra (Codex)' }] },
                 { key: 'vision_proxy_service', label: 'Vision Proxy', description: 'Describe images via a vision-capable model.', type: 'service_ref', category: 'vision' },
+                { key: 'web_tool', label: 'Web Tool', description: "Use the gateway's built-in Web Tool (search/fetch) on demand — handy for Claude Code and more.", type: 'multi_enum', category: 'tools', options: [{ value: 'mcp_web_search', label: 'Web Search' }, { value: 'mcp_web_fetch', label: 'Web Fetch' }] },
                 { key: 'session_affinity', label: 'Session affinity', description: 'TTL in seconds for session pinning.', type: 'int', category: 'routing', placeholder: 'e.g. 3600', shared: true, inheritance_mode: 'override' },
                 { key: 'cursor_compat', label: 'Cursor compatibility', description: 'Normalize rich content for Cursor clients.', type: 'bool', category: 'app' },
                 { key: 'cursor_compat_auto', label: 'Auto-detect Cursor', description: 'Auto-apply cursor compat from request headers.', type: 'bool', category: 'app' },
@@ -2982,7 +3224,7 @@ export const handlers = [
             success: true,
             config: {
                 groups: mockGuardrailsGroups,
-                policies: [
+                policies: isNewcomer ? [] : [
                     {
                         id: 'policy-001',
                         name: 'Block Sensitive Data',
@@ -3025,7 +3267,7 @@ export const handlers = [
                     },
                 ],
             },
-            imports: [
+            imports: isNewcomer ? [] : [
                 { path: '/etc/tingly/guardrails/default.yml', name: 'Default Policy', policy_count: 3 },
                 { path: '/etc/tingly/guardrails/enterprise.yml', name: 'Enterprise Rules', policy_count: 8 },
             ],
@@ -3082,13 +3324,13 @@ export const handlers = [
         const now = Date.now()
         return HttpResponse.json({
             success: true,
-            data: [
-                { time: new Date(now - 2 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'claude_code', alias_hits: ['credit_card'], credential_names: [] },
-                { time: new Date(now - 8 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'response', scenario: 'openai', alias_hits: [], credential_names: [] },
-                { time: new Date(now - 15 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'openai', alias_hits: ['prompt_injection'], credential_names: ['OpenAI'] },
-                { time: new Date(now - 32 * 60 * 1000).toISOString(), verdict: 'mask', phase: 'request', scenario: 'claude_code', alias_hits: ['ssn'], credential_names: [] },
-                { time: new Date(now - 45 * 60 * 1000).toISOString(), verdict: 'review', phase: 'response', scenario: 'anthropic', alias_hits: ['ssn'], credential_names: [] },
-                { time: new Date(now - 60 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'request', scenario: 'custom', alias_hits: [], credential_names: [] },
+            data: isNewcomer ? [] : [
+                { time: new Date(now - 2 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'claude_code', alias_hits: ['credit_card'] },
+                { time: new Date(now - 8 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'response', scenario: 'openai', alias_hits: [] },
+                { time: new Date(now - 15 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'openai', alias_hits: ['prompt_injection'] },
+                { time: new Date(now - 32 * 60 * 1000).toISOString(), verdict: 'mask', phase: 'request', scenario: 'claude_code', alias_hits: ['ssn'] },
+                { time: new Date(now - 45 * 60 * 1000).toISOString(), verdict: 'review', phase: 'response', scenario: 'anthropic', alias_hits: ['ssn'] },
+                { time: new Date(now - 60 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'request', scenario: 'custom', alias_hits: [] },
             ],
         })
     }),
@@ -3102,19 +3344,28 @@ export const handlers = [
         return HttpResponse.json({ success: true, url: '', policies: [] })
     }),
 
-    http.get('/api/v1/guardrails/credentials', () => {
-        return HttpResponse.json({ success: true, data: [] })
-    }),
-
     // ============================================
     // MCP (Model Context Protocol) runtime config
     // ============================================
+    // Web Tool rows (shared source + key per tool). Starts with no DeepSeek
+    // token so the rule Plugins catalog shows "Needs key".
+    http.get('/api/v1/webtool/setup', () => HttpResponse.json({ success: true, setup: mockWebToolSetup() })),
+    http.put('/api/v1/webtool/setup', async ({ request }) => {
+        const body = await request.json() as { backends?: Record<string, string>; keys?: Record<string, string> };
+        Object.assign(mockWebTool.backends, body.backends ?? {});
+        for (const [key, value] of Object.entries(body.keys ?? {})) mockWebTool.keys[key] = value;
+        return HttpResponse.json({ success: true, setup: mockWebToolSetup() });
+    }),
+    http.post('/api/v1/webtool/test', () => HttpResponse.json({ success: true, elapsed_ms: 842 })),
     http.get('/api/v1/mcp/config', () => {
         return HttpResponse.json({
             success: true,
             config: {
                 sources: [
-                    { id: 'webtools', enabled: true, transport: 'advisor', visibility: 'client' },
+                    { id: 'server-webtools', enabled: true, transport: 'stdio', visibility: 'server',
+                        command: 'tingly-box', args: ['mcp-builtin'],
+                        env: { WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'deepseek', DEEPSEEK_API_KEY: '__set__' } },
+                    { id: 'advisor', name: 'Built-in Advisor', origin: 'builtin', enabled: true, transport: 'inprocess', visibility: 'client' },
                     {
                         id: 'filesystem', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/home/user/projects'],
@@ -3130,16 +3381,74 @@ export const handlers = [
                         command: 'npx', args: ['-y', '@modelcontextprotocol/server-postgres'],
                         tools: ['query'],
                     },
-                ],
+                ].filter((source) => !isNewcomer || mockBuiltinMcpSources.has(source.id)),
+                profiles: isNewcomer ? [] : [{ id: 'prof-1a2b3c4d', name: 'Work repos', tools: [] }],
                 request_timeout: 30000,
                 strip_disabled_mcp_tools: true,
             },
+            enabled: true,
         })
     }),
 
     http.put('/api/v1/mcp/config', async ({ request }) => {
         const body = await request.json() as any
         return HttpResponse.json({ success: true, config: body })
+    }),
+
+    // Applied MCP routing snapshot: the MCP Tools / Server Tools / profile pages
+    // read tool state from here, so mock mode needs it for the pages to populate.
+    http.get('/api/v1/mcp/routing', () => {
+        const tool = (sourceId: string, name: string, description: string, implementation = 'mcp', usage = { client: true, gateway: false }) => ({
+            source_id: sourceId,
+            name,
+            normalized_name: `tingly_box_mcp__${sourceId}__${name}`,
+            enabled: true,
+            implementation,
+            description,
+            usage,
+            input_schema: { type: 'object', properties: {} },
+        })
+        const filesystem = {
+            id: 'filesystem', name: 'Filesystem', origin: 'builtin', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-filesystem', state: 'connected', processing: 'standard',
+            tools: [tool('filesystem', 'read_file', 'Read a file'), tool('filesystem', 'write_file', 'Write a file'), tool('filesystem', 'list_directory', 'List a directory')],
+        }
+        const github = {
+            id: 'github', name: 'GitHub', origin: 'external', transport: 'http',
+            address: 'https://api.githubcopilot.com/mcp', state: 'connected', processing: 'standard',
+            tools: [tool('github', 'search_repositories', 'Search repositories'), tool('github', 'create_issue', 'Create an issue'), tool('github', 'get_pull_request', 'Get a pull request')],
+        }
+        const postgres = {
+            id: 'postgres', name: 'Postgres', origin: 'external', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-postgres', state: 'connected', processing: 'standard',
+            tools: [tool('postgres', 'query', 'Run a query')],
+        }
+        const serverWebtools = {
+            id: 'server-webtools', name: 'Web tools', origin: 'builtin', transport: 'stdio',
+            address: 'Runs inside Tingly Box', state: 'connected', processing: 'standard',
+            tools: [
+                { ...tool('server-webtools', 'mcp_web_search', 'Web search via DeepSeek', 'mcp', { client: false, gateway: true }), backend: 'deepseek', ready: true },
+                { ...tool('server-webtools', 'mcp_web_fetch', 'Fetch a URL via DeepSeek', 'mcp', { client: false, gateway: true }), backend: 'deepseek', ready: true },
+            ],
+        }
+        const advisor = {
+            id: 'advisor', name: 'Built-in Advisor', origin: 'builtin', transport: 'inprocess',
+            address: '', state: 'connected', processing: 'standard',
+            tools: [tool('advisor', 'advisor', 'Consult a second model', 'mcp', { client: true, gateway: false })],
+        }
+        return HttpResponse.json({
+            success: true,
+            enabled: true,
+            routing: {
+                sources: [filesystem, github, postgres, serverWebtools, advisor].filter((source) => !isNewcomer || mockBuiltinMcpSources.has(source.id)),
+                profiles: isNewcomer ? [
+                    { id: 'default', name: 'MCP Integration', endpoint: '/api/v1/mcp/default', enabled: true, default: true, sources: [] },
+                ] : [
+                    { id: 'default', name: 'MCP Integration', endpoint: '/api/v1/mcp/default', enabled: true, default: true, sources: [filesystem, github] },
+                    { id: 'prof-1a2b3c4d', name: 'Work repos', endpoint: '/api/v1/mcp/prof-1a2b3c4d', enabled: true, default: false, sources: [github] },
+                ],
+            },
+        })
     }),
 
     http.get('/api/v1/mcp/clients', () => {
@@ -3158,7 +3467,9 @@ export const handlers = [
         // A description that is not English gets a canned English subject, so
         // the answer reads like a real expansion in the screenshots.
         const described = typeof user === 'string' ? user.replace(/^Description:\s*/, '') : null
-        const idea = described === null ? null : /^[\x00-\x7f]*$/.test(described) ? described : 'a girl holding a red umbrella in a neon-lit alley on a rainy night'
+        const idea = described !== null && /[^\p{ASCII}]/u.test(described)
+            ? 'a girl holding a red umbrella in a neon-lit alley on a rainy night'
+            : described
         const content = idea !== null
             ? /comma-separated list of tags/i.test(system)
                 ? `digital illustration, ${idea}, centered composition, soft rim light, muted teal and amber palette, fine grain, detailed background`
@@ -3375,7 +3686,7 @@ export const handlers = [
 
     http.post('/api/v1/tokens', async ({request}) => {
         const body = await request.json() as any
-        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString()}
+        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString(), permissions: [] as string[]}
         mockSharingKeys = [token, ...mockSharingKeys]
         return HttpResponse.json({...token, token: token.token_id}, {status: 201})
     }),
@@ -3384,6 +3695,21 @@ export const handlers = [
         const body = await request.json() as any
         mockSharingKeys = mockSharingKeys.map((token) => token.token_id === params.tokenId ? {...token, team_id: body.team_id} : token)
         return HttpResponse.json(mockSharingKeys.find((token) => token.token_id === params.tokenId))
+    }),
+
+    http.put('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        const permission = params.permission as string
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: Array.from(new Set([...(key.permissions ?? []), permission]))}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
+    }),
+
+    http.delete('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: (key.permissions ?? []).filter((value) => value !== params.permission)}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
     }),
 
     http.put('/api/v1/tokens/:tokenId/:action', ({params}) => {
@@ -3400,6 +3726,7 @@ export const handlers = [
     http.get('/api/v1/usage/stats', ({ request }) => {
         const url = new URL(request.url)
         const groupBy = url.searchParams.get('group_by')
+        const teamID = url.searchParams.get('team_id')
         const userID = url.searchParams.get('user_id')
         const modelParam = url.searchParams.get('model')
         const providerParam = url.searchParams.get('provider')
@@ -3409,7 +3736,18 @@ export const handlers = [
             { key: 'user-design', user_id: 'user-design', request_count: 1256, total_tokens: 5790000, total_input_tokens: 3110000, total_output_tokens: 2260000, cache_read_tokens: 420000, cache_write_tokens: 50400, error_count: 4, error_rate: 0.0032 },
             { key: 'user-mobile', user_id: 'user-mobile', request_count: 934, total_tokens: 3680000, total_input_tokens: 2180000, total_output_tokens: 1420000, cache_read_tokens: 80000, cache_write_tokens: 9600, error_count: 19, error_rate: 0.0203 },
             { key: 'user-support', user_id: 'user-support', request_count: 226, total_tokens: 930000, total_input_tokens: 540000, total_output_tokens: 370000, cache_read_tokens: 20000, cache_write_tokens: 2400, error_count: 1, error_rate: 0.0044 },
-        ]
+        ].filter(row => (!userID || row.user_id === userID) && (!teamID || mockSharingKeys.some(
+            key => key.user_id === row.user_id && key.team_id === teamID,
+        )))
+        if (groupBy === 'team_user') {
+            const data = userUsage.flatMap(row => {
+                const token = mockSharingKeys.find(key => key.user_id === row.user_id)
+                if (!token && row.user_id !== 'admin') return []
+                const key = token?.team_id ?? ''
+                return [{ ...row, key }]
+            })
+            return HttpResponse.json({ success: true, data })
+        }
         if (groupBy === 'user') {
             const scopeKey = modelParam ? `model:${modelParam}` : providerParam ? `provider:${providerParam}` : ''
             if (!scopeKey) {
@@ -3532,10 +3870,32 @@ export const handlers = [
             },
         ]
 
+        const scoped = !!(userID || teamID)
+        const userScale = scoped ? userUsage.reduce((sum, row) => sum + row.total_tokens, 0) / 46480000 : 1
+        const scale = (value: number) => Math.round(value * userScale)
+        const models = modelUsageBase
+            .map((model) => {
+                const requestCount = scale(model.request_count)
+                const errorCount = scale(model.error_count)
+                return {
+                    ...model,
+                    request_count: requestCount,
+                    total_tokens: scale(model.total_tokens),
+                    total_input_tokens: scale(model.total_input_tokens),
+                    total_output_tokens: scale(model.total_output_tokens),
+                    cache_read_tokens: scale(model.cache_read_tokens),
+                    cache_write_tokens: scale(model.cache_write_tokens),
+                    streamed_count: scale(model.streamed_count),
+                    error_count: errorCount,
+                    error_rate: requestCount > 0 ? errorCount / requestCount : 0,
+                }
+            })
+            .filter((stat) => !scoped || stat.total_tokens > 0)
+
         if (groupBy === 'provider') {
-            const providerNames = new Map(modelUsageBase.map((m) => [m.provider_uuid, m.provider_name]))
+            const providerNames = new Map(models.map((m) => [m.provider_uuid, m.provider_name]))
             const totalsByProvider = new Map<string, { request_count: number; total_tokens: number; total_input_tokens: number; total_output_tokens: number; cache_read_tokens: number; cache_write_tokens: number; error_count: number }>()
-            for (const m of modelUsageBase) {
+            for (const m of models) {
                 const totals = totalsByProvider.get(m.provider_uuid) || { request_count: 0, total_tokens: 0, total_input_tokens: 0, total_output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, error_count: 0 }
                 totals.request_count += m.request_count
                 totals.total_tokens += m.total_tokens
@@ -3558,30 +3918,7 @@ export const handlers = [
             })
         }
 
-        const userScale = userID
-            ? (userUsage.find((item) => item.user_id === userID)?.total_tokens || 0) / 46480000
-            : 1
-        const scale = (value: number) => Math.round(value * userScale)
-        return HttpResponse.json({
-            success: true,
-            data: modelUsageBase
-                .map((model) => {
-                    const requestCount = scale(model.request_count)
-                    const errorCount = scale(model.error_count)
-                    return {
-                        ...model,
-                        request_count: requestCount,
-                        total_tokens: scale(model.total_tokens),
-                        total_input_tokens: scale(model.total_input_tokens),
-                        total_output_tokens: scale(model.total_output_tokens),
-                        cache_read_tokens: scale(model.cache_read_tokens),
-                        cache_write_tokens: scale(model.cache_write_tokens),
-                        error_count: errorCount,
-                        error_rate: requestCount > 0 ? errorCount / requestCount : 0,
-                    }
-                })
-                .filter((stat) => !userID || stat.total_tokens > 0),
-        })
+        return HttpResponse.json({ success: true, data: models })
     }),
 
     http.get('/api/v1/usage/timeseries', ({ request }) => {
@@ -3602,6 +3939,17 @@ export const handlers = [
 
         const generatePoints = (count: number, intervalMs: number, baseTokens = 800000, workdayBias = false) => {
             const origin = startTimeStr ? new Date(startTimeStr) : new Date(now.getTime() - (count - 1) * intervalMs)
+            // Cold-cache windows: a model/provider switch or cache expiry after
+            // an idle gap drops the cache hit rate for these buckets. Kept
+            // deterministic so the dashboard's low-cache annotation (and its
+            // screenshots) always has an obvious sample to point at.
+            const coldIndices = new Set<number>()
+            if (workdayBias) {
+                const fractions = intervalMs >= 24 * 60 * 60 * 1000
+                    ? (count >= 14 ? [0.2, 0.55, 0.8] : [0.4])
+                    : (count >= 8 ? [0.35, 0.7] : [])
+                fractions.forEach((f) => coldIndices.add(Math.round(count * f)))
+            }
             let cacheNoise = 0
             return Array.from({ length: count }, (_, i) => {
                 const ts = new Date(origin.getTime() + i * intervalMs)
@@ -3625,7 +3973,8 @@ export const handlers = [
                 const easedWarmup = 1 - Math.pow(1 - warmupProgress, 2)
                 cacheNoise = cacheNoise * 0.82 + (Math.random() - 0.5) * 0.022
                 const steadyCacheRatio = Math.min(0.985, Math.max(0.9, 0.945 + cacheNoise))
-                const cacheRatio = 0.15 + (steadyCacheRatio - 0.15) * easedWarmup
+                const warmedRatio = 0.15 + (steadyCacheRatio - 0.15) * easedWarmup
+                const cacheRatio = coldIndices.has(i) ? 0.04 + Math.random() * 0.12 : warmedRatio
                 const cache = Math.round(prompt * cacheRatio)
                 const input = prompt - cache
                 return {
@@ -3644,7 +3993,11 @@ export const handlers = [
         }
 
         let data
-        if (interval === 'minute') {
+        if (interval === '5m') {
+            // today / yesterday: the five-minute buckets the chart draws
+            const count = inferCount(5 * 60 * 1000) || 288
+            data = generatePoints(Math.min(count, 288), 5 * 60 * 1000, 5000, true)
+        } else if (interval === 'minute') {
             // today / yesterday: one point per 15 minutes → 96 points
             const count = inferCount(15 * 60 * 1000) || 96
             data = generatePoints(Math.min(count, 96), 15 * 60 * 1000, 12000, true)
@@ -3703,8 +4056,15 @@ export const handlers = [
             )
             const ttft = (m.streamed && !isError) ? Math.round(latency * (0.05 + Math.random() * 0.15)) : 0
             const ts = new Date(dayStart.getTime() + Math.random() * (now - dayStart.getTime()))
+            // Who sent it: the main account or a team's sharing key.
+            const owner = [
+                { user_id: 'admin', team_id: '' },
+                { user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002' },
+                { user_id: 'user-design', team_id: defaultMockTeamID },
+            ][i % 3]
             return {
                 id: i + 1,
+                ...owner,
                 provider_uuid: `mock-provider-${m.provider_name.toLowerCase()}`,
                 provider_name: m.provider_name,
                 model: m.model,
@@ -3727,7 +4087,12 @@ export const handlers = [
         }).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
 
         const byStatus = statusFilter ? all.filter(r => r.status === statusFilter) : all
-        const filtered = scenarioFilter ? byStatus.filter(r => r.scenario === scenarioFilter) : byStatus
+        const userFilter = url.searchParams.get('user_id') || ''
+        const teamFilter = url.searchParams.get('team_id') || ''
+        const filtered = byStatus
+            .filter(r => !scenarioFilter || r.scenario === scenarioFilter)
+            .filter(r => !userFilter || r.user_id === userFilter)
+            .filter(r => !teamFilter || r.team_id === teamFilter)
         const page = filtered.slice(offset, offset + limit)
 
         return HttpResponse.json({
@@ -3799,7 +4164,7 @@ export const handlers = [
     http.get('/api/v1/imbot-settings', () => {
         return HttpResponse.json({
             success: true,
-            settings: [
+            settings: isNewcomer ? [] : [
                 {
                     uuid: 'mock-bot-001',
                     name: 'My Claude Code Bot',
@@ -3849,7 +4214,20 @@ export const handlers = [
                     created_at: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
                     auth: { clientId: 'ding-mock-app-key' },
                 },
+                // A WeChat bot whose session expired: it keeps running but
+                // holds off polling until paused_until (see statuses below).
+                {
+                    uuid: 'mock-bot-004', name: 'Support Weixin', platform: 'weixin', enabled: true, auth_type: 'qr',
+                    default_cwd: '/home/user/support', default_agent: 'claude_code', chat_id_lock: '',
+                    created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), auth: { bot_id: 'wx-mock-bot' },
+                },
             ],
+            statuses: isNewcomer ? {} : {
+                'mock-bot-004': {
+                    uuid: 'mock-bot-004', name: 'Support Weixin', platform: 'weixin', running: true,
+                    error: 'session expired', paused_until: Math.floor(Date.now() / 1000) + 47 * 60,
+                },
+            },
         })
     }),
 
@@ -3895,6 +4273,21 @@ export const handlers = [
     // Bot access + interaction APIs. The fixtures intentionally include an
     // authorized Direct Chat, an observed-but-denied Direct Chat, and a Group
     // so the Notify work surface can exercise every primary state.
+    // Batch capability read (GET /api/v1/bots/capabilities?bots=a,b) — the
+    // bots pages use this in place of one request per bot. Mirrors the
+    // single-bot fixture below, keyed by the requested UUIDs.
+    http.get('/api/v1/bots/capabilities', ({ request }) => {
+        const uuids = new URL(request.url).searchParams.get('bots')?.split(',').filter(Boolean) ?? []
+        return HttpResponse.json({bots: uuids.map((uuid) => ({
+            bot_uuid: uuid,
+            capabilities: [
+                {bot_uuid: uuid, capability: 'remote_control', enabled: true, config: {}},
+                {bot_uuid: uuid, capability: 'notify', enabled: true, config: {}},
+            ],
+            bot_running: true,
+        }))})
+    }),
+
     http.get('/api/v1/bots/:bot/capabilities', ({ params }) => {
         return HttpResponse.json({capabilities: [
             {bot_uuid: params.bot, capability: 'remote_control', enabled: true, config: {}},
@@ -3948,6 +4341,10 @@ export const handlers = [
         })
     }),
 
+    http.put('/api/v1/bots/:bot/chats/:chat/permissions', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/chats/:chat/alias', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/groups/:group/alias', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/groups/:group/actors/:actor', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/chats/:chat/permissions/:capability/:action', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/chats/:chat/blocked', () => HttpResponse.json({ok: true})),
     http.delete('/api/v1/bots/:bot/chats/:chat', () => HttpResponse.json({ok: true})),
@@ -3979,6 +4376,19 @@ export const handlers = [
         ],
     })),
     http.put('/api/v1/bots/:bot/groups/:group/actors/:actor/permissions/:capability/:action', () => HttpResponse.json({ok: true})),
+    http.get('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        const invite = mockGroupInvites.get(mockInviteKey(String(params.bot), String(params.group)))
+        return HttpResponse.json(invite ? {active: true, invite} : {active: false})
+    }),
+    http.post('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        const invite = makeMockInvite(String(params.bot), String(params.group))
+        mockGroupInvites.set(mockInviteKey(String(params.bot), String(params.group)), invite)
+        return HttpResponse.json({active: true, invite})
+    }),
+    http.delete('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        mockGroupInvites.delete(mockInviteKey(String(params.bot), String(params.group)))
+        return HttpResponse.json({ok: true})
+    }),
     http.put('/api/v1/bots/:bot/groups/:group/capabilities/:capability', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/groups/:group/blocked', () => HttpResponse.json({ok: true})),
 
@@ -4209,7 +4619,7 @@ export const handlers = [
     http.get('/api/v1/config/dsh/status', () => HttpResponse.json({
         success: true, state: 'applied', path: '~/.dsh/settings.yaml', differences: [],
     })),
-    // WorkBuddy: starts "not applied" so Auto Config is the obvious next step.
+    // WorkBuddy: starts "not applied" so Apply Config is the obvious next step.
     http.get('/api/v1/config/workbuddy/status', () => HttpResponse.json({
         success: true, state: 'not_applied', path: '~/.workbuddy/models.json, ~/.workbuddy-ai/models.json', differences: [],
     })),
@@ -4241,6 +4651,33 @@ export const handlers = [
         success: true, updatedFiles: ['~/.claude/settings.json'], backupPaths: [],
     })),
 
+    // The dialog preview (mock: the main rule's request_model on every slot,
+    // no 1M; the real rules are internal/agent PreviewMainClaudeCode).
+    http.post('/api/v1/config/claude/preview', async ({ request }) => {
+        const body = await request.json().catch(() => ({})) as { preferences?: Record<string, string>; defaults?: boolean; baseUrl?: string }
+        const main = getMockRulesForScenario('claude_code').find(r => r.uuid === 'builtin:claude_code:cc')
+        const model = main?.request_model || 'cc'
+        const preferences: Record<string, string> = {
+            ...(body.defaults ? mockMainClaudeCodePreferences : (body.preferences ?? mockMainClaudeCodePreferences)),
+            ANTHROPIC_MODEL: model,
+            ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+            ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+            ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+            ANTHROPIC_DEFAULT_FABLE_MODEL: model,
+            CLAUDE_CODE_SUBAGENT_MODEL: model,
+        }
+        const baseUrl = (body.baseUrl || 'http://localhost:12580').replace(/\/$/, '')
+        const env: Record<string, string> = Object.fromEntries(Object.entries(preferences).filter(([, v]) => v !== ''))
+        delete env.ANTHROPIC_MODEL
+        Object.assign(env, {
+            ANTHROPIC_BASE_URL: `${baseUrl}/tingly/claude_code`,
+            ANTHROPIC_AUTH_TOKEN: 'tingly-box-mock-token',
+            TINGLY_API_URL: baseUrl,
+            NO_PROXY: 'localhost,127.0.0.1,::1',
+        })
+        return HttpResponse.json({ success: true, preferences, env })
+    }),
+
     http.get('/api/v1/config/claude', () => {
         return HttpResponse.json({
             success: true,
@@ -4259,6 +4696,7 @@ export const handlers = [
             exists: true,
             preferences: { model_reasoning_effort: 'high' },
             writeCatalog: true,
+            respectSystemProxy: false,
         })
     }),
 
@@ -4301,6 +4739,11 @@ export const handlers = [
                 { type: 'session', balance: false, text: '14% left', used_percent: 86, resets_at: hours(2.2), limit_reached: false },
                 { type: 'weekly', balance: false, text: '81% left', used_percent: 19, resets_at: hours(80), limit_reached: false },
             ]
+        // ?mockQuota=lastKnown: the route's provider was refused after a good
+        // reading, so the segments are last-known (.design/quota-freshness.md).
+        if (new URLSearchParams(window.location.search).get('mockQuota') === 'lastKnown') {
+            for (const seg of quota) Object.assign(seg, { freshness: 'unauthorized', fetched_at: hours(-3) })
+        }
         return HttpResponse.json({
             scenario: profile ? `claude_code:${profile}` : 'claude_code',
             requested_model: tier.model, provider_name: tier.provider_name, provider_model: tier.provider_model, quota,
@@ -4308,7 +4751,6 @@ export const handlers = [
     }),
 
     http.post('/api/v1/scenario/:scenario/profiles', async ({ params, request }) => {
-        const { scenario } = params as { scenario: string }
         const body = await request.json() as any
         const newProfile = {
             id: `profile-${Date.now()}`,
@@ -4372,6 +4814,7 @@ export const handlers = [
         if (body.name !== undefined) profile.name = body.name
         if (body.description !== undefined) profile.description = body.description
         if (body.unified !== undefined) profile.unified = body.unified
+        if (body.mcp_profile !== undefined) (profile as any).mcp_profile = body.mcp_profile
         profile.updated_at = new Date().toISOString()
 
         return HttpResponse.json({
@@ -4390,11 +4833,19 @@ export const handlers = [
 
     http.put('/api/v1/scenario/:scenario/profiles/:profileId/claude-config', async ({ params, request }) => {
         const { profileId } = params as { profileId: string }
-        const body = await request.json() as { preferences?: Record<string, string>; defaultMode?: string }
+        const body = await request.json() as { preferences: Record<string, string>; defaultMode?: string; overrideKeys?: string[] }
+        const current = mockProfileClaudeConfigData(profileId)
+        const basePreferences: Record<string, string> = current.basePreferences
+        const overrideKeys = body.overrideKeys ?? [
+            ...Array.from(new Set([...Object.keys(basePreferences), ...Object.keys(body.preferences)]))
+                .filter(key => !key.startsWith('ANTHROPIC_') && key !== 'CLAUDE_CODE_SUBAGENT_MODEL')
+                .filter(key => (body.preferences[key] ?? '') !== (basePreferences[key] ?? '')),
+            ...(body.defaultMode && body.defaultMode !== current.inheritedDefaultMode ? ['defaultMode'] : []),
+        ]
         mockProfileClaudeConfigs[profileId] = {
-            preferences: body.preferences || {},
-            defaultMode: body.defaultMode || 'acceptEdits',
-            hasOverrides: true,
+            preferences: body.preferences,
+            defaultMode: body.defaultMode,
+            overrideKeys,
         }
         return HttpResponse.json({ success: true, data: mockProfileClaudeConfigData(profileId) })
     }),
@@ -4433,7 +4884,7 @@ export const handlers = [
     // ============================================
     // Codex config preview / apply
     // Mirrors internal/server/module/configapply so the modal renders a real
-    // assembled config.toml (instead of "# Loading...") and Auto Config succeeds.
+    // assembled config.toml (instead of "# Loading...") and Apply Config succeeds.
     // ============================================
     http.post('/api/v1/config/preview/codex', async ({ request }) => {
         const body = await request.json().catch(() => ({})) as any
@@ -4453,6 +4904,11 @@ export const handlers = [
             if (v) lines.push(`${k} = "${v}"`)
         }
         lines.push('')
+        if (body?.respectSystemProxy === true) {
+            lines.push('[features]')
+            lines.push('respect_system_proxy = true')
+            lines.push('')
+        }
         lines.push('[model_providers.tingly-box]')
         lines.push('name = "OpenAI using Tingly Box"')
         lines.push(`base_url = "${baseUrl}"`)
@@ -4508,5 +4964,8 @@ export const handlers = [
             message: 'Codex configuration applied',
         })
     }),
+    // Before Projects': a remote host's ids and the merged lists (D14).
+    ...remoteGatewayHandlers,
     ...projectsHandlers,
+    ...remoteHostsHandlers,
 ]

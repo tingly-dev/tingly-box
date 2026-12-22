@@ -113,6 +113,8 @@ func (r *Router) evaluateOp(ctx *RequestContext, op *SmartOp) OpEvalResult {
 		return r.evaluateContextUserOp(ctx, op)
 	case PositionLatestUser:
 		return r.evaluateLatestUserOp(ctx, op)
+	case PositionFirstUser:
+		return r.evaluateFirstUserOp(ctx, op)
 	case PositionToken:
 		return r.evaluateTokenOp(ctx, op)
 	case PositionServiceTTFT:
@@ -355,6 +357,46 @@ func evaluateTextContains(op *SmartOp, text, label string, containsOp, regexOp S
 	default:
 		res.Actual = snippetHead(text, snippetHeadLen)
 		res.Reason = fmt.Sprintf("unsupported %s op %q", label, op.Operation)
+	}
+	return res
+}
+
+// evaluateFirstUserOp evaluates the first_user position: the initial user
+// prompt carried in this request's history. Unlike latest_user it does not
+// look at the most recent turn, so a multi-turn request keeps matching on the
+// same opening text. The value is empty when the request has no user message
+// or when the first user-role message carries no text (e.g. history starts on
+// a tool_result after truncation/compaction); in that case no op matches, and
+// the rule falls through to the default services.
+func (r *Router) evaluateFirstUserOp(ctx *RequestContext, op *SmartOp) OpEvalResult {
+	res := newOpResult(op)
+	value, err := op.String()
+	if err != nil {
+		log.Printf("[smart_routing] invalid first user value '%s': %v", op.Value, err)
+		res.Reason = fmt.Sprintf("invalid value: %v", err)
+		return res
+	}
+	switch op.Operation {
+	case OpFirstUserContains:
+		first := ctx.GetFirstUserMessage()
+		if !ctx.FirstUserHasText {
+			res.Reason = "no first user message text (empty history or first user turn is a tool_result)"
+			return res
+		}
+		res.Matched = strings.Contains(first, value)
+		res.Actual = snippetAround(first, value)
+		res.Reason = fmt.Sprintf("first user contains %q", value)
+	case OpFirstUserRequestType:
+		if !ctx.FirstUserHasText {
+			res.Actual = ctx.FirstUserContentType
+			res.Reason = "no first user message text"
+			return res
+		}
+		res.Actual = ctx.FirstUserContentType
+		res.Matched = ctx.FirstUserContentType == value
+		res.Reason = fmt.Sprintf("first content_type %q == %q", ctx.FirstUserContentType, value)
+	default:
+		res.Reason = fmt.Sprintf("unsupported first_user op %q", op.Operation)
 	}
 	return res
 }

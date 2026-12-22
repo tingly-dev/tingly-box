@@ -1,5 +1,5 @@
 import type { Theme } from '@mui/material/styles';
-import { lightPalette } from '@/theme/palettes/light';
+import { lightPalette } from '@tingly/ui/theme/palettes/light';
 
 // Token color palette with semantic meaning
 // These colors should be used with theme palette in components
@@ -41,6 +41,14 @@ const compactNumberFormatter = new Intl.NumberFormat('en-US', {
 });
 
 export const formatNumber = (n: number): string => compactNumberFormatter.format(n);
+
+const exactNumberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+// Compact value with the exact one beside it, for chart tooltips where the
+// precise count matters: "1.23M (1,234,567)". Below 1,000 compact notation
+// adds nothing (and would round 12.34 to 12.3), so the exact value is shown alone.
+export const formatNumberWithExact = (n: number): string =>
+    Math.abs(n) < 1000 ? exactNumberFormatter.format(n) : `${formatNumber(n)} (${exactNumberFormatter.format(n)})`;
 
 // The backend's total_tokens field is deliberately input+output only (cache
 // is billed separately — see .design/usage-tracking.md), so any

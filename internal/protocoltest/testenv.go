@@ -73,12 +73,20 @@ func (env *TestEnv) FlushRecordSinks(ctx context.Context, scenarios ...typ.RuleS
 type TestEnvOption func(*testEnvConfig)
 
 type testEnvConfig struct {
-	recordDir         string
-	mcpEnabled        bool
-	mcpConfig         *typ.MCPRuntimeConfig
-	guardrailsRuntime *guardrails.Guardrails
-	servertools       []servertool.ToolProvider
-	client            Client
+	recordDir             string
+	mcpConfig             *typ.MCPRuntimeConfig
+	guardrailsRuntime     *guardrails.Guardrails
+	servertools           []servertool.ToolProvider
+	client                Client
+	unknownModelMaxTokens int
+}
+
+// NewTestEnvOptionWithUnknownModelMaxTokens opts the env into the
+// unknown_model_max_tokens fallback cap. The virtual test model is not in the
+// catalog, so suites that assert on a concrete model limit (the output-limit
+// and thinking×limit matrices) need this to give it an effective limit.
+func NewTestEnvOptionWithUnknownModelMaxTokens(maxTokens int) TestEnvOption {
+	return func(cfg *testEnvConfig) { cfg.unknownModelMaxTokens = maxTokens }
 }
 
 // NewTestEnvOptionWithRecordDir creates an option to set the record directory.
@@ -89,16 +97,9 @@ func NewTestEnvOptionWithRecordDir(dir string) TestEnvOption {
 	}
 }
 
-// NewTestEnvOptionWithMCP creates an option to enable the MCP feature flag.
-func NewTestEnvOptionWithMCP() TestEnvOption {
-	return func(cfg *testEnvConfig) {
-		cfg.mcpEnabled = true
-	}
-}
-
 // NewTestEnvOptionWithMCPConfig seeds real remote MCP sources before gateway startup.
 func NewTestEnvOptionWithMCPConfig(config *typ.MCPRuntimeConfig) TestEnvOption {
-	return func(cfg *testEnvConfig) { cfg.mcpEnabled = true; cfg.mcpConfig = config }
+	return func(cfg *testEnvConfig) { cfg.mcpConfig = config }
 }
 
 // NewTestEnvOptionWithGuardrails enables the Guardrails extension for the
@@ -110,12 +111,11 @@ func NewTestEnvOptionWithGuardrails(runtime *guardrails.Guardrails) TestEnvOptio
 }
 
 // NewTestEnvOptionWithServertoolProviders registers in-process server tools
-// (see EchoServertoolProvider) and enables the MCP extension so the gateway
+// (see EchoServertoolProvider) so the gateway
 // injects and executes them.
 func NewTestEnvOptionWithServertoolProviders(providers ...servertool.ToolProvider) TestEnvOption {
 	return func(cfg *testEnvConfig) {
 		cfg.servertools = append(cfg.servertools, providers...)
-		cfg.mcpEnabled = true
 	}
 }
 
@@ -297,11 +297,11 @@ func NewTestEnvForCLI(opts ...TestEnvOption) (*TestEnv, error) {
 	}
 
 	core, err := newGatewayCore("pv-env-*", func(ac *appconfig.AppConfig) {
+		if cfg.unknownModelMaxTokens > 0 {
+			_ = ac.GetGlobalConfig().SetUnknownModelMaxTokens(cfg.unknownModelMaxTokens)
+		}
 		if cfg.mcpConfig != nil {
 			_ = ac.GetGlobalConfig().SetToolConfig("mcp_runtime", cfg.mcpConfig)
-		}
-		if cfg.mcpEnabled {
-			_ = ac.GetGlobalConfig().SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP, true)
 		}
 		if cfg.guardrailsRuntime != nil {
 			_ = ac.GetGlobalConfig().SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails, true)

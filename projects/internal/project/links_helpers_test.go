@@ -32,6 +32,32 @@ type fakeGitHub struct {
 	// every read reports.
 	block chan struct{}
 	rate  GitHubRate
+	// prFiles are the files of each PR, as GitHub lists them.
+	prFiles map[int][]GitHubFile
+	// tokenFail is why there is no token to push with.
+	tokenFail error
+	// gitURL is where the tools' git pushes: a local bare repository.
+	gitURL string
+}
+
+// fakeToken is the token the fake signs git in with: GitHub's shape, so
+// redact would also catch it.
+const fakeToken = "ghs_FakeTokenForTheTestsOnly0123456789"
+
+func (g *fakeGitHub) Credential(context.Context, GitHubRepo) (GitHubCredential, error) {
+	if g.tokenFail != nil {
+		return GitHubCredential{}, g.tokenFail
+	}
+	return GitHubCredential{Token: fakeToken, Username: "x-access-token", Source: "fake"}, nil
+}
+
+// GitURL keeps every test's git off the network: a fixture without a bare
+// repository pushes to one that is not there.
+func (g *fakeGitHub) GitURL(GitHubRepo) string {
+	if g.gitURL == "" {
+		return "/nonexistent/fake-github.git"
+	}
+	return g.gitURL
 }
 
 func newFakeGitHub() *fakeGitHub {
@@ -93,18 +119,29 @@ func (g *fakeGitHub) Comment(_ context.Context, r GitHubRepo, n int, body string
 
 func (g *fakeGitHub) OpenPR(_ context.Context, r GitHubRepo, branch string) (*GitHubItem, error) {
 	err := g.log("open-pr %s %s", r.Slug(), branch)
-	return g.existing, err
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.existing != nil {
+		return g.existing, err
+	}
+	// Like GitHub: the open PR whose head is the branch, whoever opened it.
+	for n := 1; n <= g.next; n++ {
+		if it, ok := g.items[n]; ok && it.IsPR && it.State == "open" && it.Head == branch {
+			return &it, err
+		}
+	}
+	return nil, err
 }
 
 func (g *fakeGitHub) CreatePR(_ context.Context, r GitHubRepo, title, body, head, base string, draft bool) (GitHubItem, error) {
 	if err := g.log("create-pr %s %q head=%s base=%s draft=%t", r.Slug(), title, head, base, draft); err != nil {
 		return GitHubItem{}, err
 	}
-	return g.add(db.LinkPR, title, func(it *GitHubItem) { it.Head, it.Base, it.Draft = head, base, draft }), nil
+	return g.add(db.LinkPR, title, func(it *GitHubItem) { it.Head, it.Base, it.Draft, it.Body = head, base, draft, body }), nil
 }
 
-func (g *fakeGitHub) SquashPR(_ context.Context, r GitHubRepo, n int, sha, title, message string) error {
-	if err := g.log("squash-pr %s #%d sha=%s title=%q message=%q", r.Slug(), n, sha, title, message); err != nil {
+func (g *fakeGitHub) MergePR(_ context.Context, r GitHubRepo, n int, method, sha, title, message string) error {
+	if err := g.log("%s-pr %s #%d sha=%s title=%q message=%q", method, r.Slug(), n, sha, title, message); err != nil {
 		return err
 	}
 	if g.mergeFail != nil {
@@ -138,6 +175,9 @@ func (g *fakeGitHub) UpdatePR(_ context.Context, r GitHubRepo, n int, title, bod
 	if title != nil {
 		it.Title = *title
 	}
+	if body != nil {
+		it.Body = *body
+	}
 	if base != nil {
 		it.Base = *base
 	}
@@ -169,6 +209,20 @@ func (g *fakeGitHub) UpdateIssue(_ context.Context, r GitHubRepo, n int, title, 
 	return it, nil
 }
 
+func (g *fakeGitHub) Close(_ context.Context, r GitHubRepo, n int) (GitHubItem, error) {
+	if err := g.log("close %s #%d", r.Slug(), n); err != nil {
+		return GitHubItem{}, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	it := g.items[n]
+	it.State = "closed"
+	g.items[n] = it
+	// Like the issues API: no branches in the answer.
+	it.Head, it.Base, it.Draft = "", "", false
+	return it, nil
+}
+
 func (g *fakeGitHub) Read(_ context.Context, r GitHubRepo, n int) (GitHubItem, error) {
 	err := g.log("read %s #%d", r.Slug(), n)
 	if g.block != nil {
@@ -186,6 +240,13 @@ func (g *fakeGitHub) Read(_ context.Context, r GitHubRepo, n int) (GitHubItem, e
 	}
 	it.Rate = g.rate
 	return it, err
+}
+
+func (g *fakeGitHub) PRFiles(_ context.Context, r GitHubRepo, n int) ([]GitHubFile, error) {
+	err := g.log("files %s #%d", r.Slug(), n)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.prFiles[n], err
 }
 
 func (g *fakeGitHub) set(n int, mod func(*GitHubItem)) {
@@ -207,6 +268,10 @@ type linksFixture struct {
 	remote string
 	repo   string
 	events []string
+	// approvals are what the tools asked the user; answer is what the user
+	// says (by default no, with no reason).
+	approvals []Approval
+	answer    func(Approval) (bool, string)
 }
 
 func newLinksFixture(t *testing.T) *linksFixture {
@@ -226,11 +291,20 @@ func newLinksFixture(t *testing.T) *linksFixture {
 	f.worker.Cwd, f.worker.RepoPath, f.worker.Branch, f.worker.BaseBranch = repo, repo, "tp/work", "main"
 	require.NoError(t, f.store.SaveThread(f.worker))
 	gh := newFakeGitHub()
+	gh.gitURL = remote
 	lf := &linksFixture{toolsFixture: f, gh: gh, remote: remote, repo: repo}
 	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	lf.clock = &now
 	lf.links = NewLinks(f.store, gh, func(id string) { lf.events = append(lf.events, id) })
 	lf.links.now = func() time.Time { return *lf.clock }
+	lf.links.approve = func(_ context.Context, _ string, a Approval) (bool, string, error) {
+		lf.approvals = append(lf.approvals, a)
+		if lf.answer == nil {
+			return false, "", nil
+		}
+		ok, why := lf.answer(a)
+		return ok, why, nil
+	}
 	f.svc.Links = lf.links
 	return lf
 }
@@ -267,3 +341,15 @@ func (f *linksFixture) remoteBranches(t *testing.T) []string {
 	t.Helper()
 	return strings.Fields(strings.ReplaceAll(run(t, f.remote, "git", "branch", "--format=%(refname:short)"), "*", ""))
 }
+
+// setAuto sets the groups the project auto-approves.
+func (f *linksFixture) setAuto(t *testing.T, groups ...string) {
+	t.Helper()
+	p, err := f.store.GetProject(f.p.ID)
+	require.NoError(t, err)
+	p.GitHubAuto = append([]string{}, groups...)
+	require.NoError(t, f.store.SaveProject(p))
+}
+
+// allowAll makes the user allow everything the tools ask.
+func (f *linksFixture) allowAll() { f.answer = func(Approval) (bool, string) { return true, "" } }

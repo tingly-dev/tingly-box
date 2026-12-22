@@ -67,7 +67,7 @@ func TestDuplicateTeam_CopiesRoutingNotKeys(t *testing.T) {
 	assert.Equal(t, "Research copy 2", second.Name)
 }
 
-func TestDuplicateTeam_DefaultTeamInheritsFlags(t *testing.T) {
+func TestDuplicateTeam_DefaultTeamCopiesFlags(t *testing.T) {
 	cfg := newSlotTestConfig(t)
 	cfg.Rules = append(cfg.Rules, typ.Rule{UUID: "default-team-rule", Scenario: typ.ScenarioTeam, RequestModel: "m", Active: true})
 	require.NoError(t, cfg.SetScenarioConfig(typ.ScenarioConfig{Scenario: typ.ScenarioTeam, Flags: typ.ScenarioFlags{SkipUsage: true}}))
@@ -77,7 +77,7 @@ func TestDuplicateTeam_DefaultTeamInheritsFlags(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "From default", dup.Name)
 	require.Len(t, rulesOf(cfg, db.TeamScenario(dup.ID)), 1)
-	assert.Len(t, cfg.Scenarios, nScenarios, "the Default team's config is inherited, not snapshotted")
+	assert.Len(t, cfg.Scenarios, nScenarios+1, "the Default team's config is copied, not shared")
 	assert.True(t, cfg.GetScenarioConfig(db.TeamScenario(dup.ID)).Flags.SkipUsage)
 	assert.Len(t, rulesOf(cfg, typ.ScenarioTeam), 1, "the Default team keeps its rules")
 }

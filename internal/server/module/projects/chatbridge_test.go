@@ -124,7 +124,7 @@ func TestChatToProjectAndBack(t *testing.T) {
 		} `json:"events"`
 	}
 	require.Eventually(t, func() bool {
-		call("GET", "/threads/"+p.MainThreadID+"/events", nil, &msgs)
+		call("GET", "/projects/threads/"+p.MainThreadID+"/events", nil, &msgs)
 		return len(msgs.Events) == 2
 	}, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, "user", msgs.Events[0].Kind)

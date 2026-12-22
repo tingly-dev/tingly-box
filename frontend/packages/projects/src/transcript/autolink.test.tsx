@@ -6,16 +6,16 @@ import TranscriptMarkdown from './Markdown';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 afterEach(cleanup);
 
-// Both renderers autolink bare URLs on their own (remark-gfm / marked), and
-// neither stops at CJK text or full-width punctuation. A URL ends where the
+// marked autolinks bare URLs on its own and does not stop at CJK text or
+// full-width punctuation. A URL ends where the
 // writer's URL ends; the rest of the sentence is still text.
 const renderers = {
-    'workspace Markdown (remark)': (text: string) => render(<Markdown text={text} />).container,
-    'workspace Markdown, conversation + safe (remark)': (text: string) => render(<Markdown text={text} conversation safe />).container,
-    'transcript Markdown (x-markdown)': (text: string) => render(<TranscriptMarkdown content={text} />).container,
+    'workspace Markdown': (text: string) => render(<Markdown text={text} />).container,
+    'workspace Markdown, conversation + safe': (text: string) => render(<Markdown text={text} conversation safe />).container,
+    'transcript Markdown': (text: string) => render(<TranscriptMarkdown content={text} />).container,
 };
 
-// href as the browser would show it: react-markdown percent-encodes, x-markdown doesn't.
+// href as the browser would show it, should it ever be percent-encoded.
 const hrefs = (container: HTMLElement) => [...container.querySelectorAll('a')].map((a) => decodeURI(a.getAttribute('href') ?? ''));
 const linkTexts = (container: HTMLElement) => [...container.querySelectorAll('a')].map((a) => a.textContent);
 

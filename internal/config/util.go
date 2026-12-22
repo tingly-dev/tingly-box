@@ -36,9 +36,13 @@ func syncContext1MSuffix(model string, enabled bool) string {
 	return model
 }
 
-// generateSecret generates a random secret for JWT
+// generateSecret returns a 256-bit random signing secret, hex-encoded.
+// crypto/rand.Read does not fail on supported platforms (Go 1.24+ crashes the
+// program rather than return an error), so there is no error to hand back.
 func generateSecret() string {
-	return fmt.Sprintf("%d", time.Now().UnixNano())
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func GenerateUserToken() (string, error) {
@@ -49,8 +53,12 @@ func GenerateModelToken() (string, error) {
 	return GenerateSecureToken("tb-model-")
 }
 
+func GenerateMCPToken() (string, error) {
+	return GenerateSecureToken("tb-mcp-")
+}
+
 // GenerateSecureToken generates a cryptographically random token for user authentication
-// The token is a 256-bit (32 byte) random value, hex-encoded, with a "tingly-box-" prefix
+// The token is a 256-bit (32 byte) random value, hex-encoded, after prefix
 func GenerateSecureToken(prefix string) (string, error) {
 	bytes := make([]byte, 32) // 256 bits
 	if _, err := rand.Read(bytes); err != nil {

@@ -11,13 +11,12 @@ import {
     ListItemText,
     Popover,
     Stack,
-    Switch,
     TextField,
     Tooltip,
     Typography,
 } from '@mui/material';
-import React, { useCallback, useRef, useState } from 'react';
-import {Trans, useTranslation} from 'react-i18next';
+import React, { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/services/api';
 import { useProfileContext } from '@/contexts/ProfileContext';
@@ -35,10 +34,16 @@ import {
     sidebarHeaderSx,
     sidebarListScrollSx,
 } from './styles';
+import { ExperimentalLabel } from './ExperimentalLabel';
+import { GatewayHeading, useGatewayGroups } from './GatewayGroups';
+import { GroupedNav, hasGroupHeaders } from './GroupedNav';
 import type { NavItem } from './types';
 import { VersionDisplay } from '@/components/VersionDisplay';
-import { UpdatePanelDialog } from '@/components/UpdatePanelDialog';
+// Opened from the version line only: its own chunk, fetched on first open.
+const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
 import { overlay } from '@tingly/ui/theme/overlay';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
 
 
 // Shared sizing for the sidebar's nav-style rows now lives in ./styles
@@ -57,9 +62,11 @@ interface SidebarProps {
     onToggleHidden?: (id: string) => void;
     /** Hover a pinnable row to pin it to the top of the list (outside edit mode). */
     onTogglePinned?: (id: string) => void;
+    /** Off for a rail section's sidebar: its groups show flat, split by plain dividers, with no foldable headings. */
+    groupHeadings?: boolean;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActivityLabel, onClose, headerAction, editing = false, onToggleHidden, onTogglePinned }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActivityLabel, onClose, headerAction, editing = false, onToggleHidden, onTogglePinned, groupHeadings = true }) => {
     const { t } = useTranslation();
     const location = useLocation();
     const navigate = useNavigate();
@@ -71,13 +78,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
     const [addProfileAnchorEl, setAddProfileAnchorEl] = useState<HTMLElement | null>(null);
     const [newProfileName, setNewProfileName] = useState('');
     const [isCreating, setIsCreating] = useState(false);
+    const [profileHowAnchorEl, setProfileHowAnchorEl] = useState<HTMLElement | null>(null);
     const [updatePanelOpen, setUpdatePanelOpen] = useState(false);
+    // Mounted from the first open on, so closing still plays the exit transition.
+    const [updatePanelUsed, setUpdatePanelUsed] = useState(false);
+    if (updatePanelOpen && !updatePanelUsed) setUpdatePanelUsed(true);
     const addProfileInputRef = useRef<HTMLInputElement>(null);
     const [addTeamAnchorEl, setAddTeamAnchorEl] = useState<HTMLElement | null>(null);
     const [newTeamName, setNewTeamName] = useState('');
     const addTeamInputRef = useRef<HTMLInputElement>(null);
 
-    const isActive = (path: string) => location.pathname === path;
+    const current = sidebarItems.find(item => item.type !== 'divider' && (item.match ? item.match(location.pathname) : location.pathname === item.path));
+    const groups = useGatewayGroups(current?.type !== 'divider' ? current?.group : undefined, editing);
 
     const handleAddProfileClick = useCallback((e: React.MouseEvent<HTMLElement>) => {
         setAddProfileAnchorEl(e.currentTarget);
@@ -146,17 +158,34 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 {headerAction}
             </Box>
             {/* Nav Items */}
-            {body ? <Box sx={sidebarListScrollSx}>{body(onClose)}</Box> : (
+            {body ? <Box sx={sidebarListScrollSx}>{body(onClose)}</Box> : hasGroupHeaders(sidebarItems) ? (
+                <Box sx={sidebarListScrollSx}><GroupedNav items={sidebarItems} current={current} onClose={onClose} /></Box>
+            ) : (
             <List sx={sidebarListScrollSx}>
                 {sidebarItems.map((item, index) => {
                     if (item.type === 'divider') {
+                        const next = sidebarItems[index + 1];
+                        const previous = sidebarItems[index - 1];
+                        if (groupHeadings && next?.type !== 'divider' && next?.group) {
+                            // Only the pinned block gets a rule; groups have their own headings.
+                            if (previous?.type === 'divider' || !previous?.pinned) return null;
+                            return <Divider key="pins" sx={{ mx: 2, my: 0.75 }} />;
+                        }
                         return <Divider key={`divider-${index}`} sx={{ mx: 2, my: 1 }} />;
+                    }
+
+                    const group = item.group;
+                    const gatewayRow = !!group || item.pinned;
+                    const heading = groupHeadings && group && (index === 0 || sidebarItems[index - 1].type === 'divider')
+                        ? <GatewayHeading key={group} group={group} state={groups} /> : null;
+                    if (groupHeadings && group && !groups.isOpen(group)) {
+                        return heading && <React.Fragment key={item.path}>{heading}</React.Fragment>;
                     }
 
                     const isAddProfile = item.path === '#add-profile';
                     const isAddTeam = item.path === '#add-team';
                     const isAddAction = isAddProfile || isAddTeam;
-                    const active = !isAddAction && (item.match ? item.match(location.pathname) : isActive(item.path));
+                    const active = !isAddAction && current === item;
 
                     const toggleable = editing && item.hideId && onToggleHidden;
                     const pinnable = !editing && !!item.pinId && !!onTogglePinned;
@@ -165,6 +194,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                             disablePadding
                             sx={{
                                 opacity: editing && item.hidden ? 0.5 : 1,
+                                ...(gatewayRow && {
+                                    '& .MuiListItemSecondaryAction-root': { right: 12 },
+                                    ...(toggleable && { '&& > .MuiListItemButton-root': { pr: 4.25 } }),
+                                }),
                                 // The pin shows only on hover / keyboard focus; pinned rows already sit in their own group up top.
                                 '& .pin-btn': { opacity: 0, transition: 'opacity 0.12s' },
                                 '&:hover .pin-btn, & .pin-btn:focus-visible': { opacity: 1 },
@@ -174,7 +207,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                     '&&:hover > .MuiListItemButton-root, &&:focus-within > .MuiListItemButton-root': { pr: 5 },
                                 }),
                             }}
-                            secondaryAction={pinnable ? (
+                            secondaryAction={isAddProfile && !editing ? (
+                                // Cold start: "profile" means nothing yet. The info icon opens how to use one.
+                                <Tooltip title={t('layout.sidebar.profileHowTooltip')} placement="right" arrow>
+                                    <IconButton
+                                        size="small"
+                                        edge="end"
+                                        onClick={(e) => setProfileHowAnchorEl(e.currentTarget)}
+                                        aria-label={t('layout.sidebar.profileHowTooltip')}
+                                        sx={{ color: 'text.secondary', mr: 0.5 }}
+                                    >
+                                        <IconInfoCircle sx={{ fontSize: 16 }} />
+                                    </IconButton>
+                                </Tooltip>
+                            ) : pinnable ? (
                                 <Tooltip title={item.pinned ? t('layout.sidebar.unpin') : t('layout.sidebar.pinToTop')} placement="right" arrow>
                                     <IconButton
                                         className="pin-btn"
@@ -210,6 +256,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                 )}
                                 sx={{
                                     ...NAV_ROW_SX,
+                                    ...(gatewayRow && { minHeight: item.subtitle ? 50 : 44, pl: 2.5, pr: 1.25, py: 0.5 }),
                                     color: 'text.secondary',
                                     position: 'relative',
                                     '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
@@ -217,15 +264,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                 }}
                             >
                                 {item.icon && (
-                                    <ListItemIcon sx={{ minWidth: 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
+                                    <ListItemIcon sx={{ minWidth: gatewayRow ? 26 : 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
                                         {item.icon}
                                     </ListItemIcon>
                                 )}
                                 <ListItemText
-                                    primary={item.label}
+                                    primary={item.experimental ? <ExperimentalLabel label={item.label} selected={active} /> : item.label}
                                     secondary={item.subtitle}
                                     slotProps={navRowTextSlotProps(active)}
-                                    sx={{ minWidth: 0 }}
+                                    sx={{ minWidth: 0, ...(gatewayRow && { my: 0.25 }) }}
                                 />
                                 {item.count && (
                                     <Tooltip title={item.count.title} placement="right">
@@ -259,10 +306,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
 
                     return (
                         <React.Fragment key={item.path}>
+                            {heading}
                             {isAddProfile ? (
-                                <Tooltip title={t('layout.sidebar.createProfileTooltip')} arrow placement="right">
-                                    {button}
-                                </Tooltip>
+                                // The info icon explains profiles; no second tooltip on the row.
+                                button
                             ) : isAddTeam ? (
                                 <Tooltip title={t('layout.sidebar.createTeamTooltip')} arrow placement="right">
                                     {button}
@@ -295,6 +342,50 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 })}
             </List>
             )}
+            {/* How profiles work: opened from the info icon beside "New profile". */}
+            <Popover
+                open={Boolean(profileHowAnchorEl)}
+                anchorEl={profileHowAnchorEl}
+                onClose={() => setProfileHowAnchorEl(null)}
+                anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+                slotProps={{ paper: { sx: { p: 2, width: 360, mt: -0.5 } } }}
+            >
+                <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>{t('layout.sidebar.profileHowTitle')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{t('layout.sidebar.profileHowLead')}</Typography>
+                <Stack spacing={1} sx={{ mb: 1.5 }}>
+                    {[t('layout.sidebar.profileHowStep1'), t('layout.sidebar.profileHowStep2')].map((text, i) => (
+                        <Box key={i} sx={{ display: 'flex', gap: 1 }}>
+                            <Typography variant="body2" color="text.secondary" sx={{ width: 14, flexShrink: 0 }}>{i + 1}.</Typography>
+                            <Typography variant="body2">{text}</Typography>
+                        </Box>
+                    ))}
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Typography variant="body2" color="text.secondary" sx={{ width: 14, flexShrink: 0 }}>3.</Typography>
+                        <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2">{t('layout.sidebar.profileHowStep3')}</Typography>
+                            <Box sx={{ mt: 0.5, px: 1, py: 0.25, borderRadius: radius.card, bgcolor: 'action.hover' }}>
+                                <Typography variant="body2" sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>tingly-box profile &lt;name&gt;</Typography>
+                            </Box>
+                            <Typography variant="body2" sx={{ mt: 0.5 }}>{t('layout.sidebar.profileHowStep3b')}</Typography>
+                        </Box>
+                    </Box>
+                </Stack>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('layout.sidebar.profileHowNote')}</Typography>
+                <Box sx={{ mt: 1.5, display: 'flex', justifyContent: 'flex-end' }}>
+                    <Button
+                        size="small"
+                        variant="contained"
+                        onClick={() => {
+                            const anchor = profileHowAnchorEl;
+                            setProfileHowAnchorEl(null);
+                            if (anchor) handleAddProfileClick({ currentTarget: anchor } as React.MouseEvent<HTMLElement>);
+                        }}
+                    >
+                        {t('layout.addProfile')}
+                    </Button>
+                </Box>
+            </Popover>
             {/* Add Profile Popover */}
             <Popover
                 open={Boolean(addProfileAnchorEl)}
@@ -368,10 +459,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 </Tooltip>
             </Box>
             {/* Update Panel Dialog */}
-            <UpdatePanelDialog
-                open={updatePanelOpen}
-                onClose={() => setUpdatePanelOpen(false)}
-            />
+            {updatePanelUsed && (
+                <Suspense fallback={null}>
+                    <UpdatePanelDialog
+                        open={updatePanelOpen}
+                        onClose={() => setUpdatePanelOpen(false)}
+                    />
+                </Suspense>
+            )}
         </Box>
     );
 };

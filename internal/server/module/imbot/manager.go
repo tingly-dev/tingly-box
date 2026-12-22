@@ -34,6 +34,9 @@ type BotStatus struct {
 	Platform string `json:"platform"`
 	Running  bool   `json:"running"`
 	Error    string `json:"error,omitempty"`
+	// PausedUntil (Unix seconds) is set while a running bot holds off its
+	// platform, e.g. a WeChat session that expired; Error says why.
+	PausedUntil int64 `json:"paused_until,omitempty"`
 }
 
 // NewBotManager creates a new BotManager with all required dependencies.
@@ -228,6 +231,19 @@ func (bm *BotManager) RestartBot(ctx context.Context, uuid string) error {
 	return nil
 }
 
+// RemountBot restarts a running bot whose mounted capabilities changed, so a
+// Remote Control or Notify switch applies at once (see bot.Manager.Remount).
+// It is a no-op for a bot that is not running or whose mounts are unchanged.
+func (bm *BotManager) RemountBot(ctx context.Context, uuid string) error {
+	if bm == nil {
+		return fmt.Errorf("bot manager is nil")
+	}
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	_, err := bm.manager.Remount(ctx, uuid)
+	return err
+}
+
 // StartAllEnabled starts all bots that have enabled: true in their settings.
 // Logs errors for individual bots but continues starting others.
 func (bm *BotManager) StartAllEnabled(ctx context.Context) error {
@@ -316,16 +332,34 @@ func (bm *BotManager) GetStatus() []BotStatus {
 	statuses := make([]BotStatus, 0, len(settings))
 
 	for _, s := range settings {
-		status := BotStatus{
-			UUID:     s.UUID,
-			Name:     s.Name,
-			Platform: s.Platform,
-			Running:  bm.manager.IsRunning(s.UUID),
-		}
-		statuses = append(statuses, status)
+		statuses = append(statuses, bm.statusOf(s))
 	}
 
 	return statuses
+}
+
+// StatusOf returns the runtime status of one configured bot.
+func (bm *BotManager) StatusOf(s db.Settings) BotStatus {
+	if bm == nil {
+		return BotStatus{UUID: s.UUID, Name: s.Name, Platform: s.Platform}
+	}
+	bm.mu.RLock()
+	defer bm.mu.RUnlock()
+	return bm.statusOf(s)
+}
+
+func (bm *BotManager) statusOf(s db.Settings) BotStatus {
+	status := BotStatus{
+		UUID:     s.UUID,
+		Name:     s.Name,
+		Platform: s.Platform,
+		Running:  bm.manager.IsRunning(s.UUID),
+	}
+	if st := bm.manager.BotStatus(s.UUID); st != nil {
+		status.Error = st.Error
+		status.PausedUntil = st.PausedUntil
+	}
+	return status
 }
 
 // Sync ensures that running bots match the enabled settings.
@@ -384,6 +418,15 @@ func (bm *BotManager) PairingManager() *bot.PairingManager {
 		return nil
 	}
 	return bm.manager.PairingManager()
+}
+
+// GroupInviteManager returns the in-memory group invite store used by the Web's
+// "Invite by code" action.
+func (bm *BotManager) GroupInviteManager() *bot.GroupInviteManager {
+	if bm == nil || bm.manager == nil {
+		return nil
+	}
+	return bm.manager.GroupInviteManager()
 }
 
 // ChatStore returns the chat store shared by every running bot.

@@ -41,20 +41,20 @@ func (ss *sourceSession) getCmd() *exec.Cmd {
 
 // listTools returns the list of tools from the SDK session.
 // The method takes ss.mu.
-func (ss *sourceSession) listTools(ctx context.Context) ([]mcpTool, error) {
+func (ss *sourceSession) listTools(ctx context.Context) ([]ToolDefinition, error) {
 	ss.mu.RLock()
 	defer ss.mu.RUnlock()
 	if ss.session == nil {
 		return nil, &sessionError{sourceID: ss.sourceID, msg: "session not connected"}
 	}
-	var tools []mcpTool
+	var tools []ToolDefinition
 	params := &mcp.ListToolsParams{}
 	for {
 		result, err := ss.session.ListTools(ctx, params)
 		if err != nil {
 			return nil, &sessionError{sourceID: ss.sourceID, msg: "list tools: " + err.Error()}
 		}
-		tools = append(tools, contentBlocksToTools(result.Tools)...)
+		tools = append(tools, sdkToolsToDefinitions(result.Tools)...)
 		if result.NextCursor == "" {
 			break
 		}

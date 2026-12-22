@@ -11,6 +11,14 @@ export function readLocal(key: string): string | null {
     }
 }
 
+/**
+ * The localStorage key of a composer's stored input history (the full key,
+ * as useInputHistory takes it): one per conversation, or per new-chat box.
+ */
+export function historyStorageKey(name: string): string {
+    return `${PREFIX}history.${name}`;
+}
+
 export function writeLocal(key: string, value: string) {
     try {
         window.localStorage.setItem(PREFIX + key, value);
@@ -25,6 +33,30 @@ export function removeLocal(key: string) {
     } catch {
         // ignore
     }
+}
+
+/**
+ * Calls onChange when another tab writes (or clears) key. localStorage is
+ * shared by the tabs of one browser; a write from this tab has to tell its
+ * own readers itself.
+ */
+export function watchLocal(key: string, onChange: () => void): () => void {
+    const full = PREFIX + key;
+    const listener = (e: StorageEvent) => {
+        if (e.key === full || e.key === null) onChange();
+    };
+    try {
+        window.addEventListener('storage', listener);
+    } catch {
+        return () => undefined;
+    }
+    return () => {
+        try {
+            window.removeEventListener('storage', listener);
+        } catch {
+            // ignore
+        }
+    };
 }
 
 // sessionStorage holds the same kind of conveniences, but only for the

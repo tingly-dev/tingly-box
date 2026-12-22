@@ -107,6 +107,7 @@ cache_hit_ratio = CacheReadTokens / (InputTokens + CacheReadTokens)
 |---|---|---|---|---|
 | **OpenAI Chat / Responses** | `prompt_tokens` = 总数（含 cached **和** cache_write） | `prompt_tokens − cached_tokens` | `cached_tokens` | `cache_write_tokens` |
 | **Anthropic** | `input_tokens` = 仅未命中；`cache_creation_input_tokens` = 写入成本 | `input_tokens + cache_creation_input_tokens` | `cache_read_input_tokens` | `cache_creation_input_tokens` |
+| **Google (Gemini)** | `promptTokenCount` = 总数（含 `cachedContentTokenCount`）；`thoughtsTokenCount` 与 `candidatesTokenCount` **并列** | `promptTokenCount − cachedContentTokenCount` | `cachedContentTokenCount` | 0（Gemini 不上报写入） |
 
 > **为什么写入成本要留在 input 里？** 写入按（更贵的）写入价计费，属于「本次 prompt 总花费」，要进分母；read 命中是省下来的，单独放 cache。两家 wire 形态不同（OpenAI 是减法、Anthropic 是加法），但归一化后 `InputTokens` 都是「未命中 + 写入」，`CacheWriteTokens` 都是它的子集明细。
 
@@ -164,6 +165,28 @@ ReasoningTokens  = output_tokens_details.thinking_tokens        // 仅作展示�
 
 > 单测佐证：`input=100, creation=900, read=800, output=50` → `Input=1000, Cache=800, Output=50`；`input=100, output=80, reasoning=30` → `Reasoning=30`（不从 output 减掉）。见 `usage_test.go` 的 `TestFromAnthropicMessage`/`TestAnthropicAccumulator_ExtendedThinking`/`TestToAnthropicUsageMap_ReasoningTokens`。这条字段从「无对应字段」到「有但没接」到「已接上」的完整经过记在 §8.5。
 
+#### Google（Gemini）
+
+| wire 字段（`usageMetadata`） | 含义 | 包含关系 |
+|---|---|---|
+| `promptTokenCount` | 本次 prompt 的**全部** input | 父字段，**已含** cached content |
+| `cachedContentTokenCount` | 其中命中缓存的部分（读） | ⊂ `promptTokenCount` 的**子集** |
+| `candidatesTokenCount` | 输出（不含思考） | 与 thoughts **并列**，不重叠 |
+| `thoughtsTokenCount` | 思考消耗，按 output 计费 | 与 candidates **并列**，不重叠 |
+| `totalTokenCount` | prompt + candidates + thoughts + toolUsePrompt | — |
+
+归一化计算（`usage.FromGoogle`）：
+
+```
+InputTokens      = promptTokenCount − cachedContentTokenCount   // 同 OpenAI：减法
+CacheReadTokens  = cachedContentTokenCount
+CacheWriteTokens = 0                                            // Gemini 不上报写入
+OutputTokens     = candidatesTokenCount + thoughtsTokenCount    // 加法：思考按 output 计费
+ReasoningTokens  = thoughtsTokenCount                            // Output 的子集，同其他 provider
+```
+
+> 2026-12（#3017 follow-up）之前 Google 路径直接把 `promptTokenCount` 记成 input，同时又记 cache read，cached 部分被算了两次；thoughts 被漏掉。发给 Anthropic 客户端的 `input_tokens` 也含了 cached（下游 tb 再记一遍）。现在落库与 wire 都走 `FromGoogle` + `ToAnthropicUsageMap` / `ToOpenAIChatUsageMap`。
+
 #### 归一化后的不变量（两侧统一）
 
 不管哪个 provider，归一化完都满足：
@@ -198,6 +221,9 @@ usage.FromOpenAIChatCompletion(resp.Usage) // openai.CompletionUsage
 usage.FromOpenAIResponses(resp.Usage)      // responses.ResponseUsage
 usage.FromAnthropicMessage(resp.Usage)     // anthropic.Usage  (v1)
 usage.FromAnthropicBetaMessage(resp.Usage) // anthropic.BetaUsage
+usage.FromGoogle(resp.UsageMetadata)       // *genai.GenerateContentResponseUsageMetadata（nil → nil）
+usage.Add(total, round)                    // 多轮（tool loop）求和，nil 安全，不改参数
+usage.HasChatUsage(chunk.Usage)            // 「这个 Chat usage 块有值吗」的唯一判定
 ```
 
 OpenAI 侧：`InputTokens = prompt − cached`，cache read / cache write / reasoning 直接读 details。
@@ -290,7 +316,7 @@ tiktoken：默认 `O200kBase`；流前用 `EstimateInputTokensSimple(req)`（`le
 | `openai_passthrough.go` | `chunkHasUsage` + `FromOpenAIChatCompletion`；Responses 侧走 gjson；估算 fallback 注入 |
 | `openai_chat_to_responses_converter.go` | `chunkHasUsage` + `FromOpenAIChatCompletion`；`state` 字段双用（同时拼 wire body） |
 | `openai_responses_to_chat_converter.go` | `FromOpenAIResponses`；终态复用 `chatStreamUsageWire`，只覆盖 `total_tokens` |
-| `google_to_any.go` | inline：Google SDK 无结构化 cache 子字段 |
+| `google_to_any.go` | `usage.FromGoogle`；三个 handler（含 OpenAI Chat）都返回 `*TokenUsage` 供落库 |
 
 OpenAI→Anthropic converter 的终态收口在 `emitTerminalEvents()`：从 counter 同步 `GetCounts()` + `GetUpstreamDetails()` 写进 `state`，再发 `message_delta` / `message_stop`，并打一条 **Debug** 总览日志（见 §10）。
 
@@ -304,7 +330,9 @@ OpenAI→Anthropic converter 的终态收口在 `emitTerminalEvents()`：从 cou
 | `protocol_dispatch` — OpenAI Responses 非流式（×2） | `FromOpenAIResponses` |
 | `anthropic_message_v1` — Responses → Anthropic v1 | `FromOpenAIResponses` |
 | `anthropic_message_beta` — Responses → Anthropic Beta | `FromOpenAIResponses` |
-| `protocol_dispatch` — Google 非流式 | inline（Google schema 无 cached） |
+| `protocol_dispatch` — Google 非流式 | `FromGoogle` |
+| `mcp_anthropic_v1_helper` — O→O server tool loop（`internal/toolengine`） | `OpenAIChatAdapter.ExtractUsage` = `FromOpenAIChatCompletion`；每轮 `usage.Add` 求和。非流式由 `GenericLoopProcessor.Usage()` 交给 dispatch 落库；流式由 `GenericStreamInterceptor` 在结束时 `TrackUsage`，并把每轮的 usage-only chunk 扣下，`[DONE]` 前只给客户端发一个求和后的 usage chunk（下游 tb 记的也是整次请求） |
+| Anthropic server tool loop（`stage/toolround`） | 每轮 `stage.Response.Usage` 经 `usage.Add` 求和 |
 
 ---
 
@@ -577,9 +605,9 @@ anthropicvm.RegisterStreamTestMocks(svc.GetAnthropicRegistry())
 | `nonstream/openai_to_anthropic.go` | ✅ | cache_write → `cache_creation_input_tokens`；reasoning → `output_tokens_details.thinking_tokens` |
 | `nonstream/anthropic_to_openai.go` | ✅ | cache_read/cache_creation 双向已映射；Anthropic 自身的 `output_tokens_details.thinking_tokens` 经 `FromAnthropicMessage`/`FromAnthropicBetaMessage` 读入 |
 | `nonstream/openai_responses_to_chat.go` | ✅ | 完整 |
-| `stream/google_to_any.go` + `nonstream/google_to.go` | skip | Google SDK 无结构化 cache 子字段 |
+| `stream/google_to_any.go` + `nonstream/google_to_any.go` | ✅ | `FromGoogle`：input 减去 cached，thoughts 计入 output；wire 走 `ToAnthropicUsageMap` / `ToOpenAIChatUsageMap` |
 
-新增 stream / nonstream converter 时：① 确认 `Usage()`（或等价提取）接到 §2 的归一化函数；② cache_write / cache_read / reasoning 三个易丢字段逐一核对；③ 流式注意「上游终态 chunk 是否晚于 finish」别提前 return；④ 判断「这个 chunk 带 usage 吗」一律调 `stream.chunkHasUsage()`，**不要**再手写谓词——漏掉 `cache_write_tokens != 0` 会让一次纯写入、零命中、零 reasoning 的 usage chunk 被判成空 usage 丢掉，这正是它被收进单一函数的原因。
+新增 stream / nonstream converter 时：① 确认 `Usage()`（或等价提取）接到 §2 的归一化函数；② cache_write / cache_read / reasoning 三个易丢字段逐一核对；③ 流式注意「上游终态 chunk 是否晚于 finish」别提前 return；④ 判断「这个 chunk 带 usage 吗」一律调 `usage.HasChatUsage()`（`stream.chunkHasUsage()` 是它的包内别名），**不要**再手写谓词——漏掉 `cache_write_tokens != 0` 会让一次纯写入、零命中、零 reasoning 的 usage chunk 被判成空 usage 丢掉，这正是它被收进单一函数的原因。
 
 ---
 

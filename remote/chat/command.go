@@ -12,6 +12,7 @@ import (
 	"github.com/tingly-dev/tingly-box/remote/agent"
 	"github.com/tingly-dev/tingly-box/remote/bot"
 	shortcuts "github.com/tingly-dev/tingly-box/remote/commands"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // RegisterBuiltinCommands registers the chat commands
@@ -25,6 +26,7 @@ func RegisterBuiltinCommands(registry *imbot.CommandRegistry, botHandler BotHand
 		newCdCommand(botHandler),
 		newDirCommand(botHandler),
 		newProjectCommand(botHandler),
+		newMuteCommand(botHandler),
 		newPairBindCommand(botHandler),
 		newJoinCommand(botHandler),
 	}
@@ -49,8 +51,10 @@ type BotHandlerAdapter interface {
 	// GetProjectPath gets the folder of a chat
 	GetProjectPath(chatID string) (string, error)
 
-	// SetProjectPath moves a chat to a folder, and says so in the chat
-	SetProjectPath(chatID, path string) error
+	// SetProjectPath moves a chat to a folder, and says so in the chat. It
+	// takes the inbound command context so a group's shared-folder guard sees
+	// the chat type.
+	SetProjectPath(ctx *imbot.HandlerContext, path string) error
 
 	// ListChatProjectPaths lists the folders a chat used, most recent first.
 	ListChatProjectPaths(chatID string) ([]string, error)
@@ -73,24 +77,18 @@ type BotHandlerAdapter interface {
 	RunSessionCommand(ctx *imbot.HandlerContext, name, arg string)
 	RunProjectDirectory(ctx *imbot.HandlerContext, arg string)
 
+	// UnbindChat unbinds the chat from Projects (/mute) and tells it so. It
+	// does not adopt the chat into a folder first.
+	UnbindChat(ctx *imbot.HandlerContext)
+
 	// HasPrivilegedAccess reports whether the chat's sender may use privileged
 	// actions (the "Any folder and files" permission); true when the host has
 	// no access policy.
 	HasPrivilegedAccess(ctx *imbot.HandlerContext) bool
 }
 
-const (
-	usageCd       = "Usage: /cd <path|number>"
-	usageJoin     = "Usage: /join <group_id|@username|invite_link>"
-	usagePairBind = "Usage: /pair <code>"
-)
-
 func sendCommandText(adapter BotHandlerAdapter, ctx *imbot.HandlerContext, text string) error {
 	return adapter.SendText(ctx.ChatID, text)
-}
-
-func sendCommandTextf(adapter BotHandlerAdapter, ctx *imbot.HandlerContext, format string, args ...interface{}) error {
-	return sendCommandText(adapter, ctx, fmt.Sprintf(format, args...))
 }
 
 func joinedArgs(args []string) (string, bool) {
@@ -125,7 +123,7 @@ func newSessionCommand(adapter BotHandlerAdapter, c agent.CommandSpec) imbot.Com
 }
 
 func newHelpCommand(adapter BotHandlerAdapter) imbot.Command {
-	return imbot.NewCommand("cmd-help", "help", "Show what this chat can do").
+	return imbot.NewCommand("cmd-help", "help", msgcat.Text(msgcat.KeyCmdHelpHelp)).
 		WithHandler(func(ctx *imbot.HandlerContext, args []string) error {
 			return sendCommandText(adapter, ctx, helpText(ctx.SenderID, ctx.ChatID, adapter.HasPrivilegedAccess(ctx), !ctx.IsDirectMessage))
 		}).
@@ -144,12 +142,26 @@ func newProjectCommand(adapter BotHandlerAdapter) imbot.Command {
 		WithCategory("project").WithPriority(specOrder("project")).MustBuild()
 }
 
+// newMuteCommand registers /mute: it unbinds this chat from the thread, folder
+// or project it is on, so it stops receiving replies; it is the same unbind the
+// Web does. Any argument is ignored.
+func newMuteCommand(adapter BotHandlerAdapter) imbot.Command {
+	return imbot.NewCommand("cmd-mute", "mute", specHelp("mute")).
+		WithHandler(func(ctx *imbot.HandlerContext, args []string) error {
+			adapter.UnbindChat(ctx)
+			return nil
+		}).
+		WithCategory("project").
+		WithPriority(specOrder("mute")).
+		MustBuild()
+}
+
 func newCdCommand(adapter BotHandlerAdapter) imbot.Command {
 	return imbot.NewCommand("cmd-cd", "cd", specHelp("cd")).
 		WithHandler(func(ctx *imbot.HandlerContext, args []string) error {
 			input, ok := joinedArgs(args)
 			if !ok {
-				return sendCommandText(adapter, ctx, usageCd)
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersUsageCd))
 			}
 			return changeDir(adapter, ctx, input)
 		}).
@@ -165,30 +177,30 @@ func changeDir(adapter BotHandlerAdapter, ctx *imbot.HandlerContext, input strin
 	if idx, ok := bot.ParseListNumber(input); ok {
 		paths := adapter.FolderList(ctx.ChatID)
 		if len(paths) == 0 {
-			return sendCommandText(adapter, ctx, "Use /dir to list folders first.")
+			return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersUseDirFirst))
 		}
 		if idx < 1 || idx > len(paths) {
-			return sendCommandTextf(adapter, ctx, "No folder %d (there are %d). /dir lists them.", idx, len(paths))
+			return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersNoSuchFolder, idx, len(paths)))
 		}
 		current, err := adapter.ListChatProjectPaths(ctx.ChatID)
 		if err != nil {
-			return sendCommandTextf(adapter, ctx, "Failed to list folders: %v", err)
+			return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersListFailed, err))
 		}
 		if !slices.Contains(current, paths[idx-1]) {
-			return sendCommandText(adapter, ctx, "That folder is no longer available. Use /dir to refresh the list.")
+			return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersStale))
 		}
-		return adapter.SetProjectPath(ctx.ChatID, paths[idx-1])
+		return adapter.SetProjectPath(ctx, paths[idx-1])
 	}
 
 	currentPath, _ := adapter.GetProjectPath(ctx.ChatID)
 	expandedPath, err := ExpandPathFrom(input, currentPath)
 	if err != nil {
-		return sendCommandTextf(adapter, ctx, "Invalid path: %v", err)
+		return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersInvalidPath, err))
 	}
 	if err := ValidateProjectPath(expandedPath); err != nil {
-		return sendCommandTextf(adapter, ctx, "Path validation failed: %v", err)
+		return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersValidationFailed, err))
 	}
-	return adapter.SetProjectPath(ctx.ChatID, expandedPath)
+	return adapter.SetProjectPath(ctx, expandedPath)
 }
 
 func newDirCommand(adapter BotHandlerAdapter) imbot.Command {
@@ -200,7 +212,7 @@ func newDirCommand(adapter BotHandlerAdapter) imbot.Command {
 			currentPath, _ := adapter.GetProjectPath(ctx.ChatID)
 			paths, err := adapter.ListChatProjectPaths(ctx.ChatID)
 			if err != nil {
-				return sendCommandTextf(adapter, ctx, "Failed to list folders: %v", err)
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersListFailed, err))
 			}
 			adapter.RememberFolderList(ctx.ChatID, paths)
 			text := buildDirText(currentPath, paths)
@@ -225,48 +237,48 @@ func newDirCommand(adapter BotHandlerAdapter) imbot.Command {
 }
 
 func newJoinCommand(adapter BotHandlerAdapter) imbot.Command {
-	return imbot.NewCommand("cmd-join", "join", "Add group to whitelist (Telegram only)").
+	return imbot.NewCommand("cmd-join", "join", msgcat.Text(msgcat.KeyJoinCommandHelp)).
 		WithPlatforms(imbot.PlatformTelegram).
 		Hidden().
 		WithHandler(func(ctx *imbot.HandlerContext, args []string) error {
 			if !ctx.IsDirectMessage {
-				return sendCommandText(adapter, ctx, "/join can only be used in general chat.")
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinOnlyDirect))
 			}
 
 			if !ctx.IsPlatform(imbot.PlatformTelegram) {
-				return sendCommandText(adapter, ctx, "Join command is only supported for Telegram bot.")
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinTelegramOnly))
 			}
 
 			input, ok := joinedArgs(args)
 			if !ok {
-				return sendCommandText(adapter, ctx, usageJoin)
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinUsage))
 			}
 
 			// Resolve the chat ID via Telegram bot
 			tgBot, ok := imbot.AsTelegramBot(ctx.Bot)
 			if !ok {
-				return sendCommandText(adapter, ctx, "Join command is only supported for Telegram bot.")
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinTelegramOnly))
 			}
 
 			groupID, err := tgBot.ResolveChatID(input)
 			if err != nil {
 				logrus.WithError(err).Error("Failed to resolve chat ID")
-				return sendCommandTextf(adapter, ctx, "Failed to resolve chat ID: %v\n\nNote: Bot must already be a member of the group to add it to whitelist.", err)
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinResolveFailed, err))
 			}
 
 			// Check if already whitelisted
 			if adapter.IsWhitelisted(groupID) {
-				return sendCommandTextf(adapter, ctx, "Group %s is already in whitelist.", groupID)
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinAlready, groupID))
 			}
 
 			// Add group to whitelist
 			if err := adapter.AddToWhitelist(groupID, string(ctx.Platform), ctx.SenderID); err != nil {
 				logrus.WithError(err).Error("Failed to add group to whitelist")
-				return sendCommandTextf(adapter, ctx, "Failed to add group to whitelist: %v", err)
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinAddFailed, err))
 			}
 
 			logrus.Infof("Group %s added to whitelist by %s", groupID, ctx.SenderID)
-			return sendCommandTextf(adapter, ctx, "Successfully added group to whitelist.\nGroup ID: %s", groupID)
+			return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyJoinAdded, groupID))
 		}).
 		WithCategory("system").
 		WithPriority(30).
@@ -278,15 +290,15 @@ func newJoinCommand(adapter BotHandlerAdapter) imbot.Command {
 // chat is allowed to invoke when RequirePairing is on.
 func newPairBindCommand(adapter BotHandlerAdapter) imbot.Command {
 	return imbot.NewCommand("cmd-pair-bind", "pair",
-		"Pair this chat with the bot using the operator's pairing code").
+		msgcat.Text(msgcat.KeyCmdPairHelp)).
 		Hidden().
 		WithHandler(func(ctx *imbot.HandlerContext, args []string) error {
 			if !ctx.IsDirectMessage {
-				return sendCommandText(adapter, ctx, "/pair only works in a direct message.")
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyAccessPairOnlyDirect))
 			}
 			code, ok := parsePairBindCode(args)
 			if !ok {
-				return sendCommandText(adapter, ctx, usagePairBind)
+				return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyAccessPairUsage))
 			}
 			botUUID := ""
 			if ctx.Bot != nil {
@@ -297,7 +309,7 @@ func newPairBindCommand(adapter BotHandlerAdapter) imbot.Command {
 				return sendCommandText(adapter, ctx, "❌ "+err.Error())
 			}
 			return sendCommandText(adapter, ctx,
-				"✅ Paired. You can now send commands to this bot.")
+				msgcat.Text(msgcat.KeyAccessPaired))
 		}).
 		WithCategory("system").
 		WithPriority(95).

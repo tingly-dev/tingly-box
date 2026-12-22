@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"path/filepath"
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/codeximport"
 	"github.com/tingly-dev/tingly-box/internal/server/module/configapply"
@@ -15,6 +17,7 @@ import (
 	notifymodule "github.com/tingly-dev/tingly-box/internal/server/module/notify"
 	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
 	providerQuotaModule "github.com/tingly-dev/tingly-box/internal/server/module/providerquota"
+	remotehostsmodule "github.com/tingly-dev/tingly-box/internal/server/module/remotehosts"
 	"github.com/tingly-dev/tingly-box/internal/server/module/sharing"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
 	"github.com/tingly-dev/tingly-box/internal/server/module/team"
@@ -85,7 +88,10 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	}
 
 	sm := s.config.StoreManager()
-	if sm != nil {
+	if schema {
+		// Schema generation has no store manager; the handler is only referenced.
+		mods = append(mods, usagemodule.NewHandler(nil))
+	} else if sm != nil {
 		mods = append(mods, usagemodule.NewHandler(sm.Usage()))
 	}
 
@@ -101,16 +107,20 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	//
 	// Chats bound to a Projects project talk to its coordinator instead of
 	// @cc / @tb; the bridge is created now and bound to Projects below.
+	var projectsHandler *projectsmodule.Handler
 	chatBridge := projectsmodule.NewChatBridge()
-	imbotHandler, err := imbot.NewHandler(ctx, s.config, s.channelRegistry, chat.WithProjectRouter(chatBridge))
-	if err != nil {
+	var imbotHandler *imbot.Handler
+	if schema {
+		// Schema generation must not build a BotManager: its background
+		// sync starts every enabled bot.
+		mods = append(mods, imbot.NewSchemaHandler())
+	} else if h, err := imbot.NewHandler(ctx, s.config, s.channelRegistry, chat.WithProjectRouter(chatBridge)); err != nil {
 		logrus.WithError(err).Warn("Failed to create imbotsettings handler, imbot settings APIs will not be available")
 	} else {
+		imbotHandler = h
 		mods = append(mods, imbotHandler)
-		if !schema {
-			// Store handler reference for shutdown
-			s.imbotSettingsHandler = imbotHandler
-		}
+		// Store handler reference for shutdown
+		s.imbotSettingsHandler = imbotHandler
 	}
 
 	// Bot interaction API — the general, caller-facing surface for driving a
@@ -135,8 +145,13 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		mods = append(mods, notifymodule.NewBotAPIHandler(s.channelRegistry, s.interactionRegistry, chatManager, s.config.StoreManager().BotAccess()))
 	}
 
+	applyHandler := configapply.NewHandler(s.config)
+	// An applied Claude Code setting changes the env and settings Projects
+	// threads launch with; tell Projects so its resident processes follow it
+	// instead of waiting for their next turn.
+	applyHandler.OnAgentConfigChanged(s.projectsConfigChanged)
 	mods = append(mods,
-		configapply.NewHandler(s.config, s.host),
+		applyHandler,
 		// UI-only preferences shared by the browser and desktop UIs
 		uiprefs.NewHandler(s.config),
 		codeximport.NewHandler(nil, s.config),
@@ -170,12 +185,13 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 			chatBridge.SetTargetBlocked(sm.BotAccess().IsExternalTargetBlocked)
 		}
 		chatBridge.Bind(app, s.channelRegistry, s.projectsEnabled, start, chatDisabled)
-		mods = append(mods, projectsmodule.NewHandler(app, s.projectsEnabled, start))
-		if !schema {
-			s.projects = app
-			if s.projectsEnabled() {
-				start()
-			}
+		projectsHandler = projectsmodule.NewHandler(app, s.projectsEnabled, start)
+		mods = append(mods, projectsHandler)
+		// Schema generation never starts it, but keeps it so GenerateOpenAPI
+		// can close its in-memory database and background loops.
+		s.projects = app
+		if !schema && s.projectsEnabled() {
+			start()
 		}
 	}
 
@@ -184,6 +200,36 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		// store is required. At runtime they are mounted by
 		// UseTokenManagementEndpoints, which does not depend on the UI.
 		mods = append(mods, sharing.NewHandler(nil), team.NewHandler(nil, nil))
+	}
+
+	// Credentials → System / Tools (.design/credentials-section.md): reads
+	// every secret's metadata; values only through the audited reveal.
+	mods = append(mods, s.credentialsModule(schema))
+
+	// Remote hosts (.design/remote-hosts.md): schema generation registers the
+	// routes with a nil manager (the gate keeps them unreachable); runtime
+	// builds the manager only when the config dir is known. It opens no SSH
+	// connection until the flag is on and a request starts it.
+	if schema {
+		mods = append(mods, remotehostsmodule.NewHandler(s.config, nil, func() bool { return false }))
+	} else if s.config.ConfigDir != "" {
+		mgr, err := remotehost.NewManager(ctx, s.config.GetRemoteHosts(),
+			filepath.Join(s.config.ConfigDir, "remote_hosts.secrets.json"))
+		if err != nil {
+			logrus.WithError(err).Warn("Remote hosts unavailable")
+		} else {
+			s.remoteHosts = mgr
+			rh := remotehostsmodule.NewHandler(s.config, mgr, s.remoteHostsEnabled)
+			mods = append(mods, rh)
+			// One Projects API for every machine: a remote host's ids reach it
+			// through the gateway (D14).
+			if projectsHandler != nil {
+				projectsHandler.SetGateway(rh.Gateway)
+			}
+			if s.remoteHostsEnabled() {
+				mgr.StartEnabled()
+			}
+		}
 	}
 	return mods
 }

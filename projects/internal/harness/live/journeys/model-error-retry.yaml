@@ -1,0 +1,50 @@
+name: model-error-retry
+description: >
+  The model fails a thread's turn with an API error: the thread shows as
+  failed, with the error, and reports the failure to the coordinator once.
+  The user presses Retry and the turn runs again and finishes; the thread
+  rests and reports once more. Fault injection by an error reply.
+project:
+  name: Demo
+  goal: Ship the demo app
+model:
+  id: model-error-retry
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            reply:
+              tool_calls:
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Flaky task, task: "Write the release plan."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
+          - id: started
+            reply: {content: "Started Flaky task."}
+          - id: failed
+            expect: {last_text_contains: 'outcome="failed"'}
+            reply: {content: "Flaky task failed on a model error; you can retry it."}
+          - id: report
+            expect: {last_text_contains: "plan is ready"}
+            reply: {content: "Flaky task finished after the retry."}
+      thread:
+        bind: {system_contains: "Your task: Flaky task", class: [main]}
+        steps:
+          - id: fail
+            reply: {error: {status: 403, type: permission_error, message: "harness: injected failure"}}
+          - id: ok
+            reply: {content: "The plan is ready: one release a month."}
+steps:
+  - say: Write the release plan.
+  - wait: {thread: Flaky task, status: failed}
+  - served: coordinator.failed
+  - settle: true
+  - retry: Flaky task
+  - served: coordinator.report
+  - settle: true
+expect:
+  threads: 1
+  thread:
+    Flaky task: {status: idle}
+  conversation_contains: ["failed on a model error", "finished after the retry"]

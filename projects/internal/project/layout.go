@@ -23,6 +23,10 @@ import (
 //	<root>/<project>/threads/<thread>.settings.json
 type Layout struct {
 	Root string
+	// Protected are folders the project files tab never opens or serves, even
+	// when a project's directory contains them: the host's config (its
+	// credentials and database) and Projects' own data folder.
+	Protected []string
 }
 
 // Dir is a project's directory.
@@ -36,6 +40,26 @@ func (l Layout) LibraryDir(projectID string) string {
 	return filepath.Join(l.Dir(projectID), "library")
 }
 
+// SkillsDir holds a project's composer skills as .agents/skills/<name>/SKILL.md.
+// This is the canonical, neutral location the composer editor writes
+// (Agent Skills standard; .design/custom-composer-commands.md).
+func (l Layout) SkillsDir(projectID string) string {
+	return filepath.Join(l.Dir(projectID), ".agents", "skills")
+}
+
+// ClaudeSkillsDir is Claude Code's own skill directory inside a project. It is
+// read for compatibility, never written by the composer editor.
+func (l Layout) ClaudeSkillsDir(projectID string) string {
+	return filepath.Join(l.Dir(projectID), ".claude", "skills")
+}
+
+// CommandsDir is Claude Code's legacy command directory, .claude/commands/*.md.
+// It is read for compatibility (an existing /name keeps working), never written
+// by the composer editor; new skills go to SkillsDir.
+func (l Layout) CommandsDir(projectID string) string {
+	return filepath.Join(l.Dir(projectID), ".claude", "commands")
+}
+
 // OutputDir is where a thread writes deliverables that are not code.
 func (l Layout) OutputDir(projectID, slug string) string {
 	return filepath.Join(l.LibraryDir(projectID), "outputs", slug)
@@ -43,11 +67,22 @@ func (l Layout) OutputDir(projectID, slug string) string {
 
 // TmpDir is a thread's scratch directory, used as its TMPDIR. It sits inside
 // the library, so the thread may write there and send_file may read from it,
-// but under a dot directory so ListLibrary does not show scratch files. It is
-// keyed by thread id (unlike OutputDir's title slug, which can repeat).
+// but under a dot directory; the Library lists it as scratch (see
+// ScratchDir), so what a thread left behind stays visible and reachable.
+// It is keyed by thread id (unlike OutputDir's title slug, which can repeat).
 func (l Layout) TmpDir(projectID, threadID string) string {
 	return filepath.Join(l.LibraryDir(projectID), ".tmp", threadID)
 }
+
+// ScratchDir is the library's dot directory holding the threads' scratch
+// (each thread's TmpDir). It is listed and served like any folder — origin
+// "scratch" — so scratch files are not invisible; uploads into it are refused.
+const ScratchDir = ".tmp"
+
+// CacheDir is the library's dot directory for the project's shared tool caches
+// (the thread prompt names it; threads use the configured caches and never make
+// their own). Listed with origin "cache"; uploads into it are refused.
+const CacheDir = ".cache"
 
 // ThreadDir is a project thread's working directory: its worktree, or a
 // scratch directory when the project has no repository.
@@ -259,11 +294,13 @@ type LibraryFile struct {
 	Path      string    `json:"path"`
 	Size      int64     `json:"size"`
 	UpdatedAt time.Time `json:"updated_at"`
-	// Origin is "upload" or "output" (written by a thread).
+	// Origin is "upload", "output" (written by a thread), "scratch" (a
+	// thread's TMPDIR) or "cache" (the shared tool cache).
 	Origin string `json:"origin"`
 }
 
-// ListLibrary walks the library.
+// ListLibrary walks the whole library, dot folders included; symlinks are
+// not followed.
 func (l Layout) ListLibrary(projectID string) ([]LibraryFile, error) {
 	root := l.LibraryDir(projectID)
 	out := []LibraryFile{}
@@ -275,9 +312,6 @@ func (l Layout) ListLibrary(projectID string) ([]LibraryFile, error) {
 			return err
 		}
 		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") && p != root {
-				return filepath.SkipDir
-			}
 			return nil
 		}
 		info, err := d.Info()
@@ -286,11 +320,7 @@ func (l Layout) ListLibrary(projectID string) ([]LibraryFile, error) {
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
-		origin := "upload"
-		if strings.HasPrefix(rel, "outputs/") {
-			origin = "output"
-		}
-		out = append(out, LibraryFile{Path: rel, Size: info.Size(), UpdatedAt: info.ModTime(), Origin: origin})
+		out = append(out, LibraryFile{Path: rel, Size: info.Size(), UpdatedAt: info.ModTime(), Origin: libraryOrigin(rel)})
 		return nil
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
@@ -309,7 +339,7 @@ func (l Layout) LibraryPath(projectID, rel string) (string, error) {
 }
 
 var (
-	// ErrInvalidLibraryPath is returned for a path outside the library or into a hidden directory.
+	// ErrInvalidLibraryPath is returned for a path outside the library, through a symlink, or (for a write) into a dot folder.
 	ErrInvalidLibraryPath = errors.New("invalid library path")
 	// ErrNotDirectory is returned when a listing is asked of a file.
 	ErrNotDirectory = errors.New("not a directory")
@@ -320,10 +350,24 @@ type LibraryEntry struct {
 	Name string `json:"name"`
 	// Path is relative to the library root, with forward slashes.
 	Path string `json:"path"`
-	// Kind is "dir" or "file".
+	// Kind is "dir", "file", "link" (a symlink, listed but not followed) or
+	// "other" (a FIFO, socket or device).
 	Kind      string    `json:"kind"`
 	Size      int64     `json:"size"`
 	UpdatedAt time.Time `json:"updated_at"`
-	// Origin is "upload" or "output" (under outputs/, written by a thread).
+	// Origin is "upload" or "output" (under outputs/, written by a thread),
+	// "scratch" (under ScratchDir/, a thread's TMPDIR) or "cache" (under
+	// CacheDir/, the threads' shared tool cache).
 	Origin string `json:"origin"`
+	// Target is where a link points, as written; it is only shown.
+	Target string `json:"target,omitempty"`
+	// Dir is a covered directory's absolute path, on the top level of the
+	// project files tree only (each entry there is one of the project's
+	// directories).
+	Dir string `json:"dir,omitempty"`
+	// Blocked says why the project files tree neither opens nor serves this
+	// entry: "app-data" (Tingly Box's or Projects' own data folder) or
+	// "sensitive" (keys, tokens, .env files, .git and the like). Library
+	// entries never carry it.
+	Blocked string `json:"blocked,omitempty" enum:"app-data,sensitive"`
 }

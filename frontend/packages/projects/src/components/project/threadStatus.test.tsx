@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
-import { stateTone, ThreadBadges, ThreadState, ThreadSubtitle } from './threadStatus';
+import { NumberedTitle, stateTone, threadRef, ThreadBadges, ThreadState, ThreadSubtitle } from './threadStatus';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key) }) }));
 afterEach(cleanup);
@@ -62,12 +62,12 @@ describe('a thread that runs background tasks', () => {
         expect(screen.getByText('Which database?')).toBeTruthy();
     });
 
-    it('carries a count pill, with or without commits', () => {
+    it('carries a count pill, never the commits', () => {
         const { rerender } = render(<ThreadBadges thread={thread({ status: 'working', running_tasks: 3 })} />);
         expect(screen.getByText('thread.tasksBadge:3')).toBeTruthy();
         rerender(<ThreadBadges thread={thread({ status: 'working', running_tasks: 1, branch: 'tb/fix', commits_ahead: 2 })} />);
         expect(screen.getByText('thread.tasksBadge:1')).toBeTruthy();
-        expect(screen.getByText('thread.commits:2')).toBeTruthy();
+        expect(screen.queryByText('thread.commits:2')).toBeNull();
         rerender(<ThreadBadges thread={thread({ status: 'working', running_tasks: 3 })} tasks={false} />);
         expect(screen.queryByText(/tasksBadge/)).toBeNull();
         rerender(<ThreadBadges thread={thread({ status: 'working', running_tasks: 0 })} />);
@@ -76,18 +76,24 @@ describe('a thread that runs background tasks', () => {
 });
 
 describe('ThreadBadges', () => {
-    it('carries the commits as a badge whose tooltip holds the branch and the files', () => {
-        render(<ThreadBadges thread={thread({ branch: 'tb/fix', base_branch: 'main', commits_ahead: 2, files_changed: 3 })} />);
-        expect(screen.getByText('thread.commits:2')).toBeTruthy();
-        expect(screen.getByTitle('tb/fix · thread.commits:2 · thread.files:3')).toBeTruthy();
+    it('never carries the commits: no count tells the user what to do next', () => {
+        const th = thread({ branch: 'tb/fix', base_branch: 'main', commits_ahead: 2, files_changed: 3 });
+        const { rerender } = render(<ThreadBadges thread={th} links />);
+        expect(screen.queryByText('thread.commits:2')).toBeNull();
+        rerender(<ThreadBadges thread={th} tasks={false} />);
+        expect(screen.queryByText('thread.commits:2')).toBeNull();
     });
 
     it('says merged, and nothing for a thread without work', () => {
-        const { rerender } = render(<ThreadBadges thread={thread({ branch: 'tb/fix', base_branch: 'main', merged_at: '2026-01-01T00:00:00Z' })} />);
+        const merged = thread({ branch: 'tb/fix', base_branch: 'main', merged_at: '2026-01-01T00:00:00Z' });
+        // Merged shows in lists and on cards too, unlike the commits.
+        const { rerender } = render(<ThreadBadges thread={merged} />);
+        expect(screen.getByText('thread.mergedBadge')).toBeTruthy();
+        rerender(<ThreadBadges thread={merged} tasks={false} />);
         expect(screen.getByText('thread.mergedBadge')).toBeTruthy();
         expect(screen.getByTitle('thread.mergedInto')).toBeTruthy();
-        rerender(<ThreadBadges thread={thread({ branch: 'tb/fix' })} />);
-        expect(screen.queryByText('thread.commits:0')).toBeNull();
+        rerender(<ThreadBadges thread={thread({ branch: 'tb/fix' })} tasks={false} />);
+        expect(screen.queryByText('thread.mergedBadge')).toBeNull();
     });
 
     it('opens what the tasks count counts from the pill, without opening the thread', () => {
@@ -107,5 +113,20 @@ describe('ThreadBadges', () => {
         render(<ThreadBadges thread={thread({ status: 'working', running_tasks: 3 })} />);
         expect(screen.queryByRole('button', { name: 'thread.tasksSubtitle:3' })).toBeNull();
         expect(screen.getByTitle('thread.tasksSubtitle:3')).toBeTruthy();
+    });
+});
+
+describe('thread numbers', () => {
+    it('mentions a thread as "#3 Title", the coordinator by its title', () => {
+        expect(threadRef({ seq: 3, title: 'Fix login' })).toBe('#3 Fix login');
+        expect(threadRef({ seq: 0, title: 'Payments' })).toBe('Payments');
+    });
+
+    it('puts the number before the title, none for the coordinator', () => {
+        const { container, rerender } = render(<NumberedTitle thread={{ seq: 3, title: 'Fix login' }} />);
+        expect(container.textContent).toBe('#3Fix login');
+        expect(container.querySelector('[data-thread-number]')?.textContent).toBe('#3');
+        rerender(<NumberedTitle thread={{ seq: 0, title: 'Payments' }} />);
+        expect(container.querySelector('[data-thread-number]')).toBeNull();
     });
 });

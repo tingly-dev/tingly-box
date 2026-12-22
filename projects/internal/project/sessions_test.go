@@ -134,14 +134,101 @@ func TestSessionApprovalsMessagesAndModeChange(t *testing.T) {
 	assert.Equal(t, db.ThreadIdle, reopened.Status)
 }
 
-func TestSessionIsNeverAutoArchived(t *testing.T) {
-	f := newFixture(t, func(turn *enginetest.Turn) error { turn.Say("ok", 1, 1); return nil })
-	s, err := f.startFolder(t.TempDir(), FolderThreadSpec{Task: "hi"})
+func TestUnsentTurnLeavesAnApprovalAnswerable(t *testing.T) {
+	f := newFixture(t, func(*enginetest.Turn) error { return nil })
+	s, err := f.startFolder(t.TempDir(), FolderThreadSpec{Task: "start"})
 	require.NoError(t, err)
 	waitStatus(t, f.store, s.ID, db.ThreadIdle)
-	f.threads.AutoResolve(-time.Hour)
-	got, _ := f.store.GetThread(s.ID)
+	require.Eventually(t, func() bool { return !f.threads.Running(s.ID) }, time.Second, 10*time.Millisecond)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := f.threads.prompter(s.ID).wait(ctx, db.EvApproval, "Bash", "background approval",
+			requestPayload{RequestID: "background", State: "pending"})
+		result <- err
+	}()
+	waitStatus(t, f.store, s.ID, db.ThreadWaiting)
+	f.threads.turnEnded(s.ID, engine.TurnEnd{NotSent: true})
+	require.NoError(t, f.threads.Respond(s.ID, "background", Answer{Allow: false}))
+	select {
+	case err := <-result:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("approval did not receive its response")
+	}
+}
+
+func TestRestartSessionExpiresApprovalAndResumesConversation(t *testing.T) {
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if !turn.Opts.Resume {
+			_, err := turn.Approve("stuck", "mcp__example__request_permission", nil)
+			return err
+		}
+		turn.Say("continued", 1, 1)
+		return nil
+	})
+	ctx := context.Background()
+	s, err := f.startFolder(t.TempDir(), FolderThreadSpec{Task: "first"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, s.ID, db.ThreadWaiting)
+	f.threads.addEvent(s, &db.ThreadEvent{
+		Kind:    db.EvAsk,
+		Payload: jsonString(requestPayload{RequestID: "stale", State: "pending"}),
+	})
+	_, err = f.threads.SendWith(ctx, s.ID, "queued", nil, Source{}, SendNextTurn)
+	require.NoError(t, err)
+
+	got, err := f.threads.Restart(s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, s.SessionID, got.SessionID)
+	assert.ErrorIs(t, f.threads.Respond(s.ID, "stuck", Answer{Allow: true}), ErrNoPrompt)
+	requests, err := f.store.ListRequestEvents(s.ID)
+	require.NoError(t, err)
+	require.Len(t, requests, 2)
+	for _, request := range requests {
+		assert.Contains(t, request.Payload, `"state":"expired"`)
+	}
+	// The message that waited behind the stuck turn is not dropped: it runs
+	// in the new process, resuming the same session (worker-loop.md Q3).
+	assert.Empty(t, chips(t, f, s.ID, "removed"))
+	require.Eventually(t, func() bool {
+		cur, err := f.store.GetThread(s.ID)
+		return err == nil && cur.Status == db.ThreadIdle && !f.threads.Running(s.ID)
+	}, 5*time.Second, 10*time.Millisecond)
+	assert.Equal(t, []string{"first", "queued"}, userTexts(t, f, s.ID))
+	launches := f.agent.Launches()
+	require.Len(t, launches, 2)
+	assert.True(t, launches[1].Resume)
+	assert.Equal(t, s.SessionID, launches[1].SessionID)
+
+	_, err = f.threads.Send(ctx, s.ID, "continue", Source{}, nil)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(f.agent.Launches()) == 3 && !f.threads.Running(s.ID) }, 5*time.Second, 10*time.Millisecond)
+	assert.True(t, f.agent.Launches()[2].Resume)
+}
+
+// A restart with nothing waiting leaves the session resting until the next
+// message.
+func TestRestartWithNothingWaitingRests(t *testing.T) {
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if !turn.Opts.Resume {
+			_, err := turn.Approve("stuck", "mcp__example__request_permission", nil)
+			return err
+		}
+		turn.Say("continued", 1, 1)
+		return nil
+	})
+	s, err := f.startFolder(t.TempDir(), FolderThreadSpec{Task: "first"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, s.ID, db.ThreadWaiting)
+	got, err := f.threads.Restart(s.ID)
+	require.NoError(t, err)
 	assert.Equal(t, db.ThreadIdle, got.Status)
+	assert.Empty(t, got.WaitReason)
+	assert.False(t, f.threads.Running(s.ID))
+	assert.Contains(t, systemNotes(t, f.store, s.ID), "Session stopped for restart. Send a message to continue.")
 }
 
 func TestFolderIsArchivedNotRemoved(t *testing.T) {
@@ -268,7 +355,7 @@ func (profiles) CheckLaunch(_ context.Context, profile, model string) error {
 
 func (profiles) HandoffLaunch(profile string) []string {
 	if profile == "" {
-		return []string{"tb", "cc"}
+		return []string{"tb", "profile", "default"}
 	}
 	return []string{"tb", "profile", profile}
 }
@@ -353,7 +440,7 @@ func TestSessionLaunchesUnderItsProfile(t *testing.T) {
 	waitStatus(t, f.store, s.ID, db.ThreadIdle)
 	cmd, err := f.threads.Handoff(s.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "cd '"+s.Cwd+"' && tb cc --resume "+s.SessionID, cmd)
+	assert.Equal(t, "cd '"+s.Cwd+"' && tb profile default --resume "+s.SessionID, cmd)
 }
 
 func TestTerminalCommandQuotesForTheShell(t *testing.T) {
@@ -469,7 +556,7 @@ func TestSessionWithBackgroundTasksIsNotDone(t *testing.T) {
 	sid := f.threads.sessionOf(s.ID)
 	// The engine updates its live set before the event reaches the store; stand in for it.
 	var running atomic.Int64
-	f.threads.backgroundCount = func(string) int { return int(running.Load()) }
+	f.threads.backgroundList = func(string) []engine.TaskBrief { return make([]engine.TaskBrief, running.Load()) }
 
 	running.Store(1)
 	store.Append(sid, changed(map[string]string{"task_id": "b1", "task_type": "local_bash", "description": "dev server"}))

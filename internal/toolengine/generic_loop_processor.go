@@ -8,6 +8,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -30,9 +31,7 @@ type GenericLoopProcessor struct {
 	toolRan bool
 
 	// Usage tracking
-	totalInputTokens  int64
-	totalOutputTokens int64
-	totalCacheTokens  int64
+	usage *protocol.TokenUsage
 }
 
 // NewGenericLoopProcessor creates a new generic non-streaming processor
@@ -118,7 +117,6 @@ func (p *GenericLoopProcessor) run(req any) (any, error) {
 		switch decision {
 		case DecisionNoTools:
 			logrus.Debugf("[MCP-Processor] Round %d: no tools, ending", round)
-			p.reportUsage()
 			return response, nil
 
 		case DecisionPureVirtual:
@@ -132,7 +130,6 @@ func (p *GenericLoopProcessor) run(req any) (any, error) {
 
 		case DecisionPureExternal:
 			logrus.Debugf("[MCP-Processor] Round %d: pure external, ending", round)
-			p.reportUsage()
 			return response, nil
 
 		case DecisionMixed:
@@ -141,14 +138,12 @@ func (p *GenericLoopProcessor) run(req any) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			p.reportUsage()
 			return filteredResponse, nil
 		}
 	}
 
 	// Max rounds exceeded
 	logrus.Infof("[MCP-Processor] Max rounds (%d) exceeded", p.config.MaxRounds)
-	p.reportUsage()
 	return p.adapter.NewResponse(), nil
 }
 
@@ -293,19 +288,14 @@ func (p *GenericLoopProcessor) accumulateUsage(response any) error {
 		return err
 	}
 
-	p.totalInputTokens += int64(usage.InputTokens)
-	p.totalOutputTokens += int64(usage.OutputTokens)
-	p.totalCacheTokens += int64(usage.CacheTokens)
+	p.usage = protocolusage.Add(p.usage, usage)
 	return nil
 }
 
-func (p *GenericLoopProcessor) reportUsage() {
-	if p.s != nil {
-		// Note: For non-streaming, we don't have gin.Context here
-		// The ServerOps interface might need adjustment or we use a different reporting method
-		logrus.Debugf("[MCP-Processor] Usage: Input=%d, Output=%d, Cache=%d",
-			p.totalInputTokens, p.totalOutputTokens, p.totalCacheTokens)
-	}
+// Usage returns the usage summed over every round Run made, or nil when no
+// round reported any. The caller records it: the processor has no gin context.
+func (p *GenericLoopProcessor) Usage() *protocol.TokenUsage {
+	return p.usage
 }
 
 func (p *GenericLoopProcessor) adapterID() string {

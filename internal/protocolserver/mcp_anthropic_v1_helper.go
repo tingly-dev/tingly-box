@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/internal/forwarding"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
@@ -22,9 +22,8 @@ import (
 
 // serverOpsAdapter implements mcp.ServerOps by wrapping ProtocolHandler
 type serverOpsAdapter struct {
-	handler    *ProtocolHandler
-	recorder   *recording.ProtocolRecorder
-	advisorCtx *coretool.AdvisorContext // persists AdvisorContext pointer across CallMCPTool rounds
+	handler  *ProtocolHandler
+	recorder *recording.ProtocolRecorder
 }
 
 func newServerOpsAdapter(handler *ProtocolHandler, recorder *recording.ProtocolRecorder) *serverOpsAdapter {
@@ -34,36 +33,17 @@ func newServerOpsAdapter(handler *ProtocolHandler, recorder *recording.ProtocolR
 	}
 }
 
-func (a *serverOpsAdapter) TrackUsage(c *gin.Context, input, output, cache int) {
-	usage := protocol.NewTokenUsageWithCache(input, output, cache)
+func (a *serverOpsAdapter) TrackUsage(c *gin.Context, usage *protocol.TokenUsage) {
 	a.handler.trackUsageWithTokenUsage(c, usage, nil)
 }
 
 func (a *serverOpsAdapter) CallMCPTool(ctx context.Context, toolName, arguments string, messages []map[string]any) (string, error) {
-	// Inject persisted AdvisorContext into the caller's ctx so UsesRemaining survives
-	// across multi-round tool calls without losing the caller's cancellation chain.
-	callCtx := ctx
-	if a.advisorCtx != nil {
-		callCtx = coretool.WithAdvisorContext(ctx, a.advisorCtx)
-	}
-	updatedCtx, result, err := a.handler.CallMCPToolWithHooks(callCtx, toolName, arguments, messages)
-	// Extract and persist the AdvisorContext pointer for the next round.
-	if ac, ok := coretool.GetAdvisorContext(updatedCtx); ok {
-		a.advisorCtx = ac
-	}
+	_, result, err := a.handler.CallMCPToolWithHooks(ctx, toolName, arguments, messages)
 	return result.FirstText(), err
 }
 
 func (a *serverOpsAdapter) CallMCPToolWithHooks(ctx context.Context, toolName, arguments string, messages []map[string]any) (context.Context, coretool.ToolResult, error) {
-	callCtx := ctx
-	if a.advisorCtx != nil {
-		callCtx = coretool.WithAdvisorContext(ctx, a.advisorCtx)
-	}
-	updatedCtx, result, err := a.handler.CallMCPToolWithHooks(callCtx, toolName, arguments, messages)
-	if ac, ok := coretool.GetAdvisorContext(updatedCtx); ok {
-		a.advisorCtx = ac
-	}
-	return updatedCtx, result, err
+	return a.handler.CallMCPToolWithHooks(ctx, toolName, arguments, messages)
 }
 
 func (a *serverOpsAdapter) GetRecorder() mcp.ProtocolRecorder {
@@ -119,7 +99,7 @@ func (ph *ProtocolHandler) RunGenericOpenAIChatNonStream(
 	provider *typ.Provider,
 	req *openai.ChatCompletionNewParams,
 	recorder *recording.ProtocolRecorder,
-) (*openai.ChatCompletion, *mcp.TokenUsage, error) {
+) (*openai.ChatCompletion, *protocol.TokenUsage, error) {
 	adapter := mcp.NewOpenAIChatAdapter()
 	forwarder := mcp.NewOpenAIChatForwarder(ph.deps.ClientPool, &forwardContextProvider{})
 	virtualRegistry := ph.deps.MCPRuntime.VirtualRegistry()
@@ -154,11 +134,8 @@ func (ph *ProtocolHandler) RunGenericOpenAIChatNonStream(
 		return nil, nil, fmt.Errorf("unexpected generic response type: %T", response)
 	}
 
-	usage, err := adapter.ExtractUsage(response)
-	if err != nil {
-		return openaiResp, nil, nil
-	}
-	return openaiResp, &usage, nil
+	// Every round is billed, not only the one whose answer is returned.
+	return openaiResp, processor.Usage(), nil
 }
 
 // DispatchGenericOpenAIChatNonStream handles O→O non-streaming with generic processor
@@ -179,8 +156,7 @@ func (ph *ProtocolHandler) DispatchGenericOpenAIChatNonStream(
 	}
 
 	if usage != nil {
-		tokenUsage := protocol.NewTokenUsageWithCache(usage.InputTokens, usage.OutputTokens, usage.CacheTokens)
-		ph.trackUsageWithTokenUsage(c, tokenUsage, nil)
+		ph.trackUsageWithTokenUsage(c, usage, nil)
 	}
 
 	// Update affinity

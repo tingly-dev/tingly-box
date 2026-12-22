@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
@@ -44,6 +45,7 @@ func TestAutoModeThreadMayPushItsOwnBranchAndAsksToPublish(t *testing.T) {
 
 func TestOtherPermissionModesGetNoGitRules(t *testing.T) {
 	f := newFixture(t, func(turn *enginetest.Turn) error { turn.Say("done", 1, 1); return nil })
+	f.project.ThreadPermissionMode = "acceptEdits"
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Fix login", Task: "fix"})
 	require.NoError(t, err)
 	f.report(t)
@@ -57,12 +59,13 @@ func TestOtherPermissionModesGetNoGitRules(t *testing.T) {
 
 func TestSwitchingToAutoModeRefreshesThreadSettingsOnNextTurn(t *testing.T) {
 	f := newFixture(t, func(turn *enginetest.Turn) error { turn.Say("done", 1, 1); return nil })
+	f.project.ThreadPermissionMode = "acceptEdits"
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Fix login", Task: "fix"})
 	require.NoError(t, err)
 	f.report(t)
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
 	_, ask := settingsPerms(t, f.threads.layout.SettingsFile(f.project.ID, th.ID))
-	assert.Equal(t, []string{githubToolRule(toolMerge)}, ask, "only the merge asks")
+	assert.ElementsMatch(t, []string{toolSendMessage}, ask, "only the native SendMessage asks: the GitHub tools ask on their own cards")
 
 	_, err = f.threads.SetPermissionMode(th.ID, "auto")
 	require.NoError(t, err)
@@ -77,12 +80,10 @@ func TestSwitchingToAutoModeRefreshesThreadSettingsOnNextTurn(t *testing.T) {
 
 func TestGrantAutoGitKeepsTheHostsRulesAndSkipsUnsafeBranches(t *testing.T) {
 	p := &db.Project{ThreadPermissionMode: "auto"}
-	doc := map[string]any{"permissions": map[string]any{
-		"allow": []any{"Bash(make test)"},
-		"ask":   []any{"AskUserQuestion", "Bash(gh pr create *)"},
-	}}
-	grantAutoGit(doc, p, &db.Thread{Branch: "tp/a b)", BaseBranch: "main"})
-	perms := doc["permissions"].(map[string]any)
+	base := filepath.Join(t.TempDir(), "base.json")
+	require.NoError(t, os.WriteFile(base, []byte(`{"permissions":{"allow":["Bash(make test)"],"ask":["AskUserQuestion","Bash(gh pr create *)"]}}`), 0o644))
+	gitAllow, gitAsk := autoGitRules(p, &db.Thread{Branch: "tp/a b)", BaseBranch: "main"})
+	perms := renderedPerms(t, agentboot.SessionConfig{Base: base, Allow: gitAllow, Ask: gitAsk})
 	assert.Equal(t, []any{"Bash(make test)"}, perms["allow"], "no allow rule for a branch name that cannot sit in a rule")
 	ask := perms["ask"].([]any)
 	assert.Equal(t, "AskUserQuestion", ask[0])
@@ -97,6 +98,7 @@ func TestGrantAutoGitKeepsTheHostsRulesAndSkipsUnsafeBranches(t *testing.T) {
 
 func TestWriteSettingsLeavesAnUnchangedFileAlone(t *testing.T) {
 	f := newFixture(t, func(turn *enginetest.Turn) error { turn.Say("done", 1, 1); return nil })
+	f.project.ThreadPermissionMode = "acceptEdits"
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Fix login", Task: "fix"})
 	require.NoError(t, err)
 	f.report(t)
@@ -109,7 +111,7 @@ func TestWriteSettingsLeavesAnUnchangedFileAlone(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, os.SameFile(before, same), "identical content is not rewritten")
 
-	f.project.ThreadPermissionMode = "auto"
+	th.PermissionMode = "auto"
 	require.NoError(t, f.threads.writeSettings(f.project, th))
 	changed, err := os.Stat(path)
 	require.NoError(t, err)

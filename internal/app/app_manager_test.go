@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/lock"
 )
 
 // TestLazyAppManager_NoDatabaseUntilAppConfig pins the process-model rule
@@ -73,5 +74,32 @@ func TestNewAppManager_IsEager(t *testing.T) {
 	}
 	if !am.Initialized() {
 		t.Fatal("NewAppManager must build AppConfig immediately (the GUI relies on it)")
+	}
+}
+
+// A CLI process points clients at the running server's listen host and port;
+// an explicit --port keeps the recorded host.
+func TestRuntimeBaseURL_UsesTheRunningServersHost(t *testing.T) {
+	dir := t.TempDir()
+	am := NewLazyAppManager(dir, nil)
+	if got := am.RuntimeBaseURL(); got != "http://localhost:12580" {
+		t.Fatalf("no server: RuntimeBaseURL = %q", got)
+	}
+	running := lock.NewFileLock(dir)
+	if err := running.TryLock(); err != nil {
+		t.Fatalf("TryLock: %v", err)
+	}
+	t.Cleanup(func() { _ = running.Unlock() })
+	if err := running.WritePort(23999); err != nil {
+		t.Fatal(err)
+	}
+	if err := running.WriteHost("192.168.1.5"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := am.RuntimeBaseURL(), "http://192.168.1.5:23999"; got != want {
+		t.Errorf("RuntimeBaseURL = %q, want %q", got, want)
+	}
+	if got, want := am.RuntimeBaseURLWithPort(24000), "http://192.168.1.5:24000"; got != want {
+		t.Errorf("RuntimeBaseURLWithPort = %q, want %q", got, want)
 	}
 }

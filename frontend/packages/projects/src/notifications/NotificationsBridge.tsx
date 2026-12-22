@@ -1,21 +1,31 @@
-// The engine's strings and routes come from whichever surface is mounted:
-// the standalone app's layout, or a host page (ProjectsRoute). Rendering
-// this component hands both over; it shows nothing itself.
-import { useNavigate } from 'react-router-dom';
+// One bridge per application layout, shared by all routes. Wait for the
+// host's authenticated fetch and event source before joining the stream.
+import { useLayoutEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { notify } from '@tingly/ui/utils/notify';
 import { useProjectsHost } from '../host/ProjectsHost';
-import { setNotificationUi } from './engine';
+import { detachNotificationUi, setNotificationUi } from './engine';
+import { routeIntoSplit } from '../utils/splitView';
 
 export function NotificationsBridge(): null {
     const { t } = useTranslation('projects');
     const navigate = useNavigate();
+    // Subscribe to navigation so an already visible toast is withdrawn on arrival.
+    useLocation();
     const { paths } = useProjectsHost();
-    // Latest strings and router win: a language switch or a route change
-    // re-renders this before any ping that would need the new ones.
-    setNotificationUi({
-        t: (key, values) => t(key, values as Record<string, string>),
-        navigate: (to) => void navigate(to),
-        paths: { project: paths.project, folder: paths.folder },
+    useLayoutEffect(() => {
+        setNotificationUi({
+            t: (key, values) => t(key, values as Record<string, string>),
+            // With two projects shown, a thread of either opens in its own pane, the other one staying.
+            navigate: (to) => void navigate(routeIntoSplit(window.location.pathname + window.location.search, to, paths.project)),
+            // Browser history advances before lazy route content commits. Read
+            // the live target even for events in that short transition.
+            get location() { return window.location.pathname + window.location.search; },
+            toast: notify,
+            paths,
+        });
     });
+    useLayoutEffect(() => detachNotificationUi, []);
     return null;
 }

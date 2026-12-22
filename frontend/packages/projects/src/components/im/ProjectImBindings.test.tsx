@@ -33,6 +33,12 @@ function Harness({ folder = false }: { folder?: boolean }) {
     return <><ProjectImTags im={im} />{im.dialog}</>;
 }
 
+function Many() {
+    const im = useProjectIm({ threadId: 'mp1', projectId: 'p1', name: 'Alpha' });
+    if (!im) return null;
+    return <><ProjectImTags im={im} maxVisible={1} />{im.dialog}</>;
+}
+
 const show = (h: ProjectsHost, folder = false) => render(
     <MemoryRouter><ProjectsHostProvider host={h}><Harness folder={folder} /></ProjectsHostProvider></MemoryRouter>,
 );
@@ -55,7 +61,7 @@ describe('project IM bindings', () => {
     it('keeps a project binding visible when the chat focuses a project thread', async () => {
         m.list.mockResolvedValue([{ ...binding('focused', 'tg:1', 'yz', 'p1'), thread_id: 'worker-1', target_project_id: 'p1' }]);
         show(host([chat('tg:1', 'yz')]));
-        expect(await screen.findByText('yz')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: /yz/ })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /im\.tags\.bind/ }));
         expect(await screen.findByText('im.bind.noChatsTitle')).toBeInTheDocument();
     });
@@ -70,7 +76,7 @@ describe('project IM bindings', () => {
     it('binds a chat to a folder before a session exists and shows pending bindings', async () => {
         m.list.mockResolvedValue([{ ...binding('pending', 'tg:1', 'yz', 'f1'), thread_id: '', folder: '/work' }]);
         show(host([chat('tg:1', 'yz'), chat('tg:3', 'Free')]), true);
-        expect(await screen.findByText('yz')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: /yz/ })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /im\.tags\.bind/ }));
         fireEvent.click(await screen.findByRole('radio', { name: /Free/ }));
         fireEvent.click(screen.getByRole('button', { name: 'im.bind.submit' }));
@@ -83,13 +89,16 @@ describe('project IM bindings', () => {
             ? { displayId: '2', group: false, deleted: true }
             : { alias: 'Alice (ops)', displayId: '1', group: false });
         show(h);
-        const labels = await screen.findAllByTestId('entity-label');
-        // Tags are compact: the alias gets the room, the full label (id included) is the tooltip.
-        expect(labels[0]).toHaveTextContent('Alice (ops)');
-        expect(labels[0]).toHaveAttribute('title', 'Telegram · Alice (ops) · 1');
-        expect(labels[0]).not.toHaveTextContent('im.deleted');
-        expect(labels[1]).toHaveTextContent('im.deleted');
-        expect(labels[1]).toHaveTextContent('Gone chat');
+        // Each binding is a pill with only its platform mark; the full label (id included) is its name and tooltip.
+        expect(await screen.findByRole('button', { name: 'Telegram · Alice (ops) · 1' })).toBeInTheDocument();
+        expect(screen.queryByText('Alice (ops)')).not.toBeInTheDocument();
+        // Opening a pill opens the IM dialog, the chat's label there, a deleted one marked as such.
+        fireEvent.click(screen.getAllByRole('button', { name: /^Telegram/ })[1]);
+        const dialog = await screen.findByRole('dialog');
+        const marked = within(dialog).getAllByRole('listitem').find((li) => li.getAttribute('aria-current') === 'true')!;
+        const label = within(marked).getByTestId('entity-label');
+        expect(label).toHaveTextContent('im.deleted');
+        expect(label).toHaveTextContent('Gone chat');
     });
     it('lets the host\'s answer win over a stale saved title, and hides a title that is just the id', async () => {
         m.list.mockResolvedValue([binding('cb1', 'telegram:1', 'Old name', 'p1'), binding('cb2', 'telegram:2', '2', 'p1')]);
@@ -97,17 +106,51 @@ describe('project IM bindings', () => {
         // The host knows chat 1 and says it has no alias now (cleared); chat 2 is unknown to it.
         h.im!.chatInfo = (_p, chatId) => (chatId === 'telegram:1' ? { displayId: '1', group: false } : undefined);
         show(h);
-        const labels = await screen.findAllByTestId('entity-label');
-        expect(labels[0]).toHaveAttribute('title', 'Telegram · 1');
-        expect(labels[1]).toHaveAttribute('title', 'Telegram · 2');
+        expect(await screen.findByRole('button', { name: 'Telegram · 1' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Telegram · 2' })).toBeInTheDocument();
     });
-    it('shows only this project\'s chats and unbinds one with its ×', async () => {
+    it('shows only this project\'s chats and unbinds one in the dialog its pill opens', async () => {
         show(host([]));
-        expect(await screen.findByText('yz')).toBeInTheDocument();
-        expect(screen.queryByText('Team')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /im\.tags\.unbind/ }));
+        fireEvent.click(await screen.findByRole('button', { name: /yz/ }));
+        expect(screen.queryByRole('button', { name: /Team/ })).not.toBeInTheDocument();
+        const dialog = await screen.findByRole('dialog');
+        // No floating menu: the pill opens the one dialog, with that chat marked.
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        const rows = within(dialog).getAllByRole('listitem');
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toHaveAttribute('aria-current', 'true');
+        fireEvent.click(within(dialog).getByRole('button', { name: /im\.tags\.unbind/ }));
         await waitFor(() => expect(m.unbind).toHaveBeenCalledWith('cb1'));
         expect(m.notify).toHaveBeenCalledWith(expect.stringContaining('im.bind.unbound'), 'success');
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('opens the same dialog from a pill, "+N" and "+", listing every bound chat with its unbind', async () => {
+        m.list.mockResolvedValue(['1', '2', '3'].map((n) => binding(`cb${n}`, `tg:${n}`, `Chat ${n}`, 'p1')));
+        const im = render(<MemoryRouter><ProjectsHostProvider host={host([chat('tg:9', 'Free')])}><Many /></ProjectsHostProvider></MemoryRouter>);
+        const open = async (name: RegExp) => {
+            fireEvent.click(await screen.findByRole('button', { name }));
+            const dialog = await screen.findByRole('dialog');
+            expect(within(dialog).getByText('im.bind.boundHere')).toBeInTheDocument();
+            expect(within(dialog).getAllByRole('button', { name: /im\.tags\.unbind/ })).toHaveLength(3);
+            expect(await within(dialog).findByRole('radio', { name: /Free/ })).toBeInTheDocument();
+            const marked = within(dialog).getAllByRole('listitem').filter((li) => li.getAttribute('aria-current') === 'true');
+            fireEvent.click(within(dialog).getAllByRole('button', { name: 'common.close' })[0]);
+            await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+            return marked.length;
+        };
+        // maxVisible=1: one pill, "+2", and "+".
+        expect(await open(/Chat 1/)).toBe(1);
+        expect(await open(/^im\.tags\.label$/)).toBe(0);
+        expect(await open(/im\.tags\.bind/)).toBe(0);
+        im.unmount();
+    });
+
+    it('says when nothing is bound here yet', async () => {
+        m.list.mockResolvedValue([]);
+        show(host([chat('tg:3', 'Free')]));
+        fireEvent.click(await screen.findByRole('button', { name: /im\.tags\.bind/ }));
+        expect(await screen.findByText('im.bind.noneBound')).toBeInTheDocument();
     });
 
     it('shows nothing when the host has no IM', () => {

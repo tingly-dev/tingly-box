@@ -32,7 +32,7 @@ func TestErrUnsupportedAgentType_Error(t *testing.T) {
 }
 
 func TestAgentUseCase_RoutingKey(t *testing.T) {
-	uc := NewAgentUseCase(newTestAgentConfig(t), "localhost")
+	uc := NewAgentUseCase(newTestAgentConfig(t), "http://localhost:12580")
 
 	tests := []struct {
 		name             string
@@ -91,7 +91,7 @@ func TestAgentUseCase_RoutingKey(t *testing.T) {
 
 func TestAgentUseCase_ResolveRouting(t *testing.T) {
 	cfg := newTestAgentConfig(t)
-	uc := NewAgentUseCase(cfg, "localhost")
+	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	t.Run("no rule configured yet", func(t *testing.T) {
 		res, err := uc.ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeClaudeCode})
@@ -229,7 +229,7 @@ func TestAgentUseCase_ResolveRouting(t *testing.T) {
 
 func TestAgentUseCase_Show(t *testing.T) {
 	cfg := newTestAgentConfig(t)
-	uc := NewAgentUseCase(cfg, "localhost")
+	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	t.Run("known agent type", func(t *testing.T) {
 		res, err := uc.Show(ShowRequest{AgentType: agent.AgentTypeClaudeCode})
@@ -264,7 +264,7 @@ func TestAgentUseCase_Apply_WritesConfigFilesOnly(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 
 	cfg := newTestAgentConfig(t)
-	uc := NewAgentUseCase(cfg, "localhost")
+	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	result, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode})
 	if err != nil {
@@ -280,7 +280,7 @@ func TestAgentUseCase_Apply_WritesConfigFilesOnly(t *testing.T) {
 
 func TestAgentUseCase_Apply_InvalidAgentType(t *testing.T) {
 	cfg := newTestAgentConfig(t)
-	uc := NewAgentUseCase(cfg, "localhost")
+	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	if _, err := uc.Apply(&agent.ApplyAgentRequest{AgentType: agent.AgentType("bogus")}); err == nil {
 		t.Fatal("expected an error for an invalid agent type")
@@ -295,7 +295,7 @@ func TestAgentUseCase_Restore_RoundTrip(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 
 	cfg := newTestAgentConfig(t)
-	uc := NewAgentUseCase(cfg, "localhost")
+	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	// Apply twice so there's a backup to restore from. Backups use
 	// second-granularity timestamps (see ai/agent/restore_test.go), so sleep
@@ -322,9 +322,39 @@ func TestAgentUseCase_Restore_RoundTrip(t *testing.T) {
 
 func TestAgentUseCase_Restore_InvalidAgentType(t *testing.T) {
 	cfg := newTestAgentConfig(t)
-	uc := NewAgentUseCase(cfg, "localhost")
+	uc := NewAgentUseCase(cfg, cfg.LocalBaseURL())
 
 	if _, err := uc.Restore(&agent.RestoreAgentRequest{AgentType: agent.AgentType("bogus")}); err == nil {
 		t.Fatal("expected an error for an invalid agent type")
+	}
+}
+
+// The Claude Code rule is found by its built-in UUID, so a renamed rule is
+// still the one apply resolves (and reports under its current name).
+func TestAgentUseCase_ResolveRouting_RenamedClaudeCodeRule(t *testing.T) {
+	cfg, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+	provider := &typ.Provider{
+		UUID: serverconfig.GenerateUUID(), Name: "p", APIBase: "https://api.example.com", APIStyle: "anthropic",
+		AuthType: typ.AuthTypeAPIKey, Token: "t", Enabled: true,
+	}
+	if err := cfg.AddProvider(provider); err != nil {
+		t.Fatalf("AddProvider: %v", err)
+	}
+	rule := cfg.GetRuleByUUID(serverconfig.RuleUUIDCC)
+	rule.RequestModel = "glm"
+	rule.Services = []*loadbalance.Service{{Provider: provider.UUID, Model: "glm-5", Active: true}}
+	if err := cfg.UpdateRule(rule.UUID, *rule); err != nil {
+		t.Fatalf("UpdateRule: %v", err)
+	}
+
+	res, err := NewAgentUseCase(cfg, cfg.LocalBaseURL()).ResolveRouting(ResolveRoutingRequest{AgentType: agent.AgentTypeClaudeCode})
+	if err != nil {
+		t.Fatalf("ResolveRouting: %v", err)
+	}
+	if !res.RuleFound || !res.ServiceUsable || res.Model != "glm-5" || res.RequestModel != "glm" {
+		t.Errorf("ResolveRouting = %+v, want the renamed built-in rule", res)
 	}
 }

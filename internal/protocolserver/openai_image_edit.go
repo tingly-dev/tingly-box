@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/forwarding"
@@ -107,6 +107,11 @@ func (ph *ProtocolHandler) HandleOpenAIImageEdit(c *gin.Context) {
 
 	actualModel := selectedService.Model
 	req.Model = openai.ImageModel(actualModel)
+	// Reject unsupported combinations as a caller error before any billable call.
+	if err := imagegen.EditOutput(req).ValidateRoute(imagegen.DetectVendor(provider), actualModel); err != nil {
+		writeErrorResponse(c, http.StatusBadRequest, ErrorResponse{Error: ErrorDetail{Message: err.Error(), Type: "invalid_request_error"}})
+		return
+	}
 
 	sessionID := resolveSessionID(c, req)
 	c.Request = c.Request.WithContext(typ.WithSessionID(c.Request.Context(), sessionID))
@@ -132,7 +137,7 @@ func (ph *ProtocolHandler) HandleOpenAIImageEdit(c *gin.Context) {
 	ph.trackUsageWithTokenUsage(c, usage, nil)
 
 	// Persist edited images under the config image directory (best-effort).
-	ph.persistImageEdit(req, resp)
+	ph.persistImageEdit(c.Request.Context(), req, resp)
 
 	c.JSON(http.StatusOK, resp)
 }
@@ -165,6 +170,19 @@ func parseImageEditRequest(c *gin.Context) (*openai.ImageEditParams, error) {
 	return req, nil
 }
 
+// New output formats do not add new edit inputs. Legacy provider routes keep
+// their own input rules when no animation or vector output was requested.
+func checkOutputReference(format string, data []byte) error {
+	if format == "gif" || format == "svg" {
+		switch http.DetectContentType(data) {
+		case "image/png", "image/jpeg", "image/webp":
+		default:
+			return fmt.Errorf("%s output requires PNG, JPEG or WebP reference images", format)
+		}
+	}
+	return nil
+}
+
 // parseImageEditMultipart parses the standard OpenAI multipart wire format.
 // Image files may arrive under "image" (repeated) or "image[]" — both spellings
 // are used in the wild across SDKs and curl examples.
@@ -175,6 +193,13 @@ func parseImageEditMultipart(c *gin.Context) (*openai.ImageEditParams, error) {
 	form := c.Request.MultipartForm
 	if form == nil {
 		return nil, fmt.Errorf("empty multipart form")
+	}
+
+	formValue := func(key string) string {
+		if vs := form.Value[key]; len(vs) > 0 {
+			return vs[0]
+		}
+		return ""
 	}
 
 	var fileHeaders []*multipart.FileHeader
@@ -190,6 +215,9 @@ func parseImageEditMultipart(c *gin.Context) (*openai.ImageEditParams, error) {
 		data, err := readMultipartFile(fh)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read image %q: %s", fh.Filename, err.Error())
+		}
+		if err := checkOutputReference(formValue("output_format"), data); err != nil {
+			return nil, err
 		}
 		contentType := fh.Header.Get("Content-Type")
 		if contentType == "" || contentType == "application/octet-stream" {
@@ -211,13 +239,6 @@ func parseImageEditMultipart(c *gin.Context) (*openai.ImageEditParams, error) {
 		req.Mask = openai.File(bytes.NewReader(data), masks[0].Filename, "image/png")
 	}
 
-	formValue := func(key string) string {
-		if vs := form.Value[key]; len(vs) > 0 {
-			return vs[0]
-		}
-		return ""
-	}
-
 	req.Prompt = formValue("prompt")
 	req.Model = openai.ImageModel(formValue("model"))
 	req.Size = openai.ImageEditParamsSize(formValue("size"))
@@ -237,15 +258,36 @@ func parseImageEditMultipart(c *gin.Context) (*openai.ImageEditParams, error) {
 		}
 		req.N = param.NewOpt(n)
 	}
-	if v := formValue("output_compression"); v != "" {
-		oc, err := strconv.ParseInt(v, 10, 64)
-		if err != nil {
-			return nil, fmt.Errorf("invalid output_compression: %s", v)
+	for key, field := range map[string]*param.Opt[int64]{
+		"output_compression": &req.OutputCompression,
+		"frame_count":        &req.FrameCount,
+		"frame_duration_ms":  &req.FrameDurationMs,
+		"partial_images":     &req.PartialImages,
+	} {
+		if v := formValue(key); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("invalid %s: %s", key, v)
+			}
+			*field = param.NewOpt(n)
 		}
-		req.OutputCompression = param.NewOpt(oc)
 	}
-
-	return req, nil
+	if v := formValue("svg[model]"); v != "" {
+		req.Svg.Model = param.NewOpt(v)
+	}
+	req.Svg.Reasoning.Effort = formValue("svg[reasoning][effort]")
+	output := imagegen.EditOutput(req)
+	if v := formValue("stream"); v != "" {
+		stream, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid stream: %s", v)
+		}
+		output.Stream = stream
+	}
+	if formValue("svg") != "" {
+		return nil, fmt.Errorf("use svg[model] and svg[reasoning][effort] for multipart SVG settings")
+	}
+	return req, output.Validate()
 }
 
 func readMultipartFile(fh *multipart.FileHeader) ([]byte, error) {
@@ -261,20 +303,25 @@ func readMultipartFile(fh *multipart.FileHeader) ([]byte, error) {
 // carries one or more inline images (data URL or bare base64); Mask carries
 // one the same way.
 type imageEditJSONRequest struct {
-	ReasoningEffort   string              `json:"reasoning_effort,omitempty"`
-	Image             imageEditJSONImages `json:"image"`
-	Mask              string              `json:"mask,omitempty"`
-	Prompt            string              `json:"prompt"`
-	Model             string              `json:"model"`
-	N                 *int64              `json:"n,omitempty"`
-	Size              string              `json:"size,omitempty"`
-	Quality           string              `json:"quality,omitempty"`
-	Background        string              `json:"background,omitempty"`
-	ResponseFormat    string              `json:"response_format,omitempty"`
-	OutputFormat      string              `json:"output_format,omitempty"`
-	OutputCompression *int64              `json:"output_compression,omitempty"`
-	InputFidelity     string              `json:"input_fidelity,omitempty"`
-	User              string              `json:"user,omitempty"`
+	FrameCount        *int64                     `json:"frame_count"`
+	FrameDuration     *int64                     `json:"frame_duration_ms"`
+	PartialImages     *int64                     `json:"partial_images"`
+	Stream            bool                       `json:"stream"`
+	SVG               *openai.ImageEditParamsSvg `json:"svg"`
+	ReasoningEffort   string                     `json:"reasoning_effort,omitempty"`
+	Image             imageEditJSONImages        `json:"image"`
+	Mask              string                     `json:"mask,omitempty"`
+	Prompt            string                     `json:"prompt"`
+	Model             string                     `json:"model"`
+	N                 *int64                     `json:"n,omitempty"`
+	Size              string                     `json:"size,omitempty"`
+	Quality           string                     `json:"quality,omitempty"`
+	Background        string                     `json:"background,omitempty"`
+	ResponseFormat    string                     `json:"response_format,omitempty"`
+	OutputFormat      string                     `json:"output_format,omitempty"`
+	OutputCompression *int64                     `json:"output_compression,omitempty"`
+	InputFidelity     string                     `json:"input_fidelity,omitempty"`
+	User              string                     `json:"user,omitempty"`
 }
 
 // imageEditJSONImages accepts either a single string or an array of strings.
@@ -318,6 +365,18 @@ func parseImageEditJSON(c *gin.Context) (*openai.ImageEditParams, error) {
 		OutputFormat:   openai.ImageEditParamsOutputFormat(jsonReq.OutputFormat),
 		InputFidelity:  openai.ImageEditParamsInputFidelity(jsonReq.InputFidelity),
 	}
+	if jsonReq.FrameCount != nil {
+		req.FrameCount = param.NewOpt(*jsonReq.FrameCount)
+	}
+	if jsonReq.FrameDuration != nil {
+		req.FrameDurationMs = param.NewOpt(*jsonReq.FrameDuration)
+	}
+	if jsonReq.PartialImages != nil {
+		req.PartialImages = param.NewOpt(*jsonReq.PartialImages)
+	}
+	if jsonReq.SVG != nil {
+		req.Svg = *jsonReq.SVG
+	}
 	if jsonReq.N != nil {
 		req.N = param.NewOpt(*jsonReq.N)
 	}
@@ -333,6 +392,9 @@ func parseImageEditJSON(c *gin.Context) (*openai.ImageEditParams, error) {
 		data, contentType, err := decodeInlineImage(s)
 		if err != nil {
 			return nil, fmt.Errorf("invalid image[%d]: %s", idx, err.Error())
+		}
+		if err := checkOutputReference(jsonReq.OutputFormat, data); err != nil {
+			return nil, err
 		}
 		name := "image-" + strconv.Itoa(idx) + extensionForImageContentType(contentType)
 		file := openai.File(bytes.NewReader(data), name, contentType)
@@ -357,7 +419,10 @@ func parseImageEditJSON(c *gin.Context) (*openai.ImageEditParams, error) {
 		req.Mask = openai.File(bytes.NewReader(data), "mask"+extensionForImageContentType(contentType), contentType)
 	}
 
-	return req, nil
+	output := imagegen.EditOutput(req)
+	output.Stream = jsonReq.Stream
+	output.HasSVG = jsonReq.SVG != nil
+	return req, output.Validate()
 }
 
 // decodeInlineImage decodes a data URL or bare base64 string into image bytes

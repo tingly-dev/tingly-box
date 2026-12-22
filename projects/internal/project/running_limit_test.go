@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -137,6 +138,28 @@ func TestProjectLimitQueuesExtraThreadsAndStartsThemWhenASlotFrees(t *testing.T)
 	waitStatus(t, g.store, c.ID, db.ThreadIdle)
 }
 
+// A thread stopped while it waits for a slot has no turn whose end would set
+// it back: it rests and says it was stopped, rather than showing working with
+// nothing running.
+func TestStoppingAQueuedThreadLetsItRest(t *testing.T) {
+	g := newGatedFixture(t)
+	g.setLimit(t, 1)
+	g.start(t, "a")
+	b := g.start(t, "b")
+	g.expectStarted(t, "a")
+	g.waitQueued(t, b, true)
+
+	g.threads.Stop(b.ID, Source{Kind: db.SourceIM})
+	waitStatus(t, g.store, b.ID, db.ThreadIdle)
+	g.waitQueued(t, b, false)
+	assert.Eventually(t, func() bool { return slices.Contains(systemNotes(t, g.store, b.ID), "Stopped from a chat.") },
+		5*time.Second, 5*time.Millisecond, "notes: %v", systemNotes(t, g.store, b.ID))
+	assert.False(t, g.threads.Running(b.ID))
+
+	g.finish("a")
+	g.expectNoStart(t)
+}
+
 func TestProjectWithoutAValidSettingRunsTheDefaultFour(t *testing.T) {
 	g := newGatedFixture(t) // stored straight through the store: MaxRunningThreads is 0
 	n := db.DefaultMaxRunningThreads
@@ -176,6 +199,65 @@ func TestRaisingTheLimitStartsQueuedThreadsWithoutWaiting(t *testing.T) {
 	for _, task := range []string{"a", "b", "c"} {
 		g.finish(task)
 	}
+}
+
+func TestRaisingTheLimitStartsQueuedThreadsUpToTheNewLimit(t *testing.T) {
+	g := newGatedFixture(t)
+	g.setLimit(t, 2)
+	tasks := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	var threads []*db.Thread
+	for _, task := range tasks {
+		threads = append(threads, g.start(t, task))
+	}
+	g.expectStarted(t, "a", "b")
+	g.waitQueued(t, threads[2], true)
+	g.waitQueued(t, threads[7], true)
+
+	g.setLimit(t, 5)
+	g.expectStarted(t, "c", "d", "e")
+	g.waitQueued(t, threads[4], false)
+	g.waitQueued(t, threads[5], true)
+	g.waitQueued(t, threads[7], true)
+	g.expectNoStart(t) // f, g and h still wait: 5 is the new limit
+	for _, task := range tasks {
+		g.finish(task)
+	}
+}
+
+// A turn resolves its project's limiter when it begins, from the project row
+// it read at that moment. A settings save can land between that read and the
+// resolution, so the row can be older than the limit the save applied. The
+// older row must not put the older limit back: the turn that did so then
+// waited on the old number, while the project, and the save's wake-up, said
+// the new one.
+func TestResolvingALimiterFromAnOlderProjectDoesNotUndoARaisedLimit(t *testing.T) {
+	g := newGatedFixture(t)
+	g.setLimit(t, 1)
+	g.start(t, "a")
+	g.expectStarted(t, "a")
+	b := g.start(t, "b")
+	g.waitQueued(t, b, true)
+
+	// The row a turn that is beginning now would have read before the save.
+	older, err := g.store.GetProject(g.project.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, older.MaxRunningThreads)
+
+	g.setLimit(t, 3) // applies the raise and wakes b
+	g.expectStarted(t, "b")
+
+	// That turn resolves its limiter now, after the save; its own acquire is
+	// what begin does next.
+	slot := g.threads.slot(older)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	require.NoError(t, slot.acquire(ctx, "", nil), "the stale snapshot lowered the limit again")
+	running, _ := slot.counts()
+	assert.Equal(t, 3, running)
+	slot.release()
+
+	g.finish("a")
+	g.finish("b")
 }
 
 func TestLoweringTheLimitLeavesRunningThreadsAndHoldsNewOnes(t *testing.T) {

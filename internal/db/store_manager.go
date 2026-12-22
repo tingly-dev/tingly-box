@@ -196,6 +196,9 @@ func (sm *StoreManager) initRemoteStores() error {
 	); err != nil {
 		return err
 	}
+	if err := rekeyWeixinChatOwners(sm.db); err != nil {
+		return err
+	}
 	sm.remoteChatStore = NewRemoteChatStore(sm.db)
 	sm.botAccessStore = NewBotAccessStore(sm.db)
 	return nil

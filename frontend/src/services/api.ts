@@ -41,7 +41,11 @@ const getUserAuthToken = (): string | null => {
 // through getApiBaseUrl() rather than window.location.origin so it also
 // works in GUI/Wails mode, where the frontend's own origin does not
 // necessarily match the backend's port.
-export async function fetchUIAPI(url: string, options: RequestInit = {}): Promise<any> {
+//
+// `coalesce.readOnly` marks a POST that only reads (the quota batch query
+// sends its ids in a body): it must not invalidate reads that services/
+// readCache.ts is holding.
+export async function fetchUIAPI(url: string, options: RequestInit = {}, coalesce: { readOnly?: boolean } = {}): Promise<any> {
     const base = await getApiBaseUrl();
     const fullUrl = `${base}/api/v1${url}`;
 
@@ -54,7 +58,7 @@ export async function fetchUIAPI(url: string, options: RequestInit = {}): Promis
             ...(token && {Authorization: `Bearer ${token}`}),
             ...options.headers,
         },
-    });
+    }, coalesce);
 
     if (!response.ok) {
         // The status rides along so callers can tell "this provider has no
@@ -107,6 +111,9 @@ export const api = {
     setBotGroupCapability: botApi.setBotGroupCapability,
     addBotGroupActor: botApi.addBotGroupActor,
     setBotGroupActorPermission: botApi.setBotGroupActorPermission,
+    getBotGroupInvite: botApi.getBotGroupInvite,
+    mintBotGroupInvite: botApi.mintBotGroupInvite,
+    revokeBotGroupInvite: botApi.revokeBotGroupInvite,
     listBotChats: botApi.listBotChats,
     notifyBot: botApi.notifyBot,
     interactBot: botApi.interactBot,
@@ -133,6 +140,14 @@ export const api = {
     // Reset model token to a new secure random value
     resetModelToken: async (): Promise<{ success: boolean; data?: { token: string }; error?: string }> =>
         controlApi((client, headers) => client.POST('/api/v1/auth/model-token/reset', {headers})),
+
+    // The MCP token: accepted by the MCP profile endpoints only, so it is the
+    // one an agent is given.
+    getMCPToken: async (): Promise<{ success: boolean; data?: { token: string }; error?: string }> =>
+        controlApi((client, headers) => client.GET('/api/v1/auth/mcp-token', {headers})),
+
+    resetMCPToken: async (): Promise<{ success: boolean; data?: { token: string }; error?: string }> =>
+        controlApi((client, headers) => client.POST('/api/v1/auth/mcp-token/reset', {headers})),
 };
 
 export default api;

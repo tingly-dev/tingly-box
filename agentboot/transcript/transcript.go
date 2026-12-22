@@ -1,0 +1,111 @@
+// Package transcript holds the agent-neutral transcript vocabulary: one Entry
+// per thing a session's agent says or does, with a Kind and a kind-specific
+// payload. An agent adapter turns its own wire messages into entries (the
+// Claude adapter does it for Claude Code's stream-json); a host stores and
+// shows them without knowing which agent produced them.
+//
+// See .design/agentboot-primitives.md (§4, "Event"). The engine re-exports
+// these names, so hosts of agentboot/engine keep using engine.Entry and
+// engine.Kind*.
+package transcript
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// Entry is one transcript entry. Kind "" is a plain chat message (Role
+// "user" or "assistant"); the other kinds are listed below.
+type Entry struct {
+	Role    string
+	Content string
+	// Kind is one of the Kind* constants, or "" for a chat message.
+	Kind string
+	// RequestID correlates a request with its response, and a tool call
+	// with its result and its task events.
+	RequestID string
+	// Payload is kind-specific structured data.
+	Payload json.RawMessage
+	// Parent is the Agent tool call whose subagent produced this entry, ""
+	// for the main conversation.
+	Parent    string
+	Timestamp time.Time
+}
+
+// Transcript entry kinds.
+const (
+	KindThinking         = "thinking"
+	KindToolUse          = "tool_use"
+	KindToolResult       = "tool_result"
+	KindApprovalRequest  = "approval_request"
+	KindApprovalResponse = "approval_response"
+	KindAskRequest       = "ask_request"
+	KindAskResponse      = "ask_response"
+	KindTask             = "task"    // payload: TaskEvent
+	KindUsage            = "usage"   // payload: TurnUsage
+	KindCompact          = "compact" // payload: agentboot.CompactEvent
+	KindSystem           = "system"
+	KindError            = "error"
+	// KindPromptSuggestion is the next prompt the agent predicts the user
+	// will type (Content), written after a turn ended. It is not part of the
+	// conversation: a host shows it until the next turn starts and keeps no
+	// record of it. One that arrives once another turn is under way answers a
+	// turn that is over and is never recorded.
+	KindPromptSuggestion = "prompt_suggestion"
+)
+
+// TurnUsage is the payload of a "usage" transcript entry: one per turn.
+// Token counts are summed over the turn's API calls as the gateway returned
+// them. Claude Code's own cost figure is left out: it prices every call at
+// Anthropic list prices, which is wrong whenever a profile routes elsewhere.
+type TurnUsage struct {
+	Model            string `json:"model,omitempty"`
+	InputTokens      int64  `json:"input_tokens"`
+	OutputTokens     int64  `json:"output_tokens"`
+	CacheReadTokens  int64  `json:"cache_read_tokens"`
+	CacheWriteTokens int64  `json:"cache_write_tokens"`
+	// ContextTokens is how full the context was on the turn's last
+	// main-thread call; ContextWindow is the model's window, when known.
+	ContextTokens int64 `json:"context_tokens"`
+	ContextWindow int   `json:"context_window,omitempty"`
+	DurationMS    int64 `json:"duration_ms,omitempty"`
+}
+
+// TaskEvent is the payload of a "task" transcript entry: one lifecycle event
+// of a subagent or background shell command, as the agent reports it (Claude
+// Code: task_started, task_progress, task_updated, task_notification,
+// background_tasks_changed). The entry's RequestID is the tool call that
+// started the task, so the page can put its state on that call. Only the
+// fields that event carries are set.
+type TaskEvent struct {
+	Event        string     `json:"event"`
+	TaskID       string     `json:"task_id,omitempty"`
+	TaskType     string     `json:"task_type,omitempty"` // local_agent, local_bash
+	Description  string     `json:"description,omitempty"`
+	SubagentType string     `json:"subagent_type,omitempty"`
+	Background   *bool      `json:"background,omitempty"`
+	Status       string     `json:"status,omitempty"` // completed, stopped, failed…
+	Summary      string     `json:"summary,omitempty"`
+	LastTool     string     `json:"last_tool,omitempty"`
+	OutputFile   string     `json:"output_file,omitempty"`
+	Usage        *TaskUsage `json:"usage,omitempty"`
+	Tasks        []TaskRef  `json:"tasks,omitempty"` // background_tasks_changed: the full live set
+	// output_snapshot: the end of a finished command's output, kept in the
+	// transcript because the file it came from is temporary.
+	Output    string `json:"output,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+}
+
+// TaskUsage is what a task reports it spent.
+type TaskUsage struct {
+	TotalTokens int64 `json:"total_tokens"`
+	ToolUses    int64 `json:"tool_uses"`
+	DurationMS  int64 `json:"duration_ms"`
+}
+
+// TaskRef is one task of a background_tasks_changed live set.
+type TaskRef struct {
+	TaskID      string `json:"task_id"`
+	TaskType    string `json:"task_type,omitempty"`
+	Description string `json:"description,omitempty"`
+}

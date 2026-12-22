@@ -4,10 +4,11 @@
 // every run, so without this every single run looks like day one and the
 // guide dialog steals focus and blocks clicks.
 //
-// Default in mock mode: OFF. Automation gets a quiet app by default and
-// never needs to know these dialogs exist. A test that specifically wants
-// to exercise the first-run experience opts back in per-run via a query
-// param — no code change, no shared state between runs.
+// Default in mock mode: OFF for a general user, who has seen them all long
+// ago; ON for a new user (?mockData=newcomer). Automation gets a quiet app by
+// default and never needs to know these dialogs exist. A test that
+// specifically wants to exercise the first-run experience opts back in
+// per-run via a query param — no code change, no shared state between runs.
 //
 //   ?mockOnboarding=on   force the guide to show, as if never seen
 //   ?mockOnboarding=off  force it to stay hidden (the default — this param
@@ -15,8 +16,10 @@
 //                        prior run left it in the "seen" state and a test
 //                        wants to explicitly assert the off state)
 //
-// Adding another first-run flow later: give it its own localStorage key in
-// utils/onboardingFlags.ts and seed/clear it the same way below — the query
+// It covers every key in FIRST_RUN_SEEN_KEYS (utils/onboardingFlags.ts): the
+// routing guide, the layout's one-time tips, the image profile intro and the
+// Workspace IM hint. Adding another first-run flow later: give it its own
+// localStorage key there and add it to that list — the query
 // param namespace (`mockOnboarding`) is shared, so keep this a single flag
 // for now rather than inventing per-flow param names ahead of need.
 //
@@ -25,17 +28,23 @@
 // screenshot still showed 16 credentials and routed rules. The data profile
 // covers the other half:
 //
-//   ?mockData=populated  the full demo data set (the default)
-//   ?mockData=newcomer   a fresh install: no credentials, no quota, built-in
-//                        rules with no services — for checking that every page
-//                        lands sensibly before the user has added anything.
-//                        Also turns the first-run guides on, unless
+//   ?mockData=populated  "General user": someone who has used the app for a
+//                        while — the full demo data set (the default).
+//   ?mockData=newcomer   "New user": a fresh install. Nothing the user adds
+//                        exists yet (credentials, quota, usage, history,
+//                        projects, bots, teams, image library…); what a real
+//                        install ships with stays (built-in rules, with no
+//                        services). For checking that every page lands
+//                        sensibly before the user has added anything. Also
+//                        turns the first-run guides on, unless
 //                        ?mockOnboarding=off says otherwise.
 //
-// The profile sticks for the tab (sessionStorage), so in-app navigation and
-// reloads that drop the query string stay in the chosen world; pass
-// ?mockData=populated to switch back.
-import { ROUTING_GUIDE_SEEN_KEY } from '@/utils/onboardingFlags';
+// The profile is saved in localStorage, so in-app navigation, reloads and new
+// tabs stay in the chosen world. The dev-only switch under Quota in the
+// activity bar (layout/MockProfileSwitch.tsx) flips it; ?mockData=… does too.
+// The populated data is the one data set: the newcomer profile empties it
+// where it is defined (`populatedOnly`, `isMockNewcomer`), it is not a copy.
+import { FIRST_RUN_SEEN_KEYS } from '@/utils/onboardingFlags';
 
 export type MockOnboardingMode = 'on' | 'off';
 export type MockDataProfile = 'populated' | 'newcomer';
@@ -48,17 +57,37 @@ export function resolveMockDataProfile(search: string = window.location.search):
     const fromQuery = new URLSearchParams(search).get(DATA_PARAM);
     if (fromQuery === 'newcomer' || fromQuery === 'populated') {
         try {
-            sessionStorage.setItem(DATA_STORAGE_KEY, fromQuery);
+            localStorage.setItem(DATA_STORAGE_KEY, fromQuery);
         } catch {
             // Storage unavailable — the profile then lasts for this load only.
         }
         return fromQuery;
     }
     try {
-        return sessionStorage.getItem(DATA_STORAGE_KEY) === 'newcomer' ? 'newcomer' : 'populated';
+        return localStorage.getItem(DATA_STORAGE_KEY) === 'newcomer' ? 'newcomer' : 'populated';
     } catch {
         return 'populated';
     }
+}
+
+export const isMockNewcomer = (): boolean => resolveMockDataProfile() === 'newcomer';
+
+// The populated seed, or nothing for a newcomer.
+export const populatedOnly = <T,>(items: T[]): T[] => (isMockNewcomer() ? [] : items);
+
+// Saves the profile and reloads: the handlers read it once, when they load.
+// The query param is dropped so it cannot win over the new choice.
+export function switchMockDataProfile(profile: MockDataProfile): void {
+    const url = new URL(window.location.href);
+    url.searchParams.delete(DATA_PARAM);
+    url.searchParams.delete(QUERY_PARAM);
+    try {
+        localStorage.setItem(DATA_STORAGE_KEY, profile);
+    } catch {
+        // Storage unavailable — carry the choice in the URL instead.
+        url.searchParams.set(DATA_PARAM, profile);
+    }
+    window.location.assign(url.toString());
 }
 
 export function resolveMockOnboardingMode(search: string): MockOnboardingMode {
@@ -74,10 +103,9 @@ export function resolveMockOnboardingMode(search: string): MockOnboardingMode {
 export function applyMockOnboardingOverride(search: string = window.location.search): void {
     const mode = resolveMockOnboardingMode(search);
     try {
-        if (mode === 'on') {
-            localStorage.removeItem(ROUTING_GUIDE_SEEN_KEY);
-        } else {
-            localStorage.setItem(ROUTING_GUIDE_SEEN_KEY, '1');
+        for (const key of FIRST_RUN_SEEN_KEYS) {
+            if (mode === 'on') localStorage.removeItem(key);
+            else localStorage.setItem(key, '1');
         }
     } catch {
         // Storage unavailable — nothing to override, the guide's own effect

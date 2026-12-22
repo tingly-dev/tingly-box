@@ -2,10 +2,33 @@
 
 import { Box, Typography, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { getThemeChartStyles } from '../chartStyles';
+import { formatNumber, formatNumberWithExact, getThemeChartStyles } from '../chartStyles';
 import type { LegendItemProps, ChartDataPoint } from './types';
-import { fontSizes } from '@/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { getReadableAccent } from '@tingly/ui/theme/status';
+import { LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT, lowCacheTone, summarizeLowCache } from './lowCache';
+import type { CacheTone } from './lowCache';
+
+/**
+ * The low-cache marker itself: a small warning dot with a paper-coloured ring,
+ * drawn on top of a bar/area bucket. Shared by both charts so the mark looks
+ * identical, and exported so its rendering can be tested.
+ */
+export function LowCacheMark({ cx, cy, tone }: { cx: number; cy: number; tone: CacheTone }) {
+    const theme = useTheme();
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    return (
+        <circle
+            cx={cx}
+            cy={cy}
+            r={4}
+            fill={getReadableAccent(theme, tone)}
+            stroke={theme.palette.background.paper}
+            strokeWidth={1.5}
+        />
+    );
+}
 
 export function LegendItem({ label, color, visible, onToggle }: LegendItemProps) {
     return (
@@ -56,18 +79,22 @@ export function LegendItem({ label, color, visible, onToggle }: LegendItemProps)
 const SERIES_ORDER = ['cacheTokens', 'inputTokens', 'outputTokens'];
 
 export function CustomTooltip({ active, payload }: any) {
-    const theme = useTheme();
     const { t } = useTranslation();
-    const chartStyles = getThemeChartStyles(theme);
+    const theme = useTheme();
 
     if (!active || !payload || !payload.length) return null;
 
     const data = payload[0].payload as ChartDataPoint;
 
-    // Sort payload to ensure consistent order: cache → input → output
-    const sortedPayload = [...payload].sort(
-        (a: any, b: any) => SERIES_ORDER.indexOf(a.dataKey) - SERIES_ORDER.indexOf(b.dataKey)
-    );
+    // Sort payload to ensure consistent order: cache → input → output, and drop
+    // any auxiliary series (e.g. the marker line) that is not a token band.
+    const sortedPayload = [...payload]
+        .filter((entry: any) => SERIES_ORDER.includes(entry.dataKey))
+        .sort(
+            (a: any, b: any) => SERIES_ORDER.indexOf(a.dataKey) - SERIES_ORDER.indexOf(b.dataKey)
+        );
+
+    const lowCacheColor = getReadableAccent(theme, lowCacheTone(data.cacheHitRate));
 
     return (
         <Box
@@ -111,13 +138,13 @@ export function CustomTooltip({ active, payload }: any) {
                         </Typography>
                     </Box>
                     <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                        {entry.value.toLocaleString()}
+                        {formatNumberWithExact(entry.value)}
                         {/* Cache writes are part of the input tokens already plotted,
                             so they annotate the Input row instead of getting their own
                             series — a fourth stacked band would count them twice. */}
                         {entry.dataKey === 'inputTokens' && data.cacheWriteTokens > 0 && (
                             <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary', ml: 0.5 }}>
-                                {t('dashboard.chart.inclWritten', { n: data.cacheWriteTokens.toLocaleString() })}
+                                {t('dashboard.chart.inclWritten', { n: formatNumber(data.cacheWriteTokens) })}
                             </Box>
                         )}
                     </Typography>
@@ -129,19 +156,97 @@ export function CustomTooltip({ active, payload }: any) {
                     pt: 1,
                     borderTop: '1px dashed',
                     borderColor: 'divider',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 2,
                 }}
             >
-                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    {t('dashboard.chart.cacheRatio', { defaultValue: 'Cache Ratio: ' })}
-                </Typography>
-                <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                    {(data.cacheRatio * 100).toFixed(1)}%
-                </Typography>
+                <Box
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 2,
+                    }}
+                >
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        {t('dashboard.chart.cacheHitRate', { defaultValue: 'Cache hit rate: ' })}
+                    </Typography>
+                    <Typography
+                        variant="caption"
+                        sx={{
+                            fontWeight: 600,
+                            color: data.isLowCache ? lowCacheColor : 'text.primary',
+                        }}
+                    >
+                        {data.hasPromptTraffic ? `${data.cacheHitRate.toFixed(1)}%` : '—'}
+                    </Typography>
+                </Box>
+                {data.isLowCache && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5 }}>
+                        <Box
+                            sx={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                backgroundColor: lowCacheColor,
+                                flexShrink: 0,
+                            }}
+                        />
+                        <Typography variant="caption" sx={{ fontWeight: 600, color: lowCacheColor }}>
+                            {t('dashboard.chart.lowCacheReason', {
+                                rate: LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT,
+                                defaultValue: 'Low cache — below {{rate}}%',
+                            })}
+                        </Typography>
+                    </Box>
+                )}
+                {data.hasPromptTraffic && data.isPartial && (
+                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'text.disabled' }}>
+                        {t('dashboard.chart.partialBucket', {
+                            defaultValue: 'In progress — not evaluated',
+                        })}
+                    </Typography>
+                )}
+                {!data.hasPromptTraffic && (
+                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'text.disabled' }}>
+                        {t('dashboard.chart.noPromptTraffic', {
+                            defaultValue: 'No prompt traffic in this bucket',
+                        })}
+                    </Typography>
+                )}
             </Box>
+        </Box>
+    );
+}
+
+/**
+ * Summary of the low-cache annotation for a chart, shown next to the legend:
+ * how many buckets were flagged and the lowest hit rate in the range. Buckets
+ * still accumulating (the ongoing day / 5-minute bucket) are excluded, matching
+ * the per-bucket highlighting.
+ */
+export function LowCacheSummaryChip({ points }: { points: ChartDataPoint[] }) {
+    const { t } = useTranslation();
+    const theme = useTheme();
+    const summary = summarizeLowCache(points);
+    if (summary.lowCount === 0 || summary.minHitRate === null) return null;
+
+    const color = getReadableAccent(theme, lowCacheTone(summary.minHitRate));
+    return (
+        <Box
+            title={t('dashboard.chart.lowCacheSummaryTitle', {
+                rate: LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT,
+                defaultValue:
+                    'Buckets below the {{rate}}% cache hit rate threshold. In-progress buckets are excluded.',
+            })}
+            sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.5, borderRadius: radius.card }}
+        >
+            <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: color, flexShrink: 0 }} />
+            <Typography variant="caption" sx={{ fontSize: fontSizes.md, fontWeight: 600, color }}>
+                {t('dashboard.chart.lowCacheSummary', {
+                    n: summary.lowCount,
+                    rate: summary.minHitRate.toFixed(1),
+                    defaultValue: '{{n}} low-cache buckets · min {{rate}}%',
+                })}
+            </Typography>
         </Box>
     );
 }

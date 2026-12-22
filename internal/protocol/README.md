@@ -70,7 +70,7 @@ Anything not listed is intentionally unsupported and returns an
 | source ↓  /  target → | `openai_chat` | `openai_responses` | `anthropic_v1` | `anthropic_beta` | `google`  |
 | --------------------- | :-----------: | :----------------: | :------------: | :--------------: | :-------: |
 | `openai_chat`         |   ✓ (pass)    |         ✓          |       —        |        ✓         |     ✓     |
-| `openai_responses`    |       ✓       |      ✓ (pass)      |       —        |        ✓         |     —     |
+| `openai_responses`    |       ✓       |      ✓ (pass)      |       —        |        ✓         |     ✓     |
 | `anthropic_v1`        |       ✓       |         ✓          |    ✓ (pass)    |        —         |     ✓     |
 | `anthropic_beta`      |       ✓       |         ✓          |       —        |     ✓ (pass)     |     ✓     |
 | `google`              |       —       |         —          |       —        |        —         | ✓ (pass)  |

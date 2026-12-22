@@ -79,6 +79,7 @@ func promptFixture(t *testing.T, script func(turn *enginetest.Turn) error) (*tes
 	relay := NewRelay(f.store, sink)
 	svc.Coordinator.OnFinal = relay.Message
 	svc.Coordinator.OnDecided = relay.Decided
+	svc.Coordinator.OnCardSettled = relay.CardSettled
 	f.threads.OnWait = relay.NeedsUser
 	f.threads.OnSettled = relay.Settled
 	f.threads.OnReply = relay.ThreadReply
@@ -100,14 +101,26 @@ func approveScript(turn *enginetest.Turn) error {
 }
 
 // startDeploy starts a worker that asks to run `make deploy`, with chat "up"
-// on the project and chat "own" on the worker.
+// on the project and chat "own" on the worker. "own" can only be bound once the
+// worker exists, so the approval is held back from the relay until it is:
+// otherwise a fast turn asks before "own" listens and it never hears it.
 func startDeploy(t *testing.T, f *testFixture, svc *Service) *db.Thread {
 	t.Helper()
 	_, err := svc.BindChannel("telegram", "up", "", "", f.project.ID)
 	require.NoError(t, err)
+	bound := make(chan struct{})
+	needsUser := f.threads.OnWait
+	f.threads.OnWait = func(th db.Thread, request db.ThreadEvent) {
+		<-bound
+		needsUser(th, request)
+	}
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Ship", Task: "deploy", Repo: "none", Origin: "coordinator"})
-	require.NoError(t, err)
+	if err != nil {
+		close(bound)
+		require.NoError(t, err)
+	}
 	_, err = svc.BindChannel("telegram", "own", "", th.ID, "")
+	close(bound)
 	require.NoError(t, err)
 	return th
 }
@@ -259,7 +272,7 @@ func TestAQuestionIsAnsweredByReplying(t *testing.T) {
 	require.NoError(t, err)
 
 	asked := sink.next(t)
-	assert.Equal(t, "Which database?\n  1. Postgres: for production\n  2. SQLite\nReply with a number or your own answer.\n\n[#1 DB]", asked.text,
+	assert.Equal(t, "Which database?\n  1. Postgres: for production\n  2. SQLite\nReply with a number. To answer in your own words, start your reply with "+decisionCode("q-1")+".\n\n[#1 DB]", asked.text,
 		"a question has no buttons, even where the chat could show them")
 
 	handled, err := svc.PostFromChannel("telegram", "own", "2", nil)
@@ -277,7 +290,7 @@ func TestAChatWithoutButtonsAnswersAnApprovalByReplying(t *testing.T) {
 	assert.Equal(t, "up", sink.nextPrompt(t).chatID)
 	asked := sink.next(t)
 	assert.Equal(t, "own", asked.chatID)
-	assert.Equal(t, "Approve: Run `make deploy`\nReply y to allow, always to allow it for this thread, n to deny, or say what to do instead.\n\n[#1 Ship]", asked.text)
+	assert.Equal(t, "Approve: Run `make deploy`\nReply y to allow, always to allow it for this thread, or n to deny. To answer in your own words, start your reply with "+decisionCode("req-1")+".\n\n[#1 Ship]", asked.text)
 
 	handled, err := svc.PostFromChannel("telegram", "own", "y", nil)
 	require.NoError(t, err)
@@ -286,7 +299,7 @@ func TestAChatWithoutButtonsAnswersAnApprovalByReplying(t *testing.T) {
 	assert.Equal(t, "deployed\n\n[#1 Ship]", sink.next(t).text)
 }
 
-func TestOtherWordsDenyAnApprovalAndSayWhy(t *testing.T) {
+func TestWordsAfterTheCodeDenyAnApprovalAndSayWhy(t *testing.T) {
 	var reason string
 	f, svc, sink := promptFixture(t, func(turn *enginetest.Turn) error {
 		if !strings.Contains(turn.Prompt, "deploy") {
@@ -304,7 +317,7 @@ func TestOtherWordsDenyAnApprovalAndSayWhy(t *testing.T) {
 	startDeploy(t, f, svc)
 	sink.nextPrompt(t)
 	sink.nextPrompt(t)
-	handled, err := svc.PostFromChannel("telegram", "own", "not on a Friday", nil)
+	handled, err := svc.PostFromChannel("telegram", "own", decisionCode("req-1")+" not on a Friday", nil)
 	require.NoError(t, err)
 	require.True(t, handled)
 	assert.Equal(t, "stopped\n\n[#1 Ship]", sink.next(t).text)

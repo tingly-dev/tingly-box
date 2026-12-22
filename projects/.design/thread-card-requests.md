@@ -52,11 +52,17 @@ the card (the card is a button too).
 
 The server is the authority on what is pending: `GET /threads/{id}/requests`
 returns the thread's pending requests from its prompter (the same set
-`/respond` accepts), as transcript events. The project's event stream only says
-when to look again: `thread_event` frames of kind `approval` / `ask` add or remove
-a request at once (a frame invalidates any read that began before it); a thread
-becoming `waiting` is read once; a thread leaving `waiting` is cleared; a stream
-reconnect re-reads every waiting thread. `ProjectPage` owns the store
+`/respond` accepts), as transcript events. `GET /projects/{id}/requests` returns
+those of every thread of the project in one list (each event names its thread),
+oldest first. The project page reads through the per-project one, so a page
+with N waiting threads makes one read instead of N (on Slow 3G each extra read
+queued behind the page's other reads); the per-thread read stays for one
+thread's re-read (after a 409) and for the thread page. The project's event
+stream only says when to look again: `thread_event` frames of kind `approval` /
+`ask` add or remove a request at once (a frame invalidates any read that began
+before it); threads becoming `waiting` are read together in one project read,
+which only updates those threads; a thread leaving `waiting` is cleared; a
+stream reconnect re-reads every waiting thread, again in one read. `ProjectPage` owns the store
 (`useThreadRequestsStore`) and provides it to the cards through context, so a
 page without it (a folder's session list) shows no requests.
 

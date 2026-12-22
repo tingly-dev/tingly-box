@@ -73,14 +73,14 @@ func TestCloneScope_ScenarioConfig(t *testing.T) {
 	assert.Equal(t, typ.RuleScenario("team:b"), got.Scenario)
 	assert.True(t, got.Flags.SkipUsage)
 
-	// A base scope: the copy inherits it live instead of freezing a snapshot.
+	// A base scope is snapshotted too; the copy does not follow it afterwards.
 	require.NoError(t, cfg.SetScenarioConfig(typ.ScenarioConfig{Scenario: typ.ScenarioTeam, Flags: flags}))
 	_, err = cfg.cloneScopeLocked(typ.ScenarioTeam, "team:c")
 	require.NoError(t, err)
-	for _, sc := range cfg.Scenarios {
-		assert.NotEqual(t, typ.RuleScenario("team:c"), sc.Scenario, "base config is inherited, not copied")
-	}
-	assert.True(t, cfg.GetScenarioConfig("team:c").Flags.SkipUsage, "...and still visible through inheritance")
+	require.NotNil(t, cfg.GetScenarioConfig("team:c"))
+	assert.True(t, cfg.GetScenarioConfig("team:c").Flags.SkipUsage)
+	require.NoError(t, cfg.SetScenarioConfig(typ.ScenarioConfig{Scenario: typ.ScenarioTeam}))
+	assert.True(t, cfg.GetScenarioConfig("team:c").Flags.SkipUsage, "the copy does not follow the base")
 }
 
 func TestCloneScope_RefusesNonEmptyDestination(t *testing.T) {

@@ -1,4 +1,5 @@
 import {
+    Alert,
     Box,
     Button,
     Checkbox,
@@ -16,12 +17,14 @@ import {
     Stack,
     Switch,
     TextField,
+    Tooltip,
     Typography,
 } from '@mui/material';
 import {
     Close as CloseIcon,
     Extension as ExtensionIcon,
     FiberManualRecord as RecordIcon,
+    InfoOutlined as InfoIcon,
     Input as InputIcon,
     Link as LinkIcon,
     Output as OutputIcon,
@@ -30,16 +33,22 @@ import {
     Visibility as VisibilityIcon,
 } from '@/components/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { FlagSpec, RuleFlags } from '@/components/RoutingGraphTypes';
 import type { Provider } from '@/types/provider';
 import type { ProviderSelectTabOption } from '@/components/ModelSelectDialog';
 import ModelSelectDialog from '@/components/ModelSelectDialog';
-import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, normalizeEnumForStorage, headersValue, multiEnumValues, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
+import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, localizeFlagSpec, normalizeEnumForStorage, headersValue, multiEnumValues, customMultiEnumValues, withCustomMultiEnumValues, thinkingEffortOptionAllowed, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
 import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
 import HeadersEditor from '@/components/flags/HeadersEditor';
-import { fontMono, fontSizes } from '@/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
+import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
+import { api } from '@/services/api';
+import WebToolRows from '@/features/webtool/WebToolRows';
+import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtool/webToolUtils';
+import { saveWebToolSetup } from '@/features/webtool/useWebToolSetup';
 
 export interface FlagCatalogDialogProps {
     open: boolean;
@@ -49,18 +58,21 @@ export interface FlagCatalogDialogProps {
     loading?: boolean;
     /** Providers for service_ref flags (e.g. vision_proxy_service model picker). */
     providers?: Provider[];
+    /** The rule's scenario, whose Web Tool toggle a rule without its own web_tool follows. */
+    scenario?: string;
     onClose: () => void;
     onSave: (next: RuleFlags) => void;
 }
 
 // Display order for the category sidebar. Unknown categories are appended.
-const CATEGORY_ORDER = ['app', 'request', 'request_openai', 'request_anthropic', 'response', 'reasoning', 'vision', 'observability', 'routing'];
+const CATEGORY_ORDER = ['app', 'request', 'request_openai', 'request_anthropic', 'tools', 'response', 'reasoning', 'vision', 'observability', 'routing'];
 
 const CATEGORY_META: Record<string, CategoryMeta> = {
     app:               { label: 'App',         icon: <TerminalIcon   fontSize="small" /> },
     request:           { label: 'Request',     icon: <InputIcon      fontSize="small" /> },
     request_openai:    { label: 'Request (O)', icon: <InputIcon      fontSize="small" /> },
     request_anthropic: { label: 'Request (A)', icon: <InputIcon      fontSize="small" /> },
+    tools:             { label: 'Tools',       icon: <ExtensionIcon  fontSize="small" /> },
     response:          { label: 'Response',    icon: <OutputIcon     fontSize="small" /> },
     reasoning:         { label: 'Reasoning',   icon: <PsychologyIcon fontSize="small" /> },
     vision:            { label: 'Vision',      icon: <VisibilityIcon fontSize="small" /> },
@@ -80,6 +92,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     registry,
     loading,
     providers,
+    scenario,
     onClose,
     onSave,
 }) => {
@@ -89,11 +102,73 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     // Key of the service_ref flag whose model picker is open (null = closed).
     const [pickerKey, setPickerKey] = useState<string | null>(null);
     const flagRefs = useRef<Record<string, HTMLDivElement | null>>({});
+    const { t } = useTranslation();
+    // The Web Tool flag edits its shared source/token in place (WebToolRows);
+    // they are saved with this dialog's Save, before the rule.
+    const hasWebTool = !!registry?.some((spec) => spec.key === WEB_TOOL_FLAG);
+    const [webSetup, setWebSetup] = useState<WebToolSetup | null>(null);
+    const [agentWebTool, setAgentWebTool] = useState('');
+    const [webDraft, setWebDraft] = useState(emptyDraft);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
+    // Text being typed into a multi_enum's custom-values field, per flag key, so
+    // a trailing comma survives until the next value is typed.
+    const [customText, setCustomText] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        if (!open) return;
+        setWebDraft(emptyDraft());
+        setSaveError('');
+        // Never show the previous rule's agent toggle while this one loads.
+        setAgentWebTool('');
+        if (!hasWebTool) return;
+        let live = true;
+        void api.getWebToolSetup().then((res: { success?: boolean; setup?: WebToolSetup }) => {
+            // Without the setup API the flag falls back to plain checkboxes.
+            if (live) setWebSetup(res?.success && res.setup ? res.setup : null);
+        });
+        if (scenario) {
+            void api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((res: { success?: boolean; data?: { value?: string } }) => {
+                if (live) setAgentWebTool(res?.success ? res.data?.value ?? '' : '');
+            });
+        }
+        return () => { live = false; };
+    }, [open, hasWebTool, scenario]);
+
+    // What a rule without its own web_tool gets: its agent's Web Tool toggle.
+    const inherited: Inherited = { tools: parseWebTool(agentWebTool) };
+
+    const webRequest = webSetup ? draftRequest(webSetup, webDraft) : null;
+    const handleSave = async () => {
+        if (webRequest) {
+            setSaving(true);
+            setSaveError('');
+            try {
+                setWebSetup(await saveWebToolSetup(webRequest));
+                setWebDraft(emptyDraft());
+            } catch (e) {
+                // The shared settings failed: keep the rule unsaved too.
+                setSaveError(e instanceof Error ? e.message : String(e));
+                return;
+            } finally {
+                setSaving(false);
+            }
+        }
+        onSave(draft);
+    };
+
+    // The registry drives the flag list; localizeFlagSpec swaps in translated
+    // copy where the app ships it (falling back to the backend's English).
+    const specs = useMemo(
+        () => (registry || []).map((spec) => localizeFlagSpec(spec, t)),
+        [registry, t],
+    );
 
     // Reset working copy whenever the dialog is (re-)opened with new flags.
     useEffect(() => {
         if (open) {
             setDraft(flags ? { ...flags } : {});
+            setCustomText({});
             setPulseKey(undefined);
         }
     }, [open, flags]);
@@ -102,7 +177,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     // group, then sort groups by CATEGORY_ORDER (unknown categories appended).
     const grouped = useMemo(() => {
         const groups = new Map<string, FlagSpec[]>();
-        (registry || []).forEach((spec) => {
+        specs.forEach((spec) => {
             if (!groups.has(spec.category)) groups.set(spec.category, []);
             groups.get(spec.category)!.push(spec);
         });
@@ -110,42 +185,42 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
         const orderedSet = new Set(ordered);
         groups.forEach((_, cat) => { if (!orderedSet.has(cat)) ordered.push(cat); });
         return ordered.map((cat) => ({ category: cat, specs: groups.get(cat) || [] }));
-    }, [registry]);
+    }, [specs]);
 
     // Open directly on the clicked plugin, including when its category differs
     // from the one selected during a previous visit to the dialog.
     useEffect(() => {
         if (!open || !initialFlagKey) return;
-        const spec = (registry || []).find((item) => item.key === initialFlagKey);
+        const spec = specs.find((item) => item.key === initialFlagKey);
         if (spec) setActiveCategory(spec.category);
-    }, [open, initialFlagKey, registry]);
+    }, [open, initialFlagKey, specs]);
 
     useEffect(() => {
         if (!open || !initialFlagKey) return;
-        const spec = (registry || []).find((item) => item.key === initialFlagKey);
+        const spec = specs.find((item) => item.key === initialFlagKey);
         if (!spec || activeCategory !== spec.category) return;
         const frame = requestAnimationFrame(() => {
             flagRefs.current[initialFlagKey]?.scrollIntoView({ block: 'center' });
             setPulseKey(initialFlagKey);
         });
         return () => cancelAnimationFrame(frame);
-    }, [open, initialFlagKey, registry, activeCategory]);
+    }, [open, initialFlagKey, specs, activeCategory]);
 
     // Default the selected category to the first one with content.
     useEffect(() => {
         if (!open) return;
-        if (initialFlagKey && (registry || []).some((spec) => spec.key === initialFlagKey)) return;
+        if (initialFlagKey && specs.some((spec) => spec.key === initialFlagKey)) return;
         if (activeCategory && grouped.some((g) => g.category === activeCategory)) return;
         if (grouped.length > 0) setActiveCategory(grouped[0].category);
-    }, [open, grouped, activeCategory, initialFlagKey, registry]);
+    }, [open, grouped, activeCategory, initialFlagKey, specs]);
 
     const activeFlags = useMemo(() => {
-        return (registry || []).filter((spec) => isFlagActive(spec, draft));
-    }, [registry, draft]);
+        return specs.filter((spec) => isFlagActive(spec, draft));
+    }, [specs, draft]);
 
     const currentGroup = grouped.find((g) => g.category === activeCategory);
 
-    const specLookup = useMemo(() => new Map((registry || []).map((s) => [s.key, s])), [registry]);
+    const specLookup = useMemo(() => new Map(specs.map((s) => [s.key, s])), [specs]);
 
     const handleToggle = (key: string, value: boolean) => {
         setDraft((d) => setFlagValue(d, key, value));
@@ -352,6 +427,14 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                                                 {spec.label}
                                                             </Typography>
+                                                            <Tooltip title={spec.description} placement="top" arrow>
+                                                                <Box
+                                                                    component="span"
+                                                                    sx={{ display: 'inline-flex', color: 'text.disabled', cursor: 'help' }}
+                                                                >
+                                                                    <InfoIcon sx={{ fontSize: fontSizes.sm }} />
+                                                                </Box>
+                                                            </Tooltip>
                                                             <Chip
                                                                 size="small"
                                                                 label={spec.key}
@@ -437,11 +520,16 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                             value={enumValue}
                                                             onChange={(e) => handleStringChange(spec.key, String(e.target.value))}
                                                         >
-                                                            {(spec.options || []).map((opt) => (
-                                                                <MenuItem key={opt.value} value={opt.value}>
-                                                                    {opt.label}
-                                                                </MenuItem>
-                                                            ))}
+                                                            {(spec.options || []).map((opt) => {
+                                                                // A Thinking level outside the rule's own
+                                                                // Thinking levels would be clamped by the server.
+                                                                const outside = spec.key === 'thinking_effort' && !thinkingEffortOptionAllowed(draft, opt.value);
+                                                                return (
+                                                                    <MenuItem key={opt.value} value={opt.value} disabled={outside}>
+                                                                        {outside ? `${opt.label} (not in Thinking levels)` : opt.label}
+                                                                    </MenuItem>
+                                                                );
+                                                            })}
                                                             {/* A rule can carry a value the registry stopped
                                                                 offering (e.g. a legacy thinking_effort level) —
                                                                 surface it verbatim instead of letting Select fall
@@ -454,7 +542,21 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                         </Select>
                                                     </FormControl>
                                                 )}
-                                                {spec.type === 'multi_enum' && (
+                                                {spec.key === WEB_TOOL_FLAG && webSetup ? (
+                                                    <Box sx={{ mt: 1 }}>
+                                                        <WebToolRows
+                                                            setup={webSetup}
+                                                            draft={webDraft}
+                                                            onDraftChange={setWebDraft}
+                                                            rule={{
+                                                                value: flagToString(draft, spec.key),
+                                                                inherited,
+                                                                onChange: (value) => setDraft((d) => setFlagValue(d, spec.key, value)),
+                                                            }}
+                                                            disabled={saving}
+                                                        />
+                                                    </Box>
+                                                ) : spec.type === 'multi_enum' && (
                                                     <FormGroup sx={{ mt: 0.5 }}>
                                                         {(spec.options || []).map((opt) => {
                                                             const selected = multiEnumValues(draft, spec.key).includes(opt.value);
@@ -476,6 +578,21 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                                 />
                                                             );
                                                         })}
+                                                        {spec.allow_custom && (
+                                                            <TextField
+                                                                fullWidth
+                                                                size="small"
+                                                                label="Other values"
+                                                                placeholder="Comma-separated, sent as written"
+                                                                value={customText[spec.key] ?? customMultiEnumValues(draft, spec).join(', ')}
+                                                                onChange={(e) => {
+                                                                    const text = e.target.value;
+                                                                    setCustomText((c) => ({ ...c, [spec.key]: text }));
+                                                                    setDraft((d) => setFlagValue(d, spec.key, withCustomMultiEnumValues(d, spec, text)));
+                                                                }}
+                                                                sx={{ mt: 1 }}
+                                                            />
+                                                        )}
                                                     </FormGroup>
                                                 )}
                                                 {spec.type === 'headers' && (
@@ -512,27 +629,25 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                 )}
             </DialogContent>
             <DialogActions>
+                {saveError && <Alert severity="error" sx={{ flexGrow: 1, py: 0 }}>{saveError}</Alert>}
                 <Button onClick={onClose} color="primary">
                     Cancel
                 </Button>
-                <Button onClick={() => onSave(draft)} color="primary" variant="contained">
+                <Button
+                    onClick={() => void handleSave()}
+                    color="primary"
+                    variant="contained"
+                    disabled={saving || Object.values(webDraft.keys).some(keyInvalid)}
+                >
                     Save
                 </Button>
             </DialogActions>
             {/* Service picker for service_ref flags (e.g. vision_proxy_service). */}
-            <Dialog
+            <ModelPickerDialog
                 open={pickerKey !== null}
                 onClose={() => setPickerKey(null)}
-                maxWidth="lg"
-                fullWidth
-                slotProps={{
-                    paper: { sx: { height: '80vh' } }
-                }}
+                title={<Typography variant="h6" component="span">Pick Vision Proxy Model</Typography>}
             >
-                <DialogTitle sx={{ textAlign: 'center' }}>
-                    <Typography variant="h6">Pick Vision Proxy Model</Typography>
-                </DialogTitle>
-                <DialogContent>
                     {pickerKey !== null && (
                         <ModelSelectDialog
                             providers={providers || []}
@@ -550,8 +665,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                             }}
                         />
                     )}
-                </DialogContent>
-            </Dialog>
+            </ModelPickerDialog>
         </Dialog>
     );
 };

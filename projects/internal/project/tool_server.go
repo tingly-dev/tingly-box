@@ -21,6 +21,12 @@ func (f *sessionToolsMCP) tools(t *db.Thread, p *db.Project) []Tool {
 	if f.service.Links != nil {
 		out = append(out, f.githubTools()...)
 	}
+	if f.service.Coordinator != nil {
+		out = append(out, f.notifyTools()...)
+	}
+	if f.service.Threads != nil {
+		out = append(out, f.permissionTools()...)
+	}
 	return append(out, Tool{Name: "send_file", Description: f.sendFileDescription(t, p), Strict: true,
 		Properties: map[string]any{
 			"path":    strProp("Path to the file to publish in this conversation"),
@@ -36,13 +42,20 @@ func (f *sessionToolsMCP) tools(t *db.Thread, p *db.Project) []Tool {
 			if in.Path == "" {
 				return nil, errors.New("path is required")
 			}
-			e, err := f.service.PublishFile(ctx, call.ThreadID, in.Path, in.Caption)
+			e, already, err := f.service.publishFile(ctx, call.ThreadID, in.Path, in.Caption, true)
 			if err != nil {
 				return nil, err
 			}
 			res := sendFileResult{MessageID: e.ID}
 			b, _ := json.Marshal(res)
-			out := textResult(string(b), false)
+			text := string(b)
+			if already {
+				text += "\nNot sent again: a thread already sent this file to this conversation and its chats since the user last wrote. Refer to it instead; send it again only if the user asks."
+				if in.Caption != "" {
+					text += " Your caption was not shown; say it in your reply if it matters."
+				}
+			}
+			out := textResult(text, false)
 			out.StructuredContent = res
 			return out, nil
 		}})
@@ -79,7 +92,11 @@ func (f *sessionToolsMCP) buildFor(threadID string) (*mcp.Server, *coordinatorTo
 // inputSchema is the schema the model sees for tool, and its resolved form for
 // validating a call.
 func inputSchema(tool Tool) (map[string]any, *jsonschema.Resolved, error) {
-	schema := map[string]any{"type": "object", "properties": tool.Properties}
+	props := tool.Properties
+	if props == nil {
+		props = map[string]any{}
+	}
+	schema := map[string]any{"type": "object", "properties": props}
 	if len(tool.Required) != 0 {
 		schema["required"] = tool.Required
 	}
@@ -115,6 +132,9 @@ func (f *sessionToolsMCP) register(srv *mcp.Server, tool Tool, threadID string, 
 	if tool.Output != nil {
 		mt.OutputSchema = tool.Output
 	}
+	if tool.ReadOnly {
+		mt.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true}
+	}
 	srv.AddTool(mt, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args := req.Params.Arguments
 		if len(args) == 0 {
@@ -131,8 +151,12 @@ func (f *sessionToolsMCP) register(srv *mcp.Server, tool Tool, threadID string, 
 		if turn == nil {
 			return finish(tool.Handle(ctx, call))
 		}
+		// Read the origin before run takes the turn's lock: the handler inside
+		// run must not lock it again.
+		origin := turn.toolOrigin()
 		return turn.run(f.service.Store, tool.Name, tool.EditsProject, func(current *db.Project) (*mcp.CallToolResult, error) {
 			call.Project = current
+			call.Origin = origin
 			return finish(tool.Handle(ctx, call))
 		})
 	})

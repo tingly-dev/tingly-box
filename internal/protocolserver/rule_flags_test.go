@@ -446,6 +446,71 @@ func TestResolveRuleFlagsWithScenario_ThinkingEffort(t *testing.T) {
 	}
 }
 
+// TestResolveRuleFlagsWithScenario_WebTool verifies the scenario "Web Tool"
+// quick toggle fills RuleFlags.WebTool only when the rule sets none of its own,
+// so a rule's explicit selection still wins (subset narrowing).
+func TestResolveRuleFlagsWithScenario_WebTool(t *testing.T) {
+	tests := []struct {
+		name          string
+		ruleWebTool   string
+		scenarioFlags typ.ScenarioFlags
+		want          string
+	}{
+		{
+			name:          "Scenario toggle injected when rule is empty",
+			ruleWebTool:   "",
+			scenarioFlags: typ.ScenarioFlags{WebTool: "mcp_web_search,mcp_web_fetch"},
+			want:          "mcp_web_search,mcp_web_fetch",
+		},
+		{
+			name:          "Rule selection wins over scenario toggle",
+			ruleWebTool:   "mcp_web_fetch",
+			scenarioFlags: typ.ScenarioFlags{WebTool: "mcp_web_search,mcp_web_fetch"},
+			want:          "mcp_web_fetch",
+		},
+		{
+			name:          "Rule opt-out (none) wins over scenario toggle",
+			ruleWebTool:   typ.WebToolNone,
+			scenarioFlags: typ.ScenarioFlags{WebTool: "mcp_web_search,mcp_web_fetch"},
+			want:          typ.WebToolNone,
+		},
+		{
+			name:          "Rule selection preserved when scenario is empty",
+			ruleWebTool:   "mcp_web_search",
+			scenarioFlags: typ.ScenarioFlags{},
+			want:          "mcp_web_search",
+		},
+		{
+			name:          "Both empty stays empty (global Server Tools governs)",
+			ruleWebTool:   "",
+			scenarioFlags: typ.ScenarioFlags{},
+			want:          "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(nil)
+			rule := &typ.Rule{Flags: typ.RuleFlags{WebTool: tt.ruleWebTool}}
+			scenarioConfig := &typ.ScenarioConfig{Flags: tt.scenarioFlags}
+
+			result := ResolveRuleFlagsWithScenario(
+				c,
+				rule,
+				typ.ScenarioClaudeCode,
+				scenarioConfig,
+				protocol.TypeAnthropicV1,
+				protocol.TypeOpenAIChat,
+				nil,
+			)
+
+			if result.WebTool != tt.want {
+				t.Errorf("WebTool = %q, want %q", result.WebTool, tt.want)
+			}
+		})
+	}
+}
+
 func TestResolveRuleFlagsWithScenario_CustomUserAgent(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -725,15 +790,15 @@ func TestResolveRuleFlagsWithScenario_ClaudeCodeVersionDefaultsToLatest(t *testi
 // profile is cleared for any other provider (e.g. an API-key Anthropic
 // provider reached through load balancing or failover on the same rule).
 func TestResolveRuleFlagsWithScenario_ClaudeCodeVersionOnlyForClaudeOAuth(t *testing.T) {
-	rule := &typ.Rule{UUID: "r", Flags: typ.RuleFlags{ClaudeCodeVersion: typ.ClaudeCodeVersion2_1_280}}
+	rule := &typ.Rule{UUID: "r", Flags: typ.RuleFlags{ClaudeCodeVersion: typ.ClaudeCodeVersion2_1_347}}
 	resolve := func(p *typ.Provider) string {
 		return ResolveRuleFlagsWithScenario(newGinContext(t), rule, typ.ScenarioClaudeCode, &typ.ScenarioConfig{},
 			protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, p).ClaudeCodeVersion
 	}
 	oauth := &typ.Provider{AuthType: typ.AuthTypeOAuth, OAuthDetail: &ai.OAuthDetail{Issuer: ai.IssuerClaudeCode}}
 	apiKey := &typ.Provider{AuthType: typ.AuthTypeAPIKey, APIBase: "https://api.anthropic.com"}
-	if got := resolve(oauth); got != typ.ClaudeCodeVersion2_1_280 {
-		t.Errorf("Claude OAuth provider: got %q, want %q", got, typ.ClaudeCodeVersion2_1_280)
+	if got := resolve(oauth); got != typ.ClaudeCodeVersion2_1_347 {
+		t.Errorf("Claude OAuth provider: got %q, want %q", got, typ.ClaudeCodeVersion2_1_347)
 	}
 	if got := resolve(apiKey); got != "" {
 		t.Errorf("API-key provider must not get the native profile, got %q", got)

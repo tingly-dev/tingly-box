@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/agentboot/pool"
 )
 
@@ -32,7 +35,16 @@ type fakePersistentAgent struct {
 type fakePersistentScript struct {
 	crashBeforeOutput bool
 	crashAfterOutput  bool
+	// errorResult completes the turn with an error result carrying this text
+	// (no output), as the CLI does when --resume names a session that is gone.
+	errorResult string
+	// hold, if set, keeps the turn running until it is closed.
+	hold chan struct{}
 }
+
+// NewTranscript records its turns as the Claude agent does, as before the
+// transcript moved out of the engine.
+func (a *fakePersistentAgent) NewTranscript() agentboot.Transcript { return claude.NewTranscript() }
 
 func (a *fakePersistentAgent) Type() agentboot.AgentType { return agentboot.AgentTypeClaude }
 func (a *fakePersistentAgent) IsAvailable() bool         { return true }
@@ -87,8 +99,16 @@ func (s *fakePersistentSession) Events() <-chan agentboot.StreamEvent {
 	go func() {
 		s.once.Do(func() {
 			defer close(events)
+			if s.script.hold != nil {
+				<-s.script.hold
+			}
 			if s.script.crashBeforeOutput {
 				s.terminate(events)
+				return
+			}
+			if s.script.errorResult != "" {
+				events <- agentboot.TurnCompleteEvent{Result: &agentboot.Result{Error: s.script.errorResult}}
+				s.setState(agentboot.SessionStateIdle)
 				return
 			}
 			events <- agentboot.MessageEvent{Raw: "turn output"}
@@ -153,6 +173,31 @@ func newPersistentRetryEngine(t *testing.T, agent *fakePersistentAgent) (*Engine
 	return e, endCh
 }
 
+// A profile edit rewrites the settings file between turns. The resident
+// process must relaunch so the new env (output tokens, timeouts, ...) is used;
+// otherwise a thread keeps running on the value it started with.
+func TestRunPersistentTurn_RelaunchesWhenTheSettingsFileChanges(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"32000"}}`), 0o600))
+	agent := &fakePersistentAgent{scripts: []fakePersistentScript{{}, {}}}
+	e, endCh := newPersistentRetryEngine(t, agent)
+	opts := agentboot.ExecutionOptions{SettingsPath: path}
+	launch := func(context.Context) agentboot.ExecutionOptions { return opts }
+
+	require.True(t, e.Start("s1", dir, "one", false, launch))
+	require.NoError(t, (<-endCh).Err)
+	require.Equal(t, 1, agent.opens)
+
+	// The user edits the profile mid-thread (between turns).
+	require.NoError(t, os.WriteFile(path, []byte(`{"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000"}}`), 0o600))
+
+	require.True(t, e.Start("s1", dir, "two", true, launch))
+	require.NoError(t, (<-endCh).Err)
+	assert.Equal(t, 2, agent.opens, "the resident process must relaunch after the settings changed")
+	assert.True(t, agent.openOpts[1].Resume, "the relaunch resumes the same Claude session")
+}
+
 func TestRunPersistentTurn_RetriesPreOutputCrash(t *testing.T) {
 	agent := &fakePersistentAgent{scripts: []fakePersistentScript{
 		{crashBeforeOutput: true},
@@ -186,13 +231,8 @@ func TestRunPersistentTurn_RecoversInterruptedTurn(t *testing.T) {
 	assert.Equal(t, "", agent.openPrompts[1],
 		"the recovery launch must not inject a message — the CLI replays the interrupted turn")
 	assert.True(t, agent.openOpts[1].Resume, "the recovery launch must resume the session")
-	foundEnv := false
-	for _, kv := range agent.openOpts[1].Env {
-		if kv == "CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1" {
-			foundEnv = true
-		}
-	}
-	assert.True(t, foundEnv, "the recovery launch must set the resume-interrupted-turn env")
+	assert.True(t, agent.openOpts[1].ResumeInterruptedTurn, "the recovery launch must ask the agent to resume the interrupted turn")
+	assert.False(t, agent.openOpts[0].ResumeInterruptedTurn, "an ordinary launch must not")
 }
 
 func TestRunPersistentTurn_RecoveryFailureSurfaces(t *testing.T) {
@@ -234,6 +274,31 @@ func TestEngineRetry_ResumesInterruptedTurn(t *testing.T) {
 	assert.Equal(t, "", agent.openPrompts[len(agent.openPrompts)-1],
 		"the retry must not inject a message — the CLI replays the interrupted turn")
 	assert.True(t, agent.openOpts[len(agent.openOpts)-1].Resume)
+}
+
+// A manual Retry with a host Launch keeps the host's options and asks the
+// agent to resume the interrupted turn.
+func TestEngineRetry_WithLaunchResumesInterruptedTurn(t *testing.T) {
+	agent := &fakePersistentAgent{scripts: []fakePersistentScript{
+		{crashAfterOutput: true},
+		{crashAfterOutput: true},
+		{},
+	}}
+	e, endCh := newPersistentRetryEngine(t, agent)
+	launch := func(context.Context) agentboot.ExecutionOptions {
+		return agentboot.ExecutionOptions{Model: "m1"}
+	}
+
+	require.True(t, e.Start("s1", t.TempDir(), "hello", false, launch))
+	require.Error(t, (<-endCh).Err)
+	require.True(t, e.Retry("s1", t.TempDir(), launch))
+	require.NoError(t, (<-endCh).Err)
+
+	agent.mu.Lock()
+	defer agent.mu.Unlock()
+	last := agent.openOpts[len(agent.openOpts)-1]
+	assert.True(t, last.ResumeInterruptedTurn, "the retry must ask the agent to resume the interrupted turn")
+	assert.Equal(t, "m1", last.Model, "the host's launch options are kept")
 }
 
 // A retry of a turn that failed before any output re-sends the recorded

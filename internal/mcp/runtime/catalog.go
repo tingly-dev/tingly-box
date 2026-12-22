@@ -8,12 +8,15 @@ import (
 	"sync"
 	"time"
 
-	builtinserver "github.com/tingly-dev/tingly-box/internal/mcp/builtin_server"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/internal/webtools"
 )
 
 type CatalogTool struct {
+	// Backend/readiness are safe display metadata, independent of opt-in policy.
+	Backend        string                 `json:"backend,omitempty"`
+	Ready          *bool                  `json:"ready,omitempty"`
 	SourceID       string                 `json:"source_id"`
 	Name           string                 `json:"name"`
 	NormalizedName string                 `json:"normalized_name"`
@@ -59,27 +62,13 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.RequestTimeout)*time.Second)
 	defer cancel()
 	var definitions []ToolDefinition
-	if source.ID == mcptools.ServerWebtoolsSourceID {
-		tools, err := builtinserver.ToolDefinitions()
-		if err != nil {
-			return status, err
-		}
+	// Built-in web tool schemas are static. Credential availability is reported
+	// per tool below, and must not force discovery through a subprocess.
+	if isWebtoolSource(source.ID) {
+		tools := webtools.Definitions()
 		for _, tool := range tools {
 			schema, _ := json.Marshal(tool.InputSchema)
 			definitions = append(definitions, ToolDefinition{Name: tool.Name, Description: tool.Description, InputSchema: schema})
-		}
-	} else if SourceImplementation(*source) == typ.ToolImplementationVirtual {
-		if r.virtualRegistry != nil {
-			for _, vt := range r.virtualRegistry.ListVirtualTools() {
-				if source.ID == "advisor" && vt.Name == "advisor" {
-					schema, _ := json.Marshal(vt.InputSchema)
-					definitions = append(definitions, ToolDefinition{Name: vt.Name, Description: vt.Description, InputSchema: schema})
-				}
-			}
-		}
-		if len(definitions) == 0 {
-			status.State = "unconfigured"
-			return status, nil
 		}
 	} else {
 		ts, err := r.getOrCreateSource(ctx, id)
@@ -109,11 +98,20 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 		}
 		enabled, usage := EffectiveToolPolicy(*source, def.Name)
 		normalized := NormalizeToolName(id, def.Name)
-		if SourceImplementation(*source) == typ.ToolImplementationVirtual {
-			normalized = NormalizeToolName("builtin", def.Name)
+
+		var backend string
+		var ready *bool
+		if isWebtoolSource(id) {
+			if webtools.IsTool(def.Name) {
+				backend, _ = r.webBackend(*source, def.Name)
+				// Display readiness is honest about a missing key (KeyState);
+				// injection still uses the ungated isSourceToolConfigured.
+				ready = typ.BoolPtr(r.isSourceToolConfigured(*source, def.Name) &&
+					webtools.KeyState(ExpandedSourceEnv(*source), def.Name) == webtools.StateReady)
+			}
 		}
-		status.Tools = append(status.Tools, CatalogTool{SourceID: id, Name: def.Name, NormalizedName: normalized, Description: def.Description,
-			InputSchema: def.InputSchema, OutputSchema: def.OutputSchema, Annotations: def.Annotations, Enabled: enabled, Usage: usage, Implementation: SourceImplementation(*source)})
+		status.Tools = append(status.Tools, CatalogTool{Backend: backend, Ready: ready, SourceID: id, Name: def.Name, NormalizedName: normalized, Description: def.Description,
+			InputSchema: def.InputSchema, OutputSchema: def.OutputSchema, Annotations: def.Annotations, Enabled: enabled, Usage: usage, Implementation: typ.ToolImplementationMCP})
 	}
 	sort.Slice(status.Tools, func(i, j int) bool { return status.Tools[i].Name < status.Tools[j].Name })
 	return status, nil

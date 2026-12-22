@@ -45,7 +45,7 @@ func TestRecord_LiveSetIsCurrentWhenTheEventIsAppended(t *testing.T) {
 	store := &liveStore{memStore: newMemStore()}
 	e := New(Config{Store: store})
 	store.e = e
-	conv := newConverter()
+	conv := claude.NewTranscript()
 
 	e.record("s1", conv, tasksChangedMessage(
 		map[string]any{"task_id": "b1", "task_type": "local_bash", "description": "pnpm test"},
@@ -65,7 +65,7 @@ func TestClearTasks_SaysTheSetIsEmptyWhenTasksDiedWithTheProcess(t *testing.T) {
 	store := &liveStore{memStore: newMemStore()}
 	e := New(Config{Store: store})
 	store.e = e
-	e.record("s1", newConverter(), tasksChangedMessage(map[string]any{"task_id": "b1", "task_type": "local_bash", "description": "sleep 600"}))
+	e.record("s1", claude.NewTranscript(), tasksChangedMessage(map[string]any{"task_id": "b1", "task_type": "local_bash", "description": "sleep 600"}))
 	store.events, store.seen = nil, nil
 
 	e.clearTasks("s1")

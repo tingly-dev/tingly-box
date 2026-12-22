@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -64,7 +65,7 @@ var ccSlotEnvKeys = map[string]string{
 // ClaudeCodeSlotModels resolves the model id Claude Code sends for each model
 // slot, keyed by env var, and reports whether any of them carries the 1M
 // context marker. It is the one place that maps the Claude Code rules onto the
-// env, shared by the settings file (GenerateCCEnv) and the tbclient env.
+// env, shared by the settings file (GenerateRoutingEnv) and the tbclient env.
 //
 // scenarioPath is "claude_code" for the main scenario or "claude_code:p1" for
 // a profile. isProfile=true → slot models resolved from profile-scoped built-in
@@ -130,35 +131,65 @@ func ClaudeCodeSlotModels(cfg *serverconfig.Config, scenarioPath string, isProfi
 	return models, context1M
 }
 
-// GenerateCCEnv builds the env map for Claude Code settings.json; the model
-// slots come from ClaudeCodeSlotModels.
-func GenerateCCEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) map[string]string {
+// GenerateRoutingEnv builds only the parts of the env tingly-box owns: the
+// scenario-aware gateway URL, the model slot, and the 1M-context auto-compact
+// window. It never adds the canonical preference defaults, so a caller that
+// layers the user's own settings (the resolver) can do so without the
+// defaults overriding them.
+func GenerateRoutingEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) map[string]string {
+	env, context1M := routingEnv(cfg, baseURL, apiKey, scenarioPath, isProfile)
+	followContext1MWindow(env, context1M)
+	return env
+}
+
+// routingEnv is GenerateRoutingEnv without the auto-compact window, and
+// whether a slot has the 1M flag: a caller layering it over the user's env
+// moves their window with followContext1MWindow instead.
+func routingEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) (map[string]string, bool) {
 	env := map[string]string{
 		"ANTHROPIC_BASE_URL":   baseURL + "/tingly/" + scenarioPath,
 		"ANTHROPIC_AUTH_TOKEN": apiKey,
 		"TINGLY_API_URL":       baseURL,
 	}
-	// Named profiles inherit tunables from the main settings file. The main
-	// synthetic profile keeps the historical canonical defaults.
-	if !isProfile {
-		env["DISABLE_TELEMETRY"] = "1"
-		env["DISABLE_ERROR_REPORTING"] = "1"
-		env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
-		env["API_TIMEOUT_MS"] = "3000000"
-	}
-
 	models, context1M := ClaudeCodeSlotModels(cfg, scenarioPath, isProfile)
 	maps.Copy(env, models)
 	OmitFollowedDefaultModel(env)
+	return env, context1M
+}
 
-	// Mirror the frontend quick-config: when any resolved model rule has the
-	// 1M context flag, adjust the auto-compact window to match so Claude Code
-	// doesn't compact prematurely.
-	if context1M {
-		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
+// Auto-compact windows tb writes for a model slot without and with the 1M
+// context flag.
+const (
+	claudeCodeCompactWindow   = "200000"
+	claudeCodeCompactWindow1M = "1000000"
+)
+
+// ApplyMainClaudeCodeRouting makes the main Claude Code env route the way the
+// rules do now, whatever the caller assembled: the six model slots come from
+// the claude_code rules (their request_model, with the [1m] suffix when the
+// rule has the 1M flag), not from the client, so a renamed rule or a 1M toggle
+// is written even when the page that applied had stale rules. The
+// auto-compact window follows the 1M flag when it holds one of tb's two
+// defaults (or nothing); a window the user picked is kept.
+func ApplyMainClaudeCodeRouting(cfg *serverconfig.Config, env map[string]string) {
+	models, context1M := ClaudeCodeSlotModels(cfg, string(typ.ScenarioClaudeCode), false)
+	delete(env, "ANTHROPIC_MODEL")
+	maps.Copy(env, models)
+	OmitFollowedDefaultModel(env)
+	followContext1MWindow(env, context1M)
+}
+
+// followContext1MWindow moves the auto-compact window to tb's default for the
+// 1M state when it holds the other state's default (or nothing, with 1M on).
+// Any other value is the user's own and is kept. It is the one window policy:
+// the main apply, the status check, Projects launches and profiles all use it.
+func followContext1MWindow(env map[string]string, context1M bool) {
+	switch window := env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]; {
+	case context1M && (window == "" || window == claudeCodeCompactWindow):
+		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = claudeCodeCompactWindow1M
+	case !context1M && window == claudeCodeCompactWindow1M:
+		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = claudeCodeCompactWindow
 	}
-
-	return env
 }
 
 // ClaudeCodeSettingsSnapshot is the relevant subset of a Claude Code settings
@@ -170,6 +201,7 @@ type ClaudeCodeSettingsSnapshot struct {
 	DefaultMode           string
 	StatusLine            bool
 	ShowThinkingSummaries *bool
+	SkipWebFetchPreflight *bool
 	// CoAuthoredBy is whether Claude credits itself in commits; nil when the
 	// file sets neither attribution nor includeCoAuthoredBy.
 	CoAuthoredBy *bool
@@ -200,6 +232,7 @@ func readClaudeCodeSettings(path string) (ClaudeCodeSettingsSnapshot, error) {
 		Permissions           json.RawMessage `json:"permissions"`
 		StatusLine            json.RawMessage `json:"statusLine"`
 		ShowThinkingSummaries *bool           `json:"showThinkingSummaries"`
+		SkipWebFetchPreflight *bool           `json:"skipWebFetchPreflight"`
 		IncludeCoAuthoredBy   *bool           `json:"includeCoAuthoredBy"`
 		Attribution           json.RawMessage `json:"attribution"`
 	}
@@ -229,6 +262,7 @@ func readClaudeCodeSettings(path string) (ClaudeCodeSettingsSnapshot, error) {
 	}
 	snapshot.StatusLine = len(raw.StatusLine) > 0 && string(raw.StatusLine) != "null"
 	snapshot.ShowThinkingSummaries = raw.ShowThinkingSummaries
+	snapshot.SkipWebFetchPreflight = raw.SkipWebFetchPreflight
 	snapshot.CoAuthoredBy = readCoAuthoredBy(raw.IncludeCoAuthoredBy, raw.Attribution)
 	return snapshot, nil
 }
@@ -259,6 +293,7 @@ type CCProfileSettingsResolution struct {
 	InheritedDefaultMode string
 	EffectiveDefaultMode string
 	Env                  map[string]string
+	OverrideKeys         []string
 	HasOverrides         bool
 }
 
@@ -278,112 +313,87 @@ func isCCProfileRuleOwnedEnvKey(key string) bool {
 	return slices.Contains(ccProfileRuleOwnedEnvKeys, key)
 }
 
-func hasCCProfileRuntimeOverrides(profileConfig *typ.ClaudeCodeProfileConfig) bool {
-	if profileConfig == nil {
-		return false
-	}
-	if profileConfig.DefaultMode != "" {
-		return true
-	}
-	for key := range profileConfig.Env {
-		if !isCCProfileRuleOwnedEnvKey(key) {
-			return true
+// Read the JSON names once so validation includes typed preferences whose
+// empty values are omitted by ClaudeCodePrefs.Values.
+var ccProfilePreferenceKeys = func() map[string]bool {
+	fields := reflect.TypeFor[ClaudeCodePrefs]()
+	keys := make(map[string]bool, fields.NumField())
+	for i := range fields.NumField() {
+		name, _, _ := strings.Cut(fields.Field(i).Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			keys[name] = true
 		}
 	}
-	for _, key := range profileConfig.UnsetEnv {
-		if !isCCProfileRuleOwnedEnvKey(key) {
-			return true
-		}
-	}
-	return false
-}
+	return keys
+}()
 
 // ResolveCCProfileSettings composes main settings, rule-derived profile model
 // slots, stored runtime overrides, and protected connection values in that
-// order. Legacy stored model-slot overrides are ignored.
+// order. Legacy stored model-slot overrides are ignored. It is a thin view over
+// ResolveAgentConfig (AgentConfigProfile), the single resolution pipeline.
 func ResolveCCProfileSettings(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, profile typ.ProfileMeta) (CCProfileSettingsResolution, error) {
-	snapshot, err := ReadMainClaudeCodeSettings()
+	resolved, err := ResolveAgentConfig(cfg, AgentConfigRequest{
+		Preset:       AgentConfigProfile,
+		ScenarioPath: scenarioPath,
+		Profile:      &profile,
+		BaseURL:      baseURL,
+		APIKey:       apiKey,
+	})
 	if err != nil {
 		return CCProfileSettingsResolution{}, err
 	}
-
-	baseEnv := map[string]string{}
-	if snapshot.Exists {
-		baseEnv = maps.Clone(snapshot.Env)
-	} else {
-		defaults := DefaultClaudeCodePrefs()
-		defaultValues, valuesErr := defaults.Values()
-		if valuesErr != nil {
-			return CCProfileSettingsResolution{}, valuesErr
-		}
-		maps.Copy(baseEnv, defaultValues)
-	}
-
-	baseEnv = upgradeLegacyCCEnv(baseEnv)
-
-	generated := GenerateCCEnv(cfg, baseURL, apiKey, scenarioPath, true)
-	maps.Copy(baseEnv, generated)
-	if _, ok := generated["ANTHROPIC_MODEL"]; !ok {
-		// An earlier apply may have left it in the main settings file.
-		delete(baseEnv, "ANTHROPIC_MODEL")
-	}
-	basePreferences, err := ClaudeCodePrefsFromEnv(baseEnv)
+	basePreferences, err := ClaudeCodePrefsFromEnv(resolved.BaseEnv)
 	if err != nil {
 		return CCProfileSettingsResolution{}, err
 	}
-
-	effectiveEnv := maps.Clone(baseEnv)
-	if profile.ClaudeCode != nil {
-		for key, value := range upgradeLegacyCCEnv(profile.ClaudeCode.Env) {
-			if isCCProfileRuleOwnedEnvKey(key) {
-				continue
-			}
-			effectiveEnv[key] = value
-		}
-		for _, key := range profile.ClaudeCode.UnsetEnv {
-			if current, legacy := legacyCCEnvKeys[key]; legacy {
-				key = current // the stored unset predates the rename
-			}
-			if isCCProfileRuleOwnedEnvKey(key) {
-				continue
-			}
-			delete(effectiveEnv, key)
-		}
-	}
-	effectivePreferences, err := ClaudeCodePrefsFromEnv(effectiveEnv)
+	effectivePreferences, err := ClaudeCodePrefsFromEnv(resolved.PreferencesEnv)
 	if err != nil {
 		return CCProfileSettingsResolution{}, err
 	}
-
-	// Connection values are owned by the current server context and always win,
-	// including for configs written by older versions or edited by hand.
-	for _, key := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "TINGLY_API_URL"} {
-		effectiveEnv[key] = generated[key]
-	}
-	effectiveEnv["NO_PROXY"] = appendNoProxy(effectiveEnv["NO_PROXY"], "localhost", "127.0.0.1", "::1")
-	inheritedDefaultMode, ok := NormalizeClaudeCodeDefaultMode(snapshot.DefaultMode)
-	if !ok {
-		inheritedDefaultMode = DefaultClaudeCodeDefaultMode
-	}
-	effectiveDefaultMode := inheritedDefaultMode
-	if profile.ClaudeCode != nil && profile.ClaudeCode.DefaultMode != "" {
-		if normalized, valid := NormalizeClaudeCodeDefaultMode(profile.ClaudeCode.DefaultMode); valid {
-			effectiveDefaultMode = normalized
-		}
-	}
-
 	return CCProfileSettingsResolution{
 		BasePreferences:      basePreferences,
 		EffectivePreferences: effectivePreferences,
-		InheritedDefaultMode: inheritedDefaultMode,
-		EffectiveDefaultMode: effectiveDefaultMode,
-		Env:                  effectiveEnv,
-		HasOverrides:         hasCCProfileRuntimeOverrides(profile.ClaudeCode),
+		InheritedDefaultMode: resolved.InheritedDefaultMode,
+		EffectiveDefaultMode: resolved.DefaultMode,
+		Env:                  resolved.Env,
+		OverrideKeys:         resolved.OverrideKeys,
+		HasOverrides:         resolved.HasOverrides,
 	}, nil
 }
 
-// DiffCCProfileConfig stores a minimal, stable delta between the profile base
-// and the full desired typed configuration submitted by the editor.
+// BuildCCProfileOverrides stores selected values and explicit unsets regardless
+// of the current base settings.
+func BuildCCProfileOverrides(desired ClaudeCodePrefs, defaultMode string, keys []string) (*typ.ClaudeCodeProfileConfig, error) {
+	values, err := desired.Values()
+	if err != nil {
+		return nil, err
+	}
+	overrides := &typ.ClaudeCodeProfileConfig{Env: map[string]string{}}
+	for _, key := range keys {
+		switch {
+		case key == "defaultMode":
+			mode, valid := NormalizeClaudeCodeDefaultMode(defaultMode)
+			if !valid || defaultMode == "" {
+				return nil, fmt.Errorf("invalid defaultMode: %q", defaultMode)
+			}
+			overrides.DefaultMode = mode
+		case isCCProfileRuleOwnedEnvKey(key):
+			return nil, fmt.Errorf("%s is derived from Model Rules and cannot be overridden by a profile", key)
+		case !ccProfilePreferenceKeys[key]:
+			return nil, fmt.Errorf("invalid Claude Code profile override key: %q", key)
+		case values[key] == "":
+			overrides.UnsetEnv = append(overrides.UnsetEnv, key)
+		default:
+			overrides.Env[key] = values[key]
+		}
+	}
+	slices.Sort(overrides.UnsetEnv)
+	overrides.UnsetEnv = slices.Compact(overrides.UnsetEnv)
+	return overrides, nil
+}
+
+// DiffCCProfileConfig keeps the full-configuration update semantics for callers
+// that omit the explicit override selection.
 func DiffCCProfileConfig(base ClaudeCodePrefs, inheritedDefaultMode string, desired ClaudeCodePrefs, desiredDefaultMode string) (*typ.ClaudeCodeProfileConfig, error) {
 	baseValues, err := base.Values()
 	if err != nil {
@@ -429,12 +439,14 @@ func DiffCCProfileConfig(base ClaudeCodePrefs, inheritedDefaultMode string, desi
 // persisted override delta. It is the shared path for HTTP mutations and CLI
 // launch, preventing either surface from generating a different artifact.
 func MaterializeCCProfileSettings(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, profile typ.ProfileMeta) (string, error) {
-	resolved, err := ResolveCCProfileSettings(cfg, baseURL, apiKey, scenarioPath, profile)
-	if err != nil {
-		return "", err
-	}
-	return BuildCCProfileSettings(profile.ID, scenarioPath, profile.Name, resolved.Env,
-		serverconfig.WithDefaultMode(resolved.EffectiveDefaultMode))
+	_, path, err := MaterializeAgentConfig(cfg, AgentConfigRequest{
+		Preset:       AgentConfigProfile,
+		ScenarioPath: scenarioPath,
+		Profile:      &profile,
+		BaseURL:      baseURL,
+		APIKey:       apiKey,
+	})
+	return path, err
 }
 
 // BuildCCProfileSettings materializes one derived Claude Code profile under
@@ -596,7 +608,7 @@ func removeCCProfileArtifacts(rootDir, profileID, profileName string) error {
 		} else if statErr != nil && !os.IsNotExist(statErr) {
 			return fmt.Errorf("failed to inspect Claude Code profile directory: %w", statErr)
 		}
-		for _, name := range []string{"settings.json", "statusline.sh"} {
+		for _, name := range []string{"settings.json", "statusline.sh", ccProfileMCPConfigFile} {
 			if removeErr := os.Remove(filepath.Join(artifactDir, name)); removeErr != nil && !os.IsNotExist(removeErr) {
 				return fmt.Errorf("failed to remove Claude Code profile artifact %s: %w", name, removeErr)
 			}

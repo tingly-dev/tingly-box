@@ -10,6 +10,15 @@ const solid = (color: string) => `1px solid ${color}`;
  * a change here lands in every theme at once.
  */
 export const createComponents = (t: ThemeTokens): ThemeOptions['components'] => ({
+  // Pages sit on the card surface, told apart from the cards on them by the
+  // card border, not by a tinted canvas. Shells leave their page area unfilled
+  // so this shows through. `palette.background.default` stays the inset fill
+  // (code blocks, side panels) inside those surfaces.
+  MuiCssBaseline: {
+    styleOverrides: {
+      body: { backgroundColor: t.surface.card },
+    },
+  },
   MuiCard: {
     styleOverrides: {
       root: {

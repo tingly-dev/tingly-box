@@ -72,8 +72,11 @@ func TestCreatePRRefusals(t *testing.T) {
 		want  string
 	}{
 		{"no title", func(*linksFixture) {}, map[string]any{"title": "  "}, "title is required"},
-		{"base is the head", func(*linksFixture) {}, map[string]any{"title": "x", "base": "tp/work"}, "never pushed to"},
-		{"head is the default branch", func(f *linksFixture) { f.gh.def = "tp/work" }, map[string]any{"title": "x"}, "never pushed to"},
+		{"base is the head", func(*linksFixture) {}, map[string]any{"title": "x", "base": "tp/work"}, "base of its own PR"},
+		{"head is the default branch and the user says no", func(f *linksFixture) {
+			f.gh.def = "tp/work"
+			f.answer = func(Approval) (bool, string) { return false, "not main" }
+		}, map[string]any{"title": "x"}, "did not approve"},
 		{"origin is not GitHub", func(f *linksFixture) {
 			run(t, f.repo, "git", "remote", "set-url", "origin", "https://gitlab.com/acme/widgets.git")
 		}, map[string]any{"title": "x"}, "only work with github.com"},
@@ -164,7 +167,7 @@ func TestCreatePRNeverForcesAPush(t *testing.T) {
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x"})
 	require.True(t, isErr, out)
 	assert.Contains(t, out, "rebase")
-	assert.Contains(t, out, "a force push is not available")
+	assert.Contains(t, out, "force=true")
 	for _, c := range f.gh.called() {
 		assert.NotContains(t, c, "create-pr")
 	}
@@ -242,12 +245,12 @@ func TestUpdatePROnlyEditsPRsTheThreadOpened(t *testing.T) {
 	theirs := f.gh.add(db.LinkPR, "Theirs", nil)
 	out, isErr = f.call(t, cs, "update", map[string]any{"number": theirs.Number, "title": "Hijacked"})
 	assert.True(t, isErr)
-	assert.Contains(t, out, "not one of this thread's issues or PRs")
+	assert.Contains(t, out, "did not approve")
 	_, isErr = f.call(t, cs, "comment", map[string]any{"number": theirs.Number, "body": "hi"})
 	require.False(t, isErr)
 	out, isErr = f.call(t, cs, "update", map[string]any{"number": theirs.Number, "title": "Hijacked"})
 	assert.True(t, isErr)
-	assert.Contains(t, out, "was not opened by this thread")
+	assert.Contains(t, out, "did not approve", "a PR it did not open is the user's to allow")
 	for _, c := range f.gh.called() {
 		assert.NotContains(t, c, "Hijacked")
 	}
@@ -377,7 +380,7 @@ func TestUpdateRefusesAnIssueTheThreadOnlyCommentedOn(t *testing.T) {
 	require.False(t, isErr)
 	out, isErr := f.call(t, cs, "update", map[string]any{"number": theirs.Number, "title": "Hijacked"})
 	assert.True(t, isErr)
-	assert.Contains(t, out, "was not opened by this thread")
+	assert.Contains(t, out, "did not approve")
 	for _, c := range f.gh.called() {
 		assert.NotContains(t, c, "update-issue")
 	}
@@ -406,31 +409,9 @@ func TestGitHubToolsBelongToThreadsNotTheCoordinator(t *testing.T) {
 	}{{f.worker.ID, true}, {f.folder.ID, true}, {f.p.MainThreadID, false}} {
 		cs, _ := f.client(t, c.id)
 		names := toolNames(listTools(t, cs))
-		for _, tool := range append(githubWriteTools, toolView, toolMerge) {
+		for _, tool := range []string{toolCreateIssue, toolCreatePR, toolUpdate, toolComment, toolClose, toolView, toolMerge} {
 			assert.Equal(t, c.want, slices.Contains(names, tool), "%s for %s", tool, c.id)
 		}
-	}
-}
-
-func TestParseGitHubRemote(t *testing.T) {
-	for remote, want := range map[string]string{
-		"https://github.com/acme/widgets.git":                           "acme/widgets",
-		"https://github.com/acme/widgets":                               "acme/widgets",
-		"git@github.com:acme/widgets.git":                               "acme/widgets",
-		"ssh://git@github.com/acme/widgets.git":                         "acme/widgets",
-		"https://x-access-token:ghs_secret@github.com/acme/widgets.git": "acme/widgets",
-		"https://gitlab.com/acme/widgets.git":                           "",
-		"https://github.com/acme":                                       "",
-		"/some/local/path":                                              "",
-		"https://github.com/acme/widgets/extra.git":                     "",
-	} {
-		r, err := parseGitHubRemote(remote)
-		if want == "" {
-			assert.Error(t, err, remote)
-			continue
-		}
-		require.NoError(t, err, remote)
-		assert.Equal(t, want, r.Slug(), remote)
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 
 	"github.com/go-telegram/bot/models"
 	"github.com/tingly-dev/tingly-box/imbot/core"
-	"github.com/tingly-dev/tingly-box/imbot/platform/feishu"
 	"github.com/tingly-dev/tingly-box/imbot/platform/telegram"
 )
 
@@ -59,6 +58,8 @@ type (
 	SendMessageOptions   = core.SendMessageOptions
 	SendResult           = core.SendResult
 	PlatformCapabilities = core.PlatformCapabilities
+	MediaDownloader      = core.MediaDownloader
+	MediaDownload        = core.MediaDownload
 
 	// Config types
 	Config        = core.Config
@@ -131,6 +132,7 @@ const (
 	ChatTypeGroup   = core.ChatTypeGroup
 	ChatTypeChannel = core.ChatTypeChannel
 	ChatTypeThread  = core.ChatTypeThread
+	ChatTypeUnknown = core.ChatTypeUnknown
 
 	// Parse modes
 	ParseModeMarkdown       = core.ParseModeMarkdown       // Default: MarkdownV2 (modern)
@@ -461,11 +463,11 @@ type PlatformBehavior = core.PlatformBehavior
 // import platform packages and be edited whenever a platform gained a menu.
 //
 // A platform with no entry simply has no native command menu — that is a
-// normal outcome, not an error.
+// normal outcome, not an error. Feishu/Lark have none to install: their bot
+// menu is set in the developer console, and its clicks arrive as commands
+// (platform/feishu/bot_menu.go).
 var commandMenuSetup = map[core.Platform]func(core.Bot, *core.CommandRegistry) error{
 	core.PlatformTelegram: telegram.SetupMenuButton,
-	core.PlatformFeishu:   feishu.SetupQuickActions,
-	core.PlatformLark:     feishu.SetupQuickActions,
 }
 
 // SetupCommandMenu installs the command registry into the platform's native

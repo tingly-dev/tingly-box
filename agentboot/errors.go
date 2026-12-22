@@ -50,6 +50,9 @@ type ProcessError struct {
 	AgentType AgentType
 	ExitCode  int
 	Err       error
+	// Stderr is the tail of what the process wrote to stderr, if captured:
+	// the CLI's own reason for exiting.
+	Stderr string
 }
 
 func (e *ProcessError) Error() string {
@@ -57,14 +60,36 @@ func (e *ProcessError) Error() string {
 	if agent == "" {
 		agent = "agent"
 	}
+	var msg string
 	if e.ExitCode >= 0 {
-		return fmt.Sprintf("agentboot: %s process exited with code %d: %v", agent, e.ExitCode, e.Err)
+		msg = fmt.Sprintf("agentboot: %s process exited with code %d: %v", agent, e.ExitCode, e.Err)
+	} else {
+		msg = fmt.Sprintf("agentboot: %s process failed: %v", agent, e.Err)
 	}
-	return fmt.Sprintf("agentboot: %s process failed: %v", agent, e.Err)
+	if s := stderrExcerpt(e.Stderr); s != "" {
+		msg += "; stderr: " + s
+	}
+	return msg
+}
+
+// stderrExcerptMax bounds the stderr an error message carries.
+const stderrExcerptMax = 600
+
+// stderrExcerpt is the end of a process's stderr on one line, for an error
+// message: the last lines, where the CLI says why it exited.
+func stderrExcerpt(stderr string) string {
+	s := strings.Join(strings.Fields(strings.ReplaceAll(strings.TrimSpace(stderr), "\n", " | ")), " ")
+	if len(s) > stderrExcerptMax {
+		s = "…" + s[len(s)-stderrExcerptMax:]
+	}
+	return s
 }
 
 // Unwrap exposes the underlying process error.
 func (e *ProcessError) Unwrap() error { return e.Err }
+
+// StderrExcerpt is the end of the process's stderr on one line, or "".
+func (e *ProcessError) StderrExcerpt() string { return stderrExcerpt(e.Stderr) }
 
 // ProtocolError reports a fatal stream protocol failure.
 type ProtocolError struct {

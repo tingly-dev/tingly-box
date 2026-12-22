@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import TimeRangeControl from '@/components/TimeRangeControl';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Box,
     Button,
@@ -25,12 +26,12 @@ import {
     KeyboardArrowUp,
     Refresh as RefreshIcon,
 } from '@/components/icons';
-import { PageLayout } from '@/components/PageLayout';
+import { PageLayout } from '@tingly/ui/components/PageLayout';
 import UnifiedCard from '@/components/UnifiedCard';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { formatTimestamp } from '@/utils/datetime';
-import { fontSizes } from '@/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { tableFrameSx } from '@tingly/ui/theme/table';
 
 type GuardrailsHistoryEntry = {
@@ -44,8 +45,6 @@ type GuardrailsHistoryEntry = {
     block_message?: string;
     preview?: string;
     command_name?: string;
-    credential_refs?: string[];
-    credential_names?: string[];
     alias_hits?: string[];
     reasons?: Array<{ policy_id?: string; policy_name?: string; reason?: string }>;
 };
@@ -117,7 +116,7 @@ const GuardrailsHistoryPage = () => {
     const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
     const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
-    const loadHistory = async () => {
+    const loadHistory = useCallback(async () => {
         try {
             setLoading(true);
             const result = await api.getGuardrailsHistory();
@@ -128,11 +127,11 @@ const GuardrailsHistoryPage = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [notify]);
 
     useEffect(() => {
-        loadHistory();
-    }, []);
+        void loadHistory();
+    }, [loadHistory]);
 
     const handleClear = async () => {
         try {
@@ -244,20 +243,13 @@ const GuardrailsHistoryPage = () => {
                                         }}>
                                         Time
                                     </Typography>
-                                    <Stack direction="row" spacing={0.75} useFlexGap sx={{
-                                        flexWrap: "wrap"
-                                    }}>
-                                        {TIME_OPTIONS.map((option) => (
-                                            <Chip
-                                                key={option.value}
-                                                size="small"
-                                                label={option.label}
-                                                color={timeFilter === option.value ? 'primary' : 'default'}
-                                                variant={timeFilter === option.value ? 'filled' : 'outlined'}
-                                                onClick={() => setTimeFilter(option.value)}
-                                            />
-                                        ))}
-                                    </Stack>
+                                    {/* The same segmented range control as the usage pages. */}
+                                    <TimeRangeControl
+                                        value={timeFilter}
+                                        onChange={setTimeFilter}
+                                        ariaLabel="Time"
+                                        presets={[...TIME_OPTIONS]}
+                                    />
                                 </Stack>
                             </Stack>
                             {filtersActive && (
@@ -302,7 +294,7 @@ const GuardrailsHistoryPage = () => {
                                     ) : (
                                         filteredEntries.map((entry, index) => {
                                             const summary = entry.block_message || entry.preview || entry.command_name || '-';
-                                            const inputLabel = entry.command_name || compactList(entry.credential_names);
+                                            const inputLabel = entry.command_name || compactList(entry.alias_hits);
                                             return (
                                                 <Fragment key={`${entry.time}-${index}`}>
                                                     <TableRow hover sx={{ cursor: 'pointer' }} onClick={() => toggleRow(index)}>
@@ -391,28 +383,6 @@ const GuardrailsHistoryPage = () => {
                                                                                 <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                                                                                     {entry.preview}
                                                                                 </Typography>
-                                                                            </Box>
-                                                                        )}
-
-                                                                        {entry.credential_names && entry.credential_names.length > 0 && (
-                                                                            <Box>
-                                                                                <Typography variant="caption" sx={{
-                                                                                    color: "text.secondary"
-                                                                                }}>
-                                                                                    Credential Names
-                                                                                </Typography>
-                                                                                <Stack
-                                                                                    direction="row"
-                                                                                    spacing={0.75}
-                                                                                    useFlexGap
-                                                                                    sx={{
-                                                                                        flexWrap: "wrap",
-                                                                                        mt: 0.75
-                                                                                    }}>
-                                                                                    {entry.credential_names.map((name) => (
-                                                                                        <Chip key={name} size="small" label={name} variant="outlined" />
-                                                                                    ))}
-                                                                                </Stack>
                                                                             </Box>
                                                                         )}
 

@@ -1,4 +1,5 @@
 import type { ImageAsset, PromptSnippet } from '@/pages/image/library/assetTypes';
+import { populatedOnly } from '../mockConfig';
 import { cat, mockProfiles, portrait, svgDataUrl, swatch } from './profiles';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -18,7 +19,7 @@ const kept = (id: string, name: string, svg: string, width: number, height: numb
     id, name, src: svgDataUrl(svg), width, height, createdAt: now - daysAgo * DAY,
 });
 
-export const mockAssets: ImageAsset[] = [
+export const mockAssets: ImageAsset[] = populatedOnly([
     kept('seed-out-1', '便利店雨夜-1.png', portrait('#2E3A4A', '#F1D3BC', '#1F1F24', '#CDB89A', true), 300, 400, 0.2),
     kept('seed-out-2', '咖啡馆窗边-2.png', portrait('#E9D3A8', '#F1D3BC', '#1F1F24', '#CDB89A', true), 300, 400, 1),
     kept('seed-out-3', '晒太阳-1.png', cat('#F4E3C1'), 300, 400, 2),
@@ -32,10 +33,10 @@ export const mockAssets: ImageAsset[] = [
         height: 400,
         createdAt: now - 30 * DAY,
     },
-];
+]);
 
-export const mockSnippets: PromptSnippet[] = [
+export const mockSnippets: PromptSnippet[] = populatedOnly([
     { id: 'snip-film', name: '胶片质感', text: '35mm 胶片质感，柔和颗粒，暖色偏移，浅景深', createdAt: now - DAY },
     { id: 'snip-watercolor', name: '水彩绘本', text: '儿童绘本水彩插画，纸张纹理，柔和晕染边缘，留白多', createdAt: now - 3 * DAY },
     { id: 'snip-cinema', name: '宽银幕', text: '电影感构图，2.39:1 宽银幕，低饱和，冷暖对比', createdAt: now - 8 * DAY },
-];
+]);

@@ -6,7 +6,10 @@ import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Diff, type DiffFile, type FileDiff } from '../../../client';
 import { ArrowForward, KeyboardArrowDown, KeyboardArrowUp, Search } from '../../icons';
 import { DiffFileList, splitPath } from './DiffFileList';
+import { DiffListSwitch, useDiffListMode } from './DiffListSwitch';
+import { DiffTreeList } from './DiffTreeList';
 import { DiffPatchView } from './DiffPatchView';
+import { buildTree, treeOrder } from './diffTree';
 import { filterFiles, firstReviewable, loadViewed, parsePatch, saveViewed, tooLargeToShow, viewedSignature, type ParsedPatch, type ViewedMap } from './diffModel';
 
 type Loaded =
@@ -19,17 +22,19 @@ const fmt = (n: number) => n.toLocaleString();
 // Parsed patches kept in memory while files are paged through.
 const KEEP_PATCHES = 6;
 
-/** A thread's changes: the file list on one side, one file's patch on the
+/** One PR's changes: the file list on one side, one file's patch on the
  * other. Nothing is rendered or fetched for a file until it is opened, so a
  * change of any size opens at once; lock files, binaries and huge diffs wait
  * behind a button. */
-export function DiffView({ threadId, diff }: { threadId: string; diff: Diff }) {
+export function DiffView({ threadId, number, diff }: { threadId: string; number: number; diff: Diff }) {
     const { t } = useTranslation('projects');
-    const files = diff.files;
+    // The marks belong to the PR: another PR of the thread starts with none.
+    const viewedScope = `${threadId}#${number}`;
+    const files = diff.files ?? [];
     const [query, setQuery] = useState('');
     const [hideGenerated, setHideGenerated] = useState(false);
     const [unviewedOnly, setUnviewedOnly] = useState(false);
-    const [viewed, setViewed] = useState<ViewedMap>(() => loadViewed(threadId));
+    const [viewed, setViewed] = useState<ViewedMap>(() => loadViewed(viewedScope));
     // Files whose generated/lock content was asked for.
     const [opened, setOpened] = useState<Set<string>>(() => new Set());
     const [loaded, setLoaded] = useState<Record<string, Loaded>>({});
@@ -38,21 +43,29 @@ export function DiffView({ threadId, diff }: { threadId: string; diff: Diff }) {
 
     const isViewed = useCallback((f: DiffFile) => viewed[f.path] === viewedSignature(f), [viewed]);
     const viewedSet = useMemo(() => new Set(files.filter(isViewed).map((f) => f.path)), [files, isViewed]);
-    const indexes = useMemo(
+    const [mode, setMode] = useDiffListMode();
+    // Built once per change set. In tree mode the files are walked in the
+    // tree's order, so j / k and the prefetch follow what is on screen.
+    const tree = useMemo(() => (mode === 'tree' ? buildTree(files) : null), [files, mode]);
+    const shown = useMemo(
         () => filterFiles(files, { query, hideGenerated, unviewedOnly }, isViewed),
         [files, query, hideGenerated, unviewedOnly, isViewed],
     );
-    const [selectedPath, setSelectedPath] = useState<string | null>(() => {
-        const i = firstReviewable(files, files.map((_, k) => k));
+    const indexes = useMemo(() => (tree ? treeOrder(tree, shown) : shown), [tree, shown]);
+    const [picked, setSelectedPath] = useState<string | null>(null);
+    const firstPath = useMemo(() => {
+        const all = files.map((_, k) => k);
+        const i = firstReviewable(files, tree ? treeOrder(tree, all) : all);
         return i >= 0 ? files[i].path : null;
-    });
+    }, [files, tree]);
+    const selectedPath = picked ?? firstPath;
     const selected = useMemo(() => files.find((f) => f.path === selectedPath) ?? null, [files, selectedPath]);
 
     const load = useCallback((file: DiffFile) => {
         if (requested.current.has(file.path)) return;
         requested.current.add(file.path);
         setLoaded((m) => ({ ...m, [file.path]: { state: 'loading' } }));
-        unwrap(api.GET('/api/v1/threads/{id}/diff/file', { params: { path: { id: threadId }, query: { path: file.path, old_path: file.old_path || undefined } } }))
+        unwrap(api.GET('/api/v1/projects/threads/{id}/prs/{number}/diff/file', { params: { path: { id: threadId, number }, query: { path: file.path, old_path: file.old_path || undefined } } }))
             .then((data) => {
                 const parsed = parsePatch(data.patch);
                 loadOrder.current = [...loadOrder.current.filter((p) => p !== file.path), file.path];
@@ -71,7 +84,7 @@ export function DiffView({ threadId, diff }: { threadId: string; diff: Diff }) {
                 requested.current.delete(file.path);
                 setLoaded((m) => ({ ...m, [file.path]: { state: 'error', message: e.message } }));
             });
-    }, [threadId]);
+    }, [threadId, number]);
 
     // Whether a file's patch is fetched without being asked for. Binary and
     // huge files are never fetched: the viewer says so and leaves it to git.
@@ -100,10 +113,10 @@ export function DiffView({ threadId, diff }: { threadId: string; diff: Diff }) {
             const next = { ...m };
             if (next[f.path] === viewedSignature(f)) delete next[f.path];
             else next[f.path] = viewedSignature(f);
-            saveViewed(threadId, next);
+            saveViewed(viewedScope, next);
             return next;
         });
-    }, [threadId]);
+    }, [viewedScope]);
 
     const step = useCallback((delta: 1 | -1, unviewed = false) => {
         const pos = indexes.findIndex((i) => files[i].path === selectedPath);
@@ -151,8 +164,11 @@ export function DiffView({ threadId, diff }: { threadId: string; diff: Diff }) {
                     <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>
                         {t('thread.files', { count: files.length })} · <Box component="span" sx={{ color: 'success.main' }}>+{fmt(diff.additions)}</Box> <Box component="span" sx={{ color: 'error.main' }}>−{fmt(diff.deletions)}</Box> · {t('thread.diff.progress', { viewed: viewedSet.size, total: files.length })}
                     </Typography>
-                    <TextField size="small" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('thread.diff.filterPlaceholder')}
-                        slotProps={{ htmlInput: { 'aria-label': t('thread.diff.filterPlaceholder') }, input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }} />
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                        <TextField size="small" sx={{ flex: 1, minWidth: 0 }} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('thread.diff.filterPlaceholder')}
+                            slotProps={{ htmlInput: { 'aria-label': t('thread.diff.filterPlaceholder') }, input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }} />
+                        <DiffListSwitch mode={mode} onChange={setMode} />
+                    </Box>
                     {!!diff.files_omitted && <Typography sx={{ fontSize: fontSizes.sm, color: 'warning.main' }}>{t('thread.diff.omitted', { count: diff.files_omitted })}</Typography>}
                     <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
                         <Chip size="small" clickable variant={hideGenerated ? 'filled' : 'outlined'} color={hideGenerated ? 'primary' : 'default'} label={t('thread.diff.hideGenerated')} onClick={() => setHideGenerated((v) => !v)} />
@@ -161,8 +177,10 @@ export function DiffView({ threadId, diff }: { threadId: string; diff: Diff }) {
                 </Box>
                 {indexes.length === 0
                     ? <Typography sx={{ p: 2, fontSize: fontSizes.md, color: 'text.secondary' }}>{t('thread.diff.noMatch')}</Typography>
-                    : <DiffFileList files={files} indexes={indexes} selectedPath={selectedPath} viewedSet={viewedSet} onSelect={setSelectedPath} onToggleViewed={toggleViewed} />}
-                <Typography sx={{ display: { xs: 'none', md: 'block' }, px: 1, py: 0.5, fontSize: fontSizes.micro, color: 'text.secondary', borderTop: 1, borderColor: 'divider' }}>{t('thread.diff.keys')}</Typography>
+                    : tree
+                        ? <DiffTreeList files={files} tree={tree} shown={shown} selectedPath={selectedPath} viewedSet={viewedSet} filtering={query.trim() !== ''} onSelect={setSelectedPath} onToggleViewed={toggleViewed} />
+                        : <DiffFileList files={files} indexes={indexes} selectedPath={selectedPath} viewedSet={viewedSet} onSelect={setSelectedPath} onToggleViewed={toggleViewed} />}
+                <Typography sx={{ display: { xs: 'none', md: 'block' }, px: 1, py: 0.5, fontSize: fontSizes.micro, color: 'text.secondary', borderTop: 1, borderColor: 'divider' }}>{t(tree ? 'thread.diff.keysTree' : 'thread.diff.keys')}</Typography>
             </Box>
 
             <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>

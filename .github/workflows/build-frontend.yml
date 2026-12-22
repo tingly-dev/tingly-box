@@ -14,7 +14,7 @@ name: Build Frontend
 #   harness-npm.yml builds the binaries it rehearses around it, so they carry
 #                   the real UI and no runner installs pnpm.
 #
-# Not here on purpose: verify-compile.yml (the PR check builds and lints in
+# Not here on purpose: verify-frontend.yml (the PR check builds and lints in
 # one job, sharing only setup-frontend) and docker.build.Dockerfile (a source
 # image must build on its own).
 on:
@@ -34,19 +34,15 @@ jobs:
       - name: Set up frontend
         uses: ./.github/actions/setup-frontend
 
-      - name: Type check (non-blocking)
-        # Legacy type errors exist; report but don't fail the release build.
-        continue-on-error: true
-        working-directory: ./frontend
-        run: |
-          pnpm typecheck || echo "::warning::TypeScript errors found (non-blocking, see step log)"
+      # The same scripts as verify-frontend.yml (script/ci/checks).
+      - name: Type check
+        run: script/ci/checks/frontend-typecheck.sh
 
       - name: Build frontend
-        working-directory: ./frontend
         run: |
-          pnpm build
+          script/ci/checks/frontend-build.sh
           # Dev-only files: never embed them in a release binary.
-          rm -f dist/stats.html dist/mockServiceWorker.js
+          rm -f frontend/dist/stats.html frontend/dist/mockServiceWorker.js
 
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7

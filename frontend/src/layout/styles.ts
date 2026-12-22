@@ -6,6 +6,7 @@
 import {
     activityBottomItemMinHeight,
     activityContainerPaddingY,
+    activityIconSize,
     activityItemGap,
     activityItemMinHeight,
     activityItemPaddingX,
@@ -14,7 +15,7 @@ import {
     footerHeight,
     headerHeight,
 } from './constants';
-import { Z_INDEX } from '../constants/zIndex';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import type { SxProps } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
@@ -79,8 +80,23 @@ export const activityItemSx = (extra?: Record<string, unknown>) => ({
     color: 'text.secondary',
     borderRadius: activityItemRadius,
     cursor: 'pointer',
+    // One icon size for every rail entry, whatever size the item passed.
+    '& .MuiListItemIcon-root .MuiSvgIcon-root': { fontSize: activityIconSize },
     ...extra,
 });
+
+/** The sections of an expanded rail item (Gateway → Agent, Team,
+ *  Tools): ordinary rail items, nothing added. Only the item's arrow says
+ *  they fold. */
+export const activitySectionsSx: SxProps<Theme> = {
+    display: 'flex',
+    flexDirection: 'column',
+};
+
+/** Keyboard focus on a rail entry: a ring in the text colour, not an accent. */
+export const railFocusSx = {
+    '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },
+} as const;
 
 /** Shared sizing for the ActivityBar's icon-only bottom buttons
  *  (feedback / language / theme / user / collapse toggle). Every bottom

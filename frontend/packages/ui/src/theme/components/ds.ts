@@ -86,10 +86,10 @@ export const dsExtraComponents: ThemeOptions['components'] = {
   MuiCssBaseline: {
     styleOverrides: {
       html: {
-        minHeight: '100%',
+        height: '100%',
       },
       body: {
-        minHeight: '100vh',
+        minHeight: '100%',
         // The deepseek.com-style misty background this theme is named for —
         // painted on <body> since every surface above it (Paper/Card/Drawer/
         // AppBar) is translucent, unlike the other themes' opaque ones.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -31,10 +32,14 @@ var (
 // [PersistentSession.SetPermissionMode] wait for the agent's answer.
 const ControlTimeout = 10 * time.Second
 
+// SideQuestionTimeout bounds a side question: its answer is a model call,
+// which a long context can take a while to produce.
+const SideQuestionTimeout = 2 * time.Minute
+
 // PersistentSession is a long-lived, multi-turn counterpart to
 // [ExecutionHandle]: one underlying agent process stays alive across
 // multiple Send calls instead of exiting after a single turn. See
-// .design/claude-code-session.md for the design this implements.
+// .design/agentboot-runtime.md §1 for the design this implements.
 //
 // Lifecycle:
 //  1. [Runner.Open] starts the process, submits its prompt as the first
@@ -142,8 +147,11 @@ type persistentSession struct {
 	proc      process.Handle
 
 	shutdownGracePeriod time.Duration
-	shutdownOnce        sync.Once
-	shutdownWG          sync.WaitGroup
+	// stderr keeps the end of the process's stderr for the reason a crash
+	// gives (nil for a session not started by Runner.Open).
+	stderr       *stderrTail
+	shutdownOnce sync.Once
+	shutdownWG   sync.WaitGroup
 
 	terminateOnce sync.Once
 	done          chan struct{}
@@ -152,6 +160,21 @@ type persistentSession struct {
 	// controlWaiters holds the callers of Control waiting for their answer,
 	// by request id; the pump delivers each answer.
 	controlWaiters map[string]chan controlAnswer
+
+	// sessionID names the session in logs.
+	sessionID string
+	// closeRequested: Close was called; closedInTurn: a turn was in flight
+	// then. Guarded by mu; reported by the terminal SessionStateEvent.
+	closeRequested, closedInTurn bool
+	// The agent's own state reports, compared with state (agent_state.go).
+	// Guarded by mu. agentSawTurn: the agent has reported running since the
+	// last Send, so it has read that turn's message.
+	agentCheck                *agentStateCheck
+	agentSawTurn              bool
+	agentAgree, agentDisagree int
+	// idle measures the agent's idle report against the turn's result
+	// (idle_watch.go). Guarded by mu.
+	idle idleWatch
 }
 
 // controlAnswer is the agent's answer to a control request: the body of a
@@ -190,6 +213,8 @@ func (s *persistentSession) Send(_ context.Context, prompt string) error {
 		s.state = SessionStateRunning
 		s.turnStart = time.Now()
 		s.turnEvents = nil
+		s.agentSawTurn = false
+		s.idle.turnStart()
 	case SessionStateRunning:
 		s.mu.Unlock()
 		return ErrTurnInFlight
@@ -220,13 +245,24 @@ func (s *persistentSession) Inject(_ context.Context, prompt string) error {
 	default:
 		return ErrSessionClosed
 	}
+	enc, ok := s.transport.(MidTurnInputEncoder)
+	if !ok {
+		return ErrInjectUnsupported
+	}
 	// A turn that ends between the check and the write leaves the message
 	// to start a turn of the agent's own; the pump tracks that like any
 	// unsolicited turn, so nothing is lost.
-	if err := s.encoder.Encode(s.transport.EncodeUserMessage(prompt)); err != nil {
+	if err := s.encoder.Encode(enc.EncodeMidTurnMessage(prompt)); err != nil {
 		return fmt.Errorf("agentboot: inject message: %w", err)
 	}
 	return nil
+}
+
+// CanInject reports whether the session's agent takes messages mid-turn,
+// whether or not a turn is running now.
+func (s *persistentSession) CanInject() bool {
+	_, ok := s.transport.(MidTurnInputEncoder)
+	return ok
 }
 
 func (s *persistentSession) SetModel(ctx context.Context, model string) error {
@@ -243,7 +279,7 @@ func (s *persistentSession) ApplySettings(ctx context.Context, settings map[stri
 
 func (s *persistentSession) Respond(reqID string, resp ControlResponse) error {
 	s.mu.Lock()
-	if s.state == SessionStateTerminated {
+	if s.state == SessionStateClosing || s.state == SessionStateTerminated {
 		s.mu.Unlock()
 		return ErrSessionClosed
 	}
@@ -313,6 +349,14 @@ func (s *persistentSession) control(ctx context.Context, req ControlRequest) err
 // controlBody is control that also returns the body of the agent's success
 // answer, for the requests that ask a question.
 func (s *persistentSession) controlBody(ctx context.Context, req ControlRequest) (map[string]any, error) {
+	return s.controlBodyTimeout(ctx, req, ControlTimeout)
+}
+
+// controlBodyTimeout is controlBody with an explicit deadline: a query whose
+// answer is a model call (a side question) needs longer than a settings
+// change. When the caller gives up, the agent is told to drop the request
+// too, so a closed side question stops working.
+func (s *persistentSession) controlBodyTimeout(ctx context.Context, req ControlRequest, timeout time.Duration) (map[string]any, error) {
 	if _, ok := s.transport.(ControlResponseDecoder); !ok {
 		return nil, ErrControlUnsupported
 	}
@@ -328,6 +372,15 @@ func (s *persistentSession) controlBody(ctx context.Context, req ControlRequest)
 	if wire == nil {
 		return nil, ErrControlUnsupported
 	}
+	answer, err := s.startControl(reqID, wire)
+	if err != nil {
+		return nil, err
+	}
+	return s.awaitControl(ctx, reqID, answer, timeout)
+}
+
+// startControl registers a waiter for reqID's answer and writes the request.
+func (s *persistentSession) startControl(reqID string, wire any) (chan controlAnswer, error) {
 	answer := make(chan controlAnswer, 1)
 	s.mu.Lock()
 	if s.controlWaiters == nil {
@@ -335,30 +388,75 @@ func (s *persistentSession) controlBody(ctx context.Context, req ControlRequest)
 	}
 	s.controlWaiters[reqID] = answer
 	s.mu.Unlock()
-	forget := func() {
-		s.mu.Lock()
-		delete(s.controlWaiters, reqID)
-		s.mu.Unlock()
-	}
 	if err := s.encoder.Encode(wire); err != nil {
-		forget()
+		s.forgetControl(reqID)
 		return nil, fmt.Errorf("agentboot: send control request: %w", err)
 	}
-	timer := time.NewTimer(ControlTimeout)
+	return answer, nil
+}
+
+func (s *persistentSession) forgetControl(reqID string) {
+	s.mu.Lock()
+	delete(s.controlWaiters, reqID)
+	s.mu.Unlock()
+}
+
+// awaitControl waits for the answer startControl registered. When the caller
+// gives up, the agent is told to drop the request too.
+func (s *persistentSession) awaitControl(ctx context.Context, reqID string, answer chan controlAnswer, timeout time.Duration) (map[string]any, error) {
+	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
 	case a := <-answer:
 		return a.body, a.err
 	case <-ctx.Done():
-		forget()
+		s.forgetControl(reqID)
+		s.cancelControl(reqID)
 		return nil, ctx.Err()
 	case <-timer.C:
-		forget()
-		return nil, fmt.Errorf("agentboot: no answer to control request within %s", ControlTimeout)
+		s.forgetControl(reqID)
+		s.cancelControl(reqID)
+		return nil, fmt.Errorf("agentboot: no answer to control request within %s", timeout)
 	case <-s.done:
-		forget()
+		s.forgetControl(reqID)
 		return nil, ErrSessionClosed
 	}
+}
+
+// cancelControl withdraws reqID from the agent, when the transport can tell
+// it. Best effort: the caller has already stopped waiting.
+func (s *persistentSession) cancelControl(reqID string) {
+	enc, ok := s.transport.(ControlCancelRequestEncoder)
+	if !ok {
+		return
+	}
+	wire := enc.EncodeControlCancelRequest(reqID)
+	if wire == nil {
+		return
+	}
+	_ = s.encoder.Encode(wire)
+}
+
+// SideQuestion asks the process a one-off question with the conversation's
+// context. No turn is started and nothing goes into the transcript; asking
+// while a turn runs does not disturb it. Implements
+// [SideQuestionProvider].
+func (s *persistentSession) SideQuestion(ctx context.Context, question string) (SideQuestionAnswer, error) {
+	if strings.TrimSpace(question) == "" {
+		return SideQuestionAnswer{}, ErrSideQuestionEmpty
+	}
+	reader, ok := s.transport.(SideQuestionReader)
+	if !ok {
+		return SideQuestionAnswer{}, ErrSideQuestionUnsupported
+	}
+	body, err := s.controlBodyTimeout(ctx, SideQuestionRequest{Question: question}, SideQuestionTimeout)
+	if err != nil {
+		if errors.Is(err, ErrControlUnsupported) {
+			return SideQuestionAnswer{}, ErrSideQuestionUnsupported
+		}
+		return SideQuestionAnswer{}, err
+	}
+	return reader.DecodeSideQuestion(body)
 }
 
 // ContextUsage asks the process for its context size. It is not part of
@@ -393,6 +491,10 @@ func (s *persistentSession) answerControl(reqID string, body map[string]any, err
 func (s *persistentSession) Close(ctx context.Context) error {
 	s.mu.Lock()
 	if s.state != SessionStateTerminated {
+		if !s.closeRequested {
+			s.closedInTurn = s.state == SessionStateRunning
+		}
+		s.closeRequested = true
 		s.state = SessionStateClosing
 	}
 	s.mu.Unlock()
@@ -442,6 +544,7 @@ func (s *persistentSession) completeTurn(turnErr *ResultError) {
 	if s.state == SessionStateRunning {
 		s.state = SessionStateIdle
 	}
+	s.idle.result(time.Now())
 	s.mu.Unlock()
 
 	result := &Result{
@@ -460,10 +563,12 @@ func (s *persistentSession) completeTurn(turnErr *ResultError) {
 // TurnCompleteEvent: it is the turn's result, which carries the usage the
 // per-call events do not (output tokens, cache counts) and which a consumer
 // reading messages would otherwise never see.
-func (s *persistentSession) emitMessages(ev protocol.Event) {
-	for _, m := range s.transport.AccumulateMessage(ev) {
+func (s *persistentSession) emitMessages(ev protocol.Event) int {
+	msgs := s.transport.AccumulateMessage(ev)
+	for _, m := range msgs {
 		s.emit(MessageEvent{Raw: m})
 	}
+	return len(msgs)
 }
 
 // emit pushes a stream event, registering/cleaning up control-request
@@ -496,7 +601,16 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 	detector, _ := s.transport.(TurnStartDetector)
 	responses, _ := s.transport.(ControlResponseDecoder)
 	bodies, _ := s.transport.(ControlResponseBodyDecoder)
+	progress, _ := s.transport.(ControlProgressDetector)
+	states, _ := s.transport.(agentStateReader)
 	for ev := range decoderEvents {
+		if states != nil {
+			if state, awaiting, ok := states.AgentState(ev); ok {
+				// Observed only: it belongs to no turn and is not emitted.
+				s.noteAgentState(state, awaiting)
+				continue
+			}
+		}
 		if responses != nil {
 			if reqID, err, ok := responses.DecodeControlResponse(ev); ok {
 				var body map[string]any
@@ -507,11 +621,20 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 				continue
 			}
 		}
+		if progress != nil && progress.IsControlProgress(ev) {
+			// Progress of a host-initiated control request (a side question)
+			// belongs to no turn: it must not count as turn output.
+			continue
+		}
 		s.mu.Lock()
 		// A turn opening while Idle wasn't started by Send: the agent began
 		// it itself. Track it like any turn, so Send refuses to interleave
 		// with it and its TurnCompleteEvent has a turn to close.
-		unsolicited := detector != nil && s.state == SessionStateIdle && detector.IsTurnStart(ev)
+		wasIdle := s.state == SessionStateIdle
+		unsolicited := detector != nil && wasIdle && detector.IsTurnStart(ev)
+		if states != nil {
+			s.idle.event(wasIdle && unsolicited)
+		}
 		if unsolicited {
 			s.state = SessionStateRunning
 			s.turnStart = time.Now()
@@ -530,7 +653,14 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 			// Drop.
 
 		case EventKindMessage:
-			s.emitMessages(ev)
+			if n := s.emitMessages(ev); n > 0 && wasIdle && !unsolicited && states != nil {
+				// Output while the session read as idle: background work.
+				// An event the agent sends that the session emits nothing
+				// for (bookkeeping such as command_lifecycle) is not.
+				s.mu.Lock()
+				s.idle.output()
+				s.mu.Unlock()
+			}
 
 		case EventKindControl:
 			if parsed != nil {
@@ -557,6 +687,9 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 		case EventKindTerminalError:
 			s.emitMessages(ev)
 			s.completeTurn(resultErrorFromEvent(s.agentType, ev))
+		}
+		if states != nil {
+			s.resolveAgentState()
 		}
 	}
 
@@ -585,11 +718,20 @@ func (s *persistentSession) terminate(streamErr error) {
 			reason = fmt.Sprintf("protocol error: %v", streamErr)
 		case waitErr != nil:
 			reason = fmt.Sprintf("process exited: %v", waitErr)
+			if s.stderr != nil && s.Status() != SessionStateClosing {
+				if e := stderrExcerpt(s.stderr.String()); e != "" {
+					reason += "; stderr: " + e
+				}
+			}
 		}
 
 		s.mu.Lock()
+		closed := s.closeRequested
+		duringTurn := s.state == SessionStateRunning || (closed && s.closedInTurn)
+		s.idle.exit()
 		s.state = SessionStateTerminated
 		s.mu.Unlock()
+		s.logAgentStateTally()
 
 		// Emit the terminal event, then close, while runCtx is still live —
 		// emit's cancellation-safety select would otherwise race the send
@@ -597,7 +739,7 @@ func (s *persistentSession) terminate(streamErr error) {
 		// releases decode/kill-watcher goroutines that are already inert by
 		// this point (the process has exited), so deferring it here costs
 		// nothing.
-		s.emit(SessionStateEvent{State: SessionStateTerminated, Reason: reason})
+		s.emit(SessionStateEvent{State: SessionStateTerminated, Reason: reason, Closed: closed, DuringTurn: duringTurn})
 		close(s.events)
 		close(s.done)
 		s.cancel()

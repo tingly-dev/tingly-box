@@ -67,6 +67,7 @@ func BuiltinRoutingScenarios() []*DuoRoutingScenario {
 		routingTokenThreshold(),
 		routingThinking(),
 		routingContextKeyword(),
+		routingFirstUser(),
 		routingModelGlob(),
 		routingTimeRange(),
 		routingFirstMatchOrder(),
@@ -296,6 +297,49 @@ func routingContextKeyword() *DuoRoutingScenario {
 			{
 				Name: "without-keyword", Body: DuoRoutingBody{UserText: "an ordinary request"},
 				Expect: DuoRoutingExpect{Outcome: "no_match"},
+			},
+		},
+	}
+}
+
+// routingFirstUser: first_user reads the conversation's opening prompt while
+// latest_user reads the final turn. The first_user partition is ordered first,
+// which makes the "latest-only" request decisive: if first_user wrongly read
+// the latest turn, partition 1 would win and wire-back service A instead of B.
+func routingFirstUser() *DuoRoutingScenario {
+	return &DuoRoutingScenario{
+		Name:        "first-user-message",
+		Description: "first_user matches the opening prompt, latest_user the final turn, without crossing over",
+		Rule: DuoRoutingRule{
+			Services: []DuoRoutingService{svc("c")},
+			Smart: []DuoSmartPartition{
+				{
+					Description: "first-turn intent",
+					Ops:         []DuoSmartOpSpec{{Position: "first_user", Operation: "contains", Value: "ROUTE-FIRST"}},
+					Services:    []DuoRoutingService{svc("a")},
+				},
+				{
+					Description: "latest-turn intent",
+					Ops:         []DuoSmartOpSpec{{Position: "latest_user", Operation: "contains", Value: "ROUTE-FIRST"}},
+					Services:    []DuoRoutingService{svc("b")},
+				},
+			},
+		},
+		Requests: []DuoRoutingRequest{
+			{
+				Name:   "first-only",
+				Body:   DuoRoutingBody{FirstUserText: "please ROUTE-FIRST the parser", UserText: "carry on"},
+				Expect: DuoRoutingExpect{Svc: "a", Outcome: "matched", Matched: "first-turn intent"},
+			},
+			{
+				Name:   "latest-only",
+				Body:   DuoRoutingBody{FirstUserText: "ordinary opening", UserText: "now ROUTE-FIRST the tests"},
+				Expect: DuoRoutingExpect{Svc: "b", Outcome: "matched", Matched: "latest-turn intent"},
+			},
+			{
+				Name:   "neither",
+				Body:   DuoRoutingBody{FirstUserText: "ordinary opening", UserText: "ordinary follow-up"},
+				Expect: DuoRoutingExpect{Svc: "c", Outcome: "no_match"},
 			},
 		},
 	}

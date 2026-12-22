@@ -10,12 +10,12 @@ const render = (ui: React.ReactElement) => renderWithHost(ui, {
     wrapper: ({ children }) => <ProjectsHostProvider host={host}>{children}</ProjectsHostProvider>,
 });
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' }, t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key }) }));
 const respond = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('./threadOps', () => ({ threadOps: () => ({ respond }) }));
-vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ leftSlot }: { leftSlot?: React.ReactNode }) => <div>Composer{leftSlot}</div> }));
+vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ modelSlot, leftSlot }: { modelSlot?: React.ReactNode; leftSlot?: React.ReactNode }) => <div>Composer{modelSlot}{leftSlot}</div> }));
 vi.mock('./DiffDialog', () => ({ DiffDialog: () => null }));
-vi.mock('./ComposerStrip', () => ({ ComposerStrip: () => null }));
+vi.mock('./ComposerStrip', () => ({ ComposerStrip: ({ trailing }: { trailing?: React.ReactNode }) => <>{trailing}</> }));
 vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{text}</div>, CodeBlock: () => null }));
 
 beforeEach(() => { localStorage.clear(); respond.mockClear(); });
@@ -35,8 +35,9 @@ describe('thread message detail integration', () => {
     it.each([false, true])('shows the IM source for a message (folder=%s)', (folder) => {
         const fromIM = event('im', 'user', 'Hello from IM', { source: 'im', source_platform: 'telegram', source_chat_id: '42' });
         render(<ThreadPanel {...props} events={[fromIM, event('web', 'user', 'Hello from web')]} folder={folder} />);
-        expect(screen.getByText('Hello from IM').parentElement?.parentElement).toHaveTextContent('im.source');
-        expect(screen.getByText('Hello from web').parentElement?.parentElement).not.toHaveTextContent('im.source');
+        // The source sits in the message's footer line, under it.
+        expect(screen.getByText('Hello from IM').closest('[data-block]')?.querySelector('.message-footer')).toHaveTextContent('im.source');
+        expect(screen.getByText('Hello from web').closest('[data-block]')).not.toHaveTextContent('im.source');
     });
     it.each([false, true])('filters paired calls but retains the actual response path (folder=%s)', async (folder) => {
         const requestId = `permission-${folder}`;
@@ -58,16 +59,15 @@ describe('thread message detail integration', () => {
     });
 });
 
-it('distinguishes a reported model from a folder session’s configured model', () => {
-    const view = render(<ThreadPanel {...props} thread={{ ...thread, model: 'chosen-alias', reported_model: 'reported-worker-model' }} />);
-    expect(screen.getByText('threadSettings.lastModel: reported-worker-model')).toBeVisible();
-    view.rerender(<ThreadPanel {...props} thread={{ ...thread, model: 'chosen-alias' }} />);
-    expect(screen.getByText('threadSettings.lastModel: threadSettings.modelUnknown')).toBeVisible();
-    view.unmount();
-    const usage = event('usage', 'usage', '', { payload: JSON.stringify({ model: 'provider-model' }) });
-    render(<ThreadPanel {...props} folder thread={{ ...thread, model: 'configured-alias', reported_model: 'provider-model' }} events={[usage]} />);
-    expect(screen.getByText('threadSettings.lastModel: provider-model')).toBeVisible();
-    expect(screen.queryByText('threadSettings.lastModel: configured-alias')).not.toBeInTheDocument();
+it('keeps the last turn’s model out of the header; the details have it', () => {
+    render(<ThreadPanel {...props} thread={{ ...thread, cwd: '/repo', model: 'chosen-alias', reported_model: 'reported-worker-model' }} />);
+    // The header's facts no longer name a model: the next turn's is under the message box.
+    expect(screen.queryByText(/reported-worker-model/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/threadSettings\.lastModel/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'rail.title' }));
+    fireEvent.click(screen.getByRole('button', { name: /rail\.environment/ }));
+    expect(screen.getByText('rail.lastModel')).toBeVisible();
+    expect(screen.getByText('reported-worker-model')).toBeVisible();
 });
 
 

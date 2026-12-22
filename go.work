@@ -4,10 +4,14 @@ use (
 	.
 	./afk
 	./agentboot
+	./agentskills
 	./ai
 	./gui/wails3
 	./imbot
 	./projects
 	./remote
+	./sandbox
 	./swagger
 )
+
+replace github.com/anthropics/anthropic-sdk-go/v2 => ./libs/anthropic-sdk-go

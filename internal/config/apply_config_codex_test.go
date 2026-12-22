@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,9 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/ai"
+	"github.com/tingly-dev/tingly-box/internal/catalog"
+	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -721,7 +725,7 @@ func TestReadCodexConfig_MissingFile(t *testing.T) {
 // (with requires_openai_auth=true) rather than in auth.json.
 
 func TestRenderCodexConfigTOML_HybridEmbedsBearerToken(t *testing.T) {
-	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "tingly-box-secret")
+	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "tingly-box-secret", false)
 	if err != nil {
 		t.Fatalf("RenderCodexConfigTOML: %v", err)
 	}
@@ -748,7 +752,7 @@ func TestRenderCodexConfigTOML_GatewayProviderShape(t *testing.T) {
 	// is sourced from auth.json (requires_openai_auth=true), and the removed
 	// `preferred_auth_method` field must not reappear (config-schema.json is
 	// additionalProperties:false and rejects it).
-	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "")
+	tomlBytes, err := RenderCodexConfigTOML("http://h/tingly/codex", []string{"tingly-codex"}, DefaultCodexPrefs(), false, "", false)
 	if err != nil {
 		t.Fatalf("RenderCodexConfigTOML: %v", err)
 	}
@@ -1013,4 +1017,113 @@ func TestApplyCodexConfig_SupportsSummariesMovesToCatalog(t *testing.T) {
 	prefs, _, _, err := ReadCodexConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "true", prefs.SupportsReasoningSummaries)
+}
+
+// Each catalog entry lists its model's own thinking levels (Codex spells
+// "off" as "none"); the default is the Quick form's effort clamped into that
+// list. Models without levels keep the default presets.
+func TestRenderCodexModelCatalog_PerModelThinkingLevels(t *testing.T) {
+	render := func(prefs *CodexPrefs) map[string]struct {
+		Levels  []string
+		Default string
+	} {
+		raw, err := RenderCodexModelCatalogWithPrefs([]string{"plain", "lhm", "withOff", "mandatory", "vendor", "customOnly"}, nil, prefs)
+		require.NoError(t, err)
+		var c struct {
+			Models []struct {
+				Slug   string `json:"slug"`
+				Levels []struct {
+					Effort      string `json:"effort"`
+					Description string `json:"description"`
+				} `json:"supported_reasoning_levels"`
+				Default string `json:"default_reasoning_level"`
+			} `json:"models"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &c))
+		out := map[string]struct {
+			Levels  []string
+			Default string
+		}{}
+		for _, m := range c.Models {
+			var efforts []string
+			for _, l := range m.Levels {
+				require.NotEmpty(t, l.Description, "%s/%s has no description", m.Slug, l.Effort)
+				efforts = append(efforts, l.Effort)
+			}
+			out[m.Slug] = struct {
+				Levels  []string
+				Default string
+			}{efforts, m.Default}
+		}
+		return out
+	}
+	levels := map[string][]string{
+		"lhm":       {"max", "low", "high"},
+		"withOff":   {"off", "medium", "xhigh"},
+		"mandatory": {"high", "max"},
+		// OpenAI none and Codex ultra, off folded into the same none entry,
+		// and a custom level sent as written.
+		"vendor":     {"off", "none", "low", "ultra", "turbo"},
+		"customOnly": {"turbo"},
+	}
+
+	got := render(&CodexPrefs{ModelReasoningEffort: "medium", ModelThinkingLevels: levels})
+	assert.Equal(t, []string{"minimal", "low", "medium", "high"}, got["plain"].Levels)
+	assert.Equal(t, "medium", got["plain"].Default)
+	assert.Equal(t, []string{"low", "high", "max"}, got["lhm"].Levels)
+	assert.Equal(t, "low", got["lhm"].Default, "medium clamps down to low")
+	assert.Equal(t, []string{"none", "medium", "xhigh"}, got["withOff"].Levels)
+	assert.Equal(t, "medium", got["withOff"].Default)
+	assert.Equal(t, "high", got["mandatory"].Default, "nothing at or below medium: step up")
+
+	got = render(&CodexPrefs{ModelReasoningEffort: "none", ModelThinkingLevels: levels})
+	assert.Equal(t, "none", got["withOff"].Default)
+	assert.Equal(t, "high", got["mandatory"].Default, "none on mandatory thinking: lowest level")
+	assert.Equal(t, "minimal", got["plain"].Default, "none is not offered by the default presets")
+
+	assert.Equal(t, []string{"none", "low", "ultra", "turbo"}, got["vendor"].Levels)
+	assert.Equal(t, "none", got["vendor"].Default, "none is listed")
+	assert.Equal(t, []string{"turbo"}, got["customOnly"].Levels)
+	assert.Equal(t, "turbo", got["customOnly"].Default, "only custom levels: the first one")
+
+	got = render(&CodexPrefs{ModelReasoningEffort: "ultra", ModelThinkingLevels: levels})
+	assert.Equal(t, "max", got["lhm"].Default, "ultra clamps down to max")
+	assert.Equal(t, "ultra", got["vendor"].Default)
+
+	got = render(&CodexPrefs{ModelReasoningEffort: "turbo", ModelThinkingLevels: levels})
+	assert.Equal(t, "turbo", got["vendor"].Default, "a custom effort the model lists")
+	assert.Equal(t, "low", got["lhm"].Default, "a custom effort the model doesn't list falls back to medium's place")
+
+	got = render(nil)
+	assert.Equal(t, "medium", got["plain"].Default)
+}
+
+func TestBuildThinkingLevelsFromRules(t *testing.T) {
+	cfg, err := NewConfig(WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
+	require.NoError(t, tm.Initialize(context.Background()))
+	cfg.SetTemplateManager(tm)
+	p := &typ.Provider{Name: "claude", APIBase: "https://claude.example/v1", APIStyle: ai.APIStyleAnthropic,
+		AuthType: typ.AuthTypeAPIKey, Token: "sk-test", Enabled: true}
+	require.NoError(t, cfg.AddProvider(p))
+	svc := func(model string) []*loadbalance.Service {
+		return []*loadbalance.Service{{Provider: p.UUID, Model: model, Active: true}}
+	}
+	require.NoError(t, cfg.SetRequestConfigs([]typ.Rule{
+		// Rule flag wins over the catalog.
+		{UUID: "a", Scenario: typ.ScenarioCodex, RequestModel: "flagged", Active: true,
+			Flags: typ.RuleFlags{ThinkingLevels: "high,low"}, Services: svc("claude-opus-5-5")},
+		// Catalog fallback for the service's model (mandatory thinking: no off).
+		{UUID: "b", Scenario: typ.ScenarioCodex, RequestModel: "opus", Active: true, Services: svc("claude-opus-5-5")},
+		// Unknown model: absent.
+		{UUID: "c", Scenario: typ.ScenarioCodex, RequestModel: "mystery", Active: true, Services: svc("mystery-1")},
+		// Inactive and other-scenario rules are ignored.
+		{UUID: "d", Scenario: typ.ScenarioCodex, RequestModel: "off-rule", Active: false, Flags: typ.RuleFlags{ThinkingLevels: "high"}},
+		{UUID: "e", Scenario: typ.ScenarioClaudeCode, RequestModel: "cc", Active: true, Flags: typ.RuleFlags{ThinkingLevels: "high"}},
+	}))
+	assert.Equal(t, map[string][]string{
+		"flagged": {"low", "high"},
+		"opus":    {"low", "medium", "high", "xhigh", "max"},
+	}, BuildThinkingLevelsFromRules(cfg))
 }

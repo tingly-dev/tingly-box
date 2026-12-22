@@ -1,13 +1,14 @@
 package protocolserver
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
-	servertransform "github.com/tingly-dev/tingly-box/internal/protocolserver/transform"
+	"github.com/tingly-dev/tingly-box/internal/protocolserver/servertransform"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -176,6 +177,15 @@ func ResolveRuleFlagsWithScenario(
 			flags.ClaudeCodeVersion = scenarioConfig.Flags.ClaudeCodeVersion
 		}
 
+		// Web Tool quick toggle: the scenario-wide on-demand enable fills in
+		// only when the rule sets no web_tool of its own, so a rule's explicit
+		// subset still wins (override inheritance, like thinking_effort). The
+		// scenario value is the full builtin set; an unset scenario leaves the
+		// rule without web tools.
+		if flags.WebTool == "" && scenarioConfig.Flags.WebTool != "" {
+			flags.WebTool = scenarioConfig.Flags.WebTool
+		}
+
 		// SessionAffinity is rule-only — no scenario-level inheritance. The
 		// built-in Claude Code / Desktop / Codex rules seed it directly (init +
 		// migrate20260610), so there is nothing to inject here.
@@ -247,6 +257,18 @@ func ResolveRuleFlagsWithScenario(
 
 const claudeXAppBackground = "cli-bg" // x-app of a background session
 
+// claudeBodyExtrasKey carries the inbound body members the typed params drop
+// from the decoder to applyClaudeCodeClientHints.
+const claudeBodyExtrasKey = "claude_code_body_extras"
+
+// stashClaudeCodeBodyExtras remembers the Claude Code body members the SDK's
+// typed params cannot carry, for replay on the Claude OAuth chain.
+func stashClaudeCodeBodyExtras(c *gin.Context, body []byte) {
+	if extras := typ.ExtractClaudeCodeBodyExtras(body); len(extras) > 0 {
+		c.Set(claudeBodyExtrasKey, extras)
+	}
+}
+
 // applyClaudeCodeClientHints attaches the inbound Claude Code headers to the
 // request context (typ.GetClaudeCodeClientHints).
 func applyClaudeCodeClientHints(c *gin.Context) {
@@ -254,11 +276,16 @@ func applyClaudeCodeClientHints(c *gin.Context) {
 		return
 	}
 	hints := typ.ClaudeCodeClientHints{
-		AgentID:           strings.TrimSpace(c.GetHeader("x-claude-code-agent-id")),
-		ParentAgentID:     strings.TrimSpace(c.GetHeader("x-claude-code-parent-agent-id")),
-		RequestClass:      strings.TrimSpace(c.GetHeader("x-claude-code-request-class")),
-		AgentType:         strings.TrimSpace(c.GetHeader("x-claude-code-agent-type")),
-		BackgroundSession: strings.TrimSpace(c.GetHeader("x-app")) == claudeXAppBackground,
+		AgentID:                strings.TrimSpace(c.GetHeader("x-claude-code-agent-id")),
+		ParentAgentID:          strings.TrimSpace(c.GetHeader("x-claude-code-parent-agent-id")),
+		RequestClass:           strings.TrimSpace(c.GetHeader("x-claude-code-request-class")),
+		AgentType:              strings.TrimSpace(c.GetHeader("x-claude-code-agent-type")),
+		BackgroundSession:      strings.TrimSpace(c.GetHeader("x-app")) == claudeXAppBackground,
+		FirstPartyRequestClass: strings.TrimSpace(c.GetHeader("x-claude-1p-request-class")),
+		PromptID:               strings.TrimSpace(c.GetHeader("x-claude-code-prompt-id")),
+	}
+	if v, ok := c.Get(claudeBodyExtrasKey); ok {
+		hints.BodyExtras, _ = v.(map[string]json.RawMessage)
 	}
 	for _, v := range c.Request.Header.Values("anthropic-beta") {
 		for _, flag := range strings.Split(v, ",") {

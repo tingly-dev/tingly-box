@@ -109,6 +109,10 @@ type BotStatus struct {
 	Ready         bool   `json:"ready"`
 	LastActivity  int64  `json:"lastActivity,omitempty"`
 	Error         string `json:"error,omitempty"`
+	// PausedUntil is set (Unix seconds) while the bot is still connected but
+	// has stopped talking to its platform for a while, e.g. a WeChat session
+	// that expired and is retried later. Error says why.
+	PausedUntil int64 `json:"pausedUntil,omitempty"`
 	// AccountName is the bot's own platform identity (e.g. a Telegram
 	// @username) once the adapter has learned it; empty when the platform
 	// gives none. Hosts use it as the default bot name.

@@ -9,15 +9,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/shared"
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/client"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/internal/webtools"
 )
 
 type configProvider func() *typ.MCPRuntimeConfig
@@ -32,15 +33,11 @@ type Runtime struct {
 	sourceLocks       sync.Map
 	closed            bool // set once Close() begins; blocks creating new sources
 	virtualRegistry   *coretool.VirtualToolRegistry
-	sessionStore      *SessionStore
-	sweeper           *time.Ticker
 
 	// Cache for enabled server tool names to avoid repeated full enumeration.
 	enabledNamesCache   map[string]struct{}
 	enabledNamesExpires time.Time
 	enabledNamesMu      sync.RWMutex
-	remoteToolsCache    []openai.ChatCompletionToolUnionParam
-	remoteToolsExpires  time.Time
 
 	// envRefWarnedOnce ensures unresolved environment reference warnings
 	// are only logged once per runtime instance to avoid log spam.
@@ -61,9 +58,7 @@ func NewRuntime(getConfig configProvider) *Runtime {
 		toolSourceFactory: NewToolSourceFactory(sc, nil),
 		activeSources:     make(map[string]ToolSource),
 		virtualRegistry:   coretool.NewVirtualToolRegistry(),
-		sessionStore:      NewSessionStore(10 * time.Minute),
 	}
-	r.sweeper = r.sessionStore.StartSweeper(1 * time.Minute)
 	r.virtualRegistry.SetOwnershipResolver(r.IsGatewayToolName)
 	return r
 }
@@ -96,10 +91,6 @@ func (r *Runtime) SetClientPool(cp *client.ClientPool) {
 func (r *Runtime) Close() {
 	if r == nil {
 		return
-	}
-
-	if r.sweeper != nil {
-		r.sweeper.Stop()
 	}
 
 	// closed must be set in the same critical section as the snapshot, and
@@ -163,76 +154,47 @@ func (r *Runtime) Close() {
 	}
 }
 
-type mcpTool struct {
-	Name         string          `json:"name"`
-	Description  string          `json:"description,omitempty"`
-	InputSchema  json.RawMessage `json:"inputSchema,omitempty"`
-	InputSchema2 json.RawMessage `json:"input_schema,omitempty"`
-	OutputSchema json.RawMessage
-	Annotations  json.RawMessage
-}
-
-func (t mcpTool) schema() json.RawMessage {
-	if len(t.InputSchema) > 0 {
-		return t.InputSchema
-	}
-	if len(t.InputSchema2) > 0 {
-		return t.InputSchema2
-	}
-	return nil
-}
-
-// ListServerToolsForInjection returns MCP tools that should be injected into upstream model requests.
-// Injection includes gateway-only Server Tools and connected MCP tools opted in
-// for gateway usage. The request path gates the latter with the MCP flag.
+// ListServerToolsForInjection returns the tools injected into upstream model
+// requests: Tingly Box's own Server Tools only. A connected MCP is never
+// injected; agents reach it as an ordinary MCP server through a profile.
 func (r *Runtime) ListServerToolsForInjection(ctx context.Context) []openai.ChatCompletionToolUnionParam {
-	if r == nil {
-		return nil
-	}
-	return append(r.ListBuiltinServerToolsForInjection(ctx), r.remoteGatewayTools(ctx)...)
+	return r.listServerToolsForInjection(ctx, typ.RuleFlags{})
 }
 
-// HasBuiltinServerTools reports whether any Tingly Box Server Tool would be
-// offered to a model right now. It lets the request path serve Server Tools
-// without the experimental MCP flag, which only governs connected MCP tools.
-func (r *Runtime) HasBuiltinServerTools() bool {
-	if r == nil {
-		return false
-	}
-	if r.virtualRegistry != nil {
-		for _, vt := range r.virtualRegistry.ListVirtualTools() {
-			if r.isVirtualServerToolInjectable(vt) {
-				return true
-			}
-		}
-	}
-	cfg := r.getConfigOrDefault()
-	if cfg != nil {
-		for _, source := range cfg.Sources {
-			if source.ID != mcptools.ServerWebtoolsSourceID {
-				continue
-			}
-			for _, name := range mcptools.DefaultBuiltinWebtoolNames() {
-				if r.isBuiltinServerToolAvailable(source, name) {
-					return true
-				}
-			}
-		}
-	}
-	return false
+// ListServerToolsForInjectionForFlags is the per-request variant: the request
+// gets exactly the built-ins its resolved flags select — the web tools named
+// by web_tool — gated by readiness
+// (.design/rule-flags.md §4.1, .design/webtool.md).
+func (r *Runtime) ListServerToolsForInjectionForFlags(ctx context.Context, flags typ.RuleFlags) []openai.ChatCompletionToolUnionParam {
+	return r.listServerToolsForInjection(ctx, flags)
 }
 
-// ListBuiltinServerToolsForInjection returns only Tingly Box's own Server
-// Tools (Advisor, Search and Fetch), which need no user-connected MCP.
+func (r *Runtime) listServerToolsForInjection(ctx context.Context, flags typ.RuleFlags) []openai.ChatCompletionToolUnionParam {
+	return r.listBuiltinServerToolsForInjection(ctx, flags)
+}
+
+// ListBuiltinServerToolsForInjection returns only Tingly Box's own injectable
+// built-ins under an empty flag set: with no rule selection it is empty. Kept
+// as the "global" inspection helper; the request path uses
+// ListServerToolsForInjectionForFlags.
 func (r *Runtime) ListBuiltinServerToolsForInjection(ctx context.Context) []openai.ChatCompletionToolUnionParam {
+	return r.listBuiltinServerToolsForInjection(ctx, typ.RuleFlags{})
+}
+
+// listBuiltinServerToolsForInjection returns the built-in tools a request with
+// these resolved flags gets: the web tools the web_tool selection names and the
+// backend is ready for, plus any unconditional server-visible virtual tool.
+// There is no global switch (.design/webtool.md).
+func (r *Runtime) listBuiltinServerToolsForInjection(ctx context.Context, flags typ.RuleFlags) []openai.ChatCompletionToolUnionParam {
 	if r == nil {
 		return nil
 	}
+	selection := flags.WebToolSelection()
 	out := make([]openai.ChatCompletionToolUnionParam, 0, 2)
 	if r.virtualRegistry != nil {
 		virtualTools := r.virtualRegistry.ListVirtualTools()
 		for _, vt := range virtualTools {
-			if !r.isVirtualServerToolInjectable(vt) {
+			if !isVirtualServerToolInjectable(vt) {
 				continue
 			}
 			// Virtual tools use "builtin" as source ID for normalization
@@ -262,7 +224,10 @@ func (r *Runtime) ListBuiltinServerToolsForInjection(ctx context.Context) []open
 		return out
 	}
 	for _, source := range cfg.Sources {
-		if source.ID != mcptools.ServerWebtoolsSourceID || !typ.IsMCPSourceEnabled(source) {
+		if source.ID != mcptools.ServerWebtoolsSourceID {
+			continue
+		}
+		if len(selection) == 0 {
 			continue
 		}
 		status, err := r.DiscoverSource(ctx, source.ID)
@@ -270,7 +235,7 @@ func (r *Runtime) ListBuiltinServerToolsForInjection(ctx context.Context) []open
 			continue
 		}
 		for _, tool := range status.Tools {
-			if !r.isBuiltinServerToolAvailable(source, tool.Name) {
+			if !r.serverWebtoolEligible(source, tool.Name, selection) {
 				continue
 			}
 			params := shared.FunctionParameters{}
@@ -287,73 +252,34 @@ func (r *Runtime) ListBuiltinServerToolsForInjection(ctx context.Context) []open
 	return out
 }
 
-// remoteGatewayTools discovers gateway-eligible tools from external sources.
-// Discovery is a network round trip per source, so the result is cached.
-func (r *Runtime) remoteGatewayTools(ctx context.Context) []openai.ChatCompletionToolUnionParam {
-	r.enabledNamesMu.RLock()
-	if r.remoteToolsCache != nil && time.Now().Before(r.remoteToolsExpires) {
-		cached := r.remoteToolsCache
-		r.enabledNamesMu.RUnlock()
-		return cached
+// HasServerToolsForFlags is the cheap gate for the request path: true when the
+// runtime could offer a Server Tool for these flags. That is the case when the
+// rule selects a web tool, or when a server-visible virtual tool is registered
+// (the harness's echo provider). Connected MCP sources do not count. Readiness is
+// enforced later, when the selected tools are actually injected.
+func (r *Runtime) HasServerToolsForFlags(flags typ.RuleFlags) bool {
+	if r == nil {
+		return false
 	}
-	r.enabledNamesMu.RUnlock()
-	remote := make([]openai.ChatCompletionToolUnionParam, 0)
-	for _, status := range r.Catalog(ctx, "gateway") {
-		for _, tool := range status.Tools {
-			if !tool.Enabled || !tool.Usage.Gateway || tool.Implementation == typ.ToolImplementationVirtual || status.SourceID == mcptools.ServerWebtoolsSourceID {
-				continue
-			}
-			params := shared.FunctionParameters{"type": "object", "properties": map[string]any{}}
-			if len(tool.InputSchema) > 0 {
-				_ = json.Unmarshal(tool.InputSchema, &params)
-			}
-			def := shared.FunctionDefinitionParam{Name: tool.NormalizedName, Parameters: params}
-			if tool.Description != "" {
-				def.Description = param.NewOpt(tool.Description)
-			}
-			remote = append(remote, openai.ChatCompletionFunctionTool(def))
+	if flags.SelectsAnyWebTool() {
+		return true
+	}
+	if r.virtualRegistry == nil {
+		return false
+	}
+	for _, vt := range r.virtualRegistry.ListVirtualTools() {
+		if isVirtualServerToolInjectable(vt) {
+			return true
 		}
 	}
-	r.enabledNamesMu.Lock()
-	r.remoteToolsCache = remote
-	r.remoteToolsExpires = time.Now().Add(remoteToolsCacheTTL)
-	r.enabledNamesMu.Unlock()
-	return remote
+	return false
 }
 
-func (r *Runtime) isVirtualServerToolInjectable(vt coretool.VirtualTool) bool {
-	if strings.TrimSpace(vt.Name) == "" || !IsServerVisibleVirtualTool(vt) {
-		return false
-	}
-
-	// Builtin adviser injection must follow source enablement and server-tool semantics.
-	if vt.Name == mcptools.BuiltinAdvisorToolName {
-		cfg := r.getConfigOrDefault()
-		if cfg == nil {
-			return false
-		}
-		for _, source := range cfg.Sources {
-			if source.ID != mcptools.BuiltinAdvisorSourceID {
-				continue
-			}
-			if !typ.IsMCPSourceEnabled(source) {
-				return false
-			}
-			if !IsServerVisibleSource(source) {
-				return false
-			}
-			// On by default, but without a consultation provider a call can only
-			// fail, so the tool is offered once one is chosen.
-			if source.Advisor == nil || source.Advisor.ProviderUUID == "" {
-				return false
-			}
-			enabled, usage := EffectiveToolPolicy(source, vt.Name)
-			return enabled && usage.Gateway
-		}
-		return false
-	}
-
-	return true
+// isVirtualServerToolInjectable reports whether a virtual tool is offered as a
+// Server Tool. Every server-visible virtual tool is unconditional, so rule
+// flags do not change it.
+func isVirtualServerToolInjectable(vt coretool.VirtualTool) bool {
+	return strings.TrimSpace(vt.Name) != "" && IsServerVisibleVirtualTool(vt)
 }
 
 // IsMCPToolName checks whether a tool name is a normalized MCP tool.
@@ -377,25 +303,29 @@ func (r *Runtime) CallTool(ctx context.Context, normalizedName string, arguments
 	if r == nil {
 		return coretool.ToolResult{}, fmt.Errorf("MCP runtime not initialized")
 	}
-	ctx, cancel := r.requestContext(ctx)
-	defer cancel()
 	// 1. Check virtual registry first (kernel mode)
 	sourceID, toolName, ok := ParseNormalizedToolName(normalizedName)
 	if !ok {
 		return coretool.ToolResult{}, &sessionError{sourceID: sourceID, msg: "invalid normalized MCP tool name: " + normalizedName}
 	}
-
-	if sourceID == mcptools.ServerWebtoolsSourceID && !r.IsBuiltinServerToolAvailable(sourceID, toolName) {
-		return coretool.ToolResult{}, fmt.Errorf("Server Tool %s is disabled or not configured; Search requires SERPER_API_KEY", normalizedName)
+	// In-process sources such as Images can take minutes per call (an image
+	// upstream routinely needs 30-120 s); they set their own bound.
+	var cancel context.CancelFunc
+	if timeout := r.inProcessCallTimeout(sourceID); timeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+	} else {
+		ctx, cancel = r.requestContext(ctx)
 	}
+	defer cancel()
 
-	if cfg := r.GetConfig(); cfg != nil {
-		policyID := sourceID
-		if sourceID == "builtin" && toolName == "advisor" {
-			policyID = "advisor"
+	if sourceID == mcptools.ServerWebtoolsSourceID {
+		// The governing rule's web_tool selection, gated by backend readiness.
+		if !r.serverWebtoolAvailable(ctx, sourceID, toolName) {
+			return coretool.ToolResult{}, fmt.Errorf("Server Tool %s is disabled or not configured: select it in the rule's Web Tool and set its source", normalizedName)
 		}
+	} else if cfg := r.GetConfig(); cfg != nil {
 		for _, configured := range cfg.Sources {
-			if configured.ID == policyID {
+			if configured.ID == sourceID {
 				enabled, _ := EffectiveToolPolicy(configured, toolName)
 				if !enabled {
 					return coretool.ToolResult{}, fmt.Errorf("tool %s is disabled by policy", normalizedName)
@@ -410,15 +340,13 @@ func (r *Runtime) CallTool(ctx context.Context, normalizedName string, arguments
 		}
 	}
 
-	// Backward compatibility: legacy adviser source ID maps to builtin virtual tool.
-	if sourceID == mcptools.BuiltinAdvisorSourceID && r.virtualRegistry != nil {
-		if tool, ok := r.virtualRegistry.Get(toolName); ok {
-			return r.callVirtualTool(ctx, tool, arguments)
-		}
-	}
-
 	// 2. Forward to remote tool source (user mode)
-	source, err := r.getOrCreateSource(ctx, sourceID)
+	// A rule may opt a normally-disabled Server web tool in for its own requests
+	// (web_tool, on-demand). Allow connecting the disabled source for this
+	// request only — global config stays untouched; authorization above already
+	// confirmed the rule selected this tool and it is ready.
+	allowDisabled := sourceID == mcptools.ServerWebtoolsSourceID && typ.GetRuleFlags(ctx).SelectsWebTool(toolName)
+	source, err := r.getOrCreateSourceAllow(ctx, sourceID, allowDisabled)
 	if err != nil {
 		return coretool.ToolResult{}, err
 	}
@@ -507,11 +435,6 @@ func (r *Runtime) ListSourceTools(ctx context.Context) (map[string][]SourceTool,
 
 	for _, source := range cfg.Sources {
 		if !typ.IsMCPSourceEnabled(source) {
-			continue
-		}
-
-		// Skip virtual-only sources (e.g., adviser) — they are not remote tool sources.
-		if source.Advisor != nil {
 			continue
 		}
 
@@ -605,8 +528,8 @@ func (r *Runtime) getConfigOrDefault() *typ.MCPRuntimeConfig {
 	}
 
 	typ.ApplyMCPRuntimeDefaults(&clone)
-	// Only validate env refs for enabled sources; skip in-process transports
-	// (advisor) which don't spawn subprocesses and don't consume env maps.
+	// Only validate env refs for enabled sources; in-process transports don't
+	// spawn subprocesses and don't consume env maps.
 	missing := ValidateEnabledMCPSourceEnvRefs(clone.Sources)
 	if len(missing) > 0 {
 		r.envRefWarnedOnce.Do(func() {
@@ -635,14 +558,6 @@ func (r *Runtime) VirtualRegistry() *coretool.VirtualToolRegistry {
 	return r.virtualRegistry
 }
 
-// SessionStore returns the runtime's session store.
-func (r *Runtime) SessionStore() *SessionStore {
-	if r == nil {
-		return nil
-	}
-	return r.sessionStore
-}
-
 func buildAllowList(names []string) (bool, map[string]bool) {
 	if len(names) == 0 {
 		return true, nil
@@ -658,33 +573,6 @@ func buildAllowList(names []string) (bool, map[string]bool) {
 		}
 	}
 	return false, out
-}
-
-// RegisterAdviser registers the adviser as a virtual tool in the runtime.
-func (r *Runtime) RegisterAdviser(cfg typ.AdvisorConfig, cp *client.ClientPool) {
-	if r == nil || r.virtualRegistry == nil {
-		return
-	}
-	tool := NewAdvisorVirtualTool(cfg, cp, r.sessionStore)
-	r.virtualRegistry.Register(tool)
-}
-
-// GetAdvisorMaxUses returns the MaxUsesPerRequest from the advisor source config.
-// Returns 0 if no advisor is configured or the value is not positive.
-func (r *Runtime) GetAdvisorMaxUses() int {
-	if r == nil {
-		return 0
-	}
-	cfg := r.GetConfig()
-	if cfg == nil {
-		return 0
-	}
-	for _, source := range cfg.Sources {
-		if source.Advisor != nil && source.Advisor.MaxUsesPerRequest > 0 {
-			return source.Advisor.MaxUsesPerRequest
-		}
-	}
-	return 0
 }
 
 // HasServerTools returns true if there are any server tools configured
@@ -706,10 +594,6 @@ func (r *Runtime) HasServerTools() bool {
 
 const enabledNamesCacheTTL = 5 * time.Second
 
-// remoteToolsCacheTTL bounds how often model requests trigger upstream
-// tools/list round trips; config changes invalidate it immediately.
-const remoteToolsCacheTTL = 30 * time.Second
-
 func (r *Runtime) ListClientVisibleMCPToolNames(ctx context.Context) map[string]struct{} {
 	out := make(map[string]struct{})
 	if r == nil {
@@ -728,12 +612,20 @@ func (r *Runtime) ListClientVisibleMCPToolNames(ctx context.Context) map[string]
 	return out
 }
 
+// ListInjectableServerToolNames returns the injected server tool names for this
+// request, honoring a rule's web_tool opt-in carried on ctx
+// (typ.GetRuleFlags). The executor's callable guard uses this so a rule-selected
+// web tool is recognized as callable.
 func (r *Runtime) ListInjectableServerToolNames(ctx context.Context) map[string]struct{} {
+	return r.listInjectableServerToolNames(ctx, typ.GetRuleFlags(ctx))
+}
+
+func (r *Runtime) listInjectableServerToolNames(ctx context.Context, flags typ.RuleFlags) map[string]struct{} {
 	out := make(map[string]struct{})
 	if r == nil {
 		return out
 	}
-	for _, t := range r.ListServerToolsForInjection(ctx) {
+	for _, t := range r.listServerToolsForInjection(ctx, flags) {
 		fn := t.GetFunction()
 		if fn == nil || fn.Name == "" {
 			continue
@@ -744,42 +636,22 @@ func (r *Runtime) ListInjectableServerToolNames(ctx context.Context) map[string]
 }
 
 func (r *Runtime) ListCallableServerToolNames(ctx context.Context) map[string]struct{} {
-	out := r.ListInjectableServerToolNames(ctx)
-	if r == nil {
-		return out
-	}
-	cfg := r.getConfigOrDefault()
-	if cfg != nil {
-		for _, source := range cfg.Sources {
-			if source.ID != mcptools.BuiltinAdvisorSourceID || !typ.IsMCPSourceEnabled(source) || !IsServerVisibleSource(source) {
-				continue
-			}
-			allowAll, allowSet := buildAllowList(source.Tools)
-			if allowAll || allowSet[mcptools.BuiltinAdvisorToolName] {
-				out[NormalizeToolName("builtin", mcptools.BuiltinAdvisorToolName)] = struct{}{}
-				out[NormalizeToolName(mcptools.BuiltinAdvisorSourceID, mcptools.BuiltinAdvisorToolName)] = struct{}{}
-			}
-		}
-	}
-	if r.virtualRegistry != nil {
-		for _, vt := range r.virtualRegistry.ListVirtualTools() {
-			if !IsServerVisibleVirtualTool(vt) || strings.TrimSpace(vt.Name) == "" {
-				continue
-			}
-			if !r.isVirtualServerToolInjectable(vt) {
-				continue
-			}
-			out[NormalizeToolName("builtin", vt.Name)] = struct{}{}
-			if vt.Name == "advisor" {
-				out[NormalizeToolName("advisor", vt.Name)] = struct{}{}
-			}
-		}
-	}
-	return out
+	return r.listInjectableServerToolNames(ctx, typ.GetRuleFlags(ctx))
 }
 
-// IsBuiltinServerToolAvailable checks policy and per-tool readiness without
-// connecting a stdio process. A missing search key never disables Fetch.
+// ListCallableServerToolNamesForFlags is ListCallableServerToolNames for an
+// explicit resolved flag set. Callers that already hold the request's
+// RuleFlags (e.g. the MCP strip guard, which has ctx.RuleFlags independent of
+// whether the context carries them) use this instead of relying on
+// typ.GetRuleFlags(ctx). It is the per-request callable set — it includes a
+// rule/scenario web_tool on-demand selection — and is never cached.
+func (r *Runtime) ListCallableServerToolNamesForFlags(ctx context.Context, flags typ.RuleFlags) map[string]struct{} {
+	return r.listInjectableServerToolNames(ctx, flags)
+}
+
+// IsBuiltinServerToolAvailable reports whether a Server web tool is configured
+// (its backend is ready), without connecting a stdio process. Web tools have no
+// global switch: whether a request gets one is the rule's web_tool flag.
 func (r *Runtime) IsBuiltinServerToolAvailable(sourceID, toolName string) bool {
 	if r == nil || sourceID != mcptools.ServerWebtoolsSourceID {
 		return false
@@ -790,18 +662,48 @@ func (r *Runtime) IsBuiltinServerToolAvailable(sourceID, toolName string) bool {
 	}
 	for _, source := range cfg.Sources {
 		if source.ID == sourceID {
-			return r.isBuiltinServerToolAvailable(source, toolName)
+			return webtools.IsTool(toolName) && r.isSourceToolConfigured(source, toolName)
 		}
 	}
 	return false
 }
 
-func (r *Runtime) isBuiltinServerToolAvailable(source typ.MCPSourceConfig, toolName string) bool {
-	if _, known := mcptools.WebtoolReadinessCheckers[toolName]; !known {
+// serverWebtoolEligible reports whether a Server web tool belongs to this
+// request's offered set: the rule's web_tool selection names it and its backend
+// is configured (.design/rule-flags.md).
+func (r *Runtime) serverWebtoolEligible(source typ.MCPSourceConfig, toolName string, selection []string) bool {
+	selected := false
+	for _, name := range selection {
+		if name == toolName {
+			selected = true
+			break
+		}
+	}
+	if !selected {
 		return false
 	}
-	enabled, usage := EffectiveToolPolicy(source, toolName)
-	return enabled && usage.Gateway && r.isSourceToolConfigured(source, toolName)
+	return r.isSourceToolConfigured(source, toolName)
+}
+
+// serverWebtoolAvailable reports whether a Server web tool may be executed for
+// this request: globally available, or selected on demand by the governing
+// rule's web_tool flag. Readiness is required either way.
+func (r *Runtime) serverWebtoolAvailable(ctx context.Context, sourceID, toolName string) bool {
+	if r == nil || sourceID != mcptools.ServerWebtoolsSourceID {
+		return false
+	}
+	cfg := r.getConfigOrDefault()
+	if cfg == nil {
+		return false
+	}
+	selection := typ.GetRuleFlags(ctx).WebToolSelection()
+	for _, source := range cfg.Sources {
+		if source.ID != sourceID {
+			continue
+		}
+		return r.serverWebtoolEligible(source, toolName, selection)
+	}
+	return false
 }
 
 // IsClientToolAvailable reports whether a client-visible tool on the given source is
@@ -811,8 +713,8 @@ func (r *Runtime) isBuiltinServerToolAvailable(source typ.MCPSourceConfig, toolN
 //  1. Source-level: enabled + IsConfigured() on the ToolSource implementation.
 //     Custom MCP servers (stdio/http/sse) use their transport-specific check
 //     (command non-empty / endpoint non-empty / env refs resolved).
-//  2. Tool-level: for builtin sources, a per-tool ToolReadinessChecker may impose
-//     additional requirements (e.g. mcp_web_search requires SERPER_API_KEY).
+//  2. Tool-level: for web tools, webtools.Ready applies the backend's
+//     requirement (e.g. Serper needs its key; DeepSeek is the ungated default).
 func (r *Runtime) IsClientToolAvailable(sourceID string, toolName string) bool {
 	if r == nil {
 		return false
@@ -828,15 +730,8 @@ func (r *Runtime) IsClientToolAvailable(sourceID string, toolName string) bool {
 		if !typ.IsMCPSourceEnabled(source) {
 			return false
 		}
-		// Check tool is listed for this source.
-		found := false
-		for _, t := range source.Tools {
-			if t == toolName || t == "*" {
-				found = true
-				break
-			}
-		}
-		if !found {
+		enabled, _ := EffectiveToolPolicy(source, toolName)
+		if !enabled {
 			return false
 		}
 		return r.isSourceToolConfigured(source, toolName)
@@ -853,8 +748,9 @@ func (r *Runtime) isSourceToolConfigured(source typ.MCPSourceConfig, toolName st
 	if err != nil || !ts.IsConfigured() {
 		return false
 	}
-	checker, known := mcptools.WebtoolReadinessCheckers[toolName]
-	return !known || checker.IsReady(source.Env)
+	// Web-tool backend readiness (DeepSeek default not gated; Serper needs its
+	// key; Jina always ready). One selection rule, shared with execution.
+	return webtools.Ready(source.Env, toolName)
 }
 
 // expandSourceEnvInPlace expands ${VAR} references in an env map using os.Getenv as fallback.
@@ -868,7 +764,6 @@ func expandSourceEnvInPlace(env map[string]string) {
 // ListEnabledServerToolNames returns normalized MCP tool names that are callable by
 // server-side MCP execution paths. This includes:
 //   - injected server-side virtual tools (via ListServerToolsForInjection)
-//   - backward-compatible aliases for server-only virtual tools (e.g. advisor source id)
 //
 // Results are cached with a short TTL to avoid repeated full source enumeration.
 func (r *Runtime) ListEnabledServerToolNames(ctx context.Context) map[string]struct{} {
@@ -883,7 +778,9 @@ func (r *Runtime) ListEnabledServerToolNames(ctx context.Context) map[string]str
 	r.enabledNamesMu.RUnlock()
 
 	out := r.ListClientVisibleMCPToolNames(ctx)
-	for name := range r.ListCallableServerToolNames(ctx) {
+	// Global-only set (no per-request rule flags): this result is cached across
+	// requests, so it must not fold in a request's web_tool opt-in.
+	for name := range r.listInjectableServerToolNames(ctx, typ.RuleFlags{}) {
 		out[name] = struct{}{}
 	}
 	r.enabledNamesMu.Lock()

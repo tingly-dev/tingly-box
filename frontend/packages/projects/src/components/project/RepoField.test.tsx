@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { RepoField, type RepoEntry } from './RepoField';
+import { projectDirectories, primaryPath, RepoField, type RepoEntry } from './RepoField';
 import { NewProjectDialog } from './NewProjectDialog';
 
 const m = vi.hoisted(() => ({ post: vi.fn() }));
@@ -66,6 +66,19 @@ it('accepts a non-Git directory as a shared workspace', async () => {
     await waitFor(() => expect(change).toHaveBeenCalledWith([{ root: '/docs', branch: '', kind: 'directory', workspace_mode: 'shared', dirty: undefined }]));
 });
 
+it('starts a repository with no commits in shared mode, since worktree needs a commit', async () => {
+    m.post.mockResolvedValue({ data: { ok: true, root: '/empty/repo', kind: 'git', branch: 'main', dirty: false, empty: true }, response: new Response() });
+    const { change, input } = renderField();
+    fireEvent.change(input, { target: { value: '/empty/repo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'repo.add' }));
+    await waitFor(() => expect(change).toHaveBeenCalledWith([{ root: '/empty/repo', branch: 'main', kind: 'git', workspace_mode: 'shared', dirty: false, empty: true }]));
+});
+
+it('shows a no-commits hint for an empty repository', () => {
+    render(<RepoField value={[{ root: '/empty/repo', branch: 'main', kind: 'git', workspace_mode: 'shared', empty: true }]} onChange={vi.fn()} />);
+    expect(screen.getByText('repo.noCommits')).toBeTruthy();
+});
+
 it('creates with the selected directory and explicit primary', async () => {
     inspectOk();
     const create = vi.fn().mockResolvedValue(undefined);
@@ -76,4 +89,43 @@ it('creates with the selected directory and explicit primary', async () => {
     await screen.findByText('repo.primary');
     fireEvent.click(screen.getByRole('button', { name: 'project.create' }));
     await waitFor(() => expect(create).toHaveBeenCalledWith({ name: 'Example', goal: '', directories: [{ path: '/picked/repo', workspace_mode: 'worktree' }], primary_repo_path: '/picked/repo' }));
+});
+
+it('treats a project without repos as having no directories, instead of crashing', () => {
+    expect(projectDirectories({ repos: null as never, primary_repo_path: '' })).toEqual([]);
+    expect(primaryPath({ repos: null as never, primary_repo_path: '' })).toBe('');
+});
+
+it('links a Git directory to its remote page and its GitHub branch, in a new tab', () => {
+    renderField([
+        { root: '/code/api', branch: 'feat/x', kind: 'git', workspace_mode: 'worktree', remote_url: 'https://github.com/acme/api' },
+        { root: '/code/sdk', branch: 'main', kind: 'git', workspace_mode: 'worktree', remote_url: 'https://gitlab.acme.dev/pay/sdk' },
+        { root: '/code/local', branch: 'main', kind: 'git', workspace_mode: 'worktree' },
+    ]);
+    const links = screen.getAllByRole('link', { name: 'repo.openRemote' });
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://github.com/acme/api', 'https://gitlab.acme.dev/pay/sdk']);
+    for (const a of links) {
+        expect(a.getAttribute('target')).toBe('_blank');
+        expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    // Only GitHub's branch page has a known shape.
+    expect(screen.getByRole('link', { name: 'repo.baseOnRemote' }).getAttribute('href')).toBe('https://github.com/acme/api/tree/feat/x');
+    expect(screen.queryAllByRole('link')).toHaveLength(3);
+});
+
+it('reads the remote page from the project and from an inspected directory', async () => {
+    expect(projectDirectories({ repos: [{ path: '/code/api', base_branch: 'main', kind: 'git', remote_url: 'https://github.com/acme/api' }] })[0].remote_url).toBe('https://github.com/acme/api');
+    m.post.mockResolvedValue({ data: { ok: true, root: '/picked/repo', kind: 'git', branch: 'main', remote_url: 'https://github.com/acme/repo' }, response: new Response() });
+    const { change, browse } = renderField();
+    browse();
+    fireEvent.click(screen.getByRole('button', { name: 'stub-pick' }));
+    await waitFor(() => expect(change).toHaveBeenCalledWith([expect.objectContaining({ root: '/picked/repo', remote_url: 'https://github.com/acme/repo' })]));
+});
+
+it('takes a path through the shared PathInput, with Browse and Add beside it', () => {
+    render(<RepoField value={[]} onChange={vi.fn()} />);
+    const row = screen.getByPlaceholderText('repo.placeholder').closest('[data-path-input]');
+    expect(row).not.toBeNull();
+    expect(row).toContainElement(screen.getByRole('button', { name: 'directory.browse' }));
+    expect(row).toContainElement(screen.getByRole('button', { name: 'repo.add' }));
 });

@@ -18,9 +18,18 @@ import (
 // ErrNotFound is returned when a lookup by ID finds nothing.
 var ErrNotFound = errors.New("not found")
 
+// ErrVersionConflict is returned when an update names a version that is no
+// longer current: someone else edited the row first.
+var ErrVersionConflict = errors.New("version conflict")
+
+// ErrScheduleLimit is returned when a project already has the maximum number
+// of schedules and another create is attempted.
+var ErrScheduleLimit = errors.New("schedule limit reached")
+
 // Store wraps the gorm handle with the queries the modules need.
 type Store struct {
-	db *gorm.DB
+	db    *gorm.DB
+	hooks ChangeHooks
 }
 
 type openOptions struct{ projectsDir string }
@@ -228,6 +237,12 @@ func (s *Store) PutSetting(key string, v any) error {
 		return err
 	}
 	return s.db.Save(&Setting{Key: key, Value: string(b), UpdatedAt: time.Now()}).Error
+}
+
+// DeleteSetting removes the value stored under key; a key never written is
+// not an error.
+func (s *Store) DeleteSetting(key string) error {
+	return s.db.Delete(&Setting{}, "key = ?", key).Error
 }
 
 // SetConversationTitle renames a conversation without bumping UpdatedAt.

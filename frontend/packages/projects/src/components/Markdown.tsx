@@ -1,64 +1,27 @@
 import { memo } from 'react';
-import ReactMarkdown, { type Components, type Options } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { Box, IconButton, Tooltip, useTheme } from '@mui/material';
-import { Highlight, themes } from 'prism-react-renderer';
-import { useTranslation } from 'react-i18next';
-import { Check, ContentCopy } from './icons';
-import { useCopyFeedback } from '../hooks/useCopyFeedback';
+import { Box } from '@mui/material';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { conversationMarkdown } from '../transcript/conversationStyles';
-import { remarkAutolinkBoundary } from '../transcript/autolink';
+import { MarkdownView, preloadMarkdown as preloadMarkdownView } from '../transcript/Markdown';
+import { lazyView } from '../utils/lazyView';
 
-type RemarkPlugin = NonNullable<Options['remarkPlugins']>[number];
+// The parser (transcript/MarkdownView, the one engine the transcript renders
+// with too) and the highlighter (CodeBlockView) are chunks of their own,
+// fetched when a page first shows a document or code; the thread and session
+// pages ask for them as they load (preloadMarkdown), next to their data.
+// Until they are there the text shows plain, in the same place.
+const { View: CodeBlockView, preload: preloadCodeBlock } = lazyView(() => import('./CodeBlockView'));
 
-/** A fenced code block: highlighted, with a copy button. */
+export const preloadMarkdown = () => Promise.all([preloadMarkdownView(), preloadCodeBlock()]);
+
+const plainCode = { m: 0, my: 1.5, p: 1.5, borderRadius: radius.row, border: 1, borderColor: 'divider', overflowX: 'auto', fontFamily: fontMono, fontSize: fontSizes.base, lineHeight: 1.55 } as const;
+const plainText = { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } as const;
+
+/** A fenced code block: highlighted, with a copy button (CodeBlockView). */
 export function CodeBlock({ code, language }: { code: string; language: string }) {
-    const theme = useTheme();
-    const { t } = useTranslation('projects');
-    const { copied, copy } = useCopyFeedback();
-    return (
-        <Box sx={{ position: 'relative', my: 1.5, borderRadius: radius.row, border: 1, borderColor: 'divider', overflow: 'hidden' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.5, py: 0.25, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                <span>{language || 'text'}</span>
-                <Tooltip title={copied ? t('common.copied') : t('common.copy')}>
-                    <IconButton size="small" onClick={() => copy(code)} aria-label={t('common.copy')}>
-                        {copied ? <Check fontSize="inherit" color="success" /> : <ContentCopy fontSize="inherit" />}
-                    </IconButton>
-                </Tooltip>
-            </Box>
-            <Highlight code={code} language={language || 'text'} theme={theme.palette.mode === 'dark' ? themes.vsDark : themes.github}>
-                {({ style, tokens, getLineProps, getTokenProps }) => (
-                    <Box component="pre" sx={{ m: 0, p: 1.5, overflowX: 'auto', fontSize: fontSizes.base, lineHeight: 1.55 }} style={{ ...style, background: 'transparent' }}>
-                        {tokens.map((line, i) => (
-                            <div key={i} {...getLineProps({ line })}>
-                                {line.map((token, key) => <span key={key} {...getTokenProps({ token })} />)}
-                            </div>
-                        ))}
-                    </Box>
-                )}
-            </Highlight>
-        </Box>
-    );
+    return <CodeBlockView code={code} language={language} fallback={<Box component="pre" sx={plainCode}>{code}</Box>} />;
 }
-
-// Targets a `safe` document may link to; everything else (javascript:, data:,
-// file:, relative paths, anchors) loses its target and is shown as plain text.
-const SAFE_URL = /^(https?|mailto):/i;
-const safeUrl = (url: string) => (SAFE_URL.test(url) ? url : '');
-
-const safeComponents: Components = {
-    a: ({ node: _node, href, children }) => href
-        ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-        : <span>{children}</span>,
-    // A remote image is a request the document's author chooses, so it is never made: the alt text stands in.
-    img: ({ node: _node, alt, src }) => (
-        <Box component="span" title={typeof src === 'string' && /^https?:/i.test(src) ? src : undefined} sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
-            {alt || '[image]'}
-        </Box>
-    ),
-};
 
 /**
  * Renders assistant Markdown (GFM) with highlighted, copyable code blocks.
@@ -71,7 +34,7 @@ export const Markdown = memo(function Markdown({ text, conversation = false, saf
         <Box
             sx={conversation ? {
                 ...conversationMarkdown,
-                '& > :last-child': { mb: 0 },
+                '& > .x-markdown > :last-child': { mb: 0 },
                 '& :not(pre) > code': { px: 0.5, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover', fontSize: fontSizes.inlineCode, fontFamily: fontMono },
                 '& pre, & pre code': { fontFamily: fontMono },
             } : {
@@ -97,25 +60,7 @@ export const Markdown = memo(function Markdown({ text, conversation = false, saf
                 '& hr': { border: 0, borderTop: 1, borderColor: 'divider', my: 2 },
             }}
         >
-            <ReactMarkdown
-                remarkPlugins={[remarkGfm, remarkAutolinkBoundary as RemarkPlugin]}
-                urlTransform={safe ? safeUrl : undefined}
-                components={{
-                    a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-                    ...(safe ? safeComponents : {}),
-                    pre: ({ children }) => <>{children}</>,
-                    code: ({ className, children }) => {
-                        const match = /language-(\w+)/.exec(className || '');
-                        const code = String(children ?? '');
-                        if (!match && !code.includes('\n')) {
-                            return <code>{children}</code>;
-                        }
-                        return <CodeBlock code={code.replace(/\n$/, '')} language={match?.[1] ?? ''} />;
-                    },
-                }}
-            >
-                {text}
-            </ReactMarkdown>
+            <MarkdownView content={text} safe={safe} codeBlock={CodeBlock} fallback={<Box sx={plainText}>{text}</Box>} />
         </Box>
     );
 });

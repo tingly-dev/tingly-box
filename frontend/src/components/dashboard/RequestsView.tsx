@@ -24,9 +24,11 @@ import { ProviderLabel } from '@/components/ProviderLogo';
 import { WaveSine as StreamIcon } from '@/components/icons';
 import { formatNumber, hasCacheWrites } from './chartStyles';
 import api from '@/services/api';
-import { fontMono, fontSizes } from '@/theme/fonts';
-import { getStatusColor } from '@/theme/status';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { getStatusColor } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
+import { formatLatency } from '@/utils/formatLatency';
+import { identityQuery } from '@/features/dashboard/identityScope';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -60,11 +62,6 @@ export interface UsageRecord {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmtTokens = formatNumber;
-
-const fmtLatency = (ms: number) => {
-    if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`;
-    return `${ms}ms`;
-};
 
 // The backend owns TPS (it skips decode windows too short to be reliable), so
 // no fallback computation here.
@@ -101,9 +98,10 @@ interface TableSectionProps {
     onStatusFilterChange: (s: 'all' | 'success' | 'error') => void;
     onPageChange: (p: number) => void;
     onRowsPerPageChange: (r: number) => void;
+    accountLabel?: (userId: string) => string;
 }
 
-function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading, onStatusFilterChange, onPageChange, onRowsPerPageChange }: TableSectionProps) {
+function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading, onStatusFilterChange, onPageChange, onRowsPerPageChange, accountLabel }: TableSectionProps) {
     const theme = useTheme();
     const { t } = useTranslation();
     const showCacheWrite = hasCacheWrites(records);
@@ -139,6 +137,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                     <TableHead>
                         <TableRow>
                             <TableCell>{t('dashboard.requestsView.colTime', { defaultValue: 'Time' })}</TableCell>
+                            {accountLabel && <TableCell>{t('dashboard.overview.identity', { defaultValue: 'Account' })}</TableCell>}
                             <TableCell>{t('dashboard.requestsView.colModel', { defaultValue: 'Model' })}</TableCell>
                             <TableCell>{t('dashboard.requestsView.colScenario', { defaultValue: 'Scenario' })}</TableCell>
                             <TableCell align="right" sx={{ minWidth: 96 }}>{t('dashboard.requestsView.colCacheRead', { defaultValue: 'Cache Read' })}</TableCell>
@@ -156,7 +155,7 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                     <TableBody>
                         {records.length === 0 && !loading ? (
                             <TableRow>
-                                <TableCell colSpan={12 + (showCacheWrite ? 1 : 0)} align="center" sx={{ py: 5 }}>
+                                <TableCell colSpan={12 + (showCacheWrite ? 1 : 0) + (accountLabel ? 1 : 0)} align="center" sx={{ py: 5 }}>
                                     <Typography variant="body2" sx={{
                                         color: "text.secondary"
                                     }}>{t('dashboard.requestsView.empty', { defaultValue: 'No requests found' })}</Typography>
@@ -175,6 +174,14 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                         </Typography>
                                     </Tooltip>
                                 </TableCell>
+
+                                {accountLabel && (
+                                    <TableCell>
+                                        <Typography sx={{ fontSize: fontSizes.md, whiteSpace: 'nowrap' }}>
+                                            {r.user_id ? accountLabel(r.user_id) : '-'}
+                                        </Typography>
+                                    </TableCell>
+                                )}
 
                                 {/* Model */}
                                 <TableCell>
@@ -248,14 +255,14 @@ function RequestTable({ records, total, page, rowsPerPage, statusFilter, loading
                                 {/* Latency */}
                                 <TableCell align="right">
                                     <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: r.latency_ms > 0 ? 'text.primary' : 'text.disabled' }}>
-                                        {r.latency_ms > 0 ? fmtLatency(r.latency_ms) : '-'}
+                                        {r.latency_ms > 0 ? formatLatency(r.latency_ms) : '-'}
                                     </Typography>
                                 </TableCell>
 
                                 {/* TTFT */}
                                 <TableCell align="right">
                                     <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, color: (r.ttft_ms ?? 0) > 0 ? getTtftColor(r.ttft_ms!, theme) : 'text.disabled' }}>
-                                        {(r.ttft_ms ?? 0) > 0 ? fmtLatency(r.ttft_ms!) : '-'}
+                                        {(r.ttft_ms ?? 0) > 0 ? formatLatency(r.ttft_ms!) : '-'}
                                     </Typography>
                                 </TableCell>
 
@@ -323,9 +330,11 @@ export interface RecordsQueryParams {
 interface RequestsViewProps {
     /** Time window + dashboard filters the table pages through. */
     queryParams?: RecordsQueryParams | null;
+    /** Names the account (key) that sent each request; adds an Account column. */
+    accountLabel?: (userId: string) => string;
 }
 
-export default function RequestsView({ queryParams }: RequestsViewProps) {
+export default function RequestsView({ queryParams, accountLabel }: RequestsViewProps) {
     const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'error'>('all');
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(50);
@@ -362,7 +371,8 @@ export default function RequestsView({ queryParams }: RequestsViewProps) {
                 };
                 if (queryParams.provider !== 'all') filters.provider = queryParams.provider;
                 if (queryParams.model !== 'all') filters.model = queryParams.model;
-                if (queryParams.user !== 'all') filters.user_id = queryParams.user;
+                // One key (user_id) or a whole Team (team_id).
+                Object.assign(filters, identityQuery(queryParams.user));
                 if (queryParams.scenario && queryParams.scenario !== 'all') filters.scenario = queryParams.scenario;
                 // Status values are exactly 'success' | 'error' in the store,
                 // so the server-side equality filter matches the toggle 1:1.
@@ -395,6 +405,7 @@ export default function RequestsView({ queryParams }: RequestsViewProps) {
                 onStatusFilterChange={s => { setStatusFilter(s); setPage(0); }}
                 onPageChange={setPage}
                 onRowsPerPageChange={r => { setRowsPerPage(r); setPage(0); }}
+                accountLabel={accountLabel}
             />
         </Box>
     );

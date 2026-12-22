@@ -4,13 +4,14 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
-	"slices"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/anthropics/anthropic-sdk-go/packages/param"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/protocol/metaid"
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -32,42 +33,28 @@ func anthropicModelThinkingCaps(model string) catalog.ClaudeThinkingCaps {
 	return catalog.ClaudeThinkingCaps{ThinkingEnabled: true}
 }
 
-// anthropicEffortLadder orders Anthropic effort levels ascending, for clamping
-// a requested level onto a model's supported set.
-var anthropicEffortLadder = []anthropic.OutputConfigEffort{
-	anthropic.OutputConfigEffortLow,
-	anthropic.OutputConfigEffortMedium,
-	anthropic.OutputConfigEffortHigh,
-	anthropic.OutputConfigEffortXhigh,
-	anthropic.OutputConfigEffortMax,
-}
-
-// clampAnthropicEffort clamps an effort value to the model's supported set:
-// the nearest supported level at or below the requested one wins, stepping up
-// only when nothing at or below is supported. Returns "" when the model has no
-// effort support at all.
+// clampAnthropicEffort clamps an effort value to the model's supported set
+// with thinking.Clamp: the nearest supported level at or below the requested
+// one wins, stepping up only when nothing at or below is supported. "minimal"
+// (not an Anthropic level) enters the ladder at its minimum, "ultra" lands on
+// the top; custom and "no thinking" values are treated as "medium". Returns "" when the model has no effort support.
 func clampAnthropicEffort(effort anthropic.OutputConfigEffort, caps catalog.ClaudeThinkingCaps) anthropic.OutputConfigEffort {
 	if effort == "" || !caps.SupportsEffort() {
 		return ""
 	}
-	if effort == "minimal" { // not an Anthropic level; enters the ladder at its minimum
-		effort = anthropic.OutputConfigEffortLow
+	level := string(effort)
+	if level == thinking.LevelOff || level == thinking.LevelNone || !thinking.IsLadderLevel(level) {
+		level = thinking.LevelMedium
 	}
-	idx := slices.Index(anthropicEffortLadder, effort)
-	if idx < 0 {
-		idx = slices.Index(anthropicEffortLadder, anthropic.OutputConfigEffortMedium)
+	set := make([]string, 0, len(caps.EffortLevels))
+	for l := range caps.EffortLevels {
+		set = append(set, l)
 	}
-	for i := idx; i >= 0; i-- {
-		if caps.EffortLevels[string(anthropicEffortLadder[i])] {
-			return anthropicEffortLadder[i]
-		}
+	got := thinking.Clamp(level, set)
+	if !caps.EffortLevels[got] {
+		return ""
 	}
-	for i := idx + 1; i < len(anthropicEffortLadder); i++ {
-		if caps.EffortLevels[string(anthropicEffortLadder[i])] {
-			return anthropicEffortLadder[i]
-		}
-	}
-	return ""
+	return anthropic.OutputConfigEffort(got)
 }
 
 // ApplyAnthropicV1ModelTransform reconciles the request's thinking config with
@@ -188,7 +175,7 @@ func filterThinkingBlocksInMessages(messages []anthropic.MessageParam) []anthrop
 	for _, msg := range messages {
 		// Check if message has thinking blocks
 		hasThinking := false
-		for _, block := range msg.Content {
+		for _, block := range msgparam.Content(msg) {
 			if block.OfThinking != nil {
 				hasThinking = true
 				break
@@ -202,8 +189,8 @@ func filterThinkingBlocksInMessages(messages []anthropic.MessageParam) []anthrop
 		}
 
 		// Filter out thinking blocks from content
-		filteredBlocks := make([]anthropic.ContentBlockParamUnion, 0, len(msg.Content))
-		for _, block := range msg.Content {
+		filteredBlocks := make([]anthropic.ContentBlockParamUnion, 0, len(msgparam.Content(msg)))
+		for _, block := range msgparam.Content(msg) {
 			// Skip thinking blocks
 			if block.OfThinking != nil {
 				continue
@@ -213,10 +200,7 @@ func filterThinkingBlocksInMessages(messages []anthropic.MessageParam) []anthrop
 
 		// Only keep message if it still has content
 		if len(filteredBlocks) > 0 {
-			filtered = append(filtered, anthropic.MessageParam{
-				Role:    msg.Role,
-				Content: filteredBlocks,
-			})
+			filtered = append(filtered, msgparam.New(msgparam.Role(msg), filteredBlocks))
 		}
 	}
 
@@ -234,7 +218,7 @@ func filterBetaThinkingBlocksInMessages(messages []anthropic.BetaMessageParam) [
 	for _, msg := range messages {
 		// Check if message has thinking blocks
 		hasThinking := false
-		for _, block := range msg.Content {
+		for _, block := range msgparam.BetaContent(msg) {
 			if block.OfThinking != nil {
 				hasThinking = true
 				break
@@ -248,8 +232,8 @@ func filterBetaThinkingBlocksInMessages(messages []anthropic.BetaMessageParam) [
 		}
 
 		// Filter out thinking blocks from content
-		filteredBlocks := make([]anthropic.BetaContentBlockParamUnion, 0, len(msg.Content))
-		for _, block := range msg.Content {
+		filteredBlocks := make([]anthropic.BetaContentBlockParamUnion, 0, len(msgparam.BetaContent(msg)))
+		for _, block := range msgparam.BetaContent(msg) {
 			// Skip thinking blocks
 			if block.OfThinking != nil {
 				continue
@@ -259,10 +243,7 @@ func filterBetaThinkingBlocksInMessages(messages []anthropic.BetaMessageParam) [
 
 		// Only keep message if it still has content
 		if len(filteredBlocks) > 0 {
-			filtered = append(filtered, anthropic.BetaMessageParam{
-				Role:    msg.Role,
-				Content: filteredBlocks,
-			})
+			filtered = append(filtered, msgparam.NewBeta(msgparam.BetaRole(msg), filteredBlocks))
 		}
 	}
 
@@ -416,8 +397,8 @@ func computeCCVersion(messageText string) string {
 // Returns empty string if not found.
 func extractFirstUserMessageText(messages []anthropic.MessageParam) string {
 	for _, msg := range messages {
-		if msg.Role == "user" {
-			for _, block := range msg.Content {
+		if msgparam.Role(msg) == "user" {
+			for _, block := range msgparam.Content(msg) {
 				if block.OfText != nil {
 					return block.OfText.Text
 				}
@@ -430,8 +411,8 @@ func extractFirstUserMessageText(messages []anthropic.MessageParam) string {
 // extractFirstBetaUserMessageText extracts the text content of the first user message (beta API).
 func extractFirstBetaUserMessageText(messages []anthropic.BetaMessageParam) string {
 	for _, msg := range messages {
-		if msg.Role == "user" {
-			for _, block := range msg.Content {
+		if msgparam.BetaRole(msg) == "user" {
+			for _, block := range msgparam.BetaContent(msg) {
 				if block.OfText != nil {
 					return block.OfText.Text
 				}
@@ -450,18 +431,19 @@ func ApplyAnthropicV1DeepSeekThinkingPatch(req *anthropic.MessageNewParams) {
 		return
 	}
 	for i := range req.Messages {
-		if string(req.Messages[i].Role) != "assistant" {
+		if msgparam.Role(req.Messages[i]) != "assistant" {
 			continue
 		}
+		blocks := msgparam.Content(req.Messages[i])
 		found := false
-		for _, b := range req.Messages[i].Content {
+		for _, b := range blocks {
 			if b.OfThinking != nil {
 				found = true
 				break
 			}
 		}
 		if !found {
-			req.Messages[i].Content = append(req.Messages[i].Content, anthropic.NewThinkingBlock("", ""))
+			req.Messages[i] = msgparam.WithContent(req.Messages[i], append(blocks, anthropic.NewThinkingBlock("", "")))
 		}
 	}
 }
@@ -473,18 +455,19 @@ func ApplyAnthropicBetaDeepSeekThinkingPatch(req *anthropic.BetaMessageNewParams
 		return
 	}
 	for i := range req.Messages {
-		if string(req.Messages[i].Role) != "assistant" {
+		if msgparam.BetaRole(req.Messages[i]) != "assistant" {
 			continue
 		}
+		blocks := msgparam.BetaContent(req.Messages[i])
 		found := false
-		for _, b := range req.Messages[i].Content {
+		for _, b := range blocks {
 			if b.OfThinking != nil {
 				found = true
 				break
 			}
 		}
 		if !found {
-			req.Messages[i].Content = append(req.Messages[i].Content, anthropic.NewBetaThinkingBlock("", ""))
+			req.Messages[i] = msgparam.WithBetaContent(req.Messages[i], append(blocks, anthropic.NewBetaThinkingBlock("", "")))
 		}
 	}
 }

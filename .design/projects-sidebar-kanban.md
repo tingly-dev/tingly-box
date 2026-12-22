@@ -43,7 +43,8 @@ both axes and make "what needs me" a hunt.
   from vertical. In a narrow pane (one card per line) the two kanbans are close to one another, by
   nature; the lane dividers and cards-flow-in-rows are what remain.
 - **Cards are `ListRow outlined` + `stacked`**: title, subtitle (what it waits on, last report, branch),
-  then commit / merged badges and the time. The stacked footer wraps, so in a 220px column the badge
+  then the issue/PR pills (`projects-thread-rail.md`, "Issues & PRs on cards"), Merged, the
+  running-tasks count and the time (no commits badge: the same file, "No commits pill in lists and on cards"). The stacked footer wraps, so in a 220px column the badge
   and the time drop to two lines instead of overflowing. The band keeps the one-line card. The status
   mark is on the heading, not on every card.
 - **Opening is unchanged**: a card calls the same `onOpen(thread id)` as a row; the open thread is the
@@ -58,6 +59,10 @@ both axes and make "what needs me" a hunt.
   lanes to it; it was reverted on the user's call (the board belongs to a project's thread list, the tree
   keeps its folder-and-sessions look). `NavTree`, `ProjectsSidebar`, `WorkdirPage` and `StatusGroups` are
   identical to `main`; a test guards that the section has no switch.
+- **Folding and indent.** Resolved and Archived start folded; every choice is remembered per scope in
+  `useGroupFolds` (`overview.folds.v1.<scope>`), shared by list and board. Rows/cards sit `GROUP_INDENT`
+  (spacing 2 = 16px) in from the group heading in the list and in the board's narrow stacked layout; in the
+  board's wide layout the 150px heading rail already sets them apart, so no extra indent.
 - **i18n**: `overview.view.{label,list,vertical,horizontal}`, `project.resizeBand`, in en, zh and ru. The
   Projects package ships en, zh and ru (the host loads them into the `projects` namespace); other
   languages fall back to English.

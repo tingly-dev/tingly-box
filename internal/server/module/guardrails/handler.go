@@ -42,7 +42,6 @@ type Runtime interface {
 	CurrentGuardrailsRuntime() *guardrailsruntime.Guardrails
 	SetGuardrailsRuntime(runtime *guardrailsruntime.Guardrails, context string)
 	GetGuardrailsSupportedScenarios() []string
-	RefreshGuardrailsCredentialCacheOrWarn(context string)
 }
 
 // Deps declares exactly what the guardrails admin handlers need
@@ -59,8 +58,7 @@ type Deps struct {
 }
 
 // Handler is the aggregate handler for the guardrails admin surface
-// (config editor, policy/group CRUD, protected credentials, registry
-// install, history).
+// (config editor, policy/group CRUD, registry install, history).
 type Handler struct {
 	deps Deps
 }
@@ -68,10 +66,6 @@ type Handler struct {
 // NewHandler constructs the guardrails admin handler.
 func NewHandler(deps Deps) *Handler {
 	return &Handler{deps: deps}
-}
-
-func (h *Handler) credentialStore() (*guardrailsutils.ProtectedCredentialStore, error) {
-	return h.deps.Config.CredentialStore()
 }
 
 // Config/builtin handler payloads.
@@ -214,62 +208,6 @@ type guardrailsGroupUpdateResponse struct {
 	Success bool   `json:"success"`
 	Path    string `json:"path"`
 	GroupID string `json:"group_id"`
-}
-
-// Protected credential handler payloads.
-type protectedCredentialResponse struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Type        string   `json:"type"`
-	AliasToken  string   `json:"alias_token"`
-	Description string   `json:"description,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	Enabled     bool     `json:"enabled"`
-	SecretMask  string   `json:"secret_mask"`
-	CreatedAt   string   `json:"created_at,omitempty"`
-	UpdatedAt   string   `json:"updated_at,omitempty"`
-}
-
-type protectedCredentialDetailResponse struct {
-	protectedCredentialResponse
-	Secret string `json:"secret,omitempty"`
-}
-
-type protectedCredentialsListResponse struct {
-	Data []protectedCredentialResponse `json:"data"`
-}
-
-type protectedCredentialCreateRequest struct {
-	Name        string   `json:"name" binding:"required"`
-	Type        string   `json:"type" binding:"required"`
-	Secret      string   `json:"secret" binding:"required"`
-	Description string   `json:"description,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	Enabled     *bool    `json:"enabled,omitempty"`
-}
-
-type protectedCredentialUpdateRequest struct {
-	Name        *string  `json:"name,omitempty"`
-	Type        *string  `json:"type,omitempty"`
-	Secret      *string  `json:"secret,omitempty"`
-	Description *string  `json:"description,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	Enabled     *bool    `json:"enabled,omitempty"`
-}
-
-type protectedCredentialMutationResponse struct {
-	Success    bool                        `json:"success"`
-	Credential protectedCredentialResponse `json:"credential"`
-}
-
-type protectedCredentialDetailEnvelope struct {
-	Success bool                              `json:"success"`
-	Data    protectedCredentialDetailResponse `json:"data"`
-}
-
-type protectedCredentialDeleteResponse struct {
-	Success      bool   `json:"success"`
-	CredentialID string `json:"credential_id"`
 }
 
 type guardrailsHistoryResponse struct {
@@ -421,21 +359,6 @@ func validateGuardrailsFragmentPolicyIDs(fragmentCfg guardrailscore.Config, exis
 // guardrailspath.FindConfig, etc.) live in internal/server/guardrailspath
 // since both this admin surface and the AI Model API's runtime evaluation
 // need them, and webui cannot import root server without an import cycle.
-
-func toProtectedCredentialResponse(credential guardrailscore.ProtectedCredential) protectedCredentialResponse {
-	return protectedCredentialResponse{
-		ID:          credential.ID,
-		Name:        credential.Name,
-		Type:        credential.Type,
-		AliasToken:  credential.AliasToken,
-		Description: credential.Description,
-		Tags:        credential.Tags,
-		Enabled:     credential.Enabled,
-		SecretMask:  guardrailscore.MaskedSecret(credential.Secret),
-		CreatedAt:   credential.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt:   credential.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
-	}
-}
 
 // Guardrails Builtins And Config Handlers
 
@@ -1538,188 +1461,6 @@ func (h *Handler) DeleteGuardrailsGroup(c *gin.Context) {
 		Path:    path,
 		GroupID: groupID,
 	})
-}
-
-// Guardrails Credential Handlers
-
-// Credential list responses intentionally mask secrets; the edit dialog uses
-// GetGuardrailsCredential when it needs the underlying value.
-// GetGuardrailsCredentials returns protected credentials without exposing raw secrets.
-func (h *Handler) GetGuardrailsCredentials(c *gin.Context) {
-	store, err := h.credentialStore()
-	if err != nil {
-		apierr.Failure(c, 500, err.Error())
-		return
-	}
-	credentials, err := store.List()
-	if err != nil {
-		apierr.Failure(c, 500, err.Error())
-		return
-	}
-	response := make([]protectedCredentialResponse, 0, len(credentials))
-	for _, credential := range credentials {
-		response = append(response, toProtectedCredentialResponse(credential))
-	}
-	c.JSON(200, protectedCredentialsListResponse{Data: response})
-}
-
-// GetGuardrailsCredential returns a single protected credential, including the
-// current secret, for the local editor dialog.
-func (h *Handler) GetGuardrailsCredential(c *gin.Context) {
-	store, err := h.credentialStore()
-	if err != nil {
-		apierr.Failure(c, 500, err.Error())
-		return
-	}
-
-	credentialID := strings.TrimSpace(c.Param("id"))
-	if credentialID == "" {
-		apierr.Failure(c, 400, "credential id is required")
-		return
-	}
-
-	resolved, err := store.Resolve([]string{credentialID})
-	if err != nil {
-		status := 400
-		if errors.Is(err, guardrailsutils.ErrProtectedCredentialNotFound) {
-			status = 404
-		}
-		apierr.Failure(c, status, err.Error())
-		return
-	}
-	if len(resolved) == 0 {
-		apierr.Failure(c, 404, "protected credential not found")
-		return
-	}
-
-	response := toProtectedCredentialResponse(resolved[0])
-	c.JSON(200, gin.H{
-		"success": true,
-		"data": protectedCredentialDetailResponse{
-			protectedCredentialResponse: response,
-			Secret:                      resolved[0].Secret,
-		},
-	})
-}
-
-func (h *Handler) CreateGuardrailsCredential(c *gin.Context) {
-	store, err := h.credentialStore()
-	if err != nil {
-		apierr.Failure(c, 500, err.Error())
-		return
-	}
-
-	var req protectedCredentialCreateRequest
-	if !bind.JSON(c, &req, apierr.Failure) {
-		return
-	}
-
-	enabled := true
-	if req.Enabled != nil {
-		enabled = *req.Enabled
-	}
-
-	credential, err := guardrailscore.NewProtectedCredential(req.Name, req.Type, req.Secret, req.Description, req.Tags, enabled)
-	if err != nil {
-		apierr.Failure(c, 400, err.Error())
-		return
-	}
-	credential, err = store.Create(credential)
-	if err != nil {
-		apierr.Failure(c, 400, err.Error())
-		return
-	}
-	h.deps.Runtime.RefreshGuardrailsCredentialCacheOrWarn("guardrails credential create")
-
-	c.JSON(200, protectedCredentialMutationResponse{
-		Success:    true,
-		Credential: toProtectedCredentialResponse(credential),
-	})
-}
-
-func (h *Handler) UpdateGuardrailsCredential(c *gin.Context) {
-	store, err := h.credentialStore()
-	if err != nil {
-		apierr.Failure(c, 500, err.Error())
-		return
-	}
-
-	credentialID := strings.TrimSpace(c.Param("id"))
-	if credentialID == "" {
-		apierr.Failure(c, 400, "credential id is required")
-		return
-	}
-
-	var req protectedCredentialUpdateRequest
-	if !bind.JSON(c, &req, apierr.Failure) {
-		return
-	}
-
-	updated, err := store.Update(credentialID, func(existing *guardrailscore.ProtectedCredential) error {
-		name := existing.Name
-		if req.Name != nil {
-			name = *req.Name
-		}
-		credentialType := existing.Type
-		if req.Type != nil {
-			credentialType = *req.Type
-		}
-		secret := ""
-		if req.Secret != nil {
-			secret = *req.Secret
-		}
-		description := existing.Description
-		if req.Description != nil {
-			description = *req.Description
-		}
-		tags := existing.Tags
-		if req.Tags != nil {
-			tags = req.Tags
-		}
-		enabled := existing.Enabled
-		if req.Enabled != nil {
-			enabled = *req.Enabled
-		}
-		return guardrailsutils.UpdateProtectedCredential(existing, name, credentialType, secret, description, tags, enabled)
-	})
-	if err != nil {
-		status := 400
-		if errors.Is(err, guardrailsutils.ErrProtectedCredentialNotFound) {
-			status = 404
-		}
-		apierr.Failure(c, status, err.Error())
-		return
-	}
-	h.deps.Runtime.RefreshGuardrailsCredentialCacheOrWarn("guardrails credential update")
-
-	c.JSON(200, protectedCredentialMutationResponse{
-		Success:    true,
-		Credential: toProtectedCredentialResponse(updated),
-	})
-}
-
-func (h *Handler) DeleteGuardrailsCredential(c *gin.Context) {
-	store, err := h.credentialStore()
-	if err != nil {
-		apierr.Failure(c, 500, err.Error())
-		return
-	}
-
-	credentialID := strings.TrimSpace(c.Param("id"))
-	if credentialID == "" {
-		apierr.Failure(c, 400, "credential id is required")
-		return
-	}
-	if err := store.Delete(credentialID); err != nil {
-		status := 400
-		if errors.Is(err, guardrailsutils.ErrProtectedCredentialNotFound) {
-			status = 404
-		}
-		apierr.Failure(c, status, err.Error())
-		return
-	}
-	h.deps.Runtime.RefreshGuardrailsCredentialCacheOrWarn("guardrails credential delete")
-	c.JSON(200, gin.H{"success": true, "credential_id": credentialID})
 }
 
 // Guardrails History Handlers

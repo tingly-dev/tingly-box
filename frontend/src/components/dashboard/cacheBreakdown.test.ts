@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCacheBreakdown, getCacheHitRate } from './chartStyles';
+import { formatCacheBreakdown, formatNumber, formatNumberWithExact, getCacheHitRate } from './chartStyles';
 
 const fmt = (n: number) => n.toLocaleString();
 
@@ -29,5 +29,24 @@ describe('getCacheHitRate', () => {
 
     it('returns 0 rather than NaN with no traffic', () => {
         expect(getCacheHitRate(0, 0)).toBe(0);
+    });
+});
+
+describe('formatNumber / formatNumberWithExact', () => {
+    it('uses K/M/B units regardless of locale and carries across unit boundaries', () => {
+        expect(formatNumber(1234)).toBe('1.23K');
+        expect(formatNumber(3_400_000)).toBe('3.4M');
+        expect(formatNumber(5_600_000_000)).toBe('5.6B');
+        expect(formatNumber(999_999)).toBe('1M');
+    });
+
+    it('puts the exact value beside the compact one for tooltips', () => {
+        expect(formatNumberWithExact(1_234_567)).toBe('1.23M (1,234,567)');
+        expect(formatNumberWithExact(0)).toBe('0');
+    });
+
+    it('shows small values exactly, keeping fractional quota balances', () => {
+        expect(formatNumberWithExact(999)).toBe('999');
+        expect(formatNumberWithExact(12.345)).toBe('12.35');
     });
 });

@@ -27,19 +27,22 @@ Route: `/dashboard/:timeRange`, where `timeRange ∈ today | yesterday | 3d | 7d
 
 `today` and `yesterday` are hourly views backed by minute-level time series. The other ranges are daily views.
 
-Three global filters apply to the stat cards, chart, request view, activity heatmap, and Usage by Model table:
+The range is picked with the shared segmented `TimeRangeControl` (`components/TimeRangeControl.tsx`): `Today | 7D | 30D` are one click away and `Yesterday | 3D | 90D` sit behind a trailing **More** segment, which shows the chosen range ("90D ▾") while one of them is active. Team Usage uses the same control and the same ranges (`components/dashboard/usageRanges.ts`); Quota History and Guardrails History use the control with their own presets and no More. The filter selects beside it share its 36px height and the 8px input radius.
+
+Four global filters (Agent, Provider, Model, Account) apply to the stat cards, chart, request view, performance card, activity heatmap, and Usage by Model table:
 
 - **Provider** — provider UUID, grouped by authentication type.
 - **Model** — concrete model name.
-- **Identity** — `user_id`; `admin` is the main account and the remaining options are sharing keys from `listAPITokens`.
+- **Account** — the main account (`admin`), one sharing key (`user_id`), or a **whole Team** (`Whole team · <name>`, the selectable first entry of each Team group, encoded as `team:<team uuid>` and sent as `team_id`). `features/dashboard/identityScope.ts` turns the value into query params for every request. A Team scope matches the Team a request was recorded under, so a key moved between Teams keeps its history in the old one. Teams without keys get no entry.
+
+`?user=<user_id | team:<id> | team:<id>:<user_id>>&view=requests` opens the page already scoped and on By Request; Team Usage links here. From a scoped account the combined value sends both `team_id` and `user_id`, even after a key moves. A deep-linked key is only dropped once the key list has loaded and it is not in it; a Team scope once the Team list has loaded.
 
 The main analysis pane has three modes:
 
 - **Summary** — stacked token trend.
-- **By Request** — paginated request table for concrete diagnosis; only available for `today` and `yesterday`.
+- **By Request** — server-paged request table for concrete diagnosis, for every range, with an Account column naming the key (and its Team) behind each request.
 - **Activity** — fixed 365-day heatmap.
 
-If a stale `requests` selection survives a route change into a daily range, `effectiveViewMode` renders Summary instead.
 
 ### Quota History
 
@@ -51,26 +54,47 @@ an upstream account allowance or balance changed — and therefore does not shar
 the request-oriented Model and Identity filters. The page provides its own
 Provider filter, rolling `5h | 1d | 7d | 30d` range selector, and refresh action,
 then groups stored samples by provider and quota window. Each window has
-its own sampled time series, so unrelated providers, units, and quota windows
-are never stacked into one trend. The time axis uses the selected rolling
-quota-scale range, even when only part of that range has samples. Hovering a point shows its exact sample time
-and quota values. The 5H and 1D views show detailed samples; the 7D and 30D
-views show each provider window's daily low and high, including today. Completed
-local days retain the original snapshots containing those extrema. History older
+its own sampled series, so unrelated providers, units, and quota windows
+are never stacked into one trend.
+
+A compact **Quota watch** summary heads the page: one row per provider×window,
+sorted by urgency (lowest remaining first), each with a status chip (from the
+fixed status tones), the current value, the change over the range, and a
+sparkline. The provider detail sections are likewise ordered most-urgent-first,
+but the windows inside a provider keep the stable semantic order
+(`compareQuotaWindows`) so rows do not jump around as values change.
+
+Marks are coloured by severity — `quotaTone`: ≤20% remaining is critical, ≤50%
+low, otherwise healthy — and a danger band shades the bottom 20%. The 5H and 1D
+views draw a line over the data's own time span (not padded out to the whole
+selected range), broken at coverage gaps and marked "no data", with no
+per-sample dots. Because the 7D and 30D reads return *the snapshots that held
+each day's low and high*, those views render each day as a floating min–max band
+with a thin "day's latest" line rather than connecting the extrema as a
+polyline; days with no sample are marked. Percent axes are fixed 0–100%, balance
+axes are zero-based, and each card shows a reset countdown from `resets_at`
+(with a reset marker when it falls in view). Hovering a point or band shows its
+exact sample time and quota values. Completed local days retain the original
+snapshots containing those extrema. History older
 than 30 days is removed. Each response is limited to 1,000 points; in the 7D
 and 30D views, the limit applies after daily selection. The UI offers provider
 or range filtering when that limit is reached.
 
 ### Team Usage
 
-Route: `/dashboard/users`.
+Scope is navigation, not another filter. `/dashboard/users` still opens All teams; `/dashboard/users/:teamId` uses the stable ID and waits for `TeamContext` before replacing an unavailable scope with All teams. Failed team lookups keep the URL and offer retry. The desktop sidebar and phone switcher use Gateway headings for Overview (Usage, Quota history, Logs — `/dashboard/logs` is the sole Logs page, including for gear and native shortcuts) above Team usage (All teams followed by `orderTeams`). Both default open and fold independently (`dashboard.overviewOpen`, `dashboard.teamUsageOpen`). `?range=7d&view=team` is an example restorable comparison. Switching scope keeps the range and opens By account; browser history restores the previous dimension. All roster and detail stats for a single team carry `team_id`; changing scope remounts the table and details.
 
-Available ranges are `today | 7d | 30d | 90d`. Unlike Dashboard’s completed daily windows, Team Usage ends every range at the current time:
+Available ranges are the Usage Dashboard's (`today | yesterday | 3d | 7d | 30d | 90d`, same control). Unlike Dashboard’s completed daily windows, Team Usage ends every range except `yesterday` at the current time:
 
 - `today`: local midnight → now.
-- `7d` / `30d` / `90d`: local midnight of the first included day → now.
+- `yesterday`: the previous local midnight → today's local midnight.
+- `3d` / `7d` / `30d` / `90d`: local midnight of the first included day → now.
 
-The page is a two-stage, full-width drill-down over one of three axes, chosen with a **By account / By model / By provider** toggle in the page header (default: By account):
+Team Usage answers "who"; it has no request list of its own. On the By account axis the detail card links to the Usage Dashboard's By Request for the same range: **View requests** (that key) and **Whole team · <name>** (its Team), so there is one request view with one set of filters.
+
+The page defaults to **By account**. All teams adds **By team** next to it, before **By model / By provider**. The comparison uses the same summary, sort, search, pagination and share denominator as account usage. A team row opens its scoped accounts. Requests without a visible team (including unassigned primary usage) stay in a non-navigable Unassigned row, not the default team. Only real teams count toward active teams.
+
+The other dimensions use a two-stage drill-down:
 
 1. **Roster table** — searchable, sortable, and paginated.
    - By account: registered users (roster is metadata-driven, from `listAPITokens`).
@@ -82,7 +106,7 @@ The page is a two-stage, full-width drill-down over one of three axes, chosen wi
 
 Selecting a row updates the second stage and scrolls it into view. The tables remain full width so Cache/Input/Output values can be compared as columns instead of being compressed into prose or progress bars.
 
-Account, model, and provider are genuinely orthogonal dimensions the backend already supports independently (`group_by` selects the axis; `user_id`/`model`/`provider` are independent filters — see API contract below), so the toggle exposes axes the backend already modeled rather than adding new backend surface. Each axis's search/sort/pagination/selection/detail-load lifecycle is driven by a shared `useRosterAxis` hook (same file), called once per axis — see "Roster-axis shared infrastructure" below. Each axis's state is fully independent — switching the toggle does not carry a filter typed for one axis over into another. All three rosters and all three detail panels load in parallel regardless of which axis is currently visible, so toggling never shows a loading spinner for already-fetched data; only a range change or manual refresh re-fetches.
+Each axis has independent `useRosterAxis` search, sort, selection and page state. Detail fetches run only for the active axis. Team comparisons have no inline detail fetch.
 
 When the model axis is selected, "which accounts used this model" is filtered by **provider + model together**, not model name alone — the same model name can exist under more than one provider, and filtering on name alone would conflate them. The provider axis has no equivalent collision risk — `provider_uuid` alone is a stable key — so "which accounts used this provider" filters by `provider` only.
 
@@ -123,6 +147,26 @@ cache_hit_rate = cache_read / (cache_read + input)
 
 Because Input contains writes, a write correctly counts as a miss. The helper `getCacheHitRate()` owns the formula.
 
+### Low-cache annotation on the token trend charts
+
+The Summary trend (`DailyChart` / `HourlyChart`) highlights buckets whose cache hit rate is poor, so a dip is visible without hovering every bar. The rules live in `frontend/src/components/dashboard/TokenHistoryChart/lowCache.ts`; the charts, the tooltip and the summary chip all read that one module.
+
+A bucket is **low cache** only when every condition holds:
+
+1. **It has prompt traffic** — `cache_read + input > 0`. An empty bucket, or one carrying only output/error tokens, has no prompt to judge; it is not a 0% miss.
+2. **It is closed** — it does not contain "now". The ongoing day (daily chart) / 5-minute bucket (hourly chart) is still filling and its ratio is not representative yet, so it is excluded. The hourly chart derives each bucket's coverage from the data's own cadence (median timestamp step) so a coarser series is not mistaken for a closed one.
+3. **Its hit rate is below the threshold** — `LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT`, default **80%**, strictly below. Well-warmed caching sits in the high 90s, so anything under 80% is worth reporting. This is a single exported constant (not a per-user setting yet); changing it there moves the marker, tooltip and summary together.
+
+Daily and hourly use the *same* definition. They differ only in bucket size: the daily chart reads day rollups (server-aggregated, `usage_rollup.go`), the hourly chart aggregates the minute series into 5-minute buckets client-side (`aggregateTo5MinBuckets`). Both buckets carry the same `cache_read_tokens` / `input_tokens` fields, so the ratio is directly comparable across ranges.
+
+Presentation:
+
+- A small dot in a fixed status tone sits on the bucket's top edge (above a bar, above the area stack). `lowCacheTone()` returns `warning` at 20–80% and `error` below 20%; colours come from `getReadableAccent()` so they stay legible in both themes.
+- The tooltip shows the bucket's hit rate and, when low, a "Low cache — below 80%" reason. Empty and in-progress buckets get an explanatory muted line instead of a warning.
+- A summary chip beside the legend shows how many buckets were flagged and the lowest hit rate in the range. It is display-only (no click-to-locate) and is hidden when nothing was flagged.
+
+Known limitation, deliberately not addressed here: multi-day buckets are grouped by UTC day while labels are local (see the dashboard's existing timezone note). That can shift which calendar day a bar represents, but it does not change the hit-rate definition above, and the "in progress" exclusion uses bucket containment of `now`, not the label.
+
 Vocabulary is deliberate:
 
 - Use **Cache Read** for hits.
@@ -135,10 +179,10 @@ Four gzip-compressed JSON endpoints live under `/api/v1/usage/`:
 
 | Endpoint | Main consumers | Important parameters |
 |---|---|---|
-| `/stats` | Dashboard cards/model table; Team user/model tables | `group_by=model\|provider\|scenario\|rule\|user\|daily\|hourly`, time bounds, provider/model/scenario/rule/user/status filters, sort, limit ≤ 1000 |
-| `/timeseries` | Dashboard Summary and Activity | `interval=minute\|hour\|day\|week`, time bounds, provider/model/scenario/user filters |
-| `/records` | Dashboard By Request | time bounds, provider/model/scenario/user/status filters, `limit` ≤ 1000, `offset` |
-| `/performance` | Dashboard Summary | time bounds and provider/model/scenario/user filters; successful requests only |
+| `/stats` | Dashboard cards/model table; Team user/model tables | `group_by=model\|provider\|scenario\|rule\|user\|team_user\|daily\|hourly`, time bounds, provider/model/scenario/rule/user/team/status filters, sort, limit ≤ 1000 |
+| `/timeseries` | Dashboard Summary and Activity | `interval=minute\|hour\|day\|week`, time bounds, provider/model/scenario/user/team filters |
+| `/records` | Dashboard By Request | time bounds, provider/model/scenario/user/team/status filters, `limit` ≤ 1000, `offset` |
+| `/performance` | Dashboard Summary | time bounds and provider/model/scenario/user/team filters; successful requests only |
 
 Provider quota history is served separately by
 `GET /api/v1/provider-quota/history`. It accepts `start_time`, exclusive
@@ -161,14 +205,14 @@ Usage Dashboard:
 
 - `/stats`, `group_by=model`, `limit=1000`.
 - `/timeseries`, with minute or day interval.
-- `/records`, initially limited to the most recent 500 when By Request is opened.
+- `/records`, one page at a time (limit/offset) when By Request is open.
 - `/performance`, for the complete filtered range while Summary is visible.
-- `getProviders` and `listAPITokens` for filter metadata.
+- `getProviders` and all pages of `listAPITokens` for filter metadata.
 
 Team Usage:
 
-- `listAPITokens({ limit: 500 })` for the registered-user roster.
-- `/stats`, `group_by=user`, `limit=500` for user aggregates (account roster).
+- `listAPITokens({ limit: 500, offset })` through the registered-user total.
+- `/stats`, `group_by=team_user`, `limit=1000`, `offset` through the last page. Raw records are grouped by `(team_id, user_id)` (`key` is the recorded team ID), with this pair breaking sort ties for pagination. Rollups lack the team dimension. Both account and team rosters use the same registered identities and additive buckets before any table paging. A moved key contributes once to each historical team for its requests there, even if currently registered elsewhere. Rates use summed counts, never means of percentages.
 - `/stats`, `group_by=model`, `limit=1000` for the model roster.
 - `/stats`, `group_by=provider`, `limit=200` for the provider roster.
 
@@ -288,10 +332,7 @@ The frontend treats absent or non-finite percentile fields as unavailable (`—`
 
 ### By Request
 
-The dashboard first loads the most recent 500 records plus `meta.total`.
-
-- If `total ≤ 500`, status filtering and pagination remain client-side.
-- If `total > 500`, the table switches to server paging and pushes status, limit, and offset into SQL.
+The table asks the server for exactly the page on screen (status, limit and offset in SQL; `COUNT(*)` only when the page is full), so it is offered for every range.
 
 By Request intentionally contains only the paginated request table. Token Breakdown was removed because its input/output/cache totals duplicate the stat cards, summary trend, and request columns. The request table exposes derived TPS per row for concrete diagnosis.
 
@@ -299,7 +340,7 @@ The page resets request pagination when filters or the range start change, but n
 
 ### Activity
 
-`DashboardHeatmapSection` renders a fixed trailing 365-day window. It ignores the route range selector but shares Provider, Model, and Identity filters. An info tooltip explains the fixed window.
+`DashboardHeatmapSection` renders a fixed trailing 365-day window. It ignores the route range selector but shares the Agent, Provider, Model, and Account filters. An info tooltip explains the fixed window.
 
 The client fills missing dates so every day has a cell. Color levels use p25/p50/p75 quantiles of active days; a linear value/max scale would collapse most cells into one shade when traffic is skewed.
 
@@ -322,7 +363,7 @@ Dashboard preserves its existing display conventions:
 
 ## Team Usage frontend data flow
 
-`loadRosters` fetches the token roster, `group_by=user` stats, `group_by=model` stats, and `group_by=provider` stats concurrently — all four, regardless of which axis is currently toggled on. It synthesizes the primary `admin` account, filters `admin` out of sharing-key metadata, then maps every registered identity to a `UserUsageRow`. This roster fetch stays page-specific (not part of the shared hook below) because how each roster is fetched genuinely differs: the account roster is left-joined against registered tokens, model/provider rosters are pure stats reads.
+`loadRosters` fetches the token roster, `group_by=team_user` stats, `group_by=model` stats, and `group_by=provider` stats concurrently — all four, regardless of which axis is currently toggled on. It synthesizes the primary `admin` account, filters `admin` out of sharing-key metadata, then maps every registered identity to a `UserUsageRow`. This roster fetch stays page-specific (not part of the shared hook below) because how each roster is fetched genuinely differs: the account roster is left-joined against registered tokens, model/provider rosters are pure stats reads.
 
 Everything downstream of "here is a roster array" — search, sort, pagination, selection (with fallback to the first visible row when the current selection is filtered out or the roster changes), and the race-guarded load of that selection's "detail" data — is identical across axes and is driven by one shared hook, `useRosterAxis` (`frontend/src/components/dashboard/RosterAxis.tsx`), called once per axis:
 
@@ -332,11 +373,11 @@ const modelAxis = useRosterAxis({ roster: modelRoster, getKey: getModelKey, load
 const providerAxis = useRosterAxis({ roster: providerRoster, getKey: getProviderKey, loadDetail: fetchAccountsForProvider, ... })
 ```
 
-`getKey`/`nameOf`/`searchText` and the three `loadDetail` functions (`fetchModelsForAccount`, `fetchAccountsForModel`, `fetchAccountsForProvider`) are stable module-level functions, not closures — so the hook's internal effects never see a changing function reference and never re-fire on an unrelated render. A model is keyed by `provider_uuid + model` together (`getModelKey`), not model name alone, because the same model name can exist under more than one provider; a provider is keyed by `provider_uuid` alone (`getProviderKey`) — it has no equivalent collision risk.
+The three detail loaders are bound to the current team with stable callbacks. A model is keyed by `provider_uuid + model` together (`getModelKey`), not model name alone, because the same model name can exist under more than one provider; a provider is keyed by `provider_uuid` alone (`getProviderKey`) — it has no equivalent collision risk.
 
-Each `useRosterAxis` call owns one axis's full state independently — its own search/sort/page/selection/detail/detailLoading, and its own internal sequence ref guarding the detail load against out-of-order responses. A filter typed while viewing one axis never silently applies once the user switches to another (see `.design/ux-principles.md` #12, scope side effects to the current surface). `rowsPerPage` is the one piece of state shared across axes (a display-density preference, not a filter), passed into all three hook calls. `activeAxis` (`viewMode === 'account' ? accountAxis : ...`) reads the fields common to every axis (`search`, `sortField`, `sortDirection`, `page`, `handleSort`, `detailLoading`, `visibleRows.length`, `detail.length`) without a three-way ternary at each call site; axis-specific fields (`selected`, `pagedRows`) are read off the specific `accountAxis`/`modelAxis`/`providerAxis` in whichever branch renders that axis's rows. Changing range, or a roster change, reloads all three detail queries; detail for axes not currently shown loads in the background so switching the toggle is instant once it resolves.
+Each `useRosterAxis` call guards its own detail requests against out-of-order responses. `rowsPerPage` is shared across the four axes; the team axis navigates instead of requesting detail.
 
-Per-axis summary tiles and totals are derived from whichever roster backs the active axis (`rows` for accounts, the model roster for models, the provider roster for providers) via one shared reduction (`computeUsageSummary`, same file), so the "Total tokens / Cache hit rate / Requests / Errors" tiles always describe what the visible roster table shows — only the first tile (`Registered users` / `Models used` / `Providers used`, with a “N active” / “across N providers” / “across N models” hint respectively) is axis-specific. “Active” for accounts means `request_count > 0`.
+Per-axis summary tiles and totals are derived from whichever roster backs the active axis (`rows` for accounts, `teamRoster` for teams, the model roster for models, the provider roster for providers) via one shared reduction (`computeUsageSummary`, same file), so the "Total tokens / Cache hit rate / Requests / Errors" tiles always describe what the visible roster table shows — only the first tile (`Registered users` / `Active teams` / `Models used` / `Providers used`, with a “N active” / “across N providers” / “across N models” hint respectively) is axis-specific. “Active” for accounts means `request_count > 0`.
 
 ### Registered users table (By account)
 
@@ -382,7 +423,7 @@ The shared layer intentionally owns metric columns, not the entire table. Dashbo
 
 ### `RosterAxis.tsx` — roster-axis shared infrastructure
 
-Team Usage's three axes (account/model/provider) share a genuinely identical *state* shape even though their *rendering* differs, so this file draws the line at state, not markup: it owns `MetricRow` (the common row shape), `filterAndSort`/`computeUsageSummary` (pure functions), the `useRosterAxis` hook (search/sort/page/selection/detail-load lifecycle for one axis), and `RosterBreakdownTable` (the one "which X used this Y" table shape, parameterized by identity columns). It does not know about accounts, models, or providers specifically — `UserUsagePage.tsx` supplies the axis-specific `getKey`/`nameOf`/`searchText`/`loadDetail` functions and the axis-specific identity columns/headers. A 4th roster axis (the backend already supports `group_by=scenario`/`group_by=rule`) would reuse this file entirely and only add a fourth `useRosterAxis` call plus its own roster fetch and column/header rendering.
+Team Usage's four axes (account/team/model/provider) share a genuinely identical *state* shape even though their *rendering* differs, so this file draws the line at state, not markup: it owns `MetricRow` (the common row shape), `filterAndSort`/`computeUsageSummary` (pure functions), the `useRosterAxis` hook (search/sort/page/selection/detail-load lifecycle for one axis), and `RosterBreakdownTable` (the one "which X used this Y" table shape, parameterized by identity columns). It does not know about accounts, models, or providers specifically — `UserUsagePage.tsx` supplies the axis-specific `getKey`/`nameOf`/`searchText`/`loadDetail` functions and the axis-specific identity columns/headers.
 
 Exported via `components/dashboard/index.ts` like the rest of this directory's shared pieces.
 

@@ -252,3 +252,117 @@ func TestPool_CloseAllWhere(t *testing.T) {
 	_, ok := p.Acquire("bot-b|chat-1|/proj")
 	assert.True(t, ok)
 }
+
+// holder is a Hold predicate a test can flip.
+type holder struct {
+	mu   sync.Mutex
+	keys map[string]bool
+}
+
+func (h *holder) set(key string, held bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.keys == nil {
+		h.keys = map[string]bool{}
+	}
+	h.keys[key] = held
+}
+
+func (h *holder) hold(key string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.keys[key]
+}
+
+func TestPool_IdleSweepSkipsHeldSession(t *testing.T) {
+	h := &holder{}
+	h.set("a", true)
+	p := pool.New(pool.Config{IdleTimeout: 30 * time.Millisecond, SweepInterval: 5 * time.Millisecond, Hold: h.hold})
+	t.Cleanup(func() { p.Shutdown(context.Background()) })
+
+	s := newFakeSession(agentboot.SessionStateIdle)
+	require.NoError(t, p.Open(context.Background(), "a", s))
+
+	time.Sleep(150 * time.Millisecond)
+	assert.Equal(t, 0, s.closedCount(), "a held session is not closed however long it idles")
+	_, ok := p.Acquire("a")
+	assert.True(t, ok)
+
+	// Releasing the hold starts a whole idle window, not an immediate close.
+	h.set("a", false)
+	released := time.Now()
+	require.Eventually(t, func() bool { return s.closedCount() == 1 }, time.Second, 5*time.Millisecond)
+	assert.GreaterOrEqual(t, time.Since(released), 10*time.Millisecond, "the idle clock restarted when the hold ended")
+}
+
+func TestPool_CapacityEvictionSkipsHeldSession(t *testing.T) {
+	h := &holder{}
+	h.set("old", true)
+	p := pool.New(pool.Config{MaxSessions: 2, Hold: h.hold})
+
+	old, newer := newFakeSession(agentboot.SessionStateIdle), newFakeSession(agentboot.SessionStateIdle)
+	require.NoError(t, p.Open(context.Background(), "old", old))
+	time.Sleep(2 * time.Millisecond)
+	require.NoError(t, p.Open(context.Background(), "newer", newer))
+
+	require.NoError(t, p.Open(context.Background(), "third", newFakeSession(agentboot.SessionStateIdle)))
+	assert.Equal(t, 0, old.closedCount(), "the held entry is the oldest but not the one evicted")
+	assert.Equal(t, 1, newer.closedCount())
+
+	// Every idle entry held: no room, like every entry running.
+	h.set("third", true)
+	assert.ErrorIs(t, p.Open(context.Background(), "fourth", newFakeSession(agentboot.SessionStateIdle)), pool.ErrFull)
+}
+
+func TestPool_HoldMayCallBackIntoPool(t *testing.T) {
+	var p *pool.Pool
+	p = pool.New(pool.Config{IdleTimeout: 20 * time.Millisecond, SweepInterval: 5 * time.Millisecond, Hold: func(string) bool {
+		p.Len() // would deadlock if the pool's lock were held
+		return false
+	}})
+	t.Cleanup(func() { p.Shutdown(context.Background()) })
+	s := newFakeSession(agentboot.SessionStateIdle)
+	require.NoError(t, p.Open(context.Background(), "a", s))
+	require.Eventually(t, func() bool { return s.closedCount() == 1 }, 2*time.Second, 5*time.Millisecond)
+}
+
+// Reserve answers ErrFull before anything is launched, and room it holds is
+// not given to another key until Open fills it or Unreserve gives it back.
+func TestPool_ReserveClaimsRoomBeforeOpen(t *testing.T) {
+	ctx := context.Background()
+	p := pool.New(pool.Config{MaxSessions: 2})
+	require.NoError(t, p.Open(ctx, "a", newFakeSession(agentboot.SessionStateRunning)))
+
+	require.NoError(t, p.Reserve(ctx, "b"))
+	assert.ErrorIs(t, p.Reserve(ctx, "b"), pool.ErrKeyAlreadyOpen)
+	assert.ErrorIs(t, p.Reserve(ctx, "c"), pool.ErrFull, "the reservation counts toward the capacity")
+	assert.ErrorIs(t, p.Open(ctx, "c", newFakeSession(agentboot.SessionStateIdle)), pool.ErrFull)
+
+	require.NoError(t, p.Open(ctx, "b", newFakeSession(agentboot.SessionStateRunning)), "Open fills its own reservation even at capacity")
+	assert.Equal(t, 2, p.Len())
+
+	p.Remove("b")
+	require.NoError(t, p.Reserve(ctx, "c"))
+	p.Unreserve("c")
+	require.NoError(t, p.Reserve(ctx, "d"), "room given back is free again")
+}
+
+// A reservation evicts an idle session for its room, as Open does.
+func TestPool_ReserveEvictsIdleSession(t *testing.T) {
+	ctx := context.Background()
+	p := pool.New(pool.Config{MaxSessions: 1})
+	idle := newFakeSession(agentboot.SessionStateIdle)
+	require.NoError(t, p.Open(ctx, "a", idle))
+
+	require.NoError(t, p.Reserve(ctx, "b"))
+	assert.Equal(t, 1, idle.closedCount())
+	_, ok := p.Acquire("a")
+	assert.False(t, ok)
+}
+
+// The idle window a host adopts by default is half an hour: long enough for
+// a pause in the same sitting, short enough not to keep a process per thread
+// for most of an hour.
+func TestDefaultIdleTimeoutIsHalfAnHour(t *testing.T) {
+	assert.Equal(t, 30*time.Minute, pool.DefaultIdleTimeout)
+}

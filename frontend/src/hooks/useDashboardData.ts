@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { getTotalTokens } from '@/components/dashboard';
 import type { TimeSeriesData, AggregatedStat } from '@/components/dashboard';
 import api from '@/services/api';
+import { loadUsageTokens } from '@/features/dashboard/usageTokens';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
+import { identityQuery, teamScopeId } from '@/features/dashboard/identityScope';
 
 export interface Provider {
     uuid: string;
@@ -31,9 +33,11 @@ export interface UsageIdentity {
 
 export type TimeRange = 'today' | 'yesterday' | '3d' | '7d' | '30d' | '90d';
 
+// `5m` is the resolution both one-day charts draw (they bucket to five
+// minutes); asking for minute data only made them fold it down themselves.
 export const TIME_RANGE_CONFIG: Record<TimeRange, { labelKey: string; days: number; interval: string }> = {
-    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: 'minute' },
-    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: 'minute' },
+    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: '5m' },
+    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: '5m' },
     '3d': { labelKey: 'dashboard.overview.range.3d', days: 3, interval: 'day' },
     '7d': { labelKey: 'dashboard.overview.range.7d', days: 7, interval: 'day' },
     '30d': { labelKey: 'dashboard.overview.range.30d', days: 30, interval: 'day' },
@@ -78,8 +82,11 @@ const MAIN_ACCOUNT_USER_ID = 'admin';
 export function useDashboardData({
     timeRange,
     initialScenario = 'all',
+    initialUser = 'all',
 }: {
     timeRange: TimeRange;
+    /** Account (a key's user_id or a `team:<id>` scope) to start filtered to — a link from Team usage. */
+    initialUser?: string;
     /** Agent to start filtered to (a deep link from an agent page). */
     initialScenario?: string;
 }) {
@@ -97,7 +104,9 @@ export function useDashboardData({
     ]);
     const [selectedProvider, setSelectedProvider] = useState<string>('all');
     const [selectedModel, setSelectedModel] = useState<string>('all');
-    const [selectedUser, setSelectedUser] = useState<string>('all');
+    const [selectedUser, setSelectedUser] = useState<string>(initialUser);
+    // A deep-linked key is only judged missing once the key list has loaded.
+    const [identitiesLoaded, setIdentitiesLoaded] = useState(false);
     const [selectedScenario, setSelectedScenario] = useState<string>(initialScenario);
     const [scenarioOptions, setScenarioOptions] = useState<ScenarioOption[]>([]);
     // Bumped on manual refresh so the fixed-window activity heatmap refetches too.
@@ -136,9 +145,8 @@ export function useDashboardData({
         if (model && model !== 'all') {
             params.model = model;
         }
-        if (user && user !== 'all') {
-            params.user_id = user;
-        }
+        // One key (user_id) or a whole Team (team_id).
+        Object.assign(params, identityQuery(user));
         if (scenario && scenario !== 'all') {
             params.scenario = scenario;
         }
@@ -156,14 +164,17 @@ export function useDashboardData({
         try {
             const [providersResult, tokensResult] = await Promise.all([
                 api.getProviders({ fresh: force }),
-                api.listAPITokens({ limit: 500 }),
+                loadUsageTokens().catch((error) => {
+                    console.error('Failed to load dashboard accounts:', error);
+                    return null;
+                }),
             ]);
 
             if (providersResult?.success && providersResult?.data) {
                 setProviders(providersResult.data);
             }
-            if (tokensResult?.success && tokensResult?.data) {
-                const tokens: APIToken[] = Array.isArray(tokensResult.data) ? tokensResult.data : tokensResult.data.tokens || [];
+            if (tokensResult) {
+                const tokens: APIToken[] = tokensResult;
                 const sharingKeysByUserId = new Map<string, UsageIdentity>();
                 tokens.forEach((token) => {
                     if (!token.user_id) return;
@@ -181,6 +192,7 @@ export function useDashboardData({
                     { userId: MAIN_ACCOUNT_USER_ID, label: t('dashboard.overview.mainAccount', { defaultValue: 'Main account' }), type: 'owner', enabled: true },
                     ...sharingKeys,
                 ]);
+                setIdentitiesLoaded(true);
             }
         } catch (error) {
             console.error('Failed to load dashboard filter options:', error);
@@ -276,10 +288,13 @@ export function useDashboardData({
         if (selectedProvider !== 'all' && providers.length > 0 && !providers.some((p) => p.uuid === selectedProvider)) {
             setSelectedProvider('all');
         }
-        if (selectedUser !== 'all' && !usageIdentities.some((identity) => identity.userId === selectedUser)) {
+        const scopedTeam = teamScopeId(selectedUser);
+        if (scopedTeam
+            ? teams.length > 0 && !teams.some((team) => team.id === scopedTeam)
+            : selectedUser !== 'all' && identitiesLoaded && !usageIdentities.some((identity) => identity.userId === selectedUser)) {
             setSelectedUser('all');
         }
-    }, [providers, usageIdentities, selectedProvider, selectedUser]);
+    }, [providers, usageIdentities, identitiesLoaded, teams, selectedProvider, selectedUser]);
 
     useEffect(() => {
         if (autoRefresh) {
@@ -382,9 +397,22 @@ export function useDashboardData({
             ? t('dashboard.overview.mainAccount', { defaultValue: 'Main account' })
             : usageAccountLabel(identity.label, identity.teamId, teams);
 
-    const selectedIdentity = usageIdentities.find((i) => i.userId === selectedUser);
+    // The account column of the request table: a key's name (with its Team), or
+    // the shortened id of a key that no longer exists.
+    const accountLabel = (userId: string): string => {
+        const identity = usageIdentities.find((i) => i.userId === userId);
+        return identity ? identityLabel(identity) : shortenUserId(userId);
+    };
+
+    const scopedUserId = identityQuery(selectedUser).user_id;
+    const selectedIdentity = usageIdentities.find((i) => i.userId === scopedUserId);
+    const scopedTeamId = teamScopeId(selectedUser);
     const selectedIdentityLabel = selectedUser === 'all'
-        ? t('dashboard.overview.allIdentities', { defaultValue: 'All identities' })
+        ? t('dashboard.overview.allIdentities', { defaultValue: 'All accounts' })
+        : scopedTeamId && scopedUserId
+            ? usageAccountLabel(selectedIdentity?.label ?? shortenUserId(scopedUserId), scopedTeamId, teams)
+        : scopedTeamId
+            ? t('dashboard.overview.scopeTeam', { team: teams.find((team) => team.id === scopedTeamId)?.name ?? scopedTeamId })
         : selectedIdentity
             ? identityLabel(selectedIdentity)
             : shortenUserId(selectedUser);
@@ -425,5 +453,6 @@ export function useDashboardData({
         modelOptions,
         usageIdentities,
         selectedIdentityLabel,
+        accountLabel,
     };
 }

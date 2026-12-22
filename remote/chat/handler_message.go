@@ -2,20 +2,24 @@ package chat
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, botUUID string) {
 	b := h.manager.GetBot(botUUID, platform)
 	if b == nil {
+		logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID}).
+			Warn("dropping inbound message: its bot is no longer running")
 		return
 	}
 	chatID := msg.GetReplyTarget()
 	if chatID == "" {
+		logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID}).
+			Warn("dropping inbound message: no chat to reply to")
 		return
 	}
 
@@ -54,6 +58,7 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		MessageID: msg.ID,
 		Platform:  platform,
 		Message:   msg,
+		Group:     msg.IsGroupMessage(),
 	}
 
 	// Access gates: pairing for a DM or the legacy whitelist for a group.
@@ -73,11 +78,15 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 			h.dispatchAccessCommand(hCtx, text)
 			return
 		}
-		h.SendText(hCtx, chatControlOff)
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectsOff))
 		return
 	}
-	// Every chat has a place in Projects: its folder, or the bot's default.
-	h.adoptChat(hCtx)
+	cmd, isCommand := imbot.ParseSlashCommand(text, group)
+	// /mute only unbinds the chat: do not first adopt an unbound chat into a
+	// folder (creating one) only to delete the binding right after.
+	if !(msg.IsTextContent() && isMuteCommand(cmd, isCommand)) {
+		h.adoptChat(hCtx)
+	}
 
 	// Files go to the chat's session as attachments, with their caption.
 	if msg.IsMediaContent() {
@@ -86,16 +95,20 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		return
 	}
 	if !msg.IsTextContent() {
-		h.SendText(hCtx, "Only text and media messages are supported.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnsupportedContent))
 		return
 	}
 	if text == "" {
+		logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "chat_id": chatID, "message_id": msg.ID}).
+			Debug("ignoring inbound message: empty text")
 		return
 	}
 
-	// A chat typing a path for the directory browser.
-	cmd, isCommand := imbot.ParseSlashCommand(text, group)
-	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand {
+	// A chat typing a path for the directory browser. In a group the waiting
+	// state belongs to everyone, so a member who could not complete the bind
+	// keeps talking normally instead of having every message swallowed by a
+	// prompt someone else opened.
+	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand && (!hCtx.Group || h.privilegedAllowed(hCtx)) {
 		h.handleCustomPathInput(hCtx)
 		return
 	}
@@ -114,7 +127,7 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 			return
 		}
 		if !h.handleSlashCommand(hCtx, text) {
-			h.SendText(hCtx, "Unknown command /"+cmd.Name+". /help lists what works here.")
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnknownCommand, cmd.Name))
 		}
 		return
 	}
@@ -142,6 +155,9 @@ func (h *BotHandler) dispatchAccessCommand(hCtx HandlerContext, text string) {
 // the legacy whitelist for a group. Target capability access is enforced by
 // the host authorization gate; ChatIDLock is deliberately not consulted here
 // because explicit DirectChat/Group access is the sole authorization source.
+// For the same reason the whitelist applies only without that gate (the
+// host-less harness): under the access model a group is enabled by its
+// Group policy and GroupActors, not by /join.
 // Returns true when the message is rejected (a
 // rejection reply was already sent).
 //
@@ -159,10 +175,17 @@ func (h *BotHandler) handleInboundGate(hCtx HandlerContext) bool {
 		return h.handlePairingGate(hCtx)
 	case msg.IsGroupMessage():
 		logrus.Infof("Group chat ID: %s", hCtx.ChatID)
+		if h.accessGated() {
+			// The host's authorization gate already admitted this group and
+			// this member under the access model (Remote > Who can control
+			// this bot), which never writes the legacy whitelist. Checking
+			// it here rejected every group the owner enabled on the Web.
+			return false
+		}
 		return h.handleWhitelistGate(hCtx)
 	default:
 		logrus.Errorf("Unsupported message from upstream: %v", msg)
-		h.SendText(hCtx, fmt.Sprintf("Unsupported message from upstream %s %s.", msg.ChatType, hCtx.ChatID))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnsupportedUpstream, msg.ChatType, hCtx.ChatID))
 		return true
 	}
 }
@@ -200,8 +223,18 @@ func (h *BotHandler) handlePairingGate(hCtx HandlerContext) bool {
 // hint was sent).
 func (h *BotHandler) handleWhitelistGate(hCtx HandlerContext) bool {
 	if !h.chatStore.IsWhitelisted(hCtx.ChatID) {
-		logrus.Debugf("Group %s is not whitelisted, ignoring message", hCtx.ChatID)
-		h.SendText(hCtx, fmt.Sprintf("This group is not enabled. Please DM the bot with `%s %s` to enable.", cmdJoinPrimary, hCtx.ChatID))
+		logrus.WithFields(logrus.Fields{
+			"action":      "imbot.group.not_whitelisted",
+			"bot_uuid":    hCtx.BotUUID,
+			"platform":    string(hCtx.Platform),
+			"chat_id":     hCtx.ChatID,
+			"whitelisted": h.whitelistedGroups(hCtx.Platform),
+		}).Warn("rejected group message: the group is not in the legacy whitelist and the bot has no access policy")
+		if hCtx.Platform == imbot.PlatformTelegram {
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyAccessGroupNotEnabledJoin, cmdJoinPrimary, hCtx.ChatID))
+		} else {
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyAccessGroupNotEnabledWeb))
+		}
 		return true
 	}
 	if h.botSetting.IsRequirePairing() && !h.isWhitelisterPaired(hCtx.ChatID, hCtx.BotUUID) {
@@ -212,10 +245,36 @@ func (h *BotHandler) handleWhitelistGate(hCtx HandlerContext) bool {
 			"chat_id":  hCtx.ChatID,
 			"platform": string(hCtx.Platform),
 		}).Warn("rejected group whitelisted by unpaired operator")
-		h.SendText(hCtx, "🔒 This group's operator has not paired with the bot. Ask them to send /pair <code> in a DM first.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyAccessGroupOperatorUnpaired))
 		return true
 	}
 	return false
+}
+
+// accessGated reports whether the host runs its access-model authorization
+// gate ahead of this handler. The host installs that gate and the start
+// checker together (bot.Manager, when it has an access store and authorizer),
+// so a handler with a start checker has had every inbound message authorized
+// already; the host-less harness has neither and keeps the legacy gates.
+func (h *BotHandler) accessGated() bool {
+	return h.startAllowed != nil
+}
+
+// whitelistedGroups lists the chat ids the legacy whitelist holds for a
+// platform, for the rejection log: comparing it with the rejected id shows a
+// format or key mismatch at a glance.
+func (h *BotHandler) whitelistedGroups(platform imbot.Platform) []string {
+	chats, err := h.chatStore.ListChats(string(platform), false)
+	if err != nil {
+		return nil
+	}
+	ids := []string{}
+	for _, c := range chats {
+		if c != nil && c.IsWhitelisted {
+			ids = append(ids, c.ChatID)
+		}
+	}
+	return ids
 }
 
 // reactReceived marks the user's message as taken.
@@ -231,11 +290,5 @@ func (h *BotHandler) reactReceived(hCtx HandlerContext) {
 
 // BuildCustomPathPrompt returns the text for custom path input prompt
 func BuildCustomPathPrompt() string {
-	return "✏️ *Please type the path you want to /cd:*\n\n" +
-		"Examples:\n" +
-		"• my-project (relative to current)\n" +
-		"• ~/workspace/new-project\n" +
-		"• /home/user/my-project\n\n" +
-		"The directory will be created if it doesn't exist.\n\n" +
-		"Type your path or click Cancel below."
+	return msgcat.Text(msgcat.KeyFoldersCustomPrompt)
 }

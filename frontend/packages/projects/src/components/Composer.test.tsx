@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from './Composer';
 import { en } from '../i18n/en';
@@ -110,18 +110,52 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', []);
     });
 
-    it('sends after the turn on Alt+Enter, and offers both choices in the menu', async () => {
+    it('sends for the next turn on Alt+Enter', async () => {
         const send = running();
         await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter', altKey: true }));
-        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'queue');
+        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
     });
 
-    it('stops and sends from the menu', async () => {
+    it('sends for the next turn from the menu', async () => {
         const send = running();
         fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
-        expect(screen.getByText('composer.sendQueue')).toBeInTheDocument();
-        await act(async () => fireEvent.click(screen.getByText('composer.sendStop')));
-        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'stop_and_send');
+        await act(async () => fireEvent.click(screen.getByText('composer.sendNextTurnLabel')));
+        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
+    });
+
+    it('while idle, sends with no mode so the host starts a turn', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        render(<Composer placeholder="Reply" onSend={send} />);
+        fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'start' } });
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
+        expect(send).toHaveBeenCalledExactlyOnceWith('start', []);
+    });
+
+    it('offers exactly insert and next turn in the menu, and no way to stop-and-send', async () => {
+        const send = running();
+        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
+        expect(screen.getByText('composer.sendInsert')).toBeInTheDocument();
+        expect(screen.getByText('composer.sendNextTurnLabel')).toBeInTheDocument();
+        expect(screen.queryByText('composer.sendStop')).not.toBeInTheDocument();
+        await act(async () => fireEvent.click(screen.getByText('composer.sendInsert')));
+        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'insert');
+    });
+
+    it('defaults to the next turn, but keeps Insert usable, when the running turn cannot take input', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        render(<Composer placeholder="Reply" streaming sendWhileStreaming sendModes insertable={false} onStop={vi.fn()} onSend={send} />);
+        fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'later' } });
+        // Enter follows the real capability: with no insert possible, it sends for the next turn.
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
+        expect(send).toHaveBeenCalledExactlyOnceWith('later', [], 'next_turn');
+        // Insert is still offered and usable — the server holds it for the next turn rather than the frontend locking it.
+        fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'again' } });
+        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
+        const insert = screen.getByRole('menuitem', { name: /composer.sendInsert/ });
+        expect(insert).not.toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByText('composer.sendInsertWillQueue')).toBeInTheDocument();
+        await act(async () => fireEvent.click(insert));
+        expect(send).toHaveBeenLastCalledWith('again', [], 'insert');
     });
 
     it('shows no menu, and ignores Alt+Enter, when no turn runs or the host did not opt in', async () => {
@@ -183,7 +217,7 @@ describe('Composer attachments', () => {
     it('disables Attach with its hint and ignores dropped files until it is allowed', () => {
         const attach = vi.fn().mockResolvedValue([]);
         render(<Composer placeholder="Reply" onSend={vi.fn()} attach={attach} attachBlocked="Choose a folder first" />);
-        expect(screen.getByRole('button', { name: 'composer.attach' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'composer.add' })).toBeDisabled();
         fireEvent.change(screen.getByTestId('composer-file-input'), { target: { files: [new File(['x'], 'a.txt')] } });
         expect(attach).not.toHaveBeenCalled();
     });
@@ -209,13 +243,6 @@ describe('Composer slash menu', () => {
     it('explains that old messages remain viewable without automatically inheriting their context', () => {
         expect(en.composer.clearDescription).toBe('Start a new session without automatically inheriting previous conversation context; previous messages remain viewable');
         expect(zh.composer.clearDescription).toBe('开始新会话，不自动继承之前的对话上下文；仍可查看之前的消息');
-    });
-
-    it('hides /clear when the host locks the coordinator session', () => {
-        const { input } = setup({ allowClear: false });
-        fireEvent.change(input, { target: { value: '/' } });
-        expect(screen.getByRole('option', { name: /compact/ })).toBeInTheDocument();
-        expect(screen.queryByRole('option', { name: /clear/ })).not.toBeInTheDocument();
     });
 
     it('offers and sends /clear through the normal composer path', async () => {
@@ -266,4 +293,313 @@ describe('Composer slash menu', () => {
         fireEvent.change(off.input, { target: { value: '/' } });
         expect(screen.queryByRole('option')).not.toBeInTheDocument();
     });
+
+    describe('custom commands', () => {
+        const custom = [
+            { name: 'review', description: 'Review the working diff', arguments: true },
+            { name: 'a2b', description: 'A name with a digit' },
+        ];
+
+        it('lists config-defined commands after the built-ins and inserts /name', async () => {
+            const { send, input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/' } });
+            const options = screen.getAllByRole('option');
+            expect(options[0]).toHaveTextContent('/compact');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('Review the working diff');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('composer.commandsArgsHint');
+
+            fireEvent.change(input, { target: { value: '/rev' } });
+            fireEvent.keyDown(input, { key: 'Tab' });
+            expect(input).toHaveValue('/review ');
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(send).toHaveBeenCalledExactlyOnceWith('/review', []);
+        });
+
+        it('shows the kind on the left and the source on the right of every row', () => {
+            const long = 'migrate-database-schema-with-rollback-plan';
+            const { input } = setup({ commands: [
+                { name: 'review', description: 'Own', scope: 'project' },
+                { name: 'changelog', description: 'From the repo', scope: 'repo' },
+                { name: 'notes', description: 'From home', scope: 'user' },
+                { name: 'standup', description: 'From config', scope: 'global' },
+                { name: long, description: 'Long', scope: 'repo' },
+            ] });
+            fireEvent.change(input, { target: { value: '/' } });
+            const row = (name: RegExp) => screen.getByRole('option', { name });
+            // Built-ins: no kind, no source.
+            expect(row(/compact/)).not.toHaveTextContent('composer.tag');
+            // Loaded skills: kind "skill"; project and repo read project, home and config.json read global.
+            expect(row(/review/)).toHaveTextContent('composer.tag.skill');
+            expect(row(/review/)).toHaveTextContent('composer.tag.from.project');
+            expect(row(/changelog/)).toHaveTextContent('composer.tag.from.project');
+            expect(row(/notes/)).toHaveTextContent('composer.tag.from.global');
+            expect(row(/standup/)).toHaveTextContent('composer.tag.from.global');
+            // The full name is on the name's tooltip, so a long one can be cut off with an ellipsis.
+            expect(screen.getByTitle(`/${long}`)).toBeInTheDocument();
+            // The row's tooltip carries the source sentence.
+            expect(row(/notes/)).toHaveAttribute('title', expect.stringContaining('composer.tag.tip.global'));
+        });
+
+        it('caps the list height, keeps each description on one line with the full text on hover, and scrolls the highlight into view', () => {
+            const long = 'Review a Harbor task for correctness and anti-cheat using real agent rollouts as evidence. Pass 1 reads objective metrics as triage.';
+            const many = Array.from({ length: 20 }, (_, i) => ({ name: `skill${i}`, description: i === 3 ? long : `Skill ${i}`, scope: 'user' }));
+            const scroll = vi.fn();
+            const original = Element.prototype.scrollIntoView;
+            Element.prototype.scrollIntoView = scroll;
+            try {
+                const { input } = setup({ commands: many });
+                fireEvent.change(input, { target: { value: '/' } });
+                const list = screen.getByRole('listbox');
+                expect(list).toHaveStyle({ overflowY: 'auto' });
+                expect(getComputedStyle(list).maxHeight).not.toBe('');
+                expect(getComputedStyle(list).maxHeight).not.toBe('none');
+                const desc = screen.getByText(long);
+                expect(desc).toHaveStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' });
+                expect(screen.getByRole('option', { name: /skill3/ })).toHaveAttribute('title', expect.stringContaining(long));
+                scroll.mockClear();
+                fireEvent.keyDown(input, { key: 'ArrowUp' });
+                const last = screen.getAllByRole('option').at(-1)!;
+                expect(last).toHaveAttribute('aria-selected', 'true');
+                expect(scroll.mock.contexts).toContain(last);
+            } finally {
+                Element.prototype.scrollIntoView = original;
+            }
+        });
+
+        it('filters names that contain digits', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/a2' } });
+            expect(screen.getByRole('option', { name: /a2b/ })).toHaveTextContent('A name with a digit');
+        });
+
+        it('opens the command list from the add button and inserts /name', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
+            const row = screen.getByRole('menuitem', { name: /review/ });
+            expect(row).toHaveTextContent('Review the working diff');
+            fireEvent.click(row);
+            expect(input).toHaveValue('/review ');
+        });
+
+        it('offers files and commands from the same add button, files in the bottom action area', () => {
+            const attach = vi.fn().mockResolvedValue([]);
+            const click = vi.spyOn(HTMLInputElement.prototype, 'click');
+            setup({ commands: custom, attach });
+            expect(screen.queryByRole('button', { name: 'composer.attach' })).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
+            const items = screen.getAllByRole('menuitem');
+            expect(items[0]).toHaveTextContent('/compact', { normalizeWhitespace: false });
+            expect(items.at(-1)).toHaveTextContent('composer.attach');
+            fireEvent.click(screen.getByRole('menuitem', { name: 'composer.attach' }));
+            expect(click).toHaveBeenCalled();
+            click.mockRestore();
+        });
+    });
+
+    describe('/btw', () => {
+        it('asks beside the conversation, never sends, and shows the answer in a card', async () => {
+            const send = vi.fn();
+            const btw = vi.fn().mockResolvedValue({ answer: 'because of Rayleigh scattering' });
+            render(<Composer placeholder="Reply" onSend={send} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/BTW why is the sky blue?' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+
+            expect(send).not.toHaveBeenCalled();
+            expect(btw).toHaveBeenCalledTimes(1);
+            expect(btw.mock.calls[0][0]).toBe('why is the sky blue?');
+            expect(input).toHaveValue('');
+            const card = await screen.findByRole('status');
+            expect(card).toHaveTextContent('because of Rayleigh scattering');
+            expect(card).toHaveTextContent('composer.btwLabel');
+        });
+
+        it('asks while a turn is running, without waiting for it', async () => {
+            const btw = vi.fn().mockResolvedValue({ answer: 'ok' });
+            render(<Composer placeholder="Reply" streaming onStop={vi.fn()} onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw are you there?' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).toHaveBeenCalledExactlyOnceWith('are you there?', expect.any(AbortSignal));
+        });
+
+        it('prompts for a question instead of asking an empty one', async () => {
+            const btw = vi.fn();
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).not.toHaveBeenCalled();
+            expect(input).toHaveValue('/btw');
+            expect(screen.getByRole('status')).toHaveTextContent('composer.btwEmpty');
+        });
+
+        it('closing the card cancels the question', async () => {
+            let signal!: AbortSignal;
+            const btw = vi.fn((_q: string, s: AbortSignal) => {
+                signal = s;
+                return new Promise<{ answer: string }>((resolve) => {
+                    s.addEventListener('abort', () => resolve({ answer: 'too late' }));
+                });
+            });
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw slow' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(screen.getByRole('status')).toHaveTextContent('composer.btwAsking');
+            fireEvent.click(screen.getByRole('button', { name: 'composer.btwClose' }));
+            expect(signal.aborted).toBe(true);
+            await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+        });
+
+        it('shows an error when the question fails', async () => {
+            const btw = vi.fn().mockRejectedValue(new Error('no live session'));
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw anything' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            const card = await screen.findByRole('status');
+            await waitFor(() => expect(card).toHaveTextContent('no live session'));
+        });
+
+        it('only treats a whole message as /btw', async () => {
+            const send = vi.fn().mockResolvedValue(true);
+            const btw = vi.fn();
+            render(<Composer placeholder="Reply" onSend={send} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: 'please /btw this' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).not.toHaveBeenCalled();
+            expect(send).toHaveBeenCalledWith('please /btw this', []);
+        });
+    });
 });
+
+describe('Composer input history', () => {
+    afterEach(() => localStorage.clear());
+
+    it('Up recalls earlier messages, Down brings the draft back', () => {
+        render(<Composer placeholder="Reply" history={['newest', 'older']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply') as HTMLTextAreaElement;
+        fireEvent.change(input, { target: { value: 'draft' } });
+        input.setSelectionRange(0, 0);
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('newest');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('older');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('draft');
+    });
+
+    it('the slash menu keeps Up and Down while it is open', () => {
+        render(<Composer placeholder="Reply" slashCommands history={['earlier']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: '/' } });
+        expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('/');
+        expect(screen.getAllByRole('option').at(-1)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('a recalled command does not open the slash menu, so Up keeps browsing', () => {
+        render(<Composer placeholder="Reply" slashCommands history={['/co', 'first']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('/co');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('first');
+    });
+
+    it('remembers what was sent under historyKey', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        const view = render(<Composer placeholder="Reply" historyKey="test.history" onSend={send} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: 'sent once' } });
+        await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+        expect(input).toHaveValue('');
+        view.unmount();
+        render(<Composer placeholder="Reply" historyKey="test.history" onSend={send} />);
+        const again = screen.getByPlaceholderText('Reply');
+        fireEvent.keyDown(again, { key: 'ArrowUp' });
+        expect(again).toHaveValue('sent once');
+    });
+
+    it('does not remember a refused message', async () => {
+        const send = vi.fn().mockResolvedValue(false);
+        render(<Composer placeholder="Reply" historyKey="test.refused" onSend={send} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: 'nope' } });
+        await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+        expect(localStorage.getItem('test.refused')).toBeNull();
+    });
+});
+
+describe('Composer input history keeps the box steady', () => {
+    // jsdom has no layout: a textarea is 23px a line, as it renders here.
+    let restore: () => void;
+    beforeEach(() => {
+        const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+            configurable: true,
+            get(this: HTMLElement) { return this instanceof HTMLTextAreaElement ? 23 * this.value.split('\n').length : 0; },
+        });
+        restore = () => Object.defineProperty(HTMLElement.prototype, 'offsetHeight', desc);
+    });
+    afterEach(() => restore());
+
+    const setup = () => {
+        render(<Composer placeholder="Reply" modelSlot={<span />} history={['short', 'line one\nline two\nline three', 'old']} onSend={vi.fn()} />);
+        return screen.getByPlaceholderText('Reply') as HTMLTextAreaElement;
+    };
+    const layout = () => screen.getByTestId('composer-grid').getAttribute('data-layout');
+
+    it('while browsing, never goes back from the stacked layout or shrinks; leaving history settles it', () => {
+        const input = setup();
+        expect(layout()).toBe('row');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('short');
+        expect(layout()).toBe('row');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(layout()).toBe('stacked');
+        // Older and shorter again: the box holds its size instead of snapping back.
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('old');
+        expect(layout()).toBe('stacked');
+        expect(input.style.minHeight).toBe('69px');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('short');
+        expect(layout()).toBe('stacked');
+        // Back at the draft: the box fits its own text again.
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('');
+        expect(layout()).toBe('row');
+        expect(input.style.minHeight).toBe('');
+    });
+
+    it('editing a recalled entry ends the hold, so the box fits what is typed', () => {
+        const input = setup();
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(layout()).toBe('stacked');
+        fireEvent.change(input, { target: { value: 'short!' } });
+        expect(layout()).toBe('row');
+        expect(input.style.minHeight).toBe('');
+    });
+
+    it('adds files already stored to the message once, and sends them with it', async () => {
+        const onSend = vi.fn();
+        const stored = { name: 'report.pdf', path: 'uploads/ab12-report.pdf', type: 'application/pdf', size: 12 };
+        const { rerender } = render(<Composer placeholder="Reply" attach={vi.fn()} onSend={onSend} attachSeed={[stored]} />);
+        expect(screen.getByText('report.pdf')).toBeInTheDocument();
+        // The same file again is not added twice.
+        rerender(<Composer placeholder="Reply" attach={vi.fn()} onSend={onSend} attachSeed={[{ ...stored }]} />);
+        expect(screen.getAllByText('report.pdf')).toHaveLength(1);
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
+        expect(onSend).toHaveBeenCalledExactlyOnceWith('', [stored]);
+    });
+});
+

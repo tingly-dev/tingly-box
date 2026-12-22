@@ -97,7 +97,9 @@ JSON 侧**拒绝** http(s) 远程 URL——网关不代为抓取任意 URL(SSRF)
 
 ### 2.2 持久化
 
-edit 结果与 generation 共用 `persistImages`(configDir/image/YYYYMMDD/,
+edit 结果与 generation 共用 `persistImages`(configDir/image/YYYY-MM/,按月分目录,
+文件名 `YYYYMMDD-HHMMSS-<8 位随机 hex>.<实际图片扩展名>`,排他创建不覆盖;
+旧版按天的 image/YYYYMMDD/ 照旧保留,可用 `tingly-box image migrate-layout` 合并,见 `internal/imagestore`;
 best-effort),sidecar 元数据多一行 `Operation: edit` 以便区分。
 
 ---
@@ -148,17 +150,33 @@ JSON 请求/响应,二者都会把它打死。所以:
 | `background`/`size` 未设 | — | 填 `auto`(Codex CLI 的默认) |
 | `n` | `n?` | **不上线**:n > 1 由网关扇出成 n 次单图调用(`image-mask.md` §9.1) |
 | `mask` | 无 | 走 Responses 工具(实验),原生端点明确报错(`image-mask.md` §8.2) |
-| `response_format` / `output_format` / `output_compression` / `input_fidelity` | 无 | 丢弃 + debug log |
+| `output_format: gif` | `output_format`, `frame_count?`, `frame_duration_ms?` | 生成和编辑走原生 JSON；不支持 mask |
+| `output_format: svg` | 无 | Codex 在发出请求前明确拒绝 |
+| `response_format` / 其它 `output_format` / `output_compression` / `input_fidelity` | 无 | 普通原生编辑不传 |
 | 超过 5 张 reference | 后端硬限 | 只 log 不截断——让后端明确报错,不静默变更语义 |
 
 `x-codex-image-turn-id` 每次请求生成新 uuid——网关没有 Codex 的 turn
 概念,fresh id 是合理的替身。
 
-### 3.4 为什么 generation 不一并切到原生 endpoint
+### 3.4 输出格式按实际协议路由
 
-现有 Responses-tool generation 路径已验证可用;原生 generations endpoint
-是它的平行实现而非修复。一次只引入一条新协议,等 edit 路径在真实订阅上
-跑稳,再评估是否统一。
+普通 Codex 生图仍走 Responses 工具，`output_format` 不是 `response_format`（URL 或 base64）。
+GIF 是例外：[Codex CLI 工具](https://github.com/openai/codex/blob/main/codex-rs/ext/image-generation/src/tool.rs)
+以会话权限控制 `gif` 对象，转成 [Images 请求](https://github.com/openai/codex/blob/main/codex-rs/codex-api/src/images.rs)
+时将参数平铺到 `images/generations` 或 `images/edits` JSON；**不是**把 `gif` 对象发给 Responses。
+配置的是外层对话模型时，原生 GIF 改用 CLI 的 `gpt-image-2`，显式图像模型沿用配置。
+GIF 不走强制 Responses 编辑，不带推理强度。Codex 原生 `ImageOutput` 仅列 GIF，不把公开 API 的 SVG 枚举视作订阅能力。
+
+标准 GPT Image 走 [Images API](https://github.com/openai/openai-openapi/blob/master/openapi.yaml)：
+JSON 生成，multipart 编辑（网关也接收 JSON 内联编辑）。`output_format=gif` 可带 `frame_count`（2–16，默认 9）
+及 `frame_duration_ms`（至少 20，默认 200；Codex、Responses 和 UI 上限 2000），不能带 mask。
+`output_format=svg` 限 `n=1`，不带 `prompt_rewriter`；有 author 权限可传 `svg.model`、`svg.reasoning.effort`
+（multipart 使用 `svg[model]`、`svg[reasoning][effort]`）。两者不接受透明背景、流式图片、部分图片或自定义压缩；
+参考图仍用 PNG/JPEG/WebP。标准 `/responses` 的 `image_generation` 工具独立透传，生命周期流与部分图片不同。
+
+`internal/vision/imagegen/output.go` 校验参数和路由，不推断账户、项目权限与模型尺寸限制。上游拒绝原样报告，
+不自动切格式重发。新格式要求返回 base64 原件，检查 GIF 多帧记录或 SVG XML 根节点，拒绝静态替代与格式不符；
+按内容保存原字节，不将文件名或上游声明视为可信类型。SVG 识别不等于源码净化，不能内联执行。
 
 ---
 

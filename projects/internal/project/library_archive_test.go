@@ -96,7 +96,7 @@ func TestLibraryArchiveOfTheRootWorksWithinTheLimits(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	// Dot entries (.tmp, .hidden) are not in it.
+	// Dot entries (.tmp, .cache, .hidden) are not in it.
 	assert.Equal(t, []string{"notes.md", "outputs/run-1/data/rows.csv", "outputs/run-1/report.md", "outputs/run-2/a.txt", "uploads/z.png"}, keys)
 }
 
@@ -132,10 +132,15 @@ func TestLibraryArchiveRefusesPathsOutsideTheLibrary(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(lib, "real"), 0o755))
 	require.NoError(t, os.Symlink(filepath.Join(lib, "real"), filepath.Join(lib, "reallink")))
 
-	for _, bad := range []string{"..", "../x", "outputs/../..", "outputs/../../x", ".tmp", ".tmp/t1", "outputs/.x", "linkdir", "linkdir/sub", "reallink", "a\x00b"} {
+	for _, bad := range []string{"..", "../x", "outputs/../..", "outputs/../../x", "linkdir", "linkdir/sub", "reallink", "a\x00b"} {
 		_, err := l.OpenLibraryArchive("p", bad)
 		assert.ErrorIs(t, err, ErrInvalidLibraryPath, bad)
 	}
+	// The scratch subtree zips like any other folder (its hidden entries inside are skipped).
+	got := archiveOf(t, l, ".tmp/t1")
+	assert.Equal(t, map[string]string{"scratch": "x"}, got)
+	// So does any dot folder that is asked for by name.
+	assert.Equal(t, map[string]string{"cache.bin": "x"}, archiveOf(t, l, ".cache/go-mod"))
 	// A leading slash is not absolute: it names the library's own etc.
 	_, err := l.OpenLibraryArchive("p", "/etc")
 	assert.ErrorIs(t, err, fs.ErrNotExist)

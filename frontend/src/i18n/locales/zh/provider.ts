@@ -19,13 +19,7 @@ export default {
   },
   "provider": {
     "pageTitle": "凭证",
-    "subtitleWithCount": "正在管理 {{count}} 个提供商和 API 密钥",
-    "subtitleEmpty": "尚未配置 API 密钥",
     "addButton": "连接 AI",
-    "emptyCardTitle": "未配置模型 API 密钥",
-    "emptyCardSubtitle": "连接您的第一个 AI 提供商以开始使用",
-    "emptyCardButton": "连接您的第一个提供商",
-    "emptyCardContent": "配置您的 API 令牌和密钥以访问 AI 服务",
     "notifications": {
       "loadFailed": "加载提供商失败：{{error}}",
       "added": "提供商添加成功！",
@@ -35,7 +29,6 @@ export default {
       "updateFailed": "更新提供商失败：{{error}}",
       "deleteFailed": "删除提供商失败：{{error}}",
       "toggleFailed": "切换提供商失败：{{error}}",
-      "loadDetailFailed": "加载提供商详情失败：{{error}}"
     }
   },
   "cloudDialog": {
@@ -109,7 +102,6 @@ export default {
       "oauthHint": "账号信息与系统自动管理的凭证"
     },
     "addTitle": "连接 AI",
-    "addDescription": "选择提供商并输入您的 API 密钥以连接 AI 服务。支持多种协议的提供商可以启用多个协议。",
     "editTitle": "编辑 AI 配置",
     "addButton": "连接",
     "protocol": {
@@ -140,7 +132,6 @@ export default {
       "label": "API 密钥",
       "placeholderAdd": "您的 API 密钥",
       "placeholderEdit": "输入以替换已保存的密钥",
-      "helperEdit": "输入以替换已保存的密钥"
     },
     "enabled": "已启用",
     "export": {
@@ -169,21 +160,15 @@ export default {
       "networkError": "无法连接。请检查您的网络和代理设置。",
       "cancelled": "已取消连接测试",
       "timedOut": "连接测试超时（30 秒），已自动停止",
-      "failureHint": "如果您确定配置正确，仍可以通过'仍要添加'按钮添加此提供商。",
       "responseTime": "响应时间：{{time}}ms",
-      "modelsAvailable": "可用 {{count}} 个模型",
-      "testResult": "测试结果：{{result}}"
     },
     "forceAdd": {
       "title": "仍要添加提供商？",
       "providerInfo": "请确认您的提供商配置：",
       "message": "连接检查失败。这可能是由于网络问题、API 密钥错误或提供商不支持标准验证方法。",
       "explanation": "某些提供商可能无法通过标准检查，但仍能正常工作。",
-      "whyFailed": "连接检查失败：",
       "errorDetails": "错误详情",
       "noKey": "未提供",
-      "confirmNoteTitle": "您确定要继续吗？",
-      "confirmNote": "添加前请验证您的基础 URL 和 API 密钥是否正确。您仍可以添加此提供商，但如果配置不正确，可能无法正常工作。",
       "cancel": "返回",
       "confirm": "确认添加"
     },
@@ -197,6 +182,7 @@ export default {
   },
   "providerTable": {
     "quota": {
+      "refreshAction": "刷新额度",
       "used": "已用 {{value}}",
       "balance": "余额",
       "leftOf": "剩余 {{value}} / {{limit}}",
@@ -240,21 +226,15 @@ export default {
     "token": {
       "notSet": "未设置",
       "view": "查看令牌",
-      "viewTooltip": "查看令牌"
     },
     "deleteModal": {
       "title": "删除提供商",
       "description": "您确定要删除提供商 \"{{name}}\" 吗？此操作无法撤销。",
-      "cancelButton": "取消",
-      "confirmButton": "删除"
     },
     "tokenModal": {
       "title": "API 密钥 - {{providerName}}",
       "loading": "正在加载 API 密钥...",
-      "failedToLoad": "加载令牌失败",
       "copyButton": "复制令牌",
-      "loadingTooltip": "加载中...",
-      "closeTooltip": "关闭"
     }
   },
   "credentialPage": {
@@ -275,9 +255,8 @@ export default {
     "empty": "还没有凭证",
     "managing_other": "共 {{count}} 个凭证",
     "emptyTitle": "连接你的第一个 AI",
-    "emptyDescription": "用你已有的订阅登录（Claude Code、Codex、Gemini CLI…），或粘贴 API Key（OpenAI、Anthropic、DeepSeek…）。所有凭证都会出现在这里，路由规则从中选择模型。",
+    "emptyDescription": "用你已有的订阅登录（Claude Code、Codex…），或粘贴 API Key（OpenAI、Anthropic、DeepSeek…）。所有凭证都会出现在这里，路由规则从中选择模型。",
     "sectionOAuth": "OAuth",
-    "oauthProtocolLabel": "协议",
     "oauthProtocolDual": "原生同时服务 OpenAI 和 Anthropic 客户端,无需协议转换",
     "oauthProtocolSingle": "原生服务 {{style}} 客户端,其他协议会实时转换",
     "sectionApiKeys": "API Key",
@@ -287,6 +266,17 @@ export default {
     "deleted": "服务商已删除",
     "deleteFailed": "删除服务商失败：{{error}}",
     "toggleFailed": "切换服务商状态失败：{{error}}",
+    "proxySwitchLabel": "{{name}} 的代理",
+    "proxyOnHint": "代理已开启：{{url}}。点击关闭（会清除该地址）。",
+    "proxyOffHint": "未设置代理。点击开启。",
+    "proxyEnabledToast": "已为 {{name}} 开启代理",
+    "proxyDisabledToast": "已为 {{name}} 关闭代理",
+    "proxyToggleFailed": "无法修改 {{name}} 的代理：{{error}}",
+    "proxyEnableTitle": "为 {{name}} 开启代理",
+    "proxyEnableConfirm": "开启",
+    "proxyUrlInvalid": "请输入类似 http://host:port、https://host:port 或 socks5://host:port 的地址。",
+    "proxyFromGlobal": "已填入系统设置中的常用代理。",
+    "proxyEnterUrl": "此凭证要使用的代理地址。",
     "tokenRefreshed": "令牌已刷新",
     "reauthorized": "服务商已重新授权",
     "reauthorizeUnknownIssuer": "无法重新授权：未知该服务商的签发方",
@@ -302,8 +292,19 @@ export default {
     "copyButton": "复制令牌"
   },
   "sharingKeys": {
+    "permission": {
+      "column": "权限",
+      "quotaRead": "读取额度",
+      "quotaReadHint": "允许此账号读取 /tingly/team/quota 额度中继。按账号独立，默认关闭。",
+      "unknownHint": "由更新版本授予；此处不可编辑。",
+      "granted": "已授予权限",
+      "revoked": "已撤销权限",
+      "updateFailed": "更新权限失败"
+    },
+    "phone": {
+      "keyActions": "{{name}} 的操作"
+    },
     "title": "Team 密钥",
-    "titleForTeam": "Team 密钥 · {{team}}",
     "createToken": "创建令牌",
     "createDialogTitle": "创建 Team 密钥",
     "displayName": "显示名称",
@@ -461,6 +462,23 @@ export default {
       "saved": "我已经更新了我的客户端",
       "pullToken": "从服务器拉取最新令牌"
     },
+    "mcpToken": {
+      "title": "MCP 令牌（MCP Profile）",
+      "description": "交给连接 MCP Profile的 Agent（Claude Code、Codex、OpenCode）使用。它只能访问 MCP Profile的端点，不能访问其他任何接口。",
+      "resetToken": "重置 MCP 令牌",
+      "resetTitle": "重置 MCP 令牌",
+      "resetConfirm": "您确定要重置 MCP 令牌吗？",
+      "resetPoints": {
+        "new": "将生成一个新的随机令牌",
+        "stop": "旧令牌将立即停止工作 - 用它注册的 Agent 都需要换成新令牌"
+      },
+      "resetWarning": "重置后请在 Agent 中重新注册 MCP Profile。",
+      "resetCancel": "取消",
+      "resetConfirmButton": "重置",
+      "resetSuccess": "MCP 令牌重置成功",
+      "resetSuccessMessage": "新的 MCP 令牌已生成。请到 MCP Profile页面重新复制注册命令。",
+      "saved": "我已经更新了 Agent"
+    },
     "securityInfo": {
       "title": "令牌安全",
       "description": "了解用户令牌和模型令牌的区别：",
@@ -484,5 +502,139 @@ export default {
       "message": "您的新用户令牌已生成并保存到您的会话中。请确保安全保存。",
       "saved": "我已经保存了我的令牌"
     }
+  },
+  "credentialsSection": {
+    "system": {
+      "title": "系统",
+      "subtitle": "Tingly Box 发给用户、客户端和智能体的令牌与密钥",
+      "emptyTitle": "没有系统凭证",
+      "emptyDescription": "Tingly Box 首次启动时会生成访问令牌。"
+    },
+    "tools": {
+      "title": "工具",
+      "subtitle": "工具、机器人和 MCP 服务使用的密钥",
+      "emptyTitle": "还没有工具凭证",
+      "emptyDescription": "设置网页搜索、机器人或 MCP 服务后，密钥会出现在这里。",
+      "setUpWebSearch": "设置网页搜索",
+      "connectBot": "连接机器人"
+    },
+    "count_one": "{{count}} 个凭证",
+    "count_other": "{{count}} 个凭证",
+    "groups": {
+      "access": "访问令牌",
+      "sharing": "共享密钥",
+      "remote": "远程主机",
+      "signing": "签名密钥",
+      "webtool": "网页搜索",
+      "mcp": "MCP 服务",
+      "bot": "IM 机器人",
+      "github": "Projects"
+    },
+    "columns": {
+      "status": "状态",
+      "name": "名称",
+      "usedBy": "用于",
+      "value": "值",
+      "lastUsed": "最近使用",
+      "actions": "操作"
+    },
+    "status": {
+      "set": "已设置",
+      "unset": "未设置",
+      "invalid": "无效"
+    },
+    "names": {
+      "user_token": "用户令牌",
+      "model_token": "模型令牌",
+      "mcp_token": "MCP 令牌",
+      "jwt_secret": "JWT 密钥",
+      "api_token_secret": "共享密钥签名密钥",
+      "sharing_key": "共享密钥",
+      "github": "GitHub（gh 登录）",
+      "mcp_oauth_secret": "OAuth 客户端密钥"
+    },
+    "usedBy": {
+      "user_token": "网页登录、控制 API",
+      "model_token": "网关：智能体、Claude Code、Projects",
+      "mcp_token": "MCP 客户端",
+      "jwt_secret": "旧版令牌接口",
+      "api_token_secret": "共享密钥",
+      "sharing_key": "团队访问网关",
+      "remote_host": "{{name}} 上的 Projects",
+      "webtool_key": "网页工具",
+      "mcp_header": "MCP 服务 {{name}}",
+      "mcp_env": "MCP 服务 {{name}}",
+      "mcp_oauth_secret": "MCP 服务 {{name}}",
+      "bot_secret": "{{platform}} 机器人",
+      "github": "推送、PR、Issue"
+    },
+    "botFields": {
+      "token": "机器人令牌",
+      "clientId": "App ID",
+      "clientSecret": "App Secret"
+    },
+    "flags": {
+      "token": "令牌",
+      "password": "密码",
+      "passphrase": "密钥口令"
+    },
+    "value": {
+      "unset": "未设置",
+      "set": "已设置，不显示",
+      "hidden": "已隐藏，不显示",
+      "github": "已通过 gh 登录",
+      "flags": "已设置{{flags}}"
+    },
+    "lastUsedAt": "{{when}} 使用",
+    "actions": {
+      "reveal": "显示",
+      "copy": "复制",
+      "rotate": "轮换",
+      "edit": "编辑",
+      "set": "设置",
+      "test": "测试",
+      "testing": "测试中…",
+      "more": "{{name}} 的更多操作"
+    },
+    "openIn": {
+      "access": "在访问控制中打开",
+      "sharing": "在团队密钥中打开",
+      "remote": "打开远程主机",
+      "mcp": "在 MCP 工具中打开",
+      "bot": "打开机器人页面"
+    },
+    "revealConfirm": {
+      "title": "显示「{{name}}」？",
+      "copyTitle": "复制「{{name}}」？",
+      "description": "完整的值只会发送到此浏览器一次，并记入审计日志。"
+    },
+    "revealing": "正在显示…",
+    "revealedNote": "刚刚显示 · 已记入审计日志",
+    "rotateConfirm": {
+      "title": "轮换「{{name}}」？",
+      "body": "会生成一个新值，只显示一次。",
+      "usedBy": "用于：{{usedBy}}",
+      "stops": "仍在使用旧值的地方会失效",
+      "userToken": "此浏览器会切换到新令牌，其他已登录的浏览器会退出登录",
+      "audit": "这次轮换会记入审计日志。"
+    },
+    "rotating": "正在轮换…",
+    "rotated": {
+      "title": "「{{name}}」已轮换",
+      "message": "完整的值只在这里显示这一次，请保存到需要的地方。",
+      "saved": "我已保存"
+    },
+    "test": {
+      "ok": "测试通过（{{ms}} 毫秒）",
+      "connected": "测试通过",
+      "failed": "测试失败：{{error}}"
+    },
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "close": "关闭",
+    "cancel": "取消",
+    "loadFailed": "无法加载凭证",
+    "revealFailed": "无法显示此凭证",
+    "rotateFailed": "无法轮换此凭证"
   }
 };

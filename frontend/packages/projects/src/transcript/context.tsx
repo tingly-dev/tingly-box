@@ -45,7 +45,8 @@ export type CodeBlockComponent = ComponentType<{code: string; language: string}>
 
 // AttachmentsComponent renders the files a user message carries. The host
 // passes its own (thumbnails fetched with its auth); without one, names only.
-export type AttachmentsComponent = ComponentType<{items: {name: string; path: string; type: string; size: number}[]; align?: 'flex-start' | 'flex-end'}>;
+// captions (by path) are what a file was sent with, shown while the pointer is on it.
+export type AttachmentsComponent = ComponentType<{items: {name: string; path: string; type: string; size: number}[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string>}>;
 
 /** Where a subagent's steps stand: not read yet, or read with or without older ones left. */
 export type AgentSteps = {loaded: false} | {loaded: true; more: boolean};
@@ -61,6 +62,9 @@ export interface SubagentSteps {
     // focus opens a subagent on its own, out of the conversation; without
     // it, a card has no way there.
     focus?: (call: string) => void;
+    // whole reads a call the host sent clipped (TranscriptEntry.clipped) in
+    // full; a call row runs it when it is opened.
+    whole?: (call: string) => Promise<void>;
 }
 
 interface TranscriptHost {
@@ -74,11 +78,18 @@ interface TranscriptHost {
     // Renders the host's own entries the transcript doesn't know (a
     // conversation can carry its cards); without one they show as text.
     renderCustom?: (message: TranscriptEntry) => ReactNode;
+    responseRecovery?: ReactNode;
+    // Stops the running turn for a message inserted into it that looks unread;
+    // absent for hosts where that is not offered.
+    stopPending?: (message: TranscriptEntry) => void;
+    // Who asks a request card, as the card's header names it ("#66") where
+    // the card shows away from its thread; unset in the thread's own view.
+    asker?: string;
 }
 
 const HostContext = createContext<TranscriptHost>({drafts: memoryDrafts, detail: 'detailed'});
 
-export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, messageSource, renderCustom, children}: {
+export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, children}: {
     detail?: MessageDetail;
     drafts?: DraftStorage;
     subagents?: SubagentSteps;
@@ -87,9 +98,12 @@ export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, 
     rememberLabel?: (tool: string) => string;
     messageSource?: (message: TranscriptEntry) => ReactNode;
     renderCustom?: (message: TranscriptEntry) => ReactNode;
+    responseRecovery?: ReactNode;
+    stopPending?: (message: TranscriptEntry) => void;
+    asker?: string;
     children: ReactNode;
 }) => {
-    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, messageSource, renderCustom}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, messageSource, renderCustom]);
+    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker]);
     return <HostContext.Provider value={value}>{children}</HostContext.Provider>;
 };
 

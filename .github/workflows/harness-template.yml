@@ -94,6 +94,10 @@ jobs:
             tier: matrix
             focus: cache_prefix
             cmd: matrix --mode=cache_prefix --json
+          - name: matrix-claude-passthrough
+            tier: matrix
+            focus: claude_passthrough
+            cmd: matrix --mode=claude_passthrough --json
           - name: matrix-vendor
             tier: matrix
             focus: vendor
@@ -102,6 +106,10 @@ jobs:
             tier: matrix
             focus: servertool
             cmd: matrix --mode=servertool --json
+          - name: matrix-webtools
+            tier: matrix
+            focus: webtools
+            cmd: matrix --mode=webtools --json
           - name: matrix-thinking-limits
             tier: matrix
             focus: thinking_limits

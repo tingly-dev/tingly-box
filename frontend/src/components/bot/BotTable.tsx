@@ -1,7 +1,8 @@
 import StatusDot from '@tingly/ui/components/StatusDot';
 import { quietDangerIconSx } from '@tingly/ui/theme/selection';
+import { getReadableAccent } from '@tingly/ui/theme/status';
 import {Delete as DeleteIcon, Edit as EditIcon, RestartAlt as RestartIcon} from '@/components/icons';
-import ConfirmPopover from '@/components/ConfirmPopover';
+import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import {capabilityEnabled} from '@/types/bot';
 import type {BotSettings} from '@/types/bot';
 import {EntityLabel} from '@tingly/ui';
@@ -54,7 +55,7 @@ interface BotTableProps {
 // and doing so here made the On and Off switches render inconsistently.
 // A capability chip: a status dot carries on/off, the label stays neutral;
 // an off capability is dashed (it can still be opened to turn it on).
-const capabilityChipProps = (on: boolean) => ({
+export const capabilityChipProps = (on: boolean) => ({
     size: 'small' as const,
     variant: 'outlined' as const,
     icon: <StatusDot tone={on ? 'success' : 'muted'} sx={{ml: '8px !important', mr: '-2px !important'}}/>,
@@ -65,6 +66,38 @@ const capabilityChipProps = (on: boolean) => ({
 // Pairing column balloon and starved the others. Widths sum to tableMinWidth
 // so the table fills the card at any width above it.
 const headCellSx = {overflow: 'hidden'} as const;
+
+// The retry time as a concrete clock value: time alone today, with the date
+// otherwise.
+const formatRetryAt = (unixSeconds: number) => {
+    const at = new Date(unixSeconds * 1000);
+    const sameDay = at.toDateString() === new Date().toDateString();
+    return sameDay
+        ? at.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})
+        : at.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+};
+
+// A running bot that has stopped talking to its platform for a while (a WeChat
+// session that expired) says so under its name, with when it retries and how
+// to retry sooner — it otherwise looks exactly like a healthy bot.
+export const PausedNotice: React.FC<{bot: BotSettings}> = ({bot}) => {
+    const {t} = useTranslation();
+    const until = bot.runtime?.paused_until;
+    if (!until) return null;
+    const reason = bot.runtime?.error === 'session expired'
+        ? t('bots.status.sessionExpired', {defaultValue: 'Session expired'})
+        : (bot.runtime?.error || t('bots.status.paused', {defaultValue: 'Paused'}));
+    return (
+        <Tooltip title={t('bots.status.pausedHint', {defaultValue: 'Not receiving or sending messages until then. Restart the bot to retry now; if the session keeps expiring, edit the bot and re-bind the account.'})}>
+            <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', mt: 0.5, width: 'fit-content'}}>
+                <StatusDot tone="warning"/>
+                <Typography variant="caption" sx={{color: (theme) => getReadableAccent(theme, 'warning')}}>
+                    {t('bots.status.retryingAt', {defaultValue: '{{reason}} · retrying at {{time}}', reason, time: formatRetryAt(until)})}
+                </Typography>
+            </Stack>
+        </Tooltip>
+    );
+};
 const tableMinWidth = 820;
 const col = (width: number, extra = {}) => ({...headCellSx, width, ...extra});
 
@@ -146,6 +179,7 @@ const BotTable: React.FC<BotTableProps> = ({
                                         copy value (the notify/interact API takes it as :bot). */}
                                     <TableCell>
                                         <EntityLabel {...entities.bot(bot)} copy/>
+                                        <PausedNotice bot={bot}/>
                                     </TableCell>
                                     {/* Capability chips open the selected bot’s settings. */}
                                     <TableCell>
@@ -215,6 +249,7 @@ const BotTable: React.FC<BotTableProps> = ({
                             <Stack direction="row" sx={{alignItems: 'flex-start', justifyContent: 'space-between', gap: 1}}>
                                 <Box sx={{minWidth: 0}}>
                                     <EntityLabel {...entities.bot(bot)} copy/>
+                                    <PausedNotice bot={bot}/>
                                 </Box>
                                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'center'}}>
                                     <Switch checked={isActive} onChange={() => onBotToggle(bot.uuid!, !isActive)} size="small" color="success" disabled={toggling}/>

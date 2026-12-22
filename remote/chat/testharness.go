@@ -47,6 +47,9 @@ type TestBootOptions struct {
 	// control off. A test may also set it later with SetProjectRouter,
 	// before messages flow.
 	Router ProjectRouter
+	// Privileged is the access checker the handler consults for privileged
+	// actions (nil: the host has no policy, so everyone is allowed).
+	Privileged bot.PrivilegeChecker
 }
 
 // BootForTest spins up a production BotHandler against the given
@@ -70,6 +73,9 @@ func BootForTest(t *testing.T, manager *imbot.Manager, setting bot.BotSetting, o
 	dirBrowser := feature.NewDirectoryBrowser()
 
 	ctx := t.Context()
+	if opt.Privileged != nil {
+		ctx = bot.WithPrivilegeChecker(ctx, opt.Privileged)
+	}
 	handler := NewBotHandler(ctx, setting, chatStore, dirBrowser, manager, pairing, nil)
 	if opt.Router != nil {
 		handler.SetProjectRouter(opt.Router)

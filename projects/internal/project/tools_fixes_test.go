@@ -57,7 +57,7 @@ func TestAFailedEditKeepsTheTurnsView(t *testing.T) {
 	assert.False(t, isErr)
 }
 
-func TestListSharedFilesIsSortedAndCappedInThatOrder(t *testing.T) {
+func TestListSharedFilesIsSortedAndPagedInThatOrder(t *testing.T) {
 	f := newToolsFixture(t)
 	dir := f.svc.Layout.LibraryDir(f.p.ID)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
@@ -73,7 +73,33 @@ func TestListSharedFilesIsSortedAndCappedInThatOrder(t *testing.T) {
 	assert.Equal(t, "a-dir/", lines[0])
 	assert.Equal(t, "f000.txt", lines[1])
 	assert.Equal(t, "f198.txt", lines[199], "the first 200 in name order, not in the file system's order")
-	assert.Equal(t, "… more entries omitted", lines[200])
+	all, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	rest := len(all) - 200
+	assert.Equal(t, fmt.Sprintf("… %d more entries: list again with offset 200", rest), lines[200])
+
+	out, isErr = callTool(t, cs, "list_shared_files", map[string]any{"path": "library", "offset": 200})
+	require.False(t, isErr, out)
+	lines = strings.Split(out, "\n")
+	require.Len(t, lines, rest, "the rest, with no omission line")
+	assert.Contains(t, lines, "f249.txt")
+}
+
+// Nothing in the library is hidden from the coordinator either: dot folders
+// are listed, and a symlink shows its target without being followed.
+func TestListSharedFilesShowsDotEntriesAndLinks(t *testing.T) {
+	f := newToolsFixture(t)
+	dir := f.svc.Layout.LibraryDir(f.p.ID)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".cache"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), nil, 0o644))
+	require.NoError(t, os.Symlink("/etc", filepath.Join(dir, "etc-link")))
+	cs, _ := f.client(t, f.p.MainThreadID)
+	out, isErr := callTool(t, cs, "list_shared_files", map[string]any{"path": "library"})
+	require.False(t, isErr, out)
+	lines := strings.Split(out, "\n")
+	assert.Contains(t, lines, ".cache/")
+	assert.Contains(t, lines, ".env")
+	assert.Contains(t, lines, "etc-link -> /etc")
 }
 
 func TestMemoryFileNameIsStable(t *testing.T) {

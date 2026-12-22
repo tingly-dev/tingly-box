@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
@@ -69,6 +70,7 @@ func (env *DuoEnv) functionalPass(route DuoRoute, bodyBytes int, streaming bool,
 		assertions = duoStreamingAssertions()
 	}
 
+	webCalls := env.WebToolCalls()
 	resp, err := env.post(route, BuildConversationBody(route, bodyBytes, streaming))
 	if err != nil {
 		add(prefix+"/http", false, err.Error())
@@ -98,5 +100,13 @@ func (env *DuoEnv) functionalPass(route DuoRoute, bodyBytes int, streaming bool,
 		} else {
 			add(prefix+"/"+a.Name, true, "")
 		}
+	}
+	if route.Web {
+		// The round ran end-to-end: the web backend fixture was called and
+		// the client got tb1's answer to the tool_result continuation.
+		calls := env.WebToolCalls() - webCalls
+		pass := calls >= 1 && strings.Contains(result.Content, DuoWebFinalText) && len(result.ToolCalls) == 0
+		add(prefix+"/web-round", pass, fmt.Sprintf("backend calls %d, content %q, client tool calls %d",
+			calls, truncate(result.Content, 80), len(result.ToolCalls)))
 	}
 }

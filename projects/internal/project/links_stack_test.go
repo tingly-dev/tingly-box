@@ -102,14 +102,14 @@ func TestCreatePRWithHeadRefusals(t *testing.T) {
 		args  map[string]any
 		want  string
 	}{
-		{"head is the default branch", func(*linksFixture) {}, map[string]any{"head": "main", "base": "feat/other"}, "never pushed to"},
-		{"head is the default branch whatever the base", func(f *linksFixture) { f.gh.def = "feat/other" }, map[string]any{"head": "feat/other", "base": "main"}, "never pushed to"},
-		{"head is protected", func(f *linksFixture) { f.gh.protected = map[string]bool{"feat/other": true} }, map[string]any{"head": "feat/other"}, "protected"},
+		{"head is the default branch", func(*linksFixture) {}, map[string]any{"head": "main", "base": "feat/other"}, "base branch feat/other is not on GitHub"},
+		{"head is the default branch whatever the base", func(f *linksFixture) { f.gh.def = "feat/other" }, map[string]any{"head": "feat/other", "base": "main"}, "did not approve"},
+		{"head is protected", func(f *linksFixture) { f.gh.protected = map[string]bool{"feat/other": true} }, map[string]any{"head": "feat/other"}, "did not approve"},
 		{"head is not a local branch", func(*linksFixture) {}, map[string]any{"head": "feat/nope"}, "no local branch feat/nope"},
 		{"head is a remote-only name", func(*linksFixture) {}, map[string]any{"head": "origin/main"}, "no local branch origin/main"},
 		{"head is an option", func(*linksFixture) {}, map[string]any{"head": "--force"}, "not a valid branch name"},
 		{"head is a refspec", func(*linksFixture) {}, map[string]any{"head": "feat/other:main"}, "not a valid branch name"},
-		{"head is the base", func(*linksFixture) {}, map[string]any{"head": "feat/other", "base": "feat/other"}, "never pushed to"},
+		{"head is the base", func(*linksFixture) {}, map[string]any{"head": "feat/other", "base": "feat/other"}, "base of its own PR"},
 		{"base is not on GitHub", func(*linksFixture) {}, map[string]any{"head": "feat/other", "base": "feat/unpushed"}, "base branch feat/unpushed is not on GitHub"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestCreatePRWithHeadNeverForcesAPush(t *testing.T) {
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x", "head": "feat/other"})
 	require.True(t, isErr, out)
-	assert.Contains(t, out, "a force push is not available")
+	assert.Contains(t, out, "force=true")
 	assert.Equal(t, before, run(t, f.remote, "git", "rev-parse", "feat/other"))
 	for _, c := range f.gh.called() {
 		assert.NotContains(t, c, "create-pr")
@@ -192,10 +192,10 @@ func TestGhCLIProtectedReadsTheBranchAndTreatsAMissingOneAsUnprotected(t *testin
 	assert.Error(t, err)
 }
 
-func TestGhCLISquashPRPutsAPinnedSquashMerge(t *testing.T) {
+func TestGhCLIMergePRPutsAPinnedMerge(t *testing.T) {
 	repo := GitHubRepo{Owner: "acme", Name: "widgets"}
 	bin, logFile := fakeGH(t, `{"merged":true,"message":"Pull Request successfully merged","sha":"def"}`, 0)
-	require.NoError(t, ghCLI{bin: bin}.SquashPR(context.Background(), repo, 7, "abc123", "Add a", "Body."))
+	require.NoError(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "Add a", "Body."))
 	b, _ := os.ReadFile(logFile)
 	got := string(b)
 	assert.Contains(t, got, "api -X PUT --input - repos/acme/widgets/pulls/7/merge")
@@ -204,15 +204,107 @@ func TestGhCLISquashPRPutsAPinnedSquashMerge(t *testing.T) {
 	assert.Contains(t, got, `"commit_title":"Add a"`)
 
 	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
-	require.NoError(t, ghCLI{bin: bin}.SquashPR(context.Background(), repo, 7, "abc123", "", ""))
+	require.NoError(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
 	b, _ = os.ReadFile(logFile)
 	assert.NotContains(t, string(b), "commit_title", "no message: GitHub's default")
 
+	bin, logFile = fakeGH(t, `{"merged":true}`, 0)
+	require.NoError(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeCommit, "abc123", "", ""))
+	b, _ = os.ReadFile(logFile)
+	assert.Contains(t, string(b), `"merge_method":"merge"`, "a merge commit")
+
 	// GitHub answering "not merged" is an error, whatever the status.
 	bin, _ = fakeGH(t, `{"merged":false,"message":"Pull Request is not mergeable"}`, 0)
-	err := ghCLI{bin: bin}.SquashPR(context.Background(), repo, 7, "abc123", "", "")
+	err := ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", "")
 	assert.ErrorContains(t, err, "not mergeable")
 
 	bin, _ = fakeGH(t, "", 1)
-	assert.Error(t, ghCLI{bin: bin}.SquashPR(context.Background(), repo, 7, "abc123", "", ""))
+	assert.Error(t, ghCLI{bin: bin}.MergePR(context.Background(), repo, 7, MergeSquash, "abc123", "", ""))
+}
+
+// merge takes a head, so a stack's PRs are merged one by one, bottom first, and
+// a merge commit keeps the lower branch's commits for the PR above it.
+func TestMergeToolMergesAStackBottomFirstWithAMergeCommit(t *testing.T) {
+	f := newLinksFixture(t)
+	f.stackBranch(t, "tp/top", "tp/work")
+	cs, _ := f.client(t, f.worker.ID)
+	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
+	require.False(t, isErr)
+	_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
+	require.False(t, isErr)
+
+	out, isErr := f.call(t, cs, "merge", map[string]any{"method": "merge"})
+	require.False(t, isErr, out)
+	assert.Contains(t, out, "merged PR #11 into main on GitHub with a merge commit")
+	bottom := run(t, f.repo, "git", "rev-parse", "tp/work")
+	assert.Contains(t, f.gh.called(), `merge-pr acme/widgets #11 sha=`+bottom+` title="" message=""`, "a merge commit keeps GitHub's wording")
+
+	f.gh.set(12, func(it *GitHubItem) { it.Base = "main" })
+	out, isErr = f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
+	require.False(t, isErr, out)
+	assert.Contains(t, out, "squash-merged PR #12")
+	top := run(t, f.repo, "git", "rev-parse", "tp/top")
+	assert.Contains(t, f.gh.called(), `squash-pr acme/widgets #12 sha=`+top+` title="Top (#12)" message=""`)
+
+	links, _ := f.store.ThreadLinks(f.worker.ID)
+	require.Len(t, links, 2)
+	for _, k := range links {
+		assert.Equal(t, db.LinkStateMerged, k.State, "#%d", k.Number)
+	}
+	assert.Empty(t, f.approvals, "the thread's own stack needs no card from the tool itself (the ask rule on merge is Claude Code's)")
+}
+
+func TestMergeToolRefusesAMethodItDoesNotKnow(t *testing.T) {
+	f := newLinksFixture(t)
+	_, err := f.links.Merge(context.Background(), f.thread(t), MergeInput{Method: "rebase"})
+	assert.ErrorContains(t, err, `"squash", "merge" or "merge_request"`)
+}
+
+// The incident: the upper PR of a stack was merged while it still pointed at
+// the lower branch, whose PR had already gone into main, so the work landed in
+// that branch and never reached main. merge refuses until the PR is
+// retargeted, whether the thread merged the lower PR or GitHub says it was
+// merged by someone else.
+func TestMergeRefusesAStackedPRWhoseLowerPRIsMerged(t *testing.T) {
+	for _, byTool := range []bool{true, false} {
+		f := newLinksFixture(t)
+		f.stackBranch(t, "tp/top", "tp/work")
+		cs, _ := f.client(t, f.worker.ID)
+		_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
+		require.False(t, isErr)
+		_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
+		require.False(t, isErr)
+		if byTool {
+			out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash"})
+			require.False(t, isErr, out)
+		} else {
+			f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+		}
+
+		out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
+		assert.True(t, isErr, out)
+		assert.Contains(t, out, "PR #12 (tp/top → tp/work) was not merged")
+		assert.Contains(t, out, "update (number 12, base main)")
+		assert.NotContains(t, f.gh.called(), "squash-pr acme/widgets #12", "nothing went into the merged lower branch")
+
+		f.gh.set(12, func(it *GitHubItem) { it.Base = "main" })
+		out, isErr = f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
+		require.False(t, isErr, out)
+		assert.Contains(t, out, "squash-merged PR #12 into main")
+	}
+}
+
+// A stack whose lower PR is still open merges as before: the check only stops
+// a merge into a branch that is already in.
+func TestMergeOfAStackedPRAboveAnOpenOneIsLeftAlone(t *testing.T) {
+	f := newLinksFixture(t)
+	f.stackBranch(t, "tp/top", "tp/work")
+	cs, _ := f.client(t, f.worker.ID)
+	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
+	require.False(t, isErr)
+	_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
+	require.False(t, isErr)
+	out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
+	require.False(t, isErr, out)
+	assert.Contains(t, out, "squash-merged PR #12 into tp/work")
 }

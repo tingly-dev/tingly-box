@@ -32,7 +32,7 @@ if [ ! -d "$SCRIPT_DIR/node_modules" ]; then
 fi
 sed "s|const BINARY_RELEASE_BRANCH = .*|const BINARY_RELEASE_BRANCH = '$TAG';|" \
 	"$PKG_DIR/bin.js" > "$ENTRY"
-npx --yes "esbuild@$ESBUILD_VERSION" "$ENTRY" --bundle --platform=node --target=node18 \
+npx --yes "esbuild@$ESBUILD_VERSION" "$ENTRY" --bundle --minify --platform=node --target=node18 \
 	--format=esm --external:@aws-sdk/client-s3 \
 	--banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
 	--outfile="$WORK/bin.js" --log-level=warning
@@ -41,7 +41,7 @@ node --check "$WORK/bin.js" && pass "build: bundle parses ($(du -h "$WORK/bin.js
 # The gui shim shares modules with the cli one — verify it also bundles to
 # a parseable single file (no download/exec, just the build).
 for pkg in tingly-box-gui; do
-	npx --yes "esbuild@$ESBUILD_VERSION" "$SCRIPT_DIR/$pkg/bin.js" --bundle --platform=node --target=node18 \
+	npx --yes "esbuild@$ESBUILD_VERSION" "$SCRIPT_DIR/$pkg/bin.js" --bundle --minify --platform=node --target=node18 \
 		--format=esm --external:@aws-sdk/client-s3 \
 		--banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
 		--outfile="$WORK/$pkg.bin.js" --log-level=warning
@@ -293,7 +293,7 @@ GENTRY="$SCRIPT_DIR/tingly-box-gui/.bin.test-entry.js"
 trap 'rm -rf "$WORK" "$ENTRY" "$GENTRY"' EXIT
 sed "s|const BINARY_RELEASE_BRANCH = .*|const BINARY_RELEASE_BRANCH = '$TAG';|" \
 	"$SCRIPT_DIR/tingly-box-gui/bin.js" > "$GENTRY"
-npx --yes "esbuild@$ESBUILD_VERSION" "$GENTRY" --bundle --platform=node --target=node18 \
+npx --yes "esbuild@$ESBUILD_VERSION" "$GENTRY" --bundle --minify --platform=node --target=node18 \
 	--format=esm --external:@aws-sdk/client-s3 \
 	--banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
 	--outfile="$WORK/gui-pinned.js" --log-level=warning

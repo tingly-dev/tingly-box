@@ -7,32 +7,69 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 	projectsapp "github.com/tingly-dev/tingly-box/projects"
 )
 
 // Folder sessions run through Tingly Box's Claude Code
-// profiles, pick a model tier, and hand off to `tingly-box cc --resume`.
+// profiles, pick a model tier, and hand off to `tingly-box profile default --resume`.
 // Projects sees a profile only as a name; these are the Tingly Box halves of
 // its optional Launcher and Handoffer.
 
 var (
-	_ projectsapp.Launcher  = (*Host)(nil)
-	_ projectsapp.Handoffer = (*Host)(nil)
+	_ projectsapp.Launcher    = (*Host)(nil)
+	_ projectsapp.Handoffer   = (*Host)(nil)
+	_ projectsapp.MCPLauncher = (*Host)(nil)
 )
 
-// LaunchEnv routes a session's turn like @cc does: the main
-// claude_code scenario's env, or a profile's settings file, which carries
-// its own routing and so replaces the env rather than adding to it.
+// LaunchEnv routes a session's turn like @cc does, through the shared agent
+// config resolver: the connection default's env, or a profile's settings file,
+// which carries its own routing and so replaces the env rather than adding to
+// it.
 func (h *Host) LaunchEnv(ctx context.Context, profile string) ([]string, string, error) {
 	if profile == "" {
-		env, err := h.cc.GetClaudeCodeEnv(ctx)
-		return env, "", err
+		resolved, err := agent.ResolveAgentConfig(h.cfg, agent.AgentConfigRequest{
+			Preset:       agent.AgentConfigDefault,
+			ScenarioPath: string(typ.ScenarioClaudeCode),
+			BaseURL:      h.baseURL(),
+			APIKey:       h.cfg.GetModelToken(),
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		return resolved.EnvList(), "", nil
 	}
-	path, err := h.cc.GetClaudeCodeSettingsPathForProfile(ctx, profile)
+	meta, ok := h.cfg.GetProfile(typ.ScenarioClaudeCode, profile)
+	if !ok {
+		return nil, "", fmt.Errorf("Claude Code profile %q not found", profile)
+	}
+	scenarioPath := string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, meta.ID))
+	_, path, err := agent.MaterializeAgentConfig(h.cfg, agent.AgentConfigRequest{
+		Preset:       agent.AgentConfigProfile,
+		ScenarioPath: scenarioPath,
+		Profile:      &meta,
+		BaseURL:      h.baseURL(),
+		APIKey:       h.cfg.GetModelToken(),
+	})
 	return nil, path, err
+}
+
+// baseURL is the gateway address the resolver writes into the launch env.
+func (h *Host) baseURL() string {
+	return h.cfg.LocalBaseURL()
+}
+
+func (h *Host) LaunchMCP(_ context.Context, profile string) (string, error) {
+	if profile == "" {
+		return agent.MaterializeCCDefaultMCPConfig(h.cfg, h.baseURL())
+	}
+	meta, ok := h.cfg.GetProfile(typ.ScenarioClaudeCode, profile)
+	if !ok {
+		return "", fmt.Errorf("Claude Code profile %q not found", profile)
+	}
+	return agent.MaterializeCCProfileMCPConfig(h.cfg, h.baseURL(), meta)
 }
 
 // CheckLaunch accepts the default tier always, and a named tier only where
@@ -58,34 +95,36 @@ func (h *Host) CheckLaunch(ctx context.Context, profile, model string) error {
 // claudeEnv is the env Claude Code is given under profile, so its tiers are
 // exactly what the process will request.
 func (h *Host) claudeEnv(ctx context.Context, profile string) (map[string]string, error) {
-	if profile == "" {
-		list, err := h.cc.GetClaudeCodeEnv(ctx)
-		if err != nil {
-			return nil, err
-		}
-		env := make(map[string]string, len(list))
-		for _, kv := range list {
-			if k, v, ok := strings.Cut(kv, "="); ok {
-				env[k] = v
-			}
-		}
-		return env, nil
+	req := agent.AgentConfigRequest{
+		Preset:       agent.AgentConfigDefault,
+		ScenarioPath: string(typ.ScenarioClaudeCode),
+		BaseURL:      h.baseURL(),
+		APIKey:       h.cfg.GetModelToken(),
 	}
-	path, err := h.cc.GetClaudeCodeSettingsPathForProfile(ctx, profile)
+	if profile != "" {
+		meta, ok := h.cfg.GetProfile(typ.ScenarioClaudeCode, profile)
+		if !ok {
+			return nil, fmt.Errorf("Claude Code profile %q not found", profile)
+		}
+		req.Preset = agent.AgentConfigProfile
+		req.ScenarioPath = string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, meta.ID))
+		req.Profile = &meta
+	}
+	resolved, err := agent.ResolveAgentConfig(h.cfg, req)
 	if err != nil {
 		return nil, err
 	}
-	return agent.ReadClaudeCodeSettingsEnv(path)
+	return resolved.Env, nil
 }
 
-// HandoffLaunch goes through tingly-box (`cc`, or `profile <id>`), by
+// HandoffLaunch goes through tingly-box (`profile default`, or `profile <id>`), by
 // absolute path, so the terminal routes through the same gateway and
 // settings the web turns used, with no token in the command.
 func (h *Host) HandoffLaunch(profile string) []string {
 	if profile != "" {
 		return []string{selfExecutable(), "profile", profile}
 	}
-	return []string{selfExecutable(), "cc"}
+	return []string{selfExecutable(), "profile", "default"}
 }
 
 // selfExecutable works whether tingly-box is on PATH, run through npx, or

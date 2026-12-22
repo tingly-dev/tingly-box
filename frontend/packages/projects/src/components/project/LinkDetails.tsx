@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react';
-import { Box, Button, Link, Typography } from '@mui/material';
+import { Box, Button, IconButton, Link, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import type { ThreadLink } from '../../client';
-import { useCopyFeedback } from '../../hooks/useCopyFeedback';
+import { CopyIconButton } from '@tingly/ui';
+import { mobile } from '@tingly/ui/theme/mobile';
 import { timeAgo } from '../../utils/format';
-import { Check, Close, ContentCopy, OpenInNew, Refresh } from '../icons';
-import { colorOf, LinkIcon, type Tone } from './linkView';
+import { Close, DiffIcon, OpenInNew, Refresh, Spinner, Warning } from '../icons';
+import { colorOf, LinkIcon, spin, type Tone } from './linkView';
+
+/** The utilities' icon buttons: quiet, as on the rows, and a full tap target on touch. */
+const iconSx = { p: 0.5, color: 'text.secondary', '@media (pointer: coarse)': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } as const;
 
 const isHttps = (url: string | undefined): url is string => !!url && url.startsWith('https://');
 
@@ -27,15 +31,15 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * What a row cannot hold, and only what a person acts on: the full title, the
+ * What a row cannot hold, and only what a person acts on: the full title, the PR head, the
  * checks (the failing ones by name), the merge state and when GitHub was last
  * read. A field the record does not have yet is left out, never shown as
- * unknown. The row's refresh, plus the two a row has no room for: open on
- * GitHub and copy the link.
+ * unknown. Its actions: Files changed and Resolve conflicts as labelled
+ * buttons, then the row's refresh plus the two a row has no room for (open on
+ * GitHub, copy the link) as icon buttons with tooltips.
  */
-export function LinkDetails({ link, busy, outcome, onRefresh, fill = false }: { link: ThreadLink; busy: boolean; outcome: string; onRefresh?: () => void; /** Take the width of the sheet it is in, instead of a popover's. */ fill?: boolean }) {
+export function LinkDetails({ link, busy, outcome, onRefresh, onFiles, onResolve, fill = false }: { link: ThreadLink; busy: boolean; outcome: string; onRefresh?: () => void; /** Opens the PR's changes; given where they can be read. */ onFiles?: () => void; /** Opens the confirmation that hands the PR's conflicts to its thread; given where that can be done. */ onResolve?: () => void; /** Take the width of the sheet it is in, instead of a popover's. */ fill?: boolean }) {
     const { t, i18n } = useTranslation('projects');
-    const { copied, copy } = useCopyFeedback();
     const state = stateWord(link, t);
     const checks = link.checks;
     const counts = checks && [
@@ -48,7 +52,7 @@ export function LinkDetails({ link, busy, outcome, onRefresh, fill = false }: { 
     const read = timeAgo(link.refreshed_at, i18n.language);
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1.5, width: fill ? '100%' : 360, maxWidth: '100%', boxSizing: 'border-box' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1.5, width: fill ? '100%' : 380, maxWidth: '100%', boxSizing: 'border-box' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                 <LinkIcon link={link} />
                 <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{link.repo}#{link.number}</Typography>
@@ -57,6 +61,14 @@ export function LinkDetails({ link, busy, outcome, onRefresh, fill = false }: { 
             </Box>
             <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600, color: 'text.primary', overflowWrap: 'anywhere' }}>{link.title}</Typography>
             <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 1.5, rowGap: 0.5 }}>
+                {link.kind === 'pr' && link.head && (
+                    <Field label={t('links.branch')}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <Box component="code" sx={{ fontFamily: fontMono, minWidth: 0 }}>{link.head}</Box>
+                            <CopyIconButton value={link.head} label={t('links.copyBranch')} copiedLabel={t('links.copied')} iconSize={16} sx={iconSx} />
+                        </Box>
+                    </Field>
+                )}
                 {open && counts && counts.length > 0 && (
                     <Field label={t('links.checks')}>
                         <Box component="span" sx={{ display: 'inline-flex', flexWrap: 'wrap', columnGap: 1 }}>
@@ -83,18 +95,38 @@ export function LinkDetails({ link, busy, outcome, onRefresh, fill = false }: { 
             {link.last_error && (
                 <Typography role="alert" sx={{ fontSize: fontSizes.sm, color: (theme) => colorOf(theme, 'warning'), overflowWrap: 'anywhere' }}>{t('links.stale', { age: read })} — {link.last_error}</Typography>
             )}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, pt: 0.5, borderTop: 1, borderColor: 'divider' }}>
-                {onRefresh && (
-                    <Button size="small" onClick={onRefresh} disabled={busy} aria-busy={busy} startIcon={<Refresh fontSize="small" />}>{busy ? t('links.refreshing') : t('links.refresh')}</Button>
+            {/* One line: what a person does with the PR as labelled buttons on the left, the utilities as the rows' icon buttons on the right, so the line keeps its shape whichever of them are there. Too narrow for both (a phone's sheet), the icons drop to a line of their own, still on the right. */}
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, pt: 0.5, borderTop: 1, borderColor: 'divider' }}>
+                {onFiles && (
+                    <Button size="small" onClick={onFiles} startIcon={<DiffIcon fontSize="small" />} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{t('links.files')}</Button>
                 )}
-                {isHttps(link.url) && (
-                    <Button size="small" component="a" href={link.url} target="_blank" rel="noopener noreferrer" startIcon={<OpenInNew fontSize="small" />}>{t('links.openOnGitHub')}</Button>
+                {onResolve && (
+                    <Button size="small" onClick={onResolve} aria-haspopup="dialog" aria-label={t('links.conflict.resolveLabel', { number: link.number })} startIcon={<Warning fontSize="small" />} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{t('links.conflict.resolve')}</Button>
                 )}
-                {isHttps(link.url) && (
-                    <Button size="small" onClick={() => copy(link.url)} startIcon={copied ? <Check fontSize="small" /> : <ContentCopy fontSize="small" />}>{copied ? t('links.copied') : t('links.copyLink')}</Button>
-                )}
-                {outcome && <Typography role="status" sx={{ fontSize: fontSizes.sm, color: 'text.secondary', ml: 'auto' }}>{outcome}</Typography>}
+                <Box sx={{ display: 'flex', alignItems: 'center', ml: 'auto', flexShrink: 0 }}>
+                    {onRefresh && (
+                        <Tooltip title={t('links.refresh')}>
+                            {/* A disabled button fires no events: the span keeps the tooltip working while it refreshes. */}
+                            <span>
+                                <IconButton size="small" onClick={onRefresh} disabled={busy} aria-busy={busy} aria-label={busy ? t('links.refreshing') : t('links.refresh')} sx={iconSx}>
+                                    {busy ? <Spinner sx={{ fontSize: 18, animation: `${spin} 1s linear infinite` }} /> : <Refresh sx={{ fontSize: 18 }} />}
+                                </IconButton>
+                            </span>
+                        </Tooltip>
+                    )}
+                    {isHttps(link.url) && (
+                        <Tooltip title={t('links.openOnGitHub')}>
+                            <IconButton size="small" component="a" href={link.url} target="_blank" rel="noopener noreferrer" aria-label={t('links.openOnGitHub')} sx={iconSx}>
+                                <OpenInNew sx={{ fontSize: 18 }} />
+                            </IconButton>
+                        </Tooltip>
+                    )}
+                    {isHttps(link.url) && (
+                        <CopyIconButton value={link.url} label={t('links.copyLink')} copiedLabel={t('links.copied')} iconSize={18} sx={iconSx} />
+                    )}
+                </Box>
             </Box>
+            {outcome && <Typography role="status" sx={{ mt: -0.5, fontSize: fontSizes.sm, color: 'text.secondary', textAlign: 'right' }}>{outcome}</Typography>}
         </Box>
     );
 }

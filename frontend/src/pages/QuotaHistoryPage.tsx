@@ -8,8 +8,6 @@ import {
     MenuItem,
     Paper,
     Select,
-    ToggleButton,
-    ToggleButtonGroup,
     Tooltip,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +17,7 @@ import { QuotaHistoryView } from '@/components/dashboard';
 import api from '@/services/api';
 import { toLocalISOString } from '@/utils/datetime';
 import { radius } from '@tingly/ui/theme/radius';
+import TimeRangeControl from '@/components/TimeRangeControl';
 
 type TimeRange = '5h' | '1d' | '7d' | '30d';
 
@@ -33,6 +32,13 @@ const RANGE_MINUTES: Record<TimeRange, number> = {
     '7d': 7 * 24 * 60,
     '30d': 30 * 24 * 60,
 };
+
+const QUOTA_RANGES: { value: TimeRange; label: string }[] = [
+    { value: '5h', label: '5H' },
+    { value: '1d', label: '1D' },
+    { value: '7d', label: '7D' },
+    { value: '30d', label: '30D' },
+];
 
 const buildTimeRange = (range: TimeRange) => {
     const now = new Date();
@@ -93,18 +99,13 @@ export default function QuotaHistoryPage() {
                             </Select>
                         </FormControl>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <ToggleButtonGroup
-                            size="small"
-                            exclusive
+                        {/* Rolling windows (5H … 30D) in the same control as the usage pages. */}
+                        <TimeRangeControl
                             value={range}
-                            onChange={(_, value: TimeRange | null) => value && setRange(value)}
-                            aria-label={t('dashboard.userUsage.timeRange', { defaultValue: 'Time range' })}
-                        >
-                            <ToggleButton value="5h">5H</ToggleButton>
-                            <ToggleButton value="1d">1D</ToggleButton>
-                            <ToggleButton value="7d">7D</ToggleButton>
-                            <ToggleButton value="30d">30D</ToggleButton>
-                        </ToggleButtonGroup>
+                            onChange={setRange}
+                            ariaLabel={t('dashboard.userUsage.timeRange', { defaultValue: 'Time range' })}
+                            presets={QUOTA_RANGES}
+                        />
                         <Tooltip title={t('common.refresh', { defaultValue: 'Refresh' })}>
                             <span>
                                 <IconButton onClick={refresh} disabled={refreshing} aria-label={t('common.refresh', { defaultValue: 'Refresh' })}>

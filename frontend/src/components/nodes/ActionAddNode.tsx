@@ -4,7 +4,6 @@ import {
 } from '@/components/icons';
 import {
     Box,
-    IconButton,
     Typography,
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
@@ -12,7 +11,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import NodeTooltip from './NodeTooltip';
 import { getRouteGraphBorderColor, graphNodeBaseHoverStyles, graphNodeHoverStyles, nodeSpotlightSx, ROUTE_GRAPH_QUIET_CLASS, SMALL_NODE_STYLES, SMART_NODE_STYLES } from './styles';
-import { fontSizes } from '@/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 
 const { node } = { node: SMALL_NODE_STYLES };
 
@@ -65,7 +64,8 @@ const StyledAddProviderNode = styled(Box, {
     cursor: active ? 'pointer' : 'default',
     opacity: active ? 1 : 0.5,
     ...graphNodeBaseHoverStyles,
-    '&:hover': active ? {
+    // Keyboard focus gets the hover look (the base styles drop the outline).
+    '&:is(:hover, :focus-visible)': active ? {
         ...graphNodeHoverStyles(theme),
         borderStyle: 'solid',
     } : {},
@@ -89,9 +89,9 @@ export interface AddProviderNodeProps {
     /** Node variant only: the words under the plus, when the node adds
      * something more specific than a model (e.g. "Load balance"). */
     caption?: string;
-    /** Folds out of the layout until the rule is hovered or focused
+    /** Transparent (its place kept) until the rule is hovered or focused
      * (ROUTE_GRAPH_QUIET_CLASS). Off for a node that is the only thing in its
-     * place, e.g. an empty tier, or one inside an already-folding quiet row. */
+     * place, e.g. an empty tier, or one inside an already-quiet row. */
     quiet?: boolean;
 }
 
@@ -109,6 +109,7 @@ export const ActionAddNode: React.FC<AddProviderNodeProps> = ({
     const { t } = useTranslation();
     // Pulse when guidance (Quick Start → "Select a Model") points the user here.
     const spotlight = useAddModelSpotlight(active && !label);
+    const name = label ?? caption ?? t('rule.nodes.addModel', { defaultValue: 'Add model' });
 
     return (
         <NodeTooltip title={tooltip ?? label ?? t('rule.nodes.addModel', { defaultValue: 'Add model' })} placement="top">
@@ -121,6 +122,16 @@ export const ActionAddNode: React.FC<AddProviderNodeProps> = ({
                 wide={!!label}
                 widthOverride={width}
                 onClick={active ? onAdd : undefined}
+                role="button"
+                aria-label={name}
+                aria-disabled={!active || undefined}
+                tabIndex={active ? 0 : -1}
+                onKeyDown={active ? (e: React.KeyboardEvent) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onAdd();
+                    }
+                } : undefined}
             >
                 {/* Quiet until hovered, so once shown the words need not be dimmed too. */}
                 {label ? (
@@ -138,7 +149,7 @@ export const ActionAddNode: React.FC<AddProviderNodeProps> = ({
                         fontSize: fontSizes.micro,
                         lineHeight: 1.1
                     }}>
-                    {caption ?? t('rule.nodes.addModel', { defaultValue: 'Add model' })}
+                    {name}
                 </Typography></>)}
             </StyledAddProviderNode>
         </NodeTooltip>

@@ -15,6 +15,7 @@ import { PendingRequestCard, TranscriptHostProvider, approvalSubject, askQuestio
 import { Info, OpenInNew } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { ThreadStateMark, ThreadSubtitle } from './threadStatus';
+import type { Translate } from '@tingly/ui/utils/translate';
 
 /** How long a popover that has nothing left to answer stays before it closes itself. */
 export const CLEARED_CLOSE_MS = 1600;
@@ -54,7 +55,7 @@ export function ThreadRequestSubtitle({ thread }: { thread: Thread }) {
     );
 }
 
-function labelOf(t: (key: string, values?: Record<string, unknown>) => string, requests: PendingRequest[]) {
+function labelOf(t: Translate, requests: PendingRequest[]) {
     if (requests.length === 0) return t('thread.requests.answered');
     if (requests.length > 1) return t('thread.requests.many', { count: requests.length });
     return requests[0].kind === 'ask' ? t('thread.requests.question') : t('thread.requests.approval');
@@ -126,7 +127,7 @@ export function RequestCards({ thread, requests, onSettled }: { thread: Thread; 
     };
 
     return (
-        <TranscriptHostProvider rememberLabel={(tool) => t('thread.allowThread', { tool })}>
+        <TranscriptHostProvider rememberLabel={(tool) => t('thread.allowThread', { tool })} asker={thread.seq ? `#${thread.seq}` : thread.title}>
             <Box sx={{ display: 'grid', gap: 1 }}>
                 {requests.map((r) => (
                     <PendingRequestCard key={r.id} block={{ type: 'request', message: r.entry }} onRespond={respond} />

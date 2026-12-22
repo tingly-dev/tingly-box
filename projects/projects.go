@@ -54,6 +54,8 @@ type Model = project.Model
 type (
 	// Launcher routes a session's turns by a profile the host names.
 	Launcher = project.Launcher
+	// MCPLauncher supplies the optional MCP configuration for a worker or folder profile.
+	MCPLauncher = project.MCPLauncher
 	// Handoffer names the program that continues a session in a terminal.
 	Handoffer = project.Handoffer
 	// OutboxHost lets a host that reaches IM (Tingly Box) give Projects the
@@ -63,6 +65,11 @@ type (
 	OutboxHost = project.OutboxHost
 	// ChannelFile is a file a chat sent with a message.
 	ChannelFile = project.ChannelFile
+	// CommandSource lets a host supply config-defined composer commands
+	// (custom slash commands); see .design/custom-composer-commands.md.
+	CommandSource = project.CommandSource
+	// CustomCommand is one config-defined composer command.
+	CustomCommand = project.CustomCommand
 )
 
 // DefaultDataDir is where Projects keeps its data when the host does not say
@@ -77,12 +84,23 @@ type Options struct {
 	// thread worktrees. Empty keeps everything in memory and a temporary
 	// directory, which is what OpenAPI generation needs.
 	DataDir string
+	// ProtectedDirs are folders of the host's (its config, credentials and
+	// database) that the project files tab never opens or serves, even inside
+	// a project's directory. Projects' own DataDir is always protected.
+	ProtectedDirs []string
 	// Host provides the models and the Claude Code environment. Required.
 	Host Host
 	// Agents runs coordinator and thread turns; nil uses the Claude Code
 	// CLI. Tests pass a scripted stand-in (agentboot/engine/enginetest).
 	Agents *agentboot.AgentService
+	// Sessions tunes how long the Claude Code processes stay open between
+	// turns. The zero value takes the defaults.
+	Sessions SessionConfig
 }
+
+// SessionConfig is how long idle coordinator and thread processes stay open;
+// see the field docs.
+type SessionConfig = project.SessionConfig
 
 // App is Projects running inside a host.
 type App struct {
@@ -99,6 +117,7 @@ func New(opts Options) (*App, error) {
 		return nil, errors.New("projects: Options.Host is required")
 	}
 	dbPath, root := ":memory:", os.TempDir()
+	protected := append([]string{}, opts.ProtectedDirs...)
 	if opts.DataDir != "" {
 		dataDir, err := filepath.Abs(opts.DataDir)
 		if err != nil {
@@ -106,12 +125,13 @@ func New(opts Options) (*App, error) {
 		}
 		cfg := config.Config{DataDir: dataDir}
 		dbPath, root = cfg.DBPath(), cfg.ProjectsDir()
+		protected = append(protected, dataDir)
 	}
 	store, err := db.Open(dbPath, db.WithProjectsDir(root))
 	if err != nil {
 		return nil, err
 	}
-	deps := server.Deps{Store: store, Layout: project.Layout{Root: root}}
+	deps := server.Deps{Store: store, Layout: project.Layout{Root: root, Protected: protected}, Sessions: opts.Sessions}
 	if opts.Agents != nil {
 		deps.Agents = &project.Agents{Service: opts.Agents}
 	}
@@ -142,6 +162,17 @@ func (a *App) PublishFile(ctx context.Context, threadID, path, caption string) (
 // feature is switched on.
 func (a *App) Start(ctx context.Context) {
 	a.start.Do(func() { a.svc.Start(ctx) })
+}
+
+// ConfigChanged tells Projects that the host's agent configuration changed
+// (an applied Claude Code setting, a saved profile or gateway rule). Every
+// resident Claude Code process is brought to the new configuration without
+// waiting for its next turn: live controls are pushed, and a launch-time
+// change closes an idle process with no background work (its next turn
+// resumes the session). It returns at once; the refresh runs in the
+// background.
+func (a *App) ConfigChanged() {
+	a.svc.RefreshConfigsAsync()
 }
 
 // Close stops every thread's turn and Claude Code process, then closes the

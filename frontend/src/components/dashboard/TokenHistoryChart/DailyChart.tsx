@@ -12,15 +12,17 @@ import {
     Tooltip,
     ResponsiveContainer,
     Cell,
+    LabelList,
 } from 'recharts';
 import { useTheme } from '@mui/material/styles';
 import { getThemeChartStyles } from '../chartStyles';
-import { ChartWrapper, LegendItem, CustomTooltip } from './components';
+import { ChartWrapper, LegendItem, CustomTooltip, LowCacheSummaryChip, LowCacheMark } from './components';
 import {
     formatChartData,
     calculateLabelInterval,
     formatYAxis,
 } from './utils';
+import { lowCacheTone } from './lowCache';
 import type { TimeSeriesData, SeriesVisibility, SeriesKey } from './types';
 import { chartCursorFill } from '@/theme/dataviz';
 
@@ -28,12 +30,14 @@ interface DailyTokenHistoryChartProps {
     data: TimeSeriesData[];
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
     const theme = useTheme();
     const { t } = useTranslation();
     const chartStyles = getThemeChartStyles(theme);
 
-    const chartData = formatChartData(data, true);
+    const chartData = formatChartData(data, true, DAY_MS);
     const labelInterval = calculateLabelInterval(chartData.length);
 
     const [visibleSeries, setVisibleSeries] = useState<SeriesVisibility>({
@@ -41,6 +45,12 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
         input: true,
         output: true,
     });
+
+    // The bar that sits at the top of the stack decides where the low-cache
+    // marker is anchored: a label on the topmost *visible* series always lands
+    // on the stack's top edge, so hiding output/input moves the marker with it.
+    const topVisibleSeries: SeriesKey | undefined = (['output', 'input', 'cache'] as SeriesKey[])
+        .find((key) => visibleSeries[key]);
 
     // Calculate adaptive bar configuration based on data length
     const getBarConfig = (dataLength: number) => {
@@ -64,29 +74,48 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
 
     const hasData = chartData.length > 0;
 
+    // Warning dot above a low-cache bar. Drawn from the topmost visible stack
+    // segment so it always sits on the stack's top edge.
+    const renderLowCacheMark = (props: any) => {
+        const entry = chartData[props?.index];
+        if (!entry?.isLowCache) return null;
+        return (
+            <LowCacheMark
+                cx={(props.x ?? 0) + (props.width ?? 0) / 2}
+                cy={(props.y ?? 0) - 4}
+                tone={lowCacheTone(entry.cacheHitRate)}
+            />
+        );
+    };
+
     return (
         <ChartWrapper title={t('dashboard.chart.dailyTitle', { defaultValue: 'Token Usage Over Time (Daily)' })} hasData={hasData}>
             {hasData ? (
                 <>
-                    <Box sx={{ display: 'flex', justifyContent: 'flex-start', gap: 3, mb: 1 }}>
-                        <LegendItem
-                            label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
-                            color={chartStyles.token.cache.main}
-                            visible={visibleSeries.cache}
-                            onToggle={() => toggleSeries('cache')}
-                        />
-                        <LegendItem
-                            label={t('dashboard.chart.input', { defaultValue: 'Input' })}
-                            color={chartStyles.token.input.main}
-                            visible={visibleSeries.input}
-                            onToggle={() => toggleSeries('input')}
-                        />
-                        <LegendItem
-                            label={t('dashboard.chart.output', { defaultValue: 'Output' })}
-                            color={chartStyles.token.output.main}
-                            visible={visibleSeries.output}
-                            onToggle={() => toggleSeries('output')}
-                        />
+                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3, mb: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 3 }}>
+                            <LegendItem
+                                label={t('dashboard.chart.cacheRead', { defaultValue: 'Cache Read' })}
+                                color={chartStyles.token.cache.main}
+                                visible={visibleSeries.cache}
+                                onToggle={() => toggleSeries('cache')}
+                            />
+                            <LegendItem
+                                label={t('dashboard.chart.input', { defaultValue: 'Input' })}
+                                color={chartStyles.token.input.main}
+                                visible={visibleSeries.input}
+                                onToggle={() => toggleSeries('input')}
+                            />
+                            <LegendItem
+                                label={t('dashboard.chart.output', { defaultValue: 'Output' })}
+                                color={chartStyles.token.output.main}
+                                visible={visibleSeries.output}
+                                onToggle={() => toggleSeries('output')}
+                            />
+                        </Box>
+                        <Box sx={{ ml: 'auto' }}>
+                            <LowCacheSummaryChip points={chartData} />
+                        </Box>
                     </Box>
                     <ResponsiveContainer width="100%" height={280}>
                         <BarChart
@@ -94,6 +123,7 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                             data={chartData}
                             barGap={barConfig.barGap}
                             barCategoryGap={barConfig.barCategoryGap}
+                            margin={{ top: 12, right: 5, bottom: 5, left: 5 }}
                         >
                             <defs>
                                 <linearGradient id="colorInput" x1="0" y1="0" x2="0" y2="1">
@@ -156,6 +186,9 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                                         strokeWidth={0.5}
                                     />
                                 ))}
+                                {topVisibleSeries === 'cache' && (
+                                    <LabelList dataKey="cacheTokens" position="top" content={renderLowCacheMark} />
+                                )}
                             </Bar>
                             <Bar
                                 dataKey="inputTokens"
@@ -169,7 +202,11 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                                 animationBegin={100}
                                 animationDuration={800}
                                 animationEasing="ease-out"
-                            />
+                            >
+                                {topVisibleSeries === 'input' && (
+                                    <LabelList dataKey="inputTokens" position="top" content={renderLowCacheMark} />
+                                )}
+                            </Bar>
                             <Bar
                                 dataKey="outputTokens"
                                 name={t('dashboard.chart.outputTokens', { defaultValue: 'Output Tokens' })}
@@ -182,7 +219,11 @@ export function DailyTokenHistoryChart({ data }: DailyTokenHistoryChartProps) {
                                 animationBegin={200}
                                 animationDuration={800}
                                 animationEasing="ease-out"
-                            />
+                            >
+                                {topVisibleSeries === 'output' && (
+                                    <LabelList dataKey="outputTokens" position="top" content={renderLowCacheMark} />
+                                )}
+                            </Bar>
                         </BarChart>
                     </ResponsiveContainer>
                 </>

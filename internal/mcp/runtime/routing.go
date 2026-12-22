@@ -19,13 +19,7 @@ type RouteSource struct {
 	State      string        `json:"state"`
 	Error      string        `json:"error,omitempty"`
 	Processing string        `json:"processing"`
-	Advisor    *RouteAdvisor `json:"advisor,omitempty"`
 	Tools      []CatalogTool `json:"tools"`
-}
-type RouteAdvisor struct {
-	ProviderUUID string `json:"provider_uuid"`
-	ProviderName string `json:"provider_name,omitempty"`
-	Model        string `json:"model"`
 }
 type ProfileRoute struct {
 	ID       string        `json:"id"`
@@ -66,12 +60,6 @@ func (r *Runtime) Routing(ctx context.Context) RoutingSnapshot {
 		}
 		if SourceProvider(source) == typ.ToolProviderBuiltin {
 			route.Origin = "builtin"
-		}
-		if SourceImplementation(source) == typ.ToolImplementationVirtual {
-			route.Processing = "advisor"
-			if source.Advisor != nil {
-				route.Advisor = &RouteAdvisor{ProviderUUID: source.Advisor.ProviderUUID, Model: source.Advisor.Model}
-			}
 		}
 		for _, tool := range status.Tools {
 			tool.Enabled, tool.Usage = EffectiveToolPolicy(source, tool.Name)
@@ -155,6 +143,9 @@ func routeAddress(source typ.MCPSourceConfig) string {
 		}
 		return ""
 	}
+	if source.Command == "" {
+		return "" // in-process sources have neither
+	}
 	return filepath.Base(source.Command)
 }
 
@@ -163,9 +154,6 @@ func routeAddress(source typ.MCPSourceConfig) string {
 func routeError(source typ.MCPSourceConfig, detail string) string {
 	if detail == "" {
 		return ""
-	}
-	if source.Transport == "advisor" {
-		return "Advisor configuration or connection failed"
 	}
 	return "Tool source discovery failed; check connection configuration"
 }

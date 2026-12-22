@@ -9,6 +9,7 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentskills"
 )
 
 // SkillStandard specifies which skill standard to follow.
@@ -188,65 +189,37 @@ func (l *Loader) load() error {
 }
 
 func (l *Loader) loadFolder(dir string) error {
+	list, problems := agentskills.NewLoader(agentskills.Dir{Path: dir, Source: agentskills.SourceSkill}).List()
+	for _, p := range problems {
+		logger.WithError(p).WithField("dir", dir).Warn("failed to load skill")
+		if l.cfg.Strict {
+			return errors.Wrapf(p, "failed to load skill in: %s", dir)
+		}
+	}
+	for _, a := range list {
+		l.addSkill(fromAgentSkill(a))
+	}
+
+	// Dot-directories are per-agent folders (.agent-name/skill/SKILL.md).
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if !os.IsNotExist(err) {
 			return errors.Wrap(err, "failed to read directory")
 		}
-		return nil // Directory doesn't exist, skip it
+		return nil
 	}
-
 	for _, entry := range entries {
-		name := entry.Name()
-		isAgentFolder := strings.HasPrefix(name, ".")
-		entryPath := filepath.Join(dir, name)
-
-		// entry can be a symlink as well as a directory
-		// so we need to stat the entry to get the actual path
-		info, err := os.Stat(entryPath)
-		if err != nil {
-			if !os.IsNotExist(err) {
-				logger.WithError(err).WithField("path", entryPath).Warn("failed to stat entry")
-			}
+		if !strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-		if !info.IsDir() {
+		path := filepath.Join(dir, entry.Name())
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
 			continue
 		}
-
-		// Recursively load agent-specific skills
-		if isAgentFolder {
-			if err := l.loadFolder(entryPath); err != nil {
-				logger.WithError(err).WithField("agent_dir", entryPath).Warn("failed to load agent folder")
-			}
-			continue
+		if err := l.loadFolder(path); err != nil {
+			logger.WithError(err).WithField("agent_dir", path).Warn("failed to load agent folder")
 		}
-
-		// Check if this is a skill directory (contains SKILL.md)
-		skillMdPath := filepath.Join(entryPath, "SKILL.md")
-		if _, err := os.Stat(skillMdPath); os.IsNotExist(err) {
-			continue // Not a skill directory
-		}
-
-		skill, err := parseSkillFile(skillMdPath)
-		if err != nil {
-			logger.WithError(err).WithField("path", skillMdPath).Warn("failed to parse skill file")
-			if l.cfg.Strict {
-				return errors.Wrapf(err, "failed to parse skill: %s", skillMdPath)
-			}
-			continue
-		}
-
-		// Calculate relative location
-		rel, err := filepath.Rel(dir, skill.dir)
-		if err != nil {
-			rel = strings.TrimPrefix(skill.dir, dir)
-		}
-		skill.Location = filepath.ToSlash(rel)
-
-		l.addSkill(skill)
 	}
-
 	return nil
 }
 
@@ -271,22 +244,4 @@ func (l *Loader) addSkill(skill *Skill) {
 		"tags":     strings.Join(skill.Tags, ","),
 		"agents":   strings.Join(skill.Agents, ","),
 	}).Debug("skill loaded")
-}
-
-// parseSkillFile reads and parses a SKILL.md file.
-// If the frontmatter name is absent, the parent directory name is used as a fallback.
-func parseSkillFile(path string) (*Skill, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to read skill file")
-	}
-
-	dir := filepath.Dir(path)
-	skill, err := parseSkillContent(string(data), filepath.Base(dir), path)
-	if err != nil {
-		return nil, err
-	}
-	skill.dir = dir
-	skill.path = path
-	return skill, nil
 }

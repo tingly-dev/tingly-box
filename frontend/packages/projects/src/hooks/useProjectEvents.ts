@@ -1,8 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { apiFetch, type ThreadCounts } from '../client';
 
 export interface ProjectEvent {
-    type: 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator';
+    /**
+     * `channel_bindings` (an IM binding changed anywhere; no project) and
+     * `schedules` (a schedule of the project changed or ran) carry no data:
+     * the page reads its list again. `next_prompt` carries a thread's
+     * suggested next prompt ({ thread_id, text }; empty text takes it back).
+     */
+    type: 'thread_models_reset' | 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator' | 'channel_bindings' | 'schedules' | 'next_prompt';
     project_id: string;
     data: unknown;
     /** On a thread event: the project's thread counts after the change. */
@@ -42,16 +48,8 @@ export async function readEventStream(res: Response, onData: (data: string) => v
  * goes through the host's authentication like every other request.
  */
 export function useProjectEvents(projectId: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void) {
-    useEventStream(projectId ? `/api/v1/projects/${projectId}/events` : '', onEvent, onOpen);
-}
-
-/**
- * Every project's live events in one stream (the sidebar's and the folder
- * page's); streamed coordinator text is left out. Each event carries its
- * `project_id`.
- */
-export function useAllProjectEvents(onEvent: (ev: ProjectEvent) => void, onOpen?: () => void, enabled = true) {
-    useEventStream(enabled ? '/api/v1/projects/events' : '', onEvent, onOpen);
+    // Transcript entries come clipped, as the pages read them (useTranscript).
+    useEventStream(projectId ? `/api/v1/projects/${projectId}/events?clip=true` : '', onEvent, onOpen);
 }
 
 /**
@@ -89,13 +87,11 @@ export function openEventStream(url: string, onEvent: (ev: ProjectEvent) => void
 }
 
 function useEventStream(url: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void) {
-    const handler = useRef(onEvent);
-    const opened = useRef(onOpen);
-    handler.current = onEvent;
-    opened.current = onOpen;
+    const handleEvent = useEffectEvent(onEvent);
+    const handleOpen = useEffectEvent(() => onOpen?.());
 
     useEffect(() => {
         if (!url) return;
-        return openEventStream(url, (ev) => handler.current(ev), () => opened.current?.());
+        return openEventStream(url, (ev) => handleEvent(ev), () => handleOpen());
     }, [url]);
 }

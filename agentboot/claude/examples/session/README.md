@@ -5,7 +5,7 @@ This example demonstrates how to use the session management features of agentboo
 ## Building
 
 ```bash
-go build -o session ./agentboot/examples/session/main.go
+go build -o session ./agentboot/claude/examples/session/main.go
 ```
 
 ## Usage
@@ -91,12 +91,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/tingly-dev/tingly-box/agentboot/claude/claude"
+	ccsession "github.com/tingly-dev/tingly-box/agentboot/claude/session"
 )
 
 func main() {
 	// Create a session store
-	store, _ := claude.NewStore("") // Uses default ~/.claude/projects
+	store, _ := ccsession.NewStore("") // Uses default ~/.claude/projects
 
 	// List recent sessions
 	ctx := context.Background()

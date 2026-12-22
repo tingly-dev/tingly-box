@@ -83,6 +83,40 @@ func TestTransport_AutoCompactionWithoutASummaryStillReports(t *testing.T) {
 	assert.False(t, got[0].Result.Reported.Summary)
 }
 
+// A long compaction repeats status{compacting} every 30 seconds while it
+// works (Claude Code 2.1.x's compaction heartbeat): one compaction is still
+// one start. A later compaction starts again.
+func TestTransport_CompactingHeartbeatIsOneStart(t *testing.T) {
+	compacting := protocol.Event{Type: "system", Data: map[string]any{"type": "system", "subtype": "status", "status": "compacting"}}
+	success := protocol.Event{Type: "system", Data: map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "success"}}
+	boundary := protocol.Event{Type: "system", Data: map[string]any{"type": "system", "subtype": "compact_boundary",
+		"compact_metadata": map[string]any{"trigger": "auto", "pre_tokens": 624200.0, "post_tokens": 11100.0, "duration_ms": 82000.0}}}
+	next := protocol.Event{Type: "assistant", Data: map[string]any{"type": "assistant"}, Raw: `{"type":"assistant"}`}
+
+	tr := NewTransport()
+	got := compactEvents(tr, []protocol.Event{compacting, compacting, compacting, success, boundary, next})
+	require.Len(t, got, 2, "started once, then done")
+	assert.Equal(t, agentboot.CompactStarted, got[0].Phase)
+	assert.Equal(t, agentboot.CompactDone, got[1].Phase)
+
+	again := compactEvents(tr, []protocol.Event{compacting, compacting, success, boundary, next})
+	require.Len(t, again, 2, "the next compaction starts anew")
+	assert.Equal(t, agentboot.CompactStarted, again[0].Phase)
+
+	// A turn that ends mid-compaction (interrupted) ends it too.
+	result := protocol.Event{Type: "result", Data: map[string]any{"type": "result", "subtype": "error_during_execution"}}
+	got = compactEvents(tr, []protocol.Event{compacting, result, compacting})
+	require.Len(t, got, 2, "the cut-off compaction and the next one each start")
+
+	// A failed one ends it too.
+	tr = NewTransport()
+	failed := protocol.Event{Type: "system", Data: map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "failed", "compact_error": "too_few_groups"}}
+	got = compactEvents(tr, []protocol.Event{compacting, compacting, failed, compacting})
+	require.Len(t, got, 3)
+	assert.Equal(t, []string{agentboot.CompactStarted, agentboot.CompactFailed, agentboot.CompactStarted},
+		[]string{got[0].Phase, got[1].Phase, got[2].Phase})
+}
+
 func TestAgent_CompactPrompt(t *testing.T) {
 	a := &Agent{}
 	assert.Equal(t, "/compact", a.CompactPrompt(""))

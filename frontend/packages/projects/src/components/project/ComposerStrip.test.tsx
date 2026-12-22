@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadLink } from '../../client';
-import { autoAnswerOf, ComposerStrip } from './ComposerStrip';
+import { ComposerStrip } from './ComposerStrip';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -16,36 +16,9 @@ const thread = (o: Partial<Thread>): Thread => ({
 } as Thread);
 
 describe('ComposerStrip', () => {
-    it('defaults to waiting ten minutes in a project thread and to off in a folder session', () => {
-        expect(autoAnswerOf(thread({}))).toBe('delay');
-        expect(autoAnswerOf(thread({}), true)).toBe('off');
-        expect(autoAnswerOf(thread({ auto_answer: 'now' }), true)).toBe('now');
-    });
-
-    it('folds to the fact that matters now plus a count, and unfolds to one line per fact', () => {
-        const onAutoAnswer = vi.fn();
-        const th = thread({ branch: 'tb/fix-login', base_branch: 'main' });
-        const { rerender } = render(<ComposerStrip thread={th} onAutoAnswer={onAutoAnswer} />);
-        // Folded: the branch leads, the folder and the setting are counted.
-        expect(screen.getByText('tb/fix-login')).toBeInTheDocument();
-        expect(screen.getByText('+2')).toBeInTheDocument();
-        expect(screen.queryByText('app')).toBeNull();
-        // A question about to answer itself takes the line.
-        rerender(<ComposerStrip thread={th} onAutoAnswer={onAutoAnswer} autoAt={new Date().toISOString()} />);
-        expect(screen.getByText('strip.autoAt')).toBeInTheDocument();
-        expect(screen.queryByText('tb/fix-login')).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'strip.expand' }));
-        expect(screen.getByText('/work/app')).toBeInTheDocument();
-        expect(screen.getByText('tb/fix-login')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'strip.autoAnswer.change' }));
-        fireEvent.click(screen.getByText('strip.autoAnswer.now'));
-        expect(onAutoAnswer).toHaveBeenCalledWith('now');
-    });
-
-    it('names a folder session’s branch, and drops auto-answer once resolved', () => {
-        render(<ComposerStrip thread={thread({ head_branch: 'main', status: 'resolved' })} folder onAutoAnswer={vi.fn()} />);
-        expect(screen.getByText('main')).toBeInTheDocument();
-        expect(screen.queryByText('strip.autoAnswer.off')).toBeNull();
+    it('leaves where the thread runs to the rail and is not there without a link', () => {
+        render(<ComposerStrip thread={thread({ branch: 'tb/fix-login', base_branch: 'main' })} />);
+        expect(screen.queryByTestId('composer-strip')).toBeNull();
     });
 
     describe('linked issues and PRs', () => {
@@ -55,23 +28,26 @@ describe('ComposerStrip', () => {
             role: 'opened', state: 'open', refreshed_at: at(1), attempted_at: at(1), created_at: at(60), ...o,
         } as ThreadLink);
 
-        it('leads the folded line with the PR and what is wrong with it, ahead of the branch', () => {
-            const th = thread({ branch: 'tb/fix', base_branch: 'main', links: [link({ ci: 'failing', merge_state: 'conflicts' })] });
-            render(<ComposerStrip thread={th} onAutoAnswer={vi.fn()} />);
+        it('folds to one summary row, remembers it, and lists everything again when opened', () => {
+            const th = thread({ links: [link({ ci: 'failing' }), link({ number: 13, kind: 'issue', url: 'https://github.com/acme/w/issues/13' })] });
+            const { unmount } = render(<ComposerStrip thread={th} />);
             const strip = screen.getByTestId('composer-strip');
-            expect(within(strip).getByText('#12')).toBeInTheDocument();
-            expect(within(strip).getByText('links.checksFailing')).toBeInTheDocument();
-            expect(within(strip).getByText('links.conflicts')).toBeInTheDocument();
-            expect(within(strip).queryByText('tb/fix')).not.toBeInTheDocument();
-            // The PR, the branch, the folder and the setting: three more behind the lead.
-            expect(within(strip).getByText('+3')).toBeInTheDocument();
+            fireEvent.click(within(strip).getByRole('button', { name: /strip.title/ }));
+            expect(within(strip).queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
+            expect(within(strip).getByText('2')).toBeInTheDocument();
+            expect(within(strip).getByRole('img', { name: 'strip.needsLook' })).toBeInTheDocument();
+            unmount();
+            render(<ComposerStrip thread={th} />);
+            expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: /strip.title/ }));
+            expect(screen.getAllByRole('link')).toHaveLength(2);
         });
 
-        it('lists each link in the open strip with its title, state and the refresh and details buttons', () => {
+        it('lists each link under the title with its title, state and the refresh and details buttons', () => {
             const th = thread({ branch: 'tb/fix', links: [link({ ci: 'passing', merge_state: 'ready' })] });
-            render(<ComposerStrip thread={th} onAutoAnswer={vi.fn()} />);
-            fireEvent.click(screen.getByRole('button', { name: 'strip.expand' }));
+            render(<ComposerStrip thread={th} />);
             const strip = screen.getByTestId('composer-strip');
+            expect(within(strip).getByText('strip.title')).toBeInTheDocument();
             expect(within(strip).getByText('strip.pr')).toBeInTheDocument();
             const a = within(strip).getByRole('link', { name: '#12 Add the tool' });
             expect(a).toHaveAttribute('href', 'https://github.com/acme/w/pull/12');
@@ -80,7 +56,17 @@ describe('ComposerStrip', () => {
             expect(within(strip).getByRole('button', { name: /links\.detailsOf/ })).toHaveAttribute('aria-haspopup', 'dialog');
         });
 
-        it('puts an open PR first, then an open issue, then what finished, and keeps the strip short', () => {
+        it('offers an open PR\'s changes on its line, and nothing of the kind on an issue or a finished PR', () => {
+            const th = thread({ branch: 'tb/fix', links: [
+                link({ head: 'tb/fix', base: 'main' }),
+                link({ number: 13, title: 'Done', state: 'merged', head: 'x', base: 'main' }),
+                link({ kind: 'issue', number: 3, title: 'Flaky', url: 'https://github.com/acme/w/issues/3' }),
+            ] });
+            render(<ComposerStrip thread={th} />);
+            expect(screen.getAllByRole('button', { name: /links\.filesOf/ })).toHaveLength(1);
+        });
+
+        it('puts an open PR first, then an open issue, then what finished, and lists every one', () => {
             const th = thread({ links: [
                 link({ number: 1, state: 'merged', title: 'Old', created_at: at(10) }),
                 link({ number: 2, kind: 'issue', title: 'Bug', url: 'https://github.com/acme/w/issues/2', created_at: at(30) }),
@@ -88,21 +74,89 @@ describe('ComposerStrip', () => {
                 link({ number: 4, title: 'Older PR', created_at: at(120) }),
             ] });
             render(<ComposerStrip thread={th} />);
-            fireEvent.click(screen.getByRole('button', { name: 'strip.expand' }));
             const strip = screen.getByTestId('composer-strip');
-            expect(within(strip).getAllByRole('link').map((a) => a.textContent)).toEqual(['#3 New PR', '#4 Older PR', '#2 Bug']);
-            expect(within(strip).getByText('strip.moreLinks')).toBeInTheDocument();
+            expect(within(strip).getAllByRole('link').map((a) => a.textContent)).toEqual(['#3 New PR', '#4 Older PR', '#2 Bug', '#1 Old']);
+        });
+
+        describe('by width', () => {
+            // jsdom has no layout: each measured box reports the width its data-measure names.
+            let widths: Record<string, number> = {};
+            const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+            beforeEach(() => {
+                Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return widths[this.dataset.measure ?? ''] ?? 0; } });
+            });
+            afterEach(() => {
+                if (original) Object.defineProperty(HTMLElement.prototype, 'clientWidth', original);
+            });
+            const th = () => thread({ links: [link({ ci: 'failing' }), link({ number: 13, kind: 'issue', url: 'https://github.com/acme/w/issues/13' })] });
+            const controls = <button type="button">detail switch</button>;
+
+            it('shows each issue and PR as a chip beside the controls when they all fit, each opening it on GitHub', () => {
+                widths = { row: 800, chips: 200, trailing: 300 };
+                render(<ComposerStrip thread={th()} trailing={controls} />);
+                const strip = screen.getByTestId('composer-strip');
+                expect(strip).toHaveAttribute('data-shape', 'chips');
+                expect(within(strip).getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+                const chips = within(within(strip).getByRole('group', { name: 'strip.title' })).getAllByRole('link');
+                // One chip per link, in the strip's order, numbered and pointing at GitHub; the full list's lines are not there.
+                expect(chips.map((a) => a.getAttribute('data-link-pill'))).toEqual(['pr-12', 'issue-13']);
+                expect(chips.map((a) => a.textContent)).toEqual(['#12', '#13']);
+                expect(chips[0]).toHaveAttribute('href', 'https://github.com/acme/w/pull/12');
+                expect(chips[0]).toHaveAccessibleName(/acme\/w#12 Add the tool/);
+                // The failing PR carries the red dot.
+                expect(chips[0].querySelectorAll('span[aria-hidden]')).toHaveLength(1);
+                expect(chips[1].querySelectorAll('span[aria-hidden]')).toHaveLength(0);
+                expect(within(strip).queryByText('strip.title')).toBeNull();
+                expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
+            });
+
+            it('puts a list chip first that opens the strip\'s full list, with each line\'s buttons, and folds it again', () => {
+                widths = { row: 800, chips: 260, trailing: 300 };
+                render(<ComposerStrip thread={th()} trailing={controls} />);
+                const listChip = screen.getByRole('button', { name: 'links.titleCount' });
+                expect(within(screen.getByRole('group', { name: 'strip.title' })).getAllByRole('button')[0]).toBe(listChip);
+                expect(listChip).toHaveTextContent('2');
+                expect(listChip).toHaveAttribute('aria-expanded', 'false');
+                expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
+                fireEvent.click(listChip);
+                expect(listChip).toHaveAttribute('aria-expanded', 'true');
+                expect(screen.getByRole('link', { name: '#12 Add the tool' })).toBeInTheDocument();
+                expect(screen.getAllByRole('button', { name: 'links.refresh' })).toHaveLength(2);
+                expect(document.getElementById('composer-strip-body')).not.toBeNull();
+                fireEvent.click(listChip);
+                expect(screen.queryByRole('link', { name: '#12 Add the tool' })).toBeNull();
+            });
+
+            it('shows chips without controls too, one per link', () => {
+                widths = { row: 800, chips: 200 };
+                const t2 = thread({ links: [link({}), link({ number: 2, state: 'merged' }), link({ number: 3, kind: 'issue', url: 'https://github.com/acme/w/issues/3' })] });
+                render(<ComposerStrip thread={t2} />);
+                expect(screen.getByTestId('composer-strip')).toHaveAttribute('data-shape', 'chips');
+                expect(within(screen.getByRole('group', { name: 'strip.title' })).getAllByRole('link').map((a) => a.textContent)).toEqual(['#12', '#3', '#2']);
+            });
+
+            it('keeps the full-width strip under the controls when the chips and controls do not fit', () => {
+                widths = { row: 450, chips: 200, trailing: 300 };
+                render(<ComposerStrip thread={th()} trailing={controls} />);
+                const strip = screen.getByTestId('composer-strip');
+                expect(strip).toHaveAttribute('data-shape', 'strip');
+                expect(within(strip).queryByRole('button', { name: 'detail switch' })).toBeNull();
+                expect(screen.getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+                expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['#12 Add the tool', '#13 Add the tool']);
+                expect(document.getElementById('composer-strip-body')).not.toBeNull();
+            });
+
+            it('keeps only the controls without a link', () => {
+                widths = { row: 800, chips: 200, trailing: 300 };
+                render(<ComposerStrip thread={thread({})} trailing={controls} />);
+                expect(screen.queryByTestId('composer-strip')).toBeNull();
+                expect(screen.getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+            });
         });
 
         it('is there for a thread that has only links', () => {
             render(<ComposerStrip thread={thread({ cwd: '', links: [link({})] })} />);
             expect(screen.getByTestId('composer-strip')).toBeInTheDocument();
-        });
-
-        it('leaves the strip as it was for a thread with none', () => {
-            render(<ComposerStrip thread={thread({ branch: 'tb/fix' })} onAutoAnswer={vi.fn()} />);
-            expect(screen.getByText('tb/fix')).toBeInTheDocument();
-            expect(screen.queryByRole('button', { name: 'links.refresh' })).not.toBeInTheDocument();
         });
     });
 });

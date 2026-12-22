@@ -1,6 +1,6 @@
 import { Dialog, DialogContent } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import DialogHeader from '@/components/DialogHeader';
+import DialogHeader from '@tingly/ui/components/DialogHeader';
 import LogExplorer from '@/components/LogExplorer';
 
 interface ScenarioLogDialogProps {
@@ -14,7 +14,7 @@ interface ScenarioLogDialogProps {
 /**
  * One agent's Log: its requests (each opens into the request's journey),
  * today's usage, and the system log. The agent's page opens it from its one
- * Log button; every request across agents lives in System → Logs.
+ * Log button; every request across agents lives in Dashboard → Overview → Logs.
  */
 const ScenarioLogDialog = ({ open, onClose, scenario, title }: ScenarioLogDialogProps) => {
     const { t } = useTranslation();

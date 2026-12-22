@@ -4,10 +4,10 @@ import type {BotGroupDetail, DirectChatDetail, NotifyTarget} from '@/types/bot';
 // loadNotifyTargets lists every chat and group a bot has seen as one flat list
 // of NotifyTargets — the shape both the Notify work surface and the API guide
 // pick a destination from.
-export async function loadNotifyTargets(botUUID: string): Promise<NotifyTarget[]> {
+export async function loadNotifyTargets(botUUID: string, target?: Pick<NotifyTarget, 'kind' | 'id'>): Promise<NotifyTarget[]> {
     const [chatData, groupData] = await Promise.all([
-        api.listBotDirectChats(botUUID),
-        api.listBotGroups(botUUID),
+        target?.kind === 'group' ? {chats: []} : api.listBotDirectChats(botUUID),
+        target ? {groups: target.kind === 'group' ? [target] : []} : api.listBotGroups(botUUID),
     ]);
     const groupDetails: BotGroupDetail[] = await Promise.all(
         (groupData.groups || []).map((group: {id: string}) => api.getBotGroup(botUUID, group.id)),
@@ -37,5 +37,6 @@ export async function loadNotifyTargets(botUUID: string): Promise<NotifyTarget[]
         // until the UI can select and explain the replying Actor.
         can_reply: false,
     }));
-    return [...directTargets, ...groupTargets];
+    const targets = [...directTargets, ...groupTargets];
+    return target ? targets.filter(item => item.kind === target.kind && item.id === target.id) : targets;
 }

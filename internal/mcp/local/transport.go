@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -33,15 +32,6 @@ func NewTransportHandler(runtime *runtime.Runtime, registry *Registry, baseURL s
 		baseURL:  baseURL,
 		cfg:      cfg,
 	}
-}
-
-// isMCPEnabled checks if MCP feature is enabled via scenario flag
-func (t *TransportHandler) isMCPEnabled() bool {
-	if t.cfg == nil {
-		return false
-	}
-	return t.cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) ||
-		t.cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP)
 }
 
 // GetServer returns the MCPServer for a client, creating it if needed.
@@ -115,12 +105,6 @@ func (t *TransportHandler) isKnownSource(name string) bool {
 // HandleMCP is the Gin handler for MCP HTTP/SSE transport.
 // It handles both POST (JSON-RPC) and GET (SSE) requests.
 func (t *TransportHandler) HandleMCP(c *gin.Context) {
-	// Check if MCP is enabled
-	if !t.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "MCP feature is disabled"})
-		return
-	}
-
 	clientName := c.Param("client_name")
 	if clientName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "client_name is required"})

@@ -28,7 +28,7 @@ func workBuddyTestRouter(t *testing.T, rules []typ.Rule) (*gin.Engine, string) {
 	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
 	cfg.Rules = rules
-	h := NewHandler(cfg, "localhost")
+	h := NewHandler(cfg)
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.POST("/apply/workbuddy", h.ApplyWorkBuddyConfigFromState)
@@ -135,7 +135,7 @@ func TestRegisterRoutes_WorkBuddyEndpointsAreMounted(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
 	manager := swagger.NewRouteManager(engine)
-	NewHandler(cfg, "localhost").RegisterRoutes(&module.Routes{V1: manager.NewGroup("api", "v1", "")})
+	NewHandler(cfg).RegisterRoutes(&module.Routes{V1: manager.NewGroup("api", "v1", "")})
 
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/config/workbuddy/status"},

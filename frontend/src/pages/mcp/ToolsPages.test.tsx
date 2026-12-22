@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import MCPServerToolsPage from './MCPServerToolsPage';
 import MCPToolsPage from './MCPToolsPage';
 
 const mocks = vi.hoisted(() => ({
+    sources: [] as Array<Record<string, unknown>>,
     reload: vi.fn(),
     run: vi.fn(),
     loading: false,
@@ -17,9 +17,8 @@ vi.mock('react-i18next', () => ({
 vi.mock('./useMCPWorkspace', () => ({
     useMCPWorkspace: () => ({
         ...mocks,
-        config: { sources: [] },
+        config: { sources: mocks.sources },
         routing: { sources: [] },
-        enabled: true,
     }),
 }));
 vi.mock('./MCPSourceDrawer', () => ({ default: () => null }));
@@ -31,10 +30,10 @@ beforeEach(() => {
     mocks.loading = false;
     mocks.checking = false;
     mocks.busy = false;
+    mocks.sources = [];
 });
 
 describe.each([
-    { title: 'Server Tools', Page: MCPServerToolsPage },
     { title: 'MCP Tools', Page: MCPToolsPage },
 ])('$title page layout', ({ title, Page }) => {
     it('uses the shared page heading and keeps refresh wired to the workspace', () => {
@@ -63,3 +62,4 @@ it('still opens and validates the MCP connection dialog', () => {
     expect(within(dialog).getByRole('button', { name: 'Connect and inspect tools' })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 });
+

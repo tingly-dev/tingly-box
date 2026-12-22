@@ -16,12 +16,12 @@ import (
 
 // QuotaProvider gives the smart-routing stage read access to quota usage
 // (ai/quota) so the service_quota position can compare against provider
-// usage. The stage only declares what it needs — usage for a provider —
-// and leaves freshness policy to the implementation (quota.Manager serves
-// stored data kept fresh by its background refresher). *quota.Manager
-// satisfies this.
+// usage. It offers only the decision read: CurrentQuota answers with a
+// reading only while it is fresh, so a last-known reading kept past a failed
+// fetch (or one simply too old) is unknown here (.design/quota-freshness.md).
+// *quota.Manager satisfies this.
 type QuotaProvider interface {
-	GetQuota(ctx context.Context, providerUUID string) (*quota.ProviderUsage, error)
+	CurrentQuota(ctx context.Context, providerUUID string) (*quota.ProviderUsage, error)
 }
 
 // SmartRoutingStage evaluates smart routing rules and returns matched services.
@@ -91,6 +91,7 @@ func requestSnapshot(reqCtx *smartrouting.RequestContext) map[string]interface{}
 		"latest_type":      reqCtx.LatestContentType,
 		"estimated_tokens": reqCtx.EstimatedTokens,
 		"latest_user_head": requestHead(reqCtx.GetLatestUserMessage()),
+		"first_user_head":  requestHead(reqCtx.GetFirstUserMessage()),
 		"system_msg_count": len(reqCtx.SystemMessages),
 		"user_msg_count":   len(reqCtx.UserMessages),
 	}
@@ -408,10 +409,9 @@ func (s *SmartRoutingStage) collectAllQuotaInfo(ctx context.Context, rules []sma
 			}
 			pctPtr, looked := pctByProvider[svc.Provider]
 			if !looked {
-				// A usage carrying LastError is the last good reading kept past a
-				// failed refresh, possibly hours old: shown to people, but not
-				// something to route on.
-				if usage, err := s.quotaProvider.GetQuota(ctx, svc.Provider); err == nil && usage != nil && usage.LastError == "" {
+				// Only a current reading routes; a last-known one kept past a
+				// failed refresh is shown to people, not routed on.
+				if usage, err := s.quotaProvider.CurrentQuota(ctx, svc.Provider); err == nil && usage != nil {
 					if pct, ok := usage.Pct(quota.WindowKindLimit); ok {
 						pctPtr = &pct
 					}

@@ -3,10 +3,12 @@ package request
 import (
 	"encoding/json"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/responses"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/responses"
+	"github.com/openai/openai-go/v4/shared"
+
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
 
 // ConvertAnthropicV1ToResponsesRequest converts Anthropic v1 request to OpenAI Responses API format
@@ -48,14 +50,15 @@ func ConvertAnthropicV1ToResponsesRequest(anthropicReq *anthropic.MessageNewPara
 		params.MaxOutputTokens = param.NewOpt(anthropicReq.MaxTokens)
 	}
 
-	// Copy temperature
-	if anthropicReq.Temperature.Value > 0 {
-		params.Temperature = param.NewOpt(anthropicReq.Temperature.Value)
+	// Copy temperature. Validity (not Value > 0) distinguishes an explicit 0,
+	// which is a meaningful sampling setting, from an unset field.
+	if temp := SamplingTemperature(anthropicReq); temp.Valid() {
+		params.Temperature = param.NewOpt(temp.Value)
 	}
 
-	// Copy top_p
-	if anthropicReq.TopP.Value > 0 {
-		params.TopP = param.NewOpt(anthropicReq.TopP.Value)
+	// Copy top_p (same explicit-0 rule as temperature).
+	if topP := SamplingTopP(anthropicReq); topP.Valid() {
+		params.TopP = param.NewOpt(topP.Value)
 	}
 
 	applyAnthropicThinkingToResponses(params, viewAnthropicV1Request(anthropicReq))
@@ -96,10 +99,10 @@ func convertV1MessagesToResponsesInput(messages []anthropic.MessageParam) respon
 	var inputItems responses.ResponseInputParam
 
 	for _, msg := range messages {
-		if string(msg.Role) == "user" {
+		if msgparam.Role(msg) == "user" {
 			items := convertV1UserMessageToResponsesInput(msg)
 			inputItems = append(inputItems, items...)
-		} else if string(msg.Role) == "assistant" {
+		} else if msgparam.Role(msg) == "assistant" {
 			items := convertV1AssistantMessageToResponsesInput(msg)
 			inputItems = append(inputItems, items...)
 		}
@@ -176,7 +179,7 @@ func convertV1UserMessageToResponsesInput(msg anthropic.MessageParam) []response
 	var items []responses.ResponseInputItemUnionParam
 
 	var hasToolResult bool
-	for _, block := range msg.Content {
+	for _, block := range msgparam.Content(msg) {
 		if block.OfToolResult != nil {
 			hasToolResult = true
 			break
@@ -185,7 +188,7 @@ func convertV1UserMessageToResponsesInput(msg anthropic.MessageParam) []response
 
 	if hasToolResult {
 		// When there are tool_result blocks, we need to create separate items
-		for _, block := range msg.Content {
+		for _, block := range msgparam.Content(msg) {
 			if block.OfToolResult != nil {
 				items = append(items, responsesFunctionCallOutputFromToolResult(block.OfToolResult))
 			} else if block.OfImage != nil {
@@ -208,8 +211,8 @@ func convertV1UserMessageToResponsesInput(msg anthropic.MessageParam) []response
 		return items
 	}
 
-	contentList := make(responses.ResponseInputMessageContentListParam, 0, len(msg.Content))
-	for _, block := range msg.Content {
+	contentList := make(responses.ResponseInputMessageContentListParam, 0, len(msgparam.Content(msg)))
+	for _, block := range msgparam.Content(msg) {
 		switch {
 		case block.OfText != nil:
 			if block.OfText.Text == "" {
@@ -243,14 +246,14 @@ func convertV1AssistantMessageToResponsesInput(msg anthropic.MessageParam) []res
 	var textBlocks []anthropic.TextBlockParam
 
 	// Process content blocks to collect text and find tool_use blocks
-	for _, block := range msg.Content {
+	for _, block := range msgparam.Content(msg) {
 		if block.OfText != nil {
 			textBlocks = append(textBlocks, *block.OfText)
 		}
 	}
 
 	// First, handle tool_use blocks
-	for _, block := range msg.Content {
+	for _, block := range msgparam.Content(msg) {
 		if block.OfToolUse != nil {
 			// Convert tool_use to Responses API function call
 			argsJSON, _ := json.Marshal(block.OfToolUse.Input)
@@ -279,7 +282,7 @@ func convertV1AssistantMessageToResponsesInput(msg anthropic.MessageParam) []res
 
 func anthropicV1MessagesHaveRepresentableCacheControl(messages []anthropic.MessageParam) bool {
 	for _, message := range messages {
-		for _, block := range message.Content {
+		for _, block := range msgparam.Content(message) {
 			cacheControl := block.GetCacheControl()
 			if cacheControl == nil || param.IsOmitted(*cacheControl) {
 				continue
@@ -294,7 +297,7 @@ func anthropicV1MessagesHaveRepresentableCacheControl(messages []anthropic.Messa
 
 func anthropicV1MessagesHaveToolUseCacheControl(messages []anthropic.MessageParam) bool {
 	for _, message := range messages {
-		for _, block := range message.Content {
+		for _, block := range msgparam.Content(message) {
 			if block.OfToolUse != nil && !param.IsOmitted(block.OfToolUse.CacheControl) {
 				return true
 			}

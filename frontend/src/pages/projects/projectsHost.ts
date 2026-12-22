@@ -3,35 +3,50 @@
 // Projects sidebar (ProjectsNav); both are lazy, so the package, its strings
 // and everything they import stay out of the eager bundle.
 import type { ProjectsHost } from '@tingly/projects';
-import { en as projectsEn } from '@tingly/projects/locales/en';
-import { ru as projectsRu } from '@tingly/projects/locales/ru';
-import { zh as projectsZh } from '@tingly/projects/locales/zh';
 import i18n from '@/i18n';
 import { notify } from '@/utils/notify';
-import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
+import { notifyProjectsChanged, projectsDownloadLink, projectsFetch } from '@/services/projectsApi';
+import { host } from '@/host';
+import { subscribeProjectsEvents } from '@/services/projectsEvents';
+import { readProjectsList } from '@/services/projectsList';
 import { imHost } from './imHost';
+import { remoteHostName } from '@/features/remoteHosts/useRemoteHosts';
 import { sessionSlots } from './session/sessionSlots';
 
 // The package's own strings live in the `projects` namespace, apart from
 // Tingly Box's (they share key names such as projects.*, common.*, nav.*).
-// Added once, when this chunk first loads and before anything renders. Only
-// en, zh and ru exist; any other language falls back to English.
+// The i18n backend (src/i18n) fetches them for the current language and its
+// English fallback only; asking here, when this chunk loads, starts the fetch
+// before the pages render (their useTranslation('projects') would otherwise
+// wait for it). A language switch fetches the new language's bundle first.
 // (The transcript inside the thread view uses projects.transcript.* in the
 // default namespace, which ships with Tingly Box's own bundles.)
-for (const [lng, bundle] of [['en', projectsEn], ['zh', projectsZh], ['ru', projectsRu]] as const) {
-    if (!i18n.hasResourceBundle(lng, 'projects')) {
-        i18n.addResourceBundle(lng, 'projects', bundle, true, true);
-    }
-}
+void i18n.loadNamespaces('projects');
 
 export const projectsHost: ProjectsHost = {
     fetch: projectsFetch,
+    // Downloads stream through a signed link; the desktop window saves through the shell.
+    download: { link: projectsDownloadLink, saveBlob: (blob, name) => host.saveFile(blob, name) },
     paths: {
         list: '/projects',
         project: (id) => `/projects/${id}`,
-        folder: (path) => (path ? `/projects/folder?path=${encodeURIComponent(path)}` : '/projects/folder'),
-        im: '/projects/im',
+        // A remote host's folder is the same page, for that host's folders
+        // (.design/remote-hosts.md D14).
+        folder: (path, host) => {
+            const q = new URLSearchParams();
+            if (path) q.set('path', path);
+            if (host) q.set('host', host);
+            const s = q.toString();
+            return s ? `/projects/folder?${s}` : '/projects/folder';
+        },
+        // Chats are bound on the bot page, next to the bots that carry them.
+        im: '/bots/overview',
     },
+    // The rail's waiting dot keeps the all-projects stream open on every
+    // page; the Projects pages share that one connection.
+    allEvents: (onEvent, onReopen) => subscribeProjectsEvents((ev) => onEvent(ev as Parameters<typeof onEvent>[0]), onReopen),
+    // The rail's waiting dot reads the same list: one read serves both.
+    readProjects: () => readProjectsList() as unknown as ReturnType<NonNullable<ProjectsHost['readProjects']>>,
     // The rail's waiting dot is the nav that reflects projects.
     onProjectsChanged: notifyProjectsChanged,
     notify: (message, severity = 'info') => {
@@ -42,4 +57,5 @@ export const projectsHost: ProjectsHost = {
     session: sessionSlots,
     // Chat bots and their chats come from Remote; bindings are Projects' own.
     im: imHost,
+    hostName: remoteHostName,
 };

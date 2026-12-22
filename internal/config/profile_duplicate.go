@@ -41,8 +41,10 @@ func (c *Config) DuplicateProfile(baseScenario typ.RuleScenario, sourceID, name 
 			return typ.ProfileMeta{}, fmt.Errorf("scenario '%s' has no profiles", base)
 		}
 		// The main config has no profile overrides; the copy inherits them
-		// from it like any profile.
+		// from it like any profile. Its MCP choice is a scenario flag, not a
+		// profile field, so it is carried over here.
 		source = typ.ProfileMeta{Name: ProfileMainID, Unified: true}
+		source.MCPProfile = c.scenarioMCPProfileLocked(baseScenario, c.scenarioConfigLocked(baseScenario))
 	} else {
 		i := slices.IndexFunc(profiles, func(p typ.ProfileMeta) bool { return p.ID == sourceID })
 		if i < 0 {

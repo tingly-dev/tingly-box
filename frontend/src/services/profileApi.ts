@@ -2,6 +2,7 @@
 // and per-scenario profile CRUD incl. Claude Code profile preferences.
 import type {components} from '@/client';
 import {controlApi} from './openapi';
+import {readCached} from './readCache';
 
 export type ClaudeCodeModels = components['schemas']['ClaudeCodeModelsData'];
 export type ClaudeCodeModelTier = components['schemas']['ClaudeCodeModelTier'];
@@ -63,6 +64,14 @@ export const profileApi = {
         }));
     },
 
+    // The MCP profile a Claude Code profile's launches connect to; '' is none.
+    setProfileMCPProfile: async (scenario: string, id: string, mcpProfile: string): Promise<any> =>
+        controlApi((client, headers) => client.PUT('/api/v1/scenario/{scenario}/profiles/{id}', {
+            headers,
+            params: {path: {scenario, id}},
+            body: {mcp_profile: mcpProfile},
+        })),
+
     deleteProfile: async (scenario: string, id: string): Promise<any> => {
         return controlApi((client, headers) => client.DELETE('/api/v1/scenario/{scenario}/profiles/{id}', {
             headers,
@@ -73,11 +82,14 @@ export const profileApi = {
     // The model tiers Claude Code can be asked for under the main routing
     // ('') or a profile, each with its current route. Resolves undefined on
     // failure (controlApi reports errors in-band).
+    // The model pickers of a thread's composer and of its project's defaults
+    // ask for the same list a moment apart, so it is reused for a few seconds
+    // (readCache: dropped on any write through the API client).
     getClaudeCodeModels: async (profile: string): Promise<ClaudeCodeModels | undefined> => {
-        const res = await controlApi((client, headers) => client.GET('/api/v1/scenario/{scenario}/models', {
+        const res = await readCached(`claude-code-models:${profile}`, () => controlApi((client, headers) => client.GET('/api/v1/scenario/{scenario}/models', {
             headers,
             params: {path: {scenario: 'claude_code'}, query: {profile}},
-        }));
+        })));
         return res?.success ? res.data : undefined;
     },
 
@@ -109,12 +121,13 @@ export const profileApi = {
         scenario: string,
         id: string,
         preferences: Record<string, string>,
-        defaultMode: string,
+        overrideKeys: string[],
+        defaultMode?: string,
     ): Promise<any> => {
         return controlApi((client, headers) => client.PUT('/api/v1/scenario/{scenario}/profiles/{id}/claude-config', {
             headers,
             params: {path: {scenario, id}},
-            body: {preferences, defaultMode},
+            body: {preferences, defaultMode, overrideKeys},
         }));
     },
 

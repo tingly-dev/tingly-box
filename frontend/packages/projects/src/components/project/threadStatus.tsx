@@ -1,10 +1,14 @@
+import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle, CircleDashed, GitCommit, Merge, Spinner, Star, Stream } from '../icons';
+import { CheckCircle, CircleDashed, Merge, Spinner, Star, Stream } from '../icons';
 import type { Thread } from '../../client';
 import { radius } from '@tingly/ui/theme/radius';
+import { ThreadLinkPills } from './ThreadLinkPills';
+import { ConflictBadges, conflicted } from './ConflictBadge';
+import { stripLinks } from './linkView';
 
 /** Overview groups, in the order the Overview shows them: what runs first,
  * then what needs the user, then what waits for review. */
@@ -84,6 +88,23 @@ export function ThreadState({ status, compact, queued }: { status: string; compa
     );
 }
 
+/** How a thread is mentioned: "#3 Title", the tag IM chats already use; a
+ * thread without a number (the coordinator) is its title. */
+export const threadRef = (thread: Pick<Thread, 'seq' | 'title'>) => (thread.seq > 0 ? `#${thread.seq} ${thread.title}` : thread.title);
+
+/** The thread's number in the project, muted before its title: the `#3` that
+ * `#3` in IM and the coordinator's thread tools take. Nothing for the
+ * coordinator (0). */
+export function ThreadNumber({ seq }: { seq: number }) {
+    if (!(seq > 0)) return null;
+    return <Box component="span" data-thread-number sx={{ mr: 0.75, color: 'text.disabled', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>#{seq}</Box>;
+}
+
+/** A thread's title as rows and cards show it: its number, then the title. */
+export function NumberedTitle({ thread }: { thread: Pick<Thread, 'seq' | 'title'> }) {
+    return <><ThreadNumber seq={thread.seq} />{thread.title}</>;
+}
+
 const mono = { fontFamily: fontMono } as const;
 
 /** One line of backend text where `backticks` mark a literal (a command, a
@@ -104,7 +125,10 @@ export function InlineCode({ text }: { text: string }) {
 export function ThreadSubtitle({ thread }: { thread: Thread }) {
     const { t } = useTranslation('projects');
     if (needsUser(thread.status) && thread.wait_reason) return <InlineCode text={thread.wait_reason} />;
-    if (thread.status === 'working' && thread.queued) return <>{t('thread.queuedSubtitle')}</>;
+    if (thread.status === 'working' && thread.queued) {
+        // Where it waits, when the server knows: the project's concurrency limit is reached.
+        return <>{thread.queue ? t('thread.queuedPlace', thread.queue) : t('thread.queuedSubtitle')}</>;
+    }
     // A report from an earlier turn would read as the news; what it runs now is.
     if (thread.status === 'working' && thread.running_tasks > 0) return <>{t('thread.tasksSubtitle', { count: thread.running_tasks })}</>;
     const report = (thread.last_report || '').split('\n').find((l) => l.trim() !== '');
@@ -119,13 +143,15 @@ const pill = {
     '& svg': { fontSize: 13 },
 } as const;
 
-/** A thread's work at a glance, as small pills: its commits, or that it was
- * merged. Nothing for a thread without a branch; the details sit in the
- * tooltip, so the pill stays one icon and one word wherever it shows. The
- * running-tasks pill is a count of what is running elsewhere: given
- * `onTasks` it opens what the count counts, instead of only explaining
- * itself. */
-export function ThreadBadges({ thread, tasks: showTasks = true, onTasks }: { thread: Thread; /** False where the tasks already have their own control (the open thread's header). */ tasks?: boolean; /** Opens the thread's task list from the pill; without it the pill stays a plain count. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void }) {
+/** A thread at a glance, as small pills: on a card its issues and PRs
+ * (`ThreadLinkPills`, `links`), that its work was merged, and the background
+ * tasks it runs. Never its commits: a count of commits says nothing about
+ * what to do next (the rail's Pull requests card has them). On a card whose leading pill is
+ * the merged PR of the thread's own branch, that pill already says merged. The details sit in the
+ * tooltip, so a pill stays one icon and one word. The running-tasks pill is a
+ * count of what is running elsewhere: given `onTasks` it opens what the count
+ * counts, instead of only explaining itself. */
+export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks = false, onTasks }: { thread: Thread; /** False where the tasks already have their own control (the open thread's header). */ tasks?: boolean; /** True on a card: its issues and PRs as pills (the list unfolds them under the row instead). */ links?: boolean; /** Opens the thread's task list from the pill; without it the pill stays a plain count. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void }) {
     const { t } = useTranslation('projects');
     const open = (e: { stopPropagation(): void; currentTarget: HTMLElement }) => {
         e.stopPropagation();
@@ -142,26 +168,19 @@ export function ThreadBadges({ thread, tasks: showTasks = true, onTasks }: { thr
             <Stream />{t('thread.tasksBadge', { count: thread.running_tasks })}
         </Box>
     );
-    if (thread.merged_at) {
-        return (
-            <>
-                <Box component="span" title={t('thread.mergedInto', { base: thread.base_branch })}
-                    sx={pill}>
-                    <Merge />{t('thread.mergedBadge')}
-                </Box>
-                {tasks}
-            </>
+    const links = showLinks && <ThreadLinkPills thread={thread} />;
+    // A conflicting PR is something to act on wherever the thread shows, with its Resolve.
+    const conflicts = thread.status !== 'resolved' && (thread.links ?? []).some(conflicted) ? <ConflictBadges thread={thread} /> : null;
+    const lead = showLinks ? stripLinks(thread.links)[0] : undefined;
+    const mergedPr = lead?.kind === 'pr' && lead.state === 'merged' && !!thread.branch && lead.head === thread.branch;
+    let work: ReactNode = null;
+    if (thread.merged_at && !mergedPr) {
+        work = (
+            <Box component="span" title={t('thread.mergedInto', { base: thread.base_branch })} sx={pill}>
+                <Merge />{t('thread.mergedBadge')}
+            </Box>
         );
     }
-    if (!thread.branch || thread.commits_ahead === 0) return tasks || null;
-    return (
-        <>
-            <Box component="span"
-                title={[thread.branch, t('thread.commits', { count: thread.commits_ahead }), t('thread.files', { count: thread.files_changed })].filter(Boolean).join(' · ')}
-                sx={pill}>
-                <GitCommit />{t('thread.commits', { count: thread.commits_ahead })}
-            </Box>
-            {tasks}
-        </>
-    );
+    if (!links && !conflicts && !work && !tasks) return null;
+    return <>{links}{conflicts}{work}{tasks}</>;
 }

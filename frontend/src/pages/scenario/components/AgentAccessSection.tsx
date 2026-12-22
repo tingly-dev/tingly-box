@@ -2,15 +2,18 @@ import { Box, ButtonBase, Card, Collapse, Tooltip, Typography } from '@mui/mater
 import { ExpandMore as ExpandMoreIcon } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fontMono } from '@/theme/fonts';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import ConfigRow from '@/components/ConfigRow';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
+import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
 // Room kept at the card's right edge for the fold chevron, in both states, so
 // the row's own actions (Local | Docker, copy) never run underneath it at narrow
 // widths and the first row sits in the same place whether folded or open.
 const CHEVRON_GUTTER = 6;
+// The phone shell has no width to spare: just clear the chevron.
+const PHONE_CHEVRON_GUTTER = 4;
 
 const PREF_KEY = (scenario: string) => `agent-access-expanded-${scenario}`;
 
@@ -55,11 +58,11 @@ export interface AgentAccessSectionProps {
      */
     foldedContent?: React.ReactNode;
     /**
-     * Shown under the folded URL row — only for state that deviates from the
-     * default (a plugin switched on), so the folded card
-     * stays one quiet line until something actually differs.
+     * The plugins row: shown folded and open alike — under the folded URL row,
+     * and as the last row of the open card — so what the plugins do is never
+     * hidden behind the fold.
      */
-    foldedExtras?: React.ReactNode;
+    plugins?: React.ReactNode;
 }
 
 /**
@@ -68,8 +71,9 @@ export interface AgentAccessSectionProps {
  * line with the Base URL; the whole line opens it. The fold chevron sits at
  * the card's right edge, as on the rule cards.
  */
-export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded, onToggle, url, children, foldedContent, foldedExtras }) => {
+export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded, onToggle, url, children, foldedContent, plugins }) => {
     const { t } = useTranslation();
+    const gutter = usePhoneShell() ? PHONE_CHEVRON_GUTTER : CHEVRON_GUTTER;
     const label = t(expanded ? 'agentAccess.collapse' : 'agentAccess.expand');
     // Folded and open are two different buttons, so toggling would drop keyboard
     // focus to the page: hand it to the new one.
@@ -137,10 +141,10 @@ export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded
                     aria-label={label}
                     sx={{ display: 'block', width: '100%', textAlign: 'left', '&:hover': { backgroundColor: 'action.hover' } }}
                 >
-                    {/* With extras below, the bottom padding moves to the extras
-                        wrapper so the URL→extras gap matches the card's own
+                    {/* With plugins below, the bottom padding moves to the plugins
+                        wrapper so the URL→plugins gap matches the card's own
                         top/bottom rhythm (8 + 4 on each side of the row). */}
-                    <Box sx={{ pt: 1, pb: foldedExtras ? 0.5 : 1, pr: CHEVRON_GUTTER }}>
+                    <Box sx={{ pt: 1, pb: plugins ? 0.5 : 1, pr: gutter }}>
                         <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                             <Box sx={{ px: 2, py: 0.5 }}>
                                 {foldedContent ?? (
@@ -167,17 +171,25 @@ export const AgentAccessSection: React.FC<AgentAccessSectionProps> = ({ expanded
                     <Box sx={{ position: 'absolute', top: 12, right: 22, p: 0.25, display: 'flex' }}>{chevron}</Box>
                 </ButtonBase>
             )}
-            {!expanded && foldedExtras && (
+            {!expanded && plugins && (
                 // Same row wrappers as the folded URL row above — just without
-                // its ButtonBase, so the extras' own controls stay clickable.
-                <Box sx={{ pt: 0.5, pb: 1, pr: CHEVRON_GUTTER }}>
+                // its ButtonBase, so the plugins' own controls stay clickable.
+                <Box sx={{ pt: 0.5, pb: 1, pr: gutter }}>
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
-                        <Box sx={{ px: 2, py: 0.5 }}>{foldedExtras}</Box>
+                        <Box sx={{ px: 2, py: 0.5 }}>{plugins}</Box>
                     </Box>
                 </Box>
             )}
             <Collapse in={expanded} timeout={0} unmountOnExit>
-                <Box sx={{ pt: 1, pb: 1, pr: CHEVRON_GUTTER }}>{children}</Box>
+                <Box sx={{ pt: 1, pb: 1, pr: gutter }}>
+                    {children}
+                    {/* The open card's last row; pt:1 matches the card's edge rhythm. */}
+                    {plugins && (
+                        <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
+                            <Box sx={{ px: 2, pt: 1 }}>{plugins}</Box>
+                        </Box>
+                    )}
+                </Box>
             </Collapse>
         </Card>
     );

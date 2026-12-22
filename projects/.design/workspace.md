@@ -34,7 +34,15 @@
 
 旧项目没有新字段时，目录类型视为 Git、模式继承旧 `disable_worktree`、主目录为第一项；读取时不重新检查磁盘。旧客户端的全局开关仍统一作用于 Git 目录（无法表达混合模式），普通目录始终 shared。修改目录、主目录或模式只影响新线程；已有线程保留自己的 cwd 和分支。删除目录配置只是移除引用，绝不删除共享目录中的文件。检查目录会解析符号链接；Git 子目录沿用仓库根，普通目录保留选定路径；不接收与 Projects 数据根重叠的目录。
 
+启动线程按**目录本身**核对选择：配置路径 realpath 归一（符号链接、`..`、尾部斜杠是同一个目录），shared 线程只要求目录还在——`git init`、`.git` 被删、外面新建仓库都不改变目录身份；worktree 线程还要求它仍是 Git 仓库根，否则提示改成 shared 或重选目录；目录不存在时提示到设置里重选。
+
+没有任何提交的 Git 仓库（刚 `git init`，或 clone 了空仓库）仍算 Git 目录，可以直接添加：它的 HEAD 未出生但分支名已知，默认模式取 `shared`（worktree 需要基线提交才能切分支），inspect 返回 `empty` 供 UI 提示。显式要求 `worktree` 时拒绝并说明“先做一次初始提交，或改用 shared”，而不是把 git 的 `rev-parse` 报错抛给用户；已有线程若因配置或仓库被清空而落到这种状态，启动时给出同样的提示。
+
 项目对话中的模式选择只提交主目录路径与新模式，由服务端读取最新配置后修改该项；若主目录已改变则返回冲突，避免旧页面覆盖别的目录。项目设置保存完整列表时仍是整体替换，不解决多个设置页面同时编辑的冲突。
+
+**保存只检查变化的目录（2026-12）。** 整表保存里，按已保存路径列出、模式也未变的目录原样沿用（类型、基线分支、模式），不再跑 git；只有新加的目录和改了模式的目录会被检查（`rev-parse` 三次，不跑 `git status`——Dirty 只有 inspect 接口给 UI 提示用）。检查在全局 `updateMu` 之外进行，锁内若发现目录列表已被别的请求改过就重算。设置页只有目录列表改动时才发送 `directories`。因此加一个目录的代价与已有目录数无关；一个已消失的目录不再挡住其他修改，它在线程启动时由上面的核对报错。测量与根因见 `../.research/directory-add-scaling.md`。
+
+**远端网页链接（2026-12）。** 检查新目录时顺带读它的远端（`git config --get-regexp '^remote\..*\.url$'`，优先 origin，否则第一个；只读配置、不联网），由 `WebURL` 规整成网页地址存进 `Repo.RemoteURL`：`git@host:org/repo.git`、`ssh://…`、带凭据的 `https://token@…` 都变成 `https://host/org/repo`，凭据、query、fragment 一律丢掉；本地路径、file://、非 22 端口的 ssh、ssh 别名（`github.com-work`）、Azure DevOps 的 ssh 形式等认不出网页的一律不给链接。为了不让每次加目录多一次 git，`HEAD` 的两次 `rev-parse`（`--verify` + `--abbrev-ref`）合成了一次（`--abbrev-ref` 只在未出生 HEAD 时失败），所以加目录仍是三次 git 调用；线程启动的核对不读远端。地址只在加入（或切换模式）时算一次，不自动重算、也不做后台迁移：功能上线前保存的目录、或之后改过远端的目录，由用户在设置页「工作目录」卡片上点刷新按钮手工补（`POST /projects/{id}/directories/remotes`，对当前存在的 Git 目录各读一次，远端没了就去掉链接，目录不在时保留原值），只写 repos 列（`SetProjectRepos`），不算设置变更、不通知协调者。设置页目录行在分支 chip 旁显示外链图标（tooltip 为地址）；GitHub 的分支 chip 本身链到 `/tree/<branch>`。
 
 线程的其他项目目录继续通过 additionalDirectories 授权，因此模式只决定选中目录的线程 cwd，不为其他目录提供隔离。shared 线程必须协调并发改动；UI 和启动提示明确说明这一点。
 
@@ -98,6 +106,7 @@
 ├── library/uploads/         上传（项目与文件夹项目一致）
 ├── library/outputs/<slug>/  无仓库线程的产出
 ├── library/.tmp/<thread-id>/ 线程的 TMPDIR（Library 页不显示，resolve 时清理；Library 树见 library-tree.md）
+├── library/.cache/          项目共享的工具缓存（GOMODCACHE/GOCACHE/npm/pip，见 thread-cleanup.md §3.10）
 └── threads/<id>.settings.json
 
 <repo>/.claude/worktrees/<slug>-<id6>/   新线程的 cwd（有仓库）
@@ -136,8 +145,12 @@ library 就是共享上传目录（`library/uploads/` 上传，`library/outputs/
 - **为什么在 library 下**：library 已有 `Read`/`Edit` 授权和 auto 分类器条目（上节），`send_file` 也收 library 里的文件；临时文件落在这里就不需要拷贝，也就没有“从 /tmp 拷进 library 被拒”的问题。
 - **为什么用 `.tmp/<thread-id>/`，不用 `outputs/<slug>/tmp/`**：`ListLibrary` 跳过点开头的目录，草稿文件不会出现在 Library 页；thread id 唯一，而标题 slug 会重复。`outputs/<slug>/` 保持“要给用户看的产出”。
 - **提示词**：`ArtifactGuidance`（项目线程的系统提示词和 `send_file` 的工具描述，所以文件夹线程也看得到）告诉线程不要用 `/tmp`，草稿放 `TMPDIR`，要给用户看的放 `outputs/<slug>/`。
-- **清理**：线程被 Resolve 或合并（合并也会 resolve）时 `cleanTmp` 删除该目录；`send_file` 已经把文件复制进 `uploads/`，发出去的文件不受影响。Reopen 后下一个 turn 重建。Archive 不清理（可恢复）。
+- **清理**：线程被 Resolve、Archive 或 Delete 时 `cleanTmp` 删除该目录；`send_file` 已经把文件复制进 `uploads/`，发出去的文件不受影响。Reopen/Restore 后下一个 turn 重建。
 - **未解决**：从未 resolve 的线程留下的目录不会被回收（没有按时间的清理）；Claude Code 自己也读 `TMPDIR`，它的内部临时文件会落在同一目录，resolve 时一起清掉。
+
+### 共享工具缓存（`.cache`）
+
+`<library>/.cache` 是项目统一缓存。提示词让线程**用机器上已配置的缓存**（与其它线程、CI 共享），按原样跑仓库自己的构建/CI 脚本，**不自己设置或新建缓存目录**（不按 worktree、不按次、不换名），路径看着不对就在报告里说（2026-12-17 改，见 thread-cleanup.md §3.10）。**不预设启动 env、不加逻辑特例**；缓存按项目共享、不进 Library 树/zip/fork、不随线程 Archive/Delete 删除。理由和度量见 [thread-cleanup.md](../../.design/thread-cleanup.md) §3.10。
 
 `autoMemoryDirectory` 对所有项目线程设置（有仓库的也设），让一个项目只有一份记忆：Projects 自己的 `MEMORY.md` 机制与 Claude 的原生 auto memory 指向同一目录。
 

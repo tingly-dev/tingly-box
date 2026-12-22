@@ -33,7 +33,7 @@ const Model = "coord-model"
 // IsCoordinator reports whether a turn was launched as the coordinator's
 // session rather than a thread's.
 func IsCoordinator(opts agentboot.ExecutionOptions) bool {
-	return opts.StrictMcpConfig && slices.Contains(opts.AllowedTools, "mcp__tingly-projects")
+	return opts.StrictMcpConfig && slices.Contains(opts.HostToolsAllowed, "tingly-projects")
 }
 
 // Script runs coordinator turns with coord and every other turn with thread
@@ -218,7 +218,7 @@ func (t *Turn) ThreadRef(title string) string {
 	if isErr {
 		return ""
 	}
-	m := regexp.MustCompile(`(?m)^- (\w+) ` + regexp.QuoteMeta(strconv.Quote(title))).FindStringSubmatch(out)
+	m := regexp.MustCompile(`(?m)^- (?:#\d+ )?(\w+) ` + regexp.QuoteMeta(strconv.Quote(title))).FindStringSubmatch(out)
 	if m == nil {
 		return ""
 	}

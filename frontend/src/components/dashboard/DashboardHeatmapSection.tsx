@@ -1,3 +1,4 @@
+import { identityQuery } from '@/features/dashboard/identityScope';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Paper, Skeleton, Tooltip, Typography } from '@mui/material';
@@ -22,7 +23,7 @@ interface DashboardHeatmapSectionProps {
     provider: string;
     /** Model filter, or 'all'. Shared with the rest of the dashboard. */
     model?: string;
-    /** Identity (user_id) filter, or 'all'. Shared with the rest of the dashboard. */
+    /** Account filter (a key's user_id or a `team:<id>` scope), or 'all'. Shared with the rest of the dashboard. */
     user?: string;
     /** Agent (scenario) filter, or 'all'. Shared with the rest of the dashboard. */
     scenario?: string;
@@ -58,9 +59,8 @@ export default function DashboardHeatmapSection({ provider, model = 'all', user 
             if (modelFilter && modelFilter !== 'all') {
                 params.model = modelFilter;
             }
-            if (userFilter && userFilter !== 'all') {
-                params.user_id = userFilter;
-            }
+            // One key (user_id) or a whole Team (team_id).
+            Object.assign(params, identityQuery(userFilter));
             if (scenarioFilter && scenarioFilter !== 'all') {
                 params.scenario = scenarioFilter;
             }

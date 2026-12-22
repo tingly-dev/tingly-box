@@ -18,6 +18,8 @@ import (
 //	user{isSynthetic:true}   (the summary the conversation continues from)
 //
 // An automatic compaction emits the same events inside an ordinary turn.
+// While it works the CLI repeats status{compacting} every 30 seconds (a
+// heartbeat), so a long compaction says "compacting" several times.
 
 const (
 	systemSubtypeStatus          = "status"
@@ -69,9 +71,13 @@ func number(v any) (int64, bool) {
 // compactTracker turns the compaction events of a stream into neutral
 // [agentboot.CompactEvent]s. The boundary is held back until the summary
 // message that follows it (or the first other event) so the done event can
-// carry the summary.
+// carry the summary. A compaction is started once: the CLI's heartbeat
+// repeats of status{compacting} add nothing until it ends.
 type compactTracker struct {
 	pending *agentboot.CompactEvent
+	// compacting is set from the first status{compacting} until the
+	// compaction ends (a status that is not compacting, or its boundary).
+	compacting bool
 }
 
 func (c *compactTracker) observe(ev protocol.Event) []any {
@@ -88,19 +94,29 @@ func (c *compactTracker) observe(ev protocol.Event) []any {
 			return out
 		}
 	}
+	if ev.Type == SDKResultMessage {
+		// The turn ended: a compaction cut off with it is over too.
+		c.compacting = false
+	}
 	if ev.Type != SDKSystemMessage {
 		return out
 	}
 	switch subtype, _ := ev.Data["subtype"].(string); subtype {
 	case systemSubtypeStatus:
 		if status, _ := ev.Data["status"].(string); status == statusCompacting {
-			out = append(out, agentboot.CompactEvent{Phase: agentboot.CompactStarted})
+			if !c.compacting {
+				out = append(out, agentboot.CompactEvent{Phase: agentboot.CompactStarted})
+			}
+			c.compacting = true
+		} else {
+			c.compacting = false
 		}
 		if result, _ := ev.Data["compact_result"].(string); result == compactResultFailed {
 			reason, _ := ev.Data["compact_error"].(string)
 			out = append(out, agentboot.CompactEvent{Phase: agentboot.CompactFailed, Reason: reason})
 		}
 	case systemSubtypeCompactBoundary:
+		c.compacting = false
 		c.pending = boundaryEvent(ev)
 	}
 	return out

@@ -25,6 +25,10 @@ type CommonOptions struct {
 	StrictMcpConfig      bool
 	PermissionMode       string
 	SettingsPath         string
+	// AddDirs become one --add-dir each (agentboot.ExecutionOptions.AddDirs).
+	AddDirs []string
+
+	AdditionalMCPConfigPaths []string
 
 	// PermissionPromptTool specifies the tool for permission prompts (e.g., "stdio")
 	PermissionPromptTool string
@@ -126,6 +130,12 @@ func BuildCommonArgs(config Config, opts CommonOptions) []string {
 		args = append(args, "--settings", opts.SettingsPath)
 	}
 
+	// Extra working directories: Claude Code loads their .claude/skills too,
+	// which settings' additionalDirectories does not (checked on 2.1.337).
+	for _, dir := range opts.AddDirs {
+		args = append(args, "--add-dir", dir)
+	}
+
 	// Permission prompt tool (e.g., "stdio" for callback-based permission handling)
 	if opts.PermissionPromptTool != "" {
 		args = append(args, "--permission-prompt-tool", opts.PermissionPromptTool)
@@ -147,7 +157,7 @@ func buildMCPArgs(config Config, opts CommonOptions) []string {
 		maps.Copy(mcpServers, opts.MCPServers)
 	}
 
-	if len(mcpServers) > 0 || opts.MCPConfigPath != "" {
+	if len(mcpServers) > 0 || opts.MCPConfigPath != "" || len(opts.AdditionalMCPConfigPaths) > 0 {
 		args = append(args, "--mcp-config")
 	}
 	if len(mcpServers) > 0 {
@@ -158,6 +168,7 @@ func buildMCPArgs(config Config, opts CommonOptions) []string {
 	if opts.MCPConfigPath != "" {
 		args = append(args, opts.MCPConfigPath)
 	}
+	args = append(args, opts.AdditionalMCPConfigPaths...)
 
 	// Strict MCP config
 	if config.StrictMcpConfig || opts.StrictMcpConfig {

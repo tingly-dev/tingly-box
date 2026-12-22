@@ -516,8 +516,9 @@ func assertCachePrefixAffinity(t flagTB, r cachePrefixRun) {
 
 	// Anthropic has no cache-key field; its cache is addressed purely by
 	// prefix, which the rotation and growth checks above already cover. Both
-	// OpenAI shapes carry prompt_cache_key.
-	wantKey := r.client.carriesAffinity && cacheControlEndpoint(r.target) != EndpointAnthropic
+	// OpenAI shapes carry prompt_cache_key; Google does not.
+	endpoint := cacheControlEndpoint(r.target)
+	wantKey := r.client.carriesAffinity && (endpoint == EndpointChat || endpoint == EndpointResponses)
 
 	r.send(t, cachePrefixTurns, 0, cachePrefixSessionID)
 	firstBody, firstHeader := capturedCacheKey(t, r.env, r.target, label)

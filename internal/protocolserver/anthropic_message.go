@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/constant"
@@ -81,6 +81,7 @@ func (ph *ProtocolHandler) HandleAnthropicMessages(c *gin.Context) {
 		}
 		requestModel = string(betaMessages.Model)
 		reqParams = betaMessages.BetaMessageNewParams
+		stashClaudeCodeBodyExtras(c, bodyBytes)
 
 	} else {
 		if err := json.Unmarshal(bodyBytes, messages); err != nil {

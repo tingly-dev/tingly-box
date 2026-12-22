@@ -1,22 +1,17 @@
-import {getReadableAccent} from '@/theme/status';
-import {useTheme, type Theme} from '@mui/material/styles';
-import {Box, Tooltip, Typography} from '@mui/material';
+import {getReadableAccent} from '@tingly/ui/theme/status';
+import {useTheme} from '@mui/material/styles';
+import {Box, Tooltip, Typography, type SxProps, type Theme} from '@mui/material';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {formatTokens} from '@tingly/projects/transcript';
 import {cacheHitPct, type SessionUsage} from './sessionUsage';
-import { fontMono, fontSizes } from '@/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
+import type {components} from '@/client/schema';
 
 // Where a session's requests are routed and the quota they draw on: the
 // Tingly Box half of the line (GET /scenario/:scenario/route).
-export interface RouteQuota {
-    type: string;
-    balance: boolean;
-    text: string;
-    used_percent: number;
-    resets_at?: string;
-    limit_reached: boolean;
-}
+export type RouteQuota = components['schemas']['RouteQuotaSegment'];
 
 export interface RouteStatus {
     scenario: string;
@@ -48,9 +43,9 @@ export const quotaColor = (theme: Theme, q: RouteQuota): string | undefined => {
     return undefined;
 };
 
-const Segment = ({children, tip, color}: {children: ReactNode; tip?: ReactNode; color?: string}) => {
+const Segment = ({children, tip, color, dimmed}: {children: ReactNode; tip?: ReactNode; color?: string; dimmed?: boolean}) => {
     const body = (
-        <Box component="span" sx={{color: color ?? 'inherit', whiteSpace: 'nowrap', cursor: tip ? 'help' : undefined}}>
+        <Box component="span" sx={{color: color ?? 'inherit', whiteSpace: 'nowrap', cursor: tip ? 'help' : undefined, opacity: dimmed ? NOT_CURRENT_OPACITY : undefined}}>
             {children}
         </Box>
     );
@@ -60,13 +55,15 @@ const Segment = ({children, tip, color}: {children: ReactNode; tip?: ReactNode; 
 interface RouteStatusLineProps {
     status?: RouteStatus;
     usage?: SessionUsage;
+    /** Extra styles for the line, e.g. no outer margins inside a popover. */
+    sx?: SxProps<Theme>;
 }
 
 // RouteStatusLine is the web counterpart of the status line tingly-box
 // installs for Claude Code in a terminal (internal/server/module/statusline):
 // the model a turn asked for and where tingly-box routed it, how full the
 // context is, the session's tokens, and the routed provider's quota.
-const RouteStatusLine = ({status, usage}: RouteStatusLineProps) => {
+const RouteStatusLine = ({status, usage, sx}: RouteStatusLineProps) => {
     const {t} = useTranslation();
     const theme = useTheme();
     const segments: ReactNode[] = [];
@@ -103,18 +100,29 @@ const RouteStatusLine = ({status, usage}: RouteStatusLineProps) => {
     const quotas = status?.quota.filter((q) => !q.balance) ?? [];
     for (const q of quotas) {
         const reset = resetsIn(q.resets_at);
+        const current = isQuotaCurrent(q);
         segments.push(
-            <Segment key={`q-${q.type}`} color={quotaColor(theme, q)}
-                tip={[`${q.type} ${t('claudeSession.statusQuota', {defaultValue: 'quota'})}`, reset && t('claudeSession.statusResets', {defaultValue: 'resets in {{reset}}', reset})].filter(Boolean).join(' · ')}>
+            <Segment key={`q-${q.type}`} color={current ? quotaColor(theme, q) : undefined} dimmed={!current}
+                tip={[
+                    `${q.type} ${t('claudeSession.statusQuota', {defaultValue: 'quota'})}`,
+                    !current && t('rule.service.quota.notCurrent'),
+                    reset && t('claudeSession.statusResets', {defaultValue: 'resets in {{reset}}', reset}),
+                ].filter(Boolean).join(' · ')}>
                 {q.type} {q.text}
             </Segment>,
         );
     }
     const balances = status?.quota.filter((q) => q.balance) ?? [];
     if (balances.length > 0) {
-        segments.push(<Segment key="balance">{t('claudeSession.statusBalance', {defaultValue: 'Balance'})} {balances.map((b) => b.text).join(' · ')}</Segment>);
+        const current = balances.every((b) => isQuotaCurrent(b));
+        segments.push(
+            <Segment key="balance" dimmed={!current} tip={current ? undefined : t('rule.service.quota.notCurrent')}>
+                {t('claudeSession.statusBalance', {defaultValue: 'Balance'})} {balances.map((b) => b.text).join(' · ')}
+            </Segment>,
+        );
     }
-    if (quotas.some((q) => q.limit_reached)) {
+    // A last-known "exhausted" may have refilled since: only a current one says so.
+    if (quotas.some((q) => q.limit_reached && isQuotaCurrent(q))) {
         segments.push(
             <Segment key="exhausted" color={getReadableAccent(theme, 'error')}>
                 {t('claudeSession.statusExhausted', {defaultValue: 'quota exhausted — pick another profile above'})}
@@ -131,6 +139,7 @@ const RouteStatusLine = ({status, usage}: RouteStatusLineProps) => {
                 mt: 0.75, px: 1.5, color: 'text.secondary', fontFamily: fontMono, fontSize: fontSizes.micro,
                 display: 'flex', flexWrap: 'wrap', columnGap: 1, rowGap: 0.25,
                 '& > *:not(:last-child)::after': {content: '"|"', ml: 1, color: 'text.disabled'},
+                ...sx,
             }}
         >
             {segments}

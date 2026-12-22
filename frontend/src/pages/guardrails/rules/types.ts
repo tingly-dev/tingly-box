@@ -23,7 +23,6 @@ export type GuardrailsPolicy = {
         actions?: { include?: string[]; exclude?: string[] };
         resources?: { type?: string; mode?: string; values?: string[] };
         terms?: string[];
-        credential_refs?: string[];
         patterns?: string[];
         pattern_mode?: string;
         case_sensitive?: boolean;

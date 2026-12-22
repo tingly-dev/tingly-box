@@ -41,8 +41,6 @@ func TestKongAllTopLevelSubcommandsRecognized(t *testing.T) {
 		{"version", []string{"version"}},
 		{"matrix-help", []string{"matrix", "--help"}},
 		{"agent-help", []string{"agent", "--help"}},
-		{"provider-list", []string{"provider", "list"}},
-		{"provider-test", []string{"provider", "test"}},
 		{"init-config-help", []string{"init-config", "--help"}},
 	}
 	for _, tc := range cases {
@@ -64,7 +62,7 @@ func TestAgentCmdParsesAllFlags(t *testing.T) {
 		"--prompt", "hello",
 		"--summary", "x.csv",
 		"--output-dir", "out",
-		"--resume", "key",
+		"--resume",
 		"--filter", "a",
 		"--filter", "b",
 	})
@@ -89,8 +87,8 @@ func TestAgentCmdParsesAllFlags(t *testing.T) {
 	if cli.Agent.OutputDir != "out" {
 		t.Errorf("OutputDir: got %q", cli.Agent.OutputDir)
 	}
-	if cli.Agent.Resume != "key" {
-		t.Errorf("Resume: got %q", cli.Agent.Resume)
+	if !cli.Agent.Resume {
+		t.Errorf("Resume: got %v", cli.Agent.Resume)
 	}
 	if len(cli.Agent.Filter) != 2 || cli.Agent.Filter[0] != "a" || cli.Agent.Filter[1] != "b" {
 		t.Errorf("Filter: got %v", cli.Agent.Filter)
@@ -114,28 +112,6 @@ func TestMatrixCmdNonStreamingFlag(t *testing.T) {
 	}
 	if !cli.Matrix.NonStream {
 		t.Error("Matrix.NonStream should be true")
-	}
-}
-
-func TestProviderTestCmdReturnsNotImplemented(t *testing.T) {
-	var p ProviderTestCmd
-	err := p.Run()
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if !strings.Contains(err.Error(), "not yet implemented") {
-		t.Errorf("expected not-implemented error, got: %v", err)
-	}
-}
-
-func TestProviderListCmdReturnsNotImplemented(t *testing.T) {
-	var p ProviderListCmd
-	err := p.Run()
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if !strings.Contains(err.Error(), "not yet implemented") {
-		t.Errorf("expected not-implemented error, got: %v", err)
 	}
 }
 
@@ -211,6 +187,16 @@ func TestMatrixResponseRetentionMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cli.Matrix.Mode != "response_retention" || !cli.Matrix.JsonOutput {
+		t.Fatalf("unexpected parsed flags: %+v", cli.Matrix)
+	}
+}
+
+func TestMatrixAntigravityMode(t *testing.T) {
+	cli, parser := newTestParser(t)
+	if _, err := parser.Parse([]string{"matrix", "--mode=antigravity", "--json"}); err != nil {
+		t.Fatal(err)
+	}
+	if cli.Matrix.Mode != "antigravity" || !cli.Matrix.JsonOutput {
 		t.Fatalf("unexpected parsed flags: %+v", cli.Matrix)
 	}
 }

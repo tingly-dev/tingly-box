@@ -17,13 +17,13 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Close, DeleteSweep, Edit, ErrorOutline, Photo, Refresh, RestartAlt, ZoomIn } from '@/components/icons';
-import ConfirmDialog from '@/components/ConfirmDialog';
-import EmptyState from '@/components/EmptyState';
+import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
+import EmptyState from '@tingly/ui/components/EmptyState';
 import SearchField from '@/components/SearchField';
-import type { GenerationRun, ImportedImage } from './ImageGenPlayground.types';
+import type { GenerationRun, ImportedImage } from '../../../features/image/ImageGenPlayground.types';
 import { buildGalleryTiles, filterGalleryTiles, formatBytes } from './imageGenSession';
-import { THUMB_EDGE_BADGE, THUMB_EDGE_TILE } from './imageThumbnails';
-import ThumbImage from './ThumbImage';
+import { THUMB_EDGE_BADGE, THUMB_EDGE_TILE } from '../../../features/image/imageThumbnails';
+import ThumbImage from '../../../features/image/ThumbImage';
 import {
     fullBleedDialogPaperSx,
     hoverRevealSx,
@@ -109,7 +109,7 @@ interface ImageGenGalleryDialogProps {
     onRemoveImport: (id: string) => void;
     // Empties the session. Only reachable from here: this is the one surface
     // that shows how much there is to empty.
-    onClearAll: () => void;
+    onClearAll?: () => void;
 }
 
 // Every action on a tile is the same button with a different icon: it fades in
@@ -252,7 +252,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                         },
                     }}
                 />
-                {tiles.length > 0 && (
+                {onClearAll && tiles.length > 0 && (
                     <Button
                         size="small"
                         color="inherit"
@@ -523,7 +523,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                 cancelLabel={t('common.cancel', { defaultValue: 'Cancel' })}
                 confirmColor="error"
                 onClose={() => setConfirmClear(false)}
-                onConfirm={() => { setConfirmClear(false); onClearAll(); }}
+                onConfirm={() => { setConfirmClear(false); onClearAll?.(); }}
             />
         </Dialog>
     );

@@ -18,9 +18,10 @@ import { ExpandMore as ExpandMoreIcon } from '@/components/icons';
 import { AdvancedSection } from '@/components/AdvancedSection';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { type AppLanguage, resolveLanguage } from '@/i18n';
-import { has1M, with1M } from '@/components/rule-card/modelNameUtils';
-import { fontMono, fontSizes } from '@/theme/fonts';
+import { type AppLanguage } from '@/i18n';
+import { useAppLanguage } from '@/hooks/useAppLanguage';
+import { has1M } from '@/components/rule-card/modelNameUtils';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 // ClaudeCodePrefs mirrors the Go struct in internal/agent/prefs.go.
@@ -58,6 +59,8 @@ export interface ClaudeCodePrefs {
     DISABLE_AUTOUPDATER?: string;
     USE_BUILTIN_RIPGREP?: string;
 
+    CLAUDE_CODE_AUTO_MODE_SERVER?: string;
+
     HTTP_PROXY?: string;
     HTTPS_PROXY?: string;
     NO_PROXY?: string;
@@ -78,9 +81,10 @@ export interface FieldStruct {
     kind: Kind;
     unit?: string;
     advanced?: boolean; // Mark advanced fields that should be collapsed by default
+    offValue?: string; // What a bool writes when switched off; default '' = not written
 }
 
-// Shared layout primitives for the main Auto Config form and profile
+// Shared layout primitives for the main Apply Config form and profile
 // overrides. Keeping the same label / key / control axes makes both surfaces
 // read as one configuration system instead of two unrelated forms.
 export const CLAUDE_CONFIG_ROW_COLUMNS = {
@@ -105,6 +109,9 @@ export const CLAUDE_CONFIG_KEY_SX = {
 } as const;
 
 export const CLAUDE_CODE_FIELD_STRUCT: FieldStruct[] = [
+    // Context compaction is the first runtime setting in both config lists.
+    { envName: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', group: 'model', kind: 'int', unit: 'tokens', advanced: false },
+    { envName: 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', group: 'model', kind: 'int', unit: '%', advanced: false },
     // Models (always visible - most commonly adjusted)
     { envName: 'ANTHROPIC_MODEL', group: 'model', kind: 'model', advanced: false },
     { envName: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', group: 'model', kind: 'model', advanced: false },
@@ -126,15 +133,16 @@ export const CLAUDE_CODE_FIELD_STRUCT: FieldStruct[] = [
     { envName: 'CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS', group: 'limits', kind: 'int', unit: 'ms', advanced: true },
     { envName: 'CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS', group: 'limits', kind: 'int', unit: 'ms', advanced: true },
     { envName: 'CLAUDE_AUTO_BACKGROUND_TASKS', group: 'switches', kind: 'bool', advanced: true },
-    // Auto-compact (commonly adjusted - not advanced)
-    { envName: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', group: 'model', kind: 'int', unit: 'tokens', advanced: false },
-    { envName: 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', group: 'model', kind: 'int', unit: '%', advanced: false },
     // Switches (advanced - usually don't need to change)
     { envName: 'DISABLE_TELEMETRY', group: 'switches', kind: 'bool', advanced: true },
     { envName: 'DISABLE_ERROR_REPORTING', group: 'switches', kind: 'bool', advanced: true },
     { envName: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', group: 'switches', kind: 'bool', advanced: true },
     { envName: 'DISABLE_AUTOUPDATER', group: 'switches', kind: 'bool', advanced: true },
     { envName: 'USE_BUILTIN_RIPGREP', group: 'switches', kind: 'bool', advanced: true },
+    // Auto mode server review: a top-level row (AutoModeServerSection), not in
+    // Advanced. Off writes an explicit '0' — unset would let Claude Code ask
+    // the server, which the gateway can't answer.
+    { envName: 'CLAUDE_CODE_AUTO_MODE_SERVER', group: 'behavior', kind: 'bool', offValue: '0' },
     // Network proxy (advanced - rarely needed)
     { envName: 'HTTP_PROXY', group: 'network', kind: 'text', advanced: true },
     { envName: 'HTTPS_PROXY', group: 'network', kind: 'text', advanced: true },
@@ -298,6 +306,11 @@ const FIELDS_TEXT_ZH: FieldTextMap = {
         label: '使用内置 ripgrep',
         purpose: 'Claude Code 自带的 ripgrep 优先于系统 PATH',
         tooltip: '官方默认开启。仅在需要用系统自定义 ripgrep 时关闭。',
+    },
+    CLAUDE_CODE_AUTO_MODE_SERVER: {
+        label: '服务端审查',
+        purpose: 'auto 模式下由 Anthropic 服务端审查工具调用',
+        tooltip: 'tb 默认关闭（0）：Claude Code 自己发送分类器请求，经 tb 网关路由，由上游供应商按 token 计费。开启（1）需要 Anthropic 原生上游，且网关把审查请求与结果原样透传，否则会回退并出现“会话不符合条件”提示。',
     },
     HTTP_PROXY: {
         label: 'HTTP 代理',
@@ -463,6 +476,11 @@ const FIELDS_TEXT_EN: FieldTextMap = {
         purpose: "Prefer Claude Code's bundled ripgrep over system PATH",
         tooltip: "On by default. Disable only if you need to use a custom system ripgrep.",
     },
+    CLAUDE_CODE_AUTO_MODE_SERVER: {
+        label: 'Server-side review',
+        purpose: "Let Anthropic's server review tool calls in auto mode",
+        tooltip: "Off (0) by default: Claude Code sends its own classifier requests, which tb routes like any other request and your upstream provider bills as tokens. On (1) needs an Anthropic-native upstream with the gateway passing the review request and results through unchanged; otherwise Claude Code falls back and shows a \"session isn't eligible\" notice.",
+    },
     HTTP_PROXY: {
         label: 'HTTP proxy',
         purpose: 'Proxy used for outbound HTTP requests from Claude Code',
@@ -627,6 +645,11 @@ const FIELDS_TEXT_RU: FieldTextMap = {
         purpose: 'Предпочитать ripgrep из поставки Claude Code, а не из системного PATH',
         tooltip: 'Включено по умолчанию. Отключайте, только если нужен собственный системный ripgrep.',
     },
+    CLAUDE_CODE_AUTO_MODE_SERVER: {
+        label: 'Проверка на сервере',
+        purpose: 'Проверять вызовы инструментов в режиме auto на сервере Anthropic',
+        tooltip: 'По умолчанию выключено (0): Claude Code сам отправляет запросы классификатора, tb маршрутизирует их как обычные, а вышестоящий провайдер тарифицирует токены. Включение (1) требует нативного апстрима Anthropic и прозрачной передачи шлюзом запроса проверки и результатов; иначе Claude Code откатывается и показывает уведомление «сессия не подходит».',
+    },
     HTTP_PROXY: {
         label: 'HTTP-прокси',
         purpose: 'Прокси для исходящих HTTP-запросов Claude Code',
@@ -779,7 +802,7 @@ const SECTION_TEXT_ZH: SectionTextMap = {
     behavior: DEFAULT_MODE_SECTION_TEXT.zh,
     model: {
         title: '模型路由',
-        hint: '每个槽位对应 Claude Code 内部一个用途。只用一个模型时把 5 个槽位填成同一个值即可。',
+        hint: '每个槽位对应 Claude Code 内部一个用途，值来自页面上的路由规则：在 Slots 里拆分槽位，在规则卡片上改名或开关 1M。',
     },
     limits: {
         title: '性能与限制',
@@ -799,7 +822,7 @@ const SECTION_TEXT_EN: SectionTextMap = {
     behavior: DEFAULT_MODE_SECTION_TEXT.en,
     model: {
         title: 'Model routing',
-        hint: 'Each slot maps to one of Claude Code\'s internal uses. To use a single model, fill all 5 slots with the same value.',
+        hint: 'Each slot maps to one of Claude Code\'s internal uses. The values come from the routing rules on the page: split slots under Slots, rename a rule or switch its 1M on the rule card.',
     },
     limits: {
         title: 'Performance & limits',
@@ -819,7 +842,7 @@ const SECTION_TEXT_RU: SectionTextMap = {
     behavior: DEFAULT_MODE_SECTION_TEXT.ru,
     model: {
         title: 'Маршрутизация моделей',
-        hint: 'Каждый слот соответствует одному внутреннему назначению в Claude Code. Чтобы использовать одну модель, укажите одно и то же значение во всех 5 слотах.',
+        hint: 'Каждый слот соответствует одному внутреннему назначению в Claude Code. Значения берутся из правил маршрутизации на странице: разделяйте слоты в Slots, переименовывайте правило или переключайте 1M в его карточке.',
     },
     limits: {
         title: 'Производительность и ограничения',
@@ -837,121 +860,27 @@ const SECTION_TEXT_RU: SectionTextMap = {
 
 interface UIText {
     oneMTooltip: string;
+    modelFromRule: string;
 }
 
 const UI_TEXT_ZH: UIText = {
     oneMTooltip: '启用 1M 上下文窗口（在模型 ID 末尾追加 [1m]，需路由的目标模型支持）',
+    modelFromRule: '由路由规则决定：在规则卡片上改名或开关 1M，应用时写入的就是规则当前的值',
 };
 
 const UI_TEXT_EN: UIText = {
     oneMTooltip: 'Enable the 1M context window (appends [1m] to the model ID; the routed target model must support it).',
+    modelFromRule: 'Set by the routing rule: rename it or switch 1M on the rule card, and Apply writes what the rule says now.',
 };
 
 const UI_TEXT_RU: UIText = {
     oneMTooltip: 'Включить контекстное окно 1M (к ID модели добавляется [1m]; целевая модель маршрута должна это поддерживать).',
+    modelFromRule: 'Задаётся правилом маршрутизации: переименуйте его или переключите 1M в карточке правила, и «Применить» запишет текущее значение правила.',
 };
 
 export const CLAUDE_CODE_FIELDS_TEXT: Record<AppLanguage, FieldTextMap> = { zh: FIELDS_TEXT_ZH, en: FIELDS_TEXT_EN, ru: FIELDS_TEXT_RU };
 const SECTION_TEXT: Record<AppLanguage, SectionTextMap> = { zh: SECTION_TEXT_ZH, en: SECTION_TEXT_EN, ru: SECTION_TEXT_RU };
 const UI_TEXT: Record<AppLanguage, UIText> = { zh: UI_TEXT_ZH, en: UI_TEXT_EN, ru: UI_TEXT_RU };
-
-const useLang = (): AppLanguage => {
-    const { i18n } = useTranslation();
-    return resolveLanguage(i18n.language);
-};
-
-// ── Default prefs derivation ───────────────────────────────────────────
-// Build initial prefs from the active routing rules, mirroring how the
-// legacy modal picks models per slot. Anything not derivable falls back
-// to tb's canonical defaults.
-
-interface DerivePrefsInput {
-    rules: any[];
-    /** Slots with a rule of their own (the rest follow the default rule). */
-    slots?: string[];
-}
-
-export const derivePrefsFromRules = ({ rules, slots = [] }: DerivePrefsInput): ClaudeCodePrefs => {
-    const defaultRule = rules.find((r: any) => r?.uuid === 'builtin:claude_code:cc');
-    // The active rule of a split slot (mirrors the backend's
-    // ClaudeCodeSlotModels), undefined when the slot follows the default rule.
-    const splitRule = (variant: string) => (slots.includes(variant)
-        ? rules.find((r: any) => r?.uuid === `builtin:claude_code:${variant}` && r.active !== false && r.request_model)
-        : undefined);
-    const modelForVariant = (variant: string): string =>
-        splitRule(variant)?.request_model || defaultRule?.request_model || 'cc';
-
-    // Get the 1M context window flag from a specific rule. Rules here come
-    // straight from the API (snake_case flags); accept the camelCase shape
-    // too in case a converted rule object is passed in.
-    const getContext1MStateForRule = (rule: any): boolean => {
-        if (!rule || !rule.flags) return false;
-        return rule.flags?.context_1m || rule.flags?.context1m || false;
-    };
-
-    const getContext1MStateForVariant = (variant: string): boolean =>
-        getContext1MStateForRule(splitRule(variant) ?? defaultRule);
-
-    // Any slot's rule, split ones included (mirrors the backend's GenerateCCEnv).
-    const context1MEnabled = ['default', 'haiku', 'sonnet', 'opus', 'fable', 'subagent'].some(getContext1MStateForVariant);
-
-    // Apply 1M suffix to models if their corresponding rule has context1m enabled
-    const apply1MSuffix = (model: string, variant: string): string => {
-        const variantContext1M = getContext1MStateForVariant(variant);
-        return with1M(model, variantContext1M);
-    };
-
-    return {
-        ANTHROPIC_MODEL: apply1MSuffix(modelForVariant('default'), 'default'),
-        ANTHROPIC_DEFAULT_HAIKU_MODEL: apply1MSuffix(modelForVariant('haiku'), 'haiku'),
-        ANTHROPIC_DEFAULT_SONNET_MODEL: apply1MSuffix(modelForVariant('sonnet'), 'sonnet'),
-        ANTHROPIC_DEFAULT_OPUS_MODEL: apply1MSuffix(modelForVariant('opus'), 'opus'),
-        ANTHROPIC_DEFAULT_FABLE_MODEL: apply1MSuffix(modelForVariant('fable'), 'fable'),
-        CLAUDE_CODE_SUBAGENT_MODEL: apply1MSuffix(modelForVariant('subagent'), 'subagent'),
-
-        API_TIMEOUT_MS: '3000000',
-        CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000',
-        CLAUDE_CODE_AUTO_COMPACT_WINDOW: context1MEnabled ? '1000000' : '200000',
-        CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '80',
-
-        DISABLE_TELEMETRY: '1',
-        DISABLE_ERROR_REPORTING: '1',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-    };
-};
-
-// ── Materialize prefs to the env map the backend will write ────────────
-// Mirrors internal/agent/prefs.go ToEnv(): strip empties, inject the
-// server-resolved base URL + auth token.
-// appendNoProxy mirrors the Go appendNoProxy helper in internal/agent/prefs.go.
-const appendNoProxy = (current: string, ...hosts: string[]): string => {
-    const existing = new Set(current ? current.split(',').map(h => h.trim()) : []);
-    let result = current;
-    for (const h of hosts) {
-        if (!existing.has(h)) {
-            result = result ? result + ',' + h : h;
-            existing.add(h);
-        }
-    }
-    return result;
-};
-
-export const prefsToEnvPreview = (
-    prefs: ClaudeCodePrefs,
-    baseURL: string,
-    token: string,
-): Record<string, string> => {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(prefs)) {
-        if (v === undefined || v === '') continue;
-        out[k] = v;
-    }
-    out.ANTHROPIC_BASE_URL = baseURL.replace(/\/$/, '') + '/tingly/claude_code';
-    out.ANTHROPIC_AUTH_TOKEN = token;
-    // Mirror Go's ToEnv(): always ensure localhost entries are in NO_PROXY
-    out.NO_PROXY = appendNoProxy(out.NO_PROXY ?? '', 'localhost', '127.0.0.1', '::1');
-    return out;
-};
 
 // ── Field row (3-column, single line) ──────────────────────────────────
 // Layout:  [ Label + (i) ]   [ ENV_NAME code badge ]   [ control · right ]
@@ -962,11 +891,12 @@ interface FieldRowProps {
     field: FieldStruct;
     text: FieldText;
     oneMTooltip: string;
+    modelFromRule: string;
     prefs: ClaudeCodePrefs;
     setPrefs: (next: ClaudeCodePrefs) => void;
 }
 
-const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, prefs, setPrefs }) => {
+const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, modelFromRule, prefs, setPrefs }) => {
     const value = prefs[field.envName] ?? '';
     const setValue = (next: string) => setPrefs({ ...prefs, [field.envName]: next });
 
@@ -1012,19 +942,16 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, prefs, se
                     <Switch
                         size="small"
                         checked={value === '1'}
-                        onChange={(_, c) => setValue(c ? '1' : '')}
+                        onChange={(_, c) => setValue(c ? '1' : (field.offValue ?? ''))}
                     />
                 )}
-                {(field.kind === 'int' || field.kind === 'text' || field.kind === 'model') && (
+                {(field.kind === 'int' || field.kind === 'text') && (
                     <TextField
                         size="small"
-                        value={field.kind === 'model' ? value.replace(/\[1m\]$/, '') : value}
-                        onChange={(e) => {
-                            const next = e.target.value;
-                            setValue(field.kind === 'model' ? with1M(next, has1M(value)) : next);
-                        }}
+                        value={value}
+                        onChange={(e) => setValue(e.target.value)}
                         placeholder={text.placeholder}
-                        sx={{ width: field.kind === 'model' ? 280 : field.kind === 'text' ? 320 : 180 }}
+                        sx={{ width: field.kind === 'text' ? 320 : 180 }}
                         slotProps={{
                             input: {
                                 endAdornment: field.unit
@@ -1032,10 +959,27 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, prefs, se
                                     color: "text.disabled"
                                 }}>{field.unit}</Typography></InputAdornment>
                                     : undefined,
-                                sx: { fontFamily: field.kind === 'model' ? fontMono : undefined, fontSize: fontSizes.md },
+                                sx: { fontSize: fontSizes.md },
                             }
                         }}
                     />
+                )}
+                {/* A model slot is the rule's request_model (and its 1M flag):
+                    Apply writes what the rule says, so it is shown, not edited. */}
+                {field.kind === 'model' && (
+                    <Tooltip title={modelFromRule} arrow placement="top">
+                        <TextField
+                            size="small"
+                            value={value.replace(/\[1m\]$/, '')}
+                            sx={{ width: 280 }}
+                            slotProps={{
+                                input: {
+                                    readOnly: true,
+                                    sx: { fontFamily: fontMono, fontSize: fontSizes.md, color: 'text.secondary' },
+                                },
+                            }}
+                        />
+                    </Tooltip>
                 )}
                 {field.kind === 'model' && (
                     <Tooltip title={oneMTooltip} arrow placement="top">
@@ -1069,14 +1013,26 @@ interface SectionProps {
     lang: AppLanguage;
     prefs: ClaudeCodePrefs;
     setPrefs: (p: ClaudeCodePrefs) => void;
+    compaction?: boolean;
 }
 
-const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs }) => {
+const COMPACTION_KEYS: ReadonlySet<keyof ClaudeCodePrefs> = new Set([
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW',
+    'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE',
+]);
+
+const COMPACTION_TEXT: Record<AppLanguage, SectionText> = {
+    zh: { title: '上下文压缩', hint: '设置自动压缩的窗口和触发阈值。' },
+    en: { title: 'Context compaction', hint: 'Set the auto-compaction window and trigger threshold.' },
+    ru: { title: 'Сжатие контекста', hint: 'Настройте окно и порог автоматического сжатия.' },
+};
+
+const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compaction = false }) => {
     const [expanded, setExpanded] = React.useState(group === 'model'); // Only model group expanded by default
-    const meta = SECTION_TEXT[lang][group];
+    const meta = compaction ? COMPACTION_TEXT[lang] : SECTION_TEXT[lang][group];
     const fieldsText = CLAUDE_CODE_FIELDS_TEXT[lang];
-    const oneMTooltip = UI_TEXT[lang].oneMTooltip;
-    const fields = CLAUDE_CODE_FIELD_STRUCT.filter(f => f.group === group);
+    const { oneMTooltip, modelFromRule } = UI_TEXT[lang];
+    const fields = CLAUDE_CODE_FIELD_STRUCT.filter(f => f.group === group && COMPACTION_KEYS.has(f.envName) === compaction);
     const hasAdvancedFields = fields.some(f => f.advanced);
 
     const toggleExpanded = () => setExpanded(!expanded);
@@ -1125,6 +1081,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs }) => {
                             field={f}
                             text={fieldsText[f.envName]}
                             oneMTooltip={oneMTooltip}
+                            modelFromRule={modelFromRule}
                             prefs={prefs}
                             setPrefs={setPrefs}
                         />
@@ -1310,7 +1267,59 @@ const CoAuthoredBySection: React.FC<{
     );
 };
 
+const AUTO_MODE_SERVER_TEXT: Record<AppLanguage, Pick<ToggleSettingText, 'title' | 'hint'>> = {
+    zh: {
+        title: 'Auto 模式审查',
+        hint: '写入 env CLAUDE_CODE_AUTO_MODE_SERVER；tb 默认关闭。',
+    },
+    en: {
+        title: 'Auto mode review',
+        hint: 'Writes the env CLAUDE_CODE_AUTO_MODE_SERVER; tb keeps it off by default.',
+    },
+    ru: {
+        title: 'Проверка в режиме auto',
+        hint: 'Записывает env CLAUDE_CODE_AUTO_MODE_SERVER; в tb по умолчанию выключено.',
+    },
+};
+
+// A top-level row for the one env that changes what auto mode costs. It
+// writes an explicit '1' / '0' (never an empty value) so a user's "off" is
+// kept instead of falling back to Claude Code's own default.
+const AutoModeServerSection: React.FC<{
+    lang: AppLanguage;
+    prefs: ClaudeCodePrefs;
+    setPrefs: (p: ClaudeCodePrefs) => void;
+}> = ({ lang, prefs, setPrefs }) => {
+    const text = AUTO_MODE_SERVER_TEXT[lang];
+    const fieldText = CLAUDE_CODE_FIELDS_TEXT[lang].CLAUDE_CODE_AUTO_MODE_SERVER;
+
+    return (
+        <SettingsRowSection
+            title={text.title}
+            hint={text.hint}
+            label={fieldText.label}
+            tooltip={fieldText.tooltip}
+            settingsKey="CLAUDE_CODE_AUTO_MODE_SERVER"
+            control={
+                <Switch
+                    size="small"
+                    checked={prefs.CLAUDE_CODE_AUTO_MODE_SERVER === '1'}
+                    onChange={(_, c) => setPrefs({ ...prefs, CLAUDE_CODE_AUTO_MODE_SERVER: c ? '1' : '0' })}
+                />
+            }
+        />
+    );
+};
+
+const WEB_FETCH_PREFLIGHT_TEXT: Record<AppLanguage, ToggleSettingText> = {
+    zh: { title: 'WebFetch 域名安全检查', hint: '开启后所有 WebFetch 域名跳过 Anthropic 安全检查；默认关闭。', label: '跳过安全检查', tooltip: '开启后所有 WebFetch 域名都将跳过 Anthropic 的安全检查；权限规则仍然生效，且不能解决目标网站无法连接的问题。' },
+    en: { title: 'WebFetch domain safety check', hint: 'When enabled, all WebFetch domains skip Anthropic’s safety check; off by default.', label: 'Skip safety check', tooltip: 'All WebFetch domains bypass Anthropic’s safety check when enabled. Permission rules still apply; this does not fix connectivity to the destination.' },
+    ru: { title: 'Проверка доменов WebFetch', hint: 'При включении все домены WebFetch обходят проверку Anthropic; по умолчанию выключено.', label: 'Пропускать проверку', tooltip: 'При включении все домены WebFetch обходят проверку Anthropic. Правила доступа сохраняются; это не устраняет проблемы соединения с сайтом.' },
+};
+
 interface QuickConfigPanelWithBehaviorProps extends QuickConfigPanelProps {
+    skipWebFetchPreflight: boolean;
+    setSkipWebFetchPreflight: (skip: boolean) => void;
     showThinkingSummaries: boolean;
     setShowThinkingSummaries: (show: boolean) => void;
     coAuthoredBy: boolean;
@@ -1322,20 +1331,30 @@ const ClaudeCodeQuickConfig: React.FC<QuickConfigPanelWithBehaviorProps> = ({
     setPrefs,
     defaultMode,
     setDefaultMode,
+    skipWebFetchPreflight,
+    setSkipWebFetchPreflight,
     showThinkingSummaries,
     setShowThinkingSummaries,
     coAuthoredBy,
     setCoAuthoredBy,
 }) => {
-    const lang = useLang();
+    const lang = useAppLanguage();
+    const webFetchText = WEB_FETCH_PREFLIGHT_TEXT[lang];
     // Model slots are derived from routing rules, so only the settings a user
     // typed in by hand count as "customised".
     const customizedCount = CLAUDE_CODE_FIELD_STRUCT.filter(f =>
-        f.kind !== 'model' && String((prefs as Record<string, unknown>)[f.envName] ?? '') !== '').length;
+        f.kind !== 'model' && f.group !== 'behavior' && !COMPACTION_KEYS.has(f.envName) && String((prefs as Record<string, unknown>)[f.envName] ?? '') !== '').length;
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            <Section group="model" lang={lang} prefs={prefs} setPrefs={setPrefs} compaction />
             <DefaultModeSection lang={lang} defaultMode={defaultMode} setDefaultMode={setDefaultMode} />
+            <AutoModeServerSection lang={lang} prefs={prefs} setPrefs={setPrefs} />
+            <SettingsRowSection
+                title={webFetchText.title} hint={webFetchText.hint} label={webFetchText.label}
+                tooltip={webFetchText.tooltip} settingsKey="skipWebFetchPreflight"
+                control={<Switch size="small" checked={skipWebFetchPreflight} onChange={(_, checked) => setSkipWebFetchPreflight(checked)} slotProps={{ input: { "aria-label": webFetchText.label } }} />}
+            />
             <ShowThinkingSummariesSection lang={lang} checked={showThinkingSummaries} onChange={setShowThinkingSummaries} />
             <CoAuthoredBySection lang={lang} checked={coAuthoredBy} onChange={setCoAuthoredBy} />
             <AdvancedSection customizedCount={customizedCount}>

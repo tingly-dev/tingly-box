@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/packages/ssestream"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/packages/ssestream"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/decision"
@@ -54,7 +54,7 @@ type OpenAIClient struct {
 }
 
 // NewOpenAIClient creates a new OpenAI client wrapper over the standard
-// pooled transport chain (session-bound base, rule flags, advisor loopback,
+// pooled transport chain (session-bound base, rule flags,
 // logging).
 func NewOpenAIClient(provider *typ.Provider, model string, sessionID typ.SessionID, extraOptions ...option.RequestOption) (*OpenAIClient, error) {
 	// Rule flags (custom_user_agent with the fixed precedence rule/scenario >
@@ -71,10 +71,10 @@ func NewOpenAIClient(provider *typ.Provider, model string, sessionID typ.Session
 }
 
 // providerTransportChain layers the generic provider round-trippers (rule
-// flags, advisor loopback stamp, logging) over base. Shared by the OpenAI and
+// flags, logging) over base. Shared by the OpenAI and
 // Anthropic constructors.
 func providerTransportChain(base http.RoundTripper, provider *typ.Provider) http.RoundTripper {
-	return wrapWithLogging(wrapWithAdvisorLoopback(wrapWithRuleFlags(base, provider, true)), provider)
+	return wrapWithLogging(wrapWithRuleFlags(base, provider, true), provider)
 }
 
 // newOpenAIClientWithTransport builds the SDK client for baseURL on an already
@@ -86,6 +86,11 @@ func newOpenAIClientWithTransport(provider *typ.Provider, baseURL string, transp
 		// own OPENAI_* environment must never be sent upstream.
 		option.WithoutEnvironmentDefaults(),
 		option.WithBaseURL(baseURL),
+		// openai-go v4 rejects plain-HTTP base URLs by default. Provider base
+		// URLs are operator-configured (LAN gateways, local servers), so keep
+		// the pre-v4 behavior; unlike WithUnsafeAllowHTTP this keeps our
+		// transport chain. Fork patch, see libs/openai-go.
+		option.WithUnsafeAllowPlainHTTP(),
 		option.WithMaxRetries(0), // Disable automatic retries for 429 errors in test environments
 	}
 	// Azure providers authenticate via the azure adapter's api-key header
@@ -186,7 +191,12 @@ func decisionsTarget(apiBase string) (path string, override []option.RequestOpti
 // translate to and from the OpenAI request/response shape so callers see one
 // uniform surface regardless of the upstream.
 func (c *OpenAIClient) ImagesGenerate(ctx context.Context, req openai.ImageGenerateParams) (*openai.ImagesResponse, error) {
-	switch imagegen.DetectVendor(c.provider) {
+	vendor := imagegen.DetectVendor(c.provider)
+	output := imagegen.GenerationOutput(&req)
+	if err := output.ValidateRoute(vendor, string(req.Model)); err != nil {
+		return nil, err
+	}
+	switch vendor {
 	case imagegen.VendorDashScope, imagegen.VendorMinimax:
 		adapter, err := imagegen.New(c.provider, string(req.Model))
 		if err != nil {
@@ -200,7 +210,8 @@ func (c *OpenAIClient) ImagesGenerate(ctx context.Context, req openai.ImageGener
 		return resp.ToOpenAI(), nil
 	default:
 		imagegen.OmitReasoningEffort(&req)
-		return c.client.Images.Generate(ctx, req)
+		resp, err := c.client.Images.Generate(ctx, req)
+		return imagegen.CheckedOutput(output.Format, resp, err)
 	}
 }
 
@@ -212,7 +223,12 @@ func (c *OpenAIClient) ImagesGenerate(ctx context.Context, req openai.ImageGener
 // MiniMax has no edit surface and is rejected with a clear error instead of a
 // confusing upstream 404.
 func (c *OpenAIClient) ImagesEdit(ctx context.Context, req openai.ImageEditParams) (*openai.ImagesResponse, error) {
-	switch imagegen.DetectVendor(c.provider) {
+	vendor := imagegen.DetectVendor(c.provider)
+	output := imagegen.EditOutput(&req)
+	if err := output.ValidateRoute(vendor, string(req.Model)); err != nil {
+		return nil, err
+	}
+	switch vendor {
 	case imagegen.VendorMinimax:
 		return nil, fmt.Errorf("provider %s does not support image editing (/images/edits)", c.provider.Name)
 	case imagegen.VendorXAI, imagegen.VendorQianfan, imagegen.VendorDashScope:
@@ -232,7 +248,8 @@ func (c *OpenAIClient) ImagesEdit(ctx context.Context, req openai.ImageEditParam
 		return resp.ToOpenAI(), nil
 	default:
 		imagegen.OmitReasoningEffort(&req)
-		return c.client.Images.Edit(ctx, req)
+		resp, err := c.client.Images.Edit(ctx, req)
+		return imagegen.CheckedOutput(output.Format, resp, err)
 	}
 }
 

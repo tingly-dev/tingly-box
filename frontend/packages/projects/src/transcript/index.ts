@@ -8,7 +8,7 @@ export type {
     ActivityStep, ApprovalSubject, AskOption, AskQuestion, RequestBlock, RequestOutcome, TaskEvent, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptAttachment, TranscriptBlock, TranscriptEntry, WorkingVerb,
 } from './model';
 export {
-    agentReport, agentStatus, approvalSubject, askQuestions, blockTime, buildTranscript, firstNewBlock, foldTasks, formatTokens, isAgentTool, latestTodos, todoGroups, pendingRequestId, requestOutcome, toolSummary, workingState,
+    agentReport, agentStatus, approvalSubject, askQuestions, blockAttachments, blockTime, buildTranscript, firstNewBlock, foldTasks, formatTokens, isAgentTool, latestTodos, todoGroups, pendingRequestId, requestOutcome, toolSummary, workingState,
 } from './model';
 
 export type {TrajectoryAnchor, TrajectoryFilter, TrajectoryKind, TrajectoryRow, TrajectorySummary} from './trajectoryRows';
@@ -19,6 +19,10 @@ export {createMemoryDraftStorage} from './context';
 
 export {default as Transcript, PendingRequestCard, SubagentFocus, ChecklistCard} from './Transcript';
 export {TranscriptHostProvider} from './context';
+export {CardHeader, CardTime} from './CardHeader';
 export type {Respond} from './Transcript';
 export {default as Trajectory} from './Trajectory';
 export {default as Markdown} from './Markdown';
+export {breaksConfig} from './breaks';
+export {splitQuote} from './citedQuote';
+export {CitedQuotes, MessageQuote, QuoteList} from './CitedQuotes';

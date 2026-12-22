@@ -30,6 +30,18 @@ type fakeSink struct {
 	sent []sentText
 	ch   chan sentText
 	err  error
+	// files are the files it was asked to deliver, kept apart from ch so
+	// tests that read the text messages are not disturbed by them.
+	files []sentText
+	// fileBudget is the time left on the context of the last file delivery.
+	fileBudget time.Duration
+}
+
+// sentFiles are the files delivered so far, as chat and file name.
+func (f *fakeSink) sentFiles() []sentText {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]sentText(nil), f.files...)
 }
 
 func newFakeSink() *fakeSink { return &fakeSink{ch: make(chan sentText, 32)} }
@@ -46,7 +58,15 @@ func (f *fakeSink) Text(_ context.Context, to agent.ChatRef, text string) error 
 	return f.err
 }
 
-func (f *fakeSink) File(context.Context, agent.ChatRef, agent.OutFile) error { return nil }
+func (f *fakeSink) File(ctx context.Context, to agent.ChatRef, file agent.OutFile) error {
+	f.mu.Lock()
+	if d, ok := ctx.Deadline(); ok {
+		f.fileBudget = time.Until(d)
+	}
+	f.files = append(f.files, sentText{to.Platform, to.ChatID, file.Name})
+	f.mu.Unlock()
+	return nil
+}
 
 func (f *fakeSink) Prompt(context.Context, agent.ChatRef, agent.Prompt) (string, error) {
 	return "", agent.ErrNoButtons
@@ -62,6 +82,24 @@ func (f *fakeSink) next(t *testing.T) sentText {
 	case <-time.After(5 * time.Second):
 		t.Fatal("nothing was sent to the chat")
 		return sentText{}
+	}
+}
+
+// nextContaining skips what else reaches the chat (replies whose number and
+// order vary) until a message containing want arrives.
+func (f *fakeSink) nextContaining(t *testing.T, want string) sentText {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case m := <-f.ch:
+			if strings.Contains(m.text, want) {
+				return m
+			}
+		case <-deadline:
+			t.Fatalf("no message containing %q was sent to the chat", want)
+			return sentText{}
+		}
 	}
 }
 
@@ -240,7 +278,7 @@ func TestThreadReportsAreFoldedToOneLine(t *testing.T) {
 	svc.Relay.Message(update(ReportNeedsInput, "Keep the legacy flag?"))
 	got := sink.next(t).text
 	assert.True(t, strings.HasPrefix(got, `Needs you: Keep the legacy flag?`), got)
-	assert.Contains(t, got, "Reply with @2 and your answer.", "a thread waiting on the user is answered with @N")
+	assert.Contains(t, got, "Reply with #2 and your answer.", "a thread waiting on the user is answered with #N")
 
 	long := strings.Repeat("x", 1000)
 	svc.Relay.Message(update(ReportFinished, long))
@@ -265,7 +303,7 @@ func TestEveryApprovalIsAskedInTheChat(t *testing.T) {
 	require.NoError(t, f.store.CreateThread(worker))
 	th := *worker
 	svc.Relay.NeedsUser(th, approvalEvent("r1"))
-	assert.Equal(t, fmt.Sprintf("Approve: Run `ls`\nReply y to allow, always to allow it for this thread, n to deny, or say what to do instead.\n\n[#%d Fix login]", th.Seq), sink.next(t).text)
+	assert.Equal(t, fmt.Sprintf("Approve: Run `ls`\nReply y to allow, always to allow it for this thread, or n to deny. To answer in your own words, start your reply with %s.\n\n[#%d Fix login]", decisionCode("r1"), th.Seq), sink.next(t).text)
 	svc.Relay.NeedsUser(th, approvalEvent("r2")) // each one needs its answer
 	sink.next(t)
 	threadID, requestID, ok := awaitingOf(svc.Relay, "telegram", "1")
@@ -396,6 +434,15 @@ func TestArchivingAProjectUnbindsItsChats(t *testing.T) {
 	p, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
 	require.NoError(t, svc.SetArchived(p, true))
+	// Each chat that lost its binding is told why, once.
+	told := map[string]string{}
+	for range 2 {
+		m := sink.next(t)
+		told[m.chatID] = m.text
+	}
+	for _, chat := range []string{"main", "worker"} {
+		assert.Equal(t, `"Demo" was archived; this chat is no longer bound to it. Send /project to pick another.`, told[chat])
+	}
 
 	for _, chat := range []string{"main", "worker"} {
 		handled, err := svc.PostFromChannel("telegram", chat, "hi", nil)
@@ -710,4 +757,63 @@ func TestFolderBindingExistsBeforeFirstTurn(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, handled)
 	assert.Equal(t, "new-chat", sink.next(t).chatID)
+}
+
+// Unbinding one chat removes only its binding; another chat bound to the same
+// project keeps receiving. Unbinding again is a no-op.
+func TestUnbindChannelRemovesOnlyThatChat(t *testing.T) {
+	f, svc, sink := channelFixture(t)
+	_, err := svc.BindChannel("telegram", "a", "", "", f.project.ID)
+	require.NoError(t, err)
+	_, err = svc.BindChannel("telegram", "b", "", "", f.project.ID)
+	require.NoError(t, err)
+
+	b, err := svc.UnbindChannel("telegram", "a")
+	require.NoError(t, err)
+	require.NotNil(t, b)
+	assert.Equal(t, f.project.MainThreadID, b.ThreadID)
+	_, err = svc.Store.GetChannelBinding("telegram", "a")
+	assert.ErrorIs(t, err, db.ErrNotFound)
+	// The Web's binding list reads ListChannelBindings: the unbound chat is gone
+	// from it, the other chat stays.
+	left, err := svc.Store.ListChannelBindings(db.BindingFilter{})
+	require.NoError(t, err)
+	var ids []string
+	for _, row := range left {
+		ids = append(ids, row.ChatID)
+	}
+	assert.NotContains(t, ids, "a")
+	assert.Contains(t, ids, "b")
+
+	// Idempotent: a second unbind reports nothing was bound.
+	again, err := svc.UnbindChannel("telegram", "a")
+	require.NoError(t, err)
+	assert.Nil(t, again)
+
+	// The unbound chat's message is not handled; the other chat's still is, and
+	// the reply goes only to it.
+	handled, err := svc.PostFromChannel("telegram", "a", "hello", nil)
+	require.NoError(t, err)
+	assert.False(t, handled)
+	handled, err = svc.PostFromChannel("telegram", "b", "hello", nil)
+	require.NoError(t, err)
+	assert.True(t, handled)
+	assert.Equal(t, "b", sink.next(t).chatID)
+}
+
+// A chat waiting to start in a folder can be unbound too (its row has a folder
+// but no thread yet).
+func TestUnbindChannelRemovesAFolderPendingBinding(t *testing.T) {
+	_, svc, _ := channelFixture(t)
+	folder := realTempDir(t)
+	require.NoError(t, svc.ChannelToFolder("telegram", "p", "", folder, "", false))
+	_, err := svc.Store.GetChannelBinding("telegram", "p")
+	require.NoError(t, err)
+
+	b, err := svc.UnbindChannel("telegram", "p")
+	require.NoError(t, err)
+	require.NotNil(t, b)
+	assert.NotEmpty(t, b.Folder)
+	_, err = svc.Store.GetChannelBinding("telegram", "p")
+	assert.ErrorIs(t, err, db.ErrNotFound)
 }

@@ -14,8 +14,8 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol/wire"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	openaistream "github.com/openai/openai-go/v3/packages/ssestream"
+	"github.com/openai/openai-go/v4"
+	openaistream "github.com/openai/openai-go/v4/packages/ssestream"
 	"github.com/sirupsen/logrus"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -28,17 +28,10 @@ import (
 // OpenAI Handle Functions
 // ===================================================================
 
-// chunkHasUsage reports whether an OpenAI Chat chunk carries a usage block.
-// Every field that can be the ONLY non-zero one must be listed: a usage chunk
-// reporting nothing but cache writes is real, and omitting cache_write_tokens
-// here would silently drop it. Keep this the single home for that decision —
-// it was previously copy-pasted across three converters, which is exactly how
-// a new usage field gets picked up in some paths and dropped in others.
+// chunkHasUsage reports whether an OpenAI Chat chunk carries a usage block;
+// see protocolusage.HasChatUsage, the single home for that decision.
 func chunkHasUsage(u openai.CompletionUsage) bool {
-	return u.PromptTokens != 0 || u.CompletionTokens != 0 ||
-		u.PromptTokensDetails.CachedTokens != 0 ||
-		u.PromptTokensDetails.CacheWriteTokens != 0 ||
-		u.CompletionTokensDetails.ReasoningTokens != 0
+	return protocolusage.HasChatUsage(u)
 }
 
 // HandleOpenAIChatStream handles OpenAI chat streaming response.
@@ -99,13 +92,28 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 			}
 
 			// Accumulate usage from chunks (if present).
-			if chunkHasUsage(chunk.Usage) {
+			chunkUsage := chunkHasUsage(chunk.Usage)
+			if chunkUsage {
 				usage = protocolusage.FromOpenAIChatCompletion(chunk.Usage)
 				hasUsage = true
 			}
 
-			// Check if we have choices and they're not empty
 			if len(chunk.Choices) == 0 {
+				// With include_usage, OpenAI reports usage in a final chunk
+				// with no choices. Forward it: dropping it left the client —
+				// often another tb, recording what it receives — with no
+				// usage at all, since hasUsage also suppresses the estimated
+				// chunk below (#3017).
+				if chunkUsage && !hc.DisableStreamUsage {
+					OpenAISSE(c, map[string]interface{}{
+						"id":      chunk.ID,
+						"object":  "chat.completion.chunk",
+						"created": chunk.Created,
+						"model":   hc.ResponseModel,
+						"choices": []map[string]interface{}{},
+						"usage":   protocolusage.ToChatStreamUsageWire(usage),
+					})
+				}
 				return nil
 			}
 
@@ -212,8 +220,8 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 			}
 
 			// Add usage if present (usually only in the last chunk) and not disabled
-			if !hc.DisableStreamUsage && (chunk.Usage.PromptTokens != 0 || chunk.Usage.CompletionTokens != 0) {
-				chunkMap["usage"] = chunk.Usage
+			if !hc.DisableStreamUsage && chunkUsage {
+				chunkMap["usage"] = protocolusage.ToChatStreamUsageWire(usage)
 			}
 
 			// Add system fingerprint if present

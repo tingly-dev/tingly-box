@@ -45,6 +45,16 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithRequestModel(TokenMoveRequest{}),
 		swagger.WithResponseModel(APITokenInfo{}),
 	)
+	group.PUT("/tokens/:token_id/permissions/:permission", h.GrantPermission,
+		swagger.WithTags("tokens"),
+		swagger.WithDescription("Grant a permission to one sharing-key account"),
+		swagger.WithResponseModel(APITokenInfo{}),
+	)
+	group.DELETE("/tokens/:token_id/permissions/:permission", h.RevokePermission,
+		swagger.WithTags("tokens"),
+		swagger.WithDescription("Revoke a permission from one sharing-key account"),
+		swagger.WithResponseModel(APITokenInfo{}),
+	)
 	group.POST("/tokens/:token_id/regenerate", h.Regenerate,
 		swagger.WithTags("tokens"),
 		swagger.WithDescription("Regenerate a shared API token"),

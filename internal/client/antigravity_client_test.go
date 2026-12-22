@@ -36,9 +36,13 @@ func TestNewAntigravityClient_AppliesRoundTripper(t *testing.T) {
 		t.Fatal("expected embedded http.Client to be set")
 	}
 
-	lrt, ok := c.httpClient.Transport.(*loggingRoundTripper)
+	probe, ok := c.httpClient.Transport.(probeErrorBodyTransport)
 	if !ok {
-		t.Fatalf("expected transport to be *loggingRoundTripper, got %T", c.httpClient.Transport)
+		t.Fatalf("expected outer transport to be probeErrorBodyTransport, got %T", c.httpClient.Transport)
+	}
+	lrt, ok := probe.inner.(*loggingRoundTripper)
+	if !ok {
+		t.Fatalf("expected transport to be *loggingRoundTripper, got %T", probe.inner)
 	}
 	rt, ok := lrt.inner.(*antigravityRoundTripper)
 	if !ok {

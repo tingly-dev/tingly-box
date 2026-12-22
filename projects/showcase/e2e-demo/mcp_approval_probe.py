@@ -130,12 +130,12 @@ def run(claude, app, mode, github_access=None):
                 tid = call(base + f"/projects/{folder['id']}/threads", "POST", {"title": "Probe", "content": "call the tools", "permission_mode": mode})["id"]
                 seen = []
                 for _ in range(400):
-                    seen = call(base + f"/threads/{tid}/events?limit=200")["events"]
+                    seen = call(base + f"/projects/threads/{tid}/events?limit=200")["events"]
                     if any("PROBE DONE" in (e.get("content") or "") for e in seen) or any(e.get("kind") == "error" for e in seen):
                         break
                     # A card is the finding; deny it so the run can finish.
-                    for e in call(base + f"/threads/{tid}/requests")["requests"]:
-                        call(base + f"/threads/{tid}/respond", "POST", {"request_id": json.loads(e["payload"])["request_id"], "allow": False})
+                    for e in call(base + f"/projects/threads/{tid}/requests")["requests"]:
+                        call(base + f"/projects/threads/{tid}/respond", "POST", {"request_id": json.loads(e["payload"])["request_id"], "allow": False})
                     time.sleep(.1)
                 return {
                     "approvals": [json.loads(e.get("payload") or "{}").get("tool") for e in seen if e.get("kind") == "approval"],

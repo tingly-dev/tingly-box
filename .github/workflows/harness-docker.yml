@@ -13,12 +13,16 @@ on:
       - 'build/docker/**'
       - '.github/workflows/harness-docker.yml'
       - '.github/scripts/docker-smoke-test.sh'
+      - 'script/ci/lib.sh'
+      - 'script/ci/checks/docker-smoke.sh'
   push:
     branches: [main]
     paths:
       - 'build/docker/**'
       - '.github/workflows/harness-docker.yml'
       - '.github/scripts/docker-smoke-test.sh'
+      - 'script/ci/lib.sh'
+      - 'script/ci/checks/docker-smoke.sh'
   workflow_dispatch:
 
 permissions:
@@ -38,15 +42,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build image
-        run: |
-          docker build -f build/docker/docker.build.Dockerfile -t tingly-box-smoke:build .
-
-      - name: Run against a freshly-created, unchowned bind mount
-        run: |
-          .github/scripts/docker-smoke-test.sh \
-            tingly-box-smoke:build \
-            /app/.tingly-box
+      # Build the image, then run it against a freshly-created, unchowned bind mount.
+      - name: Build and smoke-test the image
+        run: script/ci/checks/docker-smoke.sh build
 
   smoke-test-npm-image:
     name: Smoke test docker.npm.Dockerfile
@@ -55,12 +53,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Build image
-        run: |
-          docker build -f build/docker/docker.npm.Dockerfile -t tingly-box-smoke:npm .
-
-      - name: Run against a freshly-created, unchowned bind mount
-        run: |
-          .github/scripts/docker-smoke-test.sh \
-            tingly-box-smoke:npm \
-            /app/.tingly-box
+      # Build the image, then run it against a freshly-created, unchowned bind mount.
+      - name: Build and smoke-test the image
+        run: script/ci/checks/docker-smoke.sh npm

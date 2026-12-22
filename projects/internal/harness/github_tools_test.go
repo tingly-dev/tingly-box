@@ -24,6 +24,11 @@ type stubGitHub struct {
 	mu    sync.Mutex
 	calls []string
 	ci    string
+	// state is what GitHub says of the PR (open when empty): a test sets it
+	// to merge or close the PR on GitHub, behind the thread's back.
+	state string
+	// bare is where the tools' git pushes: a local bare repository.
+	bare string
 }
 
 func (g *stubGitHub) log(s string) {
@@ -32,6 +37,17 @@ func (g *stubGitHub) log(s string) {
 	g.calls = append(g.calls, s)
 }
 
+func (g *stubGitHub) Credential(context.Context, project.GitHubRepo) (project.GitHubCredential, error) {
+	return project.GitHubCredential{Token: "ghs_StubTokenForTheTestsOnly0123456789", Source: "stub"}, nil
+}
+
+// GitURL keeps the tools' git off the network.
+func (g *stubGitHub) GitURL(project.GitHubRepo) string {
+	if g.bare == "" {
+		return "/nonexistent/stub-github.git"
+	}
+	return g.bare
+}
 func (g *stubGitHub) DefaultBranch(context.Context, project.GitHubRepo) (string, error) {
 	return "main", nil
 }
@@ -52,8 +68,8 @@ func (g *stubGitHub) CreatePR(_ context.Context, _ project.GitHubRepo, title, _,
 	g.log(fmt.Sprintf("create-pr %s %s->%s", title, head, base))
 	return project.GitHubItem{Number: 7, URL: "https://github.com/acme/demo/pull/7", Title: title, State: "open", Head: head, Base: base}, nil
 }
-func (g *stubGitHub) SquashPR(_ context.Context, _ project.GitHubRepo, n int, _, _, _ string) error {
-	g.log(fmt.Sprintf("squash-pr #%d", n))
+func (g *stubGitHub) MergePR(_ context.Context, _ project.GitHubRepo, n int, method, _, _, _ string) error {
+	g.log(fmt.Sprintf("%s-pr #%d", method, n))
 	return nil
 }
 func (g *stubGitHub) UpdatePR(context.Context, project.GitHubRepo, int, *string, *string, *string) (project.GitHubItem, error) {
@@ -62,10 +78,22 @@ func (g *stubGitHub) UpdatePR(context.Context, project.GitHubRepo, int, *string,
 func (g *stubGitHub) UpdateIssue(context.Context, project.GitHubRepo, int, *string, *string) (project.GitHubItem, error) {
 	return project.GitHubItem{}, nil
 }
+func (g *stubGitHub) Close(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
+	g.log(fmt.Sprintf("close #%d", n))
+	return project.GitHubItem{Number: n, State: "closed"}, nil
+}
+func (g *stubGitHub) PRFiles(context.Context, project.GitHubRepo, int) ([]project.GitHubFile, error) {
+	return nil, nil
+}
+
 func (g *stubGitHub) Read(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return project.GitHubItem{Number: n, URL: "https://github.com/acme/demo/pull/7", Title: "Add the tool", State: "open", IsPR: true, CI: g.ci, MergeState: "ready"}, nil
+	state := g.state
+	if state == "" {
+		state = "open"
+	}
+	return project.GitHubItem{Number: n, URL: "https://github.com/acme/demo/pull/7", Title: "Add the tool", State: state, IsPR: true, CI: g.ci, MergeState: "ready"}, nil
 }
 
 // pointOriginAtGitHub gives the repository a github.com origin whose pushes
@@ -130,7 +158,10 @@ func TestJourneyThreadOpensAPRThroughItsTool(t *testing.T) {
 		},
 	})
 	bare = pointOriginAtGitHub(t, w.Repo)
+	gh.bare = bare
 	w.Service.SetGitHub(gh)
+	// The user lets threads publish on their own (a new project asks).
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish} })
 
 	w.Say("Add the end-of-turn tool and open a PR.")
 	th := w.ThreadIs(endTool, db.ThreadReady)
@@ -270,7 +301,10 @@ func TestJourneyThreadOpensAStackOfPRs(t *testing.T) {
 		},
 	})
 	bare = pointOriginAtGitHub(t, w.Repo)
+	gh.bare = bare
 	w.Service.SetGitHub(gh)
+	// The user lets threads publish on their own (a new project asks).
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish} })
 
 	w.Say("Add the tool as a stack of two PRs.")
 	th := w.ThreadIs(endTool, db.ThreadReady)
@@ -292,4 +326,102 @@ func TestJourneyThreadOpensAStackOfPRs(t *testing.T) {
 		assert.Equal(t, git(t, w.Repo, "rev-parse", b), git(t, bare, "rev-parse", b))
 	}
 	assert.Equal(t, git(t, w.Repo, "rev-parse", "main"), git(t, bare, "rev-parse", "main"), "main is untouched")
+}
+
+// mergeGitHub is stackGitHub that also merges: a merged PR is merged when
+// read, and OpenPR finds an open PR by its head as GitHub does.
+type mergeGitHub struct {
+	stackGitHub
+}
+
+func (g *mergeGitHub) OpenPR(_ context.Context, _ project.GitHubRepo, head string) (*project.GitHubItem, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, it := range g.prs {
+		if it.Head == head && it.State == "open" {
+			it := it
+			return &it, nil
+		}
+	}
+	return nil, nil
+}
+
+func (g *mergeGitHub) MergePR(_ context.Context, _ project.GitHubRepo, n int, method, _, _, _ string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	it := g.prs[n]
+	g.calls = append(g.calls, fmt.Sprintf("%s-pr #%d into %s", method, n, it.Base))
+	it.State = "merged"
+	g.prs[n] = it
+	return nil
+}
+
+func (g *mergeGitHub) Read(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	it := g.prs[n]
+	it.IsPR = true
+	return it, nil
+}
+
+// G4: the incident "stacked PRs merged into a stack branch instead of main".
+// The lower PR of a stack is squash-merged into main; merging the upper PR
+// while it still points at the lower branch would land it there, where nobody
+// looks, so merge refuses and says to retarget it. After update(base=main) it
+// merges into main.
+func TestJourneyAStackedPRIsNotMergedIntoAMergedBranch(t *testing.T) {
+	gh := &mergeGitHub{}
+	var refused string
+	w := New(t, Options{
+		Files: projectsRepo,
+		Actor: func(a *ActorCtx) error {
+			bottom := git(t, a.Dir, "branch", "--show-current")
+			a.Commit("bottom.txt", "bottom\n")
+			out, isErr := callTool(a, "create_pr", map[string]any{"title": "Bottom"})
+			require.False(t, isErr, out)
+			git(t, a.Dir, "switch", "-q", "-c", "stack/top")
+			a.Commit("top.txt", "top\n")
+			out, isErr = callTool(a, "create_pr", map[string]any{"title": "Top", "head": "stack/top", "base": bottom})
+			require.False(t, isErr, out)
+
+			out, isErr = callTool(a, "merge", map[string]any{"method": "squash", "head": bottom})
+			require.False(t, isErr, out)
+			// The upper PR still points at the merged lower branch.
+			refused, isErr = callTool(a, "merge", map[string]any{"method": "squash", "head": "stack/top"})
+			assert.True(t, isErr, refused)
+
+			out, isErr = callTool(a, "update", map[string]any{"number": 8, "base": "main"})
+			require.False(t, isErr, out)
+			out, isErr = callTool(a, "merge", map[string]any{"method": "squash", "head": "stack/top"})
+			require.False(t, isErr, out)
+			a.Say("Merged the stack into main.")
+			return nil
+		},
+		Brain: func(c *coordtest.Turn) error {
+			if c.FromUser() && !c.CheckIn() {
+				c.Call("start_thread", map[string]string{"title": endTool, "task": "Merge the stack."})
+				c.Reply("Started.")
+				return nil
+			}
+			c.Reply(NoUpdate)
+			return nil
+		},
+	})
+	gh.bare = pointOriginAtGitHub(t, w.Repo)
+	w.Service.SetGitHub(gh)
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish, project.GitHubMerge} })
+
+	w.Say("Merge the stack.")
+	th := w.ThreadIs(endTool, db.ThreadReady)
+	w.Quiet()
+
+	assert.Contains(t, refused, "#8")
+	assert.Contains(t, refused, "update")
+	assert.Equal(t, []string{
+		"create-pr Bottom " + th.Branch + "->main",
+		"create-pr Top stack/top->" + th.Branch,
+		"squash-pr #7 into main",
+		"update-pr #8 base=main",
+		"squash-pr #8 into main",
+	}, gh.calls, "nothing is merged into the merged lower branch")
 }

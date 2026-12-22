@@ -293,10 +293,15 @@ func (b *Bot) handleMessage(event *slack.MessageEvent) {
 	// Extract content
 	var content core.Content
 
-	if event.Text != "" {
-		content = core.NewTextContent(event.Text)
-	} else if event.Files != nil && len(event.Files) > 0 {
+	// Files first: a file sent with a comment carries both, and the comment
+	// is its caption rather than the whole message.
+	if len(event.Files) > 0 {
 		content = b.handleFiles(event.Files)
+		if mc, ok := content.(*core.MediaContent); ok && event.Text != "" {
+			mc.Caption = event.Text
+		}
+	} else if event.Text != "" {
+		content = core.NewTextContent(event.Text)
 	} else if event.Attachments != nil && len(event.Attachments) > 0 {
 		content = b.handleAttachments(event.Attachments)
 	} else {

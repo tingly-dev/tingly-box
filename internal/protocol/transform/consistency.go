@@ -3,10 +3,11 @@ package transform
 import (
 	"fmt"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/request"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -66,15 +67,24 @@ func (t *ConsistencyTransform) normalizeChatCompletion(ctx *TransformContext) er
 	// 1. Normalize tool schemas (all providers)
 	t.normalizeToolSchemas(req)
 
-	// 2. Apply scenario flags (all providers)
+	// 2. Ask for stream usage (all providers): Chat streams carry usage only
+	// when stream_options.include_usage is set, and without it every source
+	// that is not Anthropic (a Responses client, a Chat client that did not
+	// ask) is recorded with estimated tokens and no cache usage (#3017).
+	// SkipUsage below still turns it off.
+	if ctx.IsStreaming {
+		req.StreamOptions.IncludeUsage = openai.Bool(true)
+	}
+
+	// 3. Apply scenario flags (all providers)
 	if ctx.ScenarioFlags != nil {
 		t.applyScenarioFlags(req, ctx.ScenarioFlags, ctx.IsStreaming)
 	}
 
-	// 3. Normalize messages (e.g., tool_call_id truncation - all providers)
+	// 4. Normalize messages (e.g., tool_call_id truncation - all providers)
 	t.normalizeMessages(req)
 
-	// 4. Validate (all providers)
+	// 5. Validate (all providers)
 	if err := t.validateChatCompletion(req); err != nil {
 		return err
 	}
@@ -340,8 +350,9 @@ func (t *ConsistencyTransform) applyResponseScenarioFlags(req *responses.Respons
 //   - MaxOutputTokens: Should be positive if specified
 //   - TopP: Must be between 0 and 1 (inclusive)
 func (t *ConsistencyTransform) validateResponses(req *responses.ResponseNewParams) error {
-	// Validate temperature: 0 <= temperature <= 2
-	if !req.Temperature.Valid() && (req.Temperature.Value < 0 || req.Temperature.Value > 2) {
+	// Validate temperature: 0 <= temperature <= 2. A set field is checked;
+	// an omitted one is not a value at all.
+	if req.Temperature.Valid() && (req.Temperature.Value < 0 || req.Temperature.Value > 2) {
 		return &ValidationError{
 			Field:   "temperature",
 			Message: "temperature must be between 0 and 2",
@@ -350,7 +361,7 @@ func (t *ConsistencyTransform) validateResponses(req *responses.ResponseNewParam
 	}
 
 	// Validate max_output_tokens: should be positive if specified
-	if !req.MaxOutputTokens.Valid() && req.MaxOutputTokens.Value < 0 {
+	if req.MaxOutputTokens.Valid() && req.MaxOutputTokens.Value < 0 {
 		return &ValidationError{
 			Field:   "max_output_tokens",
 			Message: "max_output_tokens must be non-negative",
@@ -359,7 +370,7 @@ func (t *ConsistencyTransform) validateResponses(req *responses.ResponseNewParam
 	}
 
 	// Validate top_p: 0 <= top_p <= 1
-	if !req.TopP.Valid() && (req.TopP.Value < 0 || req.TopP.Value > 1) {
+	if req.TopP.Valid() && (req.TopP.Value < 0 || req.TopP.Value > 1) {
 		return &ValidationError{
 			Field:   "top_p",
 			Message: "top_p must be between 0 and 1",
@@ -516,9 +527,11 @@ func validateAnthropicCommon(variant string, maxTokens int64, model string, temp
 }
 
 func (t *ConsistencyTransform) validateAnthropicV1(req *anthropic.MessageNewParams) error {
+	temp := request.SamplingTemperature(req)
+	topP := request.SamplingTopP(req)
 	return validateAnthropicCommon("v1", req.MaxTokens, string(req.Model),
-		req.Temperature.Valid(), req.Temperature.Value,
-		req.TopP.Valid(), req.TopP.Value)
+		temp.Valid(), temp.Value,
+		topP.Valid(), topP.Value)
 }
 
 // normalizeAnthropicBetaToolSchemas ensures tool schemas follow Anthropic beta's requirements
@@ -562,9 +575,11 @@ func (t *ConsistencyTransform) normalizeAnthropicBetaMessages(req *anthropic.Bet
 
 // validateAnthropicBeta validates the Anthropic beta request
 func (t *ConsistencyTransform) validateAnthropicBeta(req *anthropic.BetaMessageNewParams) error {
+	temp := request.SamplingTemperature(req)
+	topP := request.SamplingTopP(req)
 	return validateAnthropicCommon("beta", req.MaxTokens, string(req.Model),
-		req.Temperature.Valid(), req.Temperature.Value,
-		req.TopP.Valid(), req.TopP.Value)
+		temp.Valid(), temp.Value,
+		topP.Valid(), topP.Value)
 }
 
 // Constants

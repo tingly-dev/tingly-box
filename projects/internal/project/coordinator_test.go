@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"sync"
@@ -44,6 +45,7 @@ func newServiceFixture(t *testing.T, host Host, thread func(*enginetest.Turn) er
 	require.NoError(t, layout.Ensure(p.ID))
 	a := &enginetest.Agent{Script: coordtest.Script(coord, thread)}
 	svc := NewService(store, layout, Agents{Service: a.Service()}, host)
+	svc.UserHome = t.TempDir() // never the real ~/.claude/skills
 	t.Cleanup(func() {
 		shutdownAndSettle(svc.Threads)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -261,16 +263,30 @@ func TestProposeThenStartSuggestions(t *testing.T) {
 			sug = m
 		}
 	}
-	updated, err := coord.StartSuggestions(context.Background(), f.project.MainThreadID, sug.ID, []int{1})
+	updated, err := coord.StartSuggestions(context.Background(), f.project.MainThreadID, sug.ID, []int{1}, Source{})
 	require.NoError(t, err)
 	assert.Contains(t, updated.Payload, `"thread_id"`)
 	threads := threadsOf(t, f)
 	require.Len(t, threads, 1)
 	assert.Equal(t, "B", threads[0].Title)
+	// The started proposal carries the number the DB assigned it, so a card can
+	// name it (#N) from the response without reloading the thread list.
+	var started suggestionsPayload
+	require.NoError(t, json.Unmarshal([]byte(updated.Payload), &started))
+	require.NotEmpty(t, started.Suggestions[1].ThreadID)
+	assert.Equal(t, threads[0].Seq, started.Suggestions[1].Seq)
 
-	_, err = coord.StartSuggestions(context.Background(), f.project.MainThreadID, sug.ID, nil)
+	updated, err = coord.StartSuggestions(context.Background(), f.project.MainThreadID, sug.ID, nil, Source{})
 	require.NoError(t, err)
 	assert.Len(t, threadsOf(t, f), 2, "start all starts only the remaining one")
+	var all suggestionsPayload
+	require.NoError(t, json.Unmarshal([]byte(updated.Payload), &all))
+	for _, s := range all.Suggestions {
+		require.NotEmpty(t, s.ThreadID)
+		th, err := f.store.GetThread(s.ThreadID)
+		require.NoError(t, err)
+		assert.Equal(t, th.Seq, s.Seq, "each started proposal carries its thread's number")
+	}
 }
 
 func TestRenderHistoryAlternates(t *testing.T) {

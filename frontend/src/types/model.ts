@@ -2,6 +2,16 @@
  * Model types for /v1/models API responses
  */
 
+// Primary upstream capabilities shared by both model list formats.
+export interface ModelMeta {
+  supported_endpoints?: string[];
+  prefer_endpoint?: string;
+  max_output_tokens?: number;
+  context_window?: number;
+  // Thinking levels the route accepts (off, minimal, low, medium, high, xhigh, max).
+  thinking_levels?: string[];
+}
+
 // OpenAI format models
 export interface OpenAIModel {
   id: string;
@@ -12,6 +22,7 @@ export interface OpenAIModel {
   context?: number;
   max_output?: number;
   auth_type?: string;
+  meta?: ModelMeta;
 }
 
 export interface OpenAIModelsResponse {
@@ -30,6 +41,7 @@ export interface AnthropicModel {
   max_tokens?: number;
   description?: string;
   auth_type?: string;
+  meta?: ModelMeta;
 }
 
 export interface ModelCapabilities {

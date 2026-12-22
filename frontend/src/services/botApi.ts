@@ -46,7 +46,7 @@ async function botAccessCall<T>(call: ClientCall<T>): Promise<T> {
 // a bare string (no enum in the Go source), while the app's own types narrow
 // it to the two real values the backend ever sends — same reasoning as
 // enrichBotsWithCapabilities above. Consumers (BotAccessDialog.tsx,
-// RemoteAgentBotCard.tsx, BotNotifyGroup.tsx, RemoteAgentPage.tsx)
+// BotChatTable.tsx, BotNotifyGroup.tsx, RemoteAgentPage.tsx)
 // already code against types/bot.ts; this keeps that contract stable.
 
 export const listBotCapabilities = (botUUID: string): Promise<{capabilities: BotCapability[]; bot_running: boolean}> =>
@@ -55,30 +55,56 @@ export const listBotCapabilities = (botUUID: string): Promise<{capabilities: Bot
         params: {path: {bot: botUUID}},
     })) as Promise<{capabilities: BotCapability[]; bot_running: boolean}>;
 
-export const setBotCapability = (botUUID: string, capability: 'notify' | 'remote_control', enabled: boolean): Promise<{capability: BotCapability; bot_running: boolean; reason?: string}> =>
+// One bot's entry in the batch response; same pair as the single-bot call
+// above plus the UUID so callers can join it back onto their bot list.
+export interface BotCapabilities {
+    bot_uuid: string;
+    capabilities: BotCapability[];
+    bot_running: boolean;
+}
+
+// Capabilities of several bots in one request (GET /api/v1/bots/capabilities
+// with a comma-separated `bots` query). List pages use this instead of one
+// request per bot; the single-bot listBotCapabilities above stays for detail
+// surfaces (BotAccessDialog) that only need one.
+export const listBotsCapabilities = (botUUIDs: string[]): Promise<{bots: BotCapabilities[]}> =>
+    botAccessCall((client, headers) => client.GET('/api/v1/bots/capabilities', {
+        headers,
+        params: {query: {bots: botUUIDs.join(',')}},
+    })) as Promise<{bots: BotCapabilities[]}>;
+
+export const setBotCapability = (botUUID: string, capability: 'notify' | 'remote_control', enabled: boolean, config: Record<string, unknown> = {}): Promise<{capability: BotCapability; bot_running: boolean; reason?: string}> =>
     botAccessCall((client, headers) => client.PUT('/api/v1/bots/{bot}/capabilities/{capability}', {
         headers,
         params: {path: {bot: botUUID, capability}},
-        body: {enabled, config: {}},
+        body: {enabled, config},
     })) as Promise<{capability: BotCapability; bot_running: boolean; reason?: string}>;
 
 // Capability records are exposed separately from the generated bot settings
 // model. Keep the join in one place so every bot surface gets the same
-// per-bot failure fallback.
+// per-bot failure fallback. One batch request covers the whole list (the
+// bots pages render a page of bots at once); a failed batch leaves every bot
+// with an empty capability list, which is the same thing a failed per-bot
+// read used to produce.
 export async function enrichBotsWithCapabilities(bots: BotSettings[]): Promise<BotSettings[]> {
-    return Promise.all(bots.map(async (bot) => {
-        try {
-            const result = await listBotCapabilities(bot.uuid!);
-            // The generated CapabilityListResponse types `capability` as a
-            // bare string (OpenAPI has no enum for it); the app's own
-            // BotCapability narrows it to the two real values the backend
-            // ever sends. Safe to assert — this is the runtime contract, not
-            // a guess.
-            return {...bot, capabilities: (result.capabilities || []) as BotCapability[]};
-        } catch {
-            return {...bot, capabilities: []};
+    if (bots.length === 0) return bots;
+    const uuids = bots.map((bot) => bot.uuid).filter((uuid): uuid is string => Boolean(uuid));
+    try {
+        const byBot = new Map<string, BotCapability[]>();
+        if (uuids.length > 0) {
+            const result = await listBotsCapabilities(uuids);
+            for (const entry of result.bots || []) {
+                byBot.set(entry.bot_uuid, (entry.capabilities || []) as BotCapability[]);
+            }
         }
-    }));
+        // The generated CapabilityListResponse types `capability` as a bare
+        // string (OpenAPI has no enum for it); the app's own BotCapability
+        // narrows it to the two real values the backend ever sends. Safe to
+        // assert — this is the runtime contract, not a guess.
+        return bots.map((bot) => ({...bot, capabilities: byBot.get(bot.uuid!) ?? []}));
+    } catch {
+        return bots.map((bot) => ({...bot, capabilities: []}));
+    }
 }
 
 export const setBotDirectChatAlias = (botUUID: string, chatID: string, alias: string) =>
@@ -167,6 +193,44 @@ export const setBotGroupActorPermission = (botUUID: string, groupID: string, act
         params: {path: {bot: botUUID, group: groupID, actor: actorID, capability, action}},
         body: {effect},
     }));
+
+// ========== Group invite codes ==========
+// A code the operator shows in a group; a member sends /bind CODE there and is
+// added with Start + Approve (never privileged). Single-use, in-memory, and it
+// expires, so the panel reveals, rotates (mint again) and revokes.
+
+export interface BotGroupInvite {
+    id: string;
+    code?: string;
+    bot_uuid: string;
+    group_id: string;
+    created_by?: string;
+    created_at: string;
+    expires_at: string;
+}
+
+export interface BotGroupInviteResponse {
+    active: boolean;
+    invite?: BotGroupInvite;
+}
+
+export const getBotGroupInvite = (botUUID: string, groupID: string): Promise<BotGroupInviteResponse> =>
+    botAccessCall((client, headers) => client.GET('/api/v1/bots/{bot}/groups/{group}/invites', {
+        headers,
+        params: {path: {bot: botUUID, group: groupID}},
+    })) as Promise<BotGroupInviteResponse>;
+
+export const mintBotGroupInvite = (botUUID: string, groupID: string): Promise<BotGroupInviteResponse> =>
+    botAccessCall((client, headers) => client.POST('/api/v1/bots/{bot}/groups/{group}/invites', {
+        headers,
+        params: {path: {bot: botUUID, group: groupID}},
+    })) as Promise<BotGroupInviteResponse>;
+
+export const revokeBotGroupInvite = (botUUID: string, groupID: string): Promise<{ok: boolean}> =>
+    botAccessCall((client, headers) => client.DELETE('/api/v1/bots/{bot}/groups/{group}/invites', {
+        headers,
+        params: {path: {bot: botUUID, group: groupID}},
+    })) as Promise<{ok: boolean}>;
 
 // ========== General bot interaction (notify / interact / wait) ==========
 // See .design/bot-interaction-api.md. Distinct from the access-control calls

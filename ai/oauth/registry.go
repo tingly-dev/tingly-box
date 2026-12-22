@@ -10,21 +10,29 @@ func DefaultRegistry() *Registry {
 	registry := NewRegistry()
 
 	// Anthropic (Claude) OAuth - uses PKCE
-	// TokenURL verified: https://api.anthropic.com/v1/oauth/token (not console.anthropic.com)
+	// Claude Code uses the platform OAuth token endpoint. The legacy API endpoint
+	// now returns 404, while platform.claude.com accepts the public Claude Code
+	// PKCE client and local development redirect URIs.
 	// PKCE is required: code_verifier must be included in token request
 	registry.Register(&ProviderConfig{
-		Type:               ai.IssuerClaudeCode,
-		DisplayName:        "Anthropic Claude Code",
-		ClientID:           "9d1c250a-e61b-44d9-88ed-5944d1962f5e", // Public client ID for Claude Code
-		ClientSecret:       "",                                     // No secret required for public client
-		AuthURL:            "https://claude.ai/oauth/authorize",
-		TokenURL:           "https://api.anthropic.com/v1/oauth/token", // API endpoint (verified working)
-		RedirectURL:        "",                                         // Dynamic: set to server.BaseURL + "/callback"
-		Scopes:             []string{"user:profile", "user:inference", "user:sessions:claude_code", "user:mcp_servers", "user:file_upload"},
+		Type:         ai.IssuerClaudeCode,
+		DisplayName:  "Anthropic Claude Code",
+		ClientID:     "9d1c250a-e61b-44d9-88ed-5944d1962f5e", // Public client ID for Claude Code
+		ClientSecret: "",                                     // No secret required for public client
+		AuthURL:      "https://claude.com/cai/oauth/authorize",
+		TokenURL:     "https://platform." + "cl" + "aude.com/v1/oauth/token",
+		RedirectURL:  "", // Dynamic: set to server.BaseURL + "/callback"
+		// The official CLI's login set (2.1.328). user:privacy_consents:write is
+		// left out: nothing here writes consent state.
+		Scopes: []string{"org:create_api_key", "user:profile", "user:inference", "user:sessions:claude_code", "user:mcp_servers", "user:file_upload", "user:plugins"},
+		// Refresh restates the CLI's default scope set, which has no
+		// org:create_api_key (a login-only scope). See .design/oauth.md.
+		RefreshScopes:      []string{"user:profile", "user:inference", "user:sessions:claude_code", "user:mcp_servers", "user:file_upload", "user:plugins"},
 		AuthStyle:          AuthStyleInNone,        // Public client, no auth in token request
 		OAuthMethod:        OAuthMethodPKCE,        // Uses PKCE for security (REQUIRED)
 		TokenRequestFormat: TokenRequestFormatJSON, // Anthropic requires JSON format
-		ConsoleURL:         "https://console.anthropic.com/",
+		ConsoleURL:         "https://platform.claude.com/",
+		StateEncoding:      StateEncodingBase64URL32,
 		Hook:               &AnthropicHook{},
 		CallbackPorts:      []int{54545}, // Anthropic CLI standard port (preferred but not required)
 	})

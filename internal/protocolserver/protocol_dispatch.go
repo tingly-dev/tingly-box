@@ -7,13 +7,15 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/forwarding"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/nonstream"
 	"github.com/tingly-dev/tingly-box/internal/protocol/request"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stream"
 	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 	"github.com/tingly-dev/tingly-box/internal/recording"
 	mcp "github.com/tingly-dev/tingly-box/internal/toolengine"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -30,6 +32,9 @@ func (ph *ProtocolHandler) DispatchChainResult(
 	defer func() {
 		reqCtx.Release()
 	}()
+
+	c.Set(constant.CtxKeyProtocolInbound, string(reqCtx.SourceAPI))
+	c.Set(constant.CtxKeyProtocolUpstream, string(reqCtx.TargetAPI))
 
 	// Bubble up the execution-level routing decision for probes. This is the
 	// single chokepoint where the resolved upstream API + provider + matched
@@ -244,13 +249,19 @@ func (ph *ProtocolHandler) dispatchGoogle(
 		case protocol.TypeAnthropicBeta:
 			usage, err = stream.HandleGoogleToAnthropicBetaStreamResponse(c, streamResp, responseModel)
 		case protocol.TypeOpenAIChat:
-			err = stream.HandleGoogleToOpenAIStreamResponse(c, streamResp, responseModel)
+			usage, err = stream.HandleGoogleToOpenAIStreamResponse(c, streamResp, responseModel)
+		case protocol.TypeOpenAIResponses:
+			hc := protocol.NewHandleContext(c, responseModel)
+			hc.Namespaces = reqCtx.ResponsesNamespaces()
+			usage, err = stream.HandleGoogleToResponsesStream(hc, streamResp)
 		default:
 			err = fmt.Errorf("google target does not support %s clients", reqCtx.SourceAPI)
 		}
 		if err != nil {
 			ph.trackUsageWithTokenUsage(c, usage, err)
-			stream.SendInternalError(c, err.Error())
+			if !c.Writer.Written() {
+				stream.SendStreamingError(c, err)
+			}
 			if recorder != nil {
 				recorder.RecordError(err)
 			}
@@ -269,15 +280,12 @@ func (ph *ProtocolHandler) dispatchGoogle(
 			return
 		}
 
-		inputTokens := 0
-		outputTokens := 0
-		cacheTokens := 0
-		if resp.UsageMetadata != nil {
-			inputTokens = int(resp.UsageMetadata.PromptTokenCount)
-			outputTokens = int(resp.UsageMetadata.CandidatesTokenCount)
-			cacheTokens = int(resp.UsageMetadata.CachedContentTokenCount)
+		// promptTokenCount includes the cached content: normalize so the cache
+		// reads are not counted as input too.
+		usage := protocolusage.FromGoogle(resp.UsageMetadata)
+		if usage == nil {
+			usage = protocol.ZeroTokenUsage()
 		}
-		usage := protocol.NewTokenUsageWithCache(inputTokens, outputTokens, cacheTokens)
 		ph.trackUsageWithTokenUsage(c, usage, nil)
 
 		switch reqCtx.SourceAPI {
@@ -305,6 +313,21 @@ func (ph *ProtocolHandler) dispatchGoogle(
 				recorder.RecordResponse(provider, reqCtx.RequestModel)
 			}
 			nonstream.WriteAnthropicMessage(c, anthropicResp)
+		case protocol.TypeOpenAIResponses:
+			payload, err := nonstream.BuildGoogleResponses(resp, responseModel, reqCtx.ResponsesNamespaces())
+			if err != nil {
+				stream.SendInternalError(c, err.Error())
+				if recorder != nil {
+					recorder.RecordError(err)
+				}
+				return
+			}
+			ph.updateAffinityMessageID(c, rule, payload.ID)
+			if recorder != nil {
+				recorder.SetAssembledResponse(payload)
+				recorder.RecordResponse(provider, reqCtx.RequestModel)
+			}
+			c.JSON(http.StatusOK, payload)
 		case protocol.TypeOpenAIChat:
 			chatResp := nonstream.HandleGoogleToOpenAI(resp, responseModel)
 			if recorder != nil {
@@ -344,7 +367,7 @@ func (ph *ProtocolHandler) dispatchOpenAIChat(
 			// OpenAI passthrough: source and target are both OpenAI Chat format
 			disableStreamUsage := shouldStripChatUsage(reqCtx)
 
-			if HasDeclaredMCPTools(req) && ph.serverToolsEnabled() {
+			if HasDeclaredMCPTools(req) && ph.serverToolsActive(reqCtx.RuleFlags) {
 				ph.DispatchGenericOpenAIChatStream(c, reqCtx, rule, provider)
 				return
 			}
@@ -363,7 +386,7 @@ func (ph *ProtocolHandler) dispatchOpenAIChat(
 			// OpenAI passthrough: delegate to handleNonStreamingRequest for tool interceptor support
 			stripUsage := shouldStripChatUsage(reqCtx)
 
-			if HasDeclaredMCPTools(req) && ph.serverToolsEnabled() {
+			if HasDeclaredMCPTools(req) && ph.serverToolsActive(reqCtx.RuleFlags) {
 				ph.DispatchGenericOpenAIChatNonStream(c, reqCtx, rule, provider)
 				return
 			}

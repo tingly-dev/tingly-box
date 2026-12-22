@@ -52,6 +52,15 @@ button,
   user-select: none;
 }
 
+html,
+body {
+  /* The app is a fixed shell, not a document: its height is the viewport and
+     only inner panels scroll. `height` (not `min-height`) keeps pushed content
+     from growing the page under the shell. */
+  height: 100%;
+}
+
 #root {
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
 }

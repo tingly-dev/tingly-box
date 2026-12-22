@@ -26,7 +26,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 429)
 {"error":{"message":"Failed to create streaming request: Upstream error: 429 Too Many Requests (type=rate_limit_error): simulated rate limit","type":"api_error"}}
@@ -59,7 +62,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error-500",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 500)
 {"error":{"message":"Failed to create streaming request: Upstream error: 500 Internal Server Error (type=api_error): simulated upstream error","type":"api_error"}}
@@ -92,7 +98,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error-auth-401",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 401)
 {"error":{"message":"Failed to create streaming request: Upstream error: 401 Unauthorized (type=authentication_error): authentication failed","type":"api_error"}}
@@ -125,7 +134,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error-midstream-close",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -174,7 +186,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-incomplete",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -234,7 +249,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-multi_turn",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -294,7 +312,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-streaming_text",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -354,7 +375,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-streaming_tool_use",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -411,7 +435,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-text",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -471,7 +498,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-thinking",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -531,7 +561,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-tool_result",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created
@@ -591,7 +624,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-tool_use",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 event: response.created

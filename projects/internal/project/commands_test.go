@@ -26,9 +26,15 @@ func TestParseCommand(t *testing.T) {
 		"/new":                        {cmdUnsupported, "new", ""},
 		"/model sonnet":               {cmdUnsupported, "model", ""},
 		"/usage":                      {cmdUnsupported, "usage", ""},
-		"/Compact":                    {},
+		"/btw why is the sky blue?":   {cmdBtw, "btw", "why is the sky blue?"},
+		"/BTW why?":                   {cmdBtw, "btw", "why?"},
+		"/Btw":                        {cmdBtw, "btw", ""},
+		"  /btw  spaced  ":            {cmdBtw, "btw", "spaced"},
+		"/Compact":                    {cmdCompact, "compact", ""},
 		"/etc/hosts is broken":        {},
 		"/usage-report failed":        {},
+		"/btwx not a command":         {},
+		"please /btw this":            {},
 		"/ look":                      {},
 		"//compact":                   {},
 		"please /compact":             {},
@@ -114,7 +120,7 @@ func commandCard(t *testing.T, f *testFixture, threadID string) commandPayload {
 		}
 		pl = commandPayload{}
 		_ = json.Unmarshal([]byte(cards[0].Payload), &pl)
-		return pl.State == "ok" || pl.State == "failed"
+		return pl.State == "ok" || pl.State == "failed" || pl.State == "stopped"
 	}, 5*time.Second, 10*time.Millisecond)
 	return pl
 }
@@ -125,7 +131,7 @@ func TestCompactRunsAsTheThreadsTurnAndLeavesOneCard(t *testing.T) {
 	before, err := f.store.GetThread(th.ID)
 	require.NoError(t, err)
 
-	_, err = svc.SendWith(context.Background(), th.ID, "/compact keep the API notes", nil, Source{}, SendNow)
+	_, err = svc.SendWith(context.Background(), th.ID, "/compact keep the API notes", nil, Source{}, SendInsert)
 	require.NoError(t, err)
 	waitQuiet(t, f, svc, th.ID)
 
@@ -167,7 +173,7 @@ func TestCompactIsNotReportedToTheCoordinator(t *testing.T) {
 	}
 	waitQuiet(t, f, svc, w.ID)
 
-	_, err = svc.SendWith(context.Background(), w.ID, "/compact", nil, Source{}, SendNow)
+	_, err = svc.SendWith(context.Background(), w.ID, "/compact", nil, Source{}, SendInsert)
 	require.NoError(t, err)
 	waitQuiet(t, f, svc, w.ID)
 	commandCard(t, f, w.ID)
@@ -297,7 +303,7 @@ func TestUnsupportedCommandsAreRefusedNotSent(t *testing.T) {
 	f, svc, _, th := commandFixture(t, ca)
 
 	for _, text := range []string{"/new", "/model opus", "/usage"} {
-		_, err := svc.SendWith(context.Background(), th.ID, text, nil, Source{}, SendNow)
+		_, err := svc.SendWith(context.Background(), th.ID, text, nil, Source{}, SendInsert)
 		var unsupported *ErrCommandUnsupported
 		require.ErrorAs(t, err, &unsupported, text)
 		_, err = svc.Send(context.Background(), th.ID, text, nil, Source{Kind: db.SourceIM, Platform: "telegram", ChatID: "fold"})
@@ -311,7 +317,7 @@ func TestTextThatOnlyStartsWithASlashIsSentAsText(t *testing.T) {
 	ca := &commandAgent{}
 	f, svc, _, th := commandFixture(t, ca)
 
-	_, err := svc.SendWith(context.Background(), th.ID, "/etc/hosts is broken", nil, Source{}, SendNow)
+	_, err := svc.SendWith(context.Background(), th.ID, "/etc/hosts is broken", nil, Source{}, SendInsert)
 	require.NoError(t, err)
 	waitQuiet(t, f, svc, th.ID)
 	assert.Equal(t, []string{"go", " /etc/hosts is broken"}, ca.sent(), "a leading space keeps the agent from reading a command")
@@ -339,11 +345,11 @@ func TestCompactWaitsForTheRunningTurn(t *testing.T) {
 	ca := &commandAgent{gate: make(chan struct{})}
 	f, svc, _, th := commandFixture(t, ca)
 
-	_, err := svc.SendWith(context.Background(), th.ID, "work", nil, Source{}, SendNow)
+	_, err := svc.SendWith(context.Background(), th.ID, "work", nil, Source{}, SendInsert)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(ca.sent()) == 2 }, 5*time.Second, 5*time.Millisecond)
 
-	_, err = svc.SendWith(context.Background(), th.ID, "/compact", nil, Source{}, SendNow)
+	_, err = svc.SendWith(context.Background(), th.ID, "/compact", nil, Source{}, SendInsert)
 	require.NoError(t, err)
 	chips := eventsOf(t, f, th.ID, db.EvQueued)
 	require.Len(t, chips, 1, "while a turn runs the command waits as a chip, it is never injected into the turn")
@@ -404,4 +410,85 @@ func TestAutomaticCompactionGetsACard(t *testing.T) {
 	pl := commandCard(t, f, th.ID)
 	assert.Equal(t, commandPayload{Name: "compact", State: "ok", Trigger: "auto", TokensBefore: 940000, TokensAfter: 31000, TokensReported: true, DurationMS: 12000}, pl)
 	assert.Len(t, eventsOf(t, f, th.ID, db.EvAssistant), 2, "both turns' replies are there")
+}
+
+// A compaction that says it started more than once (a backend repeating its
+// "compacting" status) is still one card, settled by its end.
+func TestRepeatedCompactionStartIsOneCard(t *testing.T) {
+	f, svc, _ := channelFixtureWith(t, func(turn *enginetest.Turn) error {
+		if turn.Prompt == "long one" {
+			turn.CompactStarting()
+			turn.CompactStarting()
+			turn.Compacted(agentboot.CompactResult{Trigger: agentboot.CompactAuto, TokensBefore: 624200, TokensAfter: 11100, DurationMS: 82000,
+				Reported: agentboot.CompactReported{Tokens: true}})
+		}
+		turn.Say("ok", 1, 1)
+		return nil
+	})
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+	_, err := svc.Send(context.Background(), th.ID, "long one", nil, Source{})
+	require.NoError(t, err)
+	waitQuiet(t, f, svc, th.ID)
+
+	pl := commandCard(t, f, th.ID)
+	assert.Equal(t, "ok", pl.State)
+	assert.Equal(t, "auto", pl.Trigger)
+}
+
+// A compaction the turn ended before it finished (stopped, or the agent cut
+// it off) does not spin forever: its card says it stopped, and the next
+// compaction gets a card of its own.
+func TestCompactionCutOffByTheTurnEndSettlesStopped(t *testing.T) {
+	f, svc, _ := channelFixtureWith(t, func(turn *enginetest.Turn) error {
+		switch turn.Prompt {
+		case "cut off":
+			turn.CompactStarting()
+		case "again":
+			turn.Compacted(agentboot.CompactResult{Trigger: agentboot.CompactAuto})
+		}
+		turn.Say("ok", 1, 1)
+		return nil
+	})
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+	_, err := svc.Send(context.Background(), th.ID, "cut off", nil, Source{})
+	require.NoError(t, err)
+	waitQuiet(t, f, svc, th.ID)
+
+	pl := commandCard(t, f, th.ID)
+	assert.Equal(t, commandPayload{Name: "compact", State: "stopped", Trigger: "auto"}, pl)
+
+	_, err = svc.Send(context.Background(), th.ID, "again", nil, Source{})
+	require.NoError(t, err)
+	waitQuiet(t, f, svc, th.ID)
+	require.Eventually(t, func() bool {
+		cards := eventsOf(t, f, th.ID, db.EvCommand)
+		if len(cards) != 2 {
+			return false
+		}
+		var a, b commandPayload
+		_ = json.Unmarshal([]byte(cards[0].Payload), &a)
+		_ = json.Unmarshal([]byte(cards[1].Payload), &b)
+		return a.State == "stopped" && b.State == "ok"
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
+// A compaction card the app was stopped under is settled when it starts
+// again: nothing will ever end it, so it must not spin after a reload.
+func TestRecoverSettlesARunningCompactionCard(t *testing.T) {
+	f, svc, _ := channelFixtureWith(t, func(turn *enginetest.Turn) error {
+		turn.Say("ok", 1, 1)
+		return nil
+	})
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+	running := &db.ThreadEvent{ThreadID: th.ID, Kind: db.EvCommand, Content: "compact", Payload: `{"name":"compact","state":"running","trigger":"auto"}`}
+	require.NoError(t, f.store.AddThreadEvent(running))
+	done := &db.ThreadEvent{ThreadID: th.ID, Kind: db.EvCommand, Content: "compact", Payload: `{"name":"compact","state":"ok","trigger":"auto"}`}
+	require.NoError(t, f.store.AddThreadEvent(done))
+
+	svc.Threads.Recover()
+
+	cards := eventsOf(t, f, th.ID, db.EvCommand)
+	require.Len(t, cards, 2)
+	assert.JSONEq(t, `{"name":"compact","state":"stopped","trigger":"auto"}`, cards[0].Payload)
+	assert.JSONEq(t, `{"name":"compact","state":"ok","trigger":"auto"}`, cards[1].Payload, "a settled card is left alone")
 }

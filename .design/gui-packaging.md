@@ -14,7 +14,7 @@ also dispatches its own npm publish (`npm.yml`, `publish_gui`, pending approval)
 
 | Platform | Asset | How users get it |
 |---|---|---|
-| macOS Apple Silicon | `tingly-box-gui-macos-arm64.zip` (`TinglyBox.app`, ad-hoc signed) | `npx tingly-box-gui`, or the zip |
+| macOS Apple Silicon | `tingly-box-gui-macos-arm64.zip` (`TinglyBox.app`, Developer ID signed + notarized when configured, else ad-hoc; `macos-signing.md`) | `npx tingly-box-gui`, or the zip |
 | Windows x64 | `tingly-box-gui-windows-amd64.zip` (`tingly-box-gui.exe`) | the zip |
 | Linux x64 | `tingly-box-gui-linux-amd64.deb` / `.rpm` (GTK4) | `apt install ./…deb` / `dnf install ./…rpm` |
 | Linux x64 / arm64 | `tingly-box-gui-linux-{amd64,arm64}.zip` (bare binary, GTK3) | `npx tingly-box-gui`, or the zip |
@@ -36,9 +36,13 @@ shim extracts the zip into its versioned cache and launches from there; the
 GitHub download is the fallback (`--no-optional`, mirror lag, version
 mismatch, `--transport-version`).
 
-- **macOS**: the app is ad-hoc signed in CI. Extraction can break the bundle
-  seal, so the shim runs `codesign --verify` and re-signs ad hoc only if that
-  fails. npm and the shim never set the quarantine flag, so Gatekeeper does
+- **macOS**: the app is Developer ID signed and notarized in CI when the
+  `APPLE_*` secrets are set, ad-hoc signed otherwise (`macos-signing.md`).
+  The shim runs `codesign --verify`. For the ad-hoc build it re-signs ad hoc
+  if extraction broke the seal, as before. A Developer ID (notarized) app is
+  never re-signed, which would replace its signature and drop its
+  entitlements: a failed check stops with "clear the cache and retry", and
+  the `xattr -cr` troubleshooting hint is shown for the ad-hoc build only. npm and the shim never set the quarantine flag, so Gatekeeper does
   not prompt on this path (a browser download still needs "Open Anyway").
 - **Windows**: the shim extracts `tingly-box-gui.exe` and starts it detached.
   Unsigned: SmartScreen may still warn on first run.
@@ -66,6 +70,31 @@ the CLI's `verify-release-cli.yml`. It inspects the packages already on the rele
 version, rpm format) without rebuilding. `release-gui.yml` runs it after
 attaching. The build itself
 (including installing the deb and the `ldd` check) stays in `release-gui.yml`.
+
+Native macOS GUI builds force-include `build/darwin/vz_namespace.h` through
+`CGO_CPPFLAGS`. go-vz v3.8.0 and Wails both define the Objective-C class
+`AppDelegate`; the header recognizes go-vz's private include path and renames
+only its delegate to `TinglyVZAppDelegate`. Wails keeps its original delegate,
+and macvm remains enabled. No dependency sources or module-cache files are
+modified. Remove the workaround once upstream go-vz namespaces its class.
+The native Taskfile, `wails:manual` and PR link check apply the flag. For a
+direct `go build` from the repository root, use:
+
+```sh
+CGO_CPPFLAGS="${CGO_CPPFLAGS:-} -include \"$PWD/build/darwin/vz_namespace.h\"" \
+  go build -tags production,private_mac_apis ./gui/wails3
+```
+
+The macOS PR check runs the same `task darwin:package ARCH=arm64` path as the
+release (with placeholder frontend assets), verifies both delegate classes
+with `nm`, checks the (ad-hoc, PRs have no signing secrets) signature carries the
+virtualization entitlement, checks the Mach-O deployment target against the bundle's macOS 12
+minimum, rejects non-system dylib paths, and verifies the signature before
+and after the release ZIP/unzip round trip. This checks packaging and linking
+on the current runner; it does not establish runtime compatibility on every
+older macOS version or prove VM boot behavior. A separate Intel macOS leg
+builds the CLI and checks platform runtime registration; Intel GUI packages
+are not distributed.
 
 ## Naming
 

@@ -35,7 +35,6 @@ type Matrix struct {
 	Streaming  []bool
 	RecordDir  string // Optional directory for recording requests/responses
 	BatchCount int    // Number of times to run each test
-	MCPEnabled bool   // Enable MCP feature flag in test env
 	Client     Client // Client driver (nil = raw HTTP default)
 }
 
@@ -52,8 +51,7 @@ type Matrix struct {
 //     internal/protocol/README.md.
 //   - Anthropic↔Anthropic cross-version (v1↔beta) is rejected by the
 //     transform layer and not represented here.
-//   - Google targets and the google→google passthrough are not yet
-//     supported by the harness's virtual provider plumbing.
+//   - Responses → Google exercises the shared Antigravity conversion path.
 func DefaultPairs() []ProtocolPair {
 	return []ProtocolPair{
 		// Anthropic V1 source
@@ -75,6 +73,7 @@ func DefaultPairs() []ProtocolPair {
 		{protocol.TypeOpenAIResponses, protocol.TypeAnthropicBeta},   // Responses → Anthropic Beta
 		{protocol.TypeOpenAIResponses, protocol.TypeOpenAIChat},      // Responses → Chat
 		{protocol.TypeOpenAIResponses, protocol.TypeOpenAIResponses}, // Responses passthrough
+		{protocol.TypeOpenAIResponses, protocol.TypeGoogle},          // Responses → Google
 	}
 }
 
@@ -177,13 +176,6 @@ func (m *Matrix) WithBatchCount(count int) *Matrix {
 	return out
 }
 
-// WithMCPEnabled returns a copy of the Matrix with the MCP feature flag enabled.
-func (m *Matrix) WithMCPEnabled() *Matrix {
-	out := m.clone()
-	out.MCPEnabled = true
-	return out
-}
-
 // WithClient returns a copy of the Matrix that drives requests through the
 // given client driver (official SDKs, subprocess drivers) instead of the
 // default raw HTTP client.
@@ -197,9 +189,6 @@ func (m *Matrix) WithClient(c Client) *Matrix {
 func (m *Matrix) testEnvOpts() []TestEnvOption {
 	var opts []TestEnvOption
 	opts = append(opts, NewTestEnvOptionWithRecordDir(m.RecordDir))
-	if m.MCPEnabled {
-		opts = append(opts, NewTestEnvOptionWithMCP())
-	}
 	if m.Client != nil {
 		opts = append(opts, NewTestEnvOptionWithClient(m.Client))
 	}
@@ -238,15 +227,20 @@ var clientSkipScenarios = map[string]string{
 	// converted to a non-Responses target. Not a gateway defect: the http,
 	// gosdk, python and node drivers all pass the same cells; this is a
 	// driver capability gap. (Passthrough openai_responses→openai_responses
-	// is unaffected — that pair is a no-op for this assertion.)
-	"aisdk|openai_responses|text|anthropic_beta|stream":               "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|text|openai_chat|stream":                  "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|tool_use|anthropic_beta|stream":           "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|tool_use|openai_chat|stream":              "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_text|anthropic_beta|stream":     "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_text|openai_chat|stream":        "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_tool_use|anthropic_beta|stream": "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_tool_use|openai_chat|stream":    "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
+	// is unaffected — that pair is a no-op for this assertion.) The entries
+	// come from DefaultPairs, so a new Responses → X pair is covered too.
+}
+
+func init() {
+	for _, pair := range DefaultPairs() {
+		if pair.Source != protocol.TypeOpenAIResponses || pair.Target == protocol.TypeOpenAIResponses {
+			continue
+		}
+		for _, scenario := range []string{"text", "tool_use", "streaming_text", "streaming_tool_use"} {
+			key := fmt.Sprintf("aisdk|%s|%s|%s|stream", pair.Source, scenario, pair.Target)
+			clientSkipScenarios[key] = "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment"
+		}
+	}
 }
 
 // clientSkipReason returns a skip reason when the matrix's client driver
@@ -357,7 +351,7 @@ func streamingSkipReason(scenario Scenario, streaming bool) (string, bool) {
 // scenarioSupportsStreaming returns true if the scenario has streaming mock responses.
 func scenarioSupportsStreaming(s Scenario) bool {
 	for _, builder := range s.MockResponses {
-		if builder.Stream != nil {
+		if builder.Stream != nil || builder.StreamFor != nil || builder.RawStream != nil {
 			return true
 		}
 	}
@@ -366,6 +360,14 @@ func scenarioSupportsStreaming(s Scenario) bool {
 
 // scenarioRequiresStreaming returns true if the scenario has streaming-specific assertions.
 func scenarioRequiresStreaming(s Scenario) bool {
+	nonstream, streaming := false, false
+	for _, b := range s.MockResponses {
+		nonstream = nonstream || b.NonStream != nil || b.NonStreamFor != nil
+		streaming = streaming || b.Stream != nil || b.StreamFor != nil || b.RawStream != nil
+	}
+	if streaming && !nonstream {
+		return true
+	}
 	for _, a := range s.Assertions {
 		if strings.Contains(a.Name, "stream_event_count") ||
 			a.Name == "stream_error" || a.Name == "stream_not_completed" {
@@ -426,6 +428,29 @@ func (m *Matrix) skipReason(scenario Scenario, source, target protocol.APIType, 
 	}
 	if reason, skip := m.clientSkipReason(source, target, scenario.Name, streaming); skip {
 		return reason, true
+	}
+	var format ResponseFormat
+	switch target {
+	case protocol.TypeOpenAIChat:
+		format = FormatOpenAIChat
+	case protocol.TypeOpenAIResponses:
+		format = FormatOpenAIResponses
+	case protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta:
+		format = FormatAnthropic
+	case protocol.TypeGoogle:
+		format = FormatGoogle
+	}
+	if format != "" {
+		b, ok := scenario.MockResponses[format]
+		if !ok {
+			return "scenario has no recording for target protocol", true
+		}
+		if streaming && b.StreamHTTPError < 400 && b.Stream == nil && b.StreamFor == nil && b.RawStream == nil {
+			return "scenario has no streaming response for target protocol", true
+		}
+		if !streaming && b.NonStream == nil && b.NonStreamFor == nil {
+			return "scenario has no non-stream response for target protocol", true
+		}
 	}
 	return streamingSkipReason(scenario, streaming)
 }

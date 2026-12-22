@@ -13,9 +13,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// sharedListPage is how many entries one list_shared_files call returns.
+const sharedListPage = 200
+
 // sharedFile confines access to the two project-shared directories, including
 // through symlinks. The absolute paths in attachment notes are also accepted.
-func (c *Coordinator) sharedFile(projectID, path string, list bool) ([]mcp.Content, error) {
+// A listing starts at entry offset.
+func (c *Coordinator) sharedFile(projectID, path string, list bool, offset int) ([]mcp.Content, error) {
 	base := c.layout.Dir(projectID)
 	if filepath.IsAbs(path) {
 		rel, err := filepath.Rel(base, path)
@@ -51,21 +55,28 @@ func (c *Coordinator) sharedFile(projectID, path string, list bool) ([]mcp.Conte
 		if !info.IsDir() {
 			return nil, fmt.Errorf("path is not a directory")
 		}
-		// All names, sorted, then capped: the file system's order would make
-		// the same listing differ from call to call and cut a different 200.
+		// All names, sorted, then paged: the file system's order would make
+		// the same listing differ from call to call and page differently.
 		entries, err := f.ReadDir(-1)
 		if err != nil {
 			return nil, err
 		}
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+		offset = max(offset, 0)
 		var lines []string
-		for i, entry := range entries {
-			if i == 200 {
-				lines = append(lines, "… more entries omitted")
+		for i := offset; i < len(entries); i++ {
+			if i == offset+sharedListPage {
+				lines = append(lines, fmt.Sprintf("… %d more entries: list again with offset %d", len(entries)-i, i))
 				break
 			}
+			entry := entries[i]
 			name := entry.Name()
-			if entry.IsDir() {
+			switch {
+			case entry.Type()&os.ModeSymlink != 0:
+				// Shown, not followed.
+				target, _ := root.Readlink(filepath.Join(rel, name))
+				name += " -> " + target
+			case entry.IsDir():
 				name += "/"
 			}
 			lines = append(lines, name)

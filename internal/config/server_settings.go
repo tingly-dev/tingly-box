@@ -3,11 +3,14 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
+	"strconv"
 
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/client"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -110,12 +113,68 @@ func (c *Config) SetServerHost(host string) error {
 	return c.saveLocked()
 }
 
+// SetServerListenHost records the host the server listens on (--host, as
+// given). It is runtime state and is not saved.
+func (c *Config) SetServerListenHost(host string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.ServerListenHost = host
+}
+
+// LocalBaseURL is the gateway URL a client on this machine is configured
+// with: the address and port the server itself listens on, never the host a
+// browser reached the UI through (a forwarded port, a reverse proxy, another
+// machine). Apply writes the client's config files on this machine, so the
+// listen address is the one that reaches the server from there. A wildcard or
+// empty listen host becomes localhost; any other host is used as is.
+func (c *Config) LocalBaseURL() string {
+	c.mu.RLock()
+	host, port := c.ServerListenHost, c.ServerPort
+	c.mu.RUnlock()
+	return LocalBaseURLFor(host, port)
+}
+
+// LocalBaseURLFor is LocalBaseURL for a given listen host and port, for a
+// process other than the server (the CLI reads them from the running
+// server's runtime files). Port 0 means the default port.
+func LocalBaseURLFor(host string, port int) string {
+	if port == 0 {
+		port = constant.DefaultServerPort
+	}
+	if host == "" {
+		host = "localhost"
+	} else if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(port))
+}
+
 // GetDefaultMaxTokens returns the configured default max_tokens
 func (c *Config) GetDefaultMaxTokens() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	return c.DefaultMaxTokens
+}
+
+// GetUnknownModelMaxTokens returns the fallback output cap applied when the
+// catalog does not know the routed model's limit. 0 means no cap (pass the
+// client's max_tokens through).
+func (c *Config) GetUnknownModelMaxTokens() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	return c.UnknownModelMaxTokens
+}
+
+// SetUnknownModelMaxTokens updates the fallback output cap for unknown models.
+func (c *Config) SetUnknownModelMaxTokens(maxTokens int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.UnknownModelMaxTokens = maxTokens
+	return c.saveLocked()
 }
 
 // ToolTypeMCPRuntime is the ToolConfigs key for the MCP runtime tool config.
@@ -128,6 +187,12 @@ func (c *Config) GetMCPRuntimeConfig() *typ.MCPRuntimeConfig {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
+	return c.mcpRuntimeConfigLocked()
+}
+
+// mcpRuntimeConfigLocked is GetMCPRuntimeConfig for callers that already hold
+// at least the read lock.
+func (c *Config) mcpRuntimeConfigLocked() *typ.MCPRuntimeConfig {
 	var config typ.MCPRuntimeConfig
 	if c.ToolConfigs != nil {
 		if data, ok := c.ToolConfigs[ToolTypeMCPRuntime]; ok {

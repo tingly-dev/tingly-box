@@ -27,6 +27,8 @@ const (
 	ProviderTypeMiniMaxCN  ProviderType = "minimaxi"
 	ProviderTypeCursor     ProviderType = "cursor"
 	ProviderTypeCodex      ProviderType = "codex"
+	ProviderTypeXAI        ProviderType = "xai"
+	ProviderTypeFireworks  ProviderType = "fireworks"
 	ProviderTypeOpenCode   ProviderType = "opencode"
 	ProviderTypeWorkBuddy  ProviderType = "workbuddy"  // both regions; the issuer picks the host
 	ProviderTypeTinglyBox  ProviderType = "tingly_box" // another tingly-box gateway (see gateway.go)
@@ -98,6 +100,13 @@ type ProviderUsage struct {
 	// Backoff is set while automatic refreshes are being held back after
 	// repeated failures. Runtime state, never stored.
 	Backoff *UsageBackoff `json:"backoff,omitempty"`
+
+	// Freshness says whether the reading describes the provider now; only a
+	// fresh one may drive routing, limits, the relay or anything an agent
+	// reads (see freshness.go). FreshnessReason says why it is not. Derived on
+	// read by the Manager, never stored.
+	Freshness       Freshness `json:"freshness,omitempty"`
+	FreshnessReason string    `json:"freshness_reason,omitempty"`
 
 	// Raw response data (for debugging and review)
 	RawResponse json.RawMessage `json:"raw_response,omitempty"`
@@ -293,6 +302,7 @@ type Config struct {
 	RefreshInterval time.Duration                  `json:"refresh_interval"` // background refresh interval (default 5 minutes)
 	CacheTTL        time.Duration                  `json:"cache_ttl"`        // stored-data validity period (default 20 minutes; keep > RefreshInterval so data survives missed ticks)
 	MaxBackoff      time.Duration                  `json:"max_backoff"`      // cap on how far failures delay a provider's automatic refresh (default 6 hours; zero means the default)
+	FreshFor        time.Duration                  `json:"fresh_for"`        // how long a successful reading counts as current for decisions (default 1 day; zero means the default); a failure ends it at once
 	Providers       map[string]ProviderUsageConfig `json:"providers"`        // provider-specific configuration
 	// AutoClaimRewards lets the background refresher take rewards marked
 	// UsageRedeem.Auto (a daily check-in) once a day.
@@ -306,6 +316,7 @@ func DefaultConfig() *Config {
 		RefreshInterval: 5 * time.Minute,
 		CacheTTL:        20 * time.Minute,
 		MaxBackoff:      defaultMaxBackoff,
+		FreshFor:        DefaultFreshFor,
 		Providers:       make(map[string]ProviderUsageConfig),
 
 		AutoClaimRewards: true,

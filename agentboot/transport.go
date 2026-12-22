@@ -82,47 +82,6 @@ type AgentTransport interface {
 	SetExecutionContext(context ExecutionContext)
 }
 
-// ControlRequest is a host-initiated request to a running agent process —
-// the reverse direction of ApprovalRequestEvent/AskRequestEvent.
-type ControlRequest interface{ isControlRequest() }
-
-// InterruptRequest stops the in-flight turn. The process stays alive and
-// takes the next turn normally; background work it started keeps running.
-type InterruptRequest struct{}
-
-// StopTaskRequest stops one background task (a backgrounded shell command
-// or subagent) by the id the agent reported for it.
-type StopTaskRequest struct{ TaskID string }
-
-// SetModelRequest switches the model of the running process. Takes effect
-// from the next turn; an empty Model resets to the agent's default.
-type SetModelRequest struct{ Model string }
-
-// SetPermissionModeRequest switches the permission mode of the running process.
-type SetPermissionModeRequest struct{ Mode string }
-
-// ApplySettingsRequest layers settings (permission rules, say) over those the
-// running process started with. Each top-level key replaces what an earlier
-// request set for that key; the process's own start-up settings stay under it.
-type ApplySettingsRequest struct{ Settings map[string]any }
-
-func (InterruptRequest) isControlRequest()         {}
-func (StopTaskRequest) isControlRequest()          {}
-func (SetModelRequest) isControlRequest()          {}
-func (SetPermissionModeRequest) isControlRequest() {}
-func (ApplySettingsRequest) isControlRequest()     {}
-
-// ControlRejectedError is the agent's error answer to a control request.
-type ControlRejectedError struct{ Message string }
-
-func (e *ControlRejectedError) Error() string {
-	return "agentboot: agent rejected control request: " + e.Message
-}
-
-// ErrControlUnsupported is returned for a [ControlRequest] the session's
-// agent transport can't encode.
-var ErrControlUnsupported = errors.New("agentboot: agent does not support this control request")
-
 // ControlRequestEncoder is implemented by transports whose agent accepts
 // host-initiated control requests on stdin. Optional: sessions whose
 // transport lacks it return ErrControlUnsupported.
@@ -130,6 +89,23 @@ type ControlRequestEncoder interface {
 	// EncodeControlRequest returns the wire value for req, or nil if the
 	// agent has no such request.
 	EncodeControlRequest(reqID string, req ControlRequest) any
+}
+
+// ErrInjectUnsupported is returned by [PersistentSession.Inject] when the
+// session's agent cannot take a user message while a turn runs; the message
+// is then for the next turn.
+var ErrInjectUnsupported = errors.New("agentboot: agent cannot take a message while a turn runs")
+
+// MidTurnInputEncoder is implemented by transports whose agent reads a user
+// message written to stdin while a turn is running, at its next step (Claude
+// Code's stream-json input does: the message joins the next model request,
+// after the running tool call returns). Optional: without it
+// [PersistentSession.Inject] returns [ErrInjectUnsupported] and hosts fall
+// back to sending the message as the next turn.
+type MidTurnInputEncoder interface {
+	// EncodeMidTurnMessage returns the wire value for a user message written
+	// during a turn.
+	EncodeMidTurnMessage(prompt string) any
 }
 
 // ControlResponseDecoder is implemented by transports whose agent answers a
@@ -156,6 +132,14 @@ type ControlResponseBodyDecoder interface {
 // The persistent session returned by Runner.Open implements it.
 type ContextUsageProvider interface {
 	ContextUsage(ctx context.Context) (ContextUsage, error)
+}
+
+// ControlProgressDetector is implemented by transports whose agent reports
+// progress for a host-initiated control request (a side question's "started"
+// / "api retry", say). Optional: such an event belongs to no turn, so the
+// session drops it before turn accounting and does not emit it as a message.
+type ControlProgressDetector interface {
+	IsControlProgress(ev protocol.Event) bool
 }
 
 // TurnStartDetector is implemented by transports that can tell which event

@@ -243,10 +243,10 @@ func TestFailover_CrossStyle_Stream_AnthropicToOpenAI_RetriesAndSucceeds(t *test
 
 // TestFailover_CrossStyle_SetupError_AdvancesToFallback proves the
 // "retryable, advance" decision for in-attempt setup failures. The primary is a
-// Google-style provider on the Responses path; ResponsesCreate rejects Google
-// during target resolution, which now routes through failAttemptSetup as a
+// deliberately unsupported provider style on the Responses path; target
+// resolution rejects that style and routes through failAttemptSetup as a
 // retryable 500 instead of terminating the request. The loop must advance to the
-// OpenAI fallback. The Google primary is never actually called — the error
+// OpenAI fallback. The unsupported primary is never actually called — the error
 // precedes any upstream request.
 func TestFailover_CrossStyle_SetupError_AdvancesToFallback(t *testing.T) {
 	env := pt.NewTestEnv(t)
@@ -255,8 +255,8 @@ func TestFailover_CrossStyle_SetupError_AdvancesToFallback(t *testing.T) {
 	route := env.SetupCrossStyleFailoverRoute(
 		t,
 		protocol.TypeOpenAIResponses,
-		protocol.APIStyleGoogle, // primary: unsupported for Responses → in-attempt setup error
-		protocol.TypeOpenAIChat, // fallback: OpenAI Chat (succeeds)
+		protocol.APIStyle("unsupported-test-style"), // primary: invalid style → in-attempt setup error
+		protocol.TypeOpenAIChat,                     // fallback: OpenAI Chat (succeeds)
 		pt.TextScenario(),
 		"setup-error-primary",
 	)
@@ -265,7 +265,7 @@ func TestFailover_CrossStyle_SetupError_AdvancesToFallback(t *testing.T) {
 
 	require.Equal(t, 200, result.HTTPStatus, "loop must advance past the setup-error primary to the fallback")
 	assert.Equal(t, int64(0), route.PrimaryCallCount.Load(),
-		"Google primary must NOT be called — the setup error precedes any upstream request")
+		"Unsupported primary must NOT be called — the setup error precedes any upstream request")
 	assert.NotEmpty(t, result.Content)
 	require.Greater(t, env.UpstreamEndpointHits(pt.EndpointChat), 0, "fallback OpenAI Chat must have served the request")
 }

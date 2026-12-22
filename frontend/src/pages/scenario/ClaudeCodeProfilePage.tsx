@@ -1,22 +1,21 @@
 import CardGrid from "@/components/CardGrid.tsx";
-import PageLayout from '@/components/PageLayout';
-import PageHeader from '@/components/PageHeader';
+import PageLayout from '@tingly/ui/components/PageLayout';
+import PageHeader from '@tingly/ui/components/PageHeader';
 import ScenarioLogDialog from '@/components/RuleLogDialog';
 import AgentStatusRow, { AgentLogButton } from './components/AgentStatusRow';
 import AgentAccessSection, { useAccessExpanded } from './components/AgentAccessSection';
 import ProfileSetupDialog from './components/ProfileSetupDialog';
 import { useAgentObservation } from '@/pages/scenario/hooks/useAgentObservation';
-import { isCredentialProvider } from '@/utils/providers';
+import { isCredentialProvider } from '@/pages/scenario/utils/providers';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/components/PluginFeatures';
-import { usePluginsActive } from '@/hooks/usePluginsActive';
 import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
 import { useSlotRouting } from "@/pages/scenario/hooks/useSlotRouting";
+import { useLaunchCommand } from "@/pages/scenario/hooks/useLaunchCommand";
+import { LaunchCommandActions } from "./components/ClaudeCodeLaunchCommandRow";
 import ConfigRow from "@/components/ConfigRow.tsx";
-import { ChoiceToggle } from "@/components/ChoiceToggle";
 import { useProfileContext } from '@/contexts/ProfileContext';
-import { useVersion } from '@/contexts/VersionContext';
 import { useScenarioPageInternal } from '@/pages/scenario/hooks/useScenarioPageInternal.ts';
 import { api } from '@/services/api';
 import { copyableTextStyle } from '@/styles/textStyles';
@@ -25,8 +24,6 @@ import { Delete as DeleteIcon } from '@/components/icons';
 import { Edit as EditIcon } from '@/components/icons';
 import { Duplicate as DuplicateIcon } from '@/components/icons';
 import { Info as InfoIcon } from '@/components/icons';
-import { Terminal as TerminalIcon } from '@/components/icons';
-import Switch from '@mui/material/Switch';
 import {
     Box,
     Button,
@@ -34,53 +31,35 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
-    Divider,
     IconButton,
     Stack,
     TextField,
     Tooltip,
-    Typography
+    Typography,
 } from '@mui/material';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import TemplatePage from './components/TemplatePage.tsx';
-import { ScenarioPageModalProvider } from '@/pages/scenario/context/ScenarioPageContext';
+import { ScenarioPageModalProvider } from '@/features/scenario/ScenarioPageContext';
 import ClaudeCodeProfileOverrides, { type ClaudeCodeProfileSettingsArtifact } from './components/ClaudeCodeProfileOverrides';
-import ConfirmDialog from '@/components/ConfirmDialog';
-import { fontMono, fontSizes } from '@/theme/fonts';
-import DuplicateDialog from '@/components/DuplicateDialog';
-import { suggestProfileCopyName } from '@/utils/copyName';
+import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import DuplicateDialog from '@/pages/scenario/components/DuplicateDialog';
+import { suggestProfileCopyName } from '@/pages/scenario/utils/copyName';
 import { useDuplicateProfile } from '@/pages/scenario/hooks/useDuplicateProfile';
+import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
 const BASE_SCENARIO = 'claude_code';
-
-// Maps a backend launch_source to the matching quick-start command mode, so
-// the panel opens on the form that already works for this install instead of
-// always assuming npx. null means "no match" (not loaded yet) — callers keep
-// whatever mode is already selected.
-const commandModeForSource = (source: string | null): 'npx' | 'global' | null => {
-    switch (source) {
-        case 'npx':
-            return 'npx';
-        case 'npm':
-        case 'binary':
-            return 'global';
-        default:
-            return null;
-    }
-};
 
 const ClaudeCodeProfilePageContent: React.FC = () => {
     const { profileId } = useParams<{ profileId: string }>();
     const navigate = useNavigate();
     const { t } = useTranslation();
+    const phone = usePhoneShell();
     const scenario = `${BASE_SCENARIO}:${profileId}`;
 
     const {
-        showTokenModal,
-        setShowTokenModal,
-        token,
         showNotification,
         providers,
         notification,
@@ -88,7 +67,6 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
         baseUrl,
         isLoading,
     } = useScenarioPageInternal(scenario, { skipRules: true });
-    const { launchSource } = useVersion();
 
     // Profile state
     const { getProfiles, refresh: refreshProfiles } = useProfileContext();
@@ -101,26 +79,10 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     const duplicateProfile = useDuplicateProfile();
     const [renameName, setRenameName] = useState('');
     const [isProfileMutating, setIsProfileMutating] = useState(false);
-    const [appVersion, setAppVersion] = useState('');
     // The profile's rules and its Slots row.
     const slots = useSlotRouting(scenario, `builtin:${scenario}:cc`, !!currentProfile);
-    // npx matches the primary installation path and does not assume that the
-    // package has also installed a permanent executable on PATH. Keep the
-    // global command available as an explicit alternative for those who have.
-    const [commandMode, setCommandMode] = useState<'npx' | 'global'>('npx');
-    // Once the launch source arrives, adopt its matching mode — but only
-    // until the user picks one themselves, so a later poll never yanks the
-    // toggle out from under them.
-    const [commandModeTouched, setCommandModeTouched] = useState(false);
-    useEffect(() => {
-        if (commandModeTouched) return;
-        const preferred = commandModeForSource(launchSource);
-        if (preferred) setCommandMode(preferred);
-    }, [launchSource, commandModeTouched]);
-    const handleCommandModeChange = (mode: 'npx' | 'global') => {
-        setCommandModeTouched(true);
-        setCommandMode(mode);
-    };
+    // The launch command's npx / global mode (useLaunchCommand).
+    const launch = useLaunchCommand();
     const [settingsArtifact, setSettingsArtifact] = useState<ClaudeCodeProfileSettingsArtifact | null>(null);
     // Quick Start / Settings File share one ConfigRow (like Base URL | API Key
     // elsewhere) instead of two separate always-expanded rows — same info,
@@ -133,11 +95,6 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
 
     const handleArtifactChange = React.useCallback((artifact: ClaudeCodeProfileSettingsArtifact) => {
         setSettingsArtifact(artifact);
-    }, []);
-
-    // Load app version for npm command
-    useEffect(() => {
-        api.getVersion().then(setAppVersion);
     }, []);
 
     // Refresh profiles on mount to ensure we have the latest data
@@ -186,19 +143,12 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
         }
     };
 
-    // Profile quick start command. Keep the old `cc --profile` form compatible
-    // in the CLI, but surface the new direct `profile <name>` form in the UI.
-    // Shown by name (the human handle); the id works too — hovering shows both
-    // complete commands.
-    const buildCommand = (ref: string) => {
-        if (commandMode === 'npx') {
-            const packageSpec = appVersion ? `tingly-box@${appVersion}` : 'tingly-box';
-            return `npx -y ${packageSpec} profile ${ref}`;
-        }
-        return `tingly-box profile ${ref}`;
-    };
+    // Profile quick start command: `tingly-box profile <name>` (the launcher;
+    // `cc` was removed). Shown by name (the human handle); the id works too —
+    // hovering shows both complete commands.
+    const buildCommand = launch.build;
     const profileRef = currentProfile?.name || profileId || '';
-    const ccCommand = React.useMemo(() => buildCommand(profileRef), [commandMode, appVersion, profileRef]);
+    const ccCommand = buildCommand(profileRef);
     // Both spellings in full — by name and by id — under a one-line hint, so
     // the hover answers "which command can I run" without a round trip.
     const commandHint = (
@@ -218,9 +168,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     const providerConnected = isLoading ? null : providers.some((p: any) => p.enabled && isCredentialProvider(p));
     const access = useAccessExpanded(scenario, launched !== true);
     const accessUrl = `${baseUrl}/tingly/${scenario}`;
-    // Whether any plugin is on, read independently of the connection card's
-    // fold state, so the folded card can surface the row only when it matters.
-    const pluginsActive = usePluginsActive(scenario);
+    // Shown folded and open alike; a chosen MCP profile's chip lives in this same strip.
     const pluginsRow = <PluginFeatures scenario={scenario} />;
 
     return (
@@ -230,8 +178,8 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                 // The profile's alias is its name: "Claude Code - ds". Rename / delete act on
                 // that name, so they sit right next to it rather than among the page actions.
                 title={
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                        <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: phone ? 0 : 1, minWidth: 0, ...(phone && { flexWrap: 'wrap' }) }}>
+                        <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(phone && { mr: 0.5 }) }}>
                             {`Claude Code - ${currentProfile?.name || profileId}`}
                         </Box>
                         <Tooltip title={`Base URL: ${baseUrl}/tingly/${scenario}`}>
@@ -303,11 +251,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                             onTabChange={() => {}}
                         />
                     )}
-                    foldedExtras={(
-                        <>
-                            {pluginsActive && pluginsRow}
-                        </>
-                    )}
+                    plugins={pluginsRow}
                 >
                   <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                     <Box sx={{ px: 2, pb: 0.5 }}>
@@ -327,35 +271,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                                             </Typography>
                                         </Tooltip>
                                     ),
-                                    actions: (
-                                        <>
-                                            <Tooltip title={t('claudeCode.profile.copyCommand')} arrow>
-                                                <IconButton
-                                                    size="small"
-                                                    aria-label={t('claudeCode.profile.copyCommand')}
-                                                    onClick={() => copyToClipboard(ccCommand, 'command')}
-                                                >
-                                                    <ContentCopyIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                            <ChoiceToggle
-                                                value={commandMode}
-                                                onChange={handleCommandModeChange}
-                                                options={[
-                                                    {
-                                                        value: 'npx', label: 'NPX', tooltip: 'Use npx command',
-                                                        // The same green "n" disc the old icon-only switch used for npx.
-                                                        icon: (
-                                                            <Box component="span" sx={{ width: 16, height: 16, borderRadius: '50%', bgcolor: 'success.main', color: 'background.paper', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, lineHeight: 1 }}>
-                                                                n
-                                                            </Box>
-                                                        ),
-                                                    },
-                                                    { value: 'global', label: t('claudeCode.profile.commandGlobal'), tooltip: 'Use global CLI command', icon: <TerminalIcon /> },
-                                                ]}
-                                            />
-                                        </>
-                                    ),
+                                    actions: <LaunchCommandActions command={ccCommand} mode={launch.mode} onModeChange={launch.setMode} onCopy={copyToClipboard} />,
                                 },
                                 {
                                     key: 'settings-file',
@@ -438,11 +354,11 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                         compact={true}
                         showPlugins={false}
                     />
-                    {/* Slots and plugins live in the connection card: they are
-                        per-connection settings, set alongside the URL. Rows use
-                        pt:1 so the gaps match the card's edge rhythm. */}
+                    {/* Slots live in the connection card (plugins are added by
+                        the section itself): they are per-connection settings, set
+                        alongside the URL. Rows use pt:1 so the gaps match the
+                        card's edge rhythm. */}
                     <Box sx={{ px: 2, pt: 1 }}>{slots.slotsRow}</Box>
-                    <Box sx={{ px: 2, pt: 1 }}>{pluginsRow}</Box>
                   </Box>
                 </AgentAccessSection>
             <CardGrid>

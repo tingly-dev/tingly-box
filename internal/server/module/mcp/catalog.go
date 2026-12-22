@@ -30,9 +30,31 @@ var errMissing = errors.New("MCP entry not found")
 
 func validateConfig(cfg *typ.MCPRuntimeConfig) error { return validateConfigChange(nil, cfg) }
 
-// validateConfigChange validates cfg. Environment references are only checked
+// changedSources returns the sources that differ from their stored version,
+// or all of them when there is no stored config.
+func changedSources(prev *typ.MCPRuntimeConfig, sources []typ.MCPSourceConfig) []typ.MCPSourceConfig {
+	if prev == nil {
+		return sources
+	}
+	before := make(map[string][]byte, len(prev.Sources))
+	for _, old := range prev.Sources {
+		raw, _ := json.Marshal(old)
+		before[old.ID] = raw
+	}
+	var changed []typ.MCPSourceConfig
+	for _, source := range sources {
+		if raw, _ := json.Marshal(source); string(raw) != string(before[source.ID]) {
+			changed = append(changed, source)
+		}
+	}
+	return changed
+}
+
+// validateConfigChange validates cfg. IDs, origins and profiles are checked
+// for every source; transport, endpoint, proxy and environment references only
 // for sources that differ from prev, so an unrelated edit is not blocked by a
-// pre-existing source whose variable is missing.
+// pre-existing source that is no longer valid (a missing variable, or a record
+// an older version wrote).
 func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 	if cfg.RequestTimeout < 0 || cfg.RequestTimeout > 600 {
 		return invalid("request_timeout must be between 0 and 600 seconds")
@@ -41,6 +63,13 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 	var expanded typ.MCPRuntimeConfig
 	_ = json.Unmarshal(raw, &expanded)
 	mcpruntime.ExpandMCPRuntimeEnvRefs(&expanded)
+	// Only sources this write changes get the per-source checks below, so a
+	// stale record left by an older version cannot block saving another one.
+	checked := changedSources(prev, cfg.Sources)
+	isChecked := make(map[string]bool, len(checked))
+	for _, source := range checked {
+		isChecked[source.ID] = true
+	}
 	seen := map[string]bool{}
 	for i := range cfg.Sources {
 		s := &cfg.Sources[i]
@@ -55,11 +84,10 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 		}
 		seen[s.ID] = true
 		if s.Transport == "" {
-			if s.Advisor != nil {
-				s.Transport = "advisor"
-			} else {
-				s.Transport = "stdio"
-			}
+			s.Transport = "stdio"
+		}
+		if !isChecked[s.ID] {
+			continue
 		}
 		if s.Visibility != "" && s.Visibility != typ.ToolVisibilityClient && s.Visibility != typ.ToolVisibilityServer {
 			return invalid("invalid visibility for %s", s.ID)
@@ -81,9 +109,9 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 			} else if typ.IsMCPSourceEnabled(*s) {
 				return invalid("source %s requires an endpoint", s.ID)
 			}
-		case "advisor":
-			if s.ID != "advisor" {
-				return invalid("advisor transport is reserved for the advisor source")
+		case mcptools.TransportInProcess:
+			if s.ID != mcptools.BuiltinImagesSourceID && s.ID != mcptools.BuiltinAdvisorSourceID {
+				return invalid("inprocess transport is reserved for built-in sources")
 			}
 		default:
 			return invalid("unsupported transport: %s", s.Transport)
@@ -92,20 +120,6 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 			u, err := url.Parse(expanded.Sources[i].ProxyURL)
 			if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "socks5" && u.Scheme != "socks5h") {
 				return invalid("invalid proxy URL for %s", s.ID)
-			}
-		}
-	}
-	checked := cfg.Sources
-	if prev != nil {
-		before := map[string][]byte{}
-		for _, old := range prev.Sources {
-			raw, _ := json.Marshal(old)
-			before[old.ID] = raw
-		}
-		checked = nil
-		for _, source := range cfg.Sources {
-			if raw, _ := json.Marshal(source); string(raw) != string(before[source.ID]) {
-				checked = append(checked, source)
 			}
 		}
 	}
@@ -168,6 +182,7 @@ func (h *Handler) mutate(c *gin.Context, change func(*typ.MCPRuntimeConfig) erro
 		if err := change(cfg); err != nil {
 			return err
 		}
+		keepMaskedSecrets(&prev, cfg)
 		return validateConfigChange(&prev, cfg)
 	})
 	if err != nil {
@@ -183,7 +198,7 @@ func (h *Handler) mutate(c *gin.Context, change func(*typ.MCPRuntimeConfig) erro
 		return
 	}
 	h.configChanged(c)
-	c.JSON(status, MCPRuntimeConfigResponse{Success: true, Config: next, Enabled: h.IsMCPEnabled()})
+	c.JSON(status, MCPRuntimeConfigResponse{Success: true, Config: maskConfig(next)})
 }
 
 func (h *Handler) CreateSource(c *gin.Context) {
@@ -194,9 +209,6 @@ func (h *Handler) CreateSource(c *gin.Context) {
 	}
 	if source.Origin == "" {
 		source.Origin = "external"
-		if source.Transport == "advisor" {
-			source.Origin = "builtin"
-		}
 	}
 	h.mutate(c, func(cfg *typ.MCPRuntimeConfig) error {
 		for _, s := range cfg.Sources {
@@ -272,7 +284,6 @@ func (h *Handler) DeleteSource(c *gin.Context) {
 
 type MCPCatalogResponse struct {
 	Success bool                      `json:"success"`
-	Enabled bool                      `json:"enabled"`
 	Sources []mcpruntime.SourceStatus `json:"sources"`
 	Error   string                    `json:"error,omitempty"`
 }
@@ -287,7 +298,7 @@ func (h *Handler) GetCatalog(c *gin.Context) {
 		c.JSON(503, MCPCatalogResponse{Error: "runtime unavailable"})
 		return
 	}
-	c.JSON(200, MCPCatalogResponse{Success: true, Enabled: h.IsMCPEnabled(), Sources: h.runtime.Catalog(c.Request.Context(), "")})
+	c.JSON(200, MCPCatalogResponse{Success: true, Sources: h.runtime.Catalog(c.Request.Context(), "")})
 }
 func (h *Handler) CheckSource(c *gin.Context)     { h.sourceStatus(c, false) }
 func (h *Handler) ReconnectSource(c *gin.Context) { h.sourceStatus(c, true) }
@@ -338,12 +349,6 @@ func (h *Handler) CallTool(c *gin.Context) {
 	var req MCPToolCallRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, MCPToolCallResponse{Error: err.Error()})
-		return
-	}
-	// The MCP flag gates connected MCP tools; Server Tools run on the gateway
-	// and are testable without it.
-	if !h.IsMCPEnabled() && !h.isServerToolSource(req.SourceID) {
-		c.JSON(403, MCPToolCallResponse{Error: "MCP execution is disabled"})
 		return
 	}
 	status, err := h.runtime.DiscoverSource(c.Request.Context(), req.SourceID)
@@ -432,21 +437,4 @@ func (h *Handler) DeleteProfile(c *gin.Context) {
 		}
 		return nil
 	}, 200)
-}
-
-// isServerToolSource reports whether the source is a virtual Server Tool source.
-func (h *Handler) isServerToolSource(id string) bool {
-	if h.cfg == nil {
-		return false
-	}
-	cfg := h.cfg.GetMCPRuntimeConfig()
-	if cfg == nil {
-		return false
-	}
-	for _, source := range cfg.Sources {
-		if source.ID == id {
-			return mcpruntime.IsServerToolSource(source)
-		}
-	}
-	return false
 }

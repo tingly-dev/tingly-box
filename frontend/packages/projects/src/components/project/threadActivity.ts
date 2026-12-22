@@ -16,8 +16,8 @@ export interface ThreadActivity {
  */
 export async function loadThreadActivity(threadId: string): Promise<ThreadActivity> {
     const [detail, subagents] = await Promise.all([
-        unwrap(api.GET('/api/v1/threads/{id}', { params: { path: { id: threadId } } })),
-        unwrap(api.GET('/api/v1/threads/{id}/subagents', { params: { path: { id: threadId } } })).catch(() => ({ subagents: [] as Subagent[] })),
+        unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: threadId } } })),
+        unwrap(api.GET('/api/v1/projects/threads/{id}/subagents', { params: { path: { id: threadId } } })).catch(() => ({ subagents: [] as Subagent[] })),
     ]);
     return { tasks: detail.background_tasks ?? [], subagents: subagents.subagents };
 }

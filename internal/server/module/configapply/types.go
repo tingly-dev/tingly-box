@@ -12,9 +12,10 @@ import (
 // written under "env" in ~/.claude/settings.json. `installStatusLine`
 // is orthogonal — it just toggles the statusLine stanza in settings.json.
 type ApplyClaudeConfigRequest struct {
-	InstallStatusLine bool                   `json:"installStatusLine,omitempty"`
-	Preferences       *agent.ClaudeCodePrefs `json:"preferences"`
-	DefaultMode       string                 `json:"defaultMode,omitempty"`
+	InstallStatusLine bool `json:"installStatusLine,omitempty"`
+	// Preferences are required unless Reapply is set.
+	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
+	DefaultMode string                 `json:"defaultMode,omitempty"`
 	// ShowThinkingSummaries controls the top-level showThinkingSummaries key in
 	// settings.json. nil falls back to agent.DefaultClaudeCodeShowThinkingSummaries.
 	ShowThinkingSummaries *bool `json:"showThinkingSummaries,omitempty"`
@@ -23,6 +24,32 @@ type ApplyClaudeConfigRequest struct {
 	// written; a file that says nothing gets agent.DefaultClaudeCodeCoAuthoredBy
 	// (off).
 	CoAuthoredBy *bool `json:"coAuthoredBy,omitempty"`
+	// Nil leaves the existing setting unchanged.
+	SkipWebFetchPreflight *bool `json:"skipWebFetchPreflight,omitempty"`
+	// Reapply re-applies what settings.json holds (the CLI's apply), with the
+	// model slots and window the rules give now; every other field but
+	// InstallStatusLine (true adds the status line) is ignored.
+	Reapply bool `json:"reapply,omitempty"`
+}
+
+// PreviewClaudeConfigRequest asks for the Claude Code dialog's preview.
+type PreviewClaudeConfigRequest struct {
+	// Preferences are the dialog's values; nil means what settings.json holds
+	// (tb's defaults for what a file tb has not applied leaves out).
+	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
+	// Defaults previews tb's defaults instead (the dialog's reset).
+	Defaults bool `json:"defaults,omitempty"`
+	// BaseURL is the address the manual config points at (the one the
+	// browser reached tb at); empty means the server's listen address.
+	BaseURL string `json:"baseUrl,omitempty"`
+}
+
+// ClaudeConfigPreviewResponse is the dialog's preview: the preferences an
+// apply writes (the rules' model slots and window in them) and the env.
+type ClaudeConfigPreviewResponse struct {
+	Success     bool                  `json:"success"`
+	Preferences agent.ClaudeCodePrefs `json:"preferences"`
+	Env         map[string]string     `json:"env"`
 }
 
 const DefaultClaudeCodeDefaultMode = agent.DefaultClaudeCodeDefaultMode
@@ -55,6 +82,7 @@ type ClaudeConfigResponse struct {
 	InstallStatusLine     bool                  `json:"installStatusLine"`
 	ShowThinkingSummaries bool                  `json:"showThinkingSummaries"`
 	CoAuthoredBy          bool                  `json:"coAuthoredBy"`
+	SkipWebFetchPreflight *bool                 `json:"skipWebFetchPreflight,omitempty"`
 }
 
 // CodexConfigResponse returns the typed values currently persisted in the
@@ -67,6 +95,9 @@ type CodexConfigResponse struct {
 	Exists       bool              `json:"exists"`
 	Preferences  config.CodexPrefs `json:"preferences"`
 	WriteCatalog bool              `json:"writeCatalog"`
+	// RespectSystemProxy is `[features] respect_system_proxy` in config.toml,
+	// whoever wrote it (see .design/codex-system-proxy.md).
+	RespectSystemProxy bool `json:"respectSystemProxy"`
 }
 
 // ApplyOpenCodeConfigResponse is the response for ApplyOpenCodeConfigFromState
@@ -91,6 +122,11 @@ type OpenCodeConfigPreviewResponse struct {
 type ApplyCodexConfigRequest struct {
 	Preferences  *config.CodexPrefs `json:"preferences"`
 	WriteCatalog *bool              `json:"writeCatalog"`
+
+	// RespectSystemProxy sets (true) or removes (false) `[features]
+	// respect_system_proxy` in config.toml, in every auth mode. nil leaves the
+	// file's current value alone. Other [features] keys are never touched.
+	RespectSystemProxy *bool `json:"respectSystemProxy,omitempty"`
 
 	// AuthMode selects how ~/.codex/auth.json and the gateway credential are
 	// wired:
@@ -129,12 +165,29 @@ type CodexConfigPreviewResponse struct {
 	Message     string   `json:"message,omitempty"`
 }
 
+// PreviewCodexConfigRequest is the body of the Codex preview: the apply body
+// plus the address the manual config points at.
+type PreviewCodexConfigRequest struct {
+	ApplyCodexConfigRequest
+	// BaseURL is where the user copies the manual config to: the address the
+	// browser reached tb at. Empty means the server's listen address. Apply
+	// never reads it (it writes this machine's files, see LocalBaseURL).
+	BaseURL string `json:"baseUrl,omitempty"`
+}
+
 // ApplyDshConfigRequest is the request body for the DeepSeek Harness (dsh)
 // apply and preview endpoints. `preferences` is the typed, whitelisted set of
 // settings.yaml provider-stanza keys (see config.DshPrefs). nil means "use
 // built-in defaults".
 type ApplyDshConfigRequest struct {
 	Preferences *config.DshPrefs `json:"preferences"`
+}
+
+// PreviewDshConfigRequest is the body of the dsh preview: the apply body plus
+// the address the manual config points at (see PreviewCodexConfigRequest).
+type PreviewDshConfigRequest struct {
+	ApplyDshConfigRequest
+	BaseURL string `json:"baseUrl,omitempty"`
 }
 
 // ApplyDshConfigResponse is the response for ApplyDshConfigFromState.

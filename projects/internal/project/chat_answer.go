@@ -1,12 +1,13 @@
 package project
 
 import (
-	"fmt"
+	"encoding/json"
 	"strconv"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/remote/interaction"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Answering in a chat (.design/remote-into-projects.md, "要补的能力" ①): a
@@ -58,34 +59,35 @@ func askItems(input map[string]any, fallback string) []askQuestion {
 func requestText(e db.ThreadEvent, p requestPayload) string {
 	switch e.Kind {
 	case db.EvApproval:
-		return approvalBody(e, p) + "\nReply y to allow, always to allow it for this thread, n to deny, or say what to do instead."
+		return msgcat.Text(msgcat.KeyRelayApprovalText, approvalBody(e, p), decisionCode(p.RequestID))
 	case db.EvAsk:
 		qs := askItems(p.Input, e.Content)
 		var lines []string
 		for i, q := range qs {
 			head := q.question
 			if len(qs) > 1 {
-				head = fmt.Sprintf("%d) %s", i+1, q.question)
+				head = msgcat.Text(msgcat.KeyRelayAskQuestionN, i+1, q.question)
 			}
 			lines = append(lines, head)
 			for j, o := range q.options {
-				line := fmt.Sprintf("  %d. %s", j+1, o.label)
 				if o.description != "" {
-					line += ": " + o.description
+					lines = append(lines, msgcat.Text(msgcat.KeyRelayAskOptionWithDesc, j+1, o.label, o.description))
+				} else {
+					lines = append(lines, msgcat.Text(msgcat.KeyRelayAskOption, j+1, o.label))
 				}
-				lines = append(lines, line)
 			}
 		}
-		hint := "Reply with a number or your own answer."
+		hint := msgcat.Text(msgcat.KeyRelayAskHintOne)
 		if len(qs) > 1 {
-			hint = "Reply with one line per question, each a number or your own answer."
+			hint = msgcat.Text(msgcat.KeyRelayAskHintMany)
 		}
 		for _, q := range qs {
 			if q.multi {
-				hint += " Pick several with commas, like 1,3."
+				hint += msgcat.Text(msgcat.KeyRelayAskHintMulti)
 				break
 			}
 		}
+		hint += msgcat.Text(msgcat.KeyRelayAskHintOwnWords, decisionCode(p.RequestID))
 		return strings.Join(append(lines, hint), "\n")
 	}
 	return e.Content
@@ -94,15 +96,62 @@ func requestText(e db.ThreadEvent, p requestPayload) string {
 // approvalBody is what an approval asks for; with buttons it is the whole
 // prompt.
 func approvalBody(e db.ThreadEvent, p requestPayload) string {
-	body := "Approve: " + e.Content
+	body := msgcat.Text(msgcat.KeyRelayApprovePrefix, e.Content)
 	if reason := strings.TrimSpace(p.Reason); reason != "" {
 		body += "\n" + reason
 	}
 	return body
 }
 
+// requestTakes reports whether a chat's message, without a request's code, is
+// one of the request's own answers: y, always or n for an approval; for a
+// question whose every part has options, an option's number or label (one
+// line per question when there are several). Words of its own need the code.
+func requestTakes(ev db.ThreadEvent, text string) bool {
+	switch ev.Kind {
+	case db.EvApproval:
+		_, ok := interaction.ApprovalChoice(text)
+		return ok
+	case db.EvAsk:
+		var p requestPayload
+		_ = json.Unmarshal([]byte(ev.Payload), &p)
+		return asksTake(askItems(p.Input, ev.Content), text)
+	}
+	return false
+}
+
+func asksTake(qs []askQuestion, text string) bool {
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(text), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(qs) == 0 || len(lines) != len(qs) {
+		return false
+	}
+	for i, q := range qs {
+		if !optionsTake(q, lines[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// optionsTake is whether s picks options of q: a label, or numbers in range
+// (several only for a multi-select).
+func optionsTake(q askQuestion, s string) bool {
+	for _, o := range q.options {
+		if strings.EqualFold(o.label, s) {
+			return true
+		}
+	}
+	return len(q.options) > 0 && pickOptions(q, s) != s
+}
+
 // approvalReply reads a chat's reply to an approval: y, always or n; any
-// other words deny it and tell the thread what to do instead.
+// other words deny it and tell the thread what to do instead (said after the
+// request's code).
 func approvalReply(text string) Answer {
 	ans := Answer{Via: db.SourceIM}
 	choice, ok := interaction.ApprovalChoice(text)

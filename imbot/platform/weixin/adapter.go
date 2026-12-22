@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
-	"github.com/tingly-dev/weixin/types"
+	"github.com/tingly-dev/weixin/v2/types"
 )
 
 // Adapter converts Weixin channel messages to core.Message format.
@@ -99,14 +99,34 @@ func BuildContent(msg *types.Message, mapType func(string) string) core.Content 
 func buildMediaAttachments(attachments []types.Attachment, mapType func(string) string) []core.MediaAttachment {
 	media := make([]core.MediaAttachment, 0, len(attachments))
 	for _, att := range attachments {
-		media = append(media, core.MediaAttachment{
+		m := core.MediaAttachment{
 			Type:     mapType(resolveAttachmentType(att)),
 			URL:      att.URL,
 			Filename: att.FileName,
-		})
+			MimeType: core.MimeTypeByFilename(att.FileName),
+			Size:     att.Size,
+		}
+		// WeChat media lives encrypted on its CDN: the bytes need the
+		// reference and the per-message AES key (Bot.DownloadMedia).
+		if att.EncryptQueryParam != "" || att.AESKey != "" {
+			m.Raw = map[string]interface{}{
+				RawEncryptQueryParam: att.EncryptQueryParam,
+				RawAESKey:            att.AESKey,
+				RawCDNBaseURL:        att.CDNBaseURL,
+				"platform":           "weixin",
+			}
+		}
+		media = append(media, m)
 	}
 	return media
 }
+
+// The Raw keys of an encrypted CDN attachment (see Bot.DownloadMedia).
+const (
+	RawEncryptQueryParam = "weixin_encrypt_query_param"
+	RawAESKey            = "weixin_aes_key"
+	RawCDNBaseURL        = "weixin_cdn_base_url"
+)
 
 func resolveAttachmentType(att types.Attachment) string {
 	if att.ContentType != "" {

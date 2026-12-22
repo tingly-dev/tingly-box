@@ -6,7 +6,7 @@ import type { ActivityItem } from '@/layout/types';
 const { flags } = vi.hoisted(() => ({ flags: { enableProjects: true } }));
 const items: ActivityItem[] = [
     { key: 'scenario', icon: <i>A</i>, label: 'Agent', defaultPath: '/agent', children: [{ path: '/agent/claude_code', label: 'Claude Code' }] },
-    { key: 'projects', icon: <i>W</i>, label: 'Workspace', defaultPath: '/workspace', attention: 'waiting', children: [{ path: '/workspace', label: 'Workspace', match: (p) => p === '/workspace' }] },
+    { key: 'projects', icon: <i>W</i>, label: 'Projects', defaultPath: '/workspace', attention: 'waiting', children: [{ path: '/workspace', label: 'Projects', match: (p) => p === '/workspace' }] },
     { key: 'credential', icon: <i>C</i>, label: 'Credentials', defaultPath: '/credentials', path: '/credentials' },
 ];
 vi.mock('@/layout/useActivityItems', () => ({ useActivityItems: () => items }));
@@ -15,6 +15,7 @@ vi.mock('@/services/uiPrefs', () => ({ syncUiPrefs: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 import MobileShell from './MobileShell';
+import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
 const at = (path: string) => render(
     <MemoryRouter initialEntries={[path]}>
@@ -27,7 +28,7 @@ describe('MobileShell', () => {
     it('frames the page with the Workspace, Agent and More tabs', () => {
         at('/credentials');
         const nav = screen.getByRole('navigation', { name: 'mobile.tabBar' });
-        expect(nav).toHaveTextContent('Workspace');
+        expect(nav).toHaveTextContent('Projects');
         expect(nav).toHaveTextContent('Agent');
         expect(nav).toHaveTextContent('mobile.more.tab');
         expect(screen.getByText('page')).toBeInTheDocument();
@@ -38,13 +39,33 @@ describe('MobileShell', () => {
         expect(screen.getByRole('link', { name: /mobile.more.tab/ })).toHaveClass('Mui-selected');
         cleanup();
         at('/workspace');
-        expect(screen.getByRole('link', { name: /Workspace/ })).toHaveClass('Mui-selected');
+        expect(screen.getByRole('link', { name: /Projects/ })).toHaveClass('Mui-selected');
     });
 
-    it('drops the Workspace tab while Projects is off', () => {
+    it('keeps the Workspace tab while Projects is off', () => {
         flags.enableProjects = false;
         at('/agent/claude_code');
-        expect(screen.queryByRole('link', { name: /Workspace/ })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Projects/ })).toHaveAttribute('href', '/workspace');
         expect(screen.getByRole('link', { name: /Agent/ })).toHaveClass('Mui-selected');
+    });
+
+    it('marks the document as the phone shell only while it is mounted', () => {
+        const { unmount } = at('/credentials');
+        expect(document.body).toHaveAttribute('data-shell', 'phone');
+        unmount();
+        expect(document.body).not.toHaveAttribute('data-shell');
+    });
+
+    it('tells the page it is in the phone shell', () => {
+        const Probe = () => <p>{usePhoneShell() ? 'phone' : 'desktop'}</p>;
+        render(
+            <MemoryRouter initialEntries={['/credentials']}>
+                <Routes><Route element={<MobileShell />}><Route path="*" element={<Probe />} /></Route></Routes>
+            </MemoryRouter>,
+        );
+        expect(screen.getByText('phone')).toBeInTheDocument();
+        cleanup();
+        render(<Probe />);
+        expect(screen.getByText('desktop')).toBeInTheDocument();
     });
 });

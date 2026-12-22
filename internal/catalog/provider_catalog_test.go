@@ -186,7 +186,7 @@ func TestLatestOpenAIAndCodexModels(t *testing.T) {
 	}
 
 	// openai-com carries the API figure; codex carries the Codex default window
-	// from openai/codex models.json (context_window 272000). Users can widen it
+	// from openai/codex models.json (272000 or 500000 by model). Users can widen it
 	// with Codex's 1M switch (max_context_window 872000), so it is not the catalog value.
 	tests := []struct {
 		providerID string
@@ -194,7 +194,8 @@ func TestLatestOpenAIAndCodexModels(t *testing.T) {
 		context    int
 	}{
 		{providerID: "openai-com", modelIDs: []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"}, context: 1050000},
-		{providerID: "codex", modelIDs: []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"}, context: 272000},
+		{providerID: "codex", modelIDs: []string{"gpt-6-astra", "gpt-6-sol", "gpt-6-luna"}, context: 272000},
+		{providerID: "codex", modelIDs: []string{"gpt-6.1-sol", "gpt-6.1-sol:fast"}, context: 500000},
 	}
 
 	for _, tt := range tests {
@@ -765,7 +766,7 @@ func TestCloudTemplatesResolveModels(t *testing.T) {
 			apiBase:   "https://us-central1-aiplatform.googleapis.com",
 			apiStyle:  protocol.APIStyleGoogle,
 			authType:  typ.AuthTypeGCPVertex,
-			wantModel: "gemini-2.5-pro",
+			wantModel: "gemini-4-neon",
 		},
 		{
 			// Multi-regional "us"/"eu" hosts don't contain the canonical
@@ -825,10 +826,10 @@ func TestVertexDisambiguationByStyle(t *testing.T) {
 		t.Fatalf("gemini: %v", err)
 	}
 
-	if !slices.Contains(claudeModels, "claude-opus-4-8") || slices.Contains(claudeModels, "gemini-2.5-pro") {
+	if !slices.Contains(claudeModels, "claude-opus-4-8") || slices.Contains(claudeModels, "gemini-4-neon") {
 		t.Errorf("anthropic-style Vertex resolved wrong family: %v", claudeModels)
 	}
-	if !slices.Contains(geminiModels, "gemini-2.5-pro") || slices.Contains(geminiModels, "claude-opus-4-8") {
+	if !slices.Contains(geminiModels, "gemini-4-neon") || slices.Contains(geminiModels, "claude-opus-4-8") {
 		t.Errorf("google-style Vertex resolved wrong family: %v", geminiModels)
 	}
 }
@@ -996,5 +997,44 @@ func TestGetOpenAIEndpointOverrideForModel_RejectsUnknownValue(t *testing.T) {
 	provider := &typ.Provider{APIBase: "https://example.invalid/v1"}
 	if got := tm.GetOpenAIEndpointOverrideForModel(provider, "m"); got != ai.EndpointModeUnknown {
 		t.Errorf("got %q for an unrecognized openai_endpoints value, want no override", got)
+	}
+}
+
+func TestDecember2026ProviderModels(t *testing.T) {
+	tm := NewProviderCatalogManager(EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for providerID, ids := range map[string][]string{
+		"minimax-io":         {"MiniMax-M4"},
+		"minimaxi-com":       {"MiniMax-M4"},
+		"stepfun-com-coding": {"step-5"},
+		"stepfun-ai-coding":  {"step-5"},
+		"dashscope-cn":       {"qwen4-max", "qwen4-35b-a3b", "MiniMax/MiniMax-M4"},
+		"dashscope-intl":     {"qwen4-max", "qwen4-35b-a3b"},
+		"dashscope-cn-token": {"qwen4-max", "glm-5.4"},
+		"tencent-com-token":  {"hy4-flash", "minimax-m4", "step-5"},
+		"mistral-ai":         {"zai-glm-5-4"},
+		"together-xyz":       {"stepfun-ai/Step-5"},
+		"opencode-go":        {"step-5", "minimax-m4"},
+	} {
+		t.Run(providerID, func(t *testing.T) {
+			provider, err := tm.GetTemplate(providerID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range ids {
+				found := false
+				for _, model := range provider.Models {
+					if model.ID == id {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Errorf("provider %q is missing model %q", providerID, id)
+				}
+			}
+		})
 	}
 }

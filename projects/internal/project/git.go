@@ -16,10 +16,15 @@ import (
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	// core.fsmonitor names a command git runs; a repository a sandboxed thread
+	// could write must not get the host to run it (thread-runtime.md §10.5).
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
 	// Git diagnostics are interpreted by directory inspection; keep them stable
-	// even when the user's shell uses another locale.
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C")
+	// even when the user's shell uses another locale. GIT_OPTIONAL_LOCKS=0
+	// keeps the status probes from refreshing the index: that takes
+	// index.lock, and an agent's or the user's commit in the same work tree
+	// would fail on it meanwhile.
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C", "GIT_OPTIONAL_LOCKS=0")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -37,24 +42,62 @@ type RepoInfo struct {
 	Root   string `json:"root"`
 	Branch string `json:"branch"`
 	Dirty  bool   `json:"dirty"`
+	// Empty is true when the repository has no commits yet (an unborn HEAD).
+	// It is still usable in shared mode; only worktree mode needs a commit to
+	// branch from.
+	Empty bool `json:"empty,omitempty"`
+	// RemoteURL is the web page of the repository's remote (RemoteURL).
+	RemoteURL string `json:"remote_url,omitempty"`
 }
 
-// InspectRepo checks that path is inside a git work tree with at least one
-// commit and returns its root and current branch.
+// What inspectRoot reads besides the branch.
+const (
+	// wantDirty runs `git status`, which walks the whole work tree (seconds
+	// on a large repository): only the inspect endpoints, whose answer shows
+	// the warning, ask for it.
+	wantDirty = 1 << iota
+	// wantRemote reads the remote's web page, kept with a directory when it is
+	// added; starting a thread does not need it.
+	wantRemote
+)
+
+// InspectRepo checks that path is inside a git work tree and returns its root
+// and current branch. A repository with no commits (a fresh `git init`, or a
+// clone of an empty remote) is reported with Empty rather than refused: shared
+// threads can work in it, and refusing it would block adding the directory.
 func InspectRepo(ctx context.Context, path string) (RepoInfo, error) {
 	root, err := git(ctx, path, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return RepoInfo{}, fmt.Errorf("%s is not a git repository", path)
 	}
-	if _, err := git(ctx, root, "rev-parse", "--verify", "HEAD"); err != nil {
-		return RepoInfo{}, fmt.Errorf("%s has no commits yet", root)
+	return inspectRoot(ctx, root, wantDirty|wantRemote), nil
+}
+
+// inspectRoot reads the branch of the repository at root and what want asks
+// for besides.
+func inspectRoot(ctx context.Context, root string, want int) RepoInfo {
+	info := RepoInfo{Root: root}
+	// --abbrev-ref fails only on an unborn HEAD, so it both resolves HEAD and
+	// names its branch; a detached HEAD ("HEAD") is one worktree mode can
+	// branch from.
+	if branch, err := git(ctx, root, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		info.Branch = branch
+	} else {
+		// Unborn HEAD: there is no commit to resolve, but symbolic-ref still
+		// names the branch the first commit will go to.
+		info.Empty = true
+		if branch, err := git(ctx, root, "symbolic-ref", "--short", "HEAD"); err == nil {
+			info.Branch = branch
+		}
 	}
-	branch, err := git(ctx, root, "rev-parse", "--abbrev-ref", "HEAD")
-	if err != nil {
-		return RepoInfo{}, err
+	if want&wantDirty != 0 {
+		status, _ := git(ctx, root, "status", "--porcelain")
+		info.Dirty = status != ""
 	}
-	status, _ := git(ctx, root, "status", "--porcelain")
-	return RepoInfo{Root: root, Branch: branch, Dirty: status != ""}, nil
+	if want&wantRemote != 0 {
+		info.RemoteURL = RemoteURL(ctx, root)
+	}
+	return info
 }
 
 // HeadBranch is the branch a folder is on; empty when the folder is not in

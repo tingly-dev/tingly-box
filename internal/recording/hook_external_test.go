@@ -6,14 +6,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/obs"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocolserver/recordingtest"
 	"github.com/tingly-dev/tingly-box/internal/recording"
-	"github.com/tingly-dev/tingly-box/internal/recording/recordingtest"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 

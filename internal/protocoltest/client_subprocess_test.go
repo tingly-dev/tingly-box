@@ -95,3 +95,26 @@ func TestSubprocessClient_DriverFailure(t *testing.T) {
 		t.Errorf("error should include driver stderr, got: %s", got)
 	}
 }
+
+// TestAISDKSkipsResponsesStreamToEveryConvertedTarget pins the AI SDK
+// Responses streaming gap to every converted target in DefaultPairs, so a new
+// Responses → X pair cannot reach the aisdk matrix job as four red cells
+// (as Responses → Google did in #3042).
+func TestAISDKSkipsResponsesStreamToEveryConvertedTarget(t *testing.T) {
+	m := &Matrix{Client: NewAISDKClient(t.TempDir())}
+	for _, pair := range DefaultPairs() {
+		if pair.Source != protocol.TypeOpenAIResponses {
+			continue
+		}
+		for _, scenario := range []string{"text", "tool_use", "streaming_text", "streaming_tool_use"} {
+			_, skipped := m.clientSkipReason(pair.Source, pair.Target, scenario, true)
+			want := pair.Target != protocol.TypeOpenAIResponses
+			if skipped != want {
+				t.Errorf("%s→%s %s stream: skipped=%v, want %v", pair.Source, pair.Target, scenario, skipped, want)
+			}
+			if _, skipped := m.clientSkipReason(pair.Source, pair.Target, scenario, false); skipped {
+				t.Errorf("%s→%s %s nonstream skipped; only streaming lacks the raw body", pair.Source, pair.Target, scenario)
+			}
+		}
+	}
+}
