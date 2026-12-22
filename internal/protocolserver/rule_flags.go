@@ -252,7 +252,30 @@ func ResolveRuleFlagsWithScenario(
 	// Inbound Claude Code facts; only the Claude OAuth chain reads them.
 	applyClaudeCodeClientHints(c)
 
+	// Anthropic-protocol inbound only: x-app / anthropic-beta for the generic
+	// api_key Anthropic client. Other inbound protocols never carry them.
+	if sourceAPI == protocol.TypeAnthropicV1 || sourceAPI == protocol.TypeAnthropicBeta {
+		applyAnthropicInboundHeaders(c)
+	}
+
 	return flags
+}
+
+// applyAnthropicInboundHeaders attaches the inbound x-app and anthropic-beta
+// values to the request context (typ.GetAnthropicInboundHeaders).
+func applyAnthropicInboundHeaders(c *gin.Context) {
+	if c == nil || c.Request == nil {
+		return
+	}
+	h := typ.AnthropicInboundHeaders{XApp: strings.TrimSpace(c.GetHeader("x-app"))}
+	for _, v := range c.Request.Header.Values("anthropic-beta") {
+		for _, b := range strings.Split(v, ",") {
+			if b = strings.TrimSpace(b); b != "" {
+				h.Betas = append(h.Betas, b)
+			}
+		}
+	}
+	c.Request = c.Request.WithContext(typ.WithAnthropicInboundHeaders(c.Request.Context(), h))
 }
 
 const claudeXAppBackground = "cli-bg" // x-app of a background session
