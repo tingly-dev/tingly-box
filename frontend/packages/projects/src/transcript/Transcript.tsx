@@ -1,3 +1,4 @@
+import {BookmarkButton} from '../components/MessageBookmarks';
 import {Block, Build, Cancel, Check, CheckCircle, Close, ContentCopy, ErrorOutline, Help, Info, OpenInFull, Psychology, Robot, Terminal} from '@tingly/ui/icons';
 import {Alert, Box, Button, ButtonBase, Chip, CircularProgress, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography} from '@mui/material';
 import type {Theme} from '@mui/material/styles';
@@ -737,24 +738,24 @@ const BlockRow = memo(({item: {block: b, index: i, files}, anchored, phone, live
     switch (b.type) {
         case 'user':
             return (
-                <Box {...anchor} sx={phone ? undefined : stampHost}>
+                <Box {...anchor} data-message-id={b.message.id} sx={phone ? undefined : stampHost}>
                     <UserBubble message={b.message} phone={phone}/>
-                    <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable ? b.message.id : undefined} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
                 </Box>
             );
         case 'assistant':
             if (files) {
                 return (
-                    <Box {...anchor} sx={phone ? undefined : stampHost}>
+                    <Box {...anchor} data-message-id={b.message.id} sx={phone ? undefined : stampHost}>
                         <FilesGroup messages={files}/>
                         <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
                     </Box>
                 );
             }
             return (
-                <Box {...anchor} sx={phone ? undefined : stampHost}>
+                <Box {...anchor} data-message-id={b.message.id} data-report-ids={b.message.reportIds?.join(' ')} sx={phone ? undefined : stampHost}>
                     <AssistantText message={b.message} phone={phone}/>
-                    <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} user={false} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable ? b.message.id : undefined} aliases={b.message.reportIds} text={messageCopyText(b)} user={false} phone={phone}/>
                 </Box>
             );
         case 'activity':
@@ -896,6 +897,7 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
 const stampHost = {
     position: 'relative',
     '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
+    '& .message-actions:has([aria-pressed=true])': {opacity: 1, pointerEvents: 'auto'},
     '@media (hover: hover)': {'&:hover .message-actions, &:focus-within .message-actions': {opacity: 1, pointerEvents: 'auto'}},
     '@media (hover: none)': {'& .message-actions': {opacity: 1, pointerEvents: 'auto'}},
 } as const;
@@ -955,13 +957,13 @@ const MessageCopyButton = ({text}: {text: string}) => {
 // the line is already there and the actions join it.
 //
 // On a phone it is always shown, 44px tall, in the same order.
-type MessageFooterProps = {at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
+type MessageFooterProps = {target?: string; aliases?: string[]; at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
 
-const MessageFooter = ({at, text, source, user, phone = false}: MessageFooterProps) => {
+const MessageFooter = ({target, aliases, at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
     const hasSource = source != null && source !== false && source !== '';
     const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
-    const copy = text !== undefined && <MessageCopyButton text={text}/>;
+    const copy = text !== undefined && <><MessageCopyButton text={text}/>{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
     const edge = user ? {} : {ml: -0.625};
     if (phone) {

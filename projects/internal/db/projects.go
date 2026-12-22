@@ -688,6 +688,11 @@ func (s *Store) RecentThreadEventsOfKinds(threadID string, kinds []string, limit
 	return out, err
 }
 
+// Side exchanges live on the source host but are never transcript entries.
+func transcriptEvents(tx *gorm.DB) *gorm.DB {
+	return tx.Where("kind NOT IN ?", []string{EvBtwUser, EvBtwAssistant})
+}
+
 // PageThreadEvents returns part of a thread's transcript in order, and
 // whether older events were left out.
 func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, bool, error) {
@@ -699,7 +704,7 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 		return out, false, err
 	}
 	if !p.Since.IsZero() {
-		err := s.db.Where("thread_id = ? AND updated_at >= ?", threadID, p.Since.UTC()).Order("created_at ASC, rowid ASC").Find(&out).Error
+		err := transcriptEvents(s.db).Where("thread_id = ? AND updated_at >= ?", threadID, p.Since.UTC()).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, false, err
 	}
 	type position struct {
@@ -708,7 +713,7 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 	}
 	at := func(id string) (position, error) {
 		var pos position
-		if err := s.db.Raw("SELECT created_at, rowid FROM thread_events WHERE id = ? AND thread_id = ?", id, threadID).Scan(&pos).Error; err != nil {
+		if err := s.db.Raw("SELECT created_at, rowid FROM thread_events WHERE id = ? AND thread_id = ? AND kind NOT IN (?, ?)", id, threadID, EvBtwUser, EvBtwAssistant).Scan(&pos).Error; err != nil {
 			return pos, err
 		}
 		if pos.Rowid == 0 {
@@ -717,10 +722,10 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 		return pos, nil
 	}
 	if p.Call != "" {
-		err := s.db.Where("thread_id = ? AND request_id = ?", threadID, p.Call).Order("created_at ASC, rowid ASC").Find(&out).Error
+		err := transcriptEvents(s.db).Where("thread_id = ? AND request_id = ?", threadID, p.Call).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, false, err
 	}
-	q := s.db.Where("thread_id = ? AND parent = ?", threadID, p.Parent)
+	q := transcriptEvents(s.db).Where("thread_id = ? AND parent = ?", threadID, p.Parent)
 	if p.Before != "" {
 		pos, err := at(p.Before)
 		if err != nil {
@@ -739,7 +744,7 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 			return nil, false, err
 		}
 		var older int64
-		if err := s.db.Model(&ThreadEvent{}).Where("thread_id = ? AND parent = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))",
+		if err := transcriptEvents(s.db).Model(&ThreadEvent{}).Where("thread_id = ? AND parent = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))",
 			threadID, p.Parent, pos.CreatedAt, pos.CreatedAt, pos.Rowid).Limit(1).Count(&older).Error; err != nil {
 			return nil, false, err
 		}
@@ -780,7 +785,7 @@ func (s *Store) FindThreadEvent(threadID, prefix string) (*ThreadEvent, error) {
 		return nil, ErrNotFound
 	}
 	var out []ThreadEvent
-	if err := s.db.Where("thread_id = ? AND id LIKE ?", threadID, prefix+"%").Limit(2).Find(&out).Error; err != nil {
+	if err := transcriptEvents(s.db).Where("thread_id = ? AND id LIKE ?", threadID, prefix+"%").Limit(2).Find(&out).Error; err != nil {
 		return nil, err
 	}
 	if len(out) != 1 {
@@ -792,7 +797,7 @@ func (s *Store) FindThreadEvent(threadID, prefix string) (*ThreadEvent, error) {
 // GetThreadEvent loads one event.
 func (s *Store) GetThreadEvent(id string) (*ThreadEvent, error) {
 	var e ThreadEvent
-	if err := s.db.First(&e, "id = ?", id).Error; err != nil {
+	if err := transcriptEvents(s.db).First(&e, "id = ?", id).Error; err != nil {
 		return nil, notFound(err)
 	}
 	return &e, nil
@@ -858,10 +863,10 @@ func (s *Store) ListPublishedFileEvents(projectID, threadID string, limit int) (
 func (s *Store) ListRecentThreadEvents(threadID string, limit int) ([]ThreadEvent, error) {
 	var out []ThreadEvent
 	if limit <= 0 {
-		err := s.db.Where("thread_id = ?", threadID).Order("created_at ASC, rowid ASC").Find(&out).Error
+		err := transcriptEvents(s.db).Where("thread_id = ?", threadID).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, err
 	}
-	if err := s.db.Where("thread_id = ?", threadID).Order("created_at DESC, rowid DESC").Limit(limit).Find(&out).Error; err != nil {
+	if err := transcriptEvents(s.db).Where("thread_id = ?", threadID).Order("created_at DESC, rowid DESC").Limit(limit).Find(&out).Error; err != nil {
 		return nil, err
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {

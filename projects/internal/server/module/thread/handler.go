@@ -142,7 +142,9 @@ type BtwRequest struct {
 // BtwResponse is the side question's answer. It is not part of the thread's
 // transcript.
 type BtwResponse struct {
-	Answer string `json:"answer"`
+	QuestionID string `json:"question_id"`
+	AnswerID   string `json:"answer_id"`
+	Answer     string `json:"answer"`
 	// Synthetic is set when the agent could not answer directly (it tried to
 	// call a tool, say).
 	Synthetic bool `json:"synthetic,omitempty"`
@@ -316,7 +318,9 @@ type Handler struct {
 }
 
 // NewHandler builds the module.
-func NewHandler(svc *rt.Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *rt.Service) *Handler {
+	return &Handler{svc: svc}
+}
 
 var _ module.Module = (*Handler)(nil)
 
@@ -326,6 +330,17 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api := r.API
 	th := threadRoutes{api}
 	tag := swagger.WithTags("threads")
+	projectScope := swagger.WithQuery("project", "string", "Restrict access to this source project")
+	api.GET("/projects/bookmarks", h.bookmarks, tag, projectScope,
+		swagger.WithDescription("Shared bookmarks of readable sessions, newest saved first"),
+		swagger.WithQuery("thread", "string", "Restrict to this thread and include its saved side messages"),
+		swagger.WithResponseModel(BookmarksResponse{}))
+	api.PUT("/projects/threads/:id/bookmarks/:target", h.changeBookmark, tag, projectScope,
+		swagger.WithDescription("Bookmark an existing message or side event by ID"),
+		swagger.WithResponseModel(OKResponse{}))
+	api.DELETE("/projects/threads/:id/bookmarks/:target", h.changeBookmark, tag, projectScope,
+		swagger.WithDescription("Clear the shared star without deleting the event"),
+		swagger.WithResponseModel(OKResponse{}))
 	api.GET("/projects/:id/threads", h.list, tag,
 		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
@@ -385,7 +400,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(SendRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
 	th.POST("/threads/:id/btw", h.btw, tag,
-		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
+		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
 		swagger.WithRequestModel(BtwRequest{}),
 		swagger.WithResponseModel(BtwResponse{}))
 	th.GET("/threads/:id/commands", h.commands, tag,
@@ -607,7 +622,15 @@ func fail(c *gin.Context, err error) {
 
 // thread loads the thread named in the path.
 func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
-	t, err := h.svc.Store.GetThread(c.Param("id"))
+	t, ok := h.visibleThread(c, c.Param("id"))
+	if ok {
+		h.svc.Threads.AnnotateOne(t)
+	}
+	return t, ok
+}
+
+func (h *Handler) visibleThread(c *gin.Context, id string) (*db.Thread, bool) {
+	t, err := h.svc.Store.GetThread(id)
 	if err == nil {
 		// A deleted project's threads are gone from the app with it.
 		_, err = h.svc.Store.GetProject(t.ProjectID)
@@ -616,7 +639,6 @@ func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
 		fail(c, err)
 		return nil, false
 	}
-	h.svc.Threads.AnnotateOne(t)
 	return t, true
 }
 
@@ -917,8 +939,8 @@ func (h *Handler) send(c *gin.Context) {
 	c.JSON(http.StatusOK, t)
 }
 
-// btw answers a side question beside the conversation. It writes nothing to
-// the thread: the answer is returned to this caller only. Canceling the HTTP
+// btw answers a side question beside the conversation. The pair is stored
+// outside the main transcript. Canceling the HTTP
 // request withdraws the question from the agent.
 func (h *Handler) btw(c *gin.Context) {
 	var req BtwRequest
@@ -938,7 +960,8 @@ func (h *Handler) btw(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, BtwResponse{QuestionID: ans.QuestionID, AnswerID: ans.AnswerID, Answer: ans.Answer, Synthetic: ans.Synthetic})
 }
 
 // commands lists the composer skills for the thread's composer: the project's

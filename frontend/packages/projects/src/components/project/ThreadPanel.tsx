@@ -1,3 +1,4 @@
+import { MessageBookmarks } from '../MessageBookmarks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert, Box, Button, ButtonBase, Dialog, DialogContent, DialogTitle, Divider, IconButton, Menu, MenuItem,
@@ -95,6 +96,8 @@ export interface ThreadPanelProps {
     events: ThreadEvent[] | null;
     /** Older entries exist than the loaded ones. */
     more?: boolean;
+    bookmark?: string;
+    locateMessage?: (id: string) => Promise<void>;
     onLoadEarlier?: () => Promise<void>;
     /** The transcript is reading from the server: a loading pill floats above the composer. */
     loading?: boolean;
@@ -173,7 +176,7 @@ const imMessageSource = (message: TranscriptEntry) => message.imSource && <ImSou
 
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto, onForked }: ThreadPanelProps) {
+export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto, onForked }: ThreadPanelProps) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -715,7 +718,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     );
 
     return (
-        <Box ref={panelRef} sx={{ display: 'flex', height: '100%', minHeight: 0 }}>
+        <Box ref={panelRef} sx={{ position: 'relative', display: 'flex', height: '100%', minHeight: 0 }}>
+        <MessageBookmarks project={projectId} thread={threadId} target={bookmark} locate={locateMessage} ready={events !== null} scroller={scrollRef} prepare={() => { stick.current = false; setFocus(null); setViewState('chat'); }}>
         <Box ref={columnRef} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0 }}>
             <Box sx={{ px: 1.5, pt: 1, pb: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
                 {/* One row to name the thread and act on it, one quiet row of facts.
@@ -983,7 +987,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     attach={(files) => uploadAttachments(owner, files)}
                     onBtw={async (question, signal) => {
                         const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
-                        return { answer: r.answer, synthetic: r.synthetic };
+                        return r;
                     }}
                     commands={customCommands.commands}
                     onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
@@ -1096,6 +1100,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 onShowFile={(f) => showFile(f.path)}
             />
         )}
+        </MessageBookmarks>
         </Box>
     );
 }

@@ -90,7 +90,7 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 	copied := make([]db.ThreadEvent, 0, len(events)+1)
 	for _, e := range events {
 		if forkedEventKinds[e.Kind] {
-			e.ID, e.ThreadID = "", ""
+			e.ID, e.ThreadID, e.StarredAt = "", "", nil // Stars belong to the source event.
 			copied = append(copied, e)
 		}
 	}

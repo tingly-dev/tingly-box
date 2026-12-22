@@ -9,13 +9,10 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Folder, FolderOpen, Robot } from '@/components/icons';
 import StatusDot from '@tingly/ui/components/StatusDot';
-import { fontSizes } from '@tingly/ui/theme/fonts';
-import { Typography } from '@mui/material';
 import { useRemoteHosts, useRemoteHostsFlag } from '@/features/remoteHosts/useRemoteHosts';
 import { remoteStateTone } from '@/features/remoteHosts/RemoteStateLabel';
 import type { RemoteHostStatus } from '@/features/remoteHosts/types';
 import RemoteHostDialog from '@/pages/remoteHosts/RemoteHostDialog';
-import RemoteProjectsDialog from '@/pages/remoteHosts/RemoteProjectsDialog';
 
 interface ProjectsNavProps {
     onNavigate?: () => void;
@@ -29,7 +26,6 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
     const remoteEnabled = useRemoteHostsFlag();
     const { hosts, reload } = useRemoteHosts(remoteEnabled === true);
     const [editing, setEditing] = useState<RemoteHostStatus | 'add' | null>(null);
-    const [picker, setPicker] = useState<RemoteHostStatus | null>(null);
 
     // A host's folder page is the folder page with ?host= (D14).
     const onFolder = (hostId: string, path?: string) => pathname === '/projects/folder' && params.get('host') === hostId && (path === undefined || params.get('path') === path);
@@ -59,15 +55,8 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                 to: hostPath,
                 selected: pathname === hostPath,
                 foldKey: `remote.${host.id}`,
-                end: (
-                    <>
-                        <StatusDot tone={remoteStateTone(host.state)} />
-                        <Typography component="span" sx={{ fontSize: fontSizes.micro, color: 'text.disabled', whiteSpace: 'nowrap' }}>
-                            {t('remoteHosts.projectsCount', { count: chosen.length })}
-                        </Typography>
-                    </>
-                ),
-                action: { label: t('remoteHosts.chooseProjects'), onClick: () => setPicker(host) },
+                foldAtEnd: true,
+                start: <StatusDot tone={remoteStateTone(host.state)} />,
                 rows: chosen.map((project) => {
                     // The server lists a host's projects as `<host>~<id>`
                     // and opens them in the ordinary pages (D14). A folder
@@ -86,7 +75,6 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                         selected: folder ? active?.id === id : pathname === to,
                     };
                 }),
-                emptyAction: { label: t('remoteHosts.addProjects'), onClick: () => setPicker(host) },
                 // Connected: the same live rows as local ones, from the host's
                 // own list — status dots, and folders that unfold into their
                 // sessions. Offline: the plain rows above.
@@ -121,15 +109,6 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                     void reload();
                     navigate(`/remote-hosts/${saved.id}`);
                     onNavigate?.();
-                }}
-            />
-            <RemoteProjectsDialog
-                open={picker !== null}
-                host={picker}
-                onClose={() => setPicker(null)}
-                onSaved={(saved) => {
-                    setPicker(null);
-                    void reload();
                 }}
             />
         </ProjectsHostProvider>

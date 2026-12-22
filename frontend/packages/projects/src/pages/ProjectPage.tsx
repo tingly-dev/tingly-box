@@ -533,6 +533,7 @@ function ProjectPaneBody() {
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
         // A drill-in names the one subagent (focus) or background task (task) to open with the thread.
         setParams((p) => {
+            p.delete('bookmark');
             p.set('thread', tid);
             if (drill?.focus) p.set('focus', drill.focus); else p.delete('focus');
             if (drill?.task) p.set('task', drill.task); else p.delete('task');
@@ -566,6 +567,7 @@ function ProjectPaneBody() {
         placement.setThread('main');
     };
     const closeThread = () => setParams((p) => {
+        p.delete('bookmark');
         p.delete('thread');
         return p;
     });
@@ -688,6 +690,7 @@ function ProjectPaneBody() {
     const threadEl = threadId ? (
         <ReferenceProvider value={threadReferences}>
             <OpenThreadPanel
+                bookmark={params.get('bookmark') ?? undefined}
                 // Per thread: its draft and menus start fresh.
                 key={threadId}
                 feed={openFeed}
@@ -765,6 +768,11 @@ function ProjectPaneBody() {
     const docked = !pane.narrow && overviewAt === 'side';
     const overviewEl = (initialTab?: OverviewOpen, libraryFocus?: { path: string; n: number } | null) => (
         <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} coordinator={coordinator} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} libraryFocus={libraryFocus} selectedId={threadId} initialTab={initialTab}
+            onBookmark={() => {
+                setBandWindow(null);
+                if (pane.narrow) pane.setDrawerOpen(false);
+                if (overviewAt === 'window') setWindowOpen(false);
+            }}
             projectFiles={!!project?.config?.project_files}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
@@ -833,6 +841,8 @@ function ProjectPaneBody() {
                     </Box>
                 ) : (
                     <ConversationPane
+                        bookmark={!threadId ? params.get('bookmark') ?? undefined : undefined}
+                        locateMessage={conversation.locateMessage}
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
                         messages={messages}
@@ -968,7 +978,7 @@ function ProjectPaneBody() {
                         }}
                         onBtw={async (question, signal) => {
                             const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
-                            return { answer: r.answer, synthetic: r.synthetic };
+                            return r;
                         }}
                         onChooseDecision={chooseDecision}
                         onDismissDecision={dismissDecision}

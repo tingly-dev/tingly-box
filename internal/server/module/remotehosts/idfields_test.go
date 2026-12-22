@@ -16,6 +16,11 @@ import (
 // keeps its value on any machine. A field the Projects API gains is not in
 // here, and TestIDFieldsAreClassified fails until it is.
 var idFields = map[string]bool{
+	"Bookmark.id":                    true,
+	"Bookmark.project_id":            true,
+	"Bookmark.thread_id":             true,
+	"BtwResponse.question_id":        true,
+	"BtwResponse.answer_id":          true,
 	"Project.id":                     true,
 	"Project.main_thread_id":         true,
 	"ProjectSummary.id":              true,

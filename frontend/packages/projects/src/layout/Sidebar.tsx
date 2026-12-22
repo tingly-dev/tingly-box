@@ -3,6 +3,7 @@ import { Badge, Box, Button, IconButton, List, ListItemButton, ListItemIcon, Lis
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Add, Check, Folder, FolderOpen, Forum, MoreHoriz, Settings, SidebarCollapse } from '../components/icons';
+import { BookmarksMenu } from '../components/BookmarksMenu';
 import { useAppData } from '../contexts/AppDataContext';
 import { useProjectList } from '../hooks/useProjectList';
 import { folderName } from '../utils/format';
@@ -17,10 +18,13 @@ import { splitIds } from '../utils/splitView';
 
 export const SIDEBAR_WIDTH = 272;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, end }: { title: string; children: ReactNode; end?: ReactNode }) {
     return (
         <Box sx={{ mt: 2 }}>
-            <Typography variant="caption" sx={{ px: 2, color: 'text.secondary', fontWeight: 600 }}>{title}</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', px: 2 }}>
+                <Typography variant="caption" sx={{ flex: 1, color: 'text.secondary', fontWeight: 600 }}>{title}</Typography>
+                {end}
+            </Box>
             <List dense disablePadding sx={{ mt: 0.5 }}>{children}</List>
         </Box>
     );
@@ -133,8 +137,8 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
             </List>
 
             <Box sx={{ flex: 1, overflowY: 'auto', pb: 2 }}>
-                {sideProjects.length > 0 && (
-                    <Section title={t('nav.projects')}>
+                {(sideProjects.length > 0 || sideFolders.length > 0) && (
+                    <Section title={t('nav.projects')} end={<BookmarksMenu />}>
                         {sideProjects.map((p) => (
                             <ListItemButton key={p.id} component={NavLink} to={`/project/${p.id}`}
                                 // The other panes of a split are open too.
@@ -152,7 +156,7 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
                     </Section>
                 )}
                 {sideFolders.length > 0 && (
-                    <Section title={t('workdir.title')}>
+                    <Section title={t('workdir.title')} end={<BookmarksMenu workdirs />}>
                         {sideFolders.map((f) => {
                             const path = f.path ?? '';
                             return (

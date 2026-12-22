@@ -675,7 +675,46 @@ function forkCopyStatus(id: string) {
     return { state: done >= 1 ? 'done' : 'copying', source_project_id: 'p-latency', files: Math.floor(48 * done), files_total: 48, bytes: Math.floor(734_003_200 * done), bytes_total: 734_003_200 }
 }
 
+// Bookmark fixtures resolve against the same events as the session views.
+const sideEvents = new Map<string, { thread: string; side: string; text: string }>()
+const savedMessages = new Map<string, { thread: string; created_at: string }>()
+if (!isMockNewcomer()) {
+    savedMessages.set('m2', { thread: 'main-p-latency', created_at: ago(65) })
+    savedMessages.set('s-readme-e1', { thread: 's-readme', created_at: ago(50) })
+    savedMessages.set('s-dark-e1', { thread: 's-dark', created_at: ago(42) })
+    savedMessages.set('m1', { thread: 'main-p-latency', created_at: ago(30) })
+    savedMessages.set('d1', { thread: 'main-p-docs', created_at: ago(9) })
+    savedMessages.set('side-answer', { thread: 't-cache', created_at: ago(3) })
+    sideEvents.set('side-answer', { thread: 't-cache', side: 'answer', text: 'Keep Postgres as the fallback. If Redis is unavailable, the same idempotency key must still return the original charge.' })
+}
 export const projectsHandlers = [
+    http.get('/api/v1/projects/bookmarks', ({ request }) => {
+        const q = new URL(request.url).searchParams
+        const bookmarks = Array.from(savedMessages).flatMap(([id, b]) => {
+            const th = findThread(b.thread)
+            const p = projects.find(x => x.id === th?.project_id || x.main_thread_id === b.thread)
+            if (!p || (q.has('project') && q.get('project') !== p.id) || (q.has('thread') && q.get('thread') !== b.thread)) return []
+            const events = !th ? (p.id === 'p-docs' ? docsMessages : messages) : p.type === 'folder' ? sessionEvents(th as typeof sessions[number]) : threadEvents(th as typeof threads[number])
+            const ev = events.find(e => e.id === id)
+            const side = sideEvents.get(id)
+            const content = side?.text ?? ev?.content
+            if (!content) return []
+            return [{ id, thread_id: b.thread, project_id: p.id, project_name: p.name, thread_title: th?.title ?? '',
+                main: !th, folder: p.type === 'folder', path: p.path ?? '', side: side?.side, created_at: b.created_at,
+                role: side?.side === 'question' || ev?.kind === 'user' ? 'user' : 'assistant', excerpt: content.slice(0, 200), text: q.has('thread') ? side?.text : undefined }]
+        })
+        return HttpResponse.json({ bookmarks })
+    }),
+    http.put('/api/v1/projects/threads/:tid/bookmarks/:target', ({ params }) => {
+        const side = sideEvents.get(String(params.target))
+        if (side && side.thread !== params.tid) return HttpResponse.json({ error: 'not found' }, { status: 404 })
+        savedMessages.set(String(params.target), { thread: String(params.tid), created_at: ago(0) })
+        return HttpResponse.json({ ok: true })
+    }),
+    http.delete('/api/v1/projects/threads/:tid/bookmarks/:target', ({ params }) => {
+        savedMessages.delete(String(params.target))
+        return HttpResponse.json({ ok: true })
+    }),
     // IM channel bindings. Before '/api/v1/projects/:id' so "channel-bindings" is not read as an id.
     http.get('/api/v1/projects/channel-bindings', () => HttpResponse.json({ bindings })),
     http.put('/api/v1/projects/channel-bindings', async ({ request }) => {
@@ -870,7 +909,11 @@ export const projectsHandlers = [
         const question = (body.question ?? '').trim()
         if (!question) return HttpResponse.json({ error: 'type a question after /btw' }, { status: 400 })
         await new Promise((resolve) => setTimeout(resolve, 500))
-        return HttpResponse.json({ answer: `Asked beside the conversation, with its context: “${question}” — this answer is not part of the thread.` })
+        const question_id = crypto.randomUUID(), answer_id = crypto.randomUUID()
+        const answer = `Asked beside the conversation, with its context: “${question}” — this answer is not part of the thread.`
+        sideEvents.set(question_id, { thread: String(params.tid), side: 'question', text: question })
+        sideEvents.set(answer_id, { thread: String(params.tid), side: 'answer', text: answer })
+        return HttpResponse.json({ question_id, answer_id, answer })
     }),
     http.post('/api/v1/projects/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
     // Decision cards, newest first; pending ones are neither answered nor closed.

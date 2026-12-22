@@ -5556,6 +5556,48 @@
         }
       }
     },
+    "/api/v1/projects/bookmarks": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Shared bookmarks of readable sessions, newest saved first",
+        "description": "Shared bookmarks of readable sessions, newest saved first",
+        "operationId": "apiV1ProjectsBookmarksGet",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thread",
+            "in": "query",
+            "description": "Restrict to this thread and include its saved side messages",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarksResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/channel-bindings": {
       "get": {
         "tags": [
@@ -6405,13 +6447,113 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/bookmarks/{target}": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Bookmark an existing message or side event by ID",
+        "description": "Bookmark an existing message or side event by ID",
+        "operationId": "apiV1ProjectsThreadsIdBookmarksTargetPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Path parameter 'target'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Clear the shared star without deleting the event",
+        "description": "Clear the shared star without deleting the event",
+        "operationId": "apiV1ProjectsThreadsIdBookmarksTargetDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Path parameter 'target'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Restrict access to this source project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/threads/{id}/btw": {
       "post": {
         "tags": [
           "threads"
         ],
-        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
-        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, stored as two side events outside the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
         "operationId": "apiV1ProjectsThreadsIdBtwPost",
         "parameters": [
           {
@@ -15861,6 +16003,100 @@
           "blocked"
         ]
       },
+      "Bookmark": {
+        "type": "object",
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Field excerpt"
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "Field folder"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Field main"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Field project_id"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "Field project_name"
+          },
+          "role": {
+            "type": "string",
+            "description": "Field role",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "side": {
+            "type": "string",
+            "description": "Field side",
+            "enum": [
+              "question",
+              "answer"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          }
+        },
+        "required": [
+          "id",
+          "thread_id",
+          "project_id",
+          "project_name",
+          "thread_title",
+          "main",
+          "folder",
+          "path",
+          "role",
+          "excerpt",
+          "created_at"
+        ]
+      },
+      "BookmarksResponse": {
+        "type": "object",
+        "properties": {
+          "bookmarks": {
+            "type": "array",
+            "description": "Field bookmarks",
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            }
+          }
+        },
+        "required": [
+          "bookmarks"
+        ]
+      },
       "BotCapability": {
         "type": "object",
         "properties": {
@@ -16183,12 +16419,22 @@
             "type": "string",
             "description": "Field answer"
           },
+          "answer_id": {
+            "type": "string",
+            "description": "Field answer_id"
+          },
+          "question_id": {
+            "type": "string",
+            "description": "Field question_id"
+          },
           "synthetic": {
             "type": "boolean",
             "description": "Field synthetic"
           }
         },
         "required": [
+          "question_id",
+          "answer_id",
           "answer"
         ]
       },

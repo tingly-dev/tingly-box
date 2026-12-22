@@ -4,6 +4,22 @@ import type { workspace as workspaceEn } from '../en/workspace';
 // Workspace shell: landing page, navigation, sidebar/rail, layout chrome,
 // shared labels.
 export const workspace: Dict<typeof workspaceEn> = {
+    bookmarks: {
+        allWorkdirs: '全部工作目录',
+        title: '书签',
+        project: '项目书签',
+        all: '全部书签',
+        add: '添加消息书签',
+        remove: '移除书签',
+        user: '指令',
+        assistant: 'AI 回复',
+        empty: '在会话中为消息加星，即可在这里查看。',
+        unavailable: '消息不可用',
+        saved: '已保存的 /btw',
+        conversation: '主对话',
+        workdir: '工作目录',
+        partial: '部分远程书签不可用。',
+    },
     common: {
         loading: '加载中…',
         cancel: '取消', save: '保存', close: '关闭', delete: '删除', edit: '编辑', rename: '重命名',

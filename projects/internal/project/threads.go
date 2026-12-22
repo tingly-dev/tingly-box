@@ -1036,8 +1036,8 @@ func (m *Threads) Send(ctx context.Context, threadID, text string, src Source, a
 	return m.store.GetThread(threadID)
 }
 
-// SideQuestion asks a thread's conversation a /btw question. Nothing is
-// recorded and no turn is claimed: asking while a turn runs does not disturb
+// SideQuestion asks a thread's conversation a /btw question. Service records the
+// side pair separately. No turn is claimed: asking while a turn runs does not disturb
 // it. If the thread's process is gone (idle-evicted or after a host restart)
 // it is opened again for the question and left resident. A thread that has
 // never run has no context to ask beside.
@@ -1676,7 +1676,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	}
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
 	if !session {
-		report.Text = stripCites(report.Text)
+		report.Text = StripCites(report.Text)
 		report.quoted = tally.quoted
 		since := m.sinceReport(threadID)
 		report.UserWords = userWordsOf(since)
