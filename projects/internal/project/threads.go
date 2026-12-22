@@ -219,6 +219,7 @@ type Threads struct {
 	bgSlots   map[string]*limiter
 	threads   map[string]*sync.Mutex // serializes writes to one thread row
 	lifecycle map[string]*sync.Mutex // serializes message admission and session rotation
+	importing sync.Mutex             // one session import at a time: the once-per-project check and the thread it makes
 	// allowed holds what the user allowed for the rest of a thread (allowKey).
 	allowed map[string]map[string]bool
 	// cards holds each thread's compaction card while one is running, so its

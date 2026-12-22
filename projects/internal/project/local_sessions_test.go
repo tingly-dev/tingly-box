@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
@@ -242,6 +244,35 @@ func TestImportLocalSessionOncePerProject(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, sessions, 1)
 	require.Equal(t, other.ID, sessions[0].ThreadID, "the folder's own copy first")
+}
+
+// Two imports of one session at once (a double click, two tabs) make one
+// thread: both get it.
+func TestImportLocalSessionTwiceAtOnceMakesOneThread(t *testing.T) {
+	home := isolatedHome(t)
+	f := newFixture(t, func(*enginetest.Turn) error { return nil })
+	dir := sharedProject(t, f)
+	writeLocalSession(t, home, dir, localID)
+	const n = 8
+	ids := make([]string, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			th, err := f.threads.LoadLocalSession(context.Background(), f.project.ID, LocalImport{SessionID: localID, Dir: dir})
+			if assert.NoError(t, err) {
+				ids[i] = th.ID
+			}
+		}()
+	}
+	wg.Wait()
+	for _, id := range ids {
+		require.Equal(t, ids[0], id)
+	}
+	threads, err := f.store.ThreadsOfSession(localID)
+	require.NoError(t, err)
+	require.Len(t, threads, 1)
 }
 
 // A thread imported in place before imports were forks has the terminal's

@@ -236,3 +236,30 @@ func TestForkRefusesWhatCannotBeForked(t *testing.T) {
 	after, _ := f.store.ListThreads(f.project.ID)
 	assert.Len(t, after, len(before))
 }
+
+// A fork that fails after its worktree was made takes the worktree and its
+// new branch back with it, not only the thread.
+func TestForkThatFailsLateLeavesNoWorktreeBehind(t *testing.T) {
+	f, config := forkThreadFixture(t)
+	ctx := context.Background()
+	src, err := f.threads.Start(ctx, f.project, StartSpec{Title: "Draft", Task: "x", Origin: "user"})
+	require.NoError(t, err)
+	src = settledAt(t, f, src, db.ThreadIdle)
+	writeSession(t, config, src)
+	repo := f.project.Repos[0].Path
+	branches := run(t, repo, "git", "branch", "--list")
+	worktrees := run(t, repo, "git", "worktree", "list", "--porcelain")
+	before, _ := f.store.ListThreads(f.project.ID)
+
+	// The fork's settings cannot be written.
+	settings := filepath.Dir(f.threads.layout.SettingsFile(f.project.ID, src.ID))
+	require.NoError(t, os.Chmod(settings, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(settings, 0o755) })
+
+	_, err = f.threads.ForkThread(ctx, src.ID)
+	require.Error(t, err)
+	after, _ := f.store.ListThreads(f.project.ID)
+	assert.Len(t, after, len(before))
+	assert.Equal(t, branches, run(t, repo, "git", "branch", "--list"))
+	assert.Equal(t, worktrees, run(t, repo, "git", "worktree", "list", "--porcelain"))
+}

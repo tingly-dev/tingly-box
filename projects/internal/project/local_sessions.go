@@ -186,6 +186,9 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 	}
 	// Once per project: importing it again opens the thread already made (or
 	// one from before imports were forks, which has the session's own id).
+	// Held until the thread is made, so two imports at once make one.
+	m.importing.Lock()
+	defer m.importing.Unlock()
 	threads, err := m.store.ThreadsOfSession(sid)
 	if err != nil {
 		return nil, err

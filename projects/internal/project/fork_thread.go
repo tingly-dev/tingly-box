@@ -102,7 +102,17 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 	if err := m.store.CreateImportedThread(t, copied); err != nil {
 		return nil, err
 	}
+	// madeIn is the repository the fork's worktree and branch were made in,
+	// once they are: a failure after that takes them back too.
+	madeIn := ""
 	fail := func(err error) (*db.Thread, error) {
+		if madeIn != "" {
+			if derr := RemoveWorktree(ctx, madeIn, t.Cwd); derr != nil {
+				logrus.WithError(derr).WithField("thread", t.ID).Error("roll back thread fork: remove its worktree")
+			} else if _, derr := git(ctx, madeIn, "branch", "-D", t.Branch); derr != nil {
+				logrus.WithError(derr).WithField("thread", t.ID).Error("roll back thread fork: delete its branch")
+			}
+		}
 		if derr := m.store.DeleteThreadCascade(t.ID); derr != nil {
 			logrus.WithError(derr).WithField("thread", t.ID).Error("roll back thread fork")
 		}
@@ -131,6 +141,7 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 		if note, err = addThreadWorktree(ctx, repo.Path, t.Title, from, t); err != nil {
 			return fail(fmt.Errorf("could not create the fork's worktree: %v", err))
 		}
+		madeIn = repo.Path
 		stats := Stats(ctx, t.Cwd, t.BaseBranch)
 		t.CommitsAhead, t.FilesChanged = stats.CommitsAhead, stats.FilesChanged
 		t.Status = db.RestingStatus(t)
