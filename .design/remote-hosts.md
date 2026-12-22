@@ -245,7 +245,7 @@ In `pkg/sshclient` v0.1.0, `parseKnownHosts` was a stub that ignored
 - Workspace sidebar, after Projects and Workdirs: **Remote** (远程主机), whose
   header carries **Add remote**. Inside it, each host is a **group header of
   the same line as the local "Projects" header** — status dot first, host name
-  linking to the host page, numeric project count, [host bookmarks](session-message-bookmarks.md),
+  linking to the host page, [host bookmarks](session-message-bookmarks.md),
   **+** for the picker, and the fold button last. Expanding the host (remembered per browser, open by
   default) lists **only the projects the user chose** (D12); a host with none
   shows an **Add projects** row instead. Depth stops at host → projects: a
@@ -848,7 +848,7 @@ mock mode, not mockups). Each state is reachable in the mock fixtures:
 
 | State | Host header | Host page |
 |---|---|---|
-| `online` | green dot, `N projects`, chosen rows under it | chosen projects, picker |
+| `online` | green dot, chosen rows under it | chosen projects, picker |
 | `connecting` / `reconnecting` | amber dot, "Reconnecting…", Retry | last data dimmed, banner "Reconnecting to dev-box…" |
 | `needs_trust` | amber dot, "Host key not trusted" | add/edit dialog shows the fingerprint and Trust |
 | `auth_failed` | red dot, "Authentication failed" | edit dialog; the token, password or key-passphrase field for `auth` |

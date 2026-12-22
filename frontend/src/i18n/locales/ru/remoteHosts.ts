@@ -22,8 +22,6 @@ export default {
         workdir: 'Рабочая папка',
         waiting: 'ожидают',
         working: 'в работе',
-        projectsCount_one: '{{count}} проект',
-        projectsCount_other: '{{count}} проектов',
         chooseProjects: 'Выбрать проекты',
         addProjects: 'Добавить проекты',
         manageProjects: 'Управлять проектами',

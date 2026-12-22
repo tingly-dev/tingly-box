@@ -9,8 +9,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Folder, FolderOpen, Robot } from '@/components/icons';
 import StatusDot from '@tingly/ui/components/StatusDot';
-import { fontSizes } from '@tingly/ui/theme/fonts';
-import { Typography } from '@mui/material';
 import { useRemoteHosts, useRemoteHostsFlag } from '@/features/remoteHosts/useRemoteHosts';
 import { remoteStateTone } from '@/features/remoteHosts/RemoteStateLabel';
 import type { RemoteHostStatus } from '@/features/remoteHosts/types';
@@ -61,11 +59,6 @@ const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
                 foldKey: `remote.${host.id}`,
                 hostId: host.id,
                 start: <StatusDot tone={remoteStateTone(host.state)} />,
-                end: (
-                    <Typography component="span" title={t('remoteHosts.projectsCount', { count: chosen.length })} sx={{ fontSize: fontSizes.micro, color: 'text.disabled' }}>
-                        {chosen.length}
-                    </Typography>
-                ),
                 action: { label: t('remoteHosts.chooseProjects'), onClick: () => setPicker(host) },
                 rows: chosen.map((project) => {
                     // The server lists a host's projects as `<host>~<id>`
