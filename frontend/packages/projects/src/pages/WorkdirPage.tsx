@@ -434,6 +434,8 @@ function WorkdirPageBody() {
                         backLabel={t('session.new')}
                         liveTasks={liveTasks}
                         railExtra={selected && slots?.railCards?.({ thread: selected, launch: { profile: selected.profile ?? '', model: selected.model ?? '' } })}
+                        bookmark={params.get('bookmark') ?? undefined}
+                        locateMessage={transcript.locateMessage}
                         more={transcript.more}
                         loading={transcript.loading}
                         onLoadEarlier={transcript.loadEarlier}

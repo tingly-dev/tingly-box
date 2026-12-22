@@ -19,6 +19,7 @@ export const projectsPages = {
     home: () => import('@tingly/projects/pages/WorkspaceHomePage'),
     list: () => import('@tingly/projects/pages/ProjectsPage'),
     project: () => import('@tingly/projects/pages/ProjectPage'),
+    bookmarks: () => import('@tingly/projects/pages/BookmarksPage'),
     folder: () => import('@tingly/projects/pages/WorkdirPage'),
 };
 
@@ -29,6 +30,7 @@ export const loadersForPath = (pathname: string): Array<() => Promise<unknown>> 
     const path = pathname.replace(/\/+$/, '') || '/';
     if (path === '/workspace') return [projectsShell, projectsPages.home];
     if (path === '/projects') return [projectsShell, projectsPages.list];
+    if (path === '/projects/bookmarks') return [projectsShell, projectsPages.bookmarks];
     if (path === '/projects/folder') return [projectsShell, projectsPages.folder];
     if (path === '/projects/im') return [];
     if (path.startsWith('/projects/')) return [projectsShell, projectsPages.project];

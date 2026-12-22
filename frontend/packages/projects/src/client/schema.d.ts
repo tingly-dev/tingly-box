@@ -160,6 +160,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shared bookmarks of readable sessions, newest saved first
+         * @description Shared bookmarks of readable sessions, newest saved first
+         */
+        get: operations["apiV1ProjectsBookmarksGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/channel-bindings": {
         parameters: {
             query?: never;
@@ -579,6 +599,30 @@ export interface paths {
         put: operations["apiV1ProjectsThreadsIdAuto-answerPut"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/bookmarks/{target}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bookmark a message by event id or an authenticated /btw side by its issued id
+         * @description Bookmark a message by event id or an authenticated /btw side by its issued id
+         */
+        put: operations["apiV1ProjectsThreadsIdBookmarksTargetPut"];
+        post?: never;
+        /**
+         * Remove a shared bookmark and its saved side text, if any
+         * @description Remove a shared bookmark and its saved side text, if any
+         */
+        delete: operations["apiV1ProjectsThreadsIdBookmarksTargetDelete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2283,6 +2327,58 @@ export interface components {
             /** @description Field bindings */
             bindings: components["schemas"]["ChannelBinding"][];
         };
+        Bookmark: {
+            /**
+             * Format: date-time
+             * @description Field created_at
+             */
+            created_at: string;
+            /** @description Field excerpt */
+            excerpt: string;
+            /** @description Field folder */
+            folder: boolean;
+            /** @description Field id */
+            id: string;
+            /** @description Field main */
+            main: boolean;
+            /** @description Field path */
+            path: string;
+            /** @description Field project_id */
+            project_id: string;
+            /** @description Field project_name */
+            project_name: string;
+            /**
+             * @description Field role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * @description Field side
+             * @enum {string}
+             */
+            side?: "question" | "answer";
+            /** @description Field text */
+            text?: string;
+            /** @description Field thread_id */
+            thread_id: string;
+            /** @description Field thread_title */
+            thread_title: string;
+        };
+        BookmarkRequest: {
+            /** @description Field receipt */
+            receipt?: string;
+            /**
+             * @description Field side
+             * @enum {string}
+             */
+            side?: "question" | "answer";
+            /** @description Field text */
+            text?: string;
+        };
+        BookmarksResponse: {
+            /** @description Field bookmarks */
+            bookmarks: components["schemas"]["Bookmark"][];
+        };
         BrowseDirectoriesRequest: {
             /** @description Field hidden */
             hidden?: boolean;
@@ -2308,6 +2404,14 @@ export interface components {
         BtwResponse: {
             /** @description Field answer */
             answer: string;
+            /** @description Field answer_id */
+            answer_id: string;
+            /** @description Field answer_receipt */
+            answer_receipt: string;
+            /** @description Field question_id */
+            question_id: string;
+            /** @description Field question_receipt */
+            question_receipt: string;
             /** @description Field synthetic */
             synthetic?: boolean;
         };
@@ -4705,6 +4809,31 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsBookmarksGet: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+                /** @description Restrict to this thread and include its saved side messages */
+                thread?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarksResponse"];
+                };
+            };
+        };
+    };
     "apiV1ProjectsChannel-bindingsGet": {
         parameters: {
             query?: {
@@ -5314,6 +5443,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdBookmarksTargetPut: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Path parameter 'target' */
+                target: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookmarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdBookmarksTargetDelete: {
+        parameters: {
+            query?: {
+                /** @description Restrict access to this source project */
+                project?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Path parameter 'target' */
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
                 };
             };
         };

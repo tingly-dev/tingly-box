@@ -15,6 +15,7 @@ export interface TranscriptEntry {
     kind?: string;
     // The host event's id, when the host keeps one (its cards may act on it).
     id?: string;
+    bookmarkable?: boolean;
     request_id?: string;
     payload?: unknown;
     parent?: string;

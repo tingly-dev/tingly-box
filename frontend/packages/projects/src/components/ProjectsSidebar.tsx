@@ -10,7 +10,7 @@ import { useProjectList } from '../hooks/useProjectList';
 import { setProjectStarred } from '../hooks/projectListStore';
 import { isLocal } from '../utils/hosts';
 import { useNotify } from '../hooks/useNotify';
-import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
+import { Add, Bookmark, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { readLocal, writeLocal } from '../utils/storage';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
@@ -527,6 +527,13 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
                     <Divider sx={SIDEBAR_DIVIDER_SX} />
                 </Box>
             )}
+            {(showProjects || showWorkdirs) && <>
+                <SectionView section={{ key: 'bookmarks', title: '', rows: [{
+                    key: 'bookmarks', label: t('bookmarks.title'), icon: <Bookmark />,
+                    to: paths.bookmarks ?? '/bookmarks', selected: location.pathname === (paths.bookmarks ?? '/bookmarks'),
+                }] }} onNavigate={onNavigate} />
+                <Divider sx={SIDEBAR_DIVIDER_SX} />
+            </>}
             {[...(projectSection ? [projectSection] : []), ...(workdirSection ? [workdirSection] : []), ...sections].map((s, i) => (
                 <Box key={s.key}>
                     {i > 0 && <Divider sx={SIDEBAR_DIVIDER_SX} />}

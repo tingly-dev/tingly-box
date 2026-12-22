@@ -20,6 +20,7 @@ import { primaryPath, projectDirectories } from '../components/project/RepoField
 import { useElementWidth } from '../hooks/useElementWidth';
 import { ProjectImTags, useProjectIm, type ProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
+import { Bookmark } from '../components/icons';
 import { OpenThreadPanel, type OpenThreadFeed } from '../components/project/OpenThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { WaitNotice } from '../components/project/WaitNotice';
@@ -533,6 +534,7 @@ function ProjectPaneBody() {
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
         // A drill-in names the one subagent (focus) or background task (task) to open with the thread.
         setParams((p) => {
+            p.delete('bookmark');
             p.set('thread', tid);
             if (drill?.focus) p.set('focus', drill.focus); else p.delete('focus');
             if (drill?.task) p.set('task', drill.task); else p.delete('task');
@@ -566,6 +568,7 @@ function ProjectPaneBody() {
         placement.setThread('main');
     };
     const closeThread = () => setParams((p) => {
+        p.delete('bookmark');
         p.delete('thread');
         return p;
     });
@@ -688,6 +691,7 @@ function ProjectPaneBody() {
     const threadEl = threadId ? (
         <ReferenceProvider value={threadReferences}>
             <OpenThreadPanel
+                bookmark={params.get('bookmark') ?? undefined}
                 // Per thread: its draft and menus start fresh.
                 key={threadId}
                 feed={openFeed}
@@ -798,6 +802,9 @@ function ProjectPaneBody() {
                         <Tooltip title={t('session.loadLocal')}>
                             <IconButton size="small" onClick={() => setImporting(true)} aria-label={t('session.loadLocal')}><Terminal fontSize="small" /></IconButton>
                         </Tooltip>
+                        <Tooltip title={t('bookmarks.project')}>
+                            <IconButton size="small" component={RouterLink} to={`${routes.bookmarks ?? '/bookmarks'}?project=${encodeURIComponent(project.id)}`} aria-label={t('bookmarks.project')}><Bookmark fontSize="small" /></IconButton>
+                        </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
@@ -833,6 +840,8 @@ function ProjectPaneBody() {
                     </Box>
                 ) : (
                     <ConversationPane
+                        bookmark={!threadId ? params.get('bookmark') ?? undefined : undefined}
+                        locateMessage={conversation.locateMessage}
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
                         messages={messages}
@@ -968,7 +977,7 @@ function ProjectPaneBody() {
                         }}
                         onBtw={async (question, signal) => {
                             const r = await unwrap(api.POST('/api/v1/projects/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
-                            return { answer: r.answer, synthetic: r.synthetic };
+                            return r;
                         }}
                         onChooseDecision={chooseDecision}
                         onDismissDecision={dismissDecision}

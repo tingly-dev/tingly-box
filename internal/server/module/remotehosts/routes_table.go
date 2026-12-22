@@ -18,6 +18,9 @@ const (
 )
 
 var projectsRoutes = map[string]routeClass{
+	"GET /api/v1/projects/bookmarks":                                    routeRewrite,
+	"PUT /api/v1/projects/threads/{id}/bookmarks/{target}":              routeRewrite,
+	"DELETE /api/v1/projects/threads/{id}/bookmarks/{target}":           routeRewrite,
 	"GET /api/v1/conversations":                                         routeLocal,
 	"POST /api/v1/conversations":                                        routeLocal,
 	"DELETE /api/v1/conversations/{id}":                                 routeLocal,

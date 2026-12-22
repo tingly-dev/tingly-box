@@ -29,6 +29,7 @@ export const projectsHost: ProjectsHost = {
     download: { link: projectsDownloadLink, saveBlob: (blob, name) => host.saveFile(blob, name) },
     paths: {
         list: '/projects',
+        bookmarks: '/projects/bookmarks',
         project: (id) => `/projects/${id}`,
         // A remote host's folder is the same page, for that host's folders
         // (.design/remote-hosts.md D14).

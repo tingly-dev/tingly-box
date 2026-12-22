@@ -2,6 +2,22 @@ import type { PluralDict } from '../../dict';
 import type { workspace as en } from '../en/workspace';
 
 export const workspace: PluralDict<typeof en> = {
+    bookmarks: {
+        title: 'Закладки',
+        project: 'Закладки проекта',
+        all: 'Все закладки',
+        add: 'Добавить закладку',
+        remove: 'Удалить закладку',
+        user: 'Инструкция',
+        assistant: 'Ответ ИИ',
+        empty: 'Отметьте сообщение звёздочкой, чтобы увидеть его здесь.',
+        unavailable: 'Сообщение недоступно',
+        share: 'Сохранить это сообщение в общем рабочем пространстве',
+        saved: 'Сохранённое /btw',
+        conversation: 'Беседа',
+        workdir: 'Рабочая папка',
+        partial: 'Некоторые удалённые закладки недоступны.',
+    },
     common: {
         loading: 'Загрузка…',
         cancel: 'Отмена', save: 'Сохранить', close: 'Закрыть', delete: 'Удалить', edit: 'Изменить', rename: 'Переименовать',

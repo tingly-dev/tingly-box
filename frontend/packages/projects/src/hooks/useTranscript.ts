@@ -201,7 +201,7 @@ export function useTranscript(threadId: string) {
     const locate = useCallback(async (call: string, eventId?: string) => {
         const id = current.current;
         const isCall = (e: ThreadEvent) => !e.parent && e.kind === 'tool_use' && e.request_id === call;
-        if ((cache.get(id)?.events ?? []).some(isCall)) return;
+        if (call && (cache.get(id)?.events ?? []).some(isCall)) return;
         return track(id, async () => {
             const from = eventId ?? (await fetchEvents(id, { call })).events.find(isCall)?.id;
             if (!from) return;
@@ -210,6 +210,11 @@ export function useTranscript(threadId: string) {
             update(id, (t) => t && { ...t, events: prepend(t.events, r.events), more: r.more });
         });
     }, [update, track]);
+
+    const locateMessage = useCallback(async (eventId: string) => {
+        const events = cache.get(current.current)?.events ?? [];
+        if (!events.some(e => e.id === eventId)) await locate('', eventId);
+    }, [locate]);
 
     /** A live entry from the event stream. */
     const apply = useCallback((e: ThreadEvent) => {
@@ -244,5 +249,5 @@ export function useTranscript(threadId: string) {
     // reconnect, an earlier page, a subagent's steps, a call read whole, a
     // jump back to a call.
     const loading = (reading[threadId] ?? 0) > 0;
-    return { events: t?.events ?? null, more: t?.more ?? false, loading, catchUp, loadEarlier, apply, edit, subagents };
+    return { events: t?.events ?? null, more: t?.more ?? false, loading, catchUp, loadEarlier, locateMessage, apply, edit, subagents };
 }

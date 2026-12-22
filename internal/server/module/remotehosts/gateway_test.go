@@ -60,6 +60,12 @@ func (f *fakeRemote) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		threads = "/api/v1/threads"
 	}
 	switch {
+	case r.URL.Path == "/api/v1/projects/bookmarks":
+		if r.URL.Query().Get("project") == "p1" {
+			j(`{"bookmarks":[{"id":"a","thread_id":"t1","project_id":"p1"}]}`)
+			return
+		}
+		j(`{"bookmarks":[{"id":"a","thread_id":"t1","project_id":"p1"},{"id":"b","project_id":"p2","excerpt":"hidden"}]}`)
 	case r.URL.Path == threads+"/permission-modes":
 		j(`{"modes":["default"]}`)
 	case r.URL.Path == "/api/v1/projects" && r.Method == http.MethodPost:
@@ -128,6 +134,8 @@ func gatewayEnv(t *testing.T) (*httptest.Server, *fakeRemote, *remotehost.Manage
 	g.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"projects": []gin.H{{"id": "L1"}}}) })
 	g.GET("/projects/threads", func(c *gin.Context) { c.JSON(200, gin.H{"threads": []gin.H{{"id": "LT", "project_id": "L1"}}}) })
+	g.GET("/projects/bookmarks", func(c *gin.Context) { c.JSON(200, gin.H{"bookmarks": []gin.H{{"id": "a"}}}) })
+	g.PUT("/projects/threads/:id/bookmarks/:target", func(c *gin.Context) { c.Status(200) })
 	g.GET("/projects/:id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
 	g.GET("/projects/:id/events", func(c *gin.Context) {})
 	g.GET("/projects/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
@@ -230,11 +238,11 @@ func TestGatewayHostParamAndPlainRoutes(t *testing.T) {
 func TestGatewayRefuses(t *testing.T) {
 	local, _, _ := gatewayEnv(t)
 	for path, want := range map[string]int{
-		"/api/v1/projects/nope~p1":                   http.StatusNotFound,           // unknown host
-		"/api/v1/projects/off~q1":                    http.StatusServiceUnavailable, // not connected
-		"/api/v1/projects/threads/dev~t1/events?host=off":     http.StatusBadRequest,         // two machines
-		"/api/v1/projects/channel-bindings?host=dev": http.StatusForbidden,          // this box's IM only
-		"/api/v1/projects/models?host=a/b":           http.StatusBadRequest,
+		"/api/v1/projects/nope~p1":                        http.StatusNotFound,           // unknown host
+		"/api/v1/projects/off~q1":                         http.StatusServiceUnavailable, // not connected
+		"/api/v1/projects/threads/dev~t1/events?host=off": http.StatusBadRequest,         // two machines
+		"/api/v1/projects/channel-bindings?host=dev":      http.StatusForbidden,          // this box's IM only
+		"/api/v1/projects/models?host=a/b":                http.StatusBadRequest,
 	} {
 		if code, body := getJSON(t, local.URL+path); code != want {
 			t.Errorf("%s: %d %v, want %d", path, code, body, want)
@@ -342,5 +350,32 @@ func TestGatewayChoosesAProjectItCreates(t *testing.T) {
 	st, _ := mgr.Status("dev")
 	if len(st.Projects) != 2 || st.Projects[1].ID != "p7" || st.Projects[1].Name != "new-one" {
 		t.Fatalf("chosen: %+v", st.Projects)
+	}
+}
+
+func TestBookmarkScope(t *testing.T) {
+	local, _, _ := gatewayEnv(t)
+	base := local.URL + "/api/v1/projects/bookmarks"
+	for q, n := range map[string]int{"": 2, "?project=L1": 1, "?host=dev&project=dev~p1&thread=dev~t1": 1} {
+		code, b := getJSON(t, base+q)
+		data, _ := json.Marshal(b)
+		rows, _ := b["bookmarks"].([]any)
+		if code != 200 || (q == "" && b["partial"] != true) || len(rows) != n || strings.Contains(string(data), "hidden") || (q != "?project=L1" && !strings.Contains(string(data), "dev~a")) {
+			t.Errorf("%s: %d %s", q, code, data)
+		}
+	}
+	for _, q := range []string{"?host=dev", "?host=dev&project=dev~p2", "?host=dev&project=dev~p1&project=p2"} {
+		if code, _ := getJSON(t, base+q); code != 403 {
+			t.Errorf("%s got %d", q, code)
+		}
+	}
+	req, _ := http.NewRequest("PUT", local.URL+"/api/v1/projects/threads/dev~t1/bookmarks/dev~a?project=dev~p2", nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 403 {
+		t.Fatal(res.Status)
 	}
 }
