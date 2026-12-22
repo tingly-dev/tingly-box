@@ -138,14 +138,16 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 		DisallowedTools: append(slices.Clone(run.DisallowedTools), repoRules...),
 		AddDirs:         run.AddDirs,
 		// No user or project settings file: their allow rules and hooks would
-		// widen the boundary. The gateway and model are set below.
+		// widen the boundary. This also leaves out their MCP servers, memory
+		// files, skills and agents. The gateway and model are set below.
 		SettingSources: &run.SettingSources,
-		// Nor their hooks, plugins and MCP servers.
-		SafeMode: true,
 	}
 	if a.env != nil {
 		opts.Env, opts.Model = a.env(ctx)
 	}
+	// Auto memory is not a setting source: it would still load, and it is a
+	// folder outside the project that the agent writes to.
+	opts.Env = append(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
 	// ctx is the handler's: closing it ends the turn.
 	turnCtx, cancel := context.WithCancel(ctx)
 	h, err := a.svc.Execute(turnCtx, agentboot.AgentTypeClaude, dir, run.Prompt, opts)

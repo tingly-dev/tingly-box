@@ -30,24 +30,21 @@ func TestBuildCommonArgsLetsSettingsOwnPermissionMode(t *testing.T) {
 	assert.NotContains(t, args, "--permission-mode")
 }
 
-// A bounded run names the tools that exist in it and leaves the user's own
-// rules, hooks and MCP servers out.
+// A bounded run names the tools that exist in it and loads no settings file.
 func TestDriverBuildArgsBoundsTools(t *testing.T) {
 	d := NewDriver(DefaultConfig())
 	args, err := d.buildArgs(agentboot.OutputFormatStreamJSON, "hi", agentboot.ExecutionOptions{
-		Tools: []string{"Read", "Edit"}, SafeMode: true, SettingSources: new(string),
+		Tools: []string{"Read", "Edit"}, SettingSources: new(string),
 	}, DefaultConfig(), false)
 	require.NoError(t, err)
 	at := slices.Index(args, "--tools")
 	require.GreaterOrEqual(t, at, 0, args)
 	assert.Equal(t, "Read,Edit", args[at+1])
-	assert.Contains(t, args, "--safe-mode")
 	assert.Contains(t, args, "--setting-sources=")
 
 	args, err = d.buildArgs(agentboot.OutputFormatStreamJSON, "hi", agentboot.ExecutionOptions{}, DefaultConfig(), false)
 	require.NoError(t, err)
 	assert.NotContains(t, args, "--tools")
-	assert.NotContains(t, args, "--safe-mode")
 	assert.NotContains(t, strings.Join(args, " "), "--setting-sources")
 }
 

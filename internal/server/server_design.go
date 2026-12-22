@@ -58,7 +58,7 @@ func (s *Server) openDesign(ctx context.Context) (*design.Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, err := design.New(root, s.config.GetUserToken, agent, s.designRender(), design.Git())
+	h, err := design.New(root, s.config.GetUserToken, agent, s.designRender())
 	if err != nil {
 		return nil, err
 	}

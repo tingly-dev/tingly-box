@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,7 +112,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		t.Fatalf("did not continue the project's session: %q resume=%v", opts.SessionID, opts.Resume)
 	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Edit(//p/**)" || strings.Join(opts.DisallowedTools, ",") != "Edit(//d/**),Edit(./.git),Edit(./.git/**)":
 		t.Fatal("system prompt not passed")
-	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !opts.SafeMode || opts.SettingSources == nil || *opts.SettingSources != "":
+	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !slices.Contains(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") || opts.SettingSources == nil || *opts.SettingSources != "":
 		t.Fatalf("permission mode %q", opts.PermissionMode)
 	case opts.Model != "tb-model" || len(opts.Env) == 0 || opts.Env[0] != "ANTHROPIC_BASE_URL=http://gateway":
 		t.Fatal("not routed through the TB gateway")
@@ -278,7 +279,7 @@ func TestWorkspaceAgentRequestRoundTrip(t *testing.T) {
 		turn.Say("Fetched.", 1, 1)
 		return nil
 	})
-	w, err := New(root, func() string { return "admin" }, a, Render{}, nil)
+	w, err := New(root, func() string { return "admin" }, a, Render{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +411,7 @@ func TestWorkspaceAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(root, func() string { return "admin" }, agent, Render{}, nil)
+	h, err := New(root, func() string { return "admin" }, agent, Render{})
 	if err != nil {
 		t.Fatal(err)
 	}

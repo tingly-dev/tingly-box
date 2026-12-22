@@ -249,7 +249,6 @@ func (d *Driver) buildArgs(
 		CustomSystemPrompt:   opts.CustomSystemPrompt,
 		AppendSystemPrompt:   opts.AppendSystemPrompt,
 		Tools:                opts.Tools,
-		SafeMode:             opts.SafeMode,
 		SettingSources:       opts.SettingSources,
 		AllowedTools:         allowedTools(opts),
 		DisallowedTools:      disallowedTools(opts),

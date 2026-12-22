@@ -111,11 +111,6 @@ type ExecutionOptions struct {
 	// run (Claude Code's --tools). AllowedTools only skips the prompt for
 	// what it names; it takes nothing away.
 	Tools []string
-	// SafeMode starts without the user's and project's own customizations,
-	// hooks, plugins and MCP servers among them (Claude Code's --safe-mode).
-	// It keeps the allow rules of their settings files: SettingSources is
-	// what leaves those out.
-	SafeMode bool
 	// SettingSources, when not nil, names the settings files to load (Claude
 	// Code's --setting-sources). Empty loads none, so no user or project
 	// permission rule or hook applies; SettingsPath still does, and the host
