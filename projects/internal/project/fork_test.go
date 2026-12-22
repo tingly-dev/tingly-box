@@ -211,7 +211,11 @@ func TestForkRejectsFolder(t *testing.T) {
 func TestForkRollsBackWhenCopyFails(t *testing.T) {
 	svc, store, layout := forkFixture(t)
 	p := mkProject(t, store, &db.Project{Name: "Origin"})
-	require.NoError(t, os.RemoveAll(layout.Dir(p.ID)))
+	require.NoError(t, layout.Ensure(p.ID))
+	// A memory directory that cannot be read: the copy fails after the
+	// fork's rows and directory were made.
+	require.NoError(t, os.Chmod(layout.MemoryDir(p.ID), 0))
+	t.Cleanup(func() { _ = os.Chmod(layout.MemoryDir(p.ID), 0o755) })
 
 	_, err := svc.Fork(p.ID, ForkOptions{Library: true, Memory: true})
 	require.Error(t, err)
@@ -222,7 +226,28 @@ func TestForkRollsBackWhenCopyFails(t *testing.T) {
 	require.Equal(t, p.ID, left[0].ID)
 	entries, err := os.ReadDir(layout.Root)
 	require.NoError(t, err)
-	require.Empty(t, entries, "the fork's directory must be cleaned up")
+	require.Len(t, entries, 1, "the fork's directory must be cleaned up")
+	require.Equal(t, p.ID, entries[0].Name())
+}
+
+// TestForkOfAProjectWithNoMemoryDirectory forks a project whose memory
+// directory is missing with the default options: the preview counts no
+// memory, so the fork must succeed with a fresh index, not roll back.
+func TestForkOfAProjectWithNoMemoryDirectory(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	require.NoError(t, os.RemoveAll(layout.MemoryDir(p.ID)))
+
+	preview, err := svc.ForkPreview(p.ID)
+	require.NoError(t, err)
+	require.Zero(t, preview.MemoryFiles)
+	fork, err := svc.Fork(p.ID, ForkOptions{Library: true, Memory: true})
+	require.NoError(t, err)
+	svc.libraryCopies.wait()
+	idx, err := layout.ReadMemory(fork.ID, MemoryIndex)
+	require.NoError(t, err)
+	require.Equal(t, memoryIndexHeader, idx)
 }
 
 // readLib reads a library file of a project, or "" when it is missing.
@@ -449,6 +474,7 @@ func TestLibraryCopyStopsWithTheService(t *testing.T) {
 
 	_, err := os.Stat(filepath.Join(layout.Dir(fork.ID), libraryCopyMarker))
 	require.NoError(t, err, "the marker stays for the next start")
+	require.Equal(t, LibraryCopyStatus{}, svc.LibraryCopyStatus(fork.ID), "a stopped copy does not read as running")
 	require.Equal(t, "", readLib(t, layout, fork.ID, "a.md"))
 }
 

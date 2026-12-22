@@ -133,7 +133,12 @@ func (c *libraryCopies) run(l Layout, srcID, dstID string) {
 		defer c.wg.Done()
 		err := c.copy(l, srcID, dstID, st)
 		if errors.Is(err, context.Canceled) {
-			return // stopped with the process; the marker resumes it
+			// Stopped with the process: the marker resumes it at the next
+			// Start, and nothing here says it still runs.
+			c.mu.Lock()
+			delete(c.jobs, dstID)
+			c.mu.Unlock()
+			return
 		}
 		// Done or failed, the marker goes: a failure (a full disk, the source
 		// gone) would only fail again at every start.
@@ -158,19 +163,13 @@ func (c *libraryCopies) copy(l Layout, srcID, dstID string, st *LibraryCopyStatu
 		size int64
 	}
 	var items []item
-	if err := walkAssets(srcRoot, func(p string, info fs.FileInfo) error {
-		rel, err := filepath.Rel(srcRoot, p)
-		if err != nil {
-			return err
-		}
+	var total int64
+	if err := walkAssets(srcRoot, func(rel string, info fs.FileInfo) error {
 		items = append(items, item{rel, info.Size()})
+		total += info.Size()
 		return nil
 	}); err != nil {
 		return err
-	}
-	var total int64
-	for _, it := range items {
-		total += it.size
 	}
 	c.mu.Lock()
 	st.FilesTotal, st.BytesTotal = len(items), total
@@ -195,20 +194,16 @@ func (c *libraryCopies) copy(l Layout, srcID, dstID string, st *LibraryCopyStatu
 		if err := c.ctx.Err(); err != nil {
 			return err
 		}
-		rel := filepath.ToSlash(it.rel)
 		// A file (or link) already there is the fork's own: it wins.
-		if _, err := dst.Lstat(it.rel); errors.Is(err, fs.ErrNotExist) {
+		if _, err := dst.Lstat(filepath.FromSlash(it.rel)); errors.Is(err, fs.ErrNotExist) {
 			tmp := libraryCopyStaging + "/" + strconv.Itoa(i)
-			if _, err := copyRootFile(c.ctx, src, rel, dst, rel, tmp); err != nil {
-				// A file the source removed while the copy ran, or a path that
-				// is a link now (on either side), is skipped like any link:
-				// links are never copied or written through.
-				if errors.Is(err, context.Canceled) {
-					return err // stopped with the process; the marker resumes it
-				}
-				if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrInvalidLibraryPath) {
-					return fmt.Errorf("%s: %w", rel, err)
-				}
+			// A file the source removed while the copy ran, or a path that is
+			// a link now (on either side), is skipped like any link: links are
+			// never copied or written through. A cancel stays matchable
+			// through the wrap (run checks it).
+			_, err := copyRootFile(c.ctx, src, it.rel, dst, it.rel, tmp)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrInvalidLibraryPath) {
+				return fmt.Errorf("%s: %w", it.rel, err)
 			}
 		}
 		c.mu.Lock()

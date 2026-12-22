@@ -183,11 +183,11 @@ func (s *Service) copySchedules(srcID, dstID string, repoint func(string) string
 	if err != nil {
 		return err
 	}
-	now := time.Now()
+	now, by := time.Now(), "fork:"+srcID
 	for _, sc := range list {
 		cp := &db.Schedule{
 			ProjectID: dstID, Prompt: repoint(sc.Prompt), Cron: sc.Cron, Timezone: sc.Timezone, Enabled: sc.Enabled,
-			CreatedBy: "fork:" + srcID, UpdatedBy: "fork:" + srcID,
+			CreatedBy: by, UpdatedBy: by,
 		}
 		if next, err := NextScheduleRun(sc.Cron, sc.Timezone, now); err == nil {
 			cp.NextRunAt = &next
@@ -211,27 +211,30 @@ func (l Layout) repointer(srcProjectID, dstProjectID string) func(string) string
 // copyForkFiles copies the files every fork takes — the composer skills
 // (.agents/skills, and Claude Code's .claude/skills and .claude/commands read
 // for compatibility) — and, with memory, the memory files. The source's
-// MEMORY.md overwrites the fresh index Ensure laid down. Paths in memory
-// files are pointed at the fork (repointer).
+// MEMORY.md overwrites the fresh index Ensure laid down (a source with no
+// memory directory leaves it). Paths in memory files are pointed at the fork
+// (repointer).
 func (l Layout) copyForkFiles(srcProjectID, dstProjectID string, memory bool) error {
 	pairs := [][2]string{
 		{l.SkillsDir(srcProjectID), l.SkillsDir(dstProjectID)},
 		{l.ClaudeSkillsDir(srcProjectID), l.ClaudeSkillsDir(dstProjectID)},
 		{l.CommandsDir(srcProjectID), l.CommandsDir(dstProjectID)},
 	}
+	if memory {
+		pairs = append(pairs, [2]string{l.MemoryDir(srcProjectID), l.MemoryDir(dstProjectID)})
+	}
 	for _, pair := range pairs {
-		if err := copyTree(pair[0], pair[1]); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := copyTree(pair[0], pair[1]); err != nil {
 			return err
 		}
 	}
 	if !memory {
 		return nil
 	}
-	if err := copyTree(l.MemoryDir(srcProjectID), l.MemoryDir(dstProjectID)); err != nil {
-		return err
-	}
 	repoint := l.repointer(srcProjectID, dstProjectID)
-	return walkAssets(l.MemoryDir(dstProjectID), func(p string, _ fs.FileInfo) error {
+	dir := l.MemoryDir(dstProjectID)
+	return walkAssets(dir, func(rel string, _ fs.FileInfo) error {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -243,11 +246,11 @@ func (l Layout) copyForkFiles(srcProjectID, dstProjectID string, memory bool) er
 	})
 }
 
-// walkAssets calls fn for each regular file under root that a fork copies.
-// Hidden directories (the .tmp scratch, the .cache, a copy's staging) are
-// skipped whole, and anything that is not a plain file (a symlink, a device)
-// is left out: assets are files.
-func walkAssets(root string, fn func(path string, info fs.FileInfo) error) error {
+// walkAssets calls fn with the root-relative, slash-separated path of each
+// regular file under root that a fork copies. Hidden directories (the .tmp
+// scratch, the .cache, a copy's staging) are skipped whole, and anything that
+// is not a plain file (a symlink, a device) is left out: assets are files.
+func walkAssets(root string, fn func(rel string, info fs.FileInfo) error) error {
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -265,7 +268,11 @@ func walkAssets(root string, fn func(path string, info fs.FileInfo) error) error
 		if err != nil {
 			return err
 		}
-		return fn(p, info)
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		return fn(filepath.ToSlash(rel), info)
 	})
 }
 
@@ -273,9 +280,12 @@ func walkAssets(root string, fn func(path string, info fs.FileInfo) error) error
 // relative paths (the files walkAssets yields), each through copyRootFile.
 // Every copied file becomes a regular 0644 one, like WriteLibraryFile writes
 // them, and a file already in dstRoot is overwritten (the fresh MEMORY.md
-// Ensure laid down). A missing srcRoot is fs.ErrNotExist.
+// Ensure laid down). A missing srcRoot has nothing to copy, like ForkPreview
+// counts it.
 func copyTree(srcRoot, dstRoot string) error {
-	if _, err := os.Stat(srcRoot); err != nil {
+	if _, err := os.Stat(srcRoot); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(dstRoot, 0o755); err != nil {
@@ -291,13 +301,8 @@ func copyTree(srcRoot, dstRoot string) error {
 		return err
 	}
 	defer dst.Close()
-	return walkAssets(srcRoot, func(p string, _ fs.FileInfo) error {
-		rel, err := filepath.Rel(srcRoot, p)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		if _, err = copyRootFile(context.Background(), src, rel, dst, rel, ""); errors.Is(err, ErrInvalidLibraryPath) {
+	return walkAssets(srcRoot, func(rel string, _ fs.FileInfo) error {
+		if _, err := copyRootFile(context.Background(), src, rel, dst, rel, ""); errors.Is(err, ErrInvalidLibraryPath) {
 			return nil // a link now: links are not copied
 		}
 		return err
@@ -340,11 +345,9 @@ func copyRootFile(ctx context.Context, src *os.Root, rel string, dst *os.Root, d
 	write := dstRel
 	if tmpRel != "" {
 		write = tmpRel
-		if err := noLibrarySymlinks(dst, path.Dir(tmpRel), false); err != nil {
-			return 0, err
-		}
 	}
-	// The file itself must not be a link either: O_TRUNC would follow it.
+	// No component of the path written, the file included, may be a link:
+	// O_TRUNC would follow one.
 	if err := noLibrarySymlinks(dst, write, true); err != nil {
 		return 0, err
 	}

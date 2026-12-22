@@ -71,12 +71,21 @@ export function ForkProjectDialog({ project, open, onClose, onForked }: Props) {
     const [schedules, setSchedules] = useState(false);
     // The fork being copied into, and how far its library copy is.
     const [copying, setCopying] = useState<{ fork: Project; status: LibraryCopy } | null>(null);
+    // The fork whose copy the dialog follows. Stopping clears it, so a poll
+    // already in flight when the dialog closes ends there instead of moving
+    // the page or polling on.
+    const following = useRef<string | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const stopFollowing = () => {
+        following.current = null;
+        clearTimeout(timer.current);
+    };
 
     // Seed once per open (like NewProjectDialog seeds empty): a project event
     // arriving mid-edit must not wipe what is being typed.
     useEffect(() => {
         if (!open) return;
+        stopFollowing();
         setName(`${project.name} (fork)`);
         setLibrary(true);
         setMemory(true);
@@ -91,40 +100,37 @@ export function ForkProjectDialog({ project, open, onClose, onForked }: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- project is read at open only
     }, [open]);
 
-    useEffect(() => () => clearTimeout(timer.current), []);
+    useEffect(() => stopFollowing, []);
 
     const finish = (fork: Project) => {
-        clearTimeout(timer.current);
+        stopFollowing();
         onForked?.();
         onClose();
         notify(t('projectSettings.forkDone', { name: fork.name }), 'success');
         navigate(routes.project(fork.id));
     };
 
-    // Closing while the copy runs leaves it to the background: stop following
-    // it, so the page does not move later on its own.
+    // Closing while the copy runs leaves it to the background: the page stays.
     const closeCopying = () => {
-        clearTimeout(timer.current);
+        stopFollowing();
         onForked?.();
         onClose();
     };
 
-    // Follow the library copy until it is done; a failure stays on screen.
+    // Follow the library copy until it is done; a failure stays on screen, and
+    // a read that fails is tried again.
     const follow = (fork: Project) => {
+        following.current = fork.id;
         timer.current = setTimeout(async () => {
-            try {
-                const status = await unwrap(api.GET('/api/v1/projects/{id}/library/copy', { params: { path: { id: fork.id } } }));
-                if (status.state === 'copying') {
-                    setCopying({ fork, status });
-                    follow(fork);
-                } else if (status.state === 'failed') {
-                    setCopying({ fork, status });
-                } else {
-                    finish(fork);
-                }
-            } catch {
-                follow(fork);
+            const status = await unwrap(api.GET('/api/v1/projects/{id}/library/copy', { params: { path: { id: fork.id } } }))
+                .catch(() => null);
+            if (following.current !== fork.id) return;
+            if (status && status.state !== 'copying' && status.state !== 'failed') {
+                finish(fork);
+                return;
             }
+            if (status) setCopying({ fork, status });
+            if (status?.state !== 'failed') follow(fork);
         }, COPY_POLL_MS);
     };
 
@@ -151,25 +157,22 @@ export function ForkProjectDialog({ project, open, onClose, onForked }: Props) {
     };
 
     // A part the source does not have cannot be chosen; until the counts
-    // arrive every part can.
-    const libraryOn = !preview || preview.library_files > 0;
-    const memoryOn = !preview || preview.memory_files > 0;
-    const schedulesOn = !preview || preview.schedules > 0;
-    const libraryDetail = !preview
-        ? t('projectSettings.forkLibraryHelp')
-        : preview.library_files === 0
-            ? t('projectSettings.forkLibraryEmpty')
-            : `${t('projectSettings.forkLibrarySize', { count: preview.library_files, size: formatBytes(preview.library_bytes) })} · ${t('projectSettings.forkLibraryHelp')}`;
-    const memoryDetail = !preview
-        ? t('projectSettings.forkMemoryHelp')
-        : preview.memory_files === 0
-            ? t('projectSettings.forkMemoryEmpty')
-            : `${t('projectSettings.forkMemoryCount', { count: preview.memory_files })} · ${t('projectSettings.forkMemoryHelp')}`;
-    const schedulesDetail = !preview
-        ? t('projectSettings.forkSchedulesHelp')
-        : preview.schedules === 0
-            ? t('projectSettings.forkSchedulesEmpty')
-            : `${t('projectSettings.forkSchedulesCount', { count: preview.schedules })} · ${t('projectSettings.forkSchedulesHelp')}`;
+    // arrive every part can. Each row says how much there is, then what it is.
+    const has = (n: number | undefined) => n === undefined || n > 0;
+    const detail = (n: number | undefined, count: string, empty: string, help: string) =>
+        n === undefined ? help : n === 0 ? empty : `${count} · ${help}`;
+    const libraryOn = has(preview?.library_files);
+    const memoryOn = has(preview?.memory_files);
+    const schedulesOn = has(preview?.schedules);
+    const libraryDetail = detail(preview?.library_files,
+        t('projectSettings.forkLibrarySize', { count: preview?.library_files ?? 0, size: formatBytes(preview?.library_bytes ?? 0) }),
+        t('projectSettings.forkLibraryEmpty'), t('projectSettings.forkLibraryHelp'));
+    const memoryDetail = detail(preview?.memory_files,
+        t('projectSettings.forkMemoryCount', { count: preview?.memory_files ?? 0 }),
+        t('projectSettings.forkMemoryEmpty'), t('projectSettings.forkMemoryHelp'));
+    const schedulesDetail = detail(preview?.schedules,
+        t('projectSettings.forkSchedulesCount', { count: preview?.schedules ?? 0 }),
+        t('projectSettings.forkSchedulesEmpty'), t('projectSettings.forkSchedulesHelp'));
 
     if (copying) {
         const { fork, status } = copying;

@@ -111,3 +111,23 @@ it('keeps a failed copy on screen with a way into the fork', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'projectSettings.forkOpenNow' }));
     await waitFor(() => expect(screen.getByText('the fork')).toBeTruthy());
 });
+
+it('stays put when closed while a progress read is in flight', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const inFlight = new Promise((resolve) => { answer = resolve; });
+    m.get.mockImplementation((path: string) => {
+        if (path === '/api/v1/projects/{id}/fork') return Promise.resolve(ok({ library_files: 3, library_bytes: 2048, memory_files: 0, schedules: 0 }));
+        return inFlight;
+    });
+    m.post.mockResolvedValue(ok({ project: fork, library_copy: { state: 'copying', files: 0, files_total: 3, bytes: 0, bytes_total: 2048 } }));
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.fork' }));
+    await screen.findByText('projectSettings.forkCopyingTitle:Origin (fork)');
+    await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/library/copy', expect.anything()), { timeout: 2000 });
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
+    answer(ok({ state: 'done', files: 3, files_total: 3, bytes: 2048, bytes_total: 2048 }));
+    const reads = m.get.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(screen.queryByText('the fork')).toBeNull();
+    expect(m.get.mock.calls.length).toBe(reads);
+});
