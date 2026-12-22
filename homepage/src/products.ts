@@ -3,7 +3,7 @@
  * (.design/homepage-switcher.md).
  *
  * Every page is one product in one language, at `<language prefix><product path>`:
- * `/` (Tingly Box, English), `/projects/`, `/zh/`, `/zh/projects/`. Adding a
+ * `/` (Tingly Box, English), `/projects/`, `/design/`, `/zh/`, `/zh/projects/`, `/zh/design/`. Adding a
  * product or a language is one entry here plus its pages; vite.config.ts
  * builds every combination, and the switchers in the nav list every entry.
  *
@@ -20,7 +20,7 @@ export interface Product {
 }
 
 export interface Lang {
-  /** Primary language subtag: the remembered choice, the folder (`<id>/`) unless it is the default, and what a browser language is matched on. */
+  /** Primary language subtag: the remembered choice, and the folder (`<id>/`) unless it is the default. */
   id: string;
   /** Short label in the switcher. */
   label: string;
@@ -33,6 +33,7 @@ export interface Lang {
 export const PRODUCTS: readonly Product[] = [
   { id: 'box', name: 'Tingly Box', tagline: { en: 'AI gateway for agents and teams', zh: '面向智能体和团队的 AI 网关' } },
   { id: 'projects', name: 'Tingly Projects', tagline: { en: 'A coordinator that runs Claude Code threads for you', zh: '由协调者替你调度 Claude Code 线程' } },
+  { id: 'design', name: 'Tingly Design', tagline: { en: 'Canvases, slides and docs you edit by hand or with an agent', zh: '画板、幻灯片与文档，手动编辑或交给智能体' } },
 ];
 
 export const LANGS: readonly Lang[] = [
@@ -80,28 +81,18 @@ export function siteRoot(pathname: string, p: Product, l: Lang): string {
   return own && dir.endsWith(`/${own}`) ? dir.slice(0, dir.length - own.length) : dir;
 }
 
-/** The first site language among the browser's preferred ones (`navigator.languages`), if any. */
-export function browserLang(preferred: readonly string[], langs: readonly Lang[] = LANGS): Lang | undefined {
-  for (const tag of preferred) {
-    const l = langs.find((x) => x.id === tag.toLowerCase().split('-')[0]);
-    if (l) return l;
-  }
-  return undefined;
-}
-
 /**
- * Where the site root sends a visitor: the product picked last (else the
- * default) in the language picked last (else the browser's, else the
- * default); null to stay on the root.
+ * Where the site root sends a visitor: the product and language picked last,
+ * else the defaults (Tingly Box, English; the browser's language is not asked);
+ * null to stay on the root.
  */
 export function redirectFor(
   stored: { product: string | null; lang: string | null },
-  preferred: readonly string[] = [],
   products: readonly Product[] = PRODUCTS,
   langs: readonly Lang[] = LANGS,
 ): string | null {
   const p = products.find((x) => x.id === stored.product) ?? DEFAULT_PRODUCT;
-  const l = langs.find((x) => x.id === stored.lang) ?? browserLang(preferred, langs) ?? DEFAULT_LANG;
+  const l = langs.find((x) => x.id === stored.lang) ?? DEFAULT_LANG;
   return pagePath(p, l) || null;
 }
 
@@ -117,11 +108,9 @@ export function redirectScript(products: readonly Product[] = PRODUCTS, langs: r
     l: Object.fromEntries(langs.map((l) => [l.id, langPath(l)])),
   };
   return '(function(){try{if(location.hash)return;'
-    + `var d=${JSON.stringify(data)},s=window.localStorage,n=window.navigator||{};`
-    + `var p=d.p[s.getItem(${JSON.stringify(CHOICE_KEY)})];if(p===undefined)p="";`
-    + `var l=d.l[s.getItem(${JSON.stringify(LANG_KEY)})];`
-    + 'if(l===undefined){l="";var b=n.languages||[n.language||""];'
-    + 'for(var i=0;i<b.length;i++){var m=d.l[String(b[i]).toLowerCase().split("-")[0]];if(m!==undefined){l=m;break}}}'
+    + `var d=${JSON.stringify(data)},s=window.localStorage;`
+    + `var p=d.p[s.getItem(${JSON.stringify(CHOICE_KEY)})]||"";`
+    + `var l=d.l[s.getItem(${JSON.stringify(LANG_KEY)})]||"";`
     + 'if(l+p)location.replace(l+p+location.search)}catch(e){}})();';
 }
 

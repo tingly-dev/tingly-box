@@ -19,7 +19,7 @@ export default defineConfig({
   base: './',
   plugins: [productRedirect()],
   build: {
-    // One page per product and language: /, /projects/, /zh/, /zh/projects/.
+    // One page per product and language: /, /projects/, /design/, then the same under /zh/.
     rolldownOptions: {
       input: Object.fromEntries(LANGS.flatMap((l) => PRODUCTS.map((p) => [`${l.id}-${p.id}`, page(pagePath(p, l))]))),
     },
