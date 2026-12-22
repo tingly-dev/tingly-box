@@ -375,4 +375,5 @@ web 和 IM 共用的命令表在 `remote/agent`。
   适合 JSON-RPC 型 agent。
 - 宿主何时用上 `Engine.Open`（预热）和状态里的进程、模式、模型：接口已有，Projects 和 IM 暂不接。
 - 仍留在 Projects 里的 Claude 知识：沙箱里挂载的 Claude 配置目录、按事件名字符串读后台任务、按
-  Bash 命令和 AskUserQuestion 结构做的审批策略、导入终端会话时读 Claude 的会话文件。
+  Bash 命令和 AskUserQuestion 结构做的审批策略。导入终端会话时读会话文件（按分支取对话、转成中立的
+  transcript 条目、判断会话是否还开着）已在适配层（`claude/session`），Projects 只决定从哪个目录导入。
