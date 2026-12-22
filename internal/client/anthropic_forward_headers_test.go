@@ -2,11 +2,15 @@ package client
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -90,4 +94,56 @@ func TestRuleFlagTransport_ForwardOffByDefault(t *testing.T) {
 	if cap.lastReq.Header.Get("x-app") != "" || cap.lastReq.Header.Get("anthropic-beta") != "" {
 		t.Error("headers forwarded on a non-Anthropic chain")
 	}
+}
+
+// The body gate runs before the transport adds the forwarded betas; it must be
+// told about them, or cache_control.scope is stripped while its beta is sent.
+func TestAnthropicClient_CacheScopeFollowsForwardedBeta(t *testing.T) {
+	const scopeBeta = "prompt-caching-scope-2026-01-05"
+	const body = `{"cache_control":{"type":"ephemeral","scope":"global"}}`
+
+	run := func(betas []string, extra map[string]string, stream bool) (scope, header string) {
+		var up []byte
+		var h http.Header
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			up, _ = io.ReadAll(r.Body)
+			h = r.Header.Clone()
+			w.WriteHeader(http.StatusBadRequest) // only the request matters
+		}))
+		defer srv.Close()
+		p := &typ.Provider{UUID: "p-scope", APIBase: srv.URL, AuthType: ai.AuthTypeAPIKey, Token: "sk-x"}
+		c, err := NewAnthropicClient(p, "claude-x", typ.SessionID{})
+		require.NoError(t, err)
+		ctx := typ.WithRuleFlags(context.Background(), typ.RuleFlags{ExtraHeaders: extra})
+		ctx = typ.WithAnthropicInboundHeaders(ctx, typ.AnthropicInboundHeaders{Betas: betas})
+		ctx = typ.WithClaudeCodeClientHints(ctx, typ.ClaudeCodeClientHints{BodyExtras: typ.ExtractClaudeCodeBodyExtras([]byte(body))})
+		req := &anthropic.BetaMessageNewParams{
+			Model: "claude-x", MaxTokens: 1,
+			CacheControl: anthropic.NewBetaCacheControlEphemeralParam(),
+			Messages:     []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("hi"))},
+		}
+		if stream {
+			s := c.BetaMessagesNewStreaming(ctx, req)
+			s.Next()
+			require.Error(t, s.Err())
+		} else {
+			_, err = c.BetaMessagesNew(ctx, req)
+			require.Error(t, err)
+		}
+		return gjson.GetBytes(up, "cache_control.scope").String(), h.Get("anthropic-beta")
+	}
+
+	for _, stream := range []bool{false, true} {
+		scope, header := run([]string{scopeBeta}, nil, stream)
+		assert.Equal(t, "global", scope, "stream=%v: kept with its beta", stream)
+		assert.Equal(t, scopeBeta, header)
+
+		scope, header = run([]string{"claude-code-20250219"}, nil, stream)
+		assert.Empty(t, scope, "stream=%v: dropped without its beta", stream)
+		assert.NotContains(t, header, scopeBeta)
+	}
+
+	scope, header := run([]string{scopeBeta}, map[string]string{"Anthropic-Beta": "rule-beta"}, false)
+	assert.Empty(t, scope, "extra_headers replaced the beta, so the field goes too")
+	assert.Equal(t, "rule-beta", header)
 }

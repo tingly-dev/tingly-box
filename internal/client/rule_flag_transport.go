@@ -68,6 +68,17 @@ var forwardedAnthropicBetas = map[string]struct{}{
 	"structured-outputs-2025-12-15":   {},
 }
 
+// allowlistedBetas returns the inbound values the generic api_key chain forwards.
+func allowlistedBetas(inbound []string) []string {
+	var out []string
+	for _, b := range inbound {
+		if _, ok := forwardedAnthropicBetas[b]; ok {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 // mergeBetas adds the allowlisted inbound betas to the request's existing
 // anthropic-beta values (e.g. context-1m added by the SDK), deduplicated.
 func mergeBetas(req *http.Request, inbound []string) {
@@ -83,10 +94,7 @@ func mergeBetas(req *http.Request, inbound []string) {
 			}
 		}
 	}
-	for _, b := range inbound {
-		if _, ok := forwardedAnthropicBetas[b]; !ok {
-			continue
-		}
+	for _, b := range allowlistedBetas(inbound) {
 		if _, dup := seen[b]; !dup {
 			seen[b] = struct{}{}
 			merged = append(merged, b)
