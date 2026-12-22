@@ -97,7 +97,7 @@ describe('OverviewPane view', () => {
         expect(other).not.toHaveAttribute('aria-current');
     });
 
-    it('pins cards to the section above every status, newest first, without opening them', () => {
+    it('pins cards to the section above every status, newest first, without opening them', async () => {
         localStorage.setItem('tingly-project.overview.view', 'board');
         const onOpen = vi.fn();
         show(onOpen);
@@ -109,7 +109,9 @@ describe('OverviewPane view', () => {
         const pinnedLane = () => screen.getByRole('group', { name: 'overview.pinned' });
         expect(within(pinnedLane()).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Approve the plan')]);
         expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['overview.by.label', 'overview.view.label', 'overview.pinned', 'overview.group.working', 'overview.group.waiting', 'overview.group.ready', 'overview.group.failed', 'overview.group.resolved']);
-        // A second pin, from another status, joins above it: newest pin first.
+        // A second pin, from another status, joins above it: newest pin first. The pause keeps the
+        // two client stamps apart; they are the row's order until the server's values come back.
+        await new Promise((resolve) => setTimeout(resolve, 5));
         fireEvent.click(within(lane('failed')).getByRole('button', { name: 'overview.pin' }));
         expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'f1' } } });
         expect(within(pinnedLane()).getAllByRole('button').filter((b) => b.getAttribute('aria-label') == null).map((b) => b.textContent)).toEqual([expect.stringContaining('Broken build'), expect.stringContaining('Approve the plan')]);

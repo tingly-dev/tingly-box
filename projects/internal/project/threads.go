@@ -2201,6 +2201,10 @@ func (m *Threads) Pin(threadID string, at *time.Time) (*db.Thread, error) {
 	l := m.rowLock(threadID)
 	l.Lock()
 	defer l.Unlock()
+	// As in updateWith: a model reset publishes before any snapshot read here,
+	// so a pin cannot put the retired profile back on the page.
+	m.launchMu.RLock()
+	defer m.launchMu.RUnlock()
 	t, err := m.store.GetThread(threadID)
 	if err != nil {
 		return nil, err

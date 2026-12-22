@@ -164,7 +164,9 @@ export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTask
         onToggle: (key, open) => setFolds([key], !open),
     };
     // Pinned threads leave their groups for one section above them all, newest pin first, in the list and on the board alike.
-    const pinnedList = threads.filter(isPinned).sort((a, b) => (pinnedAt(b) ?? '').localeCompare(pinnedAt(a) ?? ''));
+    // Parsed, not compared as text: server rows carry the server's UTC offset, a local toggle a Z.
+    const pinnedMs = (th: Thread) => { const at = pinnedAt(th); return at ? Date.parse(at) : 0; };
+    const pinnedList = threads.filter(isPinned).sort((a, b) => pinnedMs(b) - pinnedMs(a));
     const pinnedIds = pinnedList.map((th) => th.id);
     // The groups on screen: the pinned section and every group that has a thread.
     const pinnedShown = pinnedList.length > 0;
