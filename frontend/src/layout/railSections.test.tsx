@@ -208,11 +208,11 @@ describe('the Workspace group', () => {
         expect(credentials.previousElementSibling).toHaveProperty('tagName', 'HR');
     });
 
-    it('puts Quota right under Credentials, with no rule after Credentials', () => {
+    it('puts Quota right under Credentials, with the rule after Quota', () => {
         renderGroup('/credentials');
         const credentials = screen.getByRole('link', { name: /Credentials/ });
         expect(credentials.nextElementSibling).toBe(screen.getByTestId('quota'));
-        expect(screen.getByTestId('quota').nextElementSibling?.tagName).not.toBe('HR');
+        expect(screen.getByTestId('quota').nextElementSibling?.tagName).toBe('HR');
         expect(screen.getByTestId('quota').compareDocumentPosition(screen.getByRole('link', { name: /Help|layout.helpShort/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

@@ -246,9 +246,10 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 })}
 
                 {/* Quota sits right under Credentials, the last block above,
-                    in the same block: no divider after Credentials (user,
-                    2026-12-22). */}
+                    in the same block ("my providers"); the divider comes after
+                    Quota and sets Help and Star apart (user, 2026-12-22). */}
                 <QuotaMenu onNavigate={onStandaloneNavigate} />
+                <Divider sx={{ mx: 2, my: 0.75 }} />
 
                 <CoachMark open={!workspaceTipDismissed && powerUpsTipDismissed && !tipsBlocked && !!workspaceEl?.isConnected} anchorEl={workspaceEl} title={t('layout.workspaceTip.title', { defaultValue: 'Meet Projects' })} text={t('layout.workspaceTip.text', { defaultValue: 'Organize projects, work in directories and connect IM chats in one place.' })} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissWorkspaceTip} />
 
