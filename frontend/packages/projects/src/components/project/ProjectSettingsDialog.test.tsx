@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
@@ -326,7 +326,7 @@ const scheduleItem = {
     created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-04T09:00:00Z',
 };
 
-function openSchedule(items: unknown[]) {
+function openSchedule(items: unknown[], id = project.id) {
     m.get.mockImplementation((path: string) => Promise.resolve(
         path.endsWith('/schedules')
             ? { data: { schedules: items }, response: new Response() }
@@ -339,8 +339,20 @@ function openSchedule(items: unknown[]) {
             : { data: { ...scheduleItem, id: 's2', prompt: init?.body?.prompt ?? '' }, response: new Response() },
     ));
     m.del.mockResolvedValue({ data: { ok: true }, response: new Response() });
-    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="schedule" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={{ ...project, id } as never} open tab="schedule" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
 }
+
+it('opens remote schedules on demand but keeps the safety poll passive', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+        await act(async () => openSchedule([], 'dev~p'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });
+        const reads = m.get.mock.calls.filter(([path]) => path.endsWith('/schedules'));
+        expect(reads.map(([, init]) => init.headers)).toEqual([undefined, { 'X-Projects-Background': '1' }]);
+    } finally {
+        vi.useRealTimers();
+    }
+});
 
 it('lists a schedule with its expression, next run, last result and an enable switch', async () => {
     openSchedule([scheduleItem]);

@@ -1,5 +1,5 @@
 import { api, unwrap, type Thread } from '../client';
-import { hostOf } from '../utils/hosts';
+import { backgroundHeaders } from '../utils/hosts';
 import { subscribeProjectList } from './projectListStore';
 import type { ProjectEvent } from './useProjectEvents';
 
@@ -43,7 +43,7 @@ function read(folderId: string) {
     unwrap(api.GET('/api/v1/projects/{id}/threads', {
         params: { path: { id: folderId } },
         // Restoring expanded rows and catching up after stream loss are passive.
-        headers: hostOf(folderId) ? { 'X-Projects-Background': '1' } : undefined,
+        headers: backgroundHeaders(folderId),
     }))
         .then((r) => {
             if (entries.get(folderId) !== e || request !== e.latest) return;

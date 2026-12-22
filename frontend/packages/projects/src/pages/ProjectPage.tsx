@@ -42,7 +42,7 @@ import { useHostName, useProjectsHost } from '../host/ProjectsHost';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { readLocal, writeLocal } from '../utils/storage';
 import { hostOf } from '../utils/hosts';
-import { MachineProvider } from '../host/machine';
+import { MachineProvider, useRemoteResume } from '../host/machine';
 import { needsUser } from '../components/project/threadStatus';
 import { ControlTooltip } from '../components/ControlTooltip';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
@@ -302,6 +302,8 @@ function ProjectPaneBody() {
             setError((e as Error).message);
         }
     }, [id, show, refreshDecisions]);
+
+    useRemoteResume(() => void load());
 
     const loadThread = useCallback(async (tid: string) => {
         try {

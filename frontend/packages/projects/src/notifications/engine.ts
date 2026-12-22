@@ -20,7 +20,7 @@ import { isOpenDecision, parsePayload, type DecisionPayload } from '../component
 import { readLocal, writeLocal } from '../utils/storage';
 import { paneLocation } from '../utils/splitView';
 import { notificationPermission, showBrowserNotification, type BrowserNotification } from './browser';
-import { hostOf } from '../utils/hosts';
+import { backgroundHeaders, hostOf } from '../utils/hosts';
 
 export const NOTIFICATIONS_SETTING = 'notifications';
 
@@ -276,7 +276,7 @@ async function notifyReply(target: Target & { threadId: string }, title: string,
     const replies = engine.replies;
     let events: ThreadEvent[];
     try {
-        events = (await unwrap(api.GET('/api/v1/projects/threads/{id}/events', { params: { path: { id: threadId }, query: { limit: 20, clip: true } } }))).events ?? [];
+        events = (await unwrap(api.GET('/api/v1/projects/threads/{id}/events', { headers: backgroundHeaders(threadId), params: { path: { id: threadId }, query: { limit: 20, clip: true } } }))).events ?? [];
     } catch {
         return;
     }
