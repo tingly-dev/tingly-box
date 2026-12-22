@@ -28,7 +28,7 @@ import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecisi
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { Close, ExpandMore, FloatWindow, Folder, Pause, Settings, Terminal } from '../components/icons';
+import { Close, ExpandMore, Folder, Pause, Settings, Terminal } from '../components/icons';
 import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
 import { usePaneRoute } from '../components/workspace/paneScope';
@@ -746,13 +746,7 @@ function ProjectPaneBody() {
                 decisionAuto={decisionAuto}
                 revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
                 onFileRevealed={threadRevealDone}
-                actions={canPlace && overviewAt !== 'top' && threadAt !== 'float' && (
-                    <Tooltip title={t('window.float')}>
-                        <IconButton size="small" onClick={() => placement.setThread('float')} aria-label={t('window.float')}>
-                            <FloatWindow fontSize="small" />
-                        </IconButton>
-                    </Tooltip>
-                )}
+                onPopOut={canPlace && overviewAt !== 'top' && threadAt !== 'float' ? () => placement.setThread('float') : undefined}
             />
         </ReferenceProvider>
     ) : null;

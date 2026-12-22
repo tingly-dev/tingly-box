@@ -20,7 +20,7 @@ import { useReferences } from '../../transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Star, StarBorder, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, FloatWindow, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Star, StarBorder, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { contextGlance } from '../../utils/usage';
@@ -113,8 +113,8 @@ export interface ThreadPanelProps {
     backLabel?: string;
     /** In a window the window's title bar names the thread: leave the title and the back arrow out. */
     hideTitle?: boolean;
-    /** Buttons before the thread's menu: pop out, dock. */
-    actions?: React.ReactNode;
+    /** Pops the thread out as a small window, from the menu. Without it the menu has no such item. */
+    onPopOut?: () => void;
     /** Pickers shown above the message box (a folder session's permission mode, a host's own). */
     composerContext?: React.ReactNode;
     /** Model selector, kept visible next to the composer. */
@@ -179,7 +179,7 @@ const imMessageSource = (message: TranscriptEntry) => message.imSource && <ImSou
 
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto, onForked, pinScope = projectId }: ThreadPanelProps) {
+export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, onPopOut, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto, onForked, pinScope = projectId }: ThreadPanelProps) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -772,7 +772,6 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                             <Info fontSize="small" />
                         </IconButton>
                     </Tooltip>
-                    {!phone && actions}
                     <Tooltip title={moreLabel}>
                         <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={moreLabel} aria-haspopup="menu" aria-expanded={!!menu}><MoreVert fontSize="small" /></IconButton>
                     </Tooltip>
@@ -789,6 +788,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                         {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}>{t('thread.copyRef')}</MenuItem>}
                         {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</MenuItem>}
                         {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</MenuItem>}
+                        {!phone && onPopOut && <MenuItem onClick={() => { setMenu(null); onPopOut(); }}><FloatWindow fontSize="small" sx={{ mr: 1 }} />{t('window.float')}</MenuItem>}
                         {/* The panel opens where the menu was, under the More button. */}
                         {hasTasks && !rail && <MenuItem onClick={() => { setTasksAnchor(menu); setMenu(null); }}>{t('session.backgroundTasks')}</MenuItem>}
                         {subagents && <MenuItem onClick={() => { setAgentsAnchor(menu); setMenu(null); }}>{t('subagents.title')}</MenuItem>}

@@ -120,16 +120,16 @@ describe('the thread menu', () => {
 describe('thread header actions', () => {
     const resolveButton = () => screen.queryByRole('button', { name: 'thread.resolveQuick' });
 
-    it('orders Resolve, Details, placement and More, and resolves in one click', async () => {
-        render(<ThreadPanel {...props(th({ seq: 3 }))} actions={<button>float</button>} />);
+    it('orders Resolve, star, Details and More, and resolves in one click', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3 }))} />);
         const resolve = resolveButton()!;
         expect(resolve).toBeEnabled();
+        const star = screen.getByRole('button', { name: 'overview.pin' });
         const details = screen.getByRole('button', { name: /^rail\./ });
-        const float = screen.getByRole('button', { name: 'float' });
         const more = screen.getByRole('button', { name: 'thread.actions' });
-        expect(resolve.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(details.compareDocumentPosition(float) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(float.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(resolve.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(star.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(details.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(resolve);
         expect(m.ops!.finish).toHaveBeenCalledTimes(1);
         // More keeps its readable Resolve item too.
@@ -190,6 +190,17 @@ describe('forking from the thread menu', () => {
     it('forks a resolved thread too', async () => {
         render(<ThreadPanel {...props(th({ seq: 3, turns: 1, status: 'resolved' }), { onForked: vi.fn() })} />);
         expect(await menuRows()).toContain('thread.fork');
+    });
+});
+
+describe('popping the thread out', () => {
+    it('is a menu item, not a header button', async () => {
+        const onPopOut = vi.fn();
+        render(<ThreadPanel {...props(th({}), { onPopOut })} />);
+        expect(screen.queryByRole('button', { name: 'window.float' })).not.toBeInTheDocument();
+        await menuRows();
+        fireEvent.click(screen.getByRole('menuitem', { name: 'window.float' }));
+        expect(onPopOut).toHaveBeenCalledTimes(1);
     });
 });
 
