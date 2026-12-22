@@ -27,11 +27,11 @@ func TestOpenAICodexCatalogLimits(t *testing.T) {
 		t.Fatalf("missing %s/%s", provider, id)
 		return ModelInfo{}
 	}
-	for _, id := range []string{"gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"} {
+	for _, id := range []string{"gpt-6.3-astra", "gpt-6.2-cyber", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"} {
 		m := find("openai-com", id)
 		require.Equal(t, 1050000, m.Context)
 		require.Equal(t, 128000, m.MaxOutput)
-		if id == "gpt-6.2-astra" || id == "gpt-6.2-sol" {
+		if id == "gpt-6.2-cyber" || id == "gpt-6.2-astra" || id == "gpt-6.2-sol" {
 			require.Equal(t, []string{"responses"}, m.OpenAIEndpoints)
 		}
 	}
