@@ -193,6 +193,14 @@ describe('forking from the thread menu', () => {
     });
 });
 
+describe('the menu icons', () => {
+    it('gives every item one', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 1 }), { subagents, onPopOut: vi.fn(), onForked: vi.fn() })} />);
+        await menuRows();
+        for (const item of screen.getAllByRole('menuitem')) expect(item.querySelector('svg')).not.toBeNull();
+    });
+});
+
 describe('popping the thread out', () => {
     it('is a menu item right under Resolve, not a header button', async () => {
         const onPopOut = vi.fn();

@@ -9,7 +9,7 @@ reading Claude Code's files is agentboot's (`agentboot/claude/session`:
 ## Decisions
 
 - **People only.** The import is a web dialog (a workdir's menu, the project
-  header's terminal button) over `GET/POST /api/v1/projects/{id}/local-sessions`.
+  header's More menu) over `GET/POST /api/v1/projects/{id}/local-sessions`.
   There is no MCP tool: a coordinator or thread cannot pull a person's terminal
   session into a project.
 - **Only from the project's own directories.** A workdir imports its own

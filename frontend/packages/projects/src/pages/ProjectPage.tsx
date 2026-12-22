@@ -28,7 +28,7 @@ import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecisi
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { Close, ExpandMore, Folder, Pause, Settings, Terminal } from '../components/icons';
+import { Close, ExpandMore, Folder, Pause, Settings } from '../components/icons';
 import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
 import { usePaneRoute } from '../components/workspace/paneScope';
@@ -797,13 +797,10 @@ function ProjectPaneBody() {
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
-                        <Tooltip title={t('session.loadLocal')}>
-                            <IconButton size="small" onClick={() => setImporting(true)} aria-label={t('session.loadLocal')}><Terminal fontSize="small" /></IconButton>
-                        </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
                         {/* Two projects show: this one can go, the other stays, alone. */}
                         {scope?.onClose && (
                             <Tooltip title={t('split.close')}>

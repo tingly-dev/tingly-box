@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, IconButton, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { GuideButton, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
+import { StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { api, onHost, unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
@@ -21,7 +21,7 @@ import type { StatusGroup } from '../components/workspace/StatusGroups';
 import { ThreadsView } from '../components/workspace/ThreadsView';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
-import { MoreVert } from '../components/icons';
+import { Add, FolderOff, HelpOutline, MoreHoriz, Pencil, Terminal } from '../components/icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
@@ -381,13 +381,37 @@ function WorkdirPageBody() {
                 actions={(
                     <>
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        {guide.offer && !sessionId && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
-                        <Tooltip title={t('workdir.actions')}><IconButton size="small" aria-label={t('workdir.actions')} aria-haspopup="menu" onClick={(e) => setFolderMenu(e.currentTarget)}><MoreVert fontSize="small" /></IconButton></Tooltip>
-                        <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)}>
-                            <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>{t('session.new')}</MenuItem>
-                            {folder && <MenuItem onClick={() => { setFolderMenu(null); setLocalOpen(true); }}>{t('session.loadLocal')}</MenuItem>}
-                            {folder && <MenuItem onClick={() => { setFolderMenu(null); setRenaming(true); }}>{t('common.rename')}</MenuItem>}
-                            {removable && <MenuItem onClick={() => { setFolderMenu(null); if (stopCount > 0) setConfirmRemove(true); else void removeFolder(); }}>{t('workdir.remove')}</MenuItem>}
+                        <Tooltip title={t('workdir.actions')}><IconButton size="small" aria-label={t('workdir.actions')} aria-haspopup="menu" onClick={(e) => setFolderMenu(e.currentTarget)}><MoreHoriz fontSize="small" /></IconButton></Tooltip>
+                        <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+                            <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>
+                                <ListItemIcon><Add fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('session.new')}</ListItemText>
+                            </MenuItem>
+                            {folder && (
+                                <MenuItem onClick={() => { setFolderMenu(null); setLocalOpen(true); }}>
+                                <ListItemIcon><Terminal fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('session.loadLocal')}</ListItemText>
+                            </MenuItem>
+                            )}
+                            {folder && (
+                                <MenuItem onClick={() => { setFolderMenu(null); setRenaming(true); }}>
+                                <ListItemIcon><Pencil fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('common.rename')}</ListItemText>
+                            </MenuItem>
+                            )}
+                            {guide.offer && !sessionId && (
+                                <MenuItem onClick={() => { setFolderMenu(null); guide.toggle(); }}>
+                                <ListItemIcon><HelpOutline fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t(guide.asked ? 'workspace.hideGuide' : 'workspace.howItWorks')}</ListItemText>
+                            </MenuItem>
+                            )}
+                            {removable && <Divider />}
+                            {removable && (
+                                <MenuItem onClick={() => { setFolderMenu(null); if (stopCount > 0) setConfirmRemove(true); else void removeFolder(); }}>
+                                <ListItemIcon><FolderOff fontSize="small" /></ListItemIcon>
+                                <ListItemText>{t('workdir.remove')}</ListItemText>
+                            </MenuItem>
+                            )}
                         </Menu>
                     </>
                 )}

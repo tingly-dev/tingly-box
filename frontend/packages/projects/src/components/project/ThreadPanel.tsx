@@ -1,7 +1,7 @@
 import { MessageBookmarks } from '../MessageBookmarks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    Alert, Box, Button, ButtonBase, Dialog, DialogContent, DialogTitle, Divider, IconButton, Menu, MenuItem,
+    Alert, Box, Button, ButtonBase, Dialog, DialogContent, DialogTitle, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem,
     Popover, Skeleton, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +20,7 @@ import { useReferences } from '../../transcript/ReferenceLink';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachmentActions, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, Info, MoreVert, Refresh, ResolveThread, Robot, Settings, Star, StarBorder, Stream, Terminal, Warning } from '../icons';
+import { Archive, ArrowBack, Branch, ChatBubble, ChevronRight, CircleDashed, Close, CollapseAll, ContentCopy, Delete, ExpandAll, FloatWindow, Info, MoreHoriz, Refresh, ResolveThread, Robot, Settings, Star, StarBorder, Stream, Terminal, Unarchive, ViewTree, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { contextGlance } from '../../utils/usage';
@@ -773,7 +773,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                         </IconButton>
                     </Tooltip>
                     <Tooltip title={moreLabel}>
-                        <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={moreLabel} aria-haspopup="menu" aria-expanded={!!menu}><MoreVert fontSize="small" /></IconButton>
+                        <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-label={moreLabel} aria-haspopup="menu" aria-expanded={!!menu}><MoreHoriz fontSize="small" /></IconButton>
                     </Tooltip>
                     <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
                         {/* The three groups read as what ends the thread, what
@@ -782,34 +782,34 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                         {/* Finishing is the menu's first offer; Resolve also
                             has its own header button, Reopen stays here only. */}
                         {!thread.archived_at && (thread.status !== 'resolved'
-                            ? <MenuItem disabled={acting} onClick={resolveNow}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
-                            : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}>{t(session ? 'session.reopen' : 'thread.reopen')}</MenuItem>)}
-                        {!phone && onPopOut && <MenuItem onClick={() => { setMenu(null); onPopOut(); }}>{t('window.float')}</MenuItem>}
+                            ? <MenuItem disabled={acting} onClick={resolveNow}><ListItemIcon><ResolveThread fontSize="small" /></ListItemIcon><ListItemText>{t(session ? 'session.resolve' : 'thread.resolve')}</ListItemText></MenuItem>
+                            : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}><ListItemIcon><CircleDashed fontSize="small" /></ListItemIcon><ListItemText>{t(session ? 'session.reopen' : 'thread.reopen')}</ListItemText></MenuItem>)}
+                        {!phone && onPopOut && <MenuItem onClick={() => { setMenu(null); onPopOut(); }}><ListItemIcon><FloatWindow fontSize="small" /></ListItemIcon><ListItemText>{t('window.float')}</ListItemText></MenuItem>}
                         {(!thread.archived_at || (!phone && onPopOut)) && <Divider />}
-                        {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}>{t('thread.copyRef')}</MenuItem>}
-                        {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</MenuItem>}
-                        {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</MenuItem>}
+                        {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}><ListItemIcon><ContentCopy fontSize="small" /></ListItemIcon><ListItemText>{t('thread.copyRef')}</ListItemText></MenuItem>}
+                        {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}><ListItemIcon>{view === 'chat' ? <ViewTree fontSize="small" /> : <ChatBubble fontSize="small" />}</ListItemIcon><ListItemText>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</ListItemText></MenuItem>}
+                        {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}><ListItemIcon>{expandAll ? <CollapseAll fontSize="small" /> : <ExpandAll fontSize="small" />}</ListItemIcon><ListItemText>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</ListItemText></MenuItem>}
                         {/* The panel opens where the menu was, under the More button. */}
-                        {hasTasks && !rail && <MenuItem onClick={() => { setTasksAnchor(menu); setMenu(null); }}>{t('session.backgroundTasks')}</MenuItem>}
-                        {subagents && <MenuItem onClick={() => { setAgentsAnchor(menu); setMenu(null); }}>{t('subagents.title')}</MenuItem>}
+                        {hasTasks && !rail && <MenuItem onClick={() => { setTasksAnchor(menu); setMenu(null); }}><ListItemIcon><Stream fontSize="small" /></ListItemIcon><ListItemText>{t('session.backgroundTasks')}</ListItemText></MenuItem>}
+                        {subagents && <MenuItem onClick={() => { setAgentsAnchor(menu); setMenu(null); }}><ListItemIcon><Robot fontSize="small" /></ListItemIcon><ListItemText>{t('subagents.title')}</ListItemText></MenuItem>}
                         <Divider />
-                        {canRestart && <MenuItem disabled={acting} onClick={offerRestart}>{t('session.restart')}</MenuItem>}
+                        {canRestart && <MenuItem disabled={acting} onClick={offerRestart}><ListItemIcon><Refresh fontSize="small" /></ListItemIcon><ListItemText>{t('session.restart')}</ListItemText></MenuItem>}
                         {onForked && !thread.archived_at && thread.turns > 0 && (
-                            <MenuItem disabled={busyForFork || acting} onClick={() => void forkNow()}>{busyForFork ? t('thread.forkBusy') : t('thread.fork')}</MenuItem>
+                            <MenuItem disabled={busyForFork || acting} onClick={() => void forkNow()}><ListItemIcon><Branch fontSize="small" /></ListItemIcon><ListItemText>{busyForFork ? t('thread.forkBusy') : t('thread.fork')}</ListItemText></MenuItem>
                         )}
                         {session && !thread.archived_at && thread.status !== 'resolved' && (
-                            <MenuItem disabled={running || acting} onClick={() => guarded('handoff')}>{running ? t('session.handoffBusy') : t('session.handoff')}</MenuItem>
+                            <MenuItem disabled={running || acting} onClick={() => guarded('handoff')}><ListItemIcon><Terminal fontSize="small" /></ListItemIcon><ListItemText>{running ? t('session.handoffBusy') : t('session.handoff')}</ListItemText></MenuItem>
                         )}
                         {!thread.archived_at && !session && (
-                            <MenuItem disabled={acting} onClick={() => openCleanup('archive')}>{t('thread.archive')}</MenuItem>
+                            <MenuItem disabled={acting} onClick={() => openCleanup('archive')}><ListItemIcon><Archive fontSize="small" /></ListItemIcon><ListItemText>{t('thread.archive')}</ListItemText></MenuItem>
                         )}
                         {thread.archived_at ? (
                             <>
-                                <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.restoreSession).then((ok) => { if (ok) onRefresh?.(); }); }}>{session ? t('session.restore') : t('thread.restore')}</MenuItem>
-                                <MenuItem disabled={acting} onClick={() => openCleanup('delete')} sx={{ color: 'error.main' }}>{t('thread.delete')}</MenuItem>
+                                <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.restoreSession).then((ok) => { if (ok) onRefresh?.(); }); }}><ListItemIcon><Unarchive fontSize="small" /></ListItemIcon><ListItemText>{session ? t('session.restore') : t('thread.restore')}</ListItemText></MenuItem>
+                                <MenuItem disabled={acting} onClick={() => openCleanup('delete')} sx={{ color: 'error.main' }}><ListItemIcon sx={{ color: 'inherit' }}><Delete fontSize="small" /></ListItemIcon><ListItemText>{t('thread.delete')}</ListItemText></MenuItem>
                             </>
                         ) : session && (
-                            <MenuItem disabled={acting} onClick={() => guarded('archive')}>{t('session.archive')}</MenuItem>
+                            <MenuItem disabled={acting} onClick={() => guarded('archive')}><ListItemIcon><Archive fontSize="small" /></ListItemIcon><ListItemText>{t('session.archive')}</ListItemText></MenuItem>
                         )}
                         {phone && <Box sx={{ px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('phone.desktopNote')}</Box>}
                     </Menu>
