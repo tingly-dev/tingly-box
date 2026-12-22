@@ -2,6 +2,8 @@
 
 This is the second half of [mcp-2026-12.md](./mcp-2026-12.md), which covers the spec, libraries and ecosystem. It was written against origin/main at `068113c50` on 2026-12-06 and re-checked on 2026-12-12 against `088bb1267` (see [Refresh](#refresh-2026-12-12)). It is analysis and a plan only; no code was changed.
 
+> **Read [Refresh 2026-12-22](#refresh-2026-12-22-go-libraries-and-skills) first.** The Projects server is now stateless, the pins have moved, and mcp-go gained client-side Skills support. Sections 1–4 below describe the state of 2026-12-12.
+
 ## Summary
 
 - **The library upgrade is already done.**
@@ -200,3 +202,67 @@ Re-checked against origin/main `088bb1267` (109 commits ahead of this branch) an
 | mcp-go v1.7.0 to v1.9.0 | Server and transport fixes, so worth taking for the gateway and the stdio server, with the cross-SDK tests. I did not build against it |
 | Skills over MCP | **The blocker stands.** Claude Code's docs still list `claude -p`, the Agent SDK, a custom `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` as unsupported. go-sdk has no v1.10 tag yet, so skills are still only on `main` |
 | Plan | Unchanged. First PR: stateless handler plus a negotiation test, optionally with the go-sdk v1.9.1 bump |
+
+## Refresh (2026-12-22): Go libraries and Skills
+
+Checked against origin/main `4e157bac3`. Main pins go-sdk **v1.9.1** and mcp-go **v1.9.0**, and the Projects tool server is stateless (PR #3152), so step 1 of section 4 is done.
+
+### Answer: does Go support Skills over MCP now?
+
+| Library | Latest release | Skills in a release? | Server side | Client side |
+|---|---|---|---|---|
+| go-sdk | [v1.9.1](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.1), 2026-12-07 | **No.** `extensions/skills` is still only on `main` ([#1238](https://github.com/modelcontextprotocol/go-sdk/pull/1238), 2026-11-27). No v1.10 tag, pre-release or milestone | on `main` | on `main` |
+| mcp-go | [v1.10.0](https://github.com/mark3labs/mcp-go/releases/tag/v1.10.0), 2026-12-16 | **Client only** ([#1434](https://github.com/mark3labs/mcp-go/pull/1434)) | **none** | yes |
+
+**go-sdk `main`** (read at `508fb6849e4c`, 2026-12-18). The package comment says it implements the **Beta** specification.
+
+- Server: `skills.Add(server, []*skills.Skill, opts)` for a static catalog, or `skills.AddHandlers(server, &skills.Handlers{List, Get, ReadDirectory}, opts)` for a per-request one. The caller declares the capability (`caps.AddExtension(skills.ExtensionID, nil)`) and registers file content with `Server.AddResource` / `AddResourceTemplate`.
+- Client: `skills.AddMethods(client)` before connecting, then `ListPage`, `List`, `Get`, `ReadDirectory`, and `VerifySkillMD` / `VerifyResource` for digests.
+- Open bug: [#1617](https://github.com/modelcontextprotocol/go-sdk/issues/1617), `VerifySkillMD` drops the final newline of a YAML block scalar.
+
+**mcp-go v1.10.0** ([PR #1434](https://github.com/mark3labs/mcp-go/pull/1434) says "client support only; server-side skill hosting is not included").
+
+- Client: `ListSkills`, `ListSkillsByPage`, `IterSkills`, `GetSkill`, `ReadSkillResource`, plus types and entry validation in `mcp/skills.go`. It does not verify digests.
+- Server: `server.WithExtensions` can advertise the capability, but I found no `skills/list` / `skills/get` handling and no API to register a custom method.
+
+### Status of the extension
+
+- `io.modelcontextprotocol/skills` is an **official extension at the Beta stage**, "destination not yet stated" ([extensions overview](https://modelcontextprotocol.io/extensions/overview)). It is neither experimental nor stable: Beta may still make breaking changes, which are expected to be rare.
+- [SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension) is Final. The spec is in [ext-skills](https://github.com/modelcontextprotocol/ext-skills), release v0.1.0 (2026-11-20).
+- It is not part of the core spec. The current revision is still 2026-07-28, and the [draft changelog](https://modelcontextprotocol.io/specification/draft/changelog) does not mention skills.
+
+### Claude Code
+
+- "Skills from MCP servers are now generally available" since **v2.1.353** (2026-12-18, [changelog](https://code.claude.com/docs/en/changelog)).
+- The [support list](https://code.claude.com/docs/en/mcp#where-mcp-skills-are-supported) still names these as **not supported**: `claude -p`, GitHub Actions and the Agent SDK; a custom `ANTHROPIC_BASE_URL`, `apiKeyHelper` or `ANTHROPIC_AUTH_TOKEN`. It also lists `claude.ai` project threads and some `remote-control` and cloud cases.
+- It also needs a Fable model, or Opus 4.8, Sonnet 5, Haiku 5.5 or later.
+
+**Probe.** A go-sdk `main` server (stateless, one static skill, one tool) on loopback, with `claude -p hi --mcp-config … --strict-mcp-config`, isolated `HOME`, `DISABLE_AUTOUPDATER=1`.
+
+| Claude Code | Setup | Requests received |
+|---|---|---|
+| 2.1.337 and 2.1.355 | custom `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` (dead endpoint) | `server/discover`, `resources/list`, `tools/list`. **No `skills/list`** |
+| 2.1.337 and 2.1.355 | default endpoint, not logged in | same, **no `skills/list`** |
+
+- A mcp-go v1.10.0 client against the same server negotiated 2026-07-28, listed the skill and read its `SKILL.md`, so the server does serve skills.
+- The probe cannot separate the causes, since every run used `-p`. An interactive session with a custom base URL, and a supported positive case (interactive, signed in to Anthropic), were **not run**; those rest on the docs.
+- `ReadMcpResourceTool` is present in `-p`, so a model can read a `skill://` file as a plain resource if told to. That is not skill loading: no listing in the skills menu and no skill approval. I did not test a model doing it.
+
+### What it means for Tingly Box
+
+None of our servers serves skills today, and none of our own sessions would load them.
+
+| Server | Library | Can serve skills now? | What it would take |
+|---|---|---|---|
+| Projects tool server | go-sdk v1.9.1 | No | go-sdk with `extensions/skills`. Threads still would not load them (`-p` and gateway) |
+| Gateway `/api/v1/mcp/:client_name` | mcp-go v1.9.0, tools only | No. Bumping to v1.10.0 does not help (no server side) | Move this server to go-sdk, or wait for mcp-go server support |
+| `mcp-builtin` | mcp-go v1.9.0, stdio | No | Nothing: its only consumer is our own runtime |
+
+The one case that would work once a server serves skills: a user who connects an **interactive** Claude Code (signed in to Anthropic, no custom base URL), or another supporting host, to our gateway. Tingly Box's own Claude Code profiles set a base URL, so they are excluded.
+
+**Actions.**
+
+1. **No dependency upgrade for skills now.** mcp-go v1.10.0 is an optional routine bump, not needed for this.
+2. **Threads:** keep using local skill loading (step 3 of section 4).
+3. **Gateway skills:** wait for a tagged go-sdk release that contains `extensions/skills`, and do it only if serving external hosts is wanted. I have no release date; section 3's Jan–Feb 2027 estimate is a guess from past cadence.
+4. **Re-check** when go-sdk v1.10 ships, or when Claude Code's support list drops `-p` and custom base URLs.
