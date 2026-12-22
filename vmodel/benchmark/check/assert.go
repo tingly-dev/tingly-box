@@ -1,12 +1,16 @@
 package check
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tidwall/gjson"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 )
 
 // AssertContentEquals returns an Assertion that the response content equals expected.
@@ -111,7 +115,7 @@ func AssertToolCallName(index int, name string) Assertion {
 	return Assertion{
 		Name: fmt.Sprintf("tool_call_name[%d](%q)", index, name),
 		Check: func(r *RoundTripResult) error {
-			if index >= len(r.ToolCalls) {
+			if index < 0 || index >= len(r.ToolCalls) {
 				return fmt.Errorf("tool_call[%d]: index out of range (have %d)", index, len(r.ToolCalls))
 			}
 			if r.ToolCalls[index].Name != name {
@@ -127,13 +131,17 @@ func AssertToolCallArgs(index int, key, value string) Assertion {
 	return Assertion{
 		Name: fmt.Sprintf("tool_call_args[%d](%q=%q)", index, key, value),
 		Check: func(r *RoundTripResult) error {
-			if index >= len(r.ToolCalls) {
+			if index < 0 || index >= len(r.ToolCalls) {
 				return fmt.Errorf("tool_call[%d]: index out of range (have %d)", index, len(r.ToolCalls))
 			}
 			args := r.ToolCalls[index].Arguments
-			needle := fmt.Sprintf(`%q:%q`, key, value)
-			altNeedle := fmt.Sprintf(`%q: %q`, key, value)
-			if !strings.Contains(args, needle) && !strings.Contains(args, altNeedle) {
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(args), &fields); err != nil {
+				return fmt.Errorf("tool_call[%d].arguments: %w", index, err)
+			}
+			expected, _ := json.Marshal(value)
+			actual, ok := fields[key]
+			if !ok || !EqualJSON(actual, expected) {
 				return fmt.Errorf("tool_call[%d].arguments does not contain %s=%s in %q", index, key, value, args)
 			}
 			return nil
@@ -285,9 +293,8 @@ func AssertModelContains(substring string) Assertion {
 }
 
 // AssertStreamEventsContain returns an Assertion that every marker appears
-// somewhere in the raw SSE event lines. Use it to pin a streaming response's
-// event shape (e.g. the Anthropic message_start…message_stop frame sequence)
-// independently of its content.
+// somewhere in the raw SSE event lines. Use AssertStreamEventTypes to check
+// actual lifecycle frames rather than raw text markers.
 func AssertStreamEventsContain(markers ...string) Assertion {
 	return Assertion{
 		Name: "stream_events_contain",
@@ -305,6 +312,29 @@ func AssertStreamEventsContain(markers ...string) Assertion {
 			return nil
 		},
 	}
+}
+
+// AssertStreamEventTypes checks the ordered subsequence of top-level JSON
+// event types. Unlike raw substring matching, content cannot impersonate a
+// lifecycle frame. Extra events and repeated content blocks are allowed.
+func AssertStreamEventTypes(types ...string) Assertion {
+	types = append([]string(nil), types...)
+	return Assertion{Name: "stream_event_types", Check: func(r *RoundTripResult) error {
+		next := 0
+		for _, line := range r.StreamEvents {
+			if next == len(types) {
+				break
+			}
+			event, ok := sse.DecodeEventJSON(line)
+			if ok && str(event["type"]) == types[next] {
+				next++
+			}
+		}
+		if next != len(types) {
+			return fmt.Errorf("stream missing ordered event types %v after %v", types[next:], types[:next])
+		}
+		return nil
+	}}
 }
 
 // AssertFinishReasonNonEmpty returns an Assertion that a finish/stop reason was
@@ -381,9 +411,8 @@ func FinalResponsesBody(r *RoundTripResult) (map[string]any, error) {
 		return resp, nil
 	}
 	for _, line := range r.StreamEvents {
-		payload := strings.TrimPrefix(line, "data: ")
-		var ev map[string]any
-		if json.Unmarshal([]byte(payload), &ev) != nil {
+		ev, ok := sse.DecodeEventJSON(line)
+		if !ok {
 			continue
 		}
 		if ev["type"] == "response.completed" || ev["type"] == "response.incomplete" {
@@ -439,9 +468,8 @@ func AssertResponsesItemIDsCanonical() Assertion {
 			done := map[string]string{}
 			sawStreamContent := false
 			for _, line := range r.StreamEvents {
-				payload := strings.TrimPrefix(line, "data: ")
-				var ev map[string]any
-				if json.Unmarshal([]byte(payload), &ev) != nil {
+				ev, ok := sse.DecodeEventJSON(line)
+				if !ok {
 					continue
 				}
 				sawStreamContent = true
@@ -522,4 +550,87 @@ func outputItems(resp map[string]any) []map[string]any {
 func str(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// CanonicalJSON re-encodes a single valid JSON value with sorted object keys,
+// preserving number lexemes, array order and the contents of strings.
+func CanonicalJSON(raw []byte) ([]byte, error) {
+	if !json.Valid(raw) {
+		return nil, fmt.Errorf("invalid JSON")
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	value, err := decodeUniqueJSON(d)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(value)
+}
+
+// decodeUniqueJSON refuses duplicate object members rather than silently
+// accepting whichever value happens to occur last in a wire response.
+func decodeUniqueJSON(d *json.Decoder) (any, error) {
+	token, err := d.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch token {
+	case json.Delim('{'):
+		fields := map[string]any{}
+		for d.More() {
+			key, err := d.Token()
+			if err != nil {
+				return nil, err
+			}
+			name := key.(string)
+			if _, exists := fields[name]; exists {
+				return nil, fmt.Errorf("duplicate JSON member %q", name)
+			}
+			v, err := decodeUniqueJSON(d)
+			if err != nil {
+				return nil, err
+			}
+			fields[name] = v
+		}
+		_, err = d.Token()
+		return fields, err
+	case json.Delim('['):
+		items := []any{}
+		for d.More() {
+			v, err := decodeUniqueJSON(d)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, v)
+		}
+		_, err = d.Token()
+		return items, err
+	default:
+		return token, nil
+	}
+}
+
+// EqualJSON compares valid JSON values structurally. Invalid JSON never compares equal.
+func EqualJSON(actual, expected []byte) bool {
+	got, e1 := CanonicalJSON(actual)
+	want, e2 := CanonicalJSON(expected)
+	return e1 == nil && e2 == nil && bytes.Equal(got, want)
+}
+
+// AssertJSONField checks a native response body using the existing GJSON path syntax.
+func AssertJSONField(path string, expected json.RawMessage) Assertion {
+	expected = append(json.RawMessage(nil), expected...)
+	return Assertion{Name: "json_field(" + path + ")", Check: func(r *RoundTripResult) error {
+		if !json.Valid(r.RawBody) {
+			return fmt.Errorf("response body is not JSON")
+		}
+		actual := gjson.GetBytes(r.RawBody, path)
+		if !actual.Exists() {
+			return fmt.Errorf("missing JSON field %s", path)
+		}
+		if !EqualJSON([]byte(actual.Raw), expected) {
+			return fmt.Errorf("JSON field %s: got %s, want %s", path, actual.Raw, expected)
+		}
+		return nil
+	}}
 }

@@ -3,9 +3,8 @@
 // named Assertion library that operates on it.
 //
 // It carries no test-framework dependency (no *testing.T), so it can be imported
-// in-process by any *test package or by an external Go project. Its only
-// non-stdlib dependency is internal/protocol for APIType — and vmodel/* already
-// imports internal/protocol, so this introduces no import cycle.
+// in-process by any *test package or by an external Go project. Dependencies
+// remain limited to protocol definitions, SSE decoding and JSON field lookup.
 package check
 
 import (
