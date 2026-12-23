@@ -1,6 +1,7 @@
 // App shell and shared copy: navigation, system settings, help, login, onboarding
 export default {
   "logViewer": {
+    "copyDetails": "Копировать полный журнал",
     "views": "Разделы журнала",
     "tabs": {
       "requests": "Запросы",

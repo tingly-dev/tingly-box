@@ -1,6 +1,8 @@
 import { Box, Chip, Collapse, Stack, Typography } from '@mui/material';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import type { ModelRequestEvent } from '@/components/AILogViewer';
+import { useTranslation } from 'react-i18next';
+import CopyIconButton from '@/components/CopyIconButton';
+import type { ModelRequestDetail, ModelRequestEvent } from '@/components/AILogViewer';
 import { fontMono, fontSizes } from '@/theme/fonts';
 import { alpha } from '@mui/material/styles';
 
@@ -72,6 +74,7 @@ interface RoutingRule {
 }
 
 interface RequestJourneyProps {
+    request?: ModelRequestDetail;
     events: ModelRequestEvent[];
     traceId?: string;
     getTrace: (traceId: string) => Promise<TraceDetail | null>;
@@ -223,7 +226,8 @@ const RoutingRules = ({ rules, matched }: { rules: RoutingRule[]; matched: numbe
     </>
 );
 
-const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
+const RequestJourney = ({ request, events, traceId, getTrace }: RequestJourneyProps) => {
+    const { t } = useTranslation();
     // Associate each response with the log snapshot that requested it, so
     // auto-refresh can fetch spans completed since the previous snapshot.
     const [traceState, setTraceState] = useState<{
@@ -254,13 +258,13 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
 
     const rows = useMemo(() => buildRows(events, trace?.spans ?? []), [events, trace]);
 
-    if (rows.length === 0 && !traceError) {
-        return (
-            <Typography variant="body2" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
-                Nothing recorded for this request.
-            </Typography>
-        );
-    }
+    const copyValue = JSON.stringify({
+        ...request,
+        events,
+        trace_id: traceId,
+        trace,
+        ...(traceError ? { trace_error: traceError } : {}),
+    }, null, 2);
 
     return (
         <Box
@@ -275,6 +279,20 @@ const RequestJourney = ({ events, traceId, getTrace }: RequestJourneyProps) => {
                 alignItems: 'center',
             }}
         >
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gridColumn: '1 / -1', minHeight: 28 }}>
+                {(!traceId || trace !== undefined || traceError) && (
+                    <CopyIconButton
+                        value={copyValue}
+                        label={t('logViewer.copyDetails', { defaultValue: 'Copy full log' })}
+                        copiedLabel={t('common.copied', { defaultValue: 'Copied' })}
+                    />
+                )}
+            </Box>
+            {rows.length === 0 && !traceError && (
+                <Typography variant="body2" sx={{ gridColumn: '1 / -1', color: 'text.secondary', fontStyle: 'italic' }}>
+                    Nothing recorded for this request.
+                </Typography>
+            )}
             {rows.map((row) => {
                 const open = openRow === row.key;
                 const expandable = row.payload.length > 0 || !!row.rules;

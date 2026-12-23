@@ -354,6 +354,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario }: Requ
                                                             {current?.error && <Alert severity="warning">{current?.error}</Alert>}
                                                             {detail ? (
                                                                 <RequestJourney
+                                                                    request={detail}
                                                                     events={detail.events}
                                                                     traceId={detail.trace_id}
                                                                     getTrace={getTrace}
