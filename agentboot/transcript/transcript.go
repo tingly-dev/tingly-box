@@ -52,6 +52,12 @@ const (
 	// record of it. One that arrives once another turn is under way answers a
 	// turn that is over and is never recorded.
 	KindPromptSuggestion = "prompt_suggestion"
+	// KindInputRead marks the moment the agent took up a user message
+	// (Content, as it was written to the agent): a turn's own message, or one
+	// written into a running turn, which the agent may read at a later step
+	// or only in a turn after it. It is not a new message; a host that shows
+	// inserted messages uses it to place them where they were actually read.
+	KindInputRead = "input_read"
 )
 
 // TurnUsage is the payload of a "usage" transcript entry: one per turn.

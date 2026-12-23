@@ -140,8 +140,11 @@ type UsageInfo struct {
 
 // UserMessage represents user messages
 type UserMessage struct {
-	Type            string    `json:"type"`
-	Message         string    `json:"message"`
+	Type    string `json:"type"`
+	Message string `json:"message"`
+	// IsReplay: Claude Code echoing a user message as it takes it up
+	// (--replay-user-messages), not a message of its own.
+	IsReplay        bool      `json:"isReplay,omitempty"`
 	ParentToolUseID *string   `json:"parent_tool_use_id,omitempty"`
 	SessionID       string    `json:"session_id,omitempty"`
 	Timestamp       time.Time `json:"timestamp,omitempty"`

@@ -283,3 +283,28 @@ func TestConverter_ReplayCheckIsBounded(t *testing.T) {
 		t.Error("a recent replay was not dropped")
 	}
 }
+
+// The CLI's echo of a user message (--replay-user-messages) marks where it was
+// read; a user message that is not an echo, and a local command's output that
+// comes back as one, mark nothing.
+func TestConverter_ReplayedUserMessageIsInputRead(t *testing.T) {
+	a := NewMessageAccumulator()
+	msgs, _, _ := a.AddEvent(protocol.Event{Type: SDKUserMessage,
+		Raw: `{"type":"user","isReplay":true,"parent_tool_use_id":null,"message":{"role":"user","content":"queued msg"}}`})
+	c := newEntryConverter()
+	var got []transcript.Entry
+	for _, m := range msgs {
+		got = append(got, c.messages(m)...)
+	}
+	if len(got) != 1 || got[0].Kind != transcript.KindInputRead || got[0].Content != "queued msg" {
+		t.Fatalf("replay = %+v, want one input_read of the message", got)
+	}
+	for _, m := range []*UserMessage{
+		{Message: "[Request interrupted by user]"},
+		{Message: "<local-command-stdout>Compacted </local-command-stdout>", IsReplay: true},
+	} {
+		if out := c.messages(m); len(out) != 0 {
+			t.Fatalf("%q gave %+v, want nothing", m.Message, out)
+		}
+	}
+}

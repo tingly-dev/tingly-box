@@ -60,6 +60,7 @@ const (
 	KindSystem           = transcript.KindSystem
 	KindError            = transcript.KindError
 	KindPromptSuggestion = transcript.KindPromptSuggestion
+	KindInputRead        = transcript.KindInputRead
 )
 
 // Store is where a host keeps its sessions. The engine writes to it and
