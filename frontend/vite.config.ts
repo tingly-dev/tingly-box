@@ -72,6 +72,10 @@ export default defineConfig(({ mode, command }) => {
         resolve: {
             alias: {
                 '@': path.resolve(import.meta.dirname, './src'),
+                // The Projects package's own modules (tests mock them by path)
+                // and the provider catalog the mocks read, without ../../.. chains.
+                '@projects': path.resolve(import.meta.dirname, './packages/projects/src'),
+                '@catalog': path.resolve(import.meta.dirname, '../internal/catalog'),
             }
         },
         server: {

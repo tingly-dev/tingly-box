@@ -6,7 +6,7 @@ import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
 import { credentialsHandlers } from './credentialsHandlers'
 import { createSkillHandlers } from './skillHandlers'
-import providerCatalog from '../../../internal/catalog/providers.json'
+import providerCatalog from '@catalog/providers.json'
 
 // ============================================
 // Mock Model Requests (correlated per-request traces)
