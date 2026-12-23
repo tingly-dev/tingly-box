@@ -3,7 +3,6 @@ package chat
 import (
 	"errors"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -43,9 +42,9 @@ const (
 	// defaultMaxHold caps how long arrivals keep a batch open; downloads
 	// already started are still waited for (they have their own timeouts).
 	defaultMaxHold = 15 * time.Second
-	// maxBatchFiles is Projects' limit on the files of one message
-	// (project.MaxAttachments); files beyond it are noted, not attached.
-	maxBatchFiles = 20
+	// maxBatchFiles is the most files one message carries (Projects uses
+	// the same limit); files beyond it are noted, not attached.
+	maxBatchFiles = agent.MaxFiles
 )
 
 // inboundGather holds the open batch of every sender and chat.
@@ -72,7 +71,6 @@ type inboundBatch struct {
 // inboundPart is one platform message of a batch.
 type inboundPart struct {
 	hCtx  HandlerContext
-	seq   int
 	text  string
 	media []imbot.MediaAttachment
 	// done is closed when media are downloaded; files and missing are set then.
@@ -121,17 +119,23 @@ func (h *BotHandler) gatherInbound(hCtx HandlerContext, text string, media []imb
 		b = &inboundBatch{key: key, started: now}
 		g.open[key] = b
 	}
+	part := &inboundPart{hCtx: hCtx, text: text, media: media, done: make(chan struct{})}
+	b.parts = append(b.parts, part)
 	if len(media) > 0 && b.dir == "" {
 		dir, err := os.MkdirTemp("", "tb-chat-files-")
 		if err != nil {
+			// The files cannot be kept, but the caption still goes, with a
+			// note for each file, like any file that could not be taken.
 			go h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSaveFilesFailed, err))
-			return
+			for _, m := range media {
+				part.missing = append(part.missing, msgcat.Text(msgcat.KeyChatFileNotAttached, mediaName(m), err))
+			}
+			part.media = nil
+		} else {
+			b.dir = dir
 		}
-		b.dir = dir
 	}
-	part := &inboundPart{hCtx: hCtx, seq: len(b.parts), text: text, media: media, done: make(chan struct{})}
-	b.parts = append(b.parts, part)
-	if len(media) > 0 {
+	if len(part.media) > 0 {
 		go h.downloadPart(b.dir, part)
 	} else {
 		close(part.done)
@@ -169,10 +173,7 @@ func (h *BotHandler) downloadPart(dir string, part *inboundPart) {
 			part.files = append(part.files, agent.File{Name: stored.Filename, Path: stored.Path})
 			continue
 		}
-		name := m.Filename
-		if name == "" {
-			name = m.Type
-		}
+		name := mediaName(m)
 		var unsupported *UnsupportedTypeError
 		if errors.As(err, &unsupported) {
 			h.SendText(part.hCtx, msgcat.Text(msgcat.KeyChatFileTypeUnsupported, unsupported.Kind))
@@ -183,6 +184,14 @@ func (h *BotHandler) downloadPart(dir string, part *inboundPart) {
 		}
 		part.missing = append(part.missing, msgcat.Text(msgcat.KeyChatFileNotAttached, name, err))
 	}
+}
+
+// mediaName is how a note names a file: its name, else its kind.
+func mediaName(m imbot.MediaAttachment) string {
+	if m.Filename != "" {
+		return m.Filename
+	}
+	return m.Type
 }
 
 // closeBatch ends a batch's window, waits for its downloads and for the
@@ -241,15 +250,8 @@ func (h *BotHandler) closeBatch(b *inboundBatch) {
 // deliverBatch joins a batch into one message: texts in order, then the
 // notes for files that are missing; every file that was taken attached.
 func (h *BotHandler) deliverBatch(parts []*inboundPart) {
-	// Events reach the handler on goroutines of their own; the platform's
-	// timestamps (seconds) put them back in order where they disagree.
-	sort.SliceStable(parts, func(i, j int) bool {
-		ti, tj := parts[i].hCtx.Message.Timestamp, parts[j].hCtx.Message.Timestamp
-		if ti != 0 && tj != 0 && ti != tj {
-			return ti < tj
-		}
-		return parts[i].seq < parts[j].seq
-	})
+	// Parts are in the order they reached the handler. Platform timestamps
+	// (seconds, sometimes absent) are too coarse to reorder by.
 	var texts, notes []string
 	var files []agent.File
 	for _, p := range parts {

@@ -132,6 +132,7 @@ func stripAgentPrefix(text string) string {
 // files sent close to it (inbound_batch.go).
 func (h *BotHandler) routeToProject(hCtx HandlerContext, text string) {
 	if stripAgentPrefix(text) == "" {
+		h.reactReceived(hCtx)
 		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatJustSendMessage))
 		return
 	}

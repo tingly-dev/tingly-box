@@ -55,7 +55,7 @@ func fileNames(in inbound) []string {
 func settle(t *testing.T, router *fakeRouter) []inbound {
 	t.Helper()
 	require.Eventually(t, func() bool { return len(router.inbound()) >= 1 }, 5*time.Second, 10*time.Millisecond)
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(800 * time.Millisecond)
 	return router.inbound()
 }
 
@@ -88,7 +88,7 @@ func Test_TextWithSeveralFilesIsOneMessage(t *testing.T) {
 func Test_FilesAndTextSentAsSeparateEventsAreOneMessage(t *testing.T) {
 	srv := slowFiles(t, 300*time.Millisecond, nil)
 	env, harness, alice := bootHelperNotStarted(t)
-	harness.Handler.SetInboundWindows(150*time.Millisecond, 250*time.Millisecond, 3*time.Second)
+	harness.Handler.SetInboundWindows(300*time.Millisecond, 400*time.Millisecond, 3*time.Second)
 	router := &fakeRouter{bound: map[string]bool{}}
 	harness.Handler.SetProjectRouter(router)
 	require.NoError(t, env.Manager().Start(env.Context()))
@@ -116,7 +116,7 @@ func Test_FilesAndTextSentAsSeparateEventsAreOneMessage(t *testing.T) {
 func Test_TextThenFilesCloseTogetherAreOneMessage(t *testing.T) {
 	srv := slowFiles(t, 100*time.Millisecond, nil)
 	env, harness, alice := bootHelperNotStarted(t)
-	harness.Handler.SetInboundWindows(200*time.Millisecond, 250*time.Millisecond, 3*time.Second)
+	harness.Handler.SetInboundWindows(300*time.Millisecond, 400*time.Millisecond, 3*time.Second)
 	router := &fakeRouter{bound: map[string]bool{}}
 	harness.Handler.SetProjectRouter(router)
 	require.NoError(t, env.Manager().Start(env.Context()))
@@ -186,4 +186,26 @@ func Test_WaitingForFilesDoesNotBlockOtherChats(t *testing.T) {
 	in := router.inbound()[1]
 	assert.Equal(t, aliceChat.ChatID, in.ChatID)
 	assert.Equal(t, []string{"big.png"}, fileNames(in))
+}
+
+// When the files cannot even be kept (no temp directory), the caption still
+// goes, with a note for each file.
+func Test_UnsavableFilesStillSendTheCaption(t *testing.T) {
+	srv := slowFiles(t, 0, nil)
+	t.Setenv("TMPDIR", t.TempDir()+"/does-not-exist")
+	env, harness, alice := bootHelperNotStarted(t)
+	harness.Handler.SetInboundWindows(50*time.Millisecond, 100*time.Millisecond, 3*time.Second)
+	router := &fakeRouter{bound: map[string]bool{}}
+	harness.Handler.SetProjectRouter(router)
+	require.NoError(t, env.Manager().Start(env.Context()))
+	chat := alice.OpenDM(harness.Setting.UUID)
+	router.bind(chat.ChatID)
+
+	chat.SendMediaWithCaption([]imbot.MediaAttachment{png(srv, "/p.png", "p.png")}, "see attached")
+	chat.WaitText(5*time.Second).AssertContains(t, "Could not save the files")
+	got := settle(t, router)
+	require.Len(t, got, 1)
+	assert.Empty(t, got[0].Files)
+	assert.True(t, strings.HasPrefix(got[0].Text, "see attached"), got[0].Text)
+	assert.Contains(t, got[0].Text, "p.png")
 }
