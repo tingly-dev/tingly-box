@@ -146,3 +146,27 @@ describe('HeldMessages', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled());
     });
 });
+
+describe('HeldMessages layout', () => {
+    it('keeps each waiting message and its actions on one line, with no heading line', () => {
+        const held = [ev('1', 'queued', 'a long message that a phone has to cut short', '{"state":"held"}')];
+        render(<HeldMessages held={held} canInsert onInsert={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} onClear={vi.fn()} />);
+        const row = screen.getByRole('listitem');
+        // The actions live in the message's own row.
+        for (const name of ['Insert into this turn', 'Edit', 'Remove']) {
+            expect(within(row).getByRole('button', { name })).toBeInTheDocument();
+        }
+        // No heading text above it, and no Clear repeating the row's own take-back.
+        expect(screen.queryByText('Waiting (sends after this turn)')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+    });
+
+    it('ends the last line with Clear when there is more than one, or no Edit (the coordinator queue)', () => {
+        const held = [ev('1', 'queued', 'one', '{"state":"held"}'), ev('2', 'queued', 'two', '{"state":"held"}')];
+        const { rerender } = render(<HeldMessages held={held} onEdit={vi.fn()} onRemove={vi.fn()} onClear={vi.fn()} />);
+        expect(within(screen.getByTestId('held-2')).getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+        expect(within(screen.getByTestId('held-1')).queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+        rerender(<HeldMessages held={[held[0]]} onClear={vi.fn()} />);
+        expect(within(screen.getByTestId('held-1')).getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+    });
+});
