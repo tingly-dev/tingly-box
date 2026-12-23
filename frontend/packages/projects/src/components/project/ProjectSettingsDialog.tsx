@@ -198,7 +198,7 @@ function SandboxAxes({ current, limited, sandbox }: { current?: SandboxRuntime; 
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, overflow: 'hidden' }}>
             {AXES.map((a, i) => (
                 <Box key={a} sx={{ display: 'flex', gap: 2, px: 1.5, py: 1, borderTop: i === 0 ? 0 : 1, borderColor: 'divider' }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ width: 56, flexShrink: 0 }}>{t(`projectSettings.axes.${a}`)}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ width: 104, flexShrink: 0 }}>{t(`projectSettings.axes.${a}`)}</Typography>
                     <Typography variant="body2" sx={{ color: 'text.primary' }}>{t(`projectSettings.levels.${a}.${level(a)}`, { defaultValue: level(a) ?? '' })}</Typography>
                 </Box>
             ))}
@@ -733,22 +733,24 @@ function NotificationsCard({ project, value, onChange }: {
     return (
         <Card title={t('projectSettings.notifications.title')} hint={t('projectSettings.notifications.help')}>
             <Box role="group" aria-label={t('projectSettings.notifications.title')}
-                sx={{ display: 'grid', gridTemplateColumns: bound ? `minmax(0, 1fr) ${CHANNEL_WIDTH}px ${CHANNEL_WIDTH}px` : `minmax(0, 1fr) ${CHANNEL_WIDTH}px`, alignItems: 'center', columnGap: 1 }}>
+                sx={{ display: 'grid', gridTemplateColumns: { xs: `minmax(0, 1fr)${bound ? ' 56px 56px' : ' 56px'}`, sm: `minmax(0, 1fr)${bound ? ` ${CHANNEL_WIDTH}px ${CHANNEL_WIDTH}px` : ` ${CHANNEL_WIDTH}px`}` }, alignItems: 'center', mb: 1.5 }}>
                 <Box />
-                <Typography variant="caption" color="text.secondary" align="center">{t('projectSettings.notifications.channel.browser')}</Typography>
-                {bound && <Typography variant="caption" color="text.secondary" align="center">{t('projectSettings.notifications.channel.im')}</Typography>}
+                <Typography variant="caption" color="text.secondary" align="center" sx={{ pb: 0.5 }}>{t('projectSettings.notifications.channel.browser')}</Typography>
+                {bound && <Typography variant="caption" color="text.secondary" align="center" sx={{ pb: 0.5 }}>{t('projectSettings.notifications.channel.im')}</Typography>}
                 {NOTIFICATION_KINDS.map((kind) => (
                     <Fragment key={kind}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
-                            <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>{t(`projectSettings.notifications.kind.${kind}`)}</Typography>
-                            <Hint text={t(`projectSettings.notifications.kindHelp.${kind}`)} />
+                        <Box sx={{ minWidth: 0, py: 1, pr: 1, borderTop: 1, borderColor: 'divider', alignSelf: 'stretch', display: 'flex', alignItems: 'center' }}>
+                            <Typography variant="body2" component="div" sx={{ fontWeight: 500, color: 'text.primary' }}>
+                                {t(`projectSettings.notifications.kind.${kind}`)}
+                                <Box component="span" sx={{ ml: 0.5, display: 'inline-flex', verticalAlign: 'middle' }}><Hint text={t(`projectSettings.notifications.kindHelp.${kind}`)} /></Box>
+                            </Typography>
                         </Box>
-                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', borderTop: 1, borderColor: 'divider', alignSelf: 'stretch' }}>
                             <Switch checked={value[kind].browser} onChange={(_, on) => set(kind, 'browser', on)}
                                 slotProps={{ input: { role: 'switch', 'aria-label': toggle(kind, 'browser') } }} />
                         </Box>
                         {bound && (
-                            <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', borderTop: 1, borderColor: 'divider', alignSelf: 'stretch' }}>
                                 <Switch checked={value[kind].im} onChange={(_, on) => set(kind, 'im', on)}
                                     slotProps={{ input: { role: 'switch', 'aria-label': toggle(kind, 'im') } }} />
                             </Box>
@@ -876,12 +878,13 @@ function SkillsTab({ project, patch, onDirtyChange }: {
 
     const defaults = useContext(DefaultsMode);
     const [sources, setSources] = useState<SkillSource[] | null>(null);
+    const [sourcesFailed, setSourcesFailed] = useState(false);
     useEffect(() => {
         if (defaults) return;
         let alive = true;
         void unwrap(api.GET('/api/v1/projects/{id}/skill-sources', { params: { path: { id: project.id } } }))
-            .then((r) => { if (alive) setSources(r.sources ?? []); })
-            .catch(() => { if (alive) setSources([]); });
+            .then((r) => { if (alive) { setSources(r.sources ?? []); setSourcesFailed(false); } })
+            .catch(() => { if (alive) { setSources([]); setSourcesFailed(true); } });
         return () => { alive = false; };
         // The list reflects what is saved, so it is read again after a save.
     }, [defaults, project.id, project.skills_repo_off, project.skills_home_off]);
@@ -900,7 +903,8 @@ function SkillsTab({ project, patch, onDirtyChange }: {
             </Card>
             {!defaults && <Card title={t('projectSettings.skills.sources')}>
                 {sources === null && <CircularProgress size={18} aria-label={t('common.loading')} />}
-                {sources?.length === 0 && <Typography variant="body2" color="text.secondary">{t('projectSettings.skills.none')}</Typography>}
+                {sourcesFailed && <Alert severity="error">{t('projectSettings.skills.loadFailed')}</Alert>}
+                {!sourcesFailed && sources?.length === 0 && <Typography variant="body2" color="text.secondary">{t('projectSettings.skills.none')}</Typography>}
                 {sources?.map((s) => (
                     <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '64px minmax(0, 1fr) auto' }, alignItems: 'baseline', columnGap: 1, opacity: effective(s) ? 1 : 0.55 }}>
                         <Typography variant="caption" color="text.secondary">{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
@@ -1042,6 +1046,8 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
     const notify = useNotify();
     const [instructions, setInstructions] = useState(project.instructions);
     const [files, setFiles] = useState<MemoryFile[]>([]);
+    const [filesLoaded, setFilesLoaded] = useState(false);
+    const [deletingFile, setDeletingFile] = useState<string | null>(null);
     const [dir, setDir] = useState('');
     const [editing, setEditing] = useState<{ name: string; content: string; isNew?: boolean } | null>(null);
     const [tick, setTick] = useState(0);
@@ -1052,6 +1058,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
             .then((r) => {
                 setFiles(r.files);
                 setDir(r.dir);
+                setFilesLoaded(true);
             })
             .catch((e: Error) => notify(e.message, 'error'));
     }, [project.id, refreshKey, tick, notify]);
@@ -1090,6 +1097,9 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                         <Typography variant="body2" color="text.secondary">{t('projectSettings.memoryHelp')}</Typography>
                         {dir && <Typography variant="caption" sx={{ ...mono, color: 'text.disabled', display: 'block', mt: 0.5, wordBreak: 'break-all' }}>{dir}</Typography>}
                         <Box sx={{ mt: 1 }}>
+                            {filesLoaded && files.length === 0 && (
+                                <EmptyState compact title={t('projectSettings.memoryEmptyTitle')} description={t('projectSettings.memoryEmptyBody')} />
+                            )}
                             {files.map((f) => (
                                 <Box key={f.name} role="button" tabIndex={0} onClick={() => void open(f.name)}
                                     onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); void open(f.name); } }}
@@ -1100,9 +1110,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                                     {f.name !== 'MEMORY.md' && (
                                         <IconButton size="small" aria-label={t('common.delete')} onClick={(e) => {
                                             e.stopPropagation();
-                                            unwrap(api.DELETE('/api/v1/projects/{id}/memory/{name}', { params: { path: { id: project.id, name: f.name } } }))
-                                                .then(() => setTick((x) => x + 1))
-                                                .catch((err: Error) => notify(err.message, 'error'));
+                                            setDeletingFile(f.name);
                                         }}><Delete fontSize="small" /></IconButton>
                                     )}
                                 </Box>
@@ -1111,6 +1119,23 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                     </Box>
                 </Stack>
             </TabPage>
+            <ConfirmDialog
+                open={deletingFile !== null}
+                title={t('projectSettings.memoryDeleteTitle')}
+                description={t('projectSettings.memoryDeleteBody', { name: deletingFile ?? '' })}
+                confirmLabel={t('common.delete')}
+                cancelLabel={t('common.cancel')}
+                confirmColor="error"
+                onClose={() => setDeletingFile(null)}
+                onConfirm={() => {
+                    const name = deletingFile;
+                    setDeletingFile(null);
+                    if (!name) return;
+                    unwrap(api.DELETE('/api/v1/projects/{id}/memory/{name}', { params: { path: { id: project.id, name } } }))
+                        .then(() => setTick((x) => x + 1))
+                        .catch((err: Error) => notify(err.message, 'error'));
+                }}
+            />
             <TextEditDialog
                 open={!!editing}
                 title={editing?.isNew ? t('projectSettings.newMemory') : editing?.name ?? ''}
@@ -1695,7 +1720,7 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
 
     return (
         <Dialog open={open} onClose={requestClose} maxWidth="md" fullWidth
-            slotProps={{ paper: { sx: { height: { xs: 'calc(100vh - 32px)', md: '82vh' }, display: 'flex', flexDirection: 'column' } } }}>
+            slotProps={{ paper: { sx: { height: { xs: '100%', md: '82vh' }, maxHeight: { xs: 'none', md: 'calc(100% - 64px)' }, m: { xs: 0, md: 4 }, width: { xs: '100%', md: 'calc(100% - 64px)' }, maxWidth: { xs: 'none', md: 900 }, borderRadius: { xs: 0, md: undefined }, display: 'flex', flexDirection: 'column' } } }}>
             <DialogTitle sx={{ display: 'flex', alignItems: 'center', pb: 0, flexShrink: 0 }}>
                 <Box component="span" sx={{ flex: 1 }}>{defaults ? t('projectDefaults.title') : t('projectSettings.title')}</Box>
                 {defaults && <Button size="small" color="inherit" onClick={() => setRestoring(true)} sx={{ mr: 1 }}>{t('projectDefaults.restore')}</Button>}

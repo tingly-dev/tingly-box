@@ -122,6 +122,46 @@ it('opens a memory file from the keyboard, not only by click', async () => {
     await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/memory/{name}', expect.anything()));
 });
 
+const memoryDialog = (files: unknown[]) => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/memory')
+            ? { data: { dir: '/m', files }, response: new Response() }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    m.del.mockResolvedValue({ data: {}, response: new Response() });
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="memory" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+};
+
+it('asks before deleting a memory file, and does nothing on cancel', async () => {
+    memoryDialog([{ name: 'notes.md', size: 10, updated_at: new Date().toISOString() }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'common.delete' }));
+    expect(m.del).not.toHaveBeenCalled();
+    expect(screen.getByText('projectSettings.memoryDeleteTitle')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(m.del).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('projectSettings.memoryDeleteTitle')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'projectSettings.memoryDeleteTitle' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'common.delete' }));
+    await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/{id}/memory/{name}', { params: { path: { id: 'p', name: 'notes.md' } } }));
+});
+
+it('says there are no memory files once the list has loaded empty', async () => {
+    memoryDialog([]);
+    expect(await screen.findByText('projectSettings.memoryEmptyTitle')).toBeTruthy();
+});
+
+it('shows an error, not "no places", when the skill sources cannot be read', async () => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/skill-sources')
+            ? { data: undefined, error: { error: 'boom' }, response: new Response('{}', { status: 500 }) }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="skills" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    expect(await screen.findByText('projectSettings.skills.loadFailed')).toBeTruthy();
+    expect(screen.queryByText('projectSettings.skills.none')).not.toBeInTheDocument();
+});
+
 it('reads a project without usage as empty, not as empty tables', async () => {
     usageOf([], []);
     openUsage();
