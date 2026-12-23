@@ -31,16 +31,16 @@ function open(p: Record<string, unknown> = project, host: Record<string, unknown
         response: new Response(),
     }));
     m.patch.mockImplementation((_url: string, opts: { body: Record<string, unknown> }) => Promise.resolve({ data: { ...p, ...opts.body }, response: new Response() }));
-    render(<ProjectsHostProvider host={host as never}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="notifications" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    render(<ProjectsHostProvider host={host as never}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="automation" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
 }
 
 const switchFor = (kind: string, channel: string) =>
     screen.getByRole('switch', { name: new RegExp(`kind\\.${kind}\\b.*channel\\.${channel}$`) }) as HTMLInputElement;
 const save = () => screen.getByRole('button', { name: 'common.save' });
 
-it('has its own tab, with one browser switch per kind and no IM column when no chat is bound', () => {
+it('sits on the Automation tab, with one browser switch per kind and no IM column when no chat is bound', () => {
     open();
-    expect(screen.getByRole('tab', { name: 'projectSettings.tabNotifications' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'projectSettings.tabAutomation' })).toHaveAttribute('aria-selected', 'true');
     for (const kind of ['coordinator', 'threads', 'needs_you', 'permissions', 'failures']) {
         expect(switchFor(kind, 'browser').checked).toBe(true);
     }

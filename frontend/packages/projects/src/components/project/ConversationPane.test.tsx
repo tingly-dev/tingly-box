@@ -265,18 +265,18 @@ describe('conversation presentation', () => {
     });
 
     it('leaves composer configuration, send callbacks and empty-state seeds intact', async () => {
-        const p = { ...props(), disabled: true, model: 'chosen-model', onModelChange: vi.fn(), composerContext: <span>Controls</span> };
+        const strip = vi.fn((trailing: React.ReactNode) => <div data-testid="strip"><span>Pills</span>{trailing}</div>);
+        const p = { ...props(), disabled: true, model: 'chosen-model', onModelChange: vi.fn(), strip };
         show(p);
         fireEvent.click(screen.getByText('conversation.example1'));
         const configured = composer.mock.lastCall![0];
         expect(configured).toMatchObject({ disabled: true, seed: 'conversation.example1' });
         expect(configured.modelSlot).toBeTruthy();
-        const settings = screen.getByRole('button', { name: 'projectSettings.threadDefaults' });
-        expect(settings).toHaveAttribute('aria-expanded', 'false');
-        expect(screen.queryByText('Controls')).not.toBeInTheDocument();
-        fireEvent.click(settings);
-        expect(settings).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByText('Controls')).toBeVisible();
+        // The row above the box is the page's, with the detail controls handed to it; the thread defaults are not here.
+        const row = screen.getByTestId('strip');
+        expect(row).toHaveTextContent('Pills');
+        expect(within(row).getByRole('button', { name: 'messageDetail.concise' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'projectSettings.threadDefaults' })).not.toBeInTheDocument();
         expect(configured).not.toHaveProperty('allowClear');
         expect(configured.context).toBeUndefined();
         await configured.onSend('Hello', []);

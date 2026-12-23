@@ -221,7 +221,6 @@ export const project: PluralDict<typeof en> = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues и PR',
-        openPrs_one: '{{count}} открытый PR', openPrs_few: '{{count}} открытых PR', openPrs_many: '{{count}} открытых PR', openPrs_other: '{{count}} открытых PR', needsLook: 'Есть упавшие проверки или конфликты',
     },
     autoAnswer: {
         title: 'Автоответ', menuTitle: 'Если у вопроса есть предложенный ответ', menuHint: 'После включения действует только для новых вопросов; уже ожидающие остаются вам.',
@@ -275,7 +274,7 @@ export const project: PluralDict<typeof en> = {
         blockedAppData: 'Это собственные данные Tingly Box (настройки, учётные данные, база данных), поэтому здесь они не открываются и не скачиваются.',
     },
     projectDefaults: {
-        resetTab: 'Вернуть вкладку к умолчаниям', saveTabAs: 'Сделать вкладку умолчанием', sameAsDefaults: 'Совпадает с настройками по умолчанию',
+        resetCard: 'Вернуть к умолчаниям', saveTabAs: 'Сделать вкладку умолчанием', sameAsDefaults: 'Совпадает с настройками по умолчанию',
         saveAsTitle: 'Сделать эту вкладку настройками по умолчанию?', saveAsBody: 'Новые проекты начнут с сохранённых настроек этой вкладки. Остальные проекты сохраняют свои.', saveAsConfirm: 'Сделать умолчанием',
         startsWith: 'Начнёт с ваших настроек по умолчанию:', connectionModel: 'модель подключения',
         threadsAtOnce_one: '{{count}} поток одновременно', threadsAtOnce_few: '{{count}} потока одновременно', threadsAtOnce_many: '{{count}} потоков одновременно', threadsAtOnce_other: '{{count}} потока одновременно',
@@ -313,7 +312,7 @@ export const project: PluralDict<typeof en> = {
         hoursUnit: 'ч',
         worktree: 'Отдельный worktree для каждого потока',
         worktreeHelp: 'Если выключено, новые потоки делят каталог репозитория и текущую ветку, и их изменения видны друг другу. Существующие потоки сохраняют свои рабочие каталоги.',
-        title: 'Настройки проекта', tabBasic: 'Основное', tabNotifications: 'Уведомления', tabSkills: 'Навыки', skills: { title: 'Навыки в поле ввода', help: 'Поле ввода показывает найденные навыки. Навыки самого проекта читаются всегда; два других места можно отключить здесь.', repo: 'Читать навыки репозитория', repoHelp: '.agents/skills и .claude/skills в рабочей папке потока.', home: 'Читать мои общие навыки', homeHelp: '.agents/skills и .claude/skills в вашей домашней папке (~/.claude/skills).', sources: 'Откуда читаются навыки', none: 'Нет мест для чтения.', off: 'выкл', count_one: '{{count}} навык', count_few: '{{count}} навыка', count_many: '{{count}} навыков', count_other: '{{count}} навыка', scope: { project: 'проект', repo: 'репозиторий', user: 'общие' } }, tabGithub: 'GitHub', tabMemory: 'Память', tabUsage: 'Расход', tabSchedule: 'Расписание',
+        title: 'Настройки проекта', tabBasic: 'Основное', back: 'Назад', groups: { project: 'Проект', agents: 'Агенты', work: 'Работа', runtime: 'Среда' }, tabDirectories: 'Каталоги', tabAutomation: 'Автоматизация', tabSkills: 'Навыки', skills: { loadFailed: 'Не удалось прочитать места со скиллами.', title: 'Навыки в поле ввода', help: 'Поле ввода показывает найденные навыки. Навыки самого проекта читаются всегда; два других места можно отключить здесь.', repo: 'Читать навыки репозитория', repoHelp: '.agents/skills и .claude/skills в рабочей папке потока.', home: 'Читать мои общие навыки', homeHelp: '.agents/skills и .claude/skills в вашей домашней папке (~/.claude/skills).', sources: 'Откуда читаются навыки', none: 'Нет мест для чтения.', off: 'выкл', count_one: '{{count}} навык', count_few: '{{count}} навыка', count_many: '{{count}} навыков', count_other: '{{count}} навыка', scope: { project: 'проект', repo: 'репозиторий', user: 'общие' } }, tabGithub: 'GitHub', tabMemory: 'Память', tabUsage: 'Расход', tabSchedule: 'Расписание',
         tabPrompt: 'Промпт',
         coordinatorPrompt: 'Системный промпт координатора',
         coordinatorPromptHelp: 'Заменяет системный промпт Claude Code для координатора этого проекта. Потоки это не затрагивает. Сохранённое изменение действует со следующего хода координатора: он перезапускается и продолжает тот же разговор. Пока текст совпадает со встроенным, проект получает его обновления.',
@@ -398,10 +397,10 @@ export const project: PluralDict<typeof en> = {
         githubConflictsHelp: 'Включено: каждый PR с конфликтами слияния будит координатора, и он спрашивает вас карточкой решения.',
         githubConflictsFoot: 'Выключено: конфликты видны на карточке потока с кнопкой «Решить», координатор не просыпается. В его списке потоков по-прежнему есть merge=conflicts.',
         githubAppliesTo: 'Применяется к',
-        githubChangeDir: 'Изменить в «Основном»',
+        githubChangeDir: 'Изменить в «Каталогах»',
         githubNoReposTitle: 'Рабочего каталога пока нет',
         githubNoReposBody: 'Сначала добавьте рабочий каталог в «Основном»; разрешения GitHub действуют на репозитории, в которых работают потоки.',
-        githubOpenBasic: 'Открыть «Основное»',
+        githubOpenBasic: 'Открыть «Каталоги»',
         githubPresetCount: '{{total}} групп · включено {{on}}',
         githubPresets: { askAll: 'Спрашивать всё', daily: 'Обычная публикация', autonomous: 'Полная автономия' },
         githubGroups: {
@@ -422,7 +421,6 @@ export const project: PluralDict<typeof en> = {
         scheduleLoading: 'Загрузка расписаний…',
         schedulePaused: 'Приостановлено',
         scheduleNext: 'Следующий запуск: {{when}}',
-        scheduleNotScheduled: 'Приостановлено, не запускается',
         scheduleNeverRun: 'Ещё не запускалось',
         scheduleStatus: { ok: 'отправлено', skipped: 'пропущено', failed: 'ошибка' },
         scheduleLastRun: 'Последний запуск {{when}} · {{status}}',
@@ -490,6 +488,8 @@ export const project: PluralDict<typeof en> = {
         instructionsPlaceholder: '- Ветвись от main; один поток — одно изменение.\n- Прежде чем считать работу готовой, запусти `make test` и вставь итог.\n- Если чего-то не хватает, скажи, чего именно, и остановись. Не подменяй и не угадывай.\n- Не меняй конфигурацию CI без моего разрешения.',
         memory: 'Файлы памяти',
         memoryHelp: 'Заметки Claude о проекте: требования, решения, подводные камни, как вы хотите, чтобы он работал. Попросите в разговоре что-то запомнить или забыть либо правьте файлы здесь. MEMORY.md — индекс, который читает каждый поток.',
+        memoryEmptyTitle: 'Файлов памяти пока нет', memoryEmptyBody: 'Попросите запомнить что-нибудь в разговоре или добавьте файл кнопкой «Новый файл памяти».',
+        memoryDeleteTitle: 'Удалить этот файл памяти?', memoryDeleteBody: '«{{name}}» будет удалён навсегда. Потоки перестанут читать его со следующего хода.',
         newMemory: 'Новый файл памяти', memoryFileName: 'Имя файла (например, release-plan)',
         workingDir: 'Рабочий каталог',
         projectFiles: 'Показывать файлы этих каталогов в обзоре',
@@ -516,6 +516,7 @@ export const project: PluralDict<typeof en> = {
             models: 'Модели', model: 'Модель', thread: 'Поток', turns: 'Ходы', share: 'Доля', in: 'Вх.', out: 'Вых.',
             emptyTitle: 'Токены пока не расходовались', emptyBody: 'Токены, о которых сообщают потоки, появятся здесь, когда они начнут работать.',
             loading: 'Загрузка расхода',
+            loadFailed: 'Не удалось загрузить расход.',
         },
     },
     deletion: {

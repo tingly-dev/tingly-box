@@ -25202,6 +25202,11 @@
           "raw_response": {
             "description": "Field raw_response"
           },
+          "upstream_fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field upstream_fetched_at"
+          },
           "windows": {
             "type": "array",
             "description": "Field windows",

@@ -44,15 +44,18 @@ export function PermissionModeSelect({ value, modes, onChange, disabled, allowIn
             MenuProps={composerPickerMenuProps}
         >
             {allowInherit && <MenuItem value=""><MenuChoiceContent selected={!value} label={inherit} /></MenuItem>}
-            {modes.map((m) => <MenuItem key={m} value={m}><MenuChoiceContent selected={value === m} label={t(`session.mode.${m}`, { defaultValue: m })} /></MenuItem>)}
+            {(value && !modes.includes(value) ? [...modes, value] : modes).map((m) => <MenuItem key={m} value={m}><MenuChoiceContent selected={value === m} label={t(`session.mode.${m}`, { defaultValue: m })} /></MenuItem>)}
         </Select>
     );
 }
 
 const permissionModes = new Map<string, Promise<string[]>>();
 
+/** The modes a thread is offered, in order of how much runs unasked: ask for everything, auto, never ask (`.design/coordinator-composer-status.md`). */
+export const THREAD_PERMISSION_MODES = ['default', 'auto', 'bypassPermissions'];
+
 /**
- * The selectable modes, from the server. The list is fixed for the server's
+ * The selectable modes: the server's, narrowed to THREAD_PERMISSION_MODES. The list is fixed for the server's
  * build, so it is read once per page load and shared by every page that
  * offers the picker; a failed read is asked again next time. `host` reads a
  * remote host's (its build may differ); this machine's by default.
@@ -66,7 +69,8 @@ export function loadPermissionModes(host?: string): Promise<string[]> {
         permissionModes.set(key, read);
         read.catch(() => { if (permissionModes.get(key) === read) permissionModes.delete(key); });
     }
-    return modes.then((list) => [...list]);
+    // Plan and accept-edits stay the server's; threads offer the three levels it supports.
+    return modes.then((list) => THREAD_PERMISSION_MODES.filter((m) => list.includes(m)));
 }
 
 /** Forgets the read lists (tests that serve different modes). */
