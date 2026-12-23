@@ -185,7 +185,7 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 | Authentication | `internal/middleware/auth.go` | Sharing Key route authorization boundary |
 | Routing | `internal/protocolserver/routes_middleware.go` | Authenticated Team → internal rule scenario |
 | Usage | `internal/protocolserver/usage_tracking.go` | Persist authenticated `team_id` |
-| Control API | `internal/server/module/team/` | Team API under `/api/v2/teams`: CRUD plus every route the Team pages use ([team-remote-hosts.md](./team-remote-hosts.md) T1–T5) |
+| Control API | `internal/server/module/team/` | Team API under `/api/v2/teams`: CRUD plus every route of Team's feature area: the Team pages, member usage, Team keys in Credentials; v1 no longer writes Team data ([team-remote-hosts.md](./team-remote-hosts.md) T1–T6) |
 | Control API | `internal/server/module/sharing/` | Key CRUD、过滤和移动 |
 | Frontend | `frontend/src/contexts/TeamContext.tsx` | Shared Team state |
 | Frontend | `frontend/src/pages/scenario/UseTeamPage.tsx` | Team workspace |

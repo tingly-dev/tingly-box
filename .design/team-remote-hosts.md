@@ -1,7 +1,9 @@
 # Team on remote hosts
 
 > Status: **T1–T5 decided and built** (user: no compatibility layer, the
-> Team API moves to `/api/v2/teams`). **Decided (user):** this box may manage
+> Team API moves to `/api/v2/teams`). **T6 decided (user, "L2"):** the rest
+> of Team's feature area (member usage, the Dashboard's Team scope, Team keys
+> in Credentials) moves in too, and v1 stops writing Team data. **Decided (user):** this box may manage
 > a remote host's Team rules and Sharing Keys; that host's providers stay
 > read-only (T4). The gateway (§3) and UI (§4) are built on that basis; Q2–Q4
 > are decided with the recommended answers (§6).
@@ -127,6 +129,63 @@ group of Team's own (so a gateway middleware can sit on Team alone) in the
 root `openapi.json`; the frontend client is regenerated. Nothing changes in
 `projects/openapi.json`. The Team list model is `TeamListResponse`: a bare
 `ListResponse` collided with the credentials module's in the spec.
+
+### T6 — Team is a complete API domain: the rest of its feature area moves in, v1 stops writing Team data (decided)
+
+Decided by the user ("L2: complete API domain"): beyond the Team pages, every
+screen that reads or changes Team data does it through `/api/v2/teams`, and
+the v1 routes no longer change Team data. Out of scope (L3/L4): handlers keep
+delegating (T3), no Team store of its own, no separate module.
+
+**Moved in.** Member usage is "what a Team's keys used", by the Team a
+request was *recorded* under (`team_id` on the usage record). That is a
+different filter from the Team's routing scope (`scenario`), which the
+Team page's own `/usage/*` routes keep.
+
+| Route | For | Delegates to |
+|---|---|---|
+| `GET /api/v2/teams/members/usage/stats` | Team usage, all Teams (`/dashboard/users`) | `GET /api/v1/usage/stats` |
+| `GET /api/v2/teams/{team_id}/members/usage/stats` | one Team's member usage; Dashboard scoped to a Team | `GET /api/v1/usage/stats?team_id=` |
+| `GET /api/v2/teams/{team_id}/members/usage/timeseries` | Dashboard chart and heatmap scoped to a Team | `GET /api/v1/usage/timeseries?team_id=` |
+| `GET /api/v2/teams/{team_id}/members/usage/records` | Dashboard requests list scoped to a Team | `GET /api/v1/usage/records?team_id=` |
+| `POST /api/v2/teams/{team_id}/keys/{token_id}/regenerate` | Credentials: rotate a Team key | `POST /api/v1/tokens/{token_id}/regenerate` |
+
+`group_by` on the member routes is `team_user`, `user`, `model` or
+`provider`; `user_id` narrows to one member. The Dashboard's and Team
+usage's key roster is `GET /api/v2/teams/keys` (this box's keys only).
+Credentials lists Team keys from the same list and rotates them with the
+route above; revealing needs no route (the list carries the key).
+
+**v1 after the change** (the API break). Reads stay as they are; writes
+refuse a Team scope with `403` and a pointer to `/api/v2/teams`. A
+request the Team API itself delegates does not pass through the check.
+
+| v1 route | Team scope means | After |
+|---|---|---|
+| `GET /api/v1/rules`, `GET /api/v1/rule/{uuid}` | `scenario` is `team` / `team:<id>` | read-only (unchanged) |
+| `POST /api/v1/rule`, `POST /api/v1/rules/reorder` | body `scenario` is a Team's | refused |
+| `POST`, `DELETE /api/v1/rule/{uuid}` | the rule is a Team's, or the body moves it into one | refused |
+| `GET /api/v1/scenario/{scenario}[/…]` | `{scenario}` is a Team's | read-only (unchanged) |
+| every `POST`/`PUT`/`DELETE` under `/api/v1/scenario/{scenario}` | `{scenario}` is a Team's | refused |
+| `GET /api/v1/tokens`, `GET /api/v1/tokens/{token_id}` | every Sharing Key belongs to a Team | read-only (unchanged) |
+| `POST /api/v1/tokens`, `DELETE /api/v1/tokens/{token_id}`, `PUT …/enable`, `…/disable`, `…/team`, `PUT`/`DELETE …/permissions/{permission}`, `POST …/regenerate` | same | refused |
+| `GET /api/v1/limit-policies`, `GET /api/v1/limits/status` | `kind` team, team_member, user | read-only (unchanged) |
+| `PUT`, `DELETE /api/v1/limit-policies/{kind}/{ref}` | `kind` is `team`, `team_member` or `user` (a key's holder) | refused; `model` unchanged |
+| `GET /api/v1/usage/stats`, `/timeseries`, `/records`; `DELETE /api/v1/usage/records` | a `team_id` filter, or `group_by=team_user` | refused; the same queries without them unchanged |
+| `GET /api/v1/requests`, `/requests/{id}`, `/traces/{trace_id}` | `scenario` is a Team's | read-only (unchanged) |
+| `GET /api/v1/credentials` | the `sharing` rows | no longer listed |
+| `POST /api/v1/credentials/reveal`, `/rotate` | id `sharing:<n>` | refused |
+
+Why reads stay: they are instance-wide views (the Dashboard's totals by
+scenario, the request log) where Team data is one slice among others;
+refusing them would break those views for no gain in ownership. The usage
+`team_id` / `team_user` queries are the exception because they exist only
+for Team usage, which now has its own routes.
+
+Why one check in front of v1 rather than in each handler: the Team API calls
+the v1 handlers directly (T3), so a check in a handler would refuse the
+Team API too; a middleware on the v1 groups sees only v1's own callers. The
+list above is that middleware's table, and its test walks it.
 
 ## 3. Decisions: the Team gateway
 
