@@ -38,7 +38,6 @@ package protocoltest
 // memory regression tests.
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -335,6 +334,8 @@ type DuoEnv struct {
 	dirs      []string
 	instances []*DuoInstance // every spawned child, in boot order
 	web       *duoWebFixture
+	contentMu sync.Mutex
+	contents  map[string]string
 }
 
 // NewDuoEnv boots tb1 (vmodel upstream) and tb2 (gateway under test) as two
@@ -648,6 +649,10 @@ func (s *slowReader) Read(p []byte) (int, error) {
 // drains the SSE body, returning the number of `event:` lines seen.
 // A non-zero readDelay reads the body slowly (see slowReader).
 func (env *DuoEnv) DrainStreaming(route DuoRoute, body []byte, readDelay time.Duration) (int, error) {
+	expected, err := env.expectedDuoContent(route, true)
+	if err != nil {
+		return 0, err
+	}
 	resp, err := env.post(route, body)
 	if err != nil {
 		return 0, err
@@ -661,16 +666,12 @@ func (env *DuoEnv) DrainStreaming(route DuoRoute, body []byte, readDelay time.Du
 	if readDelay > 0 {
 		r = &slowReader{r: resp.Body, delay: readDelay}
 	}
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	events := 0
-	for sc.Scan() {
-		if strings.HasPrefix(sc.Text(), "event:") {
-			events++
-		}
+	result, events, err := readDuoStream(r)
+	if err != nil {
+		return 0, err
 	}
-	if events == 0 {
-		return 0, fmt.Errorf("no SSE events received")
+	if err := validateDuoStream(result, expected); err != nil {
+		return events, err
 	}
-	return events, sc.Err()
+	return events, nil
 }

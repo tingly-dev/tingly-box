@@ -159,7 +159,8 @@ func TestTrioLoadRejectsBrokenStreams(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			defer srv.Close()
-			env := &DuoEnv{TB2: &DuoInstance{BaseURL: srv.URL}, client: srv.Client()}
+			env := newContentTestEnv(t, nil)
+			env.TB2.BaseURL = srv.URL
 			report, err := env.RunTrioLoad(AllTrioRoutes()[0], 1024, 2, 2, 1, 0)
 			if err != nil || report.Failures != 4 || report.RequestsPerSecond != 0 || report.P95MS != 0 {
 				t.Fatalf("invalid responses passed: %+v %v", report, err)

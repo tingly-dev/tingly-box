@@ -9,9 +9,6 @@ import (
 	"sort"
 	"sync"
 	"time"
-
-	"github.com/tingly-dev/tingly-box/internal/protocol"
-	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 )
 
 // TrioLoadReport describes one round of concurrent, fully validated streams.
@@ -40,6 +37,10 @@ func (env *DuoEnv) RunTrioLoad(route DuoRoute, bodyBytes, workers, perWorker, ro
 	if workers < 1 || perWorker < 1 || workers > math.MaxInt/perWorker {
 		return nil, fmt.Errorf("invalid load worker/request counts")
 	}
+	expected, err := env.expectedDuoContent(route, true)
+	if err != nil {
+		return nil, err
+	}
 	body := BuildConversationBody(route, bodyBytes, true)
 	report := &TrioLoadReport{BodyBytes: len(body), ReadDelayMS: readDelay.Milliseconds(), Route: route.Name, Round: round, Requests: workers * perWorker, Workers: workers}
 	var mu sync.Mutex
@@ -49,7 +50,7 @@ func (env *DuoEnv) RunTrioLoad(route DuoRoute, bodyBytes, workers, perWorker, ro
 	for range workers {
 		wg.Go(func() {
 			for range perWorker {
-				latency, firstByte, err := env.trioLoadRequest(route, body, readDelay)
+				latency, firstByte, err := env.trioLoadRequest(route, body, readDelay, expected)
 				mu.Lock()
 				if err != nil {
 					report.Failures++
@@ -84,7 +85,7 @@ func trioPercentile(sorted []float64, p float64) float64 {
 	return sorted[int(math.Ceil(float64(len(sorted))*p))-1]
 }
 
-func (env *DuoEnv) trioLoadRequest(route DuoRoute, body []byte, readDelay time.Duration) (float64, float64, error) {
+func (env *DuoEnv) trioLoadRequest(route DuoRoute, body []byte, readDelay time.Duration, expected string) (float64, float64, error) {
 	start := time.Now()
 	resp, err := env.post(route, body)
 	if err != nil {
@@ -103,18 +104,13 @@ func (env *DuoEnv) trioLoadRequest(route DuoRoute, body []byte, readDelay time.D
 	if readDelay > 0 {
 		reader = &slowReader{r: reader, delay: readDelay}
 	}
-	raw, err := io.ReadAll(reader)
+	result, _, err := readDuoStream(reader)
 	if err != nil {
 		return 0, 0, err
 	}
 	latency := float64(time.Since(start)) / float64(time.Millisecond)
-	result := &RoundTripResult{IsStreaming: true, HTTPStatus: resp.StatusCode}
-	result.StreamEvents, result.RawBody = sse.ReadSSELines(bytes.NewReader(raw))
-	fillFromParsedResult(result, assembleFromEvents(result.StreamEvents, protocol.APIStyleAnthropic))
-	for _, assertion := range duoStreamingAssertions() {
-		if err := assertion.Check(result); err != nil {
-			return 0, 0, fmt.Errorf("%s: %w", assertion.Name, err)
-		}
+	if err := validateDuoStream(result, expected); err != nil {
+		return 0, 0, err
 	}
 	return latency, firstByte, nil
 }

@@ -29,15 +29,18 @@ Trio's upstream is itself the deterministic model server, as in duo.
 
 ## Verification and reporting
 
-1. Function: shared duo streaming and nonstream assertions across all 18 routes.
+1. Function: shared duo streaming and nonstream assertions across all 18 routes,
+   including exact reconstructed text equality against a direct upstream baseline.
 2. Load: warmup per route, then a closed workload with configurable workers,
    requests per worker and rounds on the same running instances. Validate every
-   complete response; record failures and successful latency percentiles, wire
+   complete response, including the same exact content comparison; record failures
+   and successful latency percentiles, wire
    TTFB and successful throughput per round. Fail on any invalid request; optional
    p95 latency budget. Driver does not retry. Production gateway policies remain.
 3. Memory: observe all three runtimes concurrently, reusing post-GC settled
    samples and batch-to-batch slope. Include all instances in the failure gate,
-   profiles, RSS/heap timeline, allocation churn and burst/goroutine report.
+   profiles, RSS/heap timeline, allocation churn and burst/goroutine report. Every
+   streaming memory request also passes the shared content and stream checks.
 
 JSON carries role-named URLs; numeric memory slots retain compatibility with duo
 (TB1 upstream, TB2 mid, TB3 client). A missing TB3 leaves duo's JSON and CSV
@@ -49,6 +52,23 @@ CI runs deterministic function/load coverage with no latency threshold. Local Go
 regressions cover the full route matrix (including slow routes), repeated load,
 failed-request accounting and three-instance memory sampling. Shared-runner
 memory/performance budgets are intentionally excluded, as with duo.
+
+## Shared duo/trio content contract
+
+Fetch a nonstream baseline directly from the upstream TB using the route's native
+provider protocol and terminal vmodel. Both streaming and nonstream gateway
+results must reconstruct that exact text, preserving whitespace, Unicode and
+order; added, missing, duplicated or changed text fails. Baselines are cached
+before measured load, and memory-only runs fetch them during warmup. A baseline
+fetch failure fails verification rather than disabling the check. Diagnostics
+report the first differing byte and lengths instead of dumping large replies.
+
+Duo uses the same checks, including its memory/burst workload and Web Tool routes.
+For the Web Tool fixture, streaming intentionally forwards the first model round's
+explanation followed by the final reply, whereas nonstream returns only the final
+reply. The baseline fetches these upstream replies independently and applies
+that existing composition contract. This is text equality after protocol parsing,
+not equality of JSON envelopes, request context, tool arguments or thinking blocks.
 
 ## Limits
 

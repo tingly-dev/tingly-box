@@ -601,6 +601,13 @@ slope therefore attributes directly: tb2 slope → gateway/conversion path,
 tb1 slope → vmodel serving path. (The same endpoints work against any live
 deployment for incident diagnosis.)
 
+Both duo and trio compare response text exactly against a cached direct-upstream
+baseline, preserving whitespace, Unicode and order. This runs for stream and
+nonstream functional checks, every memory/burst request, and trio load requests.
+A structurally valid response with altered, missing or duplicated text fails.
+Baseline calls occur before measured load / during memory warmup. Web Tool streams
+include the first-round explanation plus final text; nonstream checks final text.
+
 Every anthropic-source route the vmodel can back is wired:
 
 | route                 | client protocol         | upstream protocol         | Web Tool round | tb1 endpoint                          |
@@ -834,11 +841,13 @@ go build -o harness ./cli/harness
   --profile-dir=artifacts/heap --timeline-dir=artifacts/timeline
 ```
 
-- **Function:** stream frame shape, assembled content, finish reason and usage,
-  plus nonstream content and usage, using the existing shared assertions.
+- **Function:** stream frame shape, finish reason and usage, plus nonstream
+  usage, and exact reconstructed text equality against a direct upstream
+  baseline in both modes. Duo uses the same content checks.
 - **Performance/stability:** a warmup followed by repeated concurrent rounds on
   the same processes. Each request must fully drain and pass the stream
-  assertions; HTTP errors, truncated/invalid streams and read failures count as
+  assertions and exact content comparison; HTTP errors, corrupted/truncated
+  streams and read failures count as
   failures, with no driver retry. Report each round's success count, successful
   requests/sec, end-to-end p50/p95/p99 and wire TTFB p95. TTFB can precede the first
   content token. Worker concurrency defaults to 4, 5 requests each, over 3 rounds;
@@ -928,6 +937,7 @@ internal/protocoltest/   shared engine used by all tiers
   duo_serve.go       Tier Duo child: full server boot + gateway/vmodel seeding
   trio.go            Three-instance boot and 18 × fast/slow route wiring
   trio_load.go       Validated concurrent streams, latency/TTFB and throughput
+  duo_content.go     Shared duo/trio upstream baselines and exact text checks
   duo_checks.go      Tier Duo functional phase
   duo_memory.go      Tier Duo memory phase (per-instance sampling over HTTP)
   duo_routing.go     Tier Routing engine: scenario model, rule-via-API seeding,
