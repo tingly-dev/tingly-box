@@ -1,0 +1,267 @@
+# Team on remote hosts
+
+> Status: **proposed** — nothing here is decided until the user reviews it.
+> Builds on [remote-hosts.md](./remote-hosts.md) (D14 gateway) and
+> [team.md](./team.md) (Team, Sharing Keys). Endpoint audit:
+> [.research/team-endpoints-inventory.md](../.research/team-endpoints-inventory.md).
+
+## 1. Context
+
+Remote hosts already give Projects one API across machines: an entity of a
+remote host is `<host>~<id>`, and the gateway on Projects' route group sends a
+request naming that id to the host over SSH, strips the prefix on the way out
+and adds it to the ids that come back (remote-hosts.md D14).
+
+The user wants the same for **Team**: manage the Teams of another tingly-box
+(their rules, Sharing Keys, limits, usage) from this one. Team cannot reuse
+the gateway as it is, because the Team UI is not one API. Of the ~57 routes
+the Team pages call, 7 are under `/api/v1/teams`; the rest come from 13 other
+modules (sharing, limits, rule, scenario, usage, webui logs, provider, probe,
+providerquota, mcp, configapply, oauth, onboarding). Many name the Team only
+indirectly: a scenario string `team:<uuid>`, a `team_id` query, or just a rule
+or token uuid.
+
+So the work has two halves: first give Team one API of its own (§2), then put
+the gateway in front of it (§3).
+
+Scope: control plane only. Team members keep calling the remote's
+`/tingly/team[/v1]` directly with their Sharing Key; model traffic never goes
+through the tunnel.
+
+## 2. Decisions: the Team API
+
+### T1 — Every call the Team pages make lives under `/api/v1/teams` (proposed)
+
+The Team pages (Team page, Team Keys, the Team limits and log dialogs) call
+only `/api/v1/teams…`. A frontend test lists the `api.*` methods the Team page
+tree may use, so a borrowed route cannot slip back in.
+
+Why: the gateway works by route group and route table (D14). One prefix means
+one group to mount it on and one table that names every forwardable route, the
+way `/api/v1/projects` does for Projects.
+
+### T2 — Team-rooted addressing: the Team id is in the path of every Team-scoped route (proposed)
+
+Each alias names its Team in the path, and the server derives everything else
+from it:
+
+| Alias | Replaces |
+|---|---|
+| `GET/POST /teams/{team_id}/rules`, `PUT/DELETE /teams/{team_id}/rules/{rule_id}`, `POST /teams/{team_id}/rules/reorder` | `/rules?scenario=`, `/rule`, `/rule/:uuid`, `/rules/reorder` |
+| `GET/POST /teams/{team_id}/scenario`, `GET /teams/{team_id}/flags`, `GET/PUT /teams/{team_id}/string-flags/{flag}` | `/scenario/:scenario…` |
+| `GET /teams/keys` (all Teams), `GET/POST /teams/{team_id}/keys`, `DELETE /teams/{team_id}/keys/{token_id}`, `PUT …/enable·disable`, `PUT …/move` `{team_id}`, `PUT/DELETE …/permissions/{p}` | `/tokens…` |
+| `GET /teams/{team_id}/limits`, `PUT /teams/{team_id}/limits/{team\|team_member}`, `GET/PUT /teams/{team_id}/keys/{token_id}/limits`, `GET /teams/{team_id}/limits/status` | `/limit-policies…`, `/limits/status` |
+| `GET /teams/{team_id}/usage/records·stats`, `GET /teams/{team_id}/usage/members` | `/usage/records·stats?scenario=` and `?team_id=` |
+| `GET /teams/{team_id}/requests`, `…/requests/{id}`, `…/traces/{trace_id}` | `/requests?scenario=`, `/requests/:id`, `/traces/:id` |
+
+The scenario (`team` for the default Team, `team:<uuid>` otherwise, team.md
+§5) is computed by the server from `team_id`; the client never sends it.
+
+Why: (1) the host is decided by one path segment, `<host>~<team_id>`, so rule,
+token and request ids inside a Team route can stay the host's own (§3 G2);
+(2) it removes the composite `team:<uuid>` string, which the gateway's
+whole-value id strip cannot see into; (3) it lets each alias check ownership
+(the rule is in this Team's scenario, the key belongs to this Team, the
+request record was this Team's), which the borrowed routes never did because
+they take any uuid.
+
+### T3 — Aliases are thin wrappers over the existing services, not moved handlers (proposed)
+
+The new handlers live in `internal/server/module/team`, take narrow
+interfaces to the services the old handlers use (rule config, token store,
+limit policies, usage store, request log) and add only: resolve the Team,
+derive the scenario, check ownership, then call the same code. The old routes
+stay exactly as they are: the Agent pages, Credentials, Dashboard and CLI use
+them for every other scenario.
+
+Rejected: registering the same handler on a second path (keeps the scenario a
+client parameter and skips the ownership checks); moving the handlers into
+Team (the other pages still need them, so they would be duplicated or
+re-exported back).
+
+### T4 — A small read-only "machine catalog" under `/teams/catalog` (proposed)
+
+A Team rule points at the providers of the machine the Team lives on, so the
+rule cards need that machine's provider list and models. Team gets read
+aliases for exactly that:
+`GET /teams/catalog/providers[/{uuid}]`, `GET /teams/catalog/providers/{uuid}/models`,
+`POST /teams/catalog/providers/{uuid}/models/refresh`,
+`POST /teams/catalog/provider-quota[/{uuid}/refresh]`,
+`GET /teams/catalog/rule-flags`, `GET /teams/catalog/mcp-profiles`,
+`GET /teams/catalog/webtool`.
+
+Provider **writes** (add, edit, import, OAuth, probe, onboarding paste) are
+not aliased. On a local Team they keep using today's routes (the shortcut to
+add a provider from a rule card stays); on a remote Team those shortcuts are
+hidden and the page says providers are managed on that host. The bundled
+provider catalog and icons stay local (shipped data, not machine state); the
+global HTTP-log tab and the instance model token are not Team data and are
+dropped from the remote page.
+
+Why: provider writes carry API keys and OAuth runs a callback server on the
+machine that handles it; forwarding them widens the trust boundary far beyond
+"manage Teams" (risk R1) and remote-hosts.md §10 keeps provider
+configuration out of scope.
+
+### T5 — Spec and codegen (proposed)
+
+The aliases are ordinary swagger routes (tag `teams`) in the root
+`openapi.json`; the frontend client is regenerated (`task codegen`). Nothing
+changes in `projects/openapi.json`. Old routes keep their spec entries.
+
+## 3. Decisions: the Team gateway
+
+### G1 — One gateway engine, two route tables (proposed)
+
+`remotehosts.Gateway` becomes an engine configured per API: a route table, an
+id policy, the merged lists and the passive-read rule. Projects keeps its
+table and behaviour unchanged; Team gets `teamRoutes`. Team registers its
+routes on its own `/api/v1` group (as Projects does) so the gateway runs only
+on them, after user auth. With the `remote_hosts` flag off it does nothing.
+
+Route classes as in D14: `routeRewrite`, `routePlain`, `routeLocal`
+(this box's only; `403` for a remote id). A `TestRouteTableMatchesTeams`
+reads the root `openapi.json`, takes every `/api/v1/teams…` route and fails
+on a route missing from the table or listed but gone.
+
+### G2 — Only Team ids carry the host prefix (proposed)
+
+Dispatch is D14's: a path segment `<host>~<team_id>` sends the request to that
+host; `?host=` sends a route without a Team (`GET/POST /teams`,
+`/teams/keys`, `/teams/catalog/*`) there. Two hosts in one request: `400`.
+
+The id policy differs from Projects: the gateway prefixes **`team_id` fields
+everywhere and `id` only in Team objects** (`TeamInfo`), nothing else. Rule,
+token, user, provider, request and trace ids stay the host's own: every route
+that names them also names the Team (T2), so the path already says which host.
+A `TestTeamIDFieldsAreClassified` walks the answer schemas of the Team routes
+and fails on an id-named field the policy does not classify.
+
+Why not Projects' rule (every `id`/`*_id`): it would prefix provider uuids that
+the same page then sends back inside rule bodies, and the token/user ids the
+limit routes use as refs; each would need its own strip rule. Narrower is
+simpler and auditable.
+
+Slugs (`t1`, `default`) are unique only per machine. A remote Team's page is
+`/agent/team/<host>~<slug>`; the frontend builds it from the row's `origin`.
+
+### G3 — Merged lists: Teams and Team Keys (proposed)
+
+`GET /api/v1/teams` and `GET /api/v1/teams/keys` answer this box's list plus,
+per host, the **chosen** Teams (G4) with `origin: {host_id, host_name,
+state}`, like D14's project list. A chosen Team on an offline host stays as a
+row with its state. ETag/304 do not apply to the merged answer. A Team created
+through `POST /teams?host=` is added to the host's chosen Teams. Nothing else
+is merged: usage, logs and limits are per Team and so per host.
+
+### G4 — Chosen Teams: a per-host subscription list, like chosen projects (proposed)
+
+`remote_hosts[].teams` in `config.json`: `{id, name, slug}` refs, set by
+`PUT /api/v1/remote-hosts/{id}/teams`, picked on the host page with the same
+dialog as chosen projects. Local state only; choosing never writes the remote.
+
+Why: same model as D12 (offline rows render from the last known name; nothing
+of the remote is mirrored). The alternative, "every Team of every connected
+host", is open question Q2.
+
+### G5 — Polls do not hold a tunnel open (proposed)
+
+The Team page polls (observation 30 s, logs 5 s, limits status 4 s). These
+are passive reads (`_background=1`, as the Projects sidebar does since the
+idle-disconnect change): they use an open connection but neither open one
+nor extend the 15-minute idle timer. Opening the page, and any write, is a
+foreground access.
+
+### G6 — What is per host and what is local (proposed)
+
+| Per host (forwarded) | Local only |
+|---|---|
+| Teams, their rules, scenario flags and plugin settings | Host config, SSH secrets, the remote token |
+| Sharing Keys, their permissions and limits | Chosen Teams list |
+| Team and member limits, limit status | UI state (folds, expanded sections) |
+| Usage, request logs, traces of the Team | Provider catalog data and icons (bundled) |
+| That host's providers and models (read-only, T4) | Provider writes, OAuth, probes, onboarding |
+
+### G7 — Version skew: a host without the aliases is "too old", no translation (proposed)
+
+A remote whose tingly-box predates T1 answers `404` on the aliases. The
+gateway probes once per host per minute (as `legacy.go` does) and answers the
+page with a clear `409`-style state "Team needs tingly-box ≥ <version> on this
+host". It does **not** translate aliases back to the old routes: that would put
+the composite scenario back on the wire and lose the ownership checks of T2.
+A newer remote with extra routes is fine: this box forwards only what its own
+table lists.
+
+## 4. UI
+
+Reuses the Projects remote patterns; no new components.
+
+- **Team sidebar**: local Team rows as today; then, with the flag on, one
+  group header per host that has chosen Teams (the same header line as the
+  Workspace Remote group: status dot, host name linking to the host page,
+  fold), its Teams under it. No new accent colour.
+- **Host page** (`/remote-hosts/{id}`): a "Teams" block beside "Projects",
+  with **Choose Teams** (the chosen-projects dialog) and **New Team**
+  (`POST /teams?host=`).
+- **Remote Team page**: the same `UseTeamPage`, addressed by
+  `<host>~<team_id>`. Differences: the host banner when not connected (as on a
+  remote project page), no provider add/edit/OAuth/import/probe shortcuts, no
+  HTTP-log tab, and the member Base URL (Q3). Duplicate stays on the same host.
+- **Team Keys page**: grouped by machine, then Team. Move lists only Teams of
+  the key's machine.
+- **Mock mode**: Team gateway handlers next to `remoteGatewayHandlers`, so the
+  remote states can be screenshotted.
+
+## 5. Risks
+
+- **R1 — Trust boundary grows.** Today the gateway reaches only a host's
+  Projects. With Team it also edits that host's routing and creates Sharing
+  Keys whose plaintext crosses this box once. The route table and G2 keep it
+  to Team routes; provider writes stay out (T4). Still, a compromised local
+  box can now hand out model access on every chosen host. This reopens part of
+  remote-hosts.md §10 ("configuring the remote gateway… rules") and needs the
+  user's explicit yes (Q1).
+- **R2 — Local side effects.** OAuth (local callback server), probes and the
+  desktop file-save run on whichever machine serves them; they are excluded
+  for remote Teams rather than forwarded. Provider-model refresh and quota
+  refresh do run on the remote (outbound calls from the remote, using its
+  keys); that is intended.
+- **R3 — Ownership checks are new behaviour.** The aliases refuse a rule or
+  key of another Team (`404`). The old routes keep accepting any uuid, so the
+  other pages are unchanged; only the Team pages get stricter.
+- **R4 — Version skew.** Both ends must have T1 (G7). Mixed versions show a
+  clear state, not broken pages.
+- **R5 — Stale UI after a cross-host mistake.** A key cannot move to another
+  host's Team: the gateway refuses a body `team_id` of another host (`400`)
+  instead of leaving it to the remote's "not found".
+- **R6 — Unverified call.** `useModelDescriptions` fetches
+  `/openai/v1/models` and `/anthropic/v1/models`, which appear unregistered;
+  check before T1 whether it is dead code or a bug.
+
+## 6. Open questions
+
+- **Q1** Is managing a remote host's Team rules and Sharing Keys acceptable,
+  given remote-hosts.md §10 keeps "rules" out of scope? (Recommended: yes for
+  Team rules and keys; providers stay read-only, T4.)
+- **Q2** Chosen Teams (G4) or every Team of a connected host? (Recommended:
+  chosen, for parity with projects and offline rows.)
+- **Q3** The member Base URL on a remote Team page: this box only knows the
+  remote's loopback endpoint. Add an optional per-host `team_base_url`, or
+  show a hint to use the host's own URL? (Recommended: optional field, hint
+  when empty.)
+- **Q4** `/dashboard/users` (member usage): leave it local in this work, or
+  merge hosts later? (Recommended: local now; a remote Team's member usage is
+  reachable from its page via `/teams/{id}/usage/members`.)
+- **Q5** Should the old borrowed routes reject Team scenarios once the Team
+  pages have moved (one way in)? (Recommended: no; CLI and Agent tooling use
+  them, and T3 keeps them unchanged.)
+
+## 7. Rejected options
+
+| Option | Why not |
+|---|---|
+| Forward the borrowed routes as they are | Their scope is a scenario string or a bare uuid; the gateway cannot route them by host, and the table would open half the control plane. |
+| A generic `/remote-hosts/{id}/proxy/*` for Team | Removed for Projects for the same reason: an open relay, not auditable. |
+| Prefix every `id`/`*_id` as Projects does | Needs strip rules for provider uuids and limit refs; Team-rooted paths make it unnecessary (G2). |
+| Translate aliases to old routes for old hosts | Reintroduces the composite scenario and skips ownership checks (G7). |
+| Forward provider writes and OAuth | Widens the boundary to API keys and a remote callback server (T4, R1). |
