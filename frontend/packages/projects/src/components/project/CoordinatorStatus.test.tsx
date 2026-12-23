@@ -5,7 +5,7 @@ import { CoordinatorStatus } from './CoordinatorStatus';
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: get } }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { model?: string }) => (o?.model ? `${key}: ${o.model}` : key), i18n: { language: 'en' } }) }));
 const phone = vi.hoisted(() => ({ on: false }));
 vi.mock('@tingly/ui/hooks/usePhoneShell', () => ({ usePhoneShell: () => phone.on }));
 
@@ -17,7 +17,8 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const project = { id: 'p', name: 'Pay', coordinator_model: 'sonnet', coordinator_effort: 'high' } as Project;
+const project = { id: 'p', name: 'Pay', coordinator_model: 'sonnet', coordinator_effort: 'high', thread_model: 'claude-haiku-4-5' } as Project;
+const GEAR = 'strip.threadModel: claude-haiku-4-5';
 const coordinator = (o: Partial<Thread> = {}): Thread => ({
     id: 'main', status: 'idle', turns: 4, input_tokens: 90000, output_tokens: 6000, cache_read_tokens: 72000, cache_write_tokens: 3000,
     context_tokens: 57500, context_window: 200000, last_turn_ms: 4200, last_turn_at: new Date().toISOString(), reported_model: 'sonnet-4', session_id: '1c9d5e7a-0000-4000-8000-000000000000', ...o,
@@ -30,11 +31,13 @@ describe('CoordinatorStatus', () => {
         render(<CoordinatorStatus {...props()} coordinator={coordinator({ status: 'working' })} />);
         const row = screen.getByTestId('composer-strip');
         expect(within(row).getByRole('button', { name: 'thread.backCoordinator 29%' })).toHaveAttribute('aria-expanded', 'false');
-        for (const name of ['sentFiles.title', 'projectSettings.scheduleTitle', 'projectSettings.title']) {
+        for (const name of ['sentFiles.title', 'projectSettings.scheduleTitle', GEAR]) {
             expect(within(row).getByRole('button', { name })).toHaveAttribute('aria-haspopup', 'dialog');
         }
         // Only the gear carries an icon.
-        expect(within(row).getAllByRole('button').filter((b) => b.querySelector('svg')).map((b) => b.getAttribute('aria-label'))).toEqual(['projectSettings.title']);
+        expect(within(row).getAllByRole('button').filter((b) => b.querySelector('svg')).map((b) => b.getAttribute('aria-label'))).toEqual([GEAR]);
+        // The gear shows the model new threads use, short; the full id is in its name.
+        expect(within(row).getByRole('button', { name: GEAR })).toHaveTextContent(/^haiku-4-5$/);
         expect(within(row).getByRole('button', { name: 'Detail controls' })).toBeInTheDocument();
         expect(within(row).queryByText(/^thread\.status\./)).not.toBeInTheDocument();
         // The pills read nothing: files and schedules are listed where they open.
@@ -46,10 +49,18 @@ describe('CoordinatorStatus', () => {
         render(<CoordinatorStatus {...p} coordinator={coordinator()} />);
         fireEvent.click(screen.getByRole('button', { name: 'sentFiles.title' }));
         fireEvent.click(screen.getByRole('button', { name: 'projectSettings.scheduleTitle' }));
-        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.title' }));
+        fireEvent.click(screen.getByRole('button', { name: GEAR }));
         expect(p.onFiles).toHaveBeenCalledOnce();
         expect(p.onSchedules).toHaveBeenCalledOnce();
         expect(p.onSettings).toHaveBeenCalledOnce();
+    });
+
+    it('names the thread profile in the gear\'s title, and a short default without a thread model', () => {
+        const { unmount } = render(<CoordinatorStatus {...props()} project={{ ...project, thread_profile: 'work' }} coordinator={coordinator()} />);
+        expect(screen.getByRole('button', { name: 'strip.threadModel: work · claude-haiku-4-5' })).toHaveTextContent(/^haiku-4-5$/);
+        unmount();
+        render(<CoordinatorStatus {...props()} project={{ ...project, thread_model: '' }} coordinator={coordinator()} />);
+        expect(screen.getByRole('button', { name: 'strip.threadModel: projectDefaults.connectionModel' })).toHaveTextContent('strip.threadModelAuto');
     });
 
     it('opens the coordinator status and usage in a popup from its pill', () => {

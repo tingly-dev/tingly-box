@@ -221,6 +221,7 @@ export const project: Dict<typeof projectEn> = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issue 与 PR',
+        threadModel: '新线程使用 {{model}}。点击打开线程默认设置。', threadModelAuto: '默认',
     },
     autoAnswer: {
         title: '自动回答', menuTitle: '问题带有推荐答案时', menuHint: '开启后只对之后的新问题生效，已在等待的仍由你回答。',
