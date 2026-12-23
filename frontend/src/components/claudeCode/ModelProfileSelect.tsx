@@ -17,8 +17,6 @@ interface Props {
     disabled?: boolean;
     /** Render as a bordered form control (settings fields) instead of the quiet toolbar button. */
     outlined?: boolean;
-    /** Project settings apply a profile immediately; only sessions preview its tiers. */
-    cascade?: boolean;
     onProfileChange: (profile: string, model: string) => void;
     onModelChange: (model: string) => void;
 }
@@ -41,13 +39,13 @@ function useTiers(profile: string | undefined) {
 const visibleTiers = (data?: ModelChoice) => data?.unified ? data.tiers.slice(0, 1) : data?.tiers ?? [];
 
 // Only a leaf commits; the trigger and checks always reflect saved props.
-const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true, onProfileChange, onModelChange}: Props) => {
+const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange, onModelChange}: Props) => {
     const {t} = useTranslation();
     const profiles = useProfileContext().getProfiles('claude_code');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [expanded, setExpanded] = useState(false);
     const [preview, setPreview] = useState<string>();
-    const compact = useMediaQuery(useTheme().breakpoints.down('md')) || !cascade;
+    const compact = useMediaQuery(useTheme().breakpoints.down('md'));
     const current = useTiers(profile);
     const other = useTiers(anchor && preview !== profile ? preview : undefined);
     const data = current?.data;
@@ -222,8 +220,7 @@ const ModelProfileSelect = ({profile, model, disabled, outlined, cascade = true,
                         </>}
                         {ids.map(id => (
                             <MenuChoiceItem key={id} selected={profile === id}
-                                {...(!cascade ? {onClick: () => { onProfileChange(id, ''); back(); }}
-                                    : branch(1, () => setPreview(id), preview === id))}
+                                {...branch(1, () => setPreview(id), preview === id)}
                                 label={title(id)} description={id || undefined}
                                 labelSx={{fontSize: fontSizes.base}} descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
                         ))}

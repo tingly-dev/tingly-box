@@ -115,8 +115,11 @@ creates a thread in a project with the same session id (TEP #2063 step 5).
   model, in the new-session form and the session composer) and `statusLine`
   (under the composer). Handoff is a library action; TB only changes the
   command through `Handoffer`. Library code stays free of TB imports.
-  Workdir sessions and project workers (`workerLaunchPickers`) share the host's
-  model menu. Keep current tiers directly selectable; browsing another profile
+  Every profile/model choice uses the host's one model menu: thread and Workdir
+  sessions, the new-session form, the coordinator composer, the thread defaults
+  above it and the fields in project settings (and project defaults). The
+  settings fields only look like form controls; a pick still waits for Save.
+  Keep current tiers directly selectable; browsing another profile
   previews its tiers alongside them (one level at a time on narrow screens).
   Only the final choice submits the profile and tier, including the default
   tier. Check the effective profile directly, even when supplied by the

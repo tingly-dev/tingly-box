@@ -10,7 +10,7 @@ import SessionQuotaRing from './SessionQuotaRing';
 
 export const sessionSlots: SessionSlots = {
     launchPickers: ({value, onChange, disabled, variant}) => (
-        <ModelProfileSelect disabled={disabled} outlined={variant === 'field'} cascade={variant === 'toolbar'} profile={value.profile} model={value.model}
+        <ModelProfileSelect disabled={disabled} outlined={variant === 'field'} profile={value.profile} model={value.model}
             onProfileChange={(profile, model) => onChange({profile, model})}
             onModelChange={(model) => onChange({...value, model})}/>
     ),

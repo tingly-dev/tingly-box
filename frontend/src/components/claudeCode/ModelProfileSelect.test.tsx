@@ -41,20 +41,6 @@ describe('the combined model picker', () => {
         expect(onProfileChange).toHaveBeenCalledExactlyOnceWith('p1', 'opus');
     });
 
-    it('keeps the settings field on its existing two levels', async () => {
-        getModels.mockResolvedValue(models);
-        show({ outlined: true, cascade: false });
-        const button = await screen.findByRole('button', { name: /claude-sonnet-4-5/ });
-        fireEvent.click(button);
-        expect(await screen.findByText('Configuration profile')).toBeInTheDocument();
-        fireEvent.click(screen.getByText('Configuration profile'));
-        expect(await screen.findByText('Default configuration profile')).toBeInTheDocument();
-        expect(screen.getByText('Profile one')).toBeInTheDocument();
-        // Back returns to the model list for the current profile.
-        fireEvent.click(screen.getByText('Model'));
-        expect(await screen.findByText('Opus')).toBeInTheDocument();
-    });
-
     it('checks the effective default directly and keeps its source on a tier change', async () => {
         getModels.mockResolvedValue(models);
         const onProfileChange = vi.fn();
