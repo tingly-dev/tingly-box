@@ -6,13 +6,14 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
-import { api, onHost, unwrap, type components, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
+import { api, onHost, unwrap, type components, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type PublishedFile, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
 import { Add, ArrowBack, ChevronRight, Close, Delete, Description, Info, Pencil, PlayArrow, Refresh } from '../icons';
 import { ForkProjectDialog } from './ForkProjectDialog';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
+import { ProjectFilesPanel } from './PublishedFiles';
 import { THREAD_PERMISSION_MODES } from '../workdir/PermissionModeSelect';
 import { useModels } from '../../hooks/useModels';
 import { subscribeProjectList } from '../../hooks/projectListStore';
@@ -41,6 +42,7 @@ const SETTINGS_TABS = [
     { id: 'skills', label: 'tabSkills', group: 'agents', defaults: true },
     { id: 'schedule', label: 'tabSchedule', group: 'work', defaults: false },
     { id: 'github', label: 'tabGithub', group: 'work', defaults: true },
+    { id: 'files', label: 'tabFiles', group: 'work', defaults: false },
     { id: 'runtime', label: 'sandbox', group: 'runtime', defaults: true },
     { id: 'usage', label: 'tabUsage', group: 'runtime', defaults: false },
 ] as const;
@@ -1652,6 +1654,17 @@ function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChan
     );
 }
 
+/** The files the project's threads and coordinator sent: read-only, so no
+ * save bar. "Show in conversation" leaves the settings for the message. */
+function FilesTab({ projectId, onDirtyChange, onJump }: { projectId: string; onDirtyChange: (dirty: boolean) => void; onJump?: (file: PublishedFile) => void }) {
+    useEffect(() => onDirtyChange(false), [onDirtyChange]);
+    return (
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5, pt: 1, pb: 2 }}>
+            <ProjectFilesPanel projectId={projectId} onJump={onJump} />
+        </Box>
+    );
+}
+
 /** The page list of the settings: the groups of SETTINGS_TABS, in a side
  * column on a wide screen (a vertical tab list) and as the drill-down list on
  * a narrow one. A project's defaults show only the pages that carry over. */
@@ -1710,9 +1723,12 @@ interface Props {
      * defaults (GET /projects/defaults), saves go there, and only the tabs
      * of settings that carry over are shown. */
     defaults?: boolean;
+    /** Shows the message that carried a sent file (the Files page); the
+     * settings close first. Without it the Files page offers no jump. */
+    onShowFile?: (file: PublishedFile) => void;
 }
 
-export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
+export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab, onClose, onChanged, memoryKey, defaults = false, onShowFile }: Props) {
     const tab = requestedTab === 'notifications' ? 'automation' : requestedTab;
     // The machine the project is on: its runtime and defaults are that machine's (D14).
     const machineScope = useMachine();
@@ -1867,6 +1883,7 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'files' && <FilesTab projectId={project.id} onDirtyChange={onDirtyChange} onJump={onShowFile && ((f) => { onClose(); onShowFile(f); })} />}
                 {!defaults && tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
                 {tab === 'prompt' && <PromptTab projectId={project.id} onDirtyChange={onDirtyChange} />}
             </DialogContent>}

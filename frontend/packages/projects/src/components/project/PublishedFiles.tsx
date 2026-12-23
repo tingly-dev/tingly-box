@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Box, Button, Dialog, DialogContent, IconButton, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, IconButton, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { DialogHeader } from '@tingly/ui';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -223,26 +222,18 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
     );
 }
 
-/** The project's Files: every file its threads and coordinator sent, in a dialog from the top bar. */
-export function ProjectFilesDialog({ projectId, open, onClose, onJump }: { projectId: string; open: boolean; onClose: () => void; onJump: (file: PublishedFile) => void }) {
+/** The project's Files: every file its threads and coordinator sent. The
+ * Files page of the project settings (Work group); read each time it mounts,
+ * as new files arrive in threads the page does not follow. */
+export function ProjectFilesPanel({ projectId, onJump }: { projectId: string; onJump?: (file: PublishedFile) => void }) {
     const { t } = useTranslation('projects');
-    // Read each time it opens: new files arrive in threads the page does not follow.
-    const [opened, setOpened] = useState(0);
-    useEffect(() => { if (open) setOpened((n) => n + 1); }, [open]);
-    const { files, failed } = usePublishedFiles(open ? { projectId } : null, opened);
+    const { files, failed } = usePublishedFiles({ projectId });
+    if (failed) return <Typography color="error" variant="body2">{t('sentFiles.loadFailed')}</Typography>;
+    if (files === null) return <Typography color="text.secondary" variant="body2">{t('tree.loading')}</Typography>;
     return (
-        <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" aria-labelledby="project-files-title" slotProps={{ paper: { sx: { height: { md: '80vh' } } } }}>
-            <DialogHeader
-                titleId="project-files-title"
-                title={<>{t('sentFiles.dialogTitle')}{files && files.length > 0 && <Typography component="span" color="text.secondary" sx={{ ml: 1, fontSize: fontSizes.sm }}>{t('sentFiles.count', { count: files.length })}</Typography>}</>}
-                closeLabel={t('common.close')}
-                onClose={onClose}
-            />
-            <DialogContent dividers>
-                {failed ? <Typography color="error" variant="body2">{t('sentFiles.loadFailed')}</Typography>
-                    : files === null ? <Typography color="text.secondary" variant="body2">{t('tree.loading')}</Typography>
-                        : <PublishedFilesList files={files} showThread searchable onJump={(f) => { onClose(); onJump(f); }} />}
-            </DialogContent>
-        </Dialog>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minHeight: 0 }}>
+            {files.length > 0 && <Typography variant="body2" color="text.secondary">{t('sentFiles.count', { count: files.length })}</Typography>}
+            <PublishedFilesList files={files} showThread searchable onJump={onJump} />
+        </Box>
     );
 }
