@@ -95,6 +95,45 @@ func TestCloneOpenAIChatRequest_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestCloneOpenAIChatRequest_PreservesReasoningContent(t *testing.T) {
+	body := []byte(`{"model":"gpt-4","messages":[{"role":"assistant","content":"","reasoning_content":"synthetic history","tool_calls":[{"id":"call_test","type":"function","function":{"name":"test","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_test","content":"OK"}]}`)
+	var orig protocol.OpenAIChatCompletionRequest
+	if err := json.Unmarshal(body, &orig); err != nil {
+		t.Fatal(err)
+	}
+	tmpl, err := orig.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clone, err := CloneOpenAIChatRequest(tmpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Messages []map[string]any `json:"messages"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Messages) != 2 {
+		t.Fatalf("clone Messages = %d, want 2", len(got.Messages))
+	}
+	if got.Messages[0]["reasoning_content"] != "synthetic history" {
+		t.Fatalf("clone reasoning_content = %v, want synthetic history", got.Messages[0]["reasoning_content"])
+	}
+	if _, ok := got.Messages[0]["tool_calls"]; !ok {
+		t.Fatal("clone lost tool_calls")
+	}
+	if got.Messages[1]["tool_call_id"] != "call_test" {
+		t.Fatalf("clone tool_call_id = %v, want call_test", got.Messages[1]["tool_call_id"])
+	}
+}
+
 func TestCloneResponsesParams_RoundTrip(t *testing.T) {
 	var orig protocol.ResponseCreateRequest
 	if err := json.Unmarshal([]byte(`{"model":"gpt-4o","input":"hello"}`), &orig); err != nil {

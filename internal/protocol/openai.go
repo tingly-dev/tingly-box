@@ -52,6 +52,44 @@ func (r *OpenAIChatCompletionRequest) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, r.ChatCompletionNewParams); err != nil {
 		return err
 	}
+	return preserveAssistantReasoningContent(data, r.ChatCompletionNewParams)
+}
+
+// preserveAssistantReasoningContent restores the assistant reasoning_content
+// extension that the OpenAI SDK request decoder drops (#3333). It is stored as
+// a variant-level extra field on OfAssistant because union-level extras are
+// not serialized; omitted, null and empty-string values stay distinct.
+func preserveAssistantReasoningContent(data []byte, params *openai.ChatCompletionNewParams) error {
+	rawMessages := gjson.GetBytes(data, "messages")
+	if !rawMessages.IsArray() {
+		return nil
+	}
+	rawList := rawMessages.Array()
+	for i := range params.Messages {
+		assistant := params.Messages[i].OfAssistant
+		if assistant == nil || i >= len(rawList) {
+			continue
+		}
+		raw := rawList[i].Get("reasoning_content")
+		if !raw.Exists() {
+			continue
+		}
+		var value any
+		switch raw.Type {
+		case gjson.String:
+			value = raw.Str
+		case gjson.Null:
+			value = nil
+		default:
+			return fmt.Errorf("messages[%d].reasoning_content must be a string or null", i)
+		}
+		extras := assistant.ExtraFields()
+		if extras == nil {
+			extras = map[string]any{}
+		}
+		extras["reasoning_content"] = value
+		assistant.SetExtraFields(extras)
+	}
 	return nil
 }
 
