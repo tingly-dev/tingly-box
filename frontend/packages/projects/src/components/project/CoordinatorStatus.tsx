@@ -6,7 +6,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import type { Project, Thread } from '../../client';
 import { DisclosureRow } from '../common/Disclosure';
 import { Settings } from '../icons';
-import { formatTokens } from '../../utils/format';
+import { formatTokens, shortModel } from '../../utils/format';
 import { contextFill } from '../../utils/usage';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
@@ -27,9 +27,6 @@ interface Props {
     /** Opens the project settings' Basic page (models, thread defaults). */
     onSettings: () => void;
 }
-
-/** A model id as short as it reads: without the `claude-` every Claude model starts with (the full id is in the title). */
-const shortModel = (model: string | undefined) => (model ?? '').replace(/^claude-/, '');
 
 const pillSx = { font: 'inherit', bgcolor: 'transparent', ...pill } as const;
 
@@ -52,8 +49,13 @@ export function CoordinatorStatus({ project, coordinator, queued, trailing, onFi
     const fill = coordinator && contextFill(coordinator);
     const total = coordinator ? coordinator.input_tokens + coordinator.output_tokens : 0;
     const model = project.coordinator_model || coordinator?.reported_model;
-    const threadModel = [project.thread_profile, project.thread_model || t('projectDefaults.connectionModel')].filter(Boolean).join(' · ');
-    const threadModelTitle = t('strip.threadModel', { model: threadModel });
+    // The full model, then the profile it runs on, on lines of their own: a long profile and a long id never run together.
+    const threadLines = [
+        t('strip.threadModel', { model: project.thread_model || t('projectDefaults.connectionModel') }),
+        project.thread_profile ? t('strip.threadProfile', { profile: project.thread_profile }) : '',
+        t('strip.threadDefaultsOpen'),
+    ].filter(Boolean);
+    const threadModelTitle = threadLines.join(' ');
     const label = [t('thread.backCoordinator'), fill?.pct != null ? `${fill.pct}%` : ''].filter(Boolean).join(' ');
     const leading = [
         ...(coordinator ? [(
@@ -67,7 +69,7 @@ export function CoordinatorStatus({ project, coordinator, queued, trailing, onFi
             </Tooltip>
         )] : []),
         // Which model new threads start with, named as the threads': it opens the thread defaults it shows. Second, so it is the last pill to fold.
-        <Tooltip key="threads" title={threadModelTitle}>
+        <Tooltip key="threads" title={<>{threadLines.map((l) => <Box key={l} sx={{ overflowWrap: 'anywhere' }}>{l}</Box>)}</>}>
             <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={threadModelTitle} sx={pillSx}>
                 {t('strip.threads')} ·
                 <Box component="span" sx={{ color: 'text.primary', maxWidth: '9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortModel(project.thread_model) || t('strip.threadModelAuto')}</Box>
