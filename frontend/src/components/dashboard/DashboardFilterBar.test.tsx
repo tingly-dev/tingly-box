@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import DashboardFilterBar from './DashboardFilterBar';
 import type { UsageIdentity } from '@/hooks/useDashboardData';
 
-vi.mock('@/contexts/TeamContext', () => ({
-    useTeamContext: () => ({ teams: [{ id: 'team-p', name: 'Platform' }, { id: 'team-d', name: 'Design' }] }),
-}));
+vi.mock('@/contexts/TeamContext', () => {
+    const teams = [{ id: 'team-p', name: 'Platform' }, { id: 'team-d', name: 'Design' }];
+    return { useTeamContext: () => ({ teams }), useLocalTeams: () => teams };
+});
 vi.mock('react-i18next', async (importOriginal) => ({
     ...(await importOriginal<typeof import('react-i18next')>()),
     useTranslation: () => ({

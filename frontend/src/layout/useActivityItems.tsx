@@ -44,7 +44,7 @@ import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
 import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
-import { orderTeams, teamPath } from '@/utils/team';
+import { localTeams, orderTeams, teamPath } from '@/utils/team';
 import type { ActivityItem, GatewayGroup, NavItem, NavItemBase } from './types';
 import { useProjectsWaiting } from './useProjectsWaiting';
 import ThumbImage from '@/features/image/ThumbImage';
@@ -52,10 +52,15 @@ import { THUMB_EDGE_BADGE } from '@/features/image/imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 
 // The Projects sidebar body carries @tingly/projects; lazy so the package stays
-// out of the eager bundle until the Projects item is open. The one place the
-// nav reaches into pages/, as a lazy widget rather than shared state.
+// out of the eager bundle until the Projects item is open. With TeamRemoteNav
+// below, the only places the nav reaches into pages/, as lazy widgets rather
+// than shared state.
 // oxlint-disable-next-line no-restricted-imports
 const ProjectsNav = lazy(() => import('@/pages/projects/ProjectsNav'));
+// Team's Remote tree, under its own rows (.design/team-remote-hosts.md §4):
+// the same Projects sidebar section, so lazy for the same reason.
+// oxlint-disable-next-line no-restricted-imports
+const TeamRemoteNav = lazy(() => import('@/pages/remoteHosts/TeamRemoteNav'));
 
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
 const IconWriting = tablerMui(TablerWriting);
@@ -68,7 +73,7 @@ const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[] {
     const { t, i18n } = useTranslation();
     const locale = i18n?.language;
-    const { skillIde, enableGuardrails, enableProjects, enableDesign } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const designProjects = useDesignProjects();
@@ -135,7 +140,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 icon: <IconKey sx={{fontSize: 20}} />,
                 tooltip: t('layout.teamKeysTooltip'),
             },
-            ...orderedTeams.map(team => ({
+            ...localTeams(orderedTeams).map(team => ({
                 path: teamPath(team),
                 label: team.name || team.slug,
                 subtitle: team.slug,
@@ -261,7 +266,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { group: 'dashboardOverview', path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
                     { type: 'divider' },
                     usageLink('/dashboard/users', t('layout.allTeams', { defaultValue: 'All teams' })),
-                    ...orderedTeams.map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
+                    ...localTeams(orderedTeams).map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
                 ],
             },
             // ── Use: agent ⇄ model, team, image ──
@@ -276,7 +281,14 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 // sidebar slice (.design/ui-redesign.md, 智能网关导航).
                 sections: [
                     { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconAiAgents sx={{ fontSize: 22 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
-                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
+                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'],
+                        claims: p => /^\/agent\/team(?:\/|$)/.test(p),
+                        footer: enableTeamRemoteHosts ? (onNavigate: () => void) => (
+                            <Suspense fallback={null}>
+                                <TeamRemoteNav onNavigate={onNavigate} />
+                            </Suspense>
+                        ) : undefined,
+                    },
                     // Tools: MCP first, then (after the group divider) Bench, Guardrails, Skills.
                     { key: 'tools', label: t('layout.tools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
                 ],
@@ -402,5 +414,5 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
+    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
 }

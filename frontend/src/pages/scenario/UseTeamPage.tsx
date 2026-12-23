@@ -30,6 +30,9 @@ import TeamGuideDialog from '@/components/TeamGuideDialog';
 import {useScenarioPageInternal} from '@/pages/scenario/hooks/useScenarioPageInternal.ts';
 import {ScenarioPageModalProvider} from '@/features/scenario/ScenarioPageContext';
 import {TeamScopeProvider, teamScenarioOf} from '@/features/scenario/scopeApi';
+import {useRemoteHosts} from '@/features/remoteHosts/useRemoteHosts';
+import {findTeam, teamPath} from '@/utils/team';
+import type {Team} from '@/types/team';
 import {api} from '@/services/api';
 import {useNotify} from '@/hooks/useNotify';
 import {useTeamContext} from '@/contexts/TeamContext';
@@ -43,11 +46,15 @@ const UseTeamPageContent: React.FC = () => {
     const navigate = useNavigate();
     const {teamSlug} = useParams<{teamSlug: string}>();
     const {teams, loading: teamsLoading, refresh} = useTeamContext();
-    const currentTeam = teamSlug
-        ? teams.find(team => team.slug === teamSlug)
-        : teams.find(team => team.is_default);
-    const scenario = currentTeam && !currentTeam.is_default ? `team:${currentTeam.id}` : 'team';
+    const currentTeam = findTeam(teams, teamSlug);
+    const scenario = currentTeam ? scenarioOfTeam(currentTeam) : 'team';
+    // A remote host's Team (.design/team-remote-hosts.md §4): its host's state,
+    // and the address its members use, which this box cannot know by itself.
+    const origin = currentTeam?.origin;
+    const {hosts} = useRemoteHosts(!!origin);
+    const hostStatus = origin ? hosts?.find(h => h.id === origin.host_id) : undefined;
     const {isLoading, notification, copyToClipboard, baseUrl} = useScenarioPageInternal(scenario);
+    const memberBase = origin ? hostStatus?.team_base_url?.replace(/\/+$/, '') : baseUrl;
 
     const observation = useAgentObservation(scenario);
     const access = useAccessExpanded(scenario, !observation.data?.lastRequestAt);
@@ -56,7 +63,7 @@ const UseTeamPageContent: React.FC = () => {
     // The Team's keys and the actions on them (create / enable / move / delete),
     // all worked from the key card under the header.
     const teamKeys = useTeamSharingKeys(currentTeam?.id);
-    const keyActions = useSharingKeyActions({teams, onChanged: teamKeys.reload});
+    const keyActions = useSharingKeyActions({teams, onChanged: teamKeys.reload, host: origin?.host_id});
     const keysOverview = useTeamKeysOverviewExpanded();
     const [teamGuideOpen, setTeamGuideOpen] = useState(false);
     const [teamLimitsOpen, setTeamLimitsOpen] = useState(false);
@@ -126,7 +133,7 @@ const UseTeamPageContent: React.FC = () => {
             return false;
         }
         await refresh();
-        navigate(`/agent/team/${result.data.slug}`);
+        navigate(teamPath({...result.data, is_default: false, origin: currentTeam.origin}));
         notify.success(t('teams.duplicated'));
         return true;
     };
@@ -268,19 +275,41 @@ const UseTeamPageContent: React.FC = () => {
                         actions={keyActions.tableProps}
                         onCreate={() => keyActions.openCreate(currentTeam)}
                     />
-                    {!currentTeam.enabled && <Alert severity="warning">{t('teams.disabledHint')}</Alert>}
+                    {origin && (origin.state !== 'online' || currentTeam.missing) && (
+                        <Alert severity="warning" action={(
+                            <Button color="inherit" size="small" onClick={() => navigate(`/remote-hosts/${encodeURIComponent(origin.host_id)}`)}>
+                                {t('teams.remote.openHost')}
+                            </Button>
+                        )}>
+                            {currentTeam.missing
+                                ? t('teams.remote.missing', {host: origin.host_name})
+                                : t('teams.remote.hostState', {host: origin.host_name, state: t(`remoteHosts.state.${origin.state}`, {defaultValue: origin.state})})}
+                        </Alert>
+                    )}
+                    {/* A remote Team's own state is known only while its host is connected. */}
+                    {!currentTeam.enabled && (!origin || (origin.state === 'online' && !currentTeam.missing)) && <Alert severity="warning">{t('teams.disabledHint')}</Alert>}
                     {/* Folds to one Base URL line, like the Agent pages; open until the first request. */}
-                    <AgentAccessSection expanded={access.expanded} onToggle={access.toggle} url={`${baseUrl}/tingly/team`}
-                        plugins={pluginsRow}
-                    >
-                        <Box sx={{maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH}}>
-                            {/* No API Key row: that is this instance's own key; Team members
-                                connect with their Team Key (listed above), never this one. */}
-                            <ProviderConfigCard title={t('teams.accessTitle')} baseUrlPath="/tingly/team" baseUrl={baseUrl}
-                                                onCopy={copyToClipboard} compact scenario={scenario} showPlugins={false}
-                                                showApiKeyRow={false} />
-                        </Box>
-                    </AgentAccessSection>
+                    {origin && origin.state !== 'online' ? null : memberBase ? (
+                        <AgentAccessSection expanded={access.expanded} onToggle={access.toggle} url={`${memberBase}/tingly/team`}
+                            plugins={pluginsRow}
+                        >
+                            <Box sx={{maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH}}>
+                                {/* No API Key row: that is this instance's own key; Team members
+                                    connect with their Team Key (listed above), never this one. */}
+                                <ProviderConfigCard title={t('teams.accessTitle')} baseUrlPath="/tingly/team" baseUrl={memberBase!}
+                                                    onCopy={copyToClipboard} compact scenario={scenario} showPlugins={false}
+                                                    showApiKeyRow={false} />
+                            </Box>
+                        </AgentAccessSection>
+                    ) : (
+                        <Alert severity="info" action={(
+                            <Button color="inherit" size="small" onClick={() => navigate(`/remote-hosts/${encodeURIComponent(origin!.host_id)}`)}>
+                                {t('teams.remote.openHost')}
+                            </Button>
+                        )}>
+                            {t('teams.remote.baseUrlUnknown', {host: origin?.host_name})}
+                        </Alert>
+                    )}
 
                     <CardGrid>
                     <TemplatePage key={scenario} scenario={scenario} collapsible allowDeleteRule allowReorder hideTroubleshoot />
@@ -344,11 +373,18 @@ const UseTeamPageContent: React.FC = () => {
 // which reads the provider list.
 // The page itself mounts only once the Team is known, so no read goes out
 // before it can name the Team.
+/**
+ * The page's scenario key: `team` / `team:<id>` for this box's Teams (their
+ * routing scope), `team:<host>~<id>` for a remote one (a client-side key
+ * only; the server derives the real scope from the id in the path).
+ */
+const scenarioOfTeam = (team: Team) => (team.origin ? `team:${team.id}` : teamScenarioOf(team.id, team.is_default));
+
 const UseTeamPage: React.FC = () => {
     const navigate = useNavigate();
     const {teamSlug} = useParams<{teamSlug: string}>();
     const {teams, loading} = useTeamContext();
-    const team = teamSlug ? teams.find(t => t.slug === teamSlug) : teams.find(t => t.is_default);
+    const team = findTeam(teams, teamSlug);
 
     useEffect(() => {
         if (loading || team) return;
@@ -358,7 +394,7 @@ const UseTeamPage: React.FC = () => {
 
     if (!team) return <PageLayout loading loadingContent={<ScenarioPageSkeleton />}>{null}</PageLayout>;
     return (
-        <TeamScopeProvider teamId={team.id} scenario={teamScenarioOf(team.id, team.is_default)}>
+        <TeamScopeProvider teamId={team.id} scenario={scenarioOfTeam(team)} host={team.origin?.host_id}>
             <ScenarioPageModalProvider><UseTeamPageContent /></ScenarioPageModalProvider>
         </TeamScopeProvider>
     );

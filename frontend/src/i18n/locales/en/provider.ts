@@ -378,6 +378,12 @@ export default {
     "duplicateDescription": "Creates a new team with the same model routing. Team Keys are not copied; the new team starts without any. {{team}} stays unchanged.",
     "duplicated": "Team duplicated",
     "duplicateFailed": "Failed to duplicate team",
+    "remote": {
+      "hostState": "{{host}} ({{state}}): this Team's page works again once the host is connected",
+      "openHost": "Open host",
+      "missing": "{{host}} no longer lists this Team. Remove it from the host's Teams, or check the host.",
+      "baseUrlUnknown": "Members reach this Team at {{host}}'s own address, which this box does not know. Set it as the Team URL on the host page."
+    },
     "deleteConfirm": "Delete {{team}} and its model routing? Move or delete all of its Team Keys first.",
     "loadFailed": "Failed to load teams",
     "saveFailed": "Failed to save team",

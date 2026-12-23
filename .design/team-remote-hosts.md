@@ -3,8 +3,8 @@
 > Status: **T1–T5 decided and built** (user: no compatibility layer, the
 > Team API moves to `/api/v2/teams`). **Decided (user):** this box may manage
 > a remote host's Team rules and Sharing Keys; that host's providers stay
-> read-only (T4). The gateway (§3) and UI (§4) are built on that basis, with
-> the recommended answers to Q2–Q4 as defaults until the user rules on them.
+> read-only (T4). The gateway (§3) and UI (§4) are built on that basis; Q2–Q4
+> are decided with the recommended answers (§6).
 > Builds on [remote-hosts.md](./remote-hosts.md) (D14 gateway) and
 > [team.md](./team.md) (Team, Sharing Keys). Endpoint audit:
 > [.research/team-endpoints-inventory.md](../.research/team-endpoints-inventory.md).
@@ -185,9 +185,9 @@ dialog as chosen projects. Local state only; choosing never writes the remote.
 
 Why: same model as D12 (offline rows render from the last known name; nothing
 of the remote is mirrored). The alternative, "every Team of every connected
-host", is open question Q2.
+host", was rejected in Q2.
 
-### G5 — Polls do not hold a tunnel open (proposed)
+### G5 — Polls do not hold a tunnel open (decided)
 
 The Team page polls (observation 30 s, logs 5 s, limits status 4 s). These
 are passive reads (`_background=1`, as the Projects sidebar does since the
@@ -228,29 +228,48 @@ its Projects on. A host with neither stays in the error state.
 Two power-ups, not one: `remote_hosts` (**Remote · Projects**) keeps the
 Workspace side, and `team_remote_hosts` (**Remote · Team**) switches the Team
 side on: the Team gateway, the remote tree in the Team sidebar and the Teams
-block of the host page. The hosts themselves (their API, secrets, connections)
-serve both, so they are on while either switch is. Decided by the user; it
-also lets each trust path (running threads on a host, editing its routing and
-keys) be turned on alone.
+block of the host page. Host management is one and the same under either
+switch (decided by the user): the same hosts, host page, dialog, secrets and
+connections, on while either switch is; a switch only turns its side's
+features on, never moves or forks the management of hosts. It also lets each
+trust path (running threads on a host, editing its routing and keys) be
+turned on alone.
 
-## 4. UI
+## 4. UI (decided)
 
-Reuses the Projects remote patterns; no new components.
+Reuses existing pieces; no new components.
 
-- **Team sidebar**: local Team rows as today; then, with the flag on, one
-  group header per host that has chosen Teams (the same header line as the
-  Workspace Remote group: status dot, host name linking to the host page,
-  fold), its Teams under it. No new accent colour.
-- **Host page** (`/remote-hosts/{id}`): a "Teams" block beside "Projects",
-  with **Choose Teams** (the chosen-projects dialog) and **New Team**
-  (`POST /teams?host=`).
-- **Remote Team page**: the same `UseTeamPage`, addressed by
-  `<host>~<team_id>`. Differences: the host banner when not connected (as on a
-  remote project page), no provider add/edit/OAuth/import/probe shortcuts, no
-  HTTP-log tab, and the member Base URL (Q3). Duplicate stays on the same host.
-- **Team Keys page**: grouped by machine, then Team. Move lists only Teams of
-  the key's machine.
-- **Mock mode**: Team gateway handlers next to `remoteGatewayHandlers`, so the
+- **Team sidebar**: this box's Team rows stay exactly as they are (flat,
+  slug captions, Add Team adds a Team to this box). With **Remote · Team** on,
+  a **Remote** tree follows them in the same scroll: the Workspace sidebar's
+  Remote section (status dot, host name linking to the host page, fold, an
+  **Add remote** "+"), with each host's chosen Teams under its header and
+  **Add teams** (to the host page) when none are chosen. Decided by the user:
+  remote Teams get a tree like Projects', the local list is not changed. The
+  tree is a section footer of the rail's Team section, drawn by the Projects
+  sidebar component, lazy like the Workspace sidebar. Dashboard, usage and
+  identity filters list this box's Teams only (Q4).
+- **Host page** (`/remote-hosts/{id}`): each block follows its switch, the
+  Projects block **Remote · Projects** and the Teams block **Remote · Team**.
+  It is the one host page whichever switch is on, under Workspace in the
+  nav; with only Team's switch on it opens even while the Projects power-up
+  is off. The Workspace sidebar's Remote section still shows only with
+  **Remote · Projects** on (decided by the user: a side that is off shows
+  nothing). The Teams block has
+  **Add/Manage teams** (the chosen-projects dialog, given `kind="teams"`) and
+  **New team** (the name dialog of Duplicate; `POST /api/v2/teams?host=`,
+  which the gateway adds to the chosen Teams). The host dialog has an
+  optional **Team URL** (Q3).
+- **Remote Team page**: the same `UseTeamPage` at `/agent/team/<host>~<slug>`,
+  in a Team scope that carries the host. Differences: a banner when the host
+  is not connected or no longer lists the Team, with **Open host**; the Base
+  URL is the host's Team URL, or a hint to set it; no Connect AI, provider
+  edit or probes (T4); no HTTP-log tab; key moves only within the host;
+  Duplicate stays on the host.
+- **Team Keys page**: the merged key list, grouped by Team; a remote group's
+  caption names its host.
+- **Mock mode**: `remoteTeamGatewayHandlers` answer a host's Teams from the
+  local Team mock (dev-box: Default; gpu-rig, reconnecting: Research), so the
   remote states can be screenshotted.
 
 ## 5. Risks
@@ -279,21 +298,21 @@ Reuses the Projects remote patterns; no new components.
   `/openai/v1/models` and `/anthropic/v1/models`, which appear unregistered;
   check before T1 whether it is dead code or a bug.
 
-## 6. Open questions
+## 6. Questions put to the user (decided)
 
-Q1 (managing a remote host's Team rules and keys) is decided: yes, with that
-host's providers read-only. Q2–Q4 are open; the implementation uses the
-recommended answer of each until the user decides.
+All four are decided by the user: Q1 as asked, Q2–Q4 with the recommended
+answer.
 
-- **Q2** Chosen Teams (G4) or every Team of a connected host? (Recommended,
-  used: chosen, for parity with projects and offline rows.)
+- **Q1** May this box manage a remote host's Team rules and keys? Yes; that
+  host's providers stay read-only.
+- **Q2** Chosen Teams (G4) or every Team of a connected host? Chosen, for
+  parity with projects and offline rows.
 - **Q3** The member Base URL on a remote Team page: this box only knows the
-  remote's loopback endpoint. Add an optional per-host `team_base_url`, or
-  show a hint to use the host's own URL? (Recommended, used: optional field,
-  hint when empty.)
-- **Q4** `/dashboard/users` (member usage): leave it local in this work, or
-  merge hosts later? (Recommended, used: local now; a remote Team's usage
-  shows on its own page, in the log dialog's Usage tab.)
+  remote's loopback endpoint. An optional per-host `team_base_url`, with a
+  hint to set it when empty.
+- **Q4** `/dashboard/users` (member usage): local in this work; a remote
+  Team's usage shows on its own page, in the log dialog's Usage tab. Merging
+  hosts there can come later.
 
 ## 7. Rejected options
 

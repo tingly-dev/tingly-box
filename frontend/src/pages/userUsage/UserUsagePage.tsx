@@ -51,7 +51,7 @@ import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams }
 import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from '@/components/dashboard/usageRanges';
 import { TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
-import { useTeamContext } from '@/contexts/TeamContext';
+import { useLocalTeams, useTeamContext } from '@/contexts/TeamContext';
 import { teamScopeValue } from '@/features/dashboard/identityScope';
 
 const UserUsageSkeleton = () => (
@@ -73,7 +73,8 @@ const UserUsageSkeleton = () => (
 
 export default function UserUsagePage() {
     const { teamId } = useParams();
-    const { teams, loading, error, refresh } = useTeamContext();
+    const { loading, error, refresh } = useTeamContext();
+    const teams = useLocalTeams();
     const { t } = useTranslation();
     const [params] = useSearchParams();
     if (loading && !teams.length) return <UserUsageSkeleton />;
@@ -105,7 +106,7 @@ function UsageScope({ teamId }: { teamId?: string }) {
     const setRange = (value: TimeRange) => setParams({ ...Object.fromEntries(params), range: value });
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const detailPanelRef = useRef<HTMLDivElement>(null);
-    const { teams } = useTeamContext();
+    const teams = useLocalTeams();
 
     const {
         loadRosters,

@@ -80,6 +80,8 @@ export interface RailSection {
     ungrouped?: boolean;
     /** Pages of this section that have no sidebar row (a deleted team's URL, /mcp/sources). */
     claims?: (pathname: string) => boolean;
+    /** Drawn under the section's rows, in the same scroll (Team's Remote tree). `onNavigate` closes a drawer or flyout. */
+    footer?: (onNavigate: () => void) => ReactNode;
 }
 
 export interface ActivityItem {

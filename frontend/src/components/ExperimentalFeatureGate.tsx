@@ -84,4 +84,15 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
     return children;
 };
 
+/**
+ * A remote host's page is one page for both remote switches
+ * (.design/team-remote-hosts.md G9): with Team's on it opens even while the
+ * Projects power-up is off; otherwise it is gated with Workspace.
+ */
+export const RemoteHostGate = ({ children }: { children: ReactNode }) => {
+    const flags = useFeatureFlags();
+    if (!flags.loading && flags.enableTeamRemoteHosts) return children;
+    return <ExperimentalFeatureGate feature="projects">{children}</ExperimentalFeatureGate>;
+};
+
 export default ExperimentalFeatureGate;

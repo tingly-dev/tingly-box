@@ -19,27 +19,37 @@ import {
 import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { Folder, FolderOpen } from '@/components/icons';
+import { Folder, FolderOpen, Users } from '@/components/icons';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
-import type { RemoteHostStatus, RemoteProject, RemoteProjectRef } from '@/features/remoteHosts/types';
+import type { RemoteHostStatus, RemoteProject, RemoteProjectRef, RemoteTeamRef } from '@/features/remoteHosts/types';
 
 interface Props {
     host: RemoteHostStatus | null;
     open: boolean;
     onClose: () => void;
     onSaved: (host: RemoteHostStatus) => void;
+    /** What is chosen: the host's projects (Workspace) or its Teams (Team section). */
+    kind?: 'projects' | 'teams';
 }
 
+// A candidate row: a project, or a Team shown with the same fields.
+type Row = RemoteProject & { slug?: string; is_default?: boolean };
+
+const teamRow = (team: RemoteTeamRef): Row => ({ id: team.id, name: team.name, type: 'project', slug: team.slug, is_default: team.is_default });
+
 /**
- * Choose which of a host's projects this Workspace shows. The list of
+ * Choose which of a host's projects this Workspace shows, or which of its
+ * Teams the Team section shows (.design/team-remote-hosts.md G4). The list of
  * candidates comes from the remote (read-only); the choice is saved locally
- * with the host. Offline, the chosen projects are listed and can be dropped.
+ * with the host. Offline, the chosen ones are listed and can be dropped.
  */
-export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: Props) {
+export default function RemoteProjectsDialog({ host, open, onClose, onSaved, kind = 'projects' }: Props) {
+    const teams = kind === 'teams';
+    const keyOf = (k: string) => (teams ? `remoteHosts.teamPicker.${k}` : `remoteHosts.picker.${k}`);
     const { t } = useTranslation();
-    const [candidates, setCandidates] = useState<RemoteProject[] | null>(null);
+    const [candidates, setCandidates] = useState<Row[] | null>(null);
     const [selected, setSelected] = useState<Set<string>>(new Set());
-    const [rejected, setRejected] = useState<RemoteProjectRef[]>([]);
+    const [rejected, setRejected] = useState<{ id: string; name: string }[]>([]);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
 
@@ -52,33 +62,37 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: P
     useEffect(() => {
         const h = latest.current;
         if (!open || !h) return;
-        setSelected(new Set((h.projects ?? []).map((p) => p.id)));
+        const chosenRefs: { id: string; name: string }[] = teams ? h.teams ?? [] : h.projects ?? [];
+        setSelected(new Set(chosenRefs.map((p) => p.id)));
         setCandidates(null);
         setRejected([]);
         setError('');
         setBusy(false);
         if (h.state !== 'online') return;
         let alive = true;
-        remoteHostsApi
-            .projects(h.id)
-            .then((res) => {
+        const load: Promise<Row[]> = teams
+            ? remoteHostsApi.teams(h.id).then((res) => res.teams.map(teamRow))
+            : remoteHostsApi.projects(h.id).then((res) => res.projects ?? []);
+        load
+            .then((list) => {
                 if (!alive) return;
-                const list = res.projects ?? [];
                 setCandidates(list);
                 // Chosen ones the host no longer reports are shown apart; the
                 // remote is authoritative.
                 const ids = new Set(list.map((p) => p.id));
-                setRejected((h.projects ?? []).filter((p) => !ids.has(p.id)));
+                setRejected(chosenRefs.filter((p) => !ids.has(p.id)));
             })
             .catch((e) => alive && setError((e as Error).message));
         return () => {
             alive = false;
         };
-    }, [open, host?.id, host?.state]);
+    }, [open, host?.id, host?.state, teams]);
 
     if (!host) return null;
 
-    const rows: RemoteProject[] = candidates ?? (host.projects ?? []).map((p) => ({ id: p.id, name: p.name, type: p.type ?? 'project' }));
+    const rows: Row[] = candidates ?? (teams
+        ? (host.teams ?? []).map(teamRow)
+        : (host.projects ?? []).map((p) => ({ id: p.id, name: p.name, type: p.type ?? 'project' })));
     const known = new Set(rows.map((r) => r.id));
     const shown = rows.filter((r) => !rejected.some((x) => x.id === r.id));
     const toggle = (id: string) => {
@@ -94,10 +108,10 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: P
         setBusy(true);
         setError('');
         try {
-            const refs: RemoteProjectRef[] = shown
-                .filter((p) => selected.has(p.id))
-                .map((p) => ({ id: p.id, name: p.name, type: p.type, path: p.type === 'folder' ? p.path : undefined }));
-            const saved = await remoteHostsApi.setProjects(host.id, refs);
+            const picked = shown.filter((p) => selected.has(p.id));
+            const saved = teams
+                ? await remoteHostsApi.setTeams(host.id, picked.map((p): RemoteTeamRef => ({ id: p.id, name: p.name, slug: p.slug ?? '', is_default: p.is_default })))
+                : await remoteHostsApi.setProjects(host.id, picked.map((p): RemoteProjectRef => ({ id: p.id, name: p.name, type: p.type, path: p.type === 'folder' ? p.path : undefined })));
             onSaved(saved.host);
         } catch (e) {
             setError((e as Error).message);
@@ -111,7 +125,7 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: P
     return (
         <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
             <DialogHeader
-                title={t('remoteHosts.picker.title', { name: host.name })}
+                title={t(keyOf('title'), { name: host.name })}
                 titleId="remote-projects-dialog-title"
                 closeLabel={t('common.close')}
                 onClose={onClose}
@@ -119,9 +133,9 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: P
             />
             <DialogContent dividers={false}>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                    {t('remoteHosts.picker.intro')}
+                    {t(keyOf('intro'))}
                 </Typography>
-                {!online && <Alert severity="info" sx={{ mb: 1.5 }}>{t('remoteHosts.picker.offline')}</Alert>}
+                {!online && <Alert severity="info" sx={{ mb: 1.5 }}>{t(keyOf('offline'))}</Alert>}
                 {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
 
                 {online && candidates === null && !error && (
@@ -130,7 +144,7 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: P
 
                 {shown.length === 0 && candidates !== null && !error && (
                     <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-                        {t('remoteHosts.picker.empty')}
+                        {t(keyOf('empty'))}
                     </Typography>
                 )}
 
@@ -143,12 +157,14 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: P
                                     <ListItemButton onClick={() => toggle(project.id)} sx={{ px: 1, py: 0.75, gap: 0.5 }}>
                                         <Checkbox edge="start" tabIndex={-1} disableRipple checked={selected.has(project.id)} sx={{ p: 0.5 }} />
                                         <ListItemIcon sx={{ minWidth: 30, '& svg': { fontSize: 16 } }}>
-                                            {project.type === 'folder' ? <Folder /> : <FolderOpen />}
+                                            {teams ? <Users /> : project.type === 'folder' ? <Folder /> : <FolderOpen />}
                                         </ListItemIcon>
                                         <ListItemText
                                             primary={project.name}
                                             secondary={
-                                                project.type === 'folder'
+                                                teams
+                                                    ? project.slug
+                                                    : project.type === 'folder'
                                                     ? t('remoteHosts.workdir')
                                                     : project.threads
                                                       ? `${project.threads.waiting} ${t('remoteHosts.waiting')} · ${project.threads.working} ${t('remoteHosts.working')}`
@@ -166,20 +182,20 @@ export default function RemoteProjectsDialog({ host, open, onClose, onSaved }: P
 
                 {rejected.length > 0 && (
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
-                        {t('remoteHosts.picker.missing', { names: rejected.map((p) => p.name).join(', ') })}
+                        {t(keyOf('missing'), { names: rejected.map((p) => p.name).join(', ') })}
                     </Typography>
                 )}
 
                 {known.size > 0 && (
                     <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mt: 1.5 }}>
-                        {t('remoteHosts.picker.chosen', { count: chosen, total: shown.length })}
+                        {t(keyOf('chosen'), { count: chosen, total: shown.length })}
                     </Typography>
                 )}
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
                 <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
                 <Button variant="contained" onClick={() => void save()} disabled={busy || (online && candidates === null && !error)}>
-                    {busy ? <CircularProgress size={18} /> : t('remoteHosts.picker.save')}
+                    {busy ? <CircularProgress size={18} /> : t(keyOf('save'))}
                 </Button>
             </DialogActions>
         </Dialog>

@@ -47,6 +47,13 @@ export interface ScopeApi {
     getRequest(id: string): Promise<{data?: any; error?: any; response: Response}>;
     /** The trace of a request; the scenario routes look it up by trace id. */
     getRequestTrace(requestId: string, traceId: string): Promise<{data?: any; error?: any; response: Response}>;
+    /** The remote host the scope's Team lives on; undefined for this box. */
+    host?: string;
+    /**
+     * Whether provider writes (add, edit, OAuth, import, probe) are offered:
+     * only for this box's providers; a remote host's are read-only (T4).
+     */
+    providerWrites: boolean;
     /** Whether instance-wide things (the HTTP request log, the model token) belong on this page. */
     instanceWide: boolean;
 }
@@ -90,14 +97,18 @@ export const scenarioScope: ScopeApi = {
         return client.GET('/api/v1/traces/{trace_id}', {headers, params: {path: {trace_id: traceId}}});
     },
     instanceWide: true,
+    providerWrites: true,
 };
 
 /** A Team's routing scope: `team` for the default Team, `team:<id>` otherwise. */
 export const teamScenarioOf = (teamId: string, isDefault: boolean) => (isDefault ? 'team' : `team:${teamId}`);
 
-/** The scope of one Team, on /api/v2/teams. */
-export function teamScope(teamId: string, scenario: string): ScopeApi {
+/** The scope of one Team, on /api/v2/teams; `host` for a remote host's Team. */
+export function teamScope(teamId: string, scenario: string, host?: string): ScopeApi {
     const mine = (s: string) => s === scenario;
+    // A remote Team's polls (observation, the log's auto-refresh) use the open
+    // tunnel without opening or pinning one (G5).
+    const passive = (params: any) => (host ? {...params, _background: '1'} : params);
     return {
         key: `team:${teamId}`,
         getRules: (s) => (mine(s) ? teamApi.getRules(teamId) : api.getRules(s)),
@@ -105,34 +116,36 @@ export function teamScope(teamId: string, scenario: string): ScopeApi {
         updateRule: (uuid, data) => teamApi.updateRule(teamId, uuid, data),
         deleteRule: (uuid) => teamApi.deleteRule(teamId, uuid),
         reorderRules: (s, uuids) => (mine(s) ? teamApi.reorderRules(teamId, uuids) : api.reorderRules(s, uuids)),
-        getRuleFlagRegistry: () => teamApi.getRuleFlagRegistry(),
+        getRuleFlagRegistry: () => teamApi.getRuleFlagRegistry(host),
         getScenarioConfig: (s) => (mine(s) ? teamApi.getScenarioConfig(teamId) : api.getScenarioConfig(s)),
         setScenarioConfig: (s, config) => (mine(s) ? teamApi.setScenarioConfig(teamId, config) : api.setScenarioConfig(s, config)),
         getScenarioFlags: (s) => (mine(s) ? teamApi.getScenarioFlags(teamId) : api.getScenarioFlags(s)),
         getScenarioStringFlag: (s, flag) => (mine(s) ? teamApi.getScenarioStringFlag(teamId, flag) : api.getScenarioStringFlag(s, flag)),
         setScenarioStringFlag: (s, flag, value) => (mine(s) ? teamApi.setScenarioStringFlag(teamId, flag, value) : api.setScenarioStringFlag(s, flag, value)),
-        getUsageRecords: (params) => (mine(params?.scenario ?? scenario) ? teamApi.getUsageRecords(teamId, params) : api.getUsageRecords(params)),
-        getUsageStats: (params) => (mine(params?.scenario ?? scenario) ? teamApi.getUsageStats(teamId, params) : api.getUsageStats(params)),
-        getProviders: () => teamApi.getProviders(),
-        getProvider: (uuid) => teamApi.getProvider(uuid),
-        getProviderModelsByUUID: (uuid) => teamApi.getProviderModels(uuid),
-        updateProviderModelsByUUID: (uuid) => teamApi.refreshProviderModels(uuid),
-        getWebToolSetup: () => teamApi.getWebToolSetup(),
-        getMCPConfig: () => teamApi.getMCPConfig(),
-        quotaBatch: (uuids) => teamApi.quotaBatch(uuids),
-        quotaRefresh: (uuid) => teamApi.quotaRefresh(uuid),
-        listRequests: (query) => teamApi.listRequests(teamId, query),
+        getUsageRecords: (params) => (mine(params?.scenario ?? scenario) ? teamApi.getUsageRecords(teamId, passive(params)) : api.getUsageRecords(params)),
+        getUsageStats: (params) => (mine(params?.scenario ?? scenario) ? teamApi.getUsageStats(teamId, passive(params)) : api.getUsageStats(params)),
+        getProviders: () => teamApi.getProviders(host),
+        getProvider: (uuid) => teamApi.getProvider(uuid, host),
+        getProviderModelsByUUID: (uuid) => teamApi.getProviderModels(uuid, host),
+        updateProviderModelsByUUID: (uuid) => teamApi.refreshProviderModels(uuid, host),
+        getWebToolSetup: () => teamApi.getWebToolSetup(host),
+        getMCPConfig: () => teamApi.getMCPConfig(host),
+        quotaBatch: (uuids) => teamApi.quotaBatch(uuids, host),
+        quotaRefresh: (uuid) => teamApi.quotaRefresh(uuid, host),
+        listRequests: (query) => teamApi.listRequests(teamId, passive(query)),
         getRequest: (id) => teamApi.getRequest(teamId, id),
         getRequestTrace: (requestId) => teamApi.getRequestTrace(teamId, requestId),
         instanceWide: false,
+        host,
+        providerWrites: !host,
     };
 }
 
 const ScopeContext = createContext<ScopeApi>(scenarioScope);
 
 /** Gives the subtree a Team's scope. */
-export function TeamScopeProvider({teamId, scenario, children}: {teamId: string; scenario: string; children: ReactNode}) {
-    const scope = useMemo(() => teamScope(teamId, scenario), [teamId, scenario]);
+export function TeamScopeProvider({teamId, scenario, host, children}: {teamId: string; scenario: string; host?: string; children: ReactNode}) {
+    const scope = useMemo(() => teamScope(teamId, scenario, host), [teamId, scenario, host]);
     return <ScopeContext.Provider value={scope}>{children}</ScopeContext.Provider>;
 }
 

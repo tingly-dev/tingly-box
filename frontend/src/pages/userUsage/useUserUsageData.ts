@@ -5,7 +5,7 @@ import { orderTeams } from '@/utils/team';
 import type { AggregatedStat } from '@/components/dashboard';
 import api from '@/services/api';
 import { loadUsageTokens } from '@/features/dashboard/usageTokens';
-import { useTeamContext } from '@/contexts/TeamContext';
+import { useLocalTeams } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { buildTimeParams } from './userUsageModel';
 import type { APITokenInfo, TimeRange, UserUsageRow } from './userUsageModel';
@@ -46,7 +46,7 @@ function aggregate(items: AggregatedStat[]) {
 
 export function useUserUsageData(range: TimeRange, teamId?: string) {
     const { t } = useTranslation();
-    const { teams } = useTeamContext();
+    const teams = useLocalTeams();
     const [tokens, setTokens] = useState<APITokenInfo[]>([]);
     const [userStats, setUserStats] = useState<AggregatedStat[]>([]);
     const [modelRoster, setModelRoster] = useState<AggregatedStat[]>([]);

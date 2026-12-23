@@ -8,9 +8,10 @@ vi.mock('react-i18next', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({
-    teams: [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }], loading: false,
-}) }));
+vi.mock('@/contexts/TeamContext', () => {
+    const teams = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }];
+    return { useTeamContext: () => ({ teams, loading: false }), useLocalTeams: () => teams };
+});
 vi.mock('@/services/api', () => ({ default: { listAPITokens: vi.fn(), getUsageStats: vi.fn() } }));
 afterEach(cleanup);
 

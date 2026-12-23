@@ -5,7 +5,7 @@ import { accountKey, accountSearchText, fetchModelsForAccount } from './userUsag
 import api from '@/services/api';
 
 const state = vi.hoisted(() => ({teams: [{id: 'a', name: 'Project A'}, {id: 'b', name: 'Project B'}]}));
-vi.mock('@/contexts/TeamContext', () => ({useTeamContext: () => state}));
+vi.mock('@/contexts/TeamContext', () => ({useTeamContext: () => state, useLocalTeams: () => state.teams}));
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (_: string, options: {defaultValue: string}) => options.defaultValue})}));
 vi.mock('@/services/api', () => ({default: {listAPITokens: vi.fn(), getUsageStats: vi.fn()}}));
 

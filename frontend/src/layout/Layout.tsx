@@ -284,6 +284,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 <Sidebar
                     sidebarItems={sidebarItems}
                     body={activeSidebar}
+                    footer={activeSection?.footer}
                     activeActivityLabel={activeActivityLabel}
                     onClose={() => setMobileOpen(false)}
                     headerAction={sidebarHeaderAction}
@@ -305,6 +306,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                         <Sidebar
                             sidebarItems={sidebarItems}
                             body={activeSidebar}
+                            footer={activeSection?.footer}
                             activeActivityLabel={activeActivityLabel}
                             onClose={() => { setFlyoutOpen(false); setMobileOpen(false); }}
                             headerAction={sidebarHeaderAction}

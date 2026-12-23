@@ -23,6 +23,8 @@ beforeAll(async () => {
     await i18n.changeLanguage('en');
     localStorage.setItem('user_auth_token', 'test');
     server.events.on('request:start', ({ request }) => {
+        // The mock gateway's own hop to the local mock is not the page's request.
+        if (request.headers.get('x-mock-local')) return;
         const { pathname, search } = new URL(request.url);
         if (pathname.startsWith('/api/')) requested.push(`${request.method} ${pathname}${search}`);
     });
@@ -82,5 +84,24 @@ describe('Team page requests', () => {
         }, { timeout: 5000 });
         await new Promise((r) => setTimeout(r, 300));
         expect(requested.filter((r) => !r.split(' ')[1].startsWith('/api/v2/teams'))).toEqual([]);
+    }, 15000);
+
+    it("a remote host's Team goes through the gateway by its <host>~<id>", async () => {
+        const remote = 'dev-box~00000000-0000-0000-0000-000000000001';
+        renderTeam('/agent/team/dev-box~default');
+        await waitFor(() => {
+            expect(requested.some((r) => r.startsWith(`GET /api/v2/teams/${remote}/rules`))).toBe(true);
+            expect(requested.some((r) => r.startsWith(`GET /api/v2/teams/${remote}/keys`))).toBe(true);
+        }, { timeout: 5000 });
+        // The members' address is the host's, not this box's.
+        await screen.findAllByText(/dev-box\.example\.com\/tingly\/team/);
+        await new Promise((r) => setTimeout(r, 500));
+        const teamCalls = requested.filter((r) => r.split(' ')[1].startsWith('/api/v2/teams'));
+        // Catalog reads name the host; polls neither open nor pin its tunnel.
+        expect(teamCalls.filter((r) => r.includes('/api/v2/teams/catalog/')).every((r) => r.includes('host=dev-box'))).toBe(true);
+        expect(teamCalls.filter((r) => r.includes('/usage/')).every((r) => r.includes('_background=1'))).toBe(true);
+        // Nothing of this box's own Team scope is read for it.
+        expect(teamCalls.some((r) => r.includes('/api/v2/teams/00000000-0000-0000-0000-000000000001/'))).toBe(false);
+        expect(requested.filter((r) => !r.split(' ')[1].startsWith('/api/v2/teams') && !r.split(' ')[1].startsWith('/api/v1/remote-hosts') && !bundled.some((b) => r.split(' ')[1].startsWith(b)))).toEqual([]);
     }, 15000);
 });

@@ -8,6 +8,7 @@ import {useNavigate} from 'react-router-dom';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import RuleCard from '@/components/RuleCard.tsx';
 import ConnectAIDialogs from '@/components/ConnectAIDialogs';
+import {useScopeApi} from '@/features/scenario/scopeApi';
 import UnifiedCard from '@/components/UnifiedCard';
 import { EntryGuideDialog } from '@/components/tier/EntryGuideDialog';
 import type {TemplatePageProps} from './TemplatePage.types';
@@ -51,6 +52,7 @@ let routingGuideAutoOpenedThisSession = false;
 const TemplatePage: React.FC<TemplatePageProps> = (props) => {
     // Get modal state from context (shared with ProviderConfigCard)
     const { t } = useTranslation();
+    const scope = useScopeApi();
     const { showTokenModal, setShowTokenModal, token, copyToClipboard } = useScenarioPageModal();
 
     // Internal mode: fetch all data internally (excluding modal - that's from context).
@@ -336,13 +338,14 @@ const TemplatePage: React.FC<TemplatePageProps> = (props) => {
             collapsible={collapsible}
             allExpanded={allExpanded}
             onToggleExpandAll={handleToggleExpandAll}
-            showAddApiKeyButton={showAddApiKeyButton}
+            // A remote host's providers are read-only here (T4): no Connect AI, no probes.
+            showAddApiKeyButton={showAddApiKeyButton && scope.providerWrites}
             onAddApiKeyClick={handleAddApiKeyClick}
             allowAddRule={allowAddRule}
             onCreateRule={handleCreateRule}
             showExpandCollapseButton={showExpandCollapseButton}
             onViewLogs={scenario && !hideTroubleshoot ? () => setLogDialogOpen(true) : undefined}
-            onProbeAll={rules.length > 0 ? handleProbeAll : undefined}
+            onProbeAll={rules.length > 0 && scope.providerWrites ? handleProbeAll : undefined}
             onShowGuide={() => setShowGuide(true)}
             scenario={scenario}
         />
@@ -358,13 +361,14 @@ const TemplatePage: React.FC<TemplatePageProps> = (props) => {
         // paste a config snippet for auto-detection.
         return (
             <UnifiedCard size="full" title={title}>
+                {/* A remote host's providers are added on that host (T4). */}
                 <EmptyState
                     title={t('templatePage.noProviders.title')}
-                    description={t('templatePage.noProviders.description')}
-                    primaryAction={{
+                    description={scope.providerWrites ? t('templatePage.noProviders.description') : t('templatePage.noProviders.remote')}
+                    primaryAction={scope.providerWrites ? {
                         label: t('templatePage.noProviders.action'),
                         onClick: onAddApiKeyClick || (() => navigate('/help')),
-                    }}
+                    } : undefined}
                 />
             </UnifiedCard>
         );
