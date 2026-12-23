@@ -118,7 +118,8 @@ creates a thread in a project with the same session id (TEP #2063 step 5).
   Every profile/model choice uses the host's one model menu: thread and Workdir
   sessions, the new-session form, the coordinator composer, the thread defaults
   above it and the fields in project settings (and project defaults). The
-  settings fields only look like form controls; a pick still waits for Save. Keep current tiers directly selectable; browsing another profile
+  settings fields only look like form controls; a pick still waits for Save.
+  Keep current tiers directly selectable; browsing another profile
   previews its tiers alongside them (one level at a time on narrow screens).
   Only the final choice submits the profile and tier, including the default
   tier. Check the effective profile directly, even when supplied by the
