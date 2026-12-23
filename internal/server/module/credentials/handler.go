@@ -39,7 +39,7 @@ const (
 type Credential struct {
 	// ID is opaque to the client; it is sent back to Reveal and Rotate.
 	ID string `json:"id"`
-	// Group is the section: access, sharing, remote, signing (system);
+	// Group is the section: access, remote, signing (system);
 	// webtool, mcp, bot, github (tools).
 	Group string `json:"group"`
 	// Key names the kind of secret (user_token, model_token, mcp_token,
@@ -100,7 +100,6 @@ type AuditFunc func(action string, details map[string]any, success bool, message
 // Deps are the stores the handler reads. Any may be nil; its rows are skipped.
 type Deps struct {
 	Config      *config.Config
-	APITokens   *db.APITokenStore
 	BotSettings *db.ImBotSettingsStore
 	// RemoteHosts returns the manager when remote hosts are available.
 	RemoteHosts func() *remotehost.Manager

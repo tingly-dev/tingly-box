@@ -63,6 +63,8 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	// Create authenticated API groups
 	apiV1 := manager.NewGroup("api", "v1", "")
 	apiV1.Router.Use(s.getUserAuthMiddleware())
+	// v1 reads Team data but no longer changes it (.design/team-remote-hosts.md T6).
+	apiV1.Router.Use(s.teamScopeGuard())
 	apiV2 := manager.NewGroup("api", "v2", "")
 	apiV2.Router.Use(s.getUserAuthMiddleware())
 
