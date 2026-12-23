@@ -42,8 +42,8 @@ import { useHostName, useProjectsHost } from '../host/ProjectsHost';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { readLocal, writeLocal } from '../utils/storage';
 import { hostOf } from '../utils/hosts';
-import { MachineProvider } from '../host/machine';
-import { needsUser } from '../components/project/threadStatus';
+import { MachineProvider, useRemoteResume } from '../host/machine';
+import { byRecentUpdate, needsUser } from '../components/project/threadStatus';
 import { ControlTooltip } from '../components/ControlTooltip';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
 import { preloadMarkdown } from '../components/Markdown';
@@ -303,6 +303,8 @@ function ProjectPaneBody() {
         }
     }, [id, show, refreshDecisions]);
 
+    useRemoteResume(() => void load());
+
     const loadThread = useCallback(async (tid: string) => {
         try {
             const d = await unwrap(api.GET('/api/v1/projects/threads/{id}', { params: { path: { id: tid } } }));
@@ -552,7 +554,7 @@ function ProjectPaneBody() {
     const openStatusList = (label: string, list: Thread[], anchor: HTMLElement) => setStatusList({ label, threads: list, anchor });
     const closeStatusList = () => setStatusList(null);
     const openStatusThreads = (status: string, anchor: HTMLElement) =>
-        openStatusList(t(`overview.group.${status}`), threads.filter((th) => th.status === status), anchor);
+        openStatusList(t(`overview.group.${status}`), threads.filter((th) => th.status === status).sort(byRecentUpdate), anchor);
     const clearDrill = () => setParams((p) => {
         p.delete('focus');
         p.delete('task');

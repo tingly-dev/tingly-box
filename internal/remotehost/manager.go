@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/rand"
 	"net"
 	"net/http"
 	"os"
@@ -111,7 +110,7 @@ type Manager struct {
 	subs  map[chan RemoteHostStatus]struct{}
 }
 
-// NewManager builds the hosts and starts the enabled ones. A bad secrets file
+// NewManager loads the hosts without opening tunnels. A bad secrets file
 // fails closed: the caller should log and leave Remote unavailable until it is
 // fixed.
 func NewManager(parent context.Context, configs []HostConfig, secretsPath string) (*Manager, error) {
@@ -136,33 +135,7 @@ func NewManager(parent context.Context, configs []HostConfig, secretsPath string
 		m.hosts[cfg.ID] = h
 		m.order = append(m.order, cfg.ID)
 	}
-	m.mu.Lock()
-	hosts := make([]*host, 0, len(m.order))
-	for _, id := range m.order {
-		hosts = append(hosts, m.hosts[id])
-	}
-	m.mu.Unlock()
-	for _, h := range hosts {
-		if !h.cfg.Enabled {
-			h.setState(StateDisabled, "")
-		}
-	}
 	return m, nil
-}
-
-// StartEnabled starts every enabled host that is not already running. It is
-// called when the feature is first used or switched on, not at construction,
-// so a disabled feature opens no SSH connections.
-func (m *Manager) StartEnabled() {
-	m.mu.RLock()
-	hosts := make([]*host, 0, len(m.order))
-	for _, id := range m.order {
-		hosts = append(hosts, m.hosts[id])
-	}
-	m.mu.RUnlock()
-	for _, h := range hosts {
-		h.startIfIdle()
-	}
 }
 
 // Close stops every connection and subscriber.
@@ -239,7 +212,7 @@ func (m *Manager) get(id string) (*host, bool) {
 	return h, ok
 }
 
-// Add stores the secret, creates the host and starts it when enabled.
+// Add stores the secret, creates an idle or disabled host.
 func (m *Manager) Add(cfg HostConfig, sec Secret) (RemoteHostStatus, error) {
 	cfg.Normalize()
 	if err := cfg.Validate(); err != nil {
@@ -258,16 +231,12 @@ func (m *Manager) Add(cfg HostConfig, sec Secret) (RemoteHostStatus, error) {
 	m.hosts[cfg.ID] = h
 	m.order = append(m.order, cfg.ID)
 	m.mu.Unlock()
-	if cfg.Enabled {
-		h.start()
-	} else {
-		h.setState(StateDisabled, "")
-	}
+	m.broadcast()
 	return h.status(), nil
 }
 
 // Update replaces a host's config and secret (the caller merges untouched
-// secret fields) and reconnects it.
+// secret fields) and drops the old connection.
 func (m *Manager) Update(cfg HostConfig, sec Secret) (RemoteHostStatus, error) {
 	cfg.Normalize()
 	if err := cfg.Validate(); err != nil {
@@ -319,7 +288,7 @@ func (m *Manager) Trust(id, fingerprint string) (RemoteHostStatus, error) {
 	if err := m.secrets.Set(id, sec); err != nil {
 		return RemoteHostStatus{}, err
 	}
-	h.start()
+	h.start(true)
 	return h.status(), nil
 }
 
@@ -344,7 +313,7 @@ func (m *Manager) Connect(id string) (RemoteHostStatus, error) {
 	if !ok {
 		return RemoteHostStatus{}, ErrNotFound
 	}
-	h.start()
+	h.start(true)
 	return h.status(), nil
 }
 
@@ -466,11 +435,18 @@ type host struct {
 	client   *sshclient.Client
 	httpc    *http.Client
 	runStop  context.CancelFunc
+	ready    chan struct{}
+	idle     *time.Timer
+	active   int
+	fatal    bool
 	closed   bool
 }
 
 func newHost(m *Manager, cfg HostConfig) *host {
 	h := &host{mgr: m, cfg: cfg, state: StateIdle}
+	if !cfg.Enabled {
+		h.state = StateDisabled
+	}
 	h.trusted = m.secrets.Get(cfg.ID).TrustedFingerprint
 	return h
 }
@@ -508,52 +484,121 @@ func (h *host) status() RemoteHostStatus {
 	}
 }
 
-func (h *host) setState(state State, msg string) {
+const idleTimeout = 15 * time.Minute
+
+// Access waits for a single shared dial. Only foreground requests acquire
+// a lease. Polls and event streams use RoundTrip directly.
+func (m *Manager) Access(ctx context.Context, id string) (func(), error) {
+	h, ok := m.get(id)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := m.ctx.Err(); err != nil {
+		return nil, err
+	}
+	ready := h.start(false)
+	if ready != nil {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-m.ctx.Done():
+			return nil, m.ctx.Err()
+		case <-ready:
+		}
+	}
 	h.mu.Lock()
-	h.state = state
-	h.lastErr = msg
-	h.mu.Unlock()
-	h.mgr.broadcast()
+	defer h.mu.Unlock()
+	if h.state != StateOnline || h.closed {
+		return nil, ErrNotOnline
+	}
+	h.active++
+	if h.idle != nil {
+		h.idle.Stop()
+		h.idle = nil
+	}
+	session := h.httpc
+	return func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.httpc == session {
+			h.active--
+			if h.active == 0 {
+				h.armIdleLocked()
+			}
+		}
+	}, nil
 }
 
-func (h *host) start() {
-	h.mu.Lock()
-	if h.closed {
-		h.mu.Unlock()
-		return
+func (h *host) armIdleLocked() {
+	if h.idle != nil {
+		h.idle.Stop()
 	}
-	if h.runStop != nil {
-		h.runStop()
+	var timer *time.Timer
+	timer = time.AfterFunc(idleTimeout, func() {
+		h.mu.Lock()
+		if h.idle != timer {
+			h.mu.Unlock()
+			return
+		}
+		h.stopLocked(StateIdle, "")
+	})
+	h.idle = timer
+}
+
+// Explicit Connect and Trust can retry a permanent error. A new access
+// retries a transient failure, never a background retry loop.
+func (h *host) start(explicit bool) <-chan struct{} {
+	h.mu.Lock()
+	if h.closed || h.mgr.ctx.Err() != nil || (!explicit && (!h.cfg.Enabled || h.fatal)) {
+		h.mu.Unlock()
+		return nil
+	}
+	if h.state == StateOnline {
+		if explicit && h.active == 0 {
+			h.armIdleLocked()
+		}
+		h.mu.Unlock()
+		return nil
+	}
+	if h.ready != nil {
+		ready := h.ready
+		h.mu.Unlock()
+		return ready
 	}
 	ctx, cancel := context.WithCancel(h.mgr.ctx)
-	h.runStop = cancel
-	h.state = StateConnecting
+	ready := make(chan struct{})
+	h.ready, h.runStop = ready, cancel
+	h.state, h.lastErr, h.fatal = StateConnecting, "", false
+	cfg := h.cfg
 	h.mu.Unlock()
 	h.mgr.broadcast()
-	go h.run(ctx)
-}
-
-func (h *host) startIfIdle() {
-	h.mu.RLock()
-	idle := !h.closed && h.cfg.Enabled && h.runStop == nil
-	h.mu.RUnlock()
-	if idle {
-		h.start()
-	}
+	go h.connect(ctx, cfg)
+	return ready
 }
 
 func (h *host) stop(state State, msg string) {
 	h.mu.Lock()
+	h.stopLocked(state, msg)
+}
+
+// stopLocked detaches the session atomically and releases h.mu before I/O.
+func (h *host) stopLocked(state State, msg string) {
 	if h.runStop != nil {
 		h.runStop()
-		h.runStop = nil
+		close(h.ready)
+		h.ready, h.runStop = nil, nil
 	}
-	client := h.client
-	httpc := h.httpc
-	h.client = nil
-	h.httpc = nil
-	h.state = state
-	h.lastErr = msg
+	if h.idle != nil {
+		h.idle.Stop()
+		h.idle = nil
+	}
+	client, httpc := h.client, h.httpc
+	h.client, h.httpc = nil, nil
+	h.active, h.fatal = 0, false
+	h.state, h.lastErr = state, msg
 	h.mu.Unlock()
 	if client != nil {
 		client.Disconnect()
@@ -567,98 +612,54 @@ func (h *host) stop(state State, msg string) {
 func (h *host) close() {
 	h.mu.Lock()
 	h.closed = true
-	h.mu.Unlock()
-	h.stop(StateDisabled, "")
+	h.stopLocked(StateDisabled, "")
 }
 
 func (h *host) replace(cfg HostConfig) {
-	h.stop(StateIdle, "")
 	h.mu.Lock()
 	h.cfg = cfg
 	h.trusted = h.mgr.secrets.Get(cfg.ID).TrustedFingerprint
-	h.mu.Unlock()
-	if cfg.Enabled {
-		h.start()
-	} else {
-		h.setState(StateDisabled, "")
+	state := StateIdle
+	if !cfg.Enabled {
+		state = StateDisabled
 	}
+	h.stopLocked(state, "")
 }
 
-func (h *host) run(ctx context.Context) {
-	delay := time.Second
-	for {
-		err := h.connect(ctx)
-		if err == nil {
-			return // online; a loss (lost) starts a new run
+func (h *host) connect(ctx context.Context, cfg HostConfig) {
+	sec := h.mgr.secrets.Get(cfg.ID)
+	client, httpc, version, key, resolved, err := dial(ctx, cfg, sec, h.lost)
+
+	h.mu.Lock()
+	// Disconnect or an edit may have already woken our waiters and
+	// started a different dial. Never publish this one's late result.
+	if ctx.Err() != nil {
+		h.mu.Unlock()
+		if client != nil {
+			client.Disconnect()
+			httpc.CloseIdleConnections()
 		}
-		if ctx.Err() != nil || !retryable(err) {
-			return
-		}
-		wait := delay
-		if wait < 60*time.Second {
-			wait += time.Duration(rand.Int63n(int64(wait/2) + 1))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-		if delay < 60*time.Second {
-			delay *= 2
-			if delay > 60*time.Second {
-				delay = 60 * time.Second
+		return
+	}
+	h.runStop()
+	close(h.ready)
+	h.ready, h.runStop = nil, nil
+	if key != nil && key.seen != "" {
+		h.seenFP = key.seen
+	}
+	if err != nil {
+		h.fatal = !retryable(err)
+		h.state, h.lastErr = classify(err, key)
+	} else {
+		h.client, h.httpc, h.version = client, httpc, version
+		if resolved != nil {
+			h.resolved = resolved.label()
+			if resolved.Jump != nil {
+				h.jump = resolved.Jump.label()
 			}
 		}
-	}
-}
-
-func (h *host) connect(ctx context.Context) error {
-	h.mu.RLock()
-	cfg := h.cfg
-	h.mu.RUnlock()
-	sec := h.mgr.secrets.Get(cfg.ID)
-
-	client, httpc, version, key, resolved, err := dial(ctx, cfg, sec, h.lost)
-	if err != nil {
-		if ctx.Err() == nil {
-			h.recordFailure(err, key)
-		}
-		return err
-	}
-
-	h.mu.Lock()
-	if h.closed {
-		h.mu.Unlock()
-		client.Disconnect()
-		httpc.CloseIdleConnections()
-		return context.Canceled
-	}
-	h.client = client
-	h.httpc = httpc
-	h.version = version
-	if resolved != nil {
-		h.resolved = resolved.label()
-		if resolved.Jump != nil {
-			h.jump = resolved.Jump.label()
-		}
-	}
-	if key != nil && key.seen != "" {
-		h.seenFP = key.seen
-	}
-	h.state = StateOnline
-	h.lastErr = ""
-	h.mu.Unlock()
-	h.mgr.broadcast()
-	return nil
-}
-
-func (h *host) recordFailure(err error, key *hostKeyState) {
-	state, msg := classify(err, key)
-	h.mu.Lock()
-	h.state = state
-	h.lastErr = msg
-	if key != nil && key.seen != "" {
-		h.seenFP = key.seen
+		h.state, h.lastErr = StateOnline, ""
+		h.armIdleLocked()
 	}
 	h.mu.Unlock()
 	h.mgr.broadcast()
@@ -668,25 +669,14 @@ func (h *host) recordFailure(err error, key *hostKeyState) {
 // proxied request that found it dead. A loss is acted on only for the
 // connection in use: a late report from one already replaced (an old
 // client's monitor, requests that failed with it) must not tear down the new
-// one, or the host flaps instead of reconnecting.
+// one. Only a new access should start another connection.
 func (h *host) lost(client *sshclient.Client, reason string) {
 	h.mu.Lock()
 	if h.closed || client == nil || h.client != client {
 		h.mu.Unlock()
 		return
 	}
-	httpc := h.httpc
-	h.client = nil
-	h.httpc = nil
-	h.state = StateReconnecting
-	h.lastErr = reason
-	h.mu.Unlock()
-	client.Disconnect()
-	if httpc != nil {
-		httpc.CloseIdleConnections()
-	}
-	h.mgr.broadcast()
-	h.start()
+	h.stopLocked(StateIdle, reason)
 }
 
 // lossListener reports one client's loss, so the host can tell it apart.
@@ -804,7 +794,7 @@ func (h *host) roundTrip(ctx context.Context, method, remotePath, rawQuery strin
 		// A request that fails here may have reached the remote: a write is
 		// not retried, the page shows the error and its state on the next read.
 		// One failed request (the remote tingly-box slow or restarting) is not
-		// a lost connection: reconnect only when the SSH session is gone.
+		// a lost connection. Mark the host idle only if SSH is gone.
 		if ctx.Err() == nil && client != nil && !client.IsConnected() {
 			h.lost(client, err.Error())
 		}

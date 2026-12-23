@@ -8,9 +8,14 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/tingly-dev/tingly-ssh/pkg/sshclient"
+	"golang.org/x/crypto/ssh"
 )
 
 func TestHostConfigNormalizeAndValidate(t *testing.T) {
@@ -146,7 +151,7 @@ func TestStatusNeverCarriesSecrets(t *testing.T) {
 	}
 }
 
-func TestStartEnabledLeavesDisabledHostsAlone(t *testing.T) {
+func TestAccessLeavesDisabledHostsAlone(t *testing.T) {
 	m := newTestManager(t)
 	status, err := m.Add(HostConfig{
 		Name:    "off",
@@ -156,7 +161,9 @@ func TestStartEnabledLeavesDisabledHostsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.StartEnabled()
+	if _, err := m.Access(context.Background(), status.ID); !errors.Is(err, ErrNotOnline) {
+		t.Fatalf("access: %v", err)
+	}
 	if got := statusOf(t, m, status.ID); got != StateDisabled {
 		t.Fatalf("state = %q, want disabled", got)
 	}
@@ -237,4 +244,133 @@ func statusOf(t *testing.T, m *Manager, id string) State {
 		t.Fatal(err)
 	}
 	return st.State
+}
+
+func TestIdleExpiryAfterLastAccess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newTestManager(t)
+		st, err := m.Add(HostConfig{Enabled: true, SSH: SSHAuth{Host: "localhost", User: "dev"}}, Secret{Token: "t"})
+		if err != nil || st.State != StateIdle {
+			t.Fatalf("add: %+v %v", st, err)
+		}
+		if err := m.AttachForTesting(st.ID, &http.Client{}); err != nil {
+			t.Fatal(err)
+		}
+		acquire := func() func() {
+			release, err := m.Access(t.Context(), st.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return release
+		}
+		acquire()()
+		time.Sleep(15*time.Minute - time.Second)
+		first, second := acquire(), acquire()
+		first()
+		time.Sleep(idleTimeout + time.Second)
+		if statusOf(t, m, st.ID) != StateOnline {
+			t.Fatal("disconnected during request")
+		}
+		second()
+		time.Sleep(15*time.Minute - time.Second)
+		if statusOf(t, m, st.ID) != StateOnline {
+			t.Fatal("expired early")
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if statusOf(t, m, st.ID) != StateIdle {
+			t.Fatal("listing status extended idle timeout")
+		}
+	})
+}
+
+func addSSHHost(t *testing.T, api *httptest.Server) (*Manager, RemoteHostStatus) {
+	t.Helper()
+	key, pub := writeTestKey(t, t.TempDir(), "key")
+	endpoint := api.Listener.Addr().String()
+	server := startSSHTestServer(t, pub, endpoint)
+	addr, port := server.addr()
+	m := newTestManager(t)
+	st, err := m.Add(HostConfig{
+		Enabled: true,
+		SSH:     SSHAuth{Host: addr, Port: port, User: "dev", Auth: AuthKey, IdentityFile: key},
+		Remote:  Endpoint{Endpoint: endpoint},
+	}, Secret{Token: "t", TrustedFingerprint: ssh.FingerprintSHA256(server.hostKey)})
+	if err != nil || st.State != StateIdle {
+		t.Fatalf("add: %+v %v", st, err)
+	}
+	return m, st
+}
+
+func TestAccessDialsOnDemand(t *testing.T) {
+	var probes atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/info/version" {
+			probes.Add(1)
+		}
+		w.Write([]byte("{}"))
+	}))
+	defer api.Close()
+	m, st := addSSHHost(t, api)
+	for want := int32(1); want <= 2; want++ {
+		var wg sync.WaitGroup
+		for range 5 {
+			wg.Go(func() {
+				release, err := m.Access(t.Context(), st.ID)
+				if err != nil {
+					state, _ := m.Status(st.ID)
+					t.Errorf("access: %v (%+v)", err, state)
+					return
+				}
+				release()
+			})
+		}
+		wg.Wait()
+		if probes.Load() != want {
+			t.Fatalf("got %d dials, want %d", probes.Load(), want)
+		}
+		if _, err := m.Disconnect(st.ID); err != nil {
+			t.Fatal(err)
+		}
+		if statusOf(t, m, st.ID) != StateIdle {
+			t.Fatal("manual disconnect did not stick")
+		}
+	}
+}
+
+func TestDisconnectDuringAccess(t *testing.T) {
+	started, finish := make(chan struct{}), make(chan struct{})
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/info/version" {
+			close(started)
+			<-finish
+		}
+		w.Write([]byte("{}"))
+	}))
+	defer api.Close()
+	defer close(finish)
+	m, st := addSSHHost(t, api)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.Access(ctx, st.ID)
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("unexpected early result: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if _, err := m.Disconnect(st.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, ErrNotOnline) {
+		t.Fatalf("waiting access: %v", err)
+	}
+	if statusOf(t, m, st.ID) != StateIdle {
+		t.Fatal("canceled dial changed idle state")
+	}
 }

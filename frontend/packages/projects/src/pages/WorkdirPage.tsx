@@ -27,7 +27,7 @@ import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { useProjectList } from '../hooks/useProjectList';
 import { hostOf } from '../utils/hosts';
-import { MachineProvider } from '../host/machine';
+import { MachineProvider, useRemoteResume } from '../host/machine';
 import { useTranscript } from '../hooks/useTranscript';
 import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { useProjectReferences } from '../components/project/useProjectReferences';
@@ -159,7 +159,7 @@ function WorkdirPageBody() {
             setTurnRunning(d.running);
             setSessions((list) => upsert(list ?? [], d.thread));
         } catch (e) {
-            if (n !== sessionReq.current) return;
+            if (n !== sessionReq.current || (hostOf(sid) && document.hidden)) return;
             notify((e as Error).message, 'error');
             // Gone or unreadable: back to the folder's new-session prompt
             // rather than a panel that never loads.
@@ -216,6 +216,8 @@ function WorkdirPageBody() {
             }
         };
     });
+
+    useRemoteResume(() => onOpen.current());
 
     const selected = sessions?.find((s) => s.id === sessionId);
     useDocumentTitle([folder ? groupName(folder) : scope ? folderName(scope) : t('workdir.title')]);

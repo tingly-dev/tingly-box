@@ -369,3 +369,44 @@ describe('ThreadsView folding its groups', () => {
         expect(screen.getByRole('button', { name: 'overview.collapseAll' })).toBeInTheDocument();
     });
 });
+
+describe('ThreadsView ordering inside a group', () => {
+    // Loaded oldest first, as threads that turned active after the page loaded
+    // (or arrived over the event stream) stand in the list.
+    const list = [
+        th('old', 'Old work', 'working', { updated_at: '2026-10-20T00:00:00Z' }),
+        th('new', 'New work', 'working', { updated_at: '2026-10-22T09:00:00Z' }),
+        th('mid', 'Mid work', 'working', { updated_at: '2026-10-21T00:00:00Z' }),
+        // A later instant written with an offset still sorts by the instant, not the text.
+        th('tz', 'Zoned work', 'working', { updated_at: '2026-10-22T12:00:00+08:00' }),
+        th('r', 'Ready one', 'ready', { updated_at: '2026-10-19T00:00:00Z' }),
+    ];
+    const titles = (el: HTMLElement) => within(el).getAllByText(/ work$/).map((n) => n.textContent);
+    const view = (threads = list) => render(<ThreadsView scope="order" threads={threads} onOpen={vi.fn()} countLabel={(n) => `${n}`} empty="none" />);
+
+    it('puts the most recently updated thread first, in the list and on the board', () => {
+        view();
+        expect(titles(screen.getByRole('region', { name: 'overview.group.working' }))).toEqual(['New work', 'Zoned work', 'Mid work', 'Old work']);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
+        expect(titles(screen.getByRole('group', { name: 'overview.group.working' }))).toEqual(['New work', 'Zoned work', 'Mid work', 'Old work']);
+    });
+
+    it('moves a thread up only when its update time changes, and keeps ties in place', () => {
+        const tie = [th('x', 'X work', 'working'), th('y', 'Y work', 'working'), th('z', 'Z work', 'working')];
+        const { rerender } = view(tie);
+        const region = () => screen.getByRole('region', { name: 'overview.group.working' });
+        expect(titles(region())).toEqual(['X work', 'Y work', 'Z work']);
+        // Streaming a turn re-sends the thread with the same time: nothing moves.
+        rerender(<ThreadsView scope="order" threads={[tie[0], { ...tie[1], title: 'Y work' }, tie[2]]} onOpen={vi.fn()} countLabel={(n) => `${n}`} empty="none" />);
+        expect(titles(region())).toEqual(['X work', 'Y work', 'Z work']);
+        rerender(<ThreadsView scope="order" threads={[tie[0], tie[1], { ...tie[2], updated_at: '2026-10-23T00:00:00Z' }]} onOpen={vi.fn()} countLabel={(n) => `${n}`} empty="none" />);
+        expect(titles(region())).toEqual(['Z work', 'X work', 'Y work']);
+    });
+
+    it('keeps pinned threads on top in pin order, whatever their update time', () => {
+        localStorage.setItem('tingly-project.overview.pinned.order', JSON.stringify(['old', 'mid']));
+        view();
+        expect(titles(screen.getByRole('region', { name: 'overview.pinned' }))).toEqual(['Old work', 'Mid work']);
+        expect(titles(screen.getByRole('region', { name: 'overview.group.working' }))).toEqual(['New work', 'Zoned work']);
+    });
+});

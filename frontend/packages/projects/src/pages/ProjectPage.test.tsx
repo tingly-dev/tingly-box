@@ -504,6 +504,19 @@ it('opens a remote host\'s project and thread by their ids, through the one API 
     // The one call that names no entity says which machine (?host=).
     const modes = calls.find(([url]) => url === '/api/v1/projects/threads/permission-modes');
     expect(modes?.[1]?.fetch).toBeTypeOf('function');
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+        m.get.mockClear();
+        visibility.mockReturnValue('hidden');
+        fireEvent(document, new Event('visibilitychange'));
+        expect(m.get).not.toHaveBeenCalled();
+        visibility.mockReturnValue('visible');
+        await act(async () => { fireEvent(document, new Event('visibilitychange')); });
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'dev~p' } } });
+    } finally {
+        visibility.mockRestore();
+    }
 });
 
 it('keeps the coordinator\'s state from the stream: a turn ending or a card asked reads nothing again', async () => {

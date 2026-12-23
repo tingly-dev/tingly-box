@@ -79,7 +79,17 @@ function withNewsMarker(res: Response): Response {
  * one.
  */
 export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const req = new Request(input, init);
+    let req = new Request(input, init);
+    // Keep passive reads separate from foreground reads in coalescedFetch.
+    // A local query flag also avoids a custom CORS header on desktop.
+    if (req.method === 'GET' && (document.hidden || req.headers.has('X-Projects-Background'))) {
+        const url = new URL(req.url);
+        if (url.searchParams.has('host') || /\/[\w-]+(?:~|%7e)/i.test(url.pathname)) {
+            url.searchParams.set('_background', '1');
+            req = new Request(url, req);
+            req.headers.delete('X-Projects-Background');
+        }
+    }
     const [base, auth] = await Promise.all([getApiBaseUrl(), getControlApiHeaders()]);
     const headers = new Headers(req.headers);
     for (const [name, value] of Object.entries(auth)) {
