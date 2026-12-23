@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDocumentTitle } from '@tingly/ui';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, Popover, Radio, RadioGroup, Skeleton, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type ProjectDetail, type PublishedFile, type Thread, type ThreadEvent } from '../client';
@@ -10,9 +10,8 @@ import { needsYouCount } from '../components/project/NeedsYouView';
 import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
 import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
 import { StatusThreadsPopover } from '../components/project/StatusThreadsPopover';
-import { ModelPicker } from '../components/ModelPicker';
 import { EffortPicker } from '../components/EffortPicker';
-import { loadPermissionModes, PermissionModeSelect } from '../components/workdir/PermissionModeSelect';
+import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
 import { mergeThreadSettings, useThreadSettings } from '../hooks/useThreadSettings';
 import { ProjectSettingsDialog, type SettingsTab } from '../components/project/ProjectSettingsDialog';
@@ -28,7 +27,7 @@ import { decisionMessages, mergeDecisions, upsertDecisionAbout, upsertOpenDecisi
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { Close, ExpandMore, Folder, Pause, Settings } from '../components/icons';
+import { Close, Pause, Settings } from '../components/icons';
 import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
 import { usePaneRoute } from '../components/workspace/paneScope';
@@ -44,8 +43,6 @@ import { readLocal, writeLocal } from '../utils/storage';
 import { hostOf } from '../utils/hosts';
 import { MachineProvider, useRemoteResume } from '../host/machine';
 import { byRecentUpdate, needsUser } from '../components/project/threadStatus';
-import { ControlTooltip } from '../components/ControlTooltip';
-import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
 import { preloadMarkdown } from '../components/Markdown';
 import { useProjectReferences } from '../components/project/useProjectReferences';
 import { ReferenceProvider } from '../transcript/ReferenceLink';
@@ -55,9 +52,6 @@ import { LoadingPill, useShowAfter } from '../components/common/LoadingPill';
 // the page, next to its data, rather than when the first reply renders.
 void preloadMarkdown();
 
-// The permission modes a project can give its threads (the server refuses others).
-type ThreadMode = NonNullable<components['schemas']['UpdateProjectRequest']['thread_permission_mode']>;
-const THREAD_MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions'];
 // The thinking-effort levels beside each model choice (the server refuses others).
 type EffortLevel = NonNullable<components['schemas']['UpdateProjectRequest']['coordinator_effort']>;
 
@@ -156,7 +150,6 @@ function ProjectPaneBody() {
     const [nextPrompts, setNextPrompts] = useState<Record<string, string>>({});
     // Whether a message sent now joins the coordinator's running turn.
     const [insertable, setInsertable] = useState(true);
-    const [worktreeMenuOpen, setWorktreeMenuOpen] = useState(false);
     const [liveTasks, setLiveTasks] = useState<BackgroundTask[]>([]);
     const openThreadId = useRef(threadId);
     // The coordinator's own status, for the Overview's Status tab.
@@ -337,13 +330,8 @@ function ProjectPaneBody() {
         if (threadId) void refreshThreadCards(threadId);
     }, [threadId, loadThread, refreshThreadCards]);
 
-    const [filesVersion, refreshFiles] = useState(0);
-    const [schedulesVersion, refreshSchedules] = useState(0);
     const onEvent = useCallback((ev: ProjectEvent) => {
         switch (ev.type) {
-            case 'schedules':
-                refreshSchedules((n) => n + 1);
-                break;
             case 'message_delta': {
                 const d = ev.data as { id: string; text: string };
                 editMain((list) => list.map((m) => (m.id === d.id ? { ...m, content: m.content + d.text } : m)));
@@ -378,7 +366,6 @@ function ProjectPaneBody() {
             }
             case 'thread_event': {
                 const e = ev.data as ThreadEvent;
-                if (e.kind === 'file' && !e.parent) refreshFiles((n) => n + 1);
                 if (e.thread_id !== mainThreadId) observeRequest(e);
                 if (e.thread_id === mainThreadId) {
                     applyMain(e);
@@ -503,8 +490,6 @@ function ProjectPaneBody() {
     };
 
     useProjectEvents(id, onEvent, () => {
-        refreshFiles((n) => n + 1);
-        refreshSchedules((n) => n + 1);
         void load();
         refreshRequests();
         conversation.catchUp().catch(() => undefined);
@@ -824,9 +809,6 @@ function ProjectPaneBody() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued}
-                        filesVersion={filesVersion} schedulesVersion={schedulesVersion}
-                        onFiles={() => setFilesOpen(true)} onSchedules={() => setSettingsTab('schedule')} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
                         <Skeleton variant="rounded" height={80} />
@@ -895,48 +877,10 @@ function ProjectPaneBody() {
                                 onChange={(m) => void patch({ coordinator_auto_answer: m })}
                             />
                         )}
-                        composerContext={project && (
-                            // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
-                            <>
-                                {primary?.kind === 'git' && <ControlTooltip title={t('repo.primaryModeHelp', { path: primary.root })} suppressed={worktreeMenuOpen}>
-                                    <Select
-                                        size="small" variant="standard" disableUnderline IconComponent={ExpandMore}
-                                        value={primary.workspace_mode}
-                                        inputProps={{ 'aria-label': t('threadSettings.worktreeMode') }}
-                                        disabled={blocked || savingDefaults}
-                                        onChange={(e) => void patch(withPrimaryMode(project, e.target.value as 'shared' | 'worktree'))}
-                                        renderValue={(value) => <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}><Folder /><Typography noWrap sx={composerPickerLabelSx}>{t(`threadSettings.workspace.${value}`)}</Typography></Stack>}
-                                        sx={composerPickerSx}
-                                        MenuProps={composerPickerMenuProps}
-                                        open={worktreeMenuOpen}
-                                        onOpen={() => setWorktreeMenuOpen(true)}
-                                        onClose={() => setWorktreeMenuOpen(false)}
-                                    >
-                                        <MenuItem value="worktree">{t('threadSettings.workspace.worktree')}</MenuItem>
-                                        <MenuItem value="shared">{t('threadSettings.workspace.shared')}</MenuItem>
-                                    </Select>
-                                </ControlTooltip>}
-                                <PermissionModeSelect
-                                    value={project.thread_permission_mode || 'auto'}
-                                    modes={THREAD_MODES}
-                                    allowInherit={false}
-                                    label={t('threadSettings.defaultPermissions')}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(m) => void patch({ thread_permission_mode: m as ThreadMode })}
-                                />
-                                {session?.launchPickers ? session.launchPickers({ value: { profile: project.thread_profile || '', model: project.thread_model || '' }, disabled: blocked || savingDefaults, onChange: (next) => void patch({ thread_profile: next.profile, thread_model: next.model }) }) : <ModelPicker
-                                    source="projects"
-                                    value={project.thread_model}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(m) => void patch({ thread_model: m })}
-                                />}
-                                <EffortPicker
-                                    value={project.thread_effort || ''}
-                                    disabled={blocked || savingDefaults}
-                                    onChange={(e) => void patch({ thread_effort: e as EffortLevel })}
-                                />
-                            </>
-                        )}
+                        strip={project ? (trailing) => (
+                            <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued} trailing={trailing}
+                                onFiles={() => setFilesOpen(true)} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
+                        ) : undefined}
                         onOpenThread={openThread}
                         onOpenTasks={openTasksList}
                         onSend={async (text, attachments, mode) => {

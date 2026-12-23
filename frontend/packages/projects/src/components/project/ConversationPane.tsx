@@ -30,7 +30,6 @@ import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { readingColumn, transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
-import { Settings } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
@@ -41,7 +40,6 @@ import { decisionSource, type DecisionAuto, type DecisionSourceFields, type Dism
 import { DecisionCard, ShowLink } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { LoadingPill, useShowAfter } from '../common/LoadingPill';
-import { readLocal, writeLocal } from '../../utils/storage';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
 function parse<T>(payload: unknown): T | null {
@@ -451,8 +449,8 @@ interface Props {
     onEffortChange?: (effort: string) => void;
     /** The coordinator's auto-answer picker, beside its effort. */
     autoAnswerControl?: React.ReactNode;
-    /** Pickers above the message box (what the project's threads start with). */
-    composerContext?: React.ReactNode;
+    /** The row above the message box (the coordinator's pills), given the row's controls to put at its right end; without it the controls stand alone. */
+    strip?: (trailing: React.ReactNode) => React.ReactNode;
     onOpenThread: (id: string) => void;
     /** Opens a thread's running tasks from its card's count pill. */
     onOpenTasks?: (threads: Thread[], anchor: HTMLElement) => void;
@@ -483,7 +481,7 @@ interface Props {
 const noRespond = async () => false;
 const imMessageSource = (message: TranscriptEntry) => message.imSource ? <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} /> : null;
 
-export function ConversationPane({ bookmark, locateMessage, projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
+export function ConversationPane({ bookmark, locateMessage, projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, strip, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -510,15 +508,8 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
     const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
     // Loading replaces the jump pill while it shows: they float in the same spot.
     const showLoading = useShowAfter(loading);
-    const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
-    const toggleSettings = () => {
-        writeLocal('conversation.threadDefaultsOpen', settingsOpen ? '0' : '1');
-        setSettingsOpen(!settingsOpen);
-    };
-
     // The coordinator's own model and effort in the same one-row toolbar a
-    // thread uses; the project's thread defaults stay in the labelled fold
-    // above the box (they configure new threads, not this conversation).
+    // thread uses. The project's thread defaults are the project settings'.
     const composerBox = useElementWidth<HTMLDivElement>();
     const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
     // The session column grows with the room on a wide screen (readingColumn); the composer's row, measured, is that room.
@@ -531,6 +522,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
     const foldedEffort = !!effortControl && bucket === 'narrow';
     const foldedAuto = !!autoAnswerControl && bucket === 'narrow';
     const nextTurn = t('threadSettings.nextTurn');
+    const detailControl = <MessageDetailControl detail={detail} onChange={setDetail} surface="conversation" />;
     const toolbarRow = (quotaRing || modelNode || effortControl || autoAnswerControl) ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             {quotaRing}
@@ -713,18 +705,8 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {disabledReason}
-                <MessageDetailControl detail={detail} onChange={setDetail} surface="conversation" />
-                {composerContext && (
-                    <Box sx={{ mb: 0.75, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary', overflow: 'hidden' }}>
-                        <DisclosureRow open={settingsOpen} onToggle={toggleSettings} sx={{ minHeight: 30, px: 1.25, py: 0, gap: 1 }}>
-                            <Settings sx={{ fontSize: 15 }} />
-                            <Box component="span" title={t('projectSettings.threadDefaultsHelp')} sx={{ flex: 1 }}>{t('projectSettings.threadDefaults')}</Box>
-                        </DisclosureRow>
-                        <Collapse in={settingsOpen} unmountOnExit>
-                            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 1.25, pb: 1 }}>{composerContext}</Box>
-                        </Collapse>
-                    </Box>
-                )}
+                {/* Pills, the conversation, the controls under the box: the row a thread has above its box. */}
+                {strip ? strip(detailControl) : detailControl}
                 <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} onClear={clearQueued} />
                 <ThreadComposer
                     ref={composer}

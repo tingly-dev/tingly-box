@@ -1,26 +1,34 @@
 import { useState, type ReactNode } from 'react';
-import { Button, Popover, Typography } from '@mui/material';
+import { Box, Button, Popover, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { ExpandMore } from '../icons';
+import { ExpandMore, MoreHoriz } from '../icons';
+import { pill } from './LinkItem';
 
 /**
  * The controls that did not fit a composer's one-row toolbar, behind one
  * quiet button. A popover (not a menu) so each picker keeps its own menu
  * instead of nesting two menus; the trigger says "More", not a bare glyph,
  * so it is findable. Shared by a thread's composer and the coordinator's.
+ * `dots` makes the trigger a ⋯ pill, for the end of a row of pills (the
+ * coordinator's on a phone, holding the font and Detailed | Concise controls).
  */
-export function MoreControls({ children }: { children: ReactNode }) {
+export function MoreControls({ children, dots = false }: { children: ReactNode; dots?: boolean }) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     return (
         <>
-            <Button size="small" color="inherit" endIcon={<ExpandMore fontSize="small" />}
+            {dots ? (
+                <Box component="button" type="button" aria-label={t('composer.more')} aria-haspopup="dialog" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}
+                    sx={{ font: 'inherit', bgcolor: 'transparent', ...pill }}>
+                    <MoreHoriz />
+                </Box>
+            ) : <Button size="small" color="inherit" endIcon={<ExpandMore fontSize="small" />}
                 aria-haspopup="dialog" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}
                 sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, px: 0.75, minWidth: 0, borderRadius: radius.row, textTransform: 'none' }}>
                 {t('composer.more')}
-            </Button>
+            </Button>}
             <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}
                 anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 slotProps={{ paper: { sx: { p: 1.5, minWidth: 240, borderRadius: radius.card, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 } } }}>

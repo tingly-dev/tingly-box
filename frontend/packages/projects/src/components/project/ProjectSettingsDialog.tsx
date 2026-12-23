@@ -13,6 +13,7 @@ import { Add, ArrowBack, ChevronRight, Close, Delete, Description, Info, Pencil,
 import { ForkProjectDialog } from './ForkProjectDialog';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
+import { THREAD_PERMISSION_MODES } from '../workdir/PermissionModeSelect';
 import { useModels } from '../../hooks/useModels';
 import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
@@ -531,7 +532,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         <Field label={t('projectSettings.permissionMode')} hint={t(`projectSettings.mode.${mode}Help`)}>
                             <TextField select value={mode} onChange={(e) => setMode(e.target.value as Mode)} size="small"
                                 slotProps={{ select: { inputProps: { 'aria-label': t('projectSettings.permissionMode') } } }}>
-                                {['acceptEdits', 'default', 'auto', 'bypassPermissions'].map((m) => (
+                                {(THREAD_PERMISSION_MODES.includes(mode) ? THREAD_PERMISSION_MODES : [...THREAD_PERMISSION_MODES, mode]).map((m) => (
                                     <MenuItem key={m} value={m}><Box component="span" sx={{ ...mono, fontSize: fontSizes.base, mr: 1 }}>{m}</Box>{t(`projectSettings.mode.${m}`)}</MenuItem>
                                 ))}
                             </TextField>
