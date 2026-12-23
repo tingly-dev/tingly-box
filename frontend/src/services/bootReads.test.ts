@@ -22,7 +22,7 @@ describe('stable boot reads let the browser revalidate', () => {
     });
 
     it.each([
-        ['teams', () => tokenApi.listTeams(), '/api/v1/teams'],
+        ['teams', () => tokenApi.listTeams(), '/api/v2/teams'],
         ['scenario descriptors', () => scenarioApi.getScenarioDescriptors(), '/api/v1/scenario-descriptors'],
         ['mcp config', () => systemApi.getMCPConfig(), '/api/v1/mcp/config'],
         ['provider catalog', () => systemApi.getProviderCatalogs(), '/api/v2/provider-catalog'],

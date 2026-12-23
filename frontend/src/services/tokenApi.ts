@@ -101,13 +101,13 @@ export const tokenApi = {
         })),
 
     listTeams: async (): Promise<any> =>
-        teamApiCall((client, headers) => client.GET('/api/v1/teams', {headers, ...revalidate})),
+        teamApiCall((client, headers) => client.GET('/api/v2/teams', {headers, ...revalidate})),
 
     createTeam: async (data: {name: string}): Promise<any> =>
-        teamApiCall((client, headers) => client.POST('/api/v1/teams', {headers, body: data})),
+        teamApiCall((client, headers) => client.POST('/api/v2/teams', {headers, body: data})),
 
     updateTeam: async (teamId: string, data: {name: string}): Promise<any> =>
-        teamApiCall((client, headers) => client.PUT('/api/v1/teams/{team_id}', {
+        teamApiCall((client, headers) => client.PUT('/api/v2/teams/{team_id}', {
             headers,
             params: {path: {team_id: teamId}},
             body: data,
@@ -115,7 +115,7 @@ export const tokenApi = {
 
     // Copy a Team's routing into a new Team (Team Keys are not copied). An empty name lets the backend pick "<name> copy".
     duplicateTeam: async (teamId: string, name?: string): Promise<any> =>
-        teamApiCall((client, headers) => client.POST('/api/v1/teams/{team_id}/duplicate', {
+        teamApiCall((client, headers) => client.POST('/api/v2/teams/{team_id}/duplicate', {
             headers,
             params: {path: {team_id: teamId}},
             body: name ? {name} : {},
@@ -123,11 +123,11 @@ export const tokenApi = {
 
     setTeamEnabled: async (teamId: string, enabled: boolean): Promise<any> =>
         teamApiCall((client, headers) => enabled
-            ? client.PUT('/api/v1/teams/{team_id}/enable', {headers, params: {path: {team_id: teamId}}})
-            : client.PUT('/api/v1/teams/{team_id}/disable', {headers, params: {path: {team_id: teamId}}})),
+            ? client.PUT('/api/v2/teams/{team_id}/enable', {headers, params: {path: {team_id: teamId}}})
+            : client.PUT('/api/v2/teams/{team_id}/disable', {headers, params: {path: {team_id: teamId}}})),
 
     deleteTeam: async (teamId: string): Promise<any> =>
-        teamApiCall((client, headers) => client.DELETE('/api/v1/teams/{team_id}', {
+        teamApiCall((client, headers) => client.DELETE('/api/v2/teams/{team_id}', {
             headers,
             params: {path: {team_id: teamId}},
         })),

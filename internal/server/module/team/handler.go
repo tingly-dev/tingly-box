@@ -54,7 +54,7 @@ func (h *Handler) List(c *gin.Context) {
 	for i := range records {
 		teams[i] = recordToInfo(&records[i])
 	}
-	etag.JSON(c, http.StatusOK, ListResponse{Teams: teams})
+	etag.JSON(c, http.StatusOK, TeamListResponse{Teams: teams})
 }
 
 func (h *Handler) Create(c *gin.Context) {

@@ -199,8 +199,23 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		// Schema generation only references these handlers, so no live token
 		// store is required. At runtime they are mounted by
 		// UseTokenManagementEndpoints, which does not depend on the UI.
-		mods = append(mods, sharing.NewHandler(nil), team.NewHandler(nil, nil))
+		mods = append(mods, sharing.NewHandler(nil))
 	}
+
+	// Team's own API (/api/v2/teams, .design/team-remote-hosts.md): mounted
+	// after the modules whose handlers its routes run, which it finds in the
+	// engine's route list on first use.
+	teamDeps := team.APIDeps{
+		Config:             s.config,
+		Router:             s.engine,
+		RequestListModel:   ModelRequestsResponse{},
+		RequestDetailModel: ModelRequestDetail{},
+		TraceModel:         TraceDetailResponse{},
+	}
+	if !schema && sm != nil {
+		teamDeps.Teams, teamDeps.Tokens = sm.Team(), sm.APIToken()
+	}
+	mods = append(mods, team.NewAPI(teamDeps))
 
 	// Credentials → System / Tools (.design/credentials-section.md): reads
 	// every secret's metadata; values only through the audited reveal.

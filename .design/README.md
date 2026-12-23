@@ -125,6 +125,7 @@
 | [remote-into-projects.md](./remote-into-projects.md) | Remote 的聊天控制（`@cc`、`@tb`、`/cd` 等）逐项迁到 Projects 的文件夹或项目，Remote 只留接入层 | 已实施；`@tb`/`@cc` 已下线 |
 | [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 已实施 |
 | [remote-hosts.md](./remote-hosts.md) | 远程主机：Workspace 通过 SSH 接入另一台机器上的 tingly-box，其项目在同一套 Projects 页面里像本机一样使用（D14：一个 Projects API，服务端按 `<host>~<id>` 分发）；配置、隧道、寻址、信任边界与 UI 摆放 | 后端 PR #3204，前端 PR #3228；V3 为提案 |
+| [team-remote-hosts.md](./team-remote-hosts.md) | 远程主机上的 Team：Team 页面用到的端点全部收拢到 `/api/v2/teams`（按 team id 寻址，委托原有 handler，无兼容层），再用 Projects 的网关引擎按 `<host>~<team_id>` 转发；provider 写操作不转发 | T1–T5 已实现；网关与 UI 为提案 |
 | [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令，按 AAIF Agent Skills 标准：项目 `.agents/skills/<name>/SKILL.md` 为规范存储，`.claude/skills`、`.claude/commands` 只读兼容，`config.json` 的 `custom_commands` 为全局兜底；解析/发现/校验/监听在独立公共模块 `agentskills`（独立 go.mod、仅标准库），服务端展开、composer 管理对话框 | 已实施（v3：Agent Skills） |
 | [thread-cleanup.md](./thread-cleanup.md) | Projects 线程清理与 worktree 回收：Archive（释放 worktree、保留分支、可 Restore）、Delete、安全检查、批量清理与自动策略；含本机积压实测 | 提案，等待决定；未实施 |
 | [projects-ui.md](./projects-ui.md) | Projects 面板的 UI 对齐：对照 TB 页面和官方 Projects 的审查与分批计划 | 进行中 |
