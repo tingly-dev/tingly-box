@@ -34,8 +34,8 @@
   `ConfigPatch.UnmarshalJSON` 是校验：未知的设置名、种类、渠道、或非布尔值都是 400，而不是静默忽略。
 - **API**：`PATCH /api/v1/projects/{id}` 的 `config` 字段（`UpdateProjectRequest.Config`），
   与其他设置同一入口、同一把 `updateMu`、同一个保存事务。`projectView` 给响应补上
-  `config`（生效值，不是稀疏原文），因此前端不需要知道默认值。`config` 不进项目默认值
-  （`PATCH /projects/defaults` 会 400），也不随 Fork 复制（字段分类 `FieldState`）。
+  `config`（生效值，不是稀疏原文），因此前端不需要知道默认值。`config` 是普通设置（`FieldSetting`）：进项目默认值
+  （`PATCH /projects/defaults` 接受 `config`，新项目建立时复制一次），Fork 也会复制。默认值的响应同样补上生效的 `config`。
 - **迁移**：`AutoMigrate` 加列 + 一次 `config_json = ''` 回填。没有数据迁移，旧项目读默认。
 
 **为什么不加列**：每个开关一列会让 `projects` 行继续膨胀，且每加一项都要字段分类、
@@ -97,7 +97,8 @@ API 视图 `Config *ProjectConfig`（`json:"config,omitempty"`）。指针是必
 项目设置对话框新增独立的“通知”页（“基本”之后，用户要求单独一页）：每个种类一行，左侧名称与说明，
 右侧两个开关列（浏览器 / IM 聊天）。只有项目已绑定 IM 聊天时才显示 IM 列，否则页脚说明
 如何绑定。不用强调色；说明文字用主题的次要色。en / zh / ru 三语。这一页有自己的“保存”，
-只提交 `config.notifications`；它不属于项目默认值，默认值对话框里不出现。
+只提交 `config.notifications`。通知与自动化合并为一个“自动化”页（见下），页内的开关随同一个保存栏提交，
+并和自动化一起属于项目默认值（“本页恢复为默认 / 存为默认”）。
 
 ## 6 后续可迁入 config 的设置（候选）
 
@@ -106,6 +107,5 @@ GitHub 通知措辞、每项目的静音时段等。判断标准仍是 `config-s
 需要索引、跨项目查询或独立运行时更新的设置不进这里。迁入时在 `ProjectConfig` 加一段、
 在 `ParseProjectConfig` 读取、在 `ConfigPatch` 校验，旧的列在同一个变更里读一次并迁移。
 
-**未包含、留给后续决定**：Fork 是否复制通知设置、项目默认值是否携带通知设置
-（今天都是“否”，字段分类为 `FieldState`）。等有真实需要再决定，避免把“用户对这件事的
-注意力偏好”悄悄带到新项目。
+**已决定**：Fork 复制通知设置，项目默认值携带通知设置（`ConfigJSON` 为 `FieldSetting`）；
+新项目建立时按默认值复制一次，之后互不影响。

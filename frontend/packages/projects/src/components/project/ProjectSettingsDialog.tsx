@@ -33,7 +33,7 @@ import { radius } from '@tingly/ui/theme/radius';
 // same order, omitting tabs whose contents belong to a single project.
 const SETTINGS_TABS = [
     { id: 'basic', label: 'tabBasic', defaults: true },
-    { id: 'notifications', label: 'tabNotifications', defaults: false },
+    { id: 'automation', label: 'tabAutomation', defaults: true },
     { id: 'prompt', label: 'tabPrompt', defaults: true },
     { id: 'memory', label: 'tabMemory', defaults: false },
     { id: 'skills', label: 'tabSkills', defaults: true },
@@ -42,7 +42,7 @@ const SETTINGS_TABS = [
     { id: 'usage', label: 'tabUsage', defaults: false },
     { id: 'runtime', label: 'sandbox', defaults: true },
 ] as const;
-export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'] | 'automation'; // legacy deep link
+export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'] | 'notifications'; // legacy deep link: now part of Automation
 export const DEFAULTS_TABS: SettingsTab[] = SETTINGS_TABS.filter((item) => item.defaults).map((item) => item.id);
 
 // The dialog edits the project defaults rather than one project: the tabs
@@ -386,8 +386,7 @@ function ModelEffort({ label, hint, effortLabel, value, onChange, effort, onEffo
     );
 }
 
-function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork, onDelete, showAutomation }: {
-    showAutomation: boolean;
+function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork, onDelete }: {
     project: Project; patch: (p: Patch) => Promise<void>; runtime: ProjectRuntime | null; runtimeError: boolean;
     maxLimit: number; onDirtyChange: (dirty: boolean) => void; onFork: () => void; onDelete: () => void;
 }) {
@@ -440,11 +439,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
-    const automation = useAutomation(project);
-    const automationRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (showAutomation) automationRef.current?.scrollIntoView?.({ block: 'start' });
-    }, [showAutomation]);
     const initialRepos = projectDirectories(project);
     const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
     const [primary, setPrimary] = useState(primaryPath(project));
@@ -484,23 +478,21 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || dirDirty || filesDirty || automation.dirty
+        || runningValue !== project.max_running_threads || dirDirty || filesDirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
-    const canSave = (defaults || !!name.trim()) && !runningInvalid && !automation.expiryInvalid;
+    const canSave = (defaults || !!name.trim()) && !runningInvalid;
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
-    // Only thread defaults and automation carry over to new projects.
+    // Only the thread defaults carry over to new projects from this tab.
     const fillDefaults = (src: Project) => {
         setCoord(src.coordinator_model); setThreadModel(src.thread_model);
         setCoordProfile(src.coordinator_profile || ''); setThreadProfile(src.thread_profile || '');
         setCoordEffort((src.coordinator_effort || '') as Effort); setThreadEffort((src.thread_effort || '') as Effort);
         setMode((src.thread_permission_mode || 'auto') as Mode);
         setMaxRunning(String(src.max_running_threads));
-        automation.fill(src);
     };
     const basicDefaultsOf = (src: Project): Patch => ({
-        ...automationOf(src),
         coordinator_model: src.coordinator_model, thread_model: src.thread_model,
         coordinator_effort: (src.coordinator_effort || '') as Effort, thread_effort: (src.thread_effort || '') as Effort,
         thread_permission_mode: (src.thread_permission_mode || 'auto') as Mode, max_running_threads: src.max_running_threads,
@@ -516,7 +508,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         const body: Patch = {
             // The defaults hold no name, goal or directories.
             ...(defaults ? {} : { name, goal }),
-            ...(automation.dirty ? automation.body : {}),
             coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
             thread_permission_mode: mode, max_running_threads: runningValue,
@@ -587,10 +578,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                             onClose={() => setPreview(null)} onConfirm={() => preview && void resetModels(preview)} />
                     </Stack>}
                 </Card>
-
-                <Box ref={automationRef}>
-                    <AutomationCard form={automation} />
-                </Box>
 
                 {!defaults && <><Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
                     action={repos.some((r) => r.kind === 'git') && (
@@ -722,7 +709,9 @@ function NotificationsCard({ project, value, onChange }: {
     const { t } = useTranslation('projects');
     const { im } = useProjectsHost();
     const { bindings } = useChannelBindings(!!im);
-    const bound = !!im && !!bindings?.some((b) => b.project_id === project.id);
+    const defaults = useContext(DefaultsMode);
+    // The defaults have no chat of their own: they carry the IM switches for the projects that will.
+    const bound = defaults || (!!im && !!bindings?.some((b) => b.project_id === project.id));
     const set = (kind: NotificationKind, channel: keyof NotificationChannels, on: boolean) =>
         onChange({ ...value, [kind]: { ...value[kind], [channel]: on } });
     const toggle = (kind: NotificationKind, channel: keyof NotificationChannels) =>
@@ -765,11 +754,13 @@ function NotificationsCard({ project, value, onChange }: {
     );
 }
 
-// The Notifications tab: the switches on their own page, saved on their own.
-// It is not a defaults tab: new projects start with everything on.
-function NotificationsTab({ project, patch, onDirtyChange }: {
+// The Automation tab: what the project does without the user (the Automation
+// card) and who hears about what, where (the Notifications card), under one
+// save bar. Both belong to the project defaults.
+function AutomationTab({ project, patch, onDirtyChange }: {
     project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
 }) {
+    const automation = useAutomation(project);
     // Reset the switches only when the saved values change, not on every list
     // refresh: a new project object with the same config must not wipe an edit
     // in progress.
@@ -778,11 +769,25 @@ function NotificationsTab({ project, patch, onDirtyChange }: {
     const [value, setValue] = useState<NotificationPrefs>(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => setValue(notificationsOf(project)), [savedKey]);
-    const dirty = JSON.stringify(value) !== savedKey;
+    const notificationsDirty = JSON.stringify(value) !== savedKey;
+    const dirty = automation.dirty || notificationsDirty;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+    const tabDefaults = useTabDefaults(
+        project,
+        (src) => ({ ...automationOf(src), config: { notifications: notificationsOf(src) } }),
+        (src) => { automation.fill(src); setValue(notificationsOf(src)); },
+    );
+    const save = () => void patch({
+        ...(automation.dirty ? automation.body : {}),
+        ...(notificationsDirty ? { config: { notifications: value } } : {}),
+    });
+    const discard = () => { automation.fill(project); setValue(notificationsOf(project)); };
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ config: { notifications: value } })} onDiscard={() => setValue(notificationsOf(project))} />}>
-            <NotificationsCard project={project} value={value} onChange={setValue} />
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!automation.expiryInvalid} onSave={save} onDiscard={discard} tabDefaults={tabDefaults} />}>
+            <Stack spacing={2}>
+                <AutomationCard form={automation} />
+                <NotificationsCard project={project} value={value} onChange={setValue} />
+            </Stack>
         </TabPage>
     );
 }
@@ -1621,7 +1626,7 @@ interface Props {
 }
 
 export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
-    const tab = requestedTab === 'automation' ? 'basic' : requestedTab;
+    const tab = requestedTab === 'notifications' ? 'automation' : requestedTab;
     // The machine the project is on: its runtime and defaults are that machine's (D14).
     const machineScope = useMachine();
     const machine = machineScope ?? (defaults ? undefined : hostOf(project.id));
@@ -1735,8 +1740,8 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
             <DefaultsMode.Provider value={defaults}>
             <TabDefaultsContext.Provider value={tabDefaultsValue}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                {tab === 'basic' && <Basic showAutomation={requestedTab === 'automation'} project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
-                {!defaults && tab === 'notifications' && <NotificationsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
+                {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
+                {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}

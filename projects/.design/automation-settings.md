@@ -1,8 +1,9 @@
 # Automation settings
 
-> Status: **built** (2026-12-08). One **Automation** card under Basic in project settings
-> (`ProjectSettingsDialog.tsx`, `AutomationCard`) groups what a project lets
-> happen without the user. Related: [proposal-cards.md](./proposal-cards.md)
+> Status: **built** (2026-12-08). One **Automation** tab in project settings (after Basic;
+> `ProjectSettingsDialog.tsx`, `AutomationTab`: the `AutomationCard`, then the
+> Notifications card, under one save bar; 2026-12-23, moved out of Basic) groups
+> what a project lets happen without the user and who is told. Related: [proposal-cards.md](./proposal-cards.md)
 > (the card auto-start acts on), [thread-coordinator-channel.md](./thread-coordinator-channel.md)
 > (`notify_coordinator`, the source of a request), [decision-card-source.md](./decision-card-source.md),
 > [github-tools.md](./github-tools.md) (the GitHub approvals, which stay on their own tab).
@@ -20,8 +21,9 @@ strip, the thread auto-answer only per thread, and the decision expiry sat in
 
 ## The card
 
-The card follows Thread defaults on Basic, including in project defaults.
-`?settings=automation` still selects Basic and scrolls to this card. The two
+The tab follows Basic, including in project defaults (Automation and the
+notification switches are both defaults, see [notification-settings.md](./notification-settings.md)).
+`?settings=automation` and the old `?settings=notifications` select this tab. The two
 answer selectors and decision expiry share one row on desktop and stack on
 narrow screens. Save, discard and defaults actions apply to the whole tab.
 

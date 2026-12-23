@@ -270,7 +270,7 @@ it('opens on Basic and keeps context, automation and resource settings together'
     open();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabNotifications', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
+        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
     ]);
 });
 
@@ -278,8 +278,7 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
     open();
     expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual([
         'projectSettings.threadDefaults',
-        'projectSettings.automation.title',
-        'projectSettings.workingDir',
+                'projectSettings.workingDir',
         'projectSettings.runtimeDiagnostics',
         'projectSettings.projectManagement',
         'deletion.dangerZone',
@@ -535,7 +534,7 @@ it('has no refresh button without a Git directory', () => {
 
 describe('defaults mode', () => {
     const defaults = { ...project, id: '', name: '', max_running_threads: 6, github_auto: [], repos: [] };
-    function openDefaults(tab: 'basic' | 'github' | 'skills' | 'prompt' = 'basic') {
+    function openDefaults(tab: 'basic' | 'automation' | 'github' | 'skills' | 'prompt' = 'basic') {
         const styleView = (s: Style) => ({ ...s, presets: PRESETS, max_length: 30 });
         m.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/coordinator-prompt') ? { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 } : url.endsWith('/output-style') ? styleView({ style: '', text: '', scope: '' }) : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
         m.put.mockImplementation((url: string, o: { body: { prompt: string } & Style }) => Promise.resolve({ data: url.endsWith('/output-style') ? styleView(o.body) : { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response() }));
@@ -567,7 +566,7 @@ describe('defaults mode', () => {
         openDefaults();
         expect(screen.getByText('projectDefaults.title')).toBeInTheDocument();
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-            'projectSettings.tabBasic', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.sandbox',
+            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.sandbox',
         ]);
         expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
         expect(screen.queryByText('projectSettings.workingDir')).not.toBeInTheDocument();
@@ -611,17 +610,22 @@ describe('defaults mode', () => {
 
 describe('reset to and save as the project defaults, per tab', () => {
     const defaults = { ...project, id: '', name: '', auto_start_requests: false, prompt_suggestions: false, decision_expiry_hours: 0, coordinator_auto_answer: '', thread_auto_answer: '', github_auto: [], repos: [] };
-    function openWith(p: Record<string, unknown>, tab: 'automation' | 'basic' = 'basic') {
+    function openWith(p: Record<string, unknown>, tab: 'automation' | 'notifications' | 'basic' = 'basic') {
         m.get.mockImplementation((path: string) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults, builtin: defaults } : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
         m.patch.mockImplementation((path: string, init: { body: Record<string, unknown> }) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults: { ...defaults, ...init.body }, builtin: defaults } : { ...p, ...init.body }, response: new Response() }));
         render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
     }
     const autoStart = () => screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' });
 
-    it('keeps old automation links on Basic with the automation card', () => {
-        openWith({ ...defaults, id: 'p', name: 'P' }, 'automation');
-        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
+    it('keeps old notifications links on the Automation tab', () => {
+        openWith({ ...defaults, id: 'p', name: 'P' }, 'notifications');
+        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabAutomation');
         expect(autoStart()).toBeInTheDocument();
+    });
+
+    it('the defaults carry the notification switches, both channels, on the Automation tab', async () => {
+        openDefaults('automation');
+        expect((await screen.findAllByRole('switch', { name: 'projectSettings.notifications.toggle' })).length).toBe(10);
     });
 
     it('says so when a tab matches the defaults, and offers nothing to do', async () => {
@@ -631,7 +635,7 @@ describe('reset to and save as the project defaults, per tab', () => {
     });
 
     it('fills the tab from the defaults; nothing changes until Save', async () => {
-        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true });
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true }, 'automation');
         expect(autoStart()).toBeChecked();
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
         expect(autoStart()).not.toBeChecked();
@@ -641,12 +645,13 @@ describe('reset to and save as the project defaults, per tab', () => {
     });
 
     it('saves the tab as the defaults after a confirm, with only this tab’s settings', async () => {
-        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, max_running_threads: 9 });
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, max_running_threads: 9 }, 'automation');
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveTabAs' }));
         expect(m.patch).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveAsConfirm' }));
         await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ auto_start_requests: true }) }));
-        expect(m.patch.mock.calls[0][1].body).toHaveProperty('max_running_threads', 9);
+        expect(m.patch.mock.calls[0][1].body).toHaveProperty('config.notifications');
+        expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('max_running_threads');
         expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('name');
         expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
     });
