@@ -6106,20 +6106,9 @@
         "tags": [
           "projects"
         ],
-        "summary": "The Claude Code profiles a project, thread or folder session can launch with (alias of GET /scenario/claude_code/profiles)",
-        "description": "The Claude Code profiles a project, thread or folder session can launch with (alias of GET /scenario/claude_code/profiles)",
+        "summary": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
+        "description": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
         "operationId": "apiV1ProjectsProfilesGet",
-        "parameters": [
-          {
-            "name": "host",
-            "in": "query",
-            "description": "Remote host id: the remote-hosts gateway answers from that machine (.design/remote-hosts.md D14); absent for this one",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -6139,23 +6128,14 @@
         "tags": [
           "projects"
         ],
-        "summary": "The model tiers Claude Code can be asked for under the main routing or a profile, each with its current route (alias of GET /scenario/claude_code/models)",
-        "description": "The model tiers Claude Code can be asked for under the main routing or a profile, each with its current route (alias of GET /scenario/claude_code/models)",
+        "summary": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
+        "description": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
         "operationId": "apiV1ProjectsProfilesModelsGet",
         "parameters": [
           {
             "name": "profile",
             "in": "query",
-            "description": "Claude Code profile id; empty is the main claude_code routing",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "host",
-            "in": "query",
-            "description": "Remote host id: the remote-hosts gateway answers from that machine (.design/remote-hosts.md D14); absent for this one",
+            "description": "Launch profile id; empty is the host's default routing",
             "required": false,
             "schema": {
               "type": "string"
@@ -6168,7 +6148,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClaudeCodeModelsResponse"
+                  "$ref": "#/components/schemas/LaunchModels"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -6181,14 +6171,14 @@
         "tags": [
           "projects"
         ],
-        "summary": "Where a session's next request is routed under a profile and tier, and the quota it draws on (alias of GET /scenario/claude_code/route)",
-        "description": "Where a session's next request is routed under a profile and tier, and the quota it draws on (alias of GET /scenario/claude_code/route)",
+        "summary": "Where a session's next request goes under a profile and tier, and the quota it draws on",
+        "description": "Where a session's next request goes under a profile and tier, and the quota it draws on",
         "operationId": "apiV1ProjectsProfilesRouteGet",
         "parameters": [
           {
             "name": "profile",
             "in": "query",
-            "description": "Claude Code profile id; empty is the main claude_code routing",
+            "description": "Launch profile id; empty is the host's default routing",
             "required": false,
             "schema": {
               "type": "string"
@@ -6211,15 +6201,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "host",
-            "in": "query",
-            "description": "Remote host id: the remote-hosts gateway answers from that machine (.design/remote-hosts.md D14); absent for this one",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -6228,7 +6209,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClaudeCodeRouteResponse"
+                  "$ref": "#/components/schemas/LaunchRoute"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -17064,29 +17055,6 @@
           }
         }
       },
-      "ClaudeCodeProfileConfig": {
-        "type": "object",
-        "properties": {
-          "default_mode": {
-            "type": "string",
-            "description": "Field default_mode"
-          },
-          "env": {
-            "type": "object",
-            "description": "Field env",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "unset_env": {
-            "type": "array",
-            "description": "Field unset_env",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
       "ClaudeCodeRouteResponse": {
         "type": "object",
         "properties": {
@@ -20677,24 +20645,160 @@
           "success"
         ]
       },
-      "LaunchProfilesResponse": {
+      "LaunchModelTier": {
         "type": "object",
         "properties": {
-          "data": {
-            "type": "array",
-            "description": "Field data",
-            "items": {
-              "$ref": "#/components/schemas/ProfileMeta"
-            }
+          "alias": {
+            "type": "string",
+            "description": "Field alias"
           },
-          "success": {
-            "type": "boolean",
-            "description": "Field success"
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
           }
         },
         "required": [
-          "success",
-          "data"
+          "alias",
+          "model"
+        ]
+      },
+      "LaunchModels": {
+        "type": "object",
+        "properties": {
+          "tiers": {
+            "type": "array",
+            "description": "Field tiers",
+            "items": {
+              "$ref": "#/components/schemas/LaunchModelTier"
+            }
+          },
+          "unified": {
+            "type": "boolean",
+            "description": "Field unified"
+          }
+        },
+        "required": [
+          "unified",
+          "tiers"
+        ]
+      },
+      "LaunchProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LaunchProfilesResponse": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "description": "Field profiles",
+            "items": {
+              "$ref": "#/components/schemas/LaunchProfile"
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ]
+      },
+      "LaunchQuota": {
+        "type": "object",
+        "properties": {
+          "balance": {
+            "type": "boolean",
+            "description": "Field balance"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field fetched_at"
+          },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness",
+            "example": "fresh"
+          },
+          "limit_reached": {
+            "type": "boolean",
+            "description": "Field limit_reached"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field resets_at"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          },
+          "used_percent": {
+            "type": "number",
+            "format": "double",
+            "description": "Field used_percent"
+          }
+        },
+        "required": [
+          "type",
+          "balance",
+          "text",
+          "used_percent",
+          "limit_reached"
+        ]
+      },
+      "LaunchRoute": {
+        "type": "object",
+        "properties": {
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
+          },
+          "quota": {
+            "type": "array",
+            "description": "Field quota",
+            "items": {
+              "$ref": "#/components/schemas/LaunchQuota"
+            }
+          },
+          "requested_model": {
+            "type": "string",
+            "description": "Field requested_model"
+          },
+          "scenario": {
+            "type": "string",
+            "description": "Field scenario"
+          }
+        },
+        "required": [
+          "quota"
         ]
       },
       "LibraryCopyStatus": {
@@ -24134,35 +24238,6 @@
             "example": "work-copy"
           }
         }
-      },
-      "ProfileMeta": {
-        "type": "object",
-        "properties": {
-          "claude_code": {
-            "$ref": "#/components/schemas/ClaudeCodeProfileConfig"
-          },
-          "id": {
-            "type": "string",
-            "description": "Field id"
-          },
-          "mcp_profile": {
-            "type": "string",
-            "description": "Field mcp_profile"
-          },
-          "name": {
-            "type": "string",
-            "description": "Field name"
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "unified"
-        ]
       },
       "ProfileRequest": {
         "type": "object",

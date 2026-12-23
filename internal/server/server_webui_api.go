@@ -266,13 +266,7 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	// Scenario Management - register from scenario module
 	// Routes for the model-tier listing and a session's status line (which
 	// also reads the routed provider's quota).
-	var quotaMgr statusline.QuotaManager
-	if s.quotaManager != nil {
-		quotaMgr = s.quotaManager
-	}
-	scenarioHandler := scenario.NewHandler(s.config, s).
-		WithRoutePreview(statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), quotaMgr))
-	module.Mount(rt, scenarioHandler)
+	module.Mount(rt, s.scenarioHandler())
 
 	// Image generation output directory (authenticated) - lets the frontend
 	// show the user where generated images are saved (~/.tingly-box/image).
@@ -496,4 +490,19 @@ func (s *Server) ResetMCPToken(c *gin.Context) {
 		"success": true,
 		"data":    gin.H{"token": newToken},
 	})
+}
+
+// scenarioHandler is the one scenario module: its routes and the services
+// Projects' profile API answers from (the model-tier listing and a session's
+// route, which also reads the routed provider's quota).
+func (s *Server) scenarioHandler() *scenario.Handler {
+	s.scenarioOnce.Do(func() {
+		var quotaMgr statusline.QuotaManager
+		if s.quotaManager != nil {
+			quotaMgr = s.quotaManager
+		}
+		s.scenarioH = scenario.NewHandler(s.config, s).
+			WithRoutePreview(statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), quotaMgr))
+	})
+	return s.scenarioH
 }

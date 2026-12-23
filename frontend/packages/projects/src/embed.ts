@@ -8,6 +8,8 @@ export type { DownloadHost } from './utils/download';
 // The machine a page works on, for a host's slots that read per-machine data
 // (Tingly Box's launch picker and quota ring read that host's profiles).
 export { useMachine } from './host/machine';
+// Projects' profile API, for a host's launch picker and quota views.
+export { launchProfiles, type LaunchProfile, type LaunchModels, type LaunchModelTier, type LaunchRoute } from './client/profiles';
 export type { Thread, ThreadEvent } from './client';
 export { default as ProjectsPage } from './pages/ProjectsPage';
 export { default as ProjectPage } from './pages/ProjectPage';

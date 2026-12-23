@@ -7,8 +7,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
-	projectsapp "github.com/tingly-dev/tingly-box/projects"
 	"github.com/tingly-dev/tingly-box/swagger"
+	projectsapp "github.com/tingly-dev/tingly-box/projects"
 )
 
 // Handler mounts Projects' routes (all under /api/v1/projects) behind user
@@ -29,18 +29,11 @@ type Handler struct {
 	// links signs the download links that let a plain <a href> fetch a file
 	// (download_link.go).
 	links *downloadSigner
-	// router finds the scenario handlers the profile aliases run
-	// (profiles.go); nil answers them 501.
-	router Router
 }
 
 // SetGateway puts a handler in front of Projects' routes (Remote's gateway).
 // Call it before the routes are registered.
 func (h *Handler) SetGateway(g gin.HandlerFunc) { h.gateway = g }
-
-// SetRouter gives the profile aliases the engine whose scenario routes they
-// run. Call it before the routes are registered.
-func (h *Handler) SetRouter(r Router) { h.router = r }
 
 var _ module.Module = (*Handler)(nil)
 
@@ -70,7 +63,6 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(DownloadLinkResponse{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: 400, Message: "Not a Projects download"}),
 	)
-	h.registerProfileAliases(group)
 	h.app.Register(group)
 }
 

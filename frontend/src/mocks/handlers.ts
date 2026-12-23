@@ -4966,15 +4966,19 @@ export const handlers = [
     }),
     // Before Projects': a remote host's ids and the merged lists (D14).
     ...remoteGatewayHandlers,
-    // The Projects profile aliases (.design/remote-hosts.md D15) answer as
-    // the claude_code scenario routes they stand for, as the server's do.
+    // Projects' profile API (.design/remote-hosts.md D15): Tingly Box answers
+    // it from the claude_code profiles and scenario routes, as the server does.
     ...(['profiles', 'models', 'route'] as const).map((route) => http.get(
         route === 'profiles' ? '/api/v1/projects/profiles' : `/api/v1/projects/profiles/${route}`,
-        ({ request }) => {
+        async ({ request }) => {
             const url = new URL(request.url)
             url.pathname = `/api/v1/scenario/claude_code/${route}`
             url.searchParams.delete('host')
-            return fetch(url, { headers: request.headers })
+            const res = await fetch(url, { headers: request.headers })
+            const body = await res.json() as { success?: boolean; data?: unknown; error?: string }
+            if (!res.ok) return HttpResponse.json({ error: body.error ?? 'failed' }, { status: res.status })
+            if (route === 'profiles') return HttpResponse.json({ profiles: (body.data as { id: string; name: string }[]).map(({ id, name }) => ({ id, name })) })
+            return HttpResponse.json(route === 'models' ? body.data as object : body)
         },
     )),
     ...projectsHandlers,

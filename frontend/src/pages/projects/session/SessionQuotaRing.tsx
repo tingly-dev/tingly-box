@@ -2,12 +2,11 @@ import {useEffect, useMemo, useState} from 'react';
 import {Box, Button, Popover, Typography} from '@mui/material';
 import {useTheme} from '@mui/material/styles';
 import {useTranslation} from 'react-i18next';
-import {ControlTooltip, useMachine, type Thread, type ThreadEvent} from '@tingly/projects';
+import {ControlTooltip, launchProfiles, useMachine, type LaunchRoute, type Thread, type ThreadEvent} from '@tingly/projects';
 import {QuotaRing, quotaRingColor, quotaRingSpinSx} from '@/components/credential/QuotaRing';
 import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
 import RouteStatusLine, {resetsIn, type RouteQuota} from '@/components/claudeCode/RouteStatusLine';
 import {sessionUsage} from '@/components/claudeCode/sessionUsage';
-import {projectsProfileApi, type ClaudeCodeRoute} from '@/services/projectsProfileApi';
 import {Refresh} from '@/components/icons';
 import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
@@ -40,7 +39,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
     const usage = useMemo(() => sessionUsage(usageEvents), [usageEvents]);
     const turns = usageEvents.length;
     const lastModel = usage?.latest.model;
-    const [status, setStatus] = useState<ClaudeCodeRoute>();
+    const [status, setStatus] = useState<LaunchRoute>();
     const [refreshing, setRefreshing] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -51,7 +50,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
 
     useEffect(() => {
         let live = true;
-        projectsProfileApi.getRoute({profile, tier, model: lastModel}, host)
+        launchProfiles.route({profile, tier, model: lastModel}, host)
             .then((s) => live && setStatus(s))
             .catch(() => live && setStatus(undefined))
             .finally(() => live && setRefreshing(false));

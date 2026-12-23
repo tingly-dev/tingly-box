@@ -25,10 +25,10 @@ vi.mock('../../../../packages/projects/src/components/project/OverviewPane', () 
 vi.mock('../../../../packages/projects/src/components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
 vi.mock('./QuotaCard', () => ({ default: () => null }));
 vi.mock('./SessionQuotaRing', () => ({ default: () => null }));
-vi.mock('@/services/projectsProfileApi', () => ({
-    projectsProfileApi: {
-        listProfiles: async () => [{ id: 'p1', name: 'Profile one' }],
-        getModels: async (profile: string) => ({
+vi.mock('../../../../packages/projects/src/client/profiles', () => ({
+    launchProfiles: {
+        list: async () => [{ id: 'p1', name: 'Profile one' }],
+        models: async (profile: string) => ({
             unified: false,
             tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: `${profile || 'main'}-default` },
                 ...(profile ? [{ alias: 'opus', model: 'opus', provider_name: 'B', provider_model: 'glm' }] : [])],

@@ -286,8 +286,9 @@ only offers a place for a host's own cards.
   The slot runs during render: return an element, keep requests inside it.
 - **The card** is `frontend/src/pages/projects/session/QuotaCard.tsx`
   (strings: `claudeSession.quota*`). It reads the route a folder session's
-  status line already reads (`GET /projects/profiles/route`, the Projects alias
-  of `/scenario/claude_code/route`, remote-hosts.md D15; concurrent
+  status line already reads (`GET /projects/profiles/route`, Projects' profile API,
+  which Tingly Box answers from `/scenario/claude_code/route`'s service,
+  remote-hosts.md D15; concurrent
   identical requests share one fetch): the routed provider and its windows
   ("60% left", a bar that shrinks as it is spent, reset time in the tooltip,
   `$12.40` for a balance), reusing the status line's colour and reset helpers.

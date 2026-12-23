@@ -1,104 +1,83 @@
 package projects
 
-// Profile aliases (.design/remote-hosts.md D15): the Claude Code profiles and
-// model tiers the Projects pickers offer, and the route a session's quota ring
-// reads, under /api/v1/projects. Each alias fixes the scenario to claude_code
-// and runs the handler of the scenario route it stands for, found in the
-// engine's route list, so no profile logic lives here. Being on Projects'
-// group puts them behind Projects' gate and the remote-hosts gateway: with
-// `?host=` a remote project's picker reads that machine's profiles.
-
 import (
-	"net/http"
-	"sync"
+	"context"
+	"errors"
 
-	"github.com/gin-gonic/gin"
-
-	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/scenario"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/swagger"
+	projectsapp "github.com/tingly-dev/tingly-box/projects"
 )
 
-// Router finds the handlers the aliases run (the gin engine).
-type Router interface {
-	Routes() gin.RoutesInfo
+// Tingly Box serves Projects' profile API (.design/remote-hosts.md D15) with
+// its claude_code profiles and the scenario module's own tier listing and
+// route resolution: the services behind GET /scenario/claude_code/models and
+// /route, so the Projects pages and the scenario pages read one answer.
+
+// ProfileServices is the scenario module's half: its tier listing and route
+// resolution (scenario.Handler).
+type ProfileServices interface {
+	ClaudeCodeModels(ctx context.Context, profileID string) (scenario.ClaudeCodeModelsData, error)
+	ClaudeCodeRoute(ctx context.Context, profileID, tier, model string) (scenario.ClaudeCodeRouteResponse, error)
 }
 
-// borrowed is a scenario route an alias runs: "METHOD /full/path".
-type borrowed struct{ method, path string }
+var _ projectsapp.ProfileSource = (*Host)(nil)
 
-// The scenario routes behind the aliases. TestProfileAliasTargetsExist checks
-// them against the root openapi.json.
-var (
-	borrowedProfiles = borrowed{http.MethodGet, "/api/v1/scenario/:scenario/profiles"}
-	borrowedModels   = borrowed{http.MethodGet, "/api/v1/scenario/:scenario/models"}
-	borrowedRoute    = borrowed{http.MethodGet, "/api/v1/scenario/:scenario/route"}
-)
-
-// profileAliases resolves the borrowed handlers once, on first use, when
-// every module is mounted. Schema generation never calls a route.
-type profileAliases struct {
-	router Router
-	once   sync.Once
-	byKey  map[borrowed]gin.HandlerFunc
+// WithProfiles names the scenario services the profile API answers from;
+// without them Projects offers the profiles with no tiers or route.
+func (h *Host) WithProfiles(s ProfileServices) *Host {
+	h.profiles = s
+	return h
 }
 
-func (a *profileAliases) handler(b borrowed) gin.HandlerFunc {
-	a.once.Do(func() {
-		a.byKey = map[borrowed]gin.HandlerFunc{}
-		if a.router == nil {
-			return
-		}
-		for _, r := range a.router.Routes() {
-			a.byKey[borrowed{r.Method, r.Path}] = r.HandlerFunc
-		}
-	})
-	return a.byKey[b]
-}
-
-// run calls b's handler on c with the scenario set to claude_code; the
-// query (profile, tier, model) passes as the client sent it.
-func (a *profileAliases) run(b borrowed) swagger.Handler {
-	return func(c *gin.Context) {
-		h := a.handler(b)
-		if h == nil {
-			apierr.Message(c, http.StatusNotImplemented, "profiles are unavailable on this server")
-			return
-		}
-		c.Params = gin.Params{{Key: "scenario", Value: string(typ.ScenarioClaudeCode)}}
-		h(c)
+// LaunchProfiles lists the claude_code profiles.
+func (h *Host) LaunchProfiles(context.Context) ([]projectsapp.LaunchProfile, error) {
+	list := h.cfg.GetProfiles(typ.ScenarioClaudeCode)
+	out := make([]projectsapp.LaunchProfile, 0, len(list))
+	for _, p := range list {
+		out = append(out, projectsapp.LaunchProfile{ID: p.ID, Name: p.Name})
 	}
+	return out, nil
 }
 
-// LaunchProfilesResponse is the Claude Code profiles a launch picker offers.
-type LaunchProfilesResponse struct {
-	Success bool              `json:"success"`
-	Data    []typ.ProfileMeta `json:"data"`
+// ProfileModels lists the tiers of the main claude_code routing or a profile.
+func (h *Host) ProfileModels(ctx context.Context, profile string) (projectsapp.LaunchModels, error) {
+	if h.profiles == nil {
+		return projectsapp.LaunchModels{}, nil
+	}
+	data, err := h.profiles.ClaudeCodeModels(ctx, profile)
+	if err != nil {
+		return projectsapp.LaunchModels{}, profileErr(err)
+	}
+	out := projectsapp.LaunchModels{Unified: data.Unified, Tiers: make([]projectsapp.LaunchModelTier, 0, len(data.Tiers))}
+	for _, t := range data.Tiers {
+		out.Tiers = append(out.Tiers, projectsapp.LaunchModelTier{Alias: t.Alias, Model: t.Model, ProviderName: t.ProviderName, ProviderModel: t.ProviderModel})
+	}
+	return out, nil
 }
 
-const hostQueryDoc = "Remote host id: the remote-hosts gateway answers from that machine (.design/remote-hosts.md D14); absent for this one"
+// ProfileRoute is where a session's next request goes, with its quota.
+func (h *Host) ProfileRoute(ctx context.Context, profile, tier, model string) (projectsapp.LaunchRoute, error) {
+	if h.profiles == nil {
+		return projectsapp.LaunchRoute{}, nil
+	}
+	r, err := h.profiles.ClaudeCodeRoute(ctx, profile, tier, model)
+	if err != nil {
+		return projectsapp.LaunchRoute{}, profileErr(err)
+	}
+	out := projectsapp.LaunchRoute{Scenario: r.Scenario, RequestedModel: r.RequestedModel, ProviderName: r.ProviderName, ProviderModel: r.ProviderModel, Quota: make([]projectsapp.LaunchQuota, 0, len(r.Quota))}
+	for _, q := range r.Quota {
+		out.Quota = append(out.Quota, projectsapp.LaunchQuota{
+			Type: q.Type, Balance: q.Balance, Text: q.Text, UsedPercent: q.UsedPercent,
+			ResetsAt: q.ResetsAt, LimitReached: q.LimitReached, Freshness: q.Freshness, FetchedAt: q.FetchedAt,
+		})
+	}
+	return out, nil
+}
 
-func (h *Handler) registerProfileAliases(group *swagger.RouteGroup) {
-	a := &profileAliases{router: h.router}
-	tag := swagger.WithTags("projects")
-	group.GET("/projects/profiles", a.run(borrowedProfiles), tag,
-		swagger.WithDescription("The Claude Code profiles a project, thread or folder session can launch with (alias of GET /scenario/claude_code/profiles)"),
-		swagger.WithQuery("host", "string", hostQueryDoc),
-		swagger.WithResponseModel(LaunchProfilesResponse{}),
-	)
-	group.GET("/projects/profiles/models", a.run(borrowedModels), tag,
-		swagger.WithDescription("The model tiers Claude Code can be asked for under the main routing or a profile, each with its current route (alias of GET /scenario/claude_code/models)"),
-		swagger.WithQuery("profile", "string", "Claude Code profile id; empty is the main claude_code routing"),
-		swagger.WithQuery("host", "string", hostQueryDoc),
-		swagger.WithResponseModel(scenario.ClaudeCodeModelsResponse{}),
-	)
-	group.GET("/projects/profiles/route", a.run(borrowedRoute), tag,
-		swagger.WithDescription("Where a session's next request is routed under a profile and tier, and the quota it draws on (alias of GET /scenario/claude_code/route)"),
-		swagger.WithQuery("profile", "string", "Claude Code profile id; empty is the main claude_code routing"),
-		swagger.WithQuery("tier", "string", "Model tier alias the session asks for; empty is the default tier"),
-		swagger.WithQuery("model", "string", "Model the latest turn asked for, used when the tier cannot be read"),
-		swagger.WithQuery("host", "string", hostQueryDoc),
-		swagger.WithResponseModel(scenario.ClaudeCodeRouteResponse{}),
-	)
+func profileErr(err error) error {
+	if errors.Is(err, scenario.ErrProfileNotFound) {
+		return projectsapp.ErrProfileNotFound
+	}
+	return err
 }

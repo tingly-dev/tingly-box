@@ -135,8 +135,10 @@ func (s *Server) projectsConfigChanged() {
 // dataDir (--projects-dir, default "<config dir>-project"), never inside the
 // config dir, so a thread's working directory does not sit next to Tingly
 // Box's credentials.
-func newProjectsApp(cfg *config.Config, dataDir string, schema bool, chats *projectsmodule.ChatBridge, routes *statusline.Handler) *projectsapp.App {
-	host := projectsmodule.NewHost(cfg).WithRoutePreview(routes)
+func newProjectsApp(cfg *config.Config, dataDir string, schema bool, chats *projectsmodule.ChatBridge, routes *statusline.Handler, profiles projectsmodule.ProfileServices) *projectsapp.App {
+	// Projects' profile API answers from the scenario module's services
+	// (.design/remote-hosts.md D15).
+	host := projectsmodule.NewHost(cfg).WithRoutePreview(routes).WithProfiles(profiles)
 	host.SetChatBridge(chats)
 	// The project files tab never opens Tingly Box's own config (credentials, database).
 	opts := projectsapp.Options{Host: host, ProtectedDirs: []string{cfg.ConfigDir}}

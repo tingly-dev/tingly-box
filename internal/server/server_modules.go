@@ -175,7 +175,7 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	// resolution (PreviewRoute never reads quota, so the quota manager stays
 	// out), letting the composer show the real model behind an alias.
 	projectsRoutes := statusline.NewHandler(s.config, s.loadBalancer, statusline.NewCache(), nil)
-	if app := newProjectsApp(s.config, s.projectsDir, schema, chatBridge, projectsRoutes); app != nil {
+	if app := newProjectsApp(s.config, s.projectsDir, schema, chatBridge, projectsRoutes, s.scenarioHandler()); app != nil {
 		start := func() { app.Start(ctx) }
 		var chatDisabled func(string) bool
 		if sm != nil && sm.RemoteChats() != nil {
@@ -186,9 +186,6 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		}
 		chatBridge.Bind(app, s.channelRegistry, s.projectsEnabled, start, chatDisabled)
 		projectsHandler = projectsmodule.NewHandler(app, s.projectsEnabled, start)
-		// The profile aliases under /api/v1/projects run the scenario
-		// routes' handlers, found in the engine on first use.
-		projectsHandler.SetRouter(s.engine)
 		mods = append(mods, projectsHandler)
 		// Schema generation never starts it, but keeps it so GenerateOpenAPI
 		// can close its in-memory database and background loops.

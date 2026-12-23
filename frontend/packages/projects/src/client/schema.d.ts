@@ -420,6 +420,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The launch profiles a coordinator, thread or folder session can run with; empty when the host has none
+         * @description The launch profiles a coordinator, thread or folder session can run with; empty when the host has none
+         */
+        get: operations["apiV1ProjectsProfilesGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed
+         * @description The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed
+         */
+        get: operations["apiV1ProjectsProfilesModelsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/profiles/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a session's next request goes under a profile and tier, and the quota it draws on
+         * @description Where a session's next request goes under a profile and tier, and the quota it draws on
+         */
+        get: operations["apiV1ProjectsProfilesRouteGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/repos/inspect": {
         parameters: {
             query?: never;
@@ -2894,6 +2954,74 @@ export interface components {
             /** @description Field root */
             root?: string;
         };
+        LaunchModelTier: {
+            /** @description Field alias */
+            alias: string;
+            /** @description Field model */
+            model: string;
+            /** @description Field provider_model */
+            provider_model?: string;
+            /** @description Field provider_name */
+            provider_name?: string;
+        };
+        LaunchModels: {
+            /** @description Field tiers */
+            tiers: components["schemas"]["LaunchModelTier"][];
+            /** @description Field unified */
+            unified: boolean;
+        };
+        LaunchProfile: {
+            /** @description Field id */
+            id: string;
+            /** @description Field name */
+            name: string;
+        };
+        LaunchProfilesResponse: {
+            /** @description Field profiles */
+            profiles: components["schemas"]["LaunchProfile"][];
+        };
+        LaunchQuota: {
+            /** @description Field balance */
+            balance: boolean;
+            /**
+             * Format: date-time
+             * @description Field fetched_at
+             */
+            fetched_at?: string;
+            /**
+             * @description Field freshness
+             * @example fresh
+             */
+            freshness?: string;
+            /** @description Field limit_reached */
+            limit_reached: boolean;
+            /**
+             * Format: date-time
+             * @description Field resets_at
+             */
+            resets_at?: string;
+            /** @description Field text */
+            text: string;
+            /** @description Field type */
+            type: string;
+            /**
+             * Format: double
+             * @description Field used_percent
+             */
+            used_percent: number;
+        };
+        LaunchRoute: {
+            /** @description Field provider_model */
+            provider_model?: string;
+            /** @description Field provider_name */
+            provider_name?: string;
+            /** @description Field quota */
+            quota: components["schemas"]["LaunchQuota"][];
+            /** @description Field requested_model */
+            requested_model?: string;
+            /** @description Field scenario */
+            scenario?: string;
+        };
         LibraryCopyStatus: {
             /**
              * Format: int64
@@ -5187,6 +5315,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectModelsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchProfilesResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesModelsGet: {
+        parameters: {
+            query?: {
+                /** @description Launch profile id; empty is the host's default routing */
+                profile?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchModels"];
+                };
+            };
+            /** @description profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsProfilesRouteGet: {
+        parameters: {
+            query?: {
+                /** @description Launch profile id; empty is the host's default routing */
+                profile?: string;
+                /** @description Model tier alias the session asks for; empty is the default tier */
+                tier?: string;
+                /** @description Model the latest turn asked for, used when the tier cannot be read */
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchRoute"];
+                };
+            };
+            /** @description profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 const getClaudeCodeRoute = vi.hoisted(() => vi.fn());
-vi.mock('@/services/projectsProfileApi', () => ({projectsProfileApi: {getRoute: getClaudeCodeRoute}}));
+vi.mock('../../../../packages/projects/src/client/profiles', () => ({launchProfiles: {route: getClaudeCodeRoute}}));
 
 afterEach(() => {
     cleanup();

@@ -3,8 +3,7 @@ import {Box, Button, Divider, Menu, MenuList, Typography, useMediaQuery, useThem
 import {useTranslation} from 'react-i18next';
 import {MenuChoiceItem} from '@tingly/ui';
 import {ArrowBack, AutoAwesome, ChevronRight, ExpandMore, Route} from '@/components/icons';
-import {projectsProfileApi, type ClaudeCodeModels as ModelChoice, type ClaudeCodeModelTier as ModelTier, type LaunchProfile} from '@/services/projectsProfileApi';
-import {composerPickerMenuProps, TailText, useMachine} from '@tingly/projects';
+import {composerPickerMenuProps, launchProfiles, TailText, useMachine, type LaunchModels as ModelChoice, type LaunchModelTier as ModelTier, type LaunchProfile} from '@tingly/projects';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
 
@@ -23,14 +22,14 @@ interface Props {
 const concrete = (tier: ModelTier) => tier.provider_model || tier.model;
 
 // Profiles and tiers are the page's machine's: a remote project's picker reads
-// that host's through the Projects aliases (.design/remote-hosts.md D15).
+// that host's through Projects' profile API (.design/remote-hosts.md D15).
 function useTiers(profile: string | undefined, host: string | undefined) {
     const [result, setResult] = useState<{key: string; data?: ModelChoice}>();
     const key = `${host ?? ''}|${profile}`;
     useEffect(() => {
         if (profile === undefined) return;
         let live = true;
-        projectsProfileApi.getModels(profile, host).catch(() => undefined).then(data => {
+        launchProfiles.models(profile, host).catch(() => undefined).then(data => {
             if (live) setResult({key, data});
         });
         return () => { live = false; };
@@ -48,11 +47,10 @@ function useLaunchProfiles(host: string | undefined) {
     const [, setVersion] = useState(0);
     useEffect(() => {
         let live = true;
-        projectsProfileApi.listProfiles(host).catch(() => undefined).then(profiles => {
-            if (!profiles) return;
+        launchProfiles.list(host).then(profiles => {
             knownProfiles.set(key, profiles);
             if (live) setVersion(v => v + 1);
-        });
+        }, () => undefined);
         return () => { live = false; };
     }, [key, host]);
     return knownProfiles.get(key) ?? [];

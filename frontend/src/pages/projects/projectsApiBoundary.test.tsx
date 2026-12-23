@@ -1,7 +1,9 @@
 // The Projects UI reads profiles and models only through the Projects API
-// (.design/remote-hosts.md D15). The remote-hosts gateway forwards Projects
-// routes alone, so a picker or quota read that went to /api/v1/scenario/…
-// would answer with this machine's profiles on a remote project. This fails
+// (.design/remote-hosts.md D15), which standalone and embedded Projects both
+// serve. The remote-hosts gateway forwards Projects routes alone, so a picker
+// or quota read that went to a host route (/api/v1/scenario/…) would answer
+// with this machine's profiles on a remote project, and with nothing
+// standalone. This fails
 // when one does: statically, for every file of the Projects UI, and at run
 // time, for the calls the launch picker and the quota views make on a remote
 // host's page.
@@ -9,19 +11,31 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '@tingly/projects';
 import { MachineProvider } from '../../../packages/projects/src/host/machine';
+import { setApiFetch } from '../../../packages/projects/src/client';
 import { sessionSlots } from './session/sessionSlots';
 
-const calls = vi.hoisted(() => [] as { path: string; query: Record<string, unknown> }[]);
-vi.mock('@/services/openapi', () => ({
-    controlApi: async (request: (client: unknown, headers: Record<string, string>) => Promise<unknown>) => request({
-        GET: async (path: string, opts?: { params?: { query?: Record<string, unknown> } }) => {
-            calls.push({ path, query: opts?.params?.query ?? {} });
-            if (path.endsWith('/profiles')) return { success: true, data: [{ id: 'p1', name: 'Profile one', unified: false }] };
-            if (path.endsWith('/models')) return { success: true, data: { unified: false, tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: 'glm' }] } };
-            return { scenario: 'claude_code', quota: [] };
-        },
-    }, {}),
-}));
+// openapi-fetch builds a Request from the client's relative URL, which the
+// browser resolves against the page and the test runtime does not.
+// The client takes Request when it is created, so the stub goes first.
+vi.hoisted(() => {
+    const NativeRequest = globalThis.Request;
+    globalThis.Request = class extends NativeRequest {
+        constructor(input: RequestInfo | URL, init?: RequestInit) {
+            super(typeof input === 'string' && input.startsWith('/') ? `http://localhost${input}` : input, init);
+        }
+    };
+});
+
+const calls: { path: string; query: Record<string, string> }[] = [];
+// Every typed Projects call goes through this fetch (the host's, in Tingly Box).
+setApiFetch(async (input) => {
+    const url = new URL((input as Request).url);
+    calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
+    const body = url.pathname.endsWith('/profiles') ? { profiles: [{ id: 'p1', name: 'Profile one' }] }
+        : url.pathname.endsWith('/models') ? { unified: false, tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: 'glm' }] }
+            : { quota: [] };
+    return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+});
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key, i18n: { language: 'en' } }) }));
 
 afterEach(() => {
@@ -39,7 +53,7 @@ function expectProjectsCallsOn(host: string) {
 }
 
 describe('profile and model reads of the Projects UI', () => {
-    it('go to the Projects aliases for the remote host the picker is on', async () => {
+    it("go to Projects' profile API for the remote host the picker is on", async () => {
         const thread = { id: 'dev~t1', profile: 'p1', model: '' } as Thread;
         render(<MachineProvider host="dev">
             {sessionSlots.launchPickers!({ value: { profile: '', model: '' }, onChange: vi.fn() })}
@@ -58,11 +72,11 @@ describe('profile and model reads of the Projects UI', () => {
 });
 
 // Every source file of the Projects UI: the package and Tingly Box's parts of
-// its pages (the host shell and slots, the picker they render and its reads).
+// its pages (the host shell and slots, and the picker they render).
 const sources = {
     ...import.meta.glob('../../../packages/projects/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
     ...import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
-    ...import.meta.glob(['../../components/claudeCode/ModelProfileSelect.tsx', '../../services/projectsProfileApi.ts'], { query: '?raw', import: 'default', eager: true }),
+    ...import.meta.glob('../../components/claudeCode/ModelProfileSelect.tsx', { query: '?raw', import: 'default', eager: true }),
 } as Record<string, string>;
 
 describe('the Projects UI source', () => {

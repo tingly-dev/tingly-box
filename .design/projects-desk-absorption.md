@@ -52,7 +52,7 @@ worktrees or merging.
 | Drafts, queued messages, attention, poll | `useDesk*` hooks | **library** (queue/draft already in `Composer`; attention folds into the waiting signal, #2063 step 2) |
 | Usage per turn (`usage` entries) | converter in the engine | **Projects** keeps them on the session; the status line reads them |
 | Profile (Claude Code settings per session) | `ProfileSelect`, `SetProfile`, `GetClaudeCodeSettingsPathForProfile` | **TB**, as a host capability + picker slot |
-| Model tier (separate vs unified profile) | `ModelSelect`, `/scenario/claude_code/models` | **TB** slot (reads the Projects alias `/projects/profiles/models`, remote-hosts.md D15); the generic part is `Thread.Model` |
+| Model tier (separate vs unified profile) | `ModelSelect`, `/scenario/claude_code/models` | **TB** slot (reads Projects' `/projects/profiles/models`, remote-hosts.md D15); the generic part is `Thread.Model` |
 | Status line (routed model, context, tokens, quota) | `StatusLine`, `/desk/sessions/:id/status` | **TB** slot below the box, TB route keyed by session id |
 | Handoff to a terminal | `POST …/handoff` | generic `claude --resume` command in Projects; **TB** overrides with `tingly-box profile default|<id> --resume` through the host |
 | Sessions shared with IM `@cc` (`ChatID="web"`, same store) | `remote/session` | **decision needed**, see below |
