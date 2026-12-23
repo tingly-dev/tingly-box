@@ -2,8 +2,7 @@ import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
 import { linkKey, stripLinks } from './linkView';
-import { DisclosureChevron } from '../common/Disclosure';
-import { ViewList } from '../icons';
+import { ChevronLeft, ChevronRight, ViewList } from '../icons';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { LinkPill, pill } from './LinkItem';
 
@@ -47,7 +46,8 @@ export function ComposerStrip({ thread, trailing, leading }: Props) {
                         <Box component="button" type="button" onClick={() => setFolds(['pills'], open)}
                             aria-label={t('links.titleCount', { count: links.length })} aria-expanded={open} title={t('strip.title')}
                             sx={{ font: 'inherit', bgcolor: 'transparent', ...pill }}>
-                            <ViewList />{links.length}<DisclosureChevron open={open} fontSize={13} />
+                            {/* Shown, the arrow points back to fold them in; folded, it points out to show them. */}
+                            <ViewList />{links.length}{open ? <ChevronLeft /> : <ChevronRight />}
                         </Box>
                         {open && links.map((l) => <LinkPill key={linkKey(l)} link={l} thread={thread} above />)}
                     </Box>
