@@ -170,11 +170,15 @@ var hostProjectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/download-links": routeLocal,
 }
 
-// classOf is how the gateway treats a route ("METHOD /path/{param}") for a
-// remote host; 0 for one in neither table.
-func classOf(key string) routeClass {
-	if c, ok := projectsRoutes[key]; ok {
-		return c
+// projectsGroupRoutes is every route of Projects' group, Projects' own and
+// the host's: the Projects policy's table.
+func projectsGroupRoutes() map[string]routeClass {
+	all := make(map[string]routeClass, len(projectsRoutes)+len(hostProjectsRoutes))
+	for k, c := range projectsRoutes {
+		all[k] = c
 	}
-	return hostProjectsRoutes[key]
+	for k, c := range hostProjectsRoutes {
+		all[k] = c
+	}
+	return all
 }

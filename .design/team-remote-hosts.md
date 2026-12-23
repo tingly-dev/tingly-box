@@ -1,8 +1,10 @@
 # Team on remote hosts
 
 > Status: **T1–T5 decided and built** (user: no compatibility layer, the
-> Team API moves to `/api/v2/teams`); the gateway (§3) and UI (§4) are
-> still proposed.
+> Team API moves to `/api/v2/teams`). **Decided (user):** this box may manage
+> a remote host's Team rules and Sharing Keys; that host's providers stay
+> read-only (T4). The gateway (§3) and UI (§4) are built on that basis, with
+> the recommended answers to Q2–Q4 as defaults until the user rules on them.
 > Builds on [remote-hosts.md](./remote-hosts.md) (D14 gateway) and
 > [team.md](./team.md) (Team, Sharing Keys). Endpoint audit:
 > [.research/team-endpoints-inventory.md](../.research/team-endpoints-inventory.md).
@@ -128,17 +130,21 @@ root `openapi.json`; the frontend client is regenerated. Nothing changes in
 
 ## 3. Decisions: the Team gateway
 
-### G1 — One gateway engine, two route tables (proposed)
+### G1 — One gateway engine, two route tables (decided)
 
-`remotehosts.Gateway` becomes an engine configured per API: a route table, an
-id policy, the merged lists and the passive-read rule. Projects keeps its
-table and behaviour unchanged; Team gets `teamRoutes`. Team registers its
-routes on its own `/api/v1` group (as Projects does) so the gateway runs only
+The gateway's dispatch and forwarding (`remotehosts/engine.go`) take a
+`gatewayAPI`: a route table plus how ids travel (prefix the answer, strip or
+keep the body, refuse a body, passive reads, the path an older host serves,
+what to do after a create). Projects is one such policy, with its table and
+behaviour unchanged (its table is `projectsRoutes` together with
+`hostProjectsRoutes`, the routes Tingly Box adds to Projects' group); Team is
+the other, with `teamRoutes`. Team's routes sit
+on their own `/api/v2` group (as Projects' do), so the Team gateway runs only
 on them, after user auth. With the `remote_hosts` flag off it does nothing.
 
 Route classes as in D14: `routeRewrite`, `routePlain`, `routeLocal`
-(this box's only; `403` for a remote id). A `TestRouteTableMatchesTeams`
-reads the root `openapi.json`, takes every `/api/v1/teams…` route and fails
+(this box's only; `403` for a remote id). `TestRouteTableMatchesTeams`
+reads the root `openapi.json`, takes every `/api/v2/teams…` route and fails
 on a route missing from the table or listed but gone.
 
 ### G2 — Only Team ids carry the host prefix (proposed)
@@ -235,9 +241,9 @@ Reuses the Projects remote patterns; no new components.
   Projects. With Team it also edits that host's routing and creates Sharing
   Keys whose plaintext crosses this box once. The route table and G2 keep it
   to Team routes; provider writes stay out (T4). Still, a compromised local
-  box can now hand out model access on every chosen host. This reopens part of
-  remote-hosts.md §10 ("configuring the remote gateway… rules") and needs the
-  user's explicit yes (Q1).
+  box can now hand out model access on every chosen host. The user accepted
+  this for Team rules and keys (status above); remote-hosts.md §10 names it as
+  the one exception to "no configuring the remote's gateway".
 - **R2 — Local side effects.** OAuth (local callback server), probes and the
   desktop file-save run on whichever machine serves them; they are excluded
   for remote Teams rather than forwarded. Provider-model refresh and quota
@@ -257,18 +263,19 @@ Reuses the Projects remote patterns; no new components.
 
 ## 6. Open questions
 
-- **Q1** Is managing a remote host's Team rules and Sharing Keys acceptable,
-  given remote-hosts.md §10 keeps "rules" out of scope? (Recommended: yes for
-  Team rules and keys; providers stay read-only, T4.)
-- **Q2** Chosen Teams (G4) or every Team of a connected host? (Recommended:
-  chosen, for parity with projects and offline rows.)
+Q1 (managing a remote host's Team rules and keys) is decided: yes, with that
+host's providers read-only. Q2–Q4 are open; the implementation uses the
+recommended answer of each until the user decides.
+
+- **Q2** Chosen Teams (G4) or every Team of a connected host? (Recommended,
+  used: chosen, for parity with projects and offline rows.)
 - **Q3** The member Base URL on a remote Team page: this box only knows the
   remote's loopback endpoint. Add an optional per-host `team_base_url`, or
-  show a hint to use the host's own URL? (Recommended: optional field, hint
-  when empty.)
+  show a hint to use the host's own URL? (Recommended, used: optional field,
+  hint when empty.)
 - **Q4** `/dashboard/users` (member usage): leave it local in this work, or
-  merge hosts later? (Recommended: local now; a remote Team's member usage is
-  reachable from its page via `/teams/{id}/usage/members`.)
+  merge hosts later? (Recommended, used: local now; a remote Team's usage
+  shows on its own page, in the log dialog's Usage tab.)
 
 ## 7. Rejected options
 
