@@ -1,6 +1,7 @@
 // App shell and shared copy: navigation, system settings, help, login, onboarding
 export default {
   "logViewer": {
+    "copyDetails": "复制完整日志",
     "views": "日志视图",
     "debugMode": "调试模式",
     "tabs": {

@@ -1,6 +1,7 @@
 // App shell and shared copy: navigation, system settings, help, login, onboarding
 export default {
   "logViewer": {
+    "copyDetails": "Copy full log",
     "views": "Log views",
     "debugMode": "Debug mode",
     "tabs": {
