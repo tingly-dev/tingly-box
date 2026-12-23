@@ -14,9 +14,14 @@ import { LinkItem, LinkPill, pill } from './LinkItem';
 const ROW_H = 30;
 
 interface Props {
-    thread: Thread;
+    /** The thread whose issues and PRs the row lists; without it the row holds only `leading` and the controls (the coordinator's). */
+    thread?: Thread;
     /** The controls of the row above the message box (the message-detail switch), at its right end. */
     trailing?: React.ReactNode;
+    /** Pills before the links (the coordinator's context, files, schedules and settings), in the links' pill style. */
+    leading?: React.ReactNode;
+    /** What one of the leading pills opened, in the strip's panel under the row. */
+    below?: React.ReactNode;
 }
 
 /** The folded strip's one-line summary: how many are listed, how many PRs are open, and a red dot when one of those has failing checks or conflicts. */
@@ -53,16 +58,35 @@ const GAP = 8;
  * Where the thread runs is the details rail's, and how it treats its
  * questions is a picker in the message box: this panel repeats neither.
  * Without a link it is not there.
+ *
+ * Every session's row above its box is this one (pills, the conversation,
+ * the controls under the box: `.design/coordinator-composer-status.md`):
+ * `leading` pills (the coordinator's) come before the links, and `below` is
+ * what one of them opened, in the same panel as the links' list.
  */
-export function ComposerStrip({ thread, trailing }: Props) {
+export function ComposerStrip({ thread, trailing, leading, below }: Props) {
     const { t } = useTranslation('projects');
     const [folds, setFolds] = useGroupFolds('composer-strip');
     const { ref: rowRef, width: rowWidth } = useElementWidth<HTMLDivElement>();
     const { ref: chipsRef, width: chipsWidth } = useElementWidth<HTMLSpanElement>();
     const { ref: trailingRef, width: trailingWidth } = useElementWidth<HTMLDivElement>();
-    const links = stripLinks(thread.links);
+    const links = stripLinks(thread?.links);
     const controls = trailing ? <Box ref={trailingRef} data-measure="trailing" sx={{ flexShrink: 0 }}>{trailing}</Box> : null;
-    if (links.length === 0) return controls && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>{controls}</Box>;
+    const panelSx = { mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' } as const;
+    const belowPanel = below && <Box sx={{ ...panelSx, py: 0 }}>{below}</Box>;
+    if (!thread || links.length === 0) {
+        if (!leading) return controls && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>{controls}</Box>;
+        // The pills and the controls share one line; where they do not fit, the controls go to the next, still at the right.
+        return (
+            <Box data-testid="composer-strip" data-shape="pills">
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.25, pb: 0.5, minHeight: ROW_H }}>
+                    <Box role="group" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>{leading}</Box>
+                    {controls && <Box sx={{ display: 'flex', ml: 'auto', '& > * > *': { pb: 0 } }}>{controls}</Box>}
+                </Box>
+                {belowPanel}
+            </Box>
+        );
+    }
 
     // Chips when the row holds them all and the controls with a gap between; before the first measure (and in jsdom) the strip.
     const chipMode = rowWidth > 0 && chipsWidth > 0 && rowWidth >= chipsWidth + (trailing ? GAP + trailingWidth : 0);
@@ -74,7 +98,6 @@ export function ComposerStrip({ thread, trailing }: Props) {
             {links.map((l) => <LinkItem key={linkKey(l)} link={l} thread={thread} surface="strip" />)}
         </Box>
     );
-    const panelSx = { mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' } as const;
     // The leading chip opens the full list, with each link's Files changed, refresh and details.
     const listChip = (measure: boolean) => (
         <Box component={measure ? 'span' : 'button'} type={measure ? undefined : 'button'} data-strip-list={measure ? undefined : ''}
@@ -91,20 +114,28 @@ export function ComposerStrip({ thread, trailing }: Props) {
             {/* An inert copy of the chips, read for their natural width whichever shape shows. */}
             <Box ref={chipsRef} component="span" data-measure="chips" aria-hidden inert
                 sx={{ position: 'absolute', visibility: 'hidden', pointerEvents: 'none', display: 'inline-flex', gap: 0.5, whiteSpace: 'nowrap' }}>
-                {listChip(true)}{chips}
+                {leading}{listChip(true)}{chips}
             </Box>
             {chipMode ? (
                 <>
                     <Box data-testid="composer-strip" data-shape="chips" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pb: 0.5, minHeight: ROW_H }}>
+                        {leading && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{leading}</Box>}
                         <Box role="group" aria-label={t('strip.title')} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{listChip(false)}{chips}</Box>
                         <Box sx={{ flex: 1, minWidth: GAP }} />
                         {controls && <Box sx={{ display: 'flex', '& > * > *': { pb: 0 } }}>{controls}</Box>}
                     </Box>
                     {list && <Box sx={panelSx}>{list}</Box>}
+                    {belowPanel}
                 </>
             ) : (
                 <>
-                    {controls && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>{controls}</Box>}
+                    {(controls || leading) && (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.25 }}>
+                            {leading && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, pb: 0.5 }}>{leading}</Box>}
+                            {controls && <Box sx={{ display: 'flex', ml: 'auto' }}>{controls}</Box>}
+                        </Box>
+                    )}
+                    {belowPanel}
                     <Box data-testid="composer-strip" data-shape="strip" sx={panelSx}>
                         <DisclosureRow open={open} onToggle={toggle} variant="header" aria-controls="composer-strip-body"
                             sx={{ px: 1.25, py: 0, minHeight: ROW_H, fontWeight: 600, '@media (pointer: coarse)': { minHeight: mobile.tapMin } }}>

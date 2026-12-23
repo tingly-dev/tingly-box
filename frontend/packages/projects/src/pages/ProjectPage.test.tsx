@@ -20,7 +20,7 @@ vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
 // The shared list, as the split page reads it to restore a remembered grid: a project and a folder.
 vi.mock('../hooks/useProjectList', () => ({ useProjectList: (enabled = true) => ({ all: enabled ? [{ id: 'p', type: 'project' }, { id: 'q', type: 'project' }, { id: 'f', type: 'folder', path: '/work' }] : null }) }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: transcript }));
-vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => { renders.conversation++; return <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div>; } }));
+vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ strip, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { strip?: (trailing: React.ReactNode) => React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => { renders.conversation++; return <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{strip?.(null)}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div>; } }));
 // The Overview stands in as one button, plus the real Needs you view it is handed (the page's decision cards live there).
 vi.mock('../components/project/OverviewPane', async () => {
     const { NeedsYouView } = await vi.importActual<typeof import('../components/project/NeedsYouView')>('../components/project/NeedsYouView');
@@ -124,24 +124,26 @@ it('lists a waiting decision the loaded transcript no longer holds', async () =>
     expect(within(inbox).getByTestId('decision-card')).toHaveTextContent('Merge the old PR?');
 });
 
-it('shows the coordinator status atop its conversation, not in the Overview', async () => {
+it('shows the coordinator status in the pills above its message box, not in the Overview', async () => {
     const main = { id: 'main', project_id: 'p', status: 'working', turns: 5, input_tokens: 1000, output_tokens: 200, cache_read_tokens: 500, cache_write_tokens: 0, context_tokens: 57500, context_window: 200000, last_turn_ms: 4200 };
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
         ? { project: p, threads: [a], coordinator: main, coordinator_busy: true, coordinator_queued: 3 }
         : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    const strip = await screen.findByRole('region', { name: 'rail.coordinatorStatus' });
-    expect(within(strip).queryByText(/^thread\.status\./)).not.toBeInTheDocument();
-    expect(within(strip).getByText('29%')).toBeInTheDocument();
-    fireEvent.click(within(strip).getByRole('button', { name: 'rail.coordinatorStatusShow' }));
-    fireEvent.click(within(strip).getByRole('button', { name: /rail.status/ }));
-    const card = within(strip).getByRole('region', { name: 'rail.status' });
+    const conversation = await screen.findByTestId('defaults');
+    const pill = await within(conversation).findByRole('button', { name: 'rail.context 29%' });
+    expect(screen.queryByText('projectSettings.threadDefaults')).not.toBeInTheDocument();
+    fireEvent.click(pill);
+    const card = within(conversation).getByRole('region', { name: 'rail.status' });
     expect(within(card).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
     expect(within(card).queryByText('rail.state')).not.toBeInTheDocument();
     expect(within(card).getByText('3')).toBeInTheDocument();
     const onEvent = vi.mocked(useProjectEvents).mock.lastCall![1];
     act(() => onEvent({ type: 'thread', project_id: 'p', data: { ...main, turns: 0, context_tokens: 0, context_window: 0 } }));
-    expect(within(strip).queryByText('57.5k / 200k · 29%')).not.toBeInTheDocument();
+    expect(within(conversation).queryByText('57.5k / 200k · 29%')).not.toBeInTheDocument();
+    // The gear goes to the project settings, where the thread defaults are kept.
+    fireEvent.click(within(conversation).getByRole('button', { name: 'projectSettings.title' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
 });
 
 it('uses independent worker values, guards saves across thread switching and never patches project defaults', async () => {
@@ -162,9 +164,6 @@ it('uses independent worker values, guards saves across thread switching and nev
     await act(async () => finish({ data: { ...a, model_override: 'worker-choice' }, response: new Response() }));
     expect(screen.getByRole('button', { name: 'sibling-choice' })).not.toBeDisabled();
     expect(m.patch).not.toHaveBeenCalled();
-    expect(screen.getByTestId('defaults')).toHaveTextContent('project-choice');
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'threadSettings.defaultPermissions' }));
-    await waitFor(() => expect(screen.queryByRole('option', { name: 'session.permissionDefault' })).not.toBeInTheDocument());
 });
 
 
@@ -215,28 +214,6 @@ it('lets standalone users recover an imported project and worker profile', async
     await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/profile', { params: { path: { id: 'a' } }, body: { profile: '', inherit: false } }));
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: { coordinator_profile: '', coordinator_model: '' } }));
-});
-
-it('changes the project workspace default from the composer settings', async () => {
-    let project = { ...p, disable_worktree: false };
-    m.get.mockImplementation(async (url: string) => ({ data:
-        url === '/api/v1/projects/{id}' ? { project, threads: [], coordinator_busy: false }
-            : url.endsWith('permission-modes') ? { modes: ['auto'] } : {}, response: new Response() }));
-    m.patch.mockImplementation(async (_url: string, options: { body: { primary_directory_mode: { path: string; workspace_mode: string } } }) => {
-        project = { ...project, repos: project.repos.map((r) => r.path === options.body.primary_directory_mode.path ? { ...r, workspace_mode: options.body.primary_directory_mode.workspace_mode } : r) };
-        return { data: project, response: new Response() };
-    });
-    render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    const picker = await screen.findByRole('combobox', { name: 'threadSettings.worktreeMode' });
-    expect(picker).toHaveTextContent('threadSettings.workspace.worktree');
-    fireEvent.mouseDown(picker);
-    fireEvent.click(screen.getByRole('option', { name: 'threadSettings.workspace.shared' }));
-    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: { primary_directory_mode: { path: '/one', workspace_mode: 'shared' } } }));
-    await waitFor(() => expect(picker).toHaveTextContent('threadSettings.workspace.shared'));
-    fireEvent.mouseDown(picker);
-    fireEvent.click(screen.getByRole('option', { name: 'threadSettings.workspace.worktree' }));
-    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: { primary_directory_mode: { path: '/one', workspace_mode: 'worktree' } } }));
-    await waitFor(() => expect(picker).toHaveTextContent('threadSettings.workspace.worktree'));
 });
 
 
