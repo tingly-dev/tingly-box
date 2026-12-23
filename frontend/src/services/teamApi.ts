@@ -27,6 +27,11 @@ async function teamFetch(path: string, options: RequestInit = {}, coalesce: {rea
 
 type Query = Record<string, string | number | boolean | undefined>;
 
+// `?host=` sends a route that names no Team (the catalog) to a remote host
+// (.design/team-remote-hosts.md G2); a Team-rooted route needs none.
+const onHost = (host?: string) => (host ? {host} : undefined) as any;
+const hostQuery = (host?: string) => (host ? `?host=${encodeURIComponent(host)}` : '');
+
 const clean = (query?: Query) => {
     if (!query) return undefined;
     const out: Record<string, string | number | boolean> = {};
@@ -111,34 +116,35 @@ export const teamApi = {
     },
 
     // The machine's provider catalog, read-only
-    getProviders: () =>
-        readCached('team:catalog:providers', async () => {
-            const body = await controlApi((client, headers) => client.GET('/api/v2/teams/catalog/providers', {headers}));
+    // The catalog names no Team; a remote Team's page reads its host's with ?host=.
+    getProviders: (host?: string) =>
+        readCached(`team:catalog:providers:${host ?? ''}`, async () => {
+            const body = await controlApi((client, headers) => client.GET('/api/v2/teams/catalog/providers', {headers, params: {query: onHost(host)}}));
             if (body?.success && Array.isArray(body?.data)) {
                 body.data.sort((a: any, b: any) => a.name.localeCompare(b.name));
             }
             return body;
         }),
-    getProvider: (uuid: string) =>
+    getProvider: (uuid: string, host?: string) =>
         controlApi((client, headers) => client.GET('/api/v2/teams/catalog/providers/{uuid}', {
-            headers, params: {path: {uuid}},
+            headers, params: {path: {uuid}, query: onHost(host)},
         })),
-    getProviderModels: (uuid: string) =>
+    getProviderModels: (uuid: string, host?: string) =>
         controlApi((client, headers) => client.GET('/api/v2/teams/catalog/providers/{uuid}/models', {
-            headers, params: {path: {uuid}},
+            headers, params: {path: {uuid}, query: onHost(host)},
         })),
-    refreshProviderModels: (uuid: string) =>
+    refreshProviderModels: (uuid: string, host?: string) =>
         controlApi((client, headers) => client.POST('/api/v2/teams/catalog/providers/{uuid}/models', {
-            headers, params: {path: {uuid}},
+            headers, params: {path: {uuid}, query: onHost(host) as any},
         })),
-    quotaBatch: (uuids: string[]) =>
-        teamFetch('/catalog/provider-quota', {method: 'POST', body: JSON.stringify({provider_uuids: uuids})}, {readOnly: true}),
-    quotaRefresh: (uuid: string) =>
-        teamFetch(`/catalog/provider-quota/${encodeURIComponent(uuid)}/refresh`, {method: 'POST'}),
-    getRuleFlagRegistry: () =>
-        controlApi((client, headers) => client.GET('/api/v2/teams/catalog/rule-flags', {headers})),
-    getWebToolSetup: () =>
-        readCached('team:catalog:webtool', () => controlApi((client, headers) => client.GET('/api/v2/teams/catalog/webtool', {headers}))),
-    getMCPConfig: () =>
-        controlApi((client, headers) => client.GET('/api/v2/teams/catalog/mcp', {headers})),
+    quotaBatch: (uuids: string[], host?: string) =>
+        teamFetch(`/catalog/provider-quota${hostQuery(host)}`, {method: 'POST', body: JSON.stringify({provider_uuids: uuids})}, {readOnly: true}),
+    quotaRefresh: (uuid: string, host?: string) =>
+        teamFetch(`/catalog/provider-quota/${encodeURIComponent(uuid)}/refresh${hostQuery(host)}`, {method: 'POST'}),
+    getRuleFlagRegistry: (host?: string) =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/catalog/rule-flags', {headers, params: {query: onHost(host)}})),
+    getWebToolSetup: (host?: string) =>
+        readCached(`team:catalog:webtool:${host ?? ''}`, () => controlApi((client, headers) => client.GET('/api/v2/teams/catalog/webtool', {headers, params: {query: onHost(host)}}))),
+    getMCPConfig: (host?: string) =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/catalog/mcp', {headers, params: {query: onHost(host)}})),
 };

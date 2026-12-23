@@ -81,7 +81,7 @@ const TeamKeysPage = () => {
                                             {team.name}
                                         </Typography>
                                         <Typography variant="caption" sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
-                                            {team.slug}
+                                            {team.origin ? `${team.origin.host_name} · ${team.slug}` : team.slug}
                                         </Typography>
                                         <Chip label={teamKeys.length} size="small" color="primary" variant="outlined" sx={{ height: 20, minWidth: 20, fontSize: fontSizes.micro }} />
                                         {!team.enabled && (

@@ -1,10 +1,11 @@
-import { fetchUIAPI } from '@/services/api';
+import { api, fetchUIAPI } from '@/services/api';
 import type {
     RemoteHostInput,
     RemoteHostStatus,
     RemoteProject,
     RemoteProjectRef,
     RemoteSSHConfigList,
+    RemoteTeamRef,
     RemoteTestResult,
 } from './types';
 
@@ -31,6 +32,9 @@ export const remoteHostsApi = {
      *  write to the remote. */
     setProjects: (id: string, projects: RemoteProjectRef[]) =>
         fetchUIAPI(`${host(id)}/projects`, { method: 'PUT', ...json({ projects }) }) as Promise<{ host: RemoteHostStatus }>,
+    /** Which of the host's Teams this box's Team section shows: local state too. */
+    setTeams: (id: string, teams: RemoteTeamRef[]) =>
+        fetchUIAPI(`${host(id)}/teams`, { method: 'PUT', ...json({ teams }) }) as Promise<{ host: RemoteHostStatus }>,
 
     sshConfig: () => fetchUIAPI('/remote-hosts/ssh-config') as Promise<RemoteSSHConfigList>,
     /** The host's whole project list, for choosing which appear: the Projects
@@ -40,6 +44,21 @@ export const remoteHostsApi = {
         const res = (await fetchUIAPI(`/projects?host=${encodeURIComponent(id)}`)) as { projects: RemoteProject[] };
         const prefix = `${id}~`;
         return { projects: (res.projects ?? []).map((p) => ({ ...p, id: p.id.startsWith(prefix) ? p.id.slice(prefix.length) : p.id })) };
+    },
+    /** The host's whole Team list, by the host's own ids: the Team API sent
+     *  there (?host=, .design/team-remote-hosts.md G2). */
+    teams: async (id: string) => {
+        const res = await api.listTeams(id);
+        if (!res.success) throw new Error(res.error?.message || 'Failed to load teams');
+        const prefix = `${id}~`;
+        const teams = (res.data?.teams ?? []) as RemoteTeamRef[];
+        return { teams: teams.map((t) => ({ ...t, id: t.id.startsWith(prefix) ? t.id.slice(prefix.length) : t.id })) };
+    },
+    /** A new Team on the host; the gateway adds it to the host's chosen Teams. */
+    createTeam: async (id: string, name: string) => {
+        const res = await api.createTeam({ name }, id);
+        if (!res.success) throw new Error(res.error?.message || 'Failed to create team');
+        return res.data as RemoteTeamRef;
     },
 };
 

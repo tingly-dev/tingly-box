@@ -22,6 +22,7 @@ import TeamKeyScopeAlert from '@/components/TeamKeyScopeAlert';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import PolicyLimitsDialog from '@/components/limits/PolicyLimitsDialog';
 import { keyLimitStore } from '@/components/limits/usePolicyDraft';
+import { teamHost } from '@/utils/team';
 
 export type SharingKeyTableActions = Pick<
     ComponentProps<typeof SharingKeysTable>,
@@ -33,6 +34,8 @@ interface UseSharingKeyActionsOptions {
     teams: Team[];
     /** Called after any mutation so the caller can reload its key list. */
     onChanged: () => void;
+    /** The remote host whose keys these are (a remote Team's page); its own "limited" badges. */
+    host?: string;
 }
 
 /**
@@ -41,7 +44,7 @@ interface UseSharingKeyActionsOptions {
  * dialogs, copy and notifications stay identical. Spread `tableProps` into
  * `SharingKeysTable` and render `dialogs` once.
  */
-export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsOptions) {
+export function useSharingKeyActions({ teams, onChanged, host }: UseSharingKeyActionsOptions) {
     const { t } = useTranslation();
     const notify = useNotify();
 
@@ -69,12 +72,12 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
 
     const loadLimitedUsers = useCallback(async () => {
         try {
-            const res = await api.getKeyLimitPolicies();
+            const res = await api.getKeyLimitPolicies(host);
             if (res?.success) setLimitedUserIds(new Set((res.data ?? []).map((p: { ref: string }) => p.ref)));
         } catch {
             // the badge is a nicety; the table works without it
         }
-    }, []);
+    }, [host]);
     useEffect(() => {
         void loadLimitedUsers();
     }, [loadLimitedUsers]);
@@ -190,8 +193,10 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
         limitedUserIds,
     };
 
+    // A key moves only between Teams of its own machine (.design/team-remote-hosts.md R5).
     const eligibleMoveTargets = teams.filter(
-        (candidate) => candidate.id !== tokenToMove?.team_id && candidate.enabled,
+        (candidate) => candidate.id !== tokenToMove?.team_id && candidate.enabled
+            && teamHost(candidate.id) === teamHost(tokenToMove?.team_id),
     );
 
     const dialogs = (
@@ -272,6 +277,7 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
                 kind="user"
                 refId={keyForLimits?.user_id}
                 store={keyStore}
+                host={teamHost(keyForLimits?.team_id)}
                 title={t('limits.person.title', { name: keyForLimits?.display_name })}
                 hint={t('limits.person.hint')}
                 onSaved={() => void loadLimitedUsers()}

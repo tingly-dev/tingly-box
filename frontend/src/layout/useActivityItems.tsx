@@ -44,7 +44,7 @@ import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
 import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
-import { orderTeams, teamPath } from '@/utils/team';
+import { localTeams, orderTeams, remoteTeams, teamPath } from '@/utils/team';
 import type { ActivityItem, GatewayGroup, NavItem, NavItemBase } from './types';
 import { useProjectsWaiting } from './useProjectsWaiting';
 import ThumbImage from '@/features/image/ThumbImage';
@@ -135,10 +135,21 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 icon: <IconKey sx={{fontSize: 20}} />,
                 tooltip: t('layout.teamKeysTooltip'),
             },
-            ...orderedTeams.map(team => ({
+            ...localTeams(orderedTeams).map(team => ({
                 path: teamPath(team),
                 label: team.name || team.slug,
                 subtitle: team.slug,
+                icon: <IconUsers sx={{fontSize: 20}} />,
+            })),
+            // A remote host's chosen Teams (.design/team-remote-hosts.md §4):
+            // after this box's, the host named under each.
+            ...remoteTeams(orderedTeams).map(team => ({
+                path: teamPath(team),
+                label: team.name || team.slug,
+                subtitle: `${team.origin!.host_name} · ${team.slug}`,
+                hint: team.origin!.state === 'online'
+                    ? undefined
+                    : t('teams.remote.hostState', {host: team.origin!.host_name, state: t(`remoteHosts.state.${team.origin!.state}`, {defaultValue: team.origin!.state})}),
                 icon: <IconUsers sx={{fontSize: 20}} />,
             })),
             {path: '#add-team', label: t('layout.addTeam'), icon: <IconPlus sx={{fontSize: 20}} />},
@@ -261,7 +272,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { group: 'dashboardOverview', path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
                     { type: 'divider' },
                     usageLink('/dashboard/users', t('layout.allTeams', { defaultValue: 'All teams' })),
-                    ...orderedTeams.map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
+                    ...localTeams(orderedTeams).map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
                 ],
             },
             // ── Use: agent ⇄ model, team, image ──

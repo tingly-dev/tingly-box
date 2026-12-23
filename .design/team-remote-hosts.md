@@ -187,7 +187,7 @@ Why: same model as D12 (offline rows render from the last known name; nothing
 of the remote is mirrored). The alternative, "every Team of every connected
 host", is open question Q2.
 
-### G5 — Polls do not hold a tunnel open (proposed)
+### G5 — Polls do not hold a tunnel open (decided)
 
 The Team page polls (observation 30 s, logs 5 s, limits status 4 s). These
 are passive reads (`_background=1`, as the Projects sidebar does since the
@@ -233,24 +233,32 @@ serve both, so they are on while either switch is. Decided by the user; it
 also lets each trust path (running threads on a host, editing its routing and
 keys) be turned on alone.
 
-## 4. UI
+## 4. UI (decided)
 
-Reuses the Projects remote patterns; no new components.
+Reuses existing pieces; no new components.
 
-- **Team sidebar**: local Team rows as today; then, with the flag on, one
-  group header per host that has chosen Teams (the same header line as the
-  Workspace Remote group: status dot, host name linking to the host page,
-  fold), its Teams under it. No new accent colour.
-- **Host page** (`/remote-hosts/{id}`): a "Teams" block beside "Projects",
-  with **Choose Teams** (the chosen-projects dialog) and **New Team**
-  (`POST /teams?host=`).
-- **Remote Team page**: the same `UseTeamPage`, addressed by
-  `<host>~<team_id>`. Differences: the host banner when not connected (as on a
-  remote project page), no provider add/edit/OAuth/import/probe shortcuts, no
-  HTTP-log tab, and the member Base URL (Q3). Duplicate stays on the same host.
-- **Team Keys page**: grouped by machine, then Team. Move lists only Teams of
-  the key's machine.
-- **Mock mode**: Team gateway handlers next to `remoteGatewayHandlers`, so the
+- **Team sidebar**: this box's Team rows as before, then each host's chosen
+  Teams as ordinary rows whose caption is `<host> · <slug>`; a row of a host
+  that is not connected says the host's state on hover. Grouped headers per
+  host were not used: they would switch the whole Team sidebar to the grouped
+  layout and drop its slug captions and the Add Team popover. Add Team adds a
+  Team to this box. Dashboard, usage and identity filters list this box's
+  Teams only (Q4).
+- **Host page** (`/remote-hosts/{id}`): a Teams block under Projects, with
+  **Add/Manage teams** (the chosen-projects dialog, given `kind="teams"`) and
+  **New team** (the name dialog of Duplicate; `POST /api/v2/teams?host=`,
+  which the gateway adds to the chosen Teams). The host dialog has an
+  optional **Team URL** (Q3).
+- **Remote Team page**: the same `UseTeamPage` at `/agent/team/<host>~<slug>`,
+  in a Team scope that carries the host. Differences: a banner when the host
+  is not connected or no longer lists the Team, with **Open host**; the Base
+  URL is the host's Team URL, or a hint to set it; no Connect AI, provider
+  edit or probes (T4); no HTTP-log tab; key moves only within the host;
+  Duplicate stays on the host.
+- **Team Keys page**: the merged key list, grouped by Team; a remote group's
+  caption names its host.
+- **Mock mode**: `remoteTeamGatewayHandlers` answer a host's Teams from the
+  local Team mock (dev-box: Default; gpu-rig, reconnecting: Research), so the
   remote states can be screenshotted.
 
 ## 5. Risks

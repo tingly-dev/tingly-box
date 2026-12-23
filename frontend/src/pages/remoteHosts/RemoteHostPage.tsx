@@ -20,13 +20,16 @@ import Surface from '@tingly/ui/components/Surface';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { fontMono } from '@tingly/ui/theme/fonts';
-import { Add, ArrowBack, Delete, Edit, Folder, FolderOpen, PlayArrow, Refresh } from '@/components/icons';
+import { Add, ArrowBack, Delete, Edit, Folder, FolderOpen, PlayArrow, Refresh, Users } from '@/components/icons';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import { useRemoteHosts } from '@/features/remoteHosts/useRemoteHosts';
 import { RemoteStateLabel } from '@/features/remoteHosts/RemoteStateLabel';
 import type { RemoteProject } from '@/features/remoteHosts/types';
 import RemoteHostDialog from './RemoteHostDialog';
 import RemoteProjectsDialog from './RemoteProjectsDialog';
+import DuplicateDialog from '@/pages/scenario/components/DuplicateDialog';
+import { useTeamContext } from '@/contexts/TeamContext';
+import { teamPath } from '@/utils/team';
 
 const isOnline = (state?: string) => state === 'online';
 
@@ -42,6 +45,10 @@ export default function RemoteHostPage() {
     const [busy, setBusy] = useState(false);
     const [dialog, setDialog] = useState<'add' | 'edit' | null>(null);
     const [picker, setPicker] = useState(false);
+    // The host's Teams shown in this box's Team section (.design/team-remote-hosts.md §4).
+    const [teamPicker, setTeamPicker] = useState(false);
+    const [newTeamOpen, setNewTeamOpen] = useState(false);
+    const { teams: allTeams, refresh: refreshTeams } = useTeamContext();
     const [confirmRemove, setConfirmRemove] = useState(false);
 
     const loadProjects = useCallback(async () => {
@@ -87,6 +94,9 @@ export default function RemoteHostPage() {
 
     const stateError = ['auth_failed', 'host_key_changed', 'error'].includes(host.state);
     const chosen = host.projects ?? [];
+    const chosenTeams = host.teams ?? [];
+    // The merged Team list says which chosen Teams the host lists now.
+    const liveTeam = (id: string) => allTeams.find((team) => team.id === `${host.id}~${id}`);
 
     return (
         <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 1200, mx: 'auto' }}>
@@ -219,6 +229,71 @@ export default function RemoteHostPage() {
                         </List>
                     </Surface>
                 )}
+
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pt: 1 }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{t('remoteHosts.chosenTeams')}</Typography>
+                    {/* A Team made here lives on the host and joins its chosen Teams (G4). */}
+                    <Button size="small" startIcon={<Add />} disabled={!isOnline(host.state)} onClick={() => setNewTeamOpen(true)}>
+                        {t('remoteHosts.newTeam')}
+                    </Button>
+                    <Button size="small" startIcon={<Add />} onClick={() => setTeamPicker(true)} disabled={busy}>
+                        {chosenTeams.length ? t('remoteHosts.manageTeams') : t('remoteHosts.addTeams')}
+                    </Button>
+                </Stack>
+
+                {chosenTeams.length === 0 && (
+                    <EmptyState
+                        title={t('remoteHosts.noChosenTeams')}
+                        description={t('remoteHosts.noChosenTeamsText')}
+                        primaryAction={{ label: t('remoteHosts.addTeams'), onClick: () => setTeamPicker(true) }}
+                        compact
+                    />
+                )}
+
+                {chosenTeams.length > 0 && (
+                    <Surface padding={0}>
+                        <List disablePadding>
+                            {chosenTeams.map((ref, index) => {
+                                const live = liveTeam(ref.id);
+                                const to = teamPath({ slug: ref.slug, is_default: !!ref.is_default, origin: { host_id: host.id, host_name: host.name, state: host.state } });
+                                return (
+                                    <Box key={ref.id}>
+                                        {index > 0 && <Divider component="li" />}
+                                        <ListItem
+                                            disablePadding
+                                            secondaryAction={
+                                                <Tooltip title={t('remoteHosts.removeTeam')}>
+                                                    <IconButton
+                                                        size="small"
+                                                        aria-label={t('remoteHosts.removeTeam')}
+                                                        disabled={busy}
+                                                        onClick={() => void act(async () => {
+                                                            await remoteHostsApi.setTeams(host.id, chosenTeams.filter((team) => team.id !== ref.id));
+                                                            await refreshTeams();
+                                                        })}
+                                                    >
+                                                        <Delete fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            }
+                                        >
+                                            <ListItemButton sx={{ py: 1.25, pl: 2, pr: 6, gap: 1.5 }} onClick={() => navigate(to)}>
+                                                <Users fontSize="small" />
+                                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                                    <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>{live?.name ?? ref.name}</Typography>
+                                                    <Typography variant="caption" color="text.secondary" noWrap>
+                                                        {ref.slug}
+                                                        {live?.missing ? ` · ${t('remoteHosts.teamMissing')}` : ''}
+                                                    </Typography>
+                                                </Box>
+                                            </ListItemButton>
+                                        </ListItem>
+                                    </Box>
+                                );
+                            })}
+                        </List>
+                    </Surface>
+                )}
             </Stack>
 
             <RemoteHostDialog
@@ -239,6 +314,38 @@ export default function RemoteHostPage() {
                 onSaved={() => {
                     setPicker(false);
                     void reloadHosts();
+                }}
+            />
+
+            <RemoteProjectsDialog
+                kind="teams"
+                open={teamPicker}
+                host={host}
+                onClose={() => setTeamPicker(false)}
+                onSaved={() => {
+                    setTeamPicker(false);
+                    void reloadHosts();
+                    void refreshTeams();
+                }}
+            />
+
+            <DuplicateDialog
+                open={newTeamOpen}
+                onClose={() => setNewTeamOpen(false)}
+                title={t('remoteHosts.newTeamTitle', { name: host.name })}
+                label={t('teams.name')}
+                initialName=""
+                onSubmit={async (name) => {
+                    try {
+                        const team = await remoteHostsApi.createTeam(host.id, name);
+                        setNewTeamOpen(false);
+                        await Promise.all([reloadHosts(), refreshTeams()]);
+                        navigate(teamPath({ slug: team.slug, is_default: false, origin: { host_id: host.id, host_name: host.name, state: host.state } }));
+                        return true;
+                    } catch (e) {
+                        setLoadError((e as Error).message);
+                        return false;
+                    }
                 }}
             />
 

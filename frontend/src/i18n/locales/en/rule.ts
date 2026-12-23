@@ -382,6 +382,7 @@ export default {
     "noProviders": {
       "title": "No Providers Configured",
       "description": "Add an API key provider to start routing requests",
+      "remote": "This host has no providers yet, or is not connected. Providers are added on the host itself.",
       "action": "Get started"
     },
     "noRules": "No rules yet. Click \"New Model\" to add one.",

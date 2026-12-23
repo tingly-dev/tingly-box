@@ -37,7 +37,9 @@ export function createTeamApiHandlers(all: () => RequestHandler[]) {
             try { json = text ? JSON.parse(text) : {} } catch { /* not JSON */ }
             body = JSON.stringify(to.body ? to.body(json) : json)
         }
-        const res = await getResponse(all(), new Request(target, { method, headers: request.headers, body }))
+        const headers = new Headers(request.headers)
+        headers.delete('content-length') // the body was rewritten
+        const res = await getResponse(all(), new Request(target, { method, headers, body }))
         return res ?? HttpResponse.json({ error: 'not mocked' }, { status: 404 })
     }
     const read = async (path: string) => {

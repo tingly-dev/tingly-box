@@ -1,5 +1,5 @@
 import {Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, Stack} from '@mui/material';
-import {useId, useState} from 'react';
+import {useId, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import {useNotify} from '@/hooks/useNotify';
@@ -21,6 +21,8 @@ interface PolicyLimitsDialogProps {
     onSaved?: () => void;
     /** Where the policy lives; set for a Sharing Key (the Team API). */
     store?: PolicyStore;
+    /** The remote host the key lives on, for its live status. */
+    host?: string;
 }
 
 /** Edit the limits of one person (a sharing key's user) or one model. */
@@ -35,12 +37,13 @@ export default function PolicyLimitsDialog(props: PolicyLimitsDialogProps) {
     );
 }
 
-function PolicyLimitsDialogBody({open, onClose, kind, refId, hint, onSaved, store}: PolicyLimitsDialogProps) {
+function PolicyLimitsDialogBody({open, onClose, kind, refId, hint, onSaved, store, host}: PolicyLimitsDialogProps) {
     const {t} = useTranslation();
     const notify = useNotify();
     const {draft, setDraft, loading, save} = usePolicyDraft(kind, refId, open, store);
     const [saving, setSaving] = useState(false);
-    const status = useLimitsStatus(open && !!refId, store ? api.getTeamLimitsStatus : api.getLimitsStatus);
+    const loadStatus = useMemo(() => (store ? () => api.getTeamLimitsStatus(host) : api.getLimitsStatus), [store, host]);
+    const status = useLimitsStatus(open && !!refId, loadStatus);
     const entry = status.find((s) => s.key === `${kind}:${refId}`);
     const inherited = entry?.inherited_from === 'team_member' && isEmptyLimits(draft.limits);
 

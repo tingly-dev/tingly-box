@@ -21,7 +21,7 @@ import type { TimeRange } from '@/hooks/useDashboardData';
 import type { ProviderOptionGroup, ScenarioOption, UsageIdentity } from '@/hooks/useDashboardData';
 import { scenarioLabel } from '@/features/scenario/scenarioRegistry';
 import { shortenUserId } from '@/hooks/useDashboardData';
-import { useTeamContext } from '@/contexts/TeamContext';
+import { useLocalTeams } from '@/contexts/TeamContext';
 import { groupByTeam } from '@/utils/team';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { useMemo } from 'react';
@@ -123,7 +123,7 @@ export default function DashboardFilterBar({
     onTimeRangeChange: (value: TimeRange) => void;
 }) {
     const { t } = useTranslation();
-    const { teams } = useTeamContext();
+    const teams = useLocalTeams();
     const scopedTeamId = teamScopeId(selectedUser);
     const scopedKey = scopedTeamId && identityQuery(selectedUser).user_id;
     const scopedTeam = scopedTeamId && !scopedKey ? teams.find((team) => team.id === scopedTeamId) : undefined;

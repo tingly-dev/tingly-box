@@ -336,7 +336,8 @@ export const RuleCard: React.FC<RuleCardProps> = ({
     const extraActions = (
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
             {dragHandle}
-            {rule.uuid && (
+            {/* Probes run on this box; a remote host's rules are not its to probe (T4). */}
+            {rule.uuid && scope.providerWrites && (
                 <QuickProbeButton
                     ruleUuid={rule.uuid}
                     ruleName={formatModelNameWithContext1M(rule.request_model || rule.uuid, configRecord.flags)}
@@ -366,7 +367,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
                         ? handleRoutingModeSwitch()
                         : smartHandlers.handleAddSmartRule(),
                 }}
-                ruleUuid={rule.uuid}
+                ruleUuid={scope.providerWrites ? rule.uuid : undefined}
                 ruleName={formatModelNameWithContext1M(rule.request_model || rule.uuid, configRecord.flags)}
                 scenario={rule.scenario}
                 model={formatModelNameWithContext1M(rule.request_model, configRecord.flags)}
@@ -390,7 +391,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
                 onPluginsClick={setPluginsAnchor}
                 onUpdateRecord={(field, value) => updateField(configRecord, setConfigRecord, field, value)}
                 onServiceNodeClick={handleServiceNodeClick}
-                onEditProvider={editProvider}
+                onEditProvider={scope.providerWrites ? editProvider : undefined}
                 onTierChange={handleProviderTierChange}
                 onLimitsChange={handleProviderLimitsChange}
                 onDeleteService={(serviceUuid) => handleDeleteProvider(configRecord.uuid, serviceUuid)}

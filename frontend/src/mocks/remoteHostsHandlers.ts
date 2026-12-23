@@ -31,6 +31,9 @@ type MockHost = {
     resolved?: string
     jump?: string
     projects: MockProjectRef[]
+    /** Chosen Teams (.design/team-remote-hosts.md G4). */
+    teams: { id: string; name: string; slug: string; is_default?: boolean }[]
+    team_base_url?: string
 }
 
 const hosts: MockHost[] = [
@@ -58,6 +61,9 @@ const hosts: MockHost[] = [
             { id: 'p-migrate', name: 'Postgres 17 migration', type: 'project' },
             { id: 'f-website', name: 'website', type: 'folder', path: '/Users/me/code/website' },
         ],
+        // Its Teams are the local Team mock's (a remote host's default Team has the same id).
+        teams: [{ id: '00000000-0000-0000-0000-000000000001', name: 'Default', slug: 'default', is_default: true }],
+        team_base_url: 'https://dev-box.example.com',
     },
     {
         id: 'gpu-rig',
@@ -82,6 +88,7 @@ const hosts: MockHost[] = [
         has_password: false,
         has_passphrase: true,
         projects: [],
+        teams: [{ id: '00000000-0000-0000-0000-000000000002', name: 'Research', slug: 't1' }],
     },
 ]
 
@@ -184,6 +191,84 @@ export const remoteGatewayHandlers = [
     }),
 ]
 
+// The Team gateway (.design/team-remote-hosts.md §3) in mock mode: a remote
+// host's Team is `<host>~<id>`, answered by the local Team mock with the
+// prefix taken off; only Team ids come back prefixed (G2). The Team list and
+// the all-Teams key list add each host's chosen Teams.
+const TEAM_OBJECT = /^\/api\/v2\/teams(\/[^/]+(\/(enable|disable|duplicate))?)?$/
+
+const prefixTeamIDs = (host: string, v: unknown, withId: boolean): unknown => {
+    if (Array.isArray(v)) return v.map((x) => prefixTeamIDs(host, x, withId))
+    if (!v || typeof v !== 'object') return v
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        if ((k === 'team_id' || (withId && k === 'id')) && typeof x === 'string' && x && !x.includes('~')) out[k] = `${host}~${x}`
+        else out[k] = prefixTeamIDs(host, x, withId)
+    }
+    return out
+}
+
+const localJSON = async (url: string | URL, request?: Request) => {
+    const headers = new Headers(request?.headers)
+    headers.set(LOCAL, '1')
+    return (await fetch(url, { headers })).json()
+}
+
+const teamOrigin = (host: MockHost) => ({ host_id: host.id, host_name: host.name, state: host.state })
+
+export const remoteTeamGatewayHandlers = [
+    http.get('/api/v2/teams', async ({ request }) => {
+        if (request.headers.get(LOCAL) || new URL(request.url).searchParams.has('host')) return undefined
+        const local = (await localJSON(request.url, request)) as { teams: Record<string, unknown>[] }
+        const teams = [...(local.teams ?? [])]
+        for (const host of hosts) {
+            for (const ref of host.teams) {
+                const live = host.state === 'online' ? local.teams.find((t) => t.id === ref.id) : undefined
+                teams.push(live
+                    ? { ...live, id: `${host.id}~${ref.id}`, origin: teamOrigin(host) }
+                    : { id: `${host.id}~${ref.id}`, name: ref.name, slug: ref.slug, is_default: !!ref.is_default, enabled: false, origin: teamOrigin(host) })
+            }
+        }
+        return HttpResponse.json({ ...local, teams })
+    }),
+    http.get('/api/v2/teams/keys', async ({ request }) => {
+        if (request.headers.get(LOCAL) || new URL(request.url).searchParams.has('host')) return undefined
+        const local = (await localJSON(request.url, request)) as { tokens: Record<string, unknown>[]; total: number }
+        const tokens = [...(local.tokens ?? [])]
+        for (const host of hosts.filter((h) => h.state === 'online')) {
+            const chosen = new Set(host.teams.map((t) => t.id))
+            for (const k of local.tokens ?? []) {
+                if (chosen.has(String(k.team_id))) tokens.push({ ...(prefixTeamIDs(host.id, k, false) as Record<string, unknown>), origin: teamOrigin(host) })
+            }
+        }
+        return HttpResponse.json({ ...local, tokens, total: tokens.length })
+    }),
+    http.all(/\/api\/v2\/teams([/?].*)?$/, async ({ request }) => {
+        if (request.headers.get(LOCAL)) return undefined
+        const url = new URL(request.url)
+        const host = hostOf(url)
+        if (!host) return undefined
+        const h = hosts.find((x) => x.id === host)
+        if (!h) return HttpResponse.json({ error: 'remote host not found' }, { status: 404 })
+        if (h.state !== 'online') return HttpResponse.json({ error: 'remote host is not connected' }, { status: 503 })
+        url.pathname = url.pathname.replace(HOST_ID, '$1')
+        url.searchParams.delete('host')
+        url.searchParams.delete('_background')
+        let body: BodyInit | undefined
+        if (request.method !== 'GET' && request.method !== 'HEAD') body = (await request.text()).replace(new RegExp(`"${host}~`, 'g'), '"')
+        const headers = new Headers(request.headers)
+        headers.set(LOCAL, '1')
+        headers.delete('content-length') // the body lost its prefixes
+        const res = await fetch(url, { method: request.method, headers, body })
+        if (!(res.headers.get('Content-Type') ?? '').includes('application/json')) return res
+        const answer = await res.json()
+        if (request.method === 'POST' && url.pathname === '/api/v2/teams' && res.ok && !h.teams.some((t) => t.id === answer.id)) {
+            h.teams.push({ id: answer.id, name: answer.name, slug: answer.slug })
+        }
+        return HttpResponse.json(prefixTeamIDs(host, answer, TEAM_OBJECT.test(url.pathname)) as Record<string, unknown>, { status: res.status })
+    }),
+]
+
 const projectCount = 3
 
 const onlineHost = () => ({ ...hosts[0], state: 'online' })
@@ -217,6 +302,13 @@ export const remoteHostsHandlers = [
         const body = (await request.json().catch(() => ({}))) as { projects?: { id: string; name: string; type?: string; path?: string }[] }
         const host = hosts.find((h) => h.id === params.id) ?? hosts[0]
         host.projects = (body.projects ?? []).map((p) => ({ id: p.id, name: p.name, type: p.type ?? 'project', path: p.path }))
+        return HttpResponse.json({ host })
+    }),
+
+    http.put('/api/v1/remote-hosts/:id/teams', async ({ params, request }) => {
+        const body = (await request.json().catch(() => ({}))) as { teams?: MockHost['teams'] }
+        const host = hosts.find((h) => h.id === params.id) ?? hosts[0]
+        host.teams = body.teams ?? []
         return HttpResponse.json({ host })
     }),
 

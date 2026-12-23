@@ -7,6 +7,7 @@ import LimitsLiveStatus from './LimitsLiveStatus';
 import PolicyLimitsFields from './PolicyLimitsFields';
 import {useLimitsStatus} from './useLimitsStatus';
 import {teamLimitStore, usePolicyDraft} from './usePolicyDraft';
+import {hostTeamId, teamHost} from '@/utils/team';
 import {api} from '@/services/api';
 
 interface TeamLimitsDialogProps {
@@ -40,8 +41,11 @@ function TeamLimitsBody({open, onClose, teamId}: TeamLimitsDialogProps) {
     const whole = usePolicyDraft('team', teamId, open, wholeStore);
     const member = usePolicyDraft('team_member', teamId, open, memberStore);
     const [saving, setSaving] = useState(false);
-    const status = useLimitsStatus(open, api.getTeamLimitsStatus);
-    const wholeEntry = status.find((s) => s.key === `team:${teamId}`);
+    // A remote Team is `<host>~<id>`; its host's status names it by its own id.
+    const host = teamHost(teamId);
+    const loadStatus = useMemo(() => () => api.getTeamLimitsStatus(host), [host]);
+    const status = useLimitsStatus(open, loadStatus);
+    const wholeEntry = status.find((s) => s.key === `team:${hostTeamId(teamId)}`);
     const loading = whole.loading || member.loading;
 
     const handleSave = async () => {

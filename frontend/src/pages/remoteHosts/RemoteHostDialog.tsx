@@ -56,6 +56,8 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
     const [identityFile, setIdentityFile] = useState('');
     const [knownHostsFile, setKnownHostsFile] = useState('');
     const [endpoint, setEndpoint] = useState('127.0.0.1:12580');
+    // Where Team members reach this host's /tingly/team (.design/team-remote-hosts.md Q3).
+    const [teamBaseUrl, setTeamBaseUrl] = useState('');
     const [token, setToken] = useState('');
     const [passphrase, setPassphrase] = useState('');
     const [password, setPassword] = useState('');
@@ -87,6 +89,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
         setIdentityFile(h?.identity_file ?? '');
         setKnownHostsFile(h?.known_hosts_file ?? '');
         setEndpoint(h?.endpoint ?? '127.0.0.1:12580');
+        setTeamBaseUrl(h?.team_base_url ?? '');
         setSshConfigHost(h?.ssh_config_host ?? '');
         setToken('');
         setPassphrase('');
@@ -133,6 +136,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
             ssh_config_host: sshConfigHost || undefined,
         },
         remote: { scheme: 'http', endpoint: endpoint.trim() },
+        team_base_url: teamBaseUrl.trim(),
         token: token || undefined,
         key_passphrase: auth === 'key' && passphrase ? passphrase : undefined,
         password: auth === 'password' && password ? password : undefined,
@@ -198,9 +202,16 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
 
     // Config mode: everything ssh owns is hidden; Advanced holds the few
     // settings that can differ (name, endpoint, host keys, auth override).
+    const teamUrlField = (
+        <TextField size="small" fullWidth label={t('remoteHosts.dialog.teamBaseUrl')} value={teamBaseUrl}
+                   onChange={(e) => setTeamBaseUrl(e.target.value)} placeholder="https://tb.example.com"
+                   helperText={t('remoteHosts.dialog.teamBaseUrlHelp')} />
+    );
+
     const advancedFields = (
         <Stack spacing={2}>
             <TextField size="small" fullWidth label={t('remoteHosts.dialog.name')} value={name} onChange={(e) => setName(e.target.value)} placeholder={picked?.alias ?? 'dev-box'} />
+            {teamUrlField}
             <TextField size="small" fullWidth label={t('remoteHosts.dialog.knownHosts')} value={knownHostsFile} onChange={(e) => setKnownHostsFile(e.target.value)} placeholder="~/.ssh/known_hosts" />
             <Box>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
@@ -374,6 +385,7 @@ export default function RemoteHostDialog({ open, host, onClose, onSaved }: Props
                                 <TextField size="small" fullWidth label={t('remoteHosts.dialog.endpoint')} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="127.0.0.1:12580" />
                                 <TextField size="small" fullWidth label={t('remoteHosts.dialog.knownHosts')} value={knownHostsFile} onChange={(e) => setKnownHostsFile(e.target.value)} placeholder="~/.ssh/known_hosts" />
                             </Stack>
+                            {teamUrlField}
 
                             <TextField
                                 size="small"

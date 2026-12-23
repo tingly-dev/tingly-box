@@ -4,7 +4,7 @@ import { getTotalTokens } from '@/components/dashboard';
 import type { TimeSeriesData, AggregatedStat } from '@/components/dashboard';
 import api from '@/services/api';
 import { loadUsageTokens } from '@/features/dashboard/usageTokens';
-import { useTeamContext } from '@/contexts/TeamContext';
+import { useLocalTeams } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
 import { identityQuery, teamScopeId } from '@/features/dashboard/identityScope';
@@ -91,7 +91,7 @@ export function useDashboardData({
     initialScenario?: string;
 }) {
     const { t } = useTranslation();
-    const { teams } = useTeamContext();
+    const teams = useLocalTeams();
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);

@@ -106,11 +106,13 @@ export const tokenApi = {
             body: {team_id: teamId},
         })),
 
-    listTeams: async (): Promise<any> =>
-        teamApiCall((client, headers) => client.GET('/api/v2/teams', {headers, ...revalidate})),
+    /** This box's Teams merged with the remote hosts' chosen ones; `host`: that host's whole list. */
+    listTeams: async (host?: string): Promise<any> =>
+        teamApiCall((client, headers) => client.GET('/api/v2/teams', {headers, ...revalidate, params: {query: (host ? {host} : undefined) as any}})),
 
-    createTeam: async (data: {name: string}): Promise<any> =>
-        teamApiCall((client, headers) => client.POST('/api/v2/teams', {headers, body: data})),
+    /** A new Team here, or on `host` (the gateway then adds it to that host's chosen Teams). */
+    createTeam: async (data: {name: string}, host?: string): Promise<any> =>
+        teamApiCall((client, headers) => client.POST('/api/v2/teams', {headers, body: data, params: {query: (host ? {host} : undefined) as any}})),
 
     updateTeam: async (teamId: string, data: {name: string}): Promise<any> =>
         teamApiCall((client, headers) => client.PUT('/api/v2/teams/{team_id}', {
@@ -183,8 +185,8 @@ export const tokenApi = {
         })),
 
     /** Per-key limit policies of every Sharing Key (the "limited" badges). */
-    getKeyLimitPolicies: async (): Promise<any> =>
-        controlApi((client, headers) => client.GET('/api/v2/teams/keys/limits', {headers})),
+    getKeyLimitPolicies: async (host?: string): Promise<any> =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/keys/limits', {headers, params: {query: (host ? {host} : undefined) as any}})),
 
     getTeamKeyLimit: async (teamId: string, tokenId: string): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/keys/{token_id}/limits', {
@@ -206,8 +208,9 @@ export const tokenApi = {
             headers, params: {path: {team_id: teamId, kind}}, body: body as any,
         })),
 
-    getTeamLimitsStatus: async (): Promise<any> =>
-        controlApi((client, headers) => client.GET('/api/v2/teams/limits/status', {headers})),
+    /** Polled while a limits dialog is open: passive on a remote host (G5). */
+    getTeamLimitsStatus: async (host?: string): Promise<any> =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/limits/status', {headers, params: {query: (host ? {host, _background: '1'} : undefined) as any}})),
 
     // Account permissions. A sharing key is one account; keys are stable
     // strings and unknown ones are preserved server-side, so only the UI's
