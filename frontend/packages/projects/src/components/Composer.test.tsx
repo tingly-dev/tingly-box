@@ -628,3 +628,57 @@ describe('Composer input history keeps the box steady', () => {
     });
 });
 
+describe('Composer readline caret', () => {
+    const setup = (value: string) => {
+        render(<Composer placeholder="Reply" onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply') as HTMLTextAreaElement;
+        fireEvent.change(input, { target: { value } });
+        return input;
+    };
+
+    it('Ctrl+A and Ctrl+E move the caret to the start and end, replacing select-all', () => {
+        const input = setup('hello world');
+        input.setSelectionRange(6, 6);
+        expect(fireEvent.keyDown(input, { key: 'a', ctrlKey: true })).toBe(false);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([0, 0]);
+        expect(fireEvent.keyDown(input, { key: 'e', ctrlKey: true })).toBe(false);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([11, 11]);
+    });
+
+    it('collapses an existing selection to the target offset', () => {
+        const input = setup('hello world');
+        input.setSelectionRange(2, 8);
+        fireEvent.keyDown(input, { key: 'A', ctrlKey: true });
+        expect([input.selectionStart, input.selectionEnd]).toEqual([0, 0]);
+        input.setSelectionRange(2, 8);
+        fireEvent.keyDown(input, { key: 'E', ctrlKey: true });
+        expect([input.selectionStart, input.selectionEnd]).toEqual([11, 11]);
+    });
+
+    it('moves within the current line of a multiline input', () => {
+        const input = setup('first\nsecond line\nthird');
+        input.setSelectionRange(10, 10); // inside "second line"
+        fireEvent.keyDown(input, { key: 'a', ctrlKey: true });
+        expect([input.selectionStart, input.selectionEnd]).toEqual([6, 6]);
+        fireEvent.keyDown(input, { key: 'e', ctrlKey: true });
+        expect([input.selectionStart, input.selectionEnd]).toEqual([17, 17]);
+        // Already at a line boundary: stays on that line.
+        input.setSelectionRange(6, 6);
+        fireEvent.keyDown(input, { key: 'a', ctrlKey: true });
+        expect([input.selectionStart, input.selectionEnd]).toEqual([6, 6]);
+        input.setSelectionRange(17, 17);
+        fireEvent.keyDown(input, { key: 'e', ctrlKey: true });
+        expect([input.selectionStart, input.selectionEnd]).toEqual([17, 17]);
+    });
+
+    it('leaves modifier combinations and IME composition alone', () => {
+        const input = setup('hello world');
+        input.setSelectionRange(2, 8);
+        expect(fireEvent.keyDown(input, { key: 'a', ctrlKey: true, shiftKey: true })).toBe(true);
+        expect(fireEvent.keyDown(input, { key: 'e', ctrlKey: true, altKey: true })).toBe(true);
+        expect(fireEvent.keyDown(input, { key: 'a', metaKey: true })).toBe(true);
+        expect(fireEvent.keyDown(input, { key: 'a', ctrlKey: true, isComposing: true })).toBe(true);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([2, 8]);
+    });
+});
+
