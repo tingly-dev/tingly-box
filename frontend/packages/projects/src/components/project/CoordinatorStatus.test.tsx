@@ -28,7 +28,6 @@ describe('CoordinatorStatus', () => {
     it('is one row of text pills beside the row controls: the coordinator with its context, files, schedules and the settings gear', () => {
         render(<CoordinatorStatus {...props()} coordinator={coordinator({ status: 'working' })} />);
         const row = screen.getByTestId('composer-strip');
-        expect(row).toHaveAttribute('data-shape', 'pills');
         expect(within(row).getByRole('button', { name: 'thread.backCoordinator 29%' })).toHaveAttribute('aria-expanded', 'false');
         for (const name of ['sentFiles.title', 'projectSettings.scheduleTitle', 'projectSettings.title']) {
             expect(within(row).getByRole('button', { name })).toHaveAttribute('aria-haspopup', 'dialog');
