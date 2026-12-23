@@ -43,6 +43,8 @@ const (
 	KeyChatFileTypeUnsupported         Key = "chat.file_type_unsupported"
 	KeyChatSaveFilesFailed             Key = "chat.save_files_failed"
 	KeyChatDownloadFailed              Key = "chat.download_failed"
+	KeyChatFileNotAttached             Key = "chat.file_not_attached"
+	KeyChatTooManyFiles                Key = "chat.too_many_files"
 	KeyChatDeliverFailed               Key = "chat.deliver_failed"
 	KeyChatProjectSelectionUnavailable Key = "chat.project_selection_unavailable"
 	KeyChatListProjectsFailed          Key = "chat.list_projects_failed"
