@@ -10,7 +10,7 @@ import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { timeAgo } from '../../utils/format';
 import { Close, CollapseAll, ExpandAll, MultiSelect } from '../icons';
-import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
+import { byRecentUpdate, needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
 import { PinStar, threadRunning } from './PinStar';
@@ -113,8 +113,9 @@ export function ThreadsView({ scope, threads: source, selectedId, onOpen, onTask
     const isPinned = (th: Thread) => pinnedIds.includes(th.id);
     const section = (th: Thread) => isPinned(th) ? 'pinned' : groupOf(th);
     // One scope for rendering, selection and actions. Pins form a separate lane.
+    // Every group below filters this list, so each one reads updated last first.
     const threads = source.filter((th) => (isPinned(th) || lanes.some((g) => g.key === groupOf(th)))
-        && (!term || th.title.toLowerCase().includes(term)));
+        && (!term || th.title.toLowerCase().includes(term))).sort(byRecentUpdate);
     // The select mode and the picked threads. Archived ones are not pickable:
     // resolving or archiving them again says nothing.
     const [selecting, setSelecting] = useState(false);
