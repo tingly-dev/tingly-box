@@ -78,6 +78,43 @@ func TestOpenAICursorCompatTransform_FlattensOpenAIChatContent(t *testing.T) {
 	}
 }
 
+func TestOpenAICursorCompatTransform_PreservesAssistantReasoningContent(t *testing.T) {
+	raw := `{"role":"assistant","content":[{"type":"text","text":"calling tool"}],"tool_calls":[{"id":"call_test","type":"function","function":{"name":"test","arguments":"{}"}}]}`
+	var msg openai.ChatCompletionMessageParamUnion
+	if err := json.Unmarshal([]byte(raw), &msg); err != nil {
+		t.Fatalf("unmarshal failed: %v", err)
+	}
+	// Mirrors the ingress wrapper restoring assistant reasoning_content.
+	msg.OfAssistant.SetExtraFields(map[string]any{"reasoning_content": "synthetic history"})
+	req := &openai.ChatCompletionNewParams{
+		Messages: []openai.ChatCompletionMessageParamUnion{msg},
+	}
+	ctx := &TransformContext{Request: req}
+
+	tf := NewOpenAICursorCompatTransform()
+	if err := tf.Apply(ctx); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+
+	out, err := json.Marshal(req.Messages[0])
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("unmarshal failed: %v", err)
+	}
+	if got["content"] != "calling tool" {
+		t.Errorf("content = %v, want flattened text", got["content"])
+	}
+	if got["reasoning_content"] != "synthetic history" {
+		t.Errorf("reasoning_content = %v, want synthetic history", got["reasoning_content"])
+	}
+	if _, ok := got["tool_calls"]; !ok {
+		t.Error("tool_calls lost during cursor normalization")
+	}
+}
+
 func TestOpenAICursorCompatTransform_NoOpOnAnthropicV1(t *testing.T) {
 	req := &anthropic.MessageNewParams{MaxTokens: 1024}
 	ctx := &TransformContext{Request: req}
