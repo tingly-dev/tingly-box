@@ -9,9 +9,7 @@
 // host's page.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Thread } from '@tingly/projects';
-import { MachineProvider } from '../../../packages/projects/src/host/machine';
-import { setApiFetch } from '../../../packages/projects/src/client';
+import { MachineProvider, ProjectsHostProvider, type ProjectsHost, type Thread } from '@tingly/projects';
 import { sessionSlots } from './session/sessionSlots';
 
 // openapi-fetch builds a Request from the client's relative URL, which the
@@ -27,15 +25,19 @@ vi.hoisted(() => {
 });
 
 const calls: { path: string; query: Record<string, string> }[] = [];
-// Every typed Projects call goes through this fetch (the host's, in Tingly Box).
-setApiFetch(async (input) => {
-    const url = new URL((input as Request).url);
-    calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
-    const body = url.pathname.endsWith('/profiles') ? { profiles: [{ id: 'p1', name: 'Profile one' }] }
-        : url.pathname.endsWith('/models') ? { unified: false, tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: 'glm' }] }
-            : { quota: [] };
-    return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
-});
+// The host's fetch, which every typed Projects call goes through.
+const host = {
+    paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' },
+    session: sessionSlots,
+    fetch: async (input: RequestInfo | URL) => {
+        const url = new URL((input as Request).url);
+        calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
+        const body = url.pathname.endsWith('/profiles') ? { profiles: [{ id: 'p1', name: 'Profile one' }] }
+            : url.pathname.endsWith('/models') ? { unified: false, tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: 'glm' }] }
+                : { quota: [] };
+        return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    },
+} as unknown as ProjectsHost;
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key, i18n: { language: 'en' } }) }));
 
 afterEach(() => {
@@ -55,11 +57,11 @@ function expectProjectsCallsOn(host: string) {
 describe('profile and model reads of the Projects UI', () => {
     it("go to Projects' profile API for the remote host the picker is on", async () => {
         const thread = { id: 'dev~t1', profile: 'p1', model: '' } as Thread;
-        render(<MachineProvider host="dev">
+        render(<ProjectsHostProvider host={host}><MachineProvider host="dev">
             {sessionSlots.launchPickers!({ value: { profile: '', model: '' }, onChange: vi.fn() })}
             {sessionSlots.railCards!({ thread, launch: { profile: 'p1', model: '' } })}
             {sessionSlots.quotaRing!({ session: thread, events: [] })}
-        </MachineProvider>);
+        </MachineProvider></ProjectsHostProvider>);
         fireEvent.click(await screen.findByRole('button', { name: /glm/ }));
         fireEvent.click(await screen.findByText('Configuration profile'));
         fireEvent.click(screen.getByText('Profile one'));
@@ -74,9 +76,9 @@ describe('profile and model reads of the Projects UI', () => {
 // Every source file of the Projects UI: the package and Tingly Box's parts of
 // its pages (the host shell and slots, and the picker they render).
 const sources = {
-    ...import.meta.glob('../../../packages/projects/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
-    ...import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
-    ...import.meta.glob('../../components/claudeCode/ModelProfileSelect.tsx', { query: '?raw', import: 'default', eager: true }),
+    ...import.meta.glob('/packages/projects/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
+    ...import.meta.glob('@/pages/projects/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
+    ...import.meta.glob('@/components/claudeCode/ModelProfileSelect.tsx', { query: '?raw', import: 'default', eager: true }),
 } as Record<string, string>;
 
 describe('the Projects UI source', () => {

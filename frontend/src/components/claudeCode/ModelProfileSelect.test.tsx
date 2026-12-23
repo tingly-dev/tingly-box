@@ -5,7 +5,7 @@ import createAppTheme from '@tingly/ui/theme';
 import ModelProfileSelect from './ModelProfileSelect';
 
 const getModels = vi.hoisted(() => vi.fn());
-vi.mock('../../../packages/projects/src/client/profiles', () => ({ launchProfiles: { models: getModels, list: async () => [{ id: 'p1', name: 'Profile one' }] } }));
+vi.mock('@tingly/projects', async (actual) => ({ ...await actual<object>(), launchProfiles: { models: getModels, list: async () => [{ id: 'p1', name: 'Profile one' }] } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key }) }));
 
 afterEach(() => {

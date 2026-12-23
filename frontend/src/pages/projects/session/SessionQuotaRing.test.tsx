@@ -6,7 +6,7 @@ import type { Thread } from '@tingly/projects';
 import SessionQuotaRing from './SessionQuotaRing';
 
 const getRoute = vi.hoisted(() => vi.fn());
-vi.mock('../../../../packages/projects/src/client/profiles', () => ({ launchProfiles: { route: getRoute } }));
+vi.mock('@tingly/projects', async (actual) => ({ ...await actual<object>(), launchProfiles: { route: getRoute } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, opts?: { defaultValue?: string; value?: number }) => (opts?.defaultValue ?? key).replace('{{value}}', String(opts?.value ?? '')) }) }));
 
 afterEach(() => {

@@ -25,7 +25,8 @@ vi.mock('../../../../packages/projects/src/components/project/OverviewPane', () 
 vi.mock('../../../../packages/projects/src/components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
 vi.mock('./QuotaCard', () => ({ default: () => null }));
 vi.mock('./SessionQuotaRing', () => ({ default: () => null }));
-vi.mock('../../../../packages/projects/src/client/profiles', () => ({
+vi.mock('@tingly/projects', async (actual) => ({
+    ...await actual<object>(),
     launchProfiles: {
         list: async () => [{ id: 'p1', name: 'Profile one' }],
         models: async (profile: string) => ({

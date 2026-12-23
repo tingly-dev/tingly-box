@@ -3,6 +3,7 @@ package remotehosts
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -62,7 +63,7 @@ var idName = regexp.MustCompile(`(^id$|_id$|^ids$|_ids$|uuid|^source_ref$)`)
 // requires each id-named field to be classified, and the runtime rule to do
 // what the class says.
 func TestIDFieldsAreClassified(t *testing.T) {
-	raw, err := os.ReadFile("../../../../projects/openapi.json")
+	raw, err := os.ReadFile(repoFile(t, "projects/openapi.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +168,7 @@ func TestIDFieldsAreClassified(t *testing.T) {
 // Projects API, so a route Projects gains is refused for remote hosts until
 // it is classified here, and a removed one does not linger.
 func TestRouteTableMatchesProjects(t *testing.T) {
-	raw, err := os.ReadFile("../../../../projects/openapi.json")
+	raw, err := os.ReadFile(repoFile(t, "projects/openapi.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,8 +219,8 @@ func TestHostRouteTableMatchesRootSpec(t *testing.T) {
 		}
 		return out
 	}
-	own := paths("../../../../projects/openapi.json")
-	root := paths("../../../../openapi.json")
+	own := paths(repoFile(t, "projects/openapi.json"))
+	root := paths(repoFile(t, "openapi.json"))
 	for key := range root {
 		if !strings.Contains(key, " /api/v1/projects") || own[key] {
 			continue
@@ -235,5 +236,25 @@ func TestHostRouteTableMatchesRootSpec(t *testing.T) {
 		if own[key] {
 			t.Errorf("%s is Projects' own route; classify it in projectsRoutes only", key)
 		}
+	}
+}
+
+// repoFile is a path under the repository root: the nearest directory above
+// this package holding Tingly Box's go.mod.
+func repoFile(t *testing.T, rel string) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if mod, err := os.ReadFile(filepath.Join(dir, "go.mod")); err == nil && strings.HasPrefix(string(mod), "module github.com/tingly-dev/tingly-box\n") {
+			return filepath.Join(dir, rel)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("repository root not found")
+		}
+		dir = parent
 	}
 }

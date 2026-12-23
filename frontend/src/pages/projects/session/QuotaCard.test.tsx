@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 const getClaudeCodeRoute = vi.hoisted(() => vi.fn());
-vi.mock('../../../../packages/projects/src/client/profiles', () => ({launchProfiles: {route: getClaudeCodeRoute}}));
+vi.mock('@tingly/projects', async (actual) => ({ ...await actual<object>(), launchProfiles: { route: getClaudeCodeRoute } }));
 
 afterEach(() => {
     cleanup();
