@@ -25,6 +25,7 @@ const pathsOf = (item: ActivityItem) =>
     (item.children ?? []).filter((c): c is NavItemBase => c.type !== 'divider' && !c.path.startsWith('#') && !c.hidden).map((c) => c.path);
 
 const activities = () => renderHook(() => useActivityItems()).result.current.filter((i) => !i.sidebar && pathsOf(i).length > 1);
+const subPageActivities = ['dashboard', 'scenario', 'design', 'credential', 'system'];
 
 afterEach(() => {
     cleanup();
@@ -34,8 +35,7 @@ afterEach(() => {
 describe('phone sub-pages', () => {
     it('cover every page the desktop sidebar lists, for every activity', () => {
         const list = activities();
-        // Gateway, Design, Dashboard and System all have several pages.
-        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'design', 'dashboard', 'system']));
+        expect(list.map((i) => i.key)).toEqual(subPageActivities);
         for (const item of list) {
             for (const path of pathsOf(item)) {
                 const pages = subPageGroups(item, path).flat();
@@ -55,21 +55,19 @@ describe('phone sub-pages', () => {
         expect(hasSubPages(subPageGroups(items.find((i) => i.key === 'projects'), '/workspace'))).toBe(false);
     });
 
-    it('shows a switcher in the shell whose sheet links every page of the activity', () => {
-        for (const item of activities()) {
-            const paths = pathsOf(item);
-            render(
-                <MemoryRouter initialEntries={[paths[0]]}>
-                    <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>
-                </MemoryRouter>,
-            );
-            fireEvent.click(screen.getByRole('button', { name: 'mobile.subPages.switch' }));
-            const sheet = screen.getByRole('dialog');
-            for (const button of within(sheet).queryAllByRole('button', { expanded: false })) fireEvent.click(button);
-            const hrefs = within(sheet).getAllByRole('link').map((a) => a.getAttribute('href'));
-            expect(hrefs, item.key).toEqual(paths);
-            cleanup();
-        }
+    it.each(subPageActivities)('shows a switcher in the shell whose sheet links every page of %s', (key) => {
+        const item = activities().find((activity) => activity.key === key)!;
+        const paths = pathsOf(item);
+        render(
+            <MemoryRouter initialEntries={[paths[0]]}>
+                <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>
+            </MemoryRouter>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'mobile.subPages.switch' }));
+        const sheet = screen.getByRole('dialog');
+        for (const button of within(sheet).queryAllByRole('button', { expanded: false })) fireEvent.click(button);
+        const hrefs = within(sheet).getAllByRole('link').map((a) => a.getAttribute('href'));
+        expect(hrefs, item.key).toEqual(paths);
     });
 
     it('has no switcher on the Workspace or on More', () => {

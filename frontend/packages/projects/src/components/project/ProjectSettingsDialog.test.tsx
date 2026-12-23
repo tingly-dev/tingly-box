@@ -479,7 +479,7 @@ it('creates a schedule from the editor, previewing the cron expression', async (
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
     await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules', expect.objectContaining({
         params: { path: { id: 'p' } },
-        body: expect.objectContaining({ prompt: 'Morning brief', cron: '0 9 * * *', timezone: 'UTC', enabled: true }),
+        body: expect.objectContaining({ prompt: 'Morning brief', cron: '0 9 * * *', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, enabled: true }),
     })));
 });
 
