@@ -6,14 +6,14 @@
 // (utils/splitView.ts); narrow screens show the top-left pane alone.
 import { useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type DragEvent } from 'react';
 import { Box, Typography, alpha, useMediaQuery, useTheme } from '@mui/material';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { radius } from '@tingly/ui/theme/radius';
 import { isFolder } from '../../client';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { useProjectList } from '../../hooks/useProjectList';
 import { readLocal, removeLocal, writeLocal } from '../../utils/storage';
-import { SLOTS, closeSlot, dropGrid, edgesFor, gridLocation, hasLegacySplit, paneCount, parseGrid, restoreGrid, serializeGrid, setSplitShown, slotPrefix, type Edge, type Grid, type Slot } from '../../utils/splitView';
+import { SLOTS, closeSlot, dropGrid, edgesFor, gridLocation, hasLegacySplit, paneCount, parseGrid, opensExact, restoreGrid, serializeGrid, setSplitShown, slotPrefix, type Edge, type Grid, type Slot } from '../../utils/splitView';
 import { SPLIT_COL_MIN, SplitColumnResizer, SplitResizer, clampSplit } from '../project/PaneResizer';
 import { SplitRows } from '../icons';
 import { PaneScopeProvider, type PaneScope } from './paneScope';
@@ -165,6 +165,8 @@ function DropOverlay({ dragged, grid, rects, columns, onDrop }: {
 export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
     const { id = '' } = useParams();
     const [params] = useSearchParams();
+    // A notification's link names its exact place: a remembered grid must not swap it for the pane's last thread.
+    const exact = opensExact(useLocation().state);
     const navigate = useNavigate();
     const { paths } = useProjectsHost();
     const theme = useTheme();
@@ -187,8 +189,8 @@ export function SplitWorkspace({ Pane }: { Pane: ComponentType }) {
     const restored = useMemo(() => {
         // Wait for the project list, so a deleted or archived project, or a folder (its pane would only close again), is left out.
         if (narrow || paneCount(grid) > 1 || hasLegacySplit(new URLSearchParams(query)) || !all) return null;
-        return restoreGrid(readLocal(MEMORY_KEY), id, grid.tl?.params ?? new URLSearchParams(), new Set(all.filter((p) => !isFolder(p)).map((p) => p.id)));
-    }, [narrow, grid, query, all, id]);
+        return restoreGrid(readLocal(MEMORY_KEY), id, grid.tl?.params ?? new URLSearchParams(), new Set(all.filter((p) => !isFolder(p)).map((p) => p.id)), exact);
+    }, [narrow, grid, query, all, id, exact]);
     useEffect(() => {
         if (restored) navigate(gridLocation(paths.project, restored), { replace: true });
     }, [restored, paths, navigate]);

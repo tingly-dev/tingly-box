@@ -229,19 +229,28 @@ function deserializeGrid(saved: string | null): Grid | null {
 }
 
 /**
+ * Router state for a link that names an exact place: a notification's target.
+ * Its project's pane shows that place even when it is the conversation (no
+ * parameters), rather than the thread the remembered grid last had there.
+ */
+export const OPEN_EXACT = { openExact: true } as const;
+export const opensExact = (state: unknown): boolean => (state as { openExact?: unknown } | null)?.openExact === true;
+
+/**
  * The remembered grid to show for a project opened on its own: when `id` is
  * one of its panes, the grid with `own` (the opened link's thread, a
- * drill-in) in that pane. Projects no longer known (deleted, archived) are
- * left out; null when nothing of the grid is left to split.
+ * drill-in) in that pane. A link without parameters brings back that pane's
+ * own, unless it is `exact` (OPEN_EXACT). Projects no longer known (deleted,
+ * archived) are left out; null when nothing of the grid is left to split.
  */
-export function restoreGrid(saved: string | null, id: string, own: URLSearchParams, known?: ReadonlySet<string>): Grid | null {
+export function restoreGrid(saved: string | null, id: string, own: URLSearchParams, known?: ReadonlySet<string>, exact = false): Grid | null {
     const grid = deserializeGrid(saved);
     if (!grid) return null;
     for (const s of SLOTS) if (known && grid[s] && grid[s]!.id !== id && !known.has(grid[s]!.id)) delete grid[s];
     const slot = SLOTS.find((s) => grid[s]?.id === id);
     if (!slot) return null;
     // The link's own parameters win: it named a thread to open in that pane.
-    if ([...own.keys()].length > 0) grid[slot] = { id, params: new URLSearchParams(own) };
+    if (exact || [...own.keys()].length > 0) grid[slot] = { id, params: new URLSearchParams(own) };
     const g = compact(grid);
     return paneCount(g) > 1 ? g : null;
 }

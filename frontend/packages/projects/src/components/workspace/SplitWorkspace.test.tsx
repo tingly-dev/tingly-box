@@ -6,7 +6,7 @@ import { ProjectsHostProvider } from '../../host/ProjectsHost';
 import { SplitWorkspace, pickDrop } from './SplitWorkspace';
 import { usePaneRoute } from './paneScope';
 import { endProjectDrag, startProjectDrag } from './projectDrag';
-import { parseGrid } from '../../utils/splitView';
+import { OPEN_EXACT, parseGrid } from '../../utils/splitView';
 
 const renders = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../hooks/useProjectList', () => ({ useProjectList: () => ({ all: [['A', 'Alpha'], ['B', 'Beta'], ['C', 'Gamma'], ['D', 'Delta'], ['E', 'Epsilon']].map(([id, name]) => ({ id, name })) }) }));
@@ -215,4 +215,16 @@ it('forgets the grid once it is closed down to one pane', () => {
     act(() => { void go('/projects/A'); });
     expect(where()).toBe('/projects/A');
     expect(screen.queryByTestId('split-pane-tr')).not.toBeInTheDocument();
+});
+
+it('a remembered grid comes back with the pane\'s last thread, but an exact link keeps its own place', async () => {
+    localStorage.setItem('tingly-project.splitGrid', JSON.stringify({ tl: { id: 'A', params: 'thread=t1' }, tr: { id: 'B', params: '' } }));
+    renderAt('/projects/C');
+    // The sidebar's link to A: the grid as it was, A on its last thread.
+    await act(async () => { await go('/projects/A'); });
+    expect(where()).toBe('/projects/A?thread=t1&tr=B');
+    // A notification for A's conversation: the grid, with A on the conversation.
+    await act(async () => { await go('/projects/C'); });
+    await act(async () => { await go('/projects/A', { state: OPEN_EXACT }); });
+    expect(where()).toBe('/projects/A?tr=B');
 });
