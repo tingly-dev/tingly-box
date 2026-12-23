@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tingly Design — AI drafts. You decide.</title>
+  <meta name="description" content="Tingly Design, inside Tingly Box: canvases, slides, design systems, dashboards, docs and motion pieces as plain files. Edit them by hand or hand the work to Claude Code. Open source.">
+  <meta property="og:title" content="Tingly Design — AI drafts. You decide.">
+  <meta property="og:description" content="Canvases, slides, docs and more as plain files, edited by hand or by Claude Code. Part of Tingly Box.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-2-design-slides.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body data-product="design">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="Tingly Design, top of the page">
+        <span class="brand-mark" aria-hidden="true">T</span>
+      </a>
+      <div data-product-switch></div>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#inside">Inside</a>
+        <a href="#start">Quick start</a>
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md">Docs</a>
+      </nav>
+      <div data-lang-switch></div>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/tingly-dev/tingly-box">
+        <i data-icon="brand-github" aria-hidden="true"></i>
+        <span class="btn-label">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero hero-split" id="top" aria-labelledby="hero-title">
+      <div class="container hero-split-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">Tingly Design · The design studio</p>
+          <h1 id="hero-title">AI drafts.<br><em>You decide.</em></h1>
+          <p class="lede">Canvases, slides, dashboards and docs as plain files on your machine. Click and retype on screen, or hand the work to Claude Code, which edits the same files.</p>
+        </div>
+
+        <!-- Ask, and a design comes back: drawn and played by src/hero/design.ts. -->
+        <div class="pg-wrap">
+          <svg id="td-graph" class="pg" viewBox="0 0 560 590" role="group" aria-label="How Tingly Design works: you ask in a sentence, and a canvas, slides, a design system, a dashboard, a doc or a motion piece comes back; a moving sample of each pops up in turn. Choose a kind to see its sample."></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STATS ================= -->
+    <section class="strip" aria-label="At a glance">
+      <div class="container strip-inner">
+        <div><strong>6</strong><span>kinds of project in one workspace</span></div>
+        <div><strong>2</strong><span>ways to edit: by hand or with Claude Code</span></div>
+        <div><strong>Files</strong><span>plain files on your machine, reviewable in git</span></div>
+        <div><strong>Any model</strong><span>through your Tingly Box routing rules</span></div>
+      </div>
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section id="how" class="section" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">How it works</p>
+          <h2 id="how-title">Start a design. Change it either way.</h2>
+          <p class="section-lede">Tingly Design is an editor built into Tingly Box. A project is a folder of plain files; the screen and the agent both work on them.</p>
+        </div>
+        <ol class="steps">
+          <li class="feature">
+            <span class="num">1</span>
+            <h3>Pick a kind</h3>
+            <p>Canvas, slides, design system, dashboard, doc or motion piece.</p>
+          </li>
+          <li class="feature">
+            <span class="num">2</span>
+            <h3>Ask for a draft</h3>
+            <p>Describe what you want. Claude Code writes it in the project’s folder.</p>
+          </li>
+          <li class="feature">
+            <span class="num">3</span>
+            <h3>Edit on screen</h3>
+            <p>Click any text and retype, drag to move, resize on the stage.</p>
+          </li>
+          <li class="feature">
+            <span class="num">4</span>
+            <h3>Hand it back</h3>
+            <p>Ask for the next change. The agent carries on the project’s conversation from your edits.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section id="features" class="section section-alt" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">What you get</p>
+          <h2 id="features-title">One workspace, six kinds of design.</h2>
+        </div>
+        <div class="features features-flush">
+          <article class="feature">
+            <i class="feature-icon" data-icon="artboard" aria-hidden="true"></i>
+            <h3>Canvases</h3>
+            <p>Screens, flows and components side by side on one board.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="presentation" aria-hidden="true"></i>
+            <h3>Slides</h3>
+            <p>Decks you edit on screen and present full screen.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="components" aria-hidden="true"></i>
+            <h3>Design systems</h3>
+            <p>Tokens and components that canvases and decks can install.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="chart-histogram" aria-hidden="true"></i>
+            <h3>Dashboards</h3>
+            <p>Live charts where every number names the data it comes from.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="file-text" aria-hidden="true"></i>
+            <h3>Docs</h3>
+            <p>Plain Markdown documents with tabs and comments.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="movie" aria-hidden="true"></i>
+            <h3>Motion</h3>
+            <p>Timed scenes for promo videos and animated graphics.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="adjustments-horizontal" aria-hidden="true"></i>
+            <h3>Small diffs</h3>
+            <p>An edit writes back only what changed, so your formatting survives and git shows one line.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="route" aria-hidden="true"></i>
+            <h3>Runs on Tingly Box</h3>
+            <p>The built-in agent goes through the gateway: your providers, model rules and usage.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="file-zip" aria-hidden="true"></i>
+            <h3>In and out</h3>
+            <p>Import a project ZIP or a PowerPoint deck. Download a ZIP, or a package for Claude Design.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SCREENSHOTS ================= -->
+    <section id="inside" class="section" aria-labelledby="inside-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Inside</p>
+          <h2 id="inside-title">Next to your gateway, in the same window.</h2>
+        </div>
+        <div class="tabs" data-tabs>
+          <div class="tab-list" role="tablist" aria-label="Product screenshots">
+            <button role="tab" aria-selected="true" aria-controls="d-all" id="dt-all">All designs</button>
+            <button role="tab" aria-selected="false" aria-controls="d-slides" id="dt-slides" tabindex="-1">Slides</button>
+            <button role="tab" aria-selected="false" aria-controls="d-canvas" id="dt-canvas" tabindex="-1">Canvas</button>
+          </div>
+          <figure class="frame" role="tabpanel" id="d-all" aria-labelledby="dt-all">
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/design</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-1-design-projects.png" alt="All designs in Tingly Box: buttons for a new canvas, slides, design system, dashboard, doc or motion piece above the project cards" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="d-slides" aria-labelledby="dt-slides" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/design</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-2-design-slides.png" alt="A slide deck open in the Design editor, with the slide list, properties panel and the prompt bar for Claude Code" loading="lazy" width="1440" height="900">
+          </figure>
+          <figure class="frame" role="tabpanel" id="d-canvas" aria-labelledby="dt-canvas" hidden>
+            <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/design</span></div>
+            <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/8-3-design-canvas.png" alt="A canvas with several artboards open in the Design editor" loading="lazy" width="1440" height="900">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= QUICK START ================= -->
+    <section id="start" class="section section-alt" aria-labelledby="start-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Quick start</p>
+          <h2 id="start-title">Your first design in a few minutes.</h2>
+          <p class="section-lede">Tingly Design ships inside Tingly Box. Editing by hand needs no model; for the agent, install <a href="https://code.claude.com/docs/en/overview">Claude Code</a> and connect a model in Tingly Box.</p>
+        </div>
+        <div class="start-grid start-grid-top">
+          <div class="term">
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="term-tabs" aria-hidden="true"><button type="button" aria-selected="true" tabindex="-1">shell</button></div>
+              <button class="copy" type="button" aria-label="Copy commands">Copy</button>
+            </div>
+<pre><code><span class="c"># install Tingly Box and Claude Code</span>
+npm install -g tingly-box@latest @anthropic-ai/claude-code
+
+tb start   <span class="c"># runs in the background</span>
+tb open    <span class="c"># opens the web UI</span></code></pre>
+          </div>
+          <ol class="next-steps">
+            <li><span class="num">1</span><div><b>Turn on Design</b><p>Open Design in the left rail and enable Tingly-Design.</p></div></li>
+            <li><span class="num">2</span><div><b>New design</b><p>Pick a kind and give it a name.</p></div></li>
+            <li><span class="num">3</span><div><b>Draft and refine</b><p>Ask in the prompt bar, then edit on screen.</p></div></li>
+            <li><span class="num">4</span><div><b>Take it with you</b><p>Download the project as a ZIP from its menu.</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOCS ================= -->
+    <section class="section" aria-labelledby="docs-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Learn more</p>
+          <h2 id="docs-title">Docs and community</h2>
+        </div>
+        <div class="doc-links">
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md"><i data-icon="book" aria-hidden="true"></i><b>User manual</b><span>Installation, configuration and operations</span></a>
+          <a href="https://github.com/tingly-dev/tingly-design#readme"><i data-icon="brand-github" aria-hidden="true"></i><b>Tingly Design</b><span>Guides for each kind, and the standalone editor</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/issues"><i data-icon="bug" aria-hidden="true"></i><b>Issues</b><span>Report a bug or ask for a feature</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/discussions"><i data-icon="messages" aria-hidden="true"></i><b>Discussions</b><span>Questions, ideas and setup help</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/CONTRIBUTING.md"><i data-icon="git-pull-request" aria-hidden="true"></i><b>Contributing</b><span>Build from source and send a PR</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i><b>Source</b><span>Tingly Box, where Design is built in</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CLOSING CTA ================= -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="container closing-inner">
+        <div>
+          <h2 id="closing-title">Start your next design.</h2>
+          <p>Open source, runs on your machine, on the models you choose.</p>
+        </div>
+        <div class="closing-actions">
+          <div class="cmd-stack cmd-dark" role="group" aria-label="Install, then run">
+            <div class="cmd-row" data-copy="npm install -g tingly-box">
+              <span class="cmd-step" aria-hidden="true">1</span>
+              <code>npm i -g tingly-box</code>
+              <span class="cmd-hint">install</span>
+              <button class="copy" type="button" aria-label="Copy install command">Copy</button>
+            </div>
+            <div class="cmd-row" data-copy="tb start">
+              <span class="cmd-step" aria-hidden="true">2</span>
+              <code>tb start</code>
+              <span class="cmd-hint">run</span>
+              <button class="copy" type="button" aria-label="Copy start command">Copy</button>
+            </div>
+          </div>
+          <a class="btn btn-light" href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i>Star on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span>Tingly Design</span>
+      </div>
+      <p class="tagline">Your Intelligence, Orchestrated.</p>
+      <p class="fine">
+        Open source under <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE.txt">MPL-2.0</a> ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE-COMMERCIAL.txt">Commercial license</a> ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/privacy_policy/PRIVACY_POLICY.EN.md">Privacy</a> ·
+        Logos are trademarks of their respective owners.
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Box, Button, ListItemText, Menu, MenuItem } from '@mui/material';
+import { Box, Button, Menu } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { Check, ExpandMore } from './icons';
+import { MenuChoiceItem } from '@tingly/ui';
+import { ExpandMore } from './icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -21,13 +22,16 @@ interface Props {
     disabled?: boolean;
     /** What the effort is for, shown before it when a box holds more than one picker. */
     label?: string;
+    /** Text for the inherit option and its compact value in the composer. */
+    defaultLabel?: string;
+    defaultDisplayLabel?: string;
 }
 
 /**
  * Picks the thinking effort beside a model picker (the same quiet button
  * style). Empty is the endpoint's default, distinct from choosing a level.
  */
-export function EffortPicker({ value, onChange, disabled, label }: Props) {
+export function EffortPicker({ value, onChange, disabled, label, defaultLabel, defaultDisplayLabel }: Props) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
@@ -43,7 +47,7 @@ export function EffortPicker({ value, onChange, disabled, label }: Props) {
                 sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, px: 0.75, minWidth: 0, borderRadius: radius.row }}
             >
                 <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {label ? `${label} · ` : ''}{value ? t(`effort.${value}`) : t('effort.default')}
+                    {label ? `${label} · ` : ''}{value ? t(`effort.${value}`) : (defaultDisplayLabel || defaultLabel || t('effort.default'))}
                 </Box>
             </Button>
             <Menu
@@ -55,14 +59,11 @@ export function EffortPicker({ value, onChange, disabled, label }: Props) {
                 slotProps={{ paper: { sx: { minWidth: 240 } } }}
             >
                 {CHOICES.map(([level, key]) => (
-                    <MenuItem key={key} selected={level === value} onClick={() => { if (!disabled) { onChange(level); close(); } }}>
-                        <ListItemText
-                            primary={t(key)}
-                            secondary={t(`${key}Hint`)}
-                            slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }}
-                        />
-                        {level === value && <Check fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                    </MenuItem>
+                    <MenuChoiceItem key={key} selected={level === value} onClick={() => { if (!disabled) { onChange(level); close(); } }}
+                        label={level === '' && defaultLabel ? defaultLabel : t(key)}
+                        description={t(`${key}Hint`)}
+                        labelSx={{ fontSize: fontSizes.base }}
+                        descriptionSx={{ fontSize: fontSizes.sm }} />
                 ))}
             </Menu>
         </>

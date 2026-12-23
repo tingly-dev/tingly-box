@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/require"
 
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
@@ -54,7 +54,7 @@ type runtimeExecutor struct {
 }
 
 func (r runtimeExecutor) CallMCPToolWithHooks(ctx context.Context, name, arguments string, messages []map[string]any) (context.Context, coretool.ToolResult, error) {
-	return r.pipeline.NewExecutor(r.runtime, r.runtime).Execute(ctx, servertool.ToolCall{NormalizedName: name, Arguments: arguments, Messages: messages})
+	return r.pipeline.NewExecutor(r.runtime).Execute(ctx, servertool.ToolCall{NormalizedName: name, Arguments: arguments, Messages: messages})
 }
 
 func (r runtimeExecutor) CallMCPTool(ctx context.Context, name, arguments string, messages []map[string]any) (string, error) {

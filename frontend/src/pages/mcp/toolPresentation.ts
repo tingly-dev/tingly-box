@@ -1,25 +1,25 @@
-import { BUILTIN_IDS, BUILTIN_SERVER_WEBTOOLS_ID, type MCPCatalogTool, type MCPSourceConfig } from './types';
+import {
+    BUILTIN_IDS,
+    BUILTIN_SERVER_WEBTOOLS_ID,
+    type MCPCatalogTool,
+    type MCPProfileRoute,
+    type MCPSourceConfig,
+} from '../../features/mcp/types';
 
 export type MCPToolPatch = { enabled?: boolean };
 
-export const isAdvisorTool = (tool: MCPCatalogTool, source?: MCPSourceConfig) =>
-    source?.transport === 'advisor' ||
-    !!source?.advisor ||
-    (tool.source_id === 'advisor' && tool.implementation === 'virtual');
-
-// Tingly Box's own sources (Advisor, web tools) have no connection to fix: their
+// Tingly Box's own sources (web tools, Images, Advisor) have no connection to fix: their
 // tools are switched on right here, which also turns the source on.
 export const isBuiltinSource = (source?: MCPSourceConfig) =>
     source?.origin === 'builtin' || BUILTIN_IDS.some((id) => id === source?.id);
 
 export const isServerWebtoolsSource = (source?: MCPSourceConfig) => source?.id === BUILTIN_SERVER_WEBTOOLS_ID;
 
-export const needsSearchKey = (source?: MCPSourceConfig) =>
-    isServerWebtoolsSource(source) && !source?.env?.SERPER_API_KEY?.trim();
+export const needsSearchKey = (source?: MCPSourceConfig, tool?: MCPCatalogTool) =>
+    isServerWebtoolsSource(source) && tool?.ready === false;
 
 // Server Tools have their own configuration and do not belong to MCP profiles.
-export const isServerToolSource = (source?: MCPSourceConfig) =>
-    source?.transport === 'advisor' || !!source?.advisor || source?.id === 'advisor' || isServerWebtoolsSource(source);
+export const isServerToolSource = (source?: MCPSourceConfig) => isServerWebtoolsSource(source);
 
 export const isToolRestricted = (tool: MCPCatalogTool, source?: MCPSourceConfig) => {
     const allowed = source?.tools || [];
@@ -56,27 +56,27 @@ export const toolsPolicyPatch = (
 });
 
 export type ConnectionSummary = {
-    // Where the tools come from: URL, command line or Advisor's model.
+    // Where the tools come from: URL, command line or the Web Tool backends.
     target: string;
     // Short facts about what is configured, e.g. "2 env vars".
     details: Array<{ key: 'headers' | 'env' | 'proxy'; count: number }>;
     // What the user still has to fill in before the connection can work.
-    missing: Array<'endpoint' | 'command' | 'advisorModel' | 'searchKey' | 'envValue' | 'headerValue'>;
+    missing: Array<'endpoint' | 'command' | 'searchKey' | 'envValue' | 'headerValue'>;
 };
 
 const emptyValues = (map?: Record<string, string>) => Object.values(map || {}).filter((v) => !v.trim()).length;
 
 // What the connection card shows about a source's configuration, so the user
 // sees what is set and what is still missing without opening the drawer.
-export const connectionSummary = (source: MCPSourceConfig): ConnectionSummary => {
+export const connectionSummary = (source: MCPSourceConfig, tools: MCPCatalogTool[] = []): ConnectionSummary => {
     const missing: ConnectionSummary['missing'] = [];
     let target = '';
     if (isServerWebtoolsSource(source)) {
-        target = 'Serper / Jina Reader';
-        if (needsSearchKey(source)) missing.push('searchKey');
-    } else if (source.transport === 'advisor' || source.advisor) {
-        target = source.advisor?.model || '';
-        if (!target) missing.push('advisorModel');
+        const search = tools.find((tool) => tool.name === 'mcp_web_search');
+        const fetch = tools.find((tool) => tool.name === 'mcp_web_fetch');
+        const names: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
+        target = `Search → ${names[search?.backend || ''] || '—'} / Fetch → ${names[fetch?.backend || ''] || '—'}`;
+        if (needsSearchKey(source, search)) missing.push('searchKey');
     } else if (source.transport === 'stdio') {
         target = [source.command, ...(source.args || [])].filter(Boolean).join(' ');
         if (!source.command?.trim()) missing.push('command');
@@ -93,3 +93,19 @@ export const connectionSummary = (source: MCPSourceConfig): ConnectionSummary =>
     if (source.proxy_url) details.push({ key: 'proxy', count: 1 });
     return { target, details, missing };
 };
+
+// Which MCP profiles expose at least one tool of this source, by id and name.
+// Server Tools are never in a profile, so callers pass connected sources only.
+// A tool also has to be on globally for its source to reach a profile at all, but
+// the routing snapshot already reflects that, so this only reads exposure.
+export const profilesExposingSource = (
+    profiles: MCPProfileRoute[] | undefined,
+    sourceId: string
+): Array<{ id: string; name: string }> =>
+    (profiles || [])
+        .filter(
+            (profile) =>
+                profile.enabled &&
+                profile.sources.some((source) => source.id === sourceId && source.tools.length > 0)
+        )
+        .map((profile) => ({ id: profile.id, name: profile.name || profile.id }));

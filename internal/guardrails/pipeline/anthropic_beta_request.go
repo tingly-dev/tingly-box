@@ -3,8 +3,9 @@ package pipeline
 import (
 	"context"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 
+	"github.com/tingly-dev/spii"
 	guardrails "github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailsadapter "github.com/tingly-dev/tingly-box/internal/guardrails/adapter"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
@@ -30,8 +31,8 @@ func ProcessAnthropicBetaRequest(
 		"v1beta",
 		guardrailsadapter.RefreshInputFromAnthropicBetaRequest,
 		EvaluateAnthropicBetaToolResultRequest,
-		func(credentials []guardrailscore.ProtectedCredential, state *guardrailscore.CredentialMaskState) (bool, bool) {
-			return guardrailsmutate.MaskAnthropicBetaRequestCredentials(req, credentials, state)
+		func(mapping *spii.Mapping) (bool, bool) {
+			return guardrailsmutate.MaskAnthropicBetaRequestSensitive(req, mapping)
 		},
 	)
 }

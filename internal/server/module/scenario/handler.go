@@ -2,16 +2,19 @@ package scenario
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/bind"
+	"github.com/tingly-dev/tingly-box/internal/server/module/etag"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/middleware"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -41,7 +44,7 @@ func NewHandler(cfg *config.Config, rcControl RemoteControlController) *Handler 
 // GetScenarioDescriptors returns all registered scenario descriptors from the registry.
 func (h *Handler) GetScenarioDescriptors(c *gin.Context) {
 	descriptors := typ.RegisteredScenarioDescriptors()
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": descriptors})
+	etag.JSON(c, http.StatusOK, gin.H{"success": true, "data": descriptors})
 }
 
 func (h *Handler) GetScenarios(c *gin.Context) {
@@ -139,6 +142,47 @@ func (h *Handler) GetScenarioFlag(c *gin.Context) {
 			"scenario": scenario,
 			"flag":     flag,
 			"value":    value,
+		},
+	})
+}
+
+// GetScenarioFlags returns every registered flag of one scenario in a single
+// response. A page reads several at once (an agent's plugin strip reads four
+// string flags, the experimental-features page three bools); one request
+// replaces the fan-out, and the values come from the same getters the
+// per-flag endpoints use, so the two can never disagree.
+func (h *Handler) GetScenarioFlags(c *gin.Context) {
+	scenario := typ.RuleScenario(c.Param("scenario"))
+	if scenario == "" {
+		apierr.Failure(c, http.StatusBadRequest, "Scenario parameter is required")
+		return
+	}
+	if h.config == nil {
+		apierr.Failure(c, http.StatusInternalServerError, "Global config not available")
+		return
+	}
+
+	bools := make([]string, 0, 3+len(constant.KnownExtensionBoolFlags))
+	bools = append(bools, constant.FlagUnified, constant.FlagSeparate, constant.FlagSkipUsage)
+	for name := range constant.KnownExtensionBoolFlags {
+		bools = append(bools, name)
+	}
+	flags := make(map[string]bool, len(bools))
+	for _, name := range bools {
+		flags[name] = h.config.GetScenarioFlag(scenario, name)
+	}
+
+	stringFlags := make(map[string]string, len(constant.KnownStringFlags))
+	for _, name := range constant.KnownStringFlags {
+		stringFlags[name] = h.config.GetScenarioStringFlag(scenario, name)
+	}
+
+	c.JSON(http.StatusOK, ScenarioFlagsResponse{
+		Success: true,
+		Data: ScenarioFlagsData{
+			Scenario:    scenario,
+			Flags:       flags,
+			StringFlags: stringFlags,
 		},
 	})
 }
@@ -380,15 +424,49 @@ func (h *Handler) CreateProfile(c *gin.Context) {
 		return
 	}
 
-	// Auto-generate the Claude Code settings file for the new profile so it is
-	// immediately usable without manual configuration.
+	h.materializeNewProfileSettings(c, scenario, meta)
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": meta})
+}
+
+// materializeNewProfileSettings writes a new profile's Claude Code settings
+// file so it is usable right away without manual configuration; a failure is
+// only logged.
+func (h *Handler) materializeNewProfileSettings(c *gin.Context, scenario typ.RuleScenario, meta typ.ProfileMeta) {
 	profiledScenario := string(typ.ProfiledScenarioName(scenario, meta.ID))
-	baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+	baseURL := h.config.LocalBaseURL()
 	apiKey := h.config.GetModelToken()
-	if _, settingsErr := agent.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, meta); settingsErr != nil {
-		logrus.WithError(settingsErr).Warn("failed to create Claude Code settings for new profile")
+	if _, err := agent.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, meta); err != nil {
+		logrus.WithError(err).Warn("failed to create Claude Code settings for new profile")
+	}
+}
+
+// DuplicateProfile copies a profile (":id" = "default" is the main
+// configuration) into a new one; the source is untouched.
+func (h *Handler) DuplicateProfile(c *gin.Context) {
+	if h.config == nil {
+		apierr.Failure(c, http.StatusInternalServerError, "config not available")
+		return
 	}
 
+	// The name is optional, so an empty body is fine.
+	var req ProfileDuplicateRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierr.Failure(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	scenario := typ.RuleScenario(c.Param("scenario"))
+	meta, err := h.config.DuplicateProfile(scenario, c.Param("id"), req.Name)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, config.ErrProfileNotFound) {
+			status = http.StatusNotFound
+		}
+		apierr.Failure(c, status, err.Error())
+		return
+	}
+
+	h.materializeNewProfileSettings(c, scenario, meta)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": meta})
 }
 
@@ -425,9 +503,21 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 		req.Name = existing.Name
 	}
 
+	if req.MCPProfile != nil && *req.MCPProfile != existing.MCPProfile {
+		if err := h.config.ValidateMCPProfileChoice(*req.MCPProfile); err != nil {
+			apierr.Failure(c, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	if err := h.config.UpdateProfile(scenario, profileID, req.Name, req.Unified); err != nil {
 		apierr.Failure(c, http.StatusBadRequest, err.Error())
 		return
+	}
+	if req.MCPProfile != nil && *req.MCPProfile != existing.MCPProfile {
+		if err := h.config.SetProfileMCPProfile(scenario, profileID, *req.MCPProfile); err != nil {
+			apierr.Failure(c, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 
 	updated, _ := h.config.GetProfile(scenario, profileID)
@@ -435,7 +525,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 		// Profile directories are derived from config, so materialize the new
 		// canonical path first and only then remove the old generated artifacts.
 		profiledScenario := string(typ.ProfiledScenarioName(scenario, profileID))
-		baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+		baseURL := h.config.LocalBaseURL()
 		apiKey := h.config.GetModelToken()
 		if _, settingsErr := agent.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, updated); settingsErr != nil {
 			logrus.WithError(settingsErr).Warn("failed to rebuild Claude Code settings after profile rename")
@@ -464,7 +554,7 @@ func (h *Handler) resolveProfileClaudeConfig(c *gin.Context) (typ.ProfileMeta, s
 		return typ.ProfileMeta{}, "", agent.CCProfileSettingsResolution{}, false
 	}
 	profiledScenario := string(typ.ProfiledScenarioName(scenario, profileID))
-	baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+	baseURL := h.config.LocalBaseURL()
 	resolved, err := agent.ResolveCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, profile)
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
@@ -485,6 +575,7 @@ func profileClaudeConfigResponse(profile typ.ProfileMeta, resolved agent.CCProfi
 			Preferences:          resolved.EffectivePreferences,
 			InheritedDefaultMode: resolved.InheritedDefaultMode,
 			DefaultMode:          resolved.EffectiveDefaultMode,
+			OverrideKeys:         resolved.OverrideKeys,
 			HasOverrides:         resolved.HasOverrides,
 			SettingsPath:         settingsPath,
 			SettingsExists:       settingsExists,
@@ -503,7 +594,7 @@ func (h *Handler) materializeAndRespondProfileClaudeConfig(
 		apierr.Failure(c, http.StatusNotFound, "profile not found")
 		return
 	}
-	baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+	baseURL := h.config.LocalBaseURL()
 	if _, err := agent.MaterializeCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, updated); err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, materializeErrorPrefix+err.Error())
 		return
@@ -536,7 +627,7 @@ func (h *Handler) GetProfileClaudeConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// UpdateProfileClaudeConfig persists a minimal delta and materializes it
+// UpdateProfileClaudeConfig persists profile overrides and materializes them
 // immediately. CLI launch uses the same resolver and will reproduce the file.
 func (h *Handler) UpdateProfileClaudeConfig(c *gin.Context) {
 	profile, profiledScenario, resolved, ok := h.resolveProfileClaudeConfig(c)
@@ -552,15 +643,21 @@ func (h *Handler) UpdateProfileClaudeConfig(c *gin.Context) {
 		apierr.Failure(c, http.StatusBadRequest, message)
 		return
 	}
-	desiredDefaultMode := req.DefaultMode
-	if desiredDefaultMode == "" {
-		desiredDefaultMode = resolved.InheritedDefaultMode
+	var overrides *typ.ClaudeCodeProfileConfig
+	var err error
+	if req.OverrideKeys != nil {
+		overrides, err = agent.BuildCCProfileOverrides(*req.Preferences, req.DefaultMode, *req.OverrideKeys)
+	} else {
+		desiredDefaultMode := req.DefaultMode
+		if desiredDefaultMode == "" {
+			desiredDefaultMode = resolved.InheritedDefaultMode
+		}
+		if _, valid := agent.NormalizeClaudeCodeDefaultMode(desiredDefaultMode); !valid {
+			apierr.Failure(c, http.StatusBadRequest, "invalid defaultMode: "+desiredDefaultMode)
+			return
+		}
+		overrides, err = agent.DiffCCProfileConfig(resolved.BasePreferences, resolved.InheritedDefaultMode, *req.Preferences, desiredDefaultMode)
 	}
-	if _, valid := agent.NormalizeClaudeCodeDefaultMode(desiredDefaultMode); !valid {
-		apierr.Failure(c, http.StatusBadRequest, "invalid defaultMode: "+desiredDefaultMode)
-		return
-	}
-	overrides, err := agent.DiffCCProfileConfig(resolved.BasePreferences, resolved.InheritedDefaultMode, *req.Preferences, desiredDefaultMode)
 	if err != nil {
 		apierr.Failure(c, http.StatusBadRequest, err.Error())
 		return

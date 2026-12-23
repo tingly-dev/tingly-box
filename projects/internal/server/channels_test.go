@@ -24,12 +24,13 @@ func TestChannelBindingRoutes(t *testing.T) {
 	// A project id is resolved to its main thread; the response carries both.
 	var bound db.ChannelBinding
 	require.Equal(t, 200, c.do("PUT", "/projects/channel-bindings", map[string]any{
-		"platform": "telegram", "chat_id": "42", "project_id": a.ID, "chat_title": "Me",
+		"platform": "telegram", "chat_id": "42", "project_id": a.ID, "chat_title": "Me", "bot_uuid": "bot-2",
 	}, &bound))
 	assert.NotEmpty(t, bound.ID)
 	assert.Equal(t, a.MainThreadID, bound.ThreadID)
 	assert.Equal(t, a.ID, bound.ProjectID)
 	assert.Equal(t, "Me", bound.ChatTitle)
+	assert.Equal(t, "bot-2", bound.BotUUID)
 
 	// Binding the chat again moves it rather than adding a second row; a
 	// thread id binds that thread.
@@ -40,6 +41,7 @@ func TestChannelBindingRoutes(t *testing.T) {
 	assert.Equal(t, bound.ID, moved.ID)
 	assert.Equal(t, b.MainThreadID, moved.ThreadID)
 	assert.Equal(t, b.ID, moved.ProjectID)
+	assert.Equal(t, "bot-2", moved.BotUUID, "legacy callers retain the selected bot")
 
 	require.Equal(t, 200, c.do("GET", "/projects/channel-bindings", nil, &l))
 	assert.Len(t, l.Bindings, 1)
@@ -63,10 +65,19 @@ func TestChannelBindingRoutes(t *testing.T) {
 	require.Equal(t, 404, c.do("PUT", "/projects/channel-bindings", map[string]any{"platform": "telegram", "chat_id": "1", "project_id": "nope"}, nil))
 	require.Equal(t, 404, c.do("PUT", "/projects/channel-bindings", map[string]any{"platform": "telegram", "chat_id": "1", "thread_id": "nope"}, nil))
 
-	// A folder has no main thread: bind one of its threads instead.
+	// A folder may be bound before it has a session.
 	var f db.Project
 	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &f))
-	require.Equal(t, 400, c.do("PUT", "/projects/channel-bindings", map[string]any{"platform": "telegram", "chat_id": "1", "project_id": f.ID}, nil))
+	var folderBinding db.ChannelBinding
+	require.Equal(t, 200, c.do("PUT", "/projects/channel-bindings", map[string]any{"platform": "telegram", "chat_id": "1", "project_id": f.ID}, &folderBinding))
+	assert.Equal(t, f.ID, folderBinding.ProjectID)
+	assert.Empty(t, folderBinding.ThreadID)
+	require.Equal(t, 200, c.do("GET", "/projects/channel-bindings?project_id="+f.ID, nil, &l))
+	require.Len(t, l.Bindings, 1)
+	assert.Equal(t, folderBinding.ID, l.Bindings[0].ID)
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+f.ID, map[string]any{"archived": true}, nil))
+	require.Equal(t, 200, c.do("GET", "/projects/channel-bindings", nil, &l))
+	require.Len(t, l.Bindings, 1, "archiving removes pending folder bindings")
 
 	require.Equal(t, 200, c.do("DELETE", "/projects/channel-bindings/"+bound.ID, nil, nil))
 	require.Equal(t, 404, c.do("DELETE", "/projects/channel-bindings/"+bound.ID, nil, nil))
@@ -81,11 +92,11 @@ func TestPostingToABoundProjectStillWorksWithoutAnIMHost(t *testing.T) {
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "P"}, &p))
 	require.Equal(t, 200, c.do("PUT", "/projects/channel-bindings", map[string]any{"platform": "telegram", "chat_id": "1", "project_id": p.ID}, nil))
-	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "hi"}, nil))
+	require.Equal(t, 200, c.do("POST", "/projects/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "hi"}, nil))
 	var evs struct {
 		Events []db.ThreadEvent `json:"events"`
 	}
-	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID+"/events", nil, &evs))
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+p.MainThreadID+"/events", nil, &evs))
 	require.NotEmpty(t, evs.Events)
 	assert.Equal(t, db.EvUser, evs.Events[0].Kind)
 	assert.Empty(t, evs.Events[0].Source, "a web message has no source")

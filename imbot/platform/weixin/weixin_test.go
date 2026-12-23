@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
-	"github.com/tingly-dev/weixin/types"
+	"github.com/tingly-dev/weixin/v2/types"
 )
 
 // TestNewBot tests creating a new Weixin bot.

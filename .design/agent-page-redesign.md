@@ -22,7 +22,7 @@ Agent 页、Claude Code profile、Team、Image API 四类页面共用同一个�
 
 - **标题行**：`PageHeader`，布局用 `agentPageHeaderSx()`（`components/ScenarioCardHeader.tsx`）。标题后跟 ⓘ（`scenarioPage.tooltip.<scenario>`，每个页都有）；有别名的对象（profile、Team）标题是「类型 - 名称」，编辑 / 删除紧跟名称。状态行（`AgentStatusRow`）在标题右侧，放不下时折到标题下方。
 - **按钮**：一个 Log（`AgentLogButton`）在前，关键动作（Setup Guide / Auto Config / Quick Start）实心、最右；按钮之间不换行。按钮比 Agent 页多的页（Team、Image API）断点用 `lg`。
-- **Log 弹窗**（`RuleLogDialog` → `LogExplorer scenario=…`）：原来的 Requests、Usage、Log 三个入口合成一个（设计评审 A12）。三个标签：Requests 只列这个 Agent 的请求（展开看请求经过，不再有 Agent 列和加载条数），Usage 是今天这个 Agent 的四张卡片和按模型用量，"在仪表盘中查看"去看别的日期和图表，System 是 Tingly Box 的系统日志。所有 Agent 的请求仍在 System → Logs，同一套工具栏：左边搜索和筛选，右边条数、自动刷新、刷新。
+- **Log 弹窗**（`RuleLogDialog` → `LogExplorer scenario=…`）：原来的 Requests、Usage、Log 三个入口合成一个（设计评审 A12）。三个标签：Requests 只列这个 Agent 的请求（展开看请求经过，不再有 Agent 列和加载条数），Usage 是今天这个 Agent 的四张卡片和按模型用量，"在仪表盘中查看"去看别的日期和图表，HTTP 请求展示服务访问及运行事件。所有 Agent 的请求在仪表盘 → 总览 → 日志，同一套工具栏：左边搜索和筛选，右边条数、自动刷新、刷新。
 - **页头下方依次**：可折叠的接入区（`AgentAccessSection`，有请求后默认折叠为一行 Base URL）→ 独立的插件卡（`AgentPluginsCard`，折叠与否都显示）→ 规则。插件不放进接入卡（`ProviderConfigCard` 传 `showPlugins={false}`）：接入是一次性的，插件是常回来改的设置。
 - 页头已有 Log，规则卡片的「…」里不再给 Troubleshoot（`hideTroubleshoot`）。
 
@@ -147,6 +147,7 @@ Profile 本质上是"Claude Code 的一个变体"，页面结构却不同：`Sta
 | 无法检测 | 工具只能手动配置（Cursor、Xcode、Claude Desktop、Pi、VS Code），或网关与工具不在同一台机器上（团队部署） | 不显示状态，只提供指南；不假装知道 |
 
 - **可行性**：`GET /api/v1/config/claude`、`/codex`、`/dsh` 已经通过 `agent.ReadMainClaudeCodeSettings()` 等函数直接读取磁盘上的文件（`internal/server/module/configapply/handler.go`）。还需要补一个"按当前规则应该是什么"的对比：可以复用 preview 接口，或新增一个返回差异的接口。OpenCode 已有 preview、apply 和 restore 接口，读回能力待确认。
+- **只比较网关拥有的值，且应用之后必须读回「已应用」**（Codex，2026-11 修正误报）：`model` 只是默认选择，Codex 里用 `/model` 切换会改写它，所以只要它仍是某条规则的模型就不算差异；没有任何规则时不写 catalog，也就没有可比的模型列表；关掉"写入 catalog"重新应用时，会去掉上次由 tingly 写入的 `model_catalog_json` 指向（用户自己的 catalog 路径不动）；CLI 的 `agent apply codex` 与页面的应用一样带上每条规则的 1M 窗口。前端状态读取只采用最新一次请求，切换工具时不显示上一个工具的状态。
 - **替代掉的东西**：模式切换的确认框和 toast、1M 自动弹窗、改名后的沉默。这些操作都只把状态翻成"已过期"，不打断用户（P12）。重新应用永远在同一个位置（P11）。
 - **Auto Config 里的模型槽位**改为由规则推导的只读展示；需要特殊值时，走一个明确的"自定义"逃生口（见 §6）。
 

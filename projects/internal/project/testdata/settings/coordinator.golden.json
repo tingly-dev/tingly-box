@@ -1,0 +1,1 @@
+{"crossSessionInbound":"refuse","permissions":{"allow":["Read(/<root>/data/p1/**)","Read(//repo/a/**)","Read(//repo/b/**)"],"ask":["SendMessage"],"deny":["ListAgents"]}}

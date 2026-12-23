@@ -70,18 +70,19 @@ RUN apk --no-cache add ca-certificates su-exec tzdata
 
 # Create app user
 RUN addgroup -S tingly && \
-    adduser -S -G tingly tingly
+    adduser -S -G tingly -h /app tingly
 
 # Set the Current Working Directory
 WORKDIR /app
+ENV HOME=/app
 
 # Copy the binary from builder stage
 COPY --from=builder /app/tingly /usr/local/bin/tingly
 
 # Create the config/data directory (memory, logs and db all live under this
 # single tree, see internal/config/app_config.go) with proper permissions.
-RUN mkdir -p /home/tingly/.tingly-box && \
-    chown -R tingly:tingly /app /home/tingly
+RUN mkdir -p /app/.tingly-box && \
+    chown -R tingly:tingly /app
 
 # Entrypoint fixes up ownership of a bind-mounted data directory at runtime
 # (a freshly `mkdir`ed host directory is owned by the host user, not the
@@ -111,11 +112,12 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
 # Default command (server mode)
 CMD ["sh", "-c", "echo '======================================' && \
      echo '  Tingly Box is starting up...' && \
-     echo '  Web UI will be available at:' && \
-     echo '  http://localhost:'${TINGLY_PORT}'/dashboard?user_auth_token=tingly-box-user-token' && \
+     echo '  Web UI: http://localhost:'${TINGLY_PORT}'/login/<user token>' && \
+     echo '  The user token is in /app/.tingly-box/config.json (user_token);' && \
+     echo '  a new install also prints its login link below.' && \
      echo '======================================' && \
-     rm -f /home/tingly/.tingly-box/tingly-server.pid && \
+     rm -f /app/.tingly-box/tingly-server.pid && \
      exec tingly start --no-daemon --host ${TINGLY_HOST} --port ${TINGLY_PORT}"]
 
 # Volume for persistent data (memory, logs and db all live under this tree)
-VOLUME ["/home/tingly/.tingly-box"]
+VOLUME ["/app/.tingly-box"]

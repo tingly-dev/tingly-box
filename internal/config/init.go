@@ -11,8 +11,8 @@ var DefaultRules []typ.Rule
 // the built-in Claude Code / Claude Desktop rules below, and applied to every
 // Claude Code / Claude Desktop / Codex rule (built-in or user-created) by
 // migrate20260610 (defaultBuiltinRuleFlagsOnce). session_affinity is rule-only
-// (no scenario-level inheritance); those are the sole sources of the default.
-// Other scenarios are off unless set per-rule.
+// (no scenario-level inheritance). New Team rules also get it at creation
+// (applyScenarioCreateDefaults). Other scenarios are off unless set per-rule.
 const defaultSessionAffinitySeconds = 1800
 
 func init() {
@@ -66,6 +66,27 @@ func init() {
 		cdRule("builtin:claude_desktop:claude-opus-4-6", "claude-opus-4-6", "Claude Desktop - Opus 4.6 model for complex tasks"),
 		cdRule("builtin:claude_desktop:claude-opus-4-7", "claude-opus-4-7", "Claude Desktop - Opus 4.7 model for advanced reasoning"),
 		cdRule("builtin:claude_desktop:claude-haiku-4-5", "claude-haiku-4-5", "Claude Desktop - Haiku 4.5 model for fast responses"),
+		ampRule(),
+	}
+}
+
+// ampRule builds the built-in Amp wildcard rule. Amp picks its model ids on
+// its side (from the Custom URL connection's model mapping), so the only
+// request model tb can rely on is "*"; exact-id rules (bare or "provider/"-prefixed,
+// see NormalizeAmpModelID) can be added alongside it when a specific Amp
+// model should route to its own provider/model.
+func ampRule() typ.Rule {
+	return typ.Rule{
+		UUID:         RuleUUIDAmp,
+		Scenario:     typ.ScenarioAmp,
+		RequestModel: "*",
+		Description:  "Amp - wildcard route for every Amp model id",
+		Services:     []*loadbalance.Service{},
+		LBTactic: typ.Tactic{
+			Type:   loadbalance.TacticRandom,
+			Params: typ.DefaultRandomParams(),
+		},
+		Active: true,
 	}
 }
 

@@ -28,6 +28,11 @@ type ConductorHooks struct {
 	// OnTerminated reports the process ending — Close, a crash, or a
 	// protocol error. The Conductor is done after it.
 	OnTerminated func(reason string)
+
+	// OnExit reports the process ending like OnTerminated, just before it,
+	// with whether the host closed it and whether a turn was in flight
+	// (see [SessionStateEvent]).
+	OnExit func(SessionStateEvent)
 }
 
 // Conductor drives every turn of a [PersistentSession] from one reader that
@@ -74,6 +79,22 @@ func NewConductor(session PersistentSession, hooks ConductorHooks) *Conductor {
 // Session returns the conducted session.
 func (c *Conductor) Session() PersistentSession { return c.session }
 
+// turnOutputReporter is implemented by sessions that can say whether the
+// current turn has produced output; sessions that cannot report false.
+type turnOutputReporter interface {
+	TurnOutputSeen() bool
+}
+
+// TurnOutputSeen reports whether the turn in flight — or the turn that was
+// in flight when the session terminated — has produced any output events.
+// See [persistentSession.TurnOutputSeen].
+func (c *Conductor) TurnOutputSeen() bool {
+	if r, ok := c.session.(turnOutputReporter); ok {
+		return r.TurnOutputSeen()
+	}
+	return false
+}
+
 // Done is closed once the process has ended and every hook has run.
 func (c *Conductor) Done() <-chan struct{} { return c.done }
 
@@ -118,6 +139,14 @@ func (c *Conductor) RunTurn(ctx context.Context, prompt string, prompter Prompte
 	return c.wait(ctx, t)
 }
 
+// InTurn reports whether a turn is in flight, whoever started it. A turn the
+// host starts counts from just before its message is sent (RunTurn).
+func (c *Conductor) InTurn() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.turn != nil
+}
+
 // Interrupt stops the turn in flight, whoever started it; see
 // [PersistentSession.Interrupt].
 func (c *Conductor) Interrupt(ctx context.Context) error { return c.session.Interrupt(ctx) }
@@ -126,6 +155,15 @@ func (c *Conductor) Interrupt(ctx context.Context) error { return c.session.Inte
 // [PersistentSession.Inject].
 func (c *Conductor) Inject(ctx context.Context, prompt string) error {
 	return c.session.Inject(ctx, prompt)
+}
+
+// CanInject reports whether the session's agent takes a message while a turn
+// runs. A session that does not say is assumed to, and Inject settles it.
+func (c *Conductor) CanInject() bool {
+	if s, ok := c.session.(interface{ CanInject() bool }); ok {
+		return s.CanInject()
+	}
+	return true
 }
 
 // SetModel switches the process's model live; see [PersistentSession.SetModel].
@@ -137,6 +175,33 @@ func (c *Conductor) SetModel(ctx context.Context, model string) error {
 // [PersistentSession.SetPermissionMode].
 func (c *Conductor) SetPermissionMode(ctx context.Context, mode string) error {
 	return c.session.SetPermissionMode(ctx, mode)
+}
+
+// ApplySettings layers settings over the running process; see
+// [PersistentSession.ApplySettings].
+func (c *Conductor) ApplySettings(ctx context.Context, settings map[string]any) error {
+	return c.session.ApplySettings(ctx, settings)
+}
+
+// ContextUsage asks the process for its context size; ErrContextUnsupported
+// when the session cannot say. See [ContextUsageProvider].
+func (c *Conductor) ContextUsage(ctx context.Context) (ContextUsage, error) {
+	p, ok := c.session.(ContextUsageProvider)
+	if !ok {
+		return ContextUsage{}, ErrContextUnsupported
+	}
+	return p.ContextUsage(ctx)
+}
+
+// SideQuestion asks the process a one-off question with the conversation's
+// context, off the record; ErrSideQuestionUnsupported when it cannot. See
+// [SideQuestionProvider].
+func (c *Conductor) SideQuestion(ctx context.Context, question string) (SideQuestionAnswer, error) {
+	p, ok := c.session.(SideQuestionProvider)
+	if !ok {
+		return SideQuestionAnswer{}, ErrSideQuestionUnsupported
+	}
+	return p.SideQuestion(ctx, question)
 }
 
 // StopTask stops one background task; see [PersistentSession.StopTask].
@@ -237,7 +302,10 @@ func (c *Conductor) read() {
 			if e.State != SessionStateTerminated {
 				continue
 			}
-			c.finish(nil, errors.New("agentboot: persistent session terminated before this turn completed: "+e.Reason))
+			c.finish(nil, &SessionTerminatedError{Reason: e.Reason, ProcessFailure: e.Reason != sessionReasonClosed})
+			if c.hooks.OnExit != nil {
+				c.hooks.OnExit(e)
+			}
 			if c.hooks.OnTerminated != nil {
 				c.hooks.OnTerminated(e.Reason)
 			}

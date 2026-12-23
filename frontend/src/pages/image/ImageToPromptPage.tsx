@@ -1,3 +1,4 @@
+import { useDrawingHistory } from './components/useImageGenRuns';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Box,
@@ -10,6 +11,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { AssistantTabs, usePromptEditor } from './prompt/PromptAssistant';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { IconLibraryPhoto, IconPhotoScan } from '@tabler/icons-react';
@@ -18,8 +20,8 @@ import { Close, ContentPaste, FileUpload, Palette, tablerMui } from '@/component
 import { useNotify } from '@/hooks/useNotify';
 import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
 import ImageModelPicker from './components/ImageModelPicker';
-import ThumbImage from './components/ThumbImage';
-import { THUMB_EDGE_TILE } from './components/imageThumbnails';
+import ThumbImage from '../../features/image/ThumbImage';
+import { THUMB_EDGE_TILE } from '../../features/image/imageThumbnails';
 import { pastedImageFiles, readClipboardImages } from './components/clipboardImages';
 import { imageModelOptions } from './components/imageModelRules';
 import AssetPickerDialog from './library/AssetPickerDialog';
@@ -38,8 +40,8 @@ import InstructionsField from './prompt/InstructionsField';
 import PromptRunCard from './prompt/PromptRunCard';
 import { useInstructions, useRememberedModel } from './prompt/instructionStarters';
 import { PROMPT_TOOLS_SCENARIO as SCENARIO } from './prompt/promptRunStore';
-import { takeHandedPicture } from './prompt/pictureHandoff';
 import { preparePicture, type Picture } from './prompt/preparePicture';
+import { radius } from '@tingly/ui/theme/radius';
 
 const PhotoScan = tablerMui(IconPhotoScan);
 const LibraryPhoto = tablerMui(IconLibraryPhoto);
@@ -55,10 +57,12 @@ const overlayButtonSx = { bgcolor: 'background.paper', '&:hover': { bgcolor: 'ba
 // of its own: the vision model is a provider · model behind an imageprompt
 // rule, and every run goes through /tingly/imageprompt. The instructions the
 // model gets are the user's to edit; the page starts them from a default.
-// See .design/image-to-prompt.md.
+// See .design/image-prompt-assistant.md.
 const ImageToPromptPage: React.FC = () => {
+    useDrawingHistory();
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const editor = usePromptEditor();
     const { notify } = useNotify();
     const showNotification = useCallback(
         (message: string, severity: 'success' | 'info' | 'warning' | 'error') => { notify(severity, message); },
@@ -102,9 +106,9 @@ const ImageToPromptPage: React.FC = () => {
 
     // Arriving from "Get a prompt from this image" elsewhere: that picture is loaded.
     useEffect(() => {
-        const handed = takeHandedPicture();
+        const handed = editor?.picture;
         if (handed) void loadPicture(handed.src, handed.name);
-    }, [loadPicture]);
+    }, [editor?.picture, loadPicture]);
 
     const handleFiles = useCallback((files: FileList | File[] | null | undefined) => {
         const image = Array.from(files ?? []).find((file) => file.type.startsWith('image/'));
@@ -157,9 +161,9 @@ const ImageToPromptPage: React.FC = () => {
                 size="full"
                 titleHeadingLevel={1}
                 sx={{ height: { lg: '100%' } }}
-                title={t('imagePrompt.title', { defaultValue: 'Image to Prompt' })}
+                title={<AssistantTabs mode="picture" />}
                 subtitle={t('imagePrompt.subtitle', { defaultValue: 'Drop in a picture and get a prompt that would make one like it.' })}
-                rightAction={(
+                rightAction={!editor && (
                     <Button variant="outlined" size="small" startIcon={<Palette />} onClick={() => navigate('/image/playground')}>
                         {t('imageProfile.backToPlayground', { defaultValue: 'Open Playground' })}
                     </Button>
@@ -198,7 +202,7 @@ const ImageToPromptPage: React.FC = () => {
                                     height: 220,
                                     border: '1px dashed',
                                     borderColor: 'divider',
-                                    borderRadius: 1.5,
+                                    borderRadius: radius.card,
                                     bgcolor: 'action.hover',
                                     display: 'flex',
                                     alignItems: 'center',
@@ -299,7 +303,7 @@ const ImageToPromptPage: React.FC = () => {
                             flexDirection: 'column',
                             border: 1,
                             borderColor: 'divider',
-                            borderRadius: 2,
+                            borderRadius: radius.card,
                             overflow: 'hidden',
                         }}
                     >
@@ -373,7 +377,7 @@ const ImagePromptRunCard = memo(({ run, onReuse, onUse, onSaveSnippet }: ImagePr
                 <ButtonBase
                     onClick={() => onReuse(run)}
                     aria-label={t('imagePrompt.reuse', { defaultValue: 'Put this picture and its instructions back in the panel' })}
-                    sx={{ flexShrink: 0, width: 96, height: 96, borderRadius: 1, overflow: 'hidden', bgcolor: 'action.hover', alignSelf: 'flex-start' }}
+                    sx={{ flexShrink: 0, width: 96, height: 96, borderRadius: radius.row, overflow: 'hidden', bgcolor: 'action.hover', alignSelf: 'flex-start' }}
                 >
                     <ThumbImage src={run.image} alt={run.imageName} edge={THUMB_EDGE_TILE} />
                 </ButtonBase>

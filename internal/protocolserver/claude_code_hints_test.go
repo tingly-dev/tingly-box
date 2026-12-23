@@ -1,6 +1,8 @@
 package protocolserver
 
 import (
+	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -49,4 +51,56 @@ func TestApplyClaudeCodeClientHints_NoHeadersIsNoOp(t *testing.T) {
 func TestApplyClaudeCodeClientHints_NilRequestIsNoOp(t *testing.T) {
 	c, _ := gin.CreateTestContext(nil)
 	applyClaudeCodeClientHints(c) // must not panic
+}
+
+// The decoder stashes the body members the typed params drop; the hints carry
+// them to the Claude OAuth client together with the 2.1.328 request headers.
+func TestApplyClaudeCodeClientHints_CarriesBodyExtrasAndFirstPartyHeaders(t *testing.T) {
+	c := newGinContext(t)
+	c.Request.Header.Set("x-claude-1p-request-class", "background-task")
+	c.Request.Header.Set("x-claude-code-prompt-id", "569cda3b-ee9e-4129-a332-48aed6b554a3")
+	stashClaudeCodeBodyExtras(c, []byte(`{"model":"m","resumption":{"type":"enabled"},"tags":{"a":"b"},"cache_control":{"type":"ephemeral","evict_on_complete":true}}`))
+
+	applyClaudeCodeClientHints(c)
+
+	got := typ.GetClaudeCodeClientHints(c.Request.Context())
+	assert.Equal(t, "background-task", got.FirstPartyRequestClass)
+	assert.Equal(t, "569cda3b-ee9e-4129-a332-48aed6b554a3", got.PromptID)
+	assert.JSONEq(t, `{"type":"enabled"}`, string(got.BodyExtras["resumption"]))
+	assert.Contains(t, string(got.BodyExtras["cache_control"]), "evict_on_complete")
+	assert.NotContains(t, got.BodyExtras, "tags", "tags are gateway-only and never replayed")
+}
+
+func TestApplyClaudeCodeClientHints_NoExtrasIsNoOp(t *testing.T) {
+	c := newGinContext(t)
+	stashClaudeCodeBodyExtras(c, []byte(`{"model":"m"}`))
+	applyClaudeCodeClientHints(c)
+	assert.True(t, typ.GetClaudeCodeClientHints(c.Request.Context()).IsZero())
+}
+
+func TestApplyAnthropicInboundHeaders(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+	c.Request.Header.Set("x-app", "cli")
+	c.Request.Header.Add("anthropic-beta", "claude-code-20250219, foo")
+	applyAnthropicInboundHeaders(c)
+	h := typ.GetAnthropicInboundHeaders(c.Request.Context())
+	if h.XApp != "cli" || len(h.Betas) != 2 {
+		t.Fatalf("got %+v", h)
+	}
+}
+
+// Only Anthropic-protocol inbound attaches the headers.
+func TestResolveRuleFlags_AnthropicInboundHeadersGatedByProtocol(t *testing.T) {
+	for src, want := range map[protocol.APIType]bool{
+		protocol.TypeAnthropicBeta: true, protocol.TypeAnthropicV1: true, protocol.TypeOpenAIChat: false,
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("POST", "/", nil)
+		c.Request.Header.Set("x-app", "cli")
+		ResolveRuleFlagsWithScenario(c, nil, "", nil, src, protocol.TypeAnthropicBeta, nil)
+		if got := typ.GetAnthropicInboundHeaders(c.Request.Context()).XApp == "cli"; got != want {
+			t.Errorf("source %v: attached=%v want %v", src, got, want)
+		}
+	}
 }

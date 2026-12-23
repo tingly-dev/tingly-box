@@ -1,36 +1,37 @@
 // Package projects mounts Projects (the projects/ module, see
-// .design/projects.md) in Tingly Box: a Host that gives it model access
-// through the gateway, and the routes behind the "projects" feature flag.
+// .design/projects.md) in Tingly Box: a Host that points its Claude Code
+// sessions at the gateway, and the routes behind the "projects" feature flag.
 package projects
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
+	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	projectsapp "github.com/tingly-dev/tingly-box/projects"
-	"github.com/tingly-dev/tingly-box/projects/llm"
+	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
 // Host gives Projects model access through Tingly Box's own gateway. The
-// coordinator and the threads both go through the claude_code scenario, so
-// its routing rules, usage records and quotas cover Projects too, and the
-// model names Projects offers are the ones that scenario routes.
+// coordinator and the threads are Claude Code sessions on the claude_code
+// scenario, so its routing rules, usage records and quotas cover Projects
+// too, and the model names Projects offers are the ones that scenario routes.
 type Host struct {
 	cfg *config.Config
 	cc  *tbclient.TBClientImpl
 	// routes resolves each listed model to the real model behind it via the
 	// status line's own PreviewRoute; nil leaves the list as the bare ids.
 	routes *statusline.Handler
-	// bridge carries Projects messages to IM chats; see chatbridge.go.
-	bridge *ChatBridge
+	// out carries Projects messages to IM chats; see hostchannel.go.
+	out agent.Outbox
 }
 
 var _ projectsapp.Host = (*Host)(nil)
+var _ projectsapp.CommandSource = (*Host)(nil)
 
 func NewHost(cfg *config.Config) *Host {
 	return &Host{cfg: cfg, cc: tbclient.NewTBClient(cfg)}
@@ -44,27 +45,13 @@ func (h *Host) WithRoutePreview(routes *statusline.Handler) *Host {
 	return h
 }
 
-// ClientFor talks Anthropic Messages to the gateway's claude_code scenario
-// with the model token; an empty model means the scenario's default tier.
-func (h *Host) ClientFor(_ context.Context, model string) (llm.Client, string, error) {
-	if model == "" {
-		model = h.cc.ClaudeCodeDefaultModel()
-	}
-	c, err := llm.New(llm.Connection{
-		APIStyle: llm.StyleAnthropic,
-		BaseURL:  h.gatewayURL() + tbclient.GetScenarioEndpointPath(typ.ScenarioClaudeCode),
-		APIKey:   h.cfg.GetModelToken(),
-	})
-	return c, model, err
-}
-
 // Models lists the request models the claude_code scenario has active rules
 // for, the default tier first. Each entry also carries what the status line
 // would route it to, so an alias can be shown with the real model it stands
 // for.
-func (h *Host) Models(context.Context) ([]llm.Model, error) {
+func (h *Host) Models(context.Context) ([]projectsapp.Model, error) {
 	def := h.cc.ClaudeCodeDefaultModel()
-	out := []llm.Model{{ID: def, DisplayName: def}}
+	out := []projectsapp.Model{{ID: def, DisplayName: def}}
 	seen := map[string]bool{def: true}
 	for _, rule := range h.cfg.GetRequestConfigs() {
 		m := strings.TrimSpace(rule.RequestModel)
@@ -76,7 +63,7 @@ func (h *Host) Models(context.Context) ([]llm.Model, error) {
 		if d := strings.TrimSpace(rule.Description); d != "" {
 			name = d
 		}
-		out = append(out, llm.Model{ID: m, DisplayName: name})
+		out = append(out, projectsapp.Model{ID: m, DisplayName: name})
 	}
 	if h.routes != nil {
 		for i := range out {
@@ -89,20 +76,31 @@ func (h *Host) Models(context.Context) ([]llm.Model, error) {
 	return out, nil
 }
 
-// ThreadEnv points each thread's Claude Code at the gateway the same way
-// @cc does.
+// ThreadEnv points the coordinator's and each thread's Claude Code at the
+// gateway the same way @cc does, through the shared agent config resolver.
 func (h *Host) ThreadEnv(ctx context.Context) ([]string, string) {
-	env, err := h.cc.GetClaudeCodeEnv(ctx)
+	resolved, err := tbagent.ResolveAgentConfig(h.cfg, tbagent.AgentConfigRequest{
+		Preset:       tbagent.AgentConfigDefault,
+		ScenarioPath: string(typ.ScenarioClaudeCode),
+		BaseURL:      h.baseURL(),
+		APIKey:       h.cfg.GetModelToken(),
+	})
 	if err != nil {
 		return nil, ""
 	}
-	return env, h.cc.ClaudeCodeDefaultModel()
+	return resolved.EnvList(), resolved.DefaultModel
 }
 
-func (h *Host) gatewayURL() string {
-	port := h.cfg.GetServerPort()
-	if port == 0 {
-		port = 12580
+// CustomCommands returns the user's config-defined composer commands
+// ("custom_commands" in config.json). They are the global fallback; a project's
+// own .agents/skills (and its Claude Code files) override them by name.
+// Projects validates names against its built-ins and computes whether each
+// takes arguments.
+func (h *Host) CustomCommands(context.Context) ([]projectsapp.CustomCommand, error) {
+	cmds := h.cfg.GetCustomCommands()
+	out := make([]projectsapp.CustomCommand, 0, len(cmds))
+	for _, c := range cmds {
+		out = append(out, projectsapp.CustomCommand{Name: c.Name, Description: c.Description, Prompt: c.Prompt})
 	}
-	return fmt.Sprintf("http://%s:%d", h.cfg.GetServerHost(), port)
+	return out, nil
 }

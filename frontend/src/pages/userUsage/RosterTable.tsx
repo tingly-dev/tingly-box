@@ -19,16 +19,16 @@ import {
 } from '@mui/material';
 import { ArrowForward } from '@/components/icons';
 import SearchField from '@/components/SearchField';
-import { UsageMetricValueCells } from '@/components/dashboard';
+import { UsageMetricValueCells, getTotalTokens } from '@/components/dashboard';
 import type { AggregatedStat, MetricRow, RosterAxisState } from '@/components/dashboard';
-import { formatDateTime, getModelKey, getProviderKey } from './userUsageModel';
-import type { UserUsageRow, ViewMode, PrimaryColumn } from './userUsageModel';
-import { fontSizes } from '@/theme/fonts';
+import { formatDateTime, getModelKey, getProviderKey, accountKey } from './userUsageModel';
+import type { UserUsageRow, TeamUsageRow, ViewMode, PrimaryColumn } from './userUsageModel';
+import { radius } from '@tingly/ui/theme/radius';
 
 // Shared card anatomy for the roster table and the detail card below it.
 export const usageTableCardSx = {
     width: '100%',
-    borderRadius: 2,
+    borderRadius: radius.card,
     border: '1px solid',
     borderColor: 'divider',
     backgroundColor: 'background.paper',
@@ -68,6 +68,10 @@ export default function RosterTable({
 }) {
     const { t } = useTranslation();
     const theme = useTheme();
+    // Each row's share of the axis' grand total (every row, not just this
+    // page or the current search) — the "占比" column that replaced the
+    // separate ranked Top list.
+    const shareTotal = activeAxis.rosterTotal;
 
     const rosterRowSx = (selected: boolean) => ({
         cursor: 'pointer',
@@ -92,15 +96,18 @@ export default function RosterTable({
     const renderRow = (key: string, selected: boolean, usage: MetricRow, identityCells: React.ReactNode) => (
         <TableRow
             key={key}
-            hover
+            hover={!!key}
             selected={selected}
-            onClick={() => onSelectRow(key)}
-            sx={rosterRowSx(selected)}
+            onClick={key ? () => onSelectRow(key) : undefined}
+            sx={{ ...rosterRowSx(selected), ...(!key && { cursor: 'default' }) }}
         >
             {identityCells}
             <UsageMetricValueCells usage={usage} showTotal showCacheWrite={showCacheWrite} />
+            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                {shareTotal > 0 ? `${((getTotalTokens(usage) / shareTotal) * 100).toFixed(1)}%` : '—'}
+            </TableCell>
             <TableCell padding="checkbox">
-                <ArrowForward sx={selectionArrowSx(selected)} color={selected ? 'primary' : 'inherit'} />
+                {key && <ArrowForward sx={selectionArrowSx(selected)} color={selected ? 'primary' : 'inherit'} />}
             </TableCell>
         </TableRow>
     );
@@ -128,7 +135,7 @@ export default function RosterTable({
                 <SearchField
                     value={activeAxis.search}
                     onChange={(event) => activeAxis.setSearch(event.target.value)}
-                    placeholder={viewMode === 'account'
+                    placeholder={viewMode === 'team' ? t('dashboard.userUsage.searchTeams') : viewMode === 'account'
                         ? t('dashboard.userUsage.search', { defaultValue: 'Search users' })
                         : viewMode === 'model'
                         ? t('dashboard.userUsage.searchModels', { defaultValue: 'Search models' })
@@ -144,20 +151,7 @@ export default function RosterTable({
             >
                 <Table stickyHeader sx={{ minWidth: showCacheWrite ? 1080 : 980 }}>
                     <TableHead>
-                        <TableRow
-                            sx={{
-                                backgroundColor: alpha(theme.palette.background.paper, 0.8),
-                                '& .MuiTableCell-root': {
-                                    fontWeight: 600,
-                                    fontSize: fontSizes.sm,
-                                    whiteSpace: 'nowrap',
-                                    color: 'text.secondary',
-                                    py: 1.25,
-                                    borderBottom: '1px solid',
-                                    borderColor: 'divider',
-                                },
-                            }}
-                        >
+                        <TableRow>
                             {primaryColumns.map((col, index) => (
                                 <TableCell
                                     key={col.kind === 'sort' ? col.field : `label-${index}`}
@@ -175,67 +169,84 @@ export default function RosterTable({
                                     ) : col.label}
                                 </TableCell>
                             ))}
+                            <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                {t('dashboard.userUsage.share', { defaultValue: 'Share' })}
+                            </TableCell>
                             <TableCell padding="checkbox" />
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {viewMode === 'account' && (activeAxis.pagedRows as UserUsageRow[]).map((row) => renderRow(
-                            row.token_id,
-                            row.user_id === activeAxis.selectedKey,
-                            row,
-                            (
-                                <TableCell>
-                                    <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-                                        <Avatar sx={{
-                                            width: 34,
-                                            height: 34,
-                                            fontSize: 14,
-                                            bgcolor: row.user_id === activeAxis.selectedKey ? 'primary.main' : alpha(theme.palette.primary.main, 0.1),
-                                            color: row.user_id === activeAxis.selectedKey ? 'primary.contrastText' : 'primary.main',
-                                        }}>
-                                            {row.display_name.slice(0, 1).toUpperCase()}
-                                        </Avatar>
-                                        <Box sx={{ minWidth: 0 }}>
-                                            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                                                <Typography
-                                                    variant="body1"
-                                                    noWrap
-                                                    sx={{ color: 'text.primary', fontWeight: 600 }}
-                                                >
-                                                    {row.display_name}
-                                                </Typography>
-                                                {row.account_type === 'primary' && (
-                                                    <Chip
-                                                        size="small"
-                                                        color="primary"
-                                                        variant="outlined"
-                                                        label={t('dashboard.userUsage.primary', { defaultValue: 'Primary' })}
-                                                        sx={{ height: 22 }}
-                                                    />
-                                                )}
-                                                {!row.enabled && (
-                                                    <Chip
-                                                        size="small"
-                                                        label={t('dashboard.userUsage.disabled', { defaultValue: 'Disabled' })}
-                                                        sx={{ height: 22 }}
-                                                    />
-                                                )}
-                                            </Stack>
-                                            <Typography variant="body2">
-                                                {row.account_type === 'primary'
-                                                    ? t('dashboard.userUsage.globalToken', { defaultValue: 'Global model token' })
-                                                    : row.last_used_at
-                                                    ? t('dashboard.userUsage.lastUsed', {
-                                                        value: formatDateTime(row.last_used_at),
-                                                        defaultValue: `Last used ${formatDateTime(row.last_used_at)}`,
-                                                    })
-                                                    : t('dashboard.userUsage.neverUsed', { defaultValue: 'Never used' })}
-                                            </Typography>
-                                        </Box>
-                                    </Stack>
-                                </TableCell>
-                            ),
+                        {viewMode === 'team' && (activeAxis.pagedRows as TeamUsageRow[]).map(row => renderRow(
+                            row.key, false, row,
+                            <TableCell sx={{ maxWidth: 260 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={row.name}>{row.name}</Typography>
+                            </TableCell>,
                         ))}
+                        {viewMode === 'account' && (activeAxis.pagedRows as UserUsageRow[]).map((row) => {
+                            // The axis (and the Top list beside it) keys accounts by
+                            // user_id — selecting with token_id here would put the
+                            // click outside the axis' key space and the selection
+                            // would snap straight back to the first row.
+                            const key = accountKey(row);
+                            return renderRow(
+                                key,
+                                key === activeAxis.selectedKey,
+                                row,
+                                (
+                                    <TableCell>
+                                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+                                            <Avatar sx={{
+                                                width: 34,
+                                                height: 34,
+                                                fontSize: 14,
+                                                bgcolor: row.user_id === activeAxis.selectedKey ? 'primary.main' : alpha(theme.palette.primary.main, 0.1),
+                                                color: row.user_id === activeAxis.selectedKey ? 'primary.contrastText' : 'primary.main',
+                                            }}>
+                                                {row.display_name.slice(0, 1).toUpperCase()}
+                                            </Avatar>
+                                            <Box sx={{ minWidth: 0 }}>
+                                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                                                    <Typography
+                                                        variant="body1"
+                                                        title={row.display_name}
+                                                        noWrap
+                                                        sx={{ color: 'text.primary', fontWeight: 600 }}
+                                                    >
+                                                        {row.display_name}
+                                                    </Typography>
+                                                    {row.account_type === 'primary' && (
+                                                        <Chip
+                                                            size="small"
+                                                            color="primary"
+                                                            variant="outlined"
+                                                            label={t('dashboard.userUsage.primary', { defaultValue: 'Primary' })}
+                                                            sx={{ height: 22 }}
+                                                        />
+                                                    )}
+                                                    {!row.enabled && (
+                                                        <Chip
+                                                            size="small"
+                                                            label={t('dashboard.userUsage.disabled', { defaultValue: 'Disabled' })}
+                                                            sx={{ height: 22 }}
+                                                        />
+                                                    )}
+                                                </Stack>
+                                                <Typography variant="body2">
+                                                    {row.account_type === 'primary'
+                                                        ? t('dashboard.userUsage.globalToken', { defaultValue: 'Global model token' })
+                                                        : row.last_used_at
+                                                        ? t('dashboard.userUsage.lastUsed', {
+                                                            value: formatDateTime(row.last_used_at),
+                                                            defaultValue: `Last used ${formatDateTime(row.last_used_at)}`,
+                                                        })
+                                                        : t('dashboard.userUsage.neverUsed', { defaultValue: 'Never used' })}
+                                                </Typography>
+                                            </Box>
+                                        </Stack>
+                                    </TableCell>
+                                ),
+                            );
+                        })}
                         {viewMode === 'model' && (activeAxis.pagedRows as AggregatedStat[]).map((row) => {
                             const key = getModelKey(row);
                             return renderRow(
@@ -262,12 +273,12 @@ export default function RosterTable({
                         {activeAxis.visibleRows.length === 0 && (
                             <TableRow>
                                 <TableCell
-                                    colSpan={primaryColumns.length + 1}
+                                    colSpan={primaryColumns.length + 2}
                                     align="center"
                                     sx={{ py: 8 }}
                                 >
                                     <Typography variant="body1" sx={{ color: 'text.secondary' }}>
-                                        {viewMode === 'account'
+                                        {viewMode === 'team' ? t('dashboard.userUsage.noTeams') : viewMode === 'account'
                                             ? t('dashboard.userUsage.noUsers', { defaultValue: 'No users match your search.' })
                                             : viewMode === 'model'
                                             ? t('dashboard.userUsage.noModels', { defaultValue: 'No models match your search.' })

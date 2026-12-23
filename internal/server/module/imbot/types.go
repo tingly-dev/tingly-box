@@ -15,6 +15,8 @@ import (
 type ListResponse struct {
 	Success  bool          `json:"success"`
 	Settings []db.Settings `json:"settings"`
+	// Statuses is each configured bot's runtime status, keyed by UUID.
+	Statuses map[string]BotStatus `json:"statuses,omitempty"`
 }
 
 // SettingsResponse represents the response for a single ImBot settings
@@ -42,7 +44,9 @@ type CreateRequest struct {
 
 // UpdateRequest represents the request to update ImBot settings
 type UpdateRequest struct {
-	Name           string            `json:"name,omitempty"`
+	// Name is a pointer so that an explicit empty string clears the name
+	// (the bot then shows by its platform account name or id); omitted leaves it.
+	Name           *string           `json:"name,omitempty"`
 	Platform       string            `json:"platform,omitempty"`
 	AuthType       string            `json:"auth_type,omitempty"`
 	Auth           map[string]string `json:"auth,omitempty"`

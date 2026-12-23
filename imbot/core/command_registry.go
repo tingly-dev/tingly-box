@@ -1,14 +1,12 @@
 // command_registry.go implements the command system: a registry of named
 // commands with aliases, descriptions, and handlers, plus the rendering of
-// those commands into platform-native menus (e.g. Telegram command list,
-// Feishu quick actions).
+// those commands into platform-native menus (e.g. Telegram command list).
 
 package core
 
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 )
 
@@ -48,12 +46,6 @@ type Command struct {
 
 	// MenuLabel overrides the display text in menus (optional, defaults to Name)
 	MenuLabel string
-
-	// MenuIcon for platforms that support icons (e.g., Feishu/Lark)
-	MenuIcon string
-
-	// MenuGroup for grouping related commands in menus
-	MenuGroup string
 }
 
 // Match checks if a name matches this command (name or alias).
@@ -250,63 +242,6 @@ func sortByPriority(cmds []*Command) {
 	})
 }
 
-// BuildHelpText generates help text for a chat type.
-func (r *CommandRegistry) BuildHelpText(isDirectMessage bool) string {
-	commands := r.All()
-
-	var text strings.Builder
-	if isDirectMessage {
-		text.WriteString("Bot Commands:\n")
-	} else {
-		text.WriteString("Group Chat Commands:\n")
-	}
-
-	// Group by category
-	categories := make(map[string][]*Command)
-	for _, cmd := range commands {
-		if cmd.Hidden {
-			continue
-		}
-		cat := cmd.Category
-		if cat == "" {
-			cat = "other"
-		}
-		categories[cat] = append(categories[cat], cmd)
-	}
-
-	// Define category order
-	order := []string{"session", "project", "system", "advanced", "other"}
-
-	for _, cat := range order {
-		cmds, ok := categories[cat]
-		if !ok || len(cmds) == 0 {
-			continue
-		}
-
-		// Add category header if not first
-		if cat != "session" {
-			text.WriteString("\n")
-		}
-
-		for _, cmd := range cmds {
-			aliases := ""
-			if len(cmd.Aliases) > 0 {
-				aliasStr := ""
-				for i, a := range cmd.Aliases {
-					if i > 0 {
-						aliasStr += ", "
-					}
-					aliasStr += "/" + a
-				}
-				aliases = " (" + aliasStr + ")"
-			}
-			text.WriteString(fmt.Sprintf("/%s%s - %s\n", cmd.Name, aliases, cmd.Description))
-		}
-	}
-
-	return text.String()
-}
-
 // BuildPlatformCommands returns commands formatted as []map[string]string
 // for platform-specific command list APIs (e.g., Telegram BotCommand).
 // Each entry has "command" (with leading slash) and "description" keys.
@@ -326,31 +261,6 @@ func (r *CommandRegistry) BuildPlatformCommands(platform Platform) []map[string]
 // for Telegram's SetCommandList API. Commands are sorted by priority.
 func (r *CommandRegistry) BuildTelegramMenuCommands() []map[string]string {
 	return r.BuildPlatformCommands(PlatformTelegram)
-}
-
-// BuildFeishuQuickActions returns quick actions formatted for Feishu/Lark.
-// Each action includes id, label, description, command, and optional icon.
-func (r *CommandRegistry) BuildFeishuQuickActions() []map[string]interface{} {
-	commands := r.ForPlatform(PlatformFeishu)
-	result := make([]map[string]interface{}, 0, len(commands))
-
-	for _, cmd := range commands {
-		action := map[string]interface{}{
-			"id":          cmd.ID,
-			"label":       cmd.MenuDisplayName(),
-			"description": cmd.Description,
-			"command":     "/" + cmd.Name,
-		}
-		if cmd.MenuIcon != "" {
-			action["icon"] = cmd.MenuIcon
-		}
-		if cmd.MenuGroup != "" {
-			action["group"] = cmd.MenuGroup
-		}
-		result = append(result, action)
-	}
-
-	return result
 }
 
 // GetCommandsForMenu returns commands filtered for menu display on a platform.

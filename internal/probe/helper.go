@@ -8,16 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/responses"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/responses"
+	"github.com/openai/openai-go/v4/shared"
 	"github.com/tingly-dev/tingly-box/internal/vision/visionproxy"
 	"google.golang.org/genai"
 
 	"github.com/tingly-dev/tingly-box/internal/client"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/protocol/usage"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -43,7 +44,8 @@ type probeParams struct {
 	// Raw is the caller's own request (E2ERequest.Request), already decoded
 	// with the SDK type of its protocol; nil = build the fixture. The
 	// builders only fill what the target decides on top of it.
-	Raw any
+	Raw             any
+	DecisionRequest json.RawMessage
 	// ClaudeCodePreamble: the real target is a Claude Code OAuth provider, so
 	// add the Claude Code system preamble even on a loopback client.
 	ClaudeCodePreamble bool
@@ -469,12 +471,9 @@ func buildAnthropicVisionMessages(p probeParams) []anthropic.MessageParam {
 	case VisionTool:
 		return []anthropic.MessageParam{
 			anthropic.NewUserMessage(anthropic.NewTextBlock(visionproxy.ToolUserText)),
-			{
-				Role: anthropic.MessageParamRoleAssistant,
-				Content: []anthropic.ContentBlockParamUnion{
-					anthropic.NewToolUseBlock(visionproxy.ToolCallID, map[string]any{}, visionproxy.ToolName),
-				},
-			},
+			msgparam.New("assistant", []anthropic.ContentBlockParamUnion{
+				anthropic.NewToolUseBlock(visionproxy.ToolCallID, map[string]any{}, visionproxy.ToolName),
+			}),
 			anthropic.NewUserMessage(anthropic.ContentBlockParamUnion{
 				OfToolResult: &anthropic.ToolResultBlockParam{
 					ToolUseID: visionproxy.ToolCallID,

@@ -2,6 +2,7 @@ package oauth
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -546,6 +548,17 @@ func (m *Manager) exchangeCodeForToken(ctx context.Context, config *ProviderConf
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		hint := "wait before starting a new login"
+		retry := strings.TrimSpace(resp.Header.Get("Retry-After"))
+		if seconds, err := strconv.ParseUint(retry, 10, 63); err == nil {
+			hint = fmt.Sprintf("wait %d seconds before starting a new login", seconds)
+		} else if until, err := http.ParseTime(retry); err == nil {
+			hint = "start a new login after " + until.UTC().Format(time.RFC3339)
+		}
+		return nil, fmt.Errorf("%w: token endpoint returned HTTP 429 (rate limited); %s", ErrTokenExchangeFailed, hint)
+	}
+
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		bodyStr := string(body)
@@ -567,6 +580,10 @@ func (m *Manager) exchangeCodeForToken(ctx context.Context, config *ProviderConf
 	token := &Token{}
 	if err := json.Unmarshal(rawBody, token); err != nil {
 		return nil, fmt.Errorf("data decode: %w: %v", ErrTokenExchangeFailed, err)
+	}
+
+	if strings.TrimSpace(token.AccessToken) == "" {
+		return nil, fmt.Errorf("%w: response carried no access_token", ErrTokenExchangeFailed)
 	}
 
 	// Convert ExpiresIn to Expiry
@@ -649,6 +666,13 @@ func (m *Manager) GetToken(ctx context.Context, userID string, issuer ai.Issuer,
 
 // refreshToken refreshes an access token using a refresh token
 func (m *Manager) refreshToken(ctx context.Context, issuer ai.Issuer, refreshToken string, opts *Options) (*Token, error) {
+	if ai.IsQoderIssuer(issuer) {
+		credential, err := m.qoderClient(opts, issuer).Refresh(ctx, refreshToken, opts.QoderMachineID)
+		if err != nil {
+			return nil, err
+		}
+		return credential.asToken(issuer), nil
+	}
 	// WorkBuddy has no OAuth refresh grant; its refresh is a plugin API call.
 	// Dispatching here covers the background refresher and POST /oauth/refresh.
 	if ai.IsWorkBuddyIssuer(issuer) {
@@ -668,9 +692,21 @@ func (m *Manager) refreshToken(ctx context.Context, issuer ai.Issuer, refreshTok
 	}
 
 	// ref: https://github.com/openai/codex/blob/d807d44a/codex-rs/core/tests/suite/auth_refresh.rs#L35-L94
-	// codex DO NOT require client_secret
-	if issuer != ai.IssuerCodex {
+	switch issuer {
+	case ai.IssuerCodex:
+		// Codex never sends client_secret.
+	case ai.IssuerClaudeCode, ai.IssuerAnthropic:
+		// Only Anthropic/Claude omit an unconfigured client_secret.
+		if config.ClientSecret != "" {
+			params["client_secret"] = config.ClientSecret
+		}
+	default:
 		params["client_secret"] = config.ClientSecret
+	}
+
+	// Some issuers want the scope restated on refresh (the Claude CLI does).
+	if len(config.RefreshScopes) > 0 {
+		params["scope"] = strings.Join(config.RefreshScopes, " ")
 	}
 
 	resp, err := m.sendTokenRequest(ctx, config, config.TokenURL, params, 30*time.Second, opts)
@@ -678,6 +714,25 @@ func (m *Manager) refreshToken(ctx context.Context, issuer ai.Issuer, refreshTok
 		return nil, fmt.Errorf("refresh token: %w: %v", ErrTokenExchangeFailed, err)
 	}
 	defer resp.Body.Close()
+
+	// invalid_scope on a scoped refresh means the issuer's scope set moved on
+	// (the CLI handles this the same way): ask again without a scope, which
+	// keeps the grant's original scopes.
+	if resp.StatusCode == http.StatusBadRequest && params["scope"] != "" {
+		body, _ := io.ReadAll(resp.Body)
+		if refreshErrorCode(body) == "invalid_scope" {
+			resp.Body.Close()
+			logrus.WithField("issuer", issuer).Warn("[OAuth] refresh rejected the requested scope; retrying without it")
+			delete(params, "scope")
+			resp, err = m.sendTokenRequest(ctx, config, config.TokenURL, params, 30*time.Second, opts)
+			if err != nil {
+				return nil, fmt.Errorf("refresh token: %w: %v", ErrTokenExchangeFailed, err)
+			}
+			defer resp.Body.Close()
+		} else {
+			resp.Body = io.NopCloser(bytes.NewReader(body))
+		}
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
@@ -696,6 +751,10 @@ func (m *Manager) refreshToken(ctx context.Context, issuer ai.Issuer, refreshTok
 		return nil, fmt.Errorf("decode error: %w: %v", ErrTokenExchangeFailed, err)
 	}
 
+	if strings.TrimSpace(token.AccessToken) == "" {
+		return nil, fmt.Errorf("%w: response carried no access_token", ErrTokenExchangeFailed)
+	}
+
 	// Convert ExpiresIn to Expiry
 	token.setExpiryFromExpiresIn()
 
@@ -705,6 +764,29 @@ func (m *Manager) refreshToken(ctx context.Context, issuer ai.Issuer, refreshTok
 	}
 
 	return token, nil
+}
+
+// refreshErrorCode reads the OAuth error code from a token-endpoint error body
+// ({"error":"invalid_scope",...} or the nested {"error":{"type":...}} shape).
+func refreshErrorCode(body []byte) string {
+	var flat struct {
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(body, &flat) != nil || len(flat.Error) == 0 {
+		return ""
+	}
+	var code string
+	if json.Unmarshal(flat.Error, &code) == nil {
+		return code
+	}
+	var nested struct {
+		Type string `json:"type"`
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(flat.Error, &nested) == nil {
+		return cmp.Or(nested.Code, nested.Type)
+	}
+	return ""
 }
 
 // RefreshToken refreshes an access token using a refresh token

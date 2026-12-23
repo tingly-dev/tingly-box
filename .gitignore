@@ -1,6 +1,13 @@
 # doc
 docs
 script
+!vmodel/script/
+# script/ stays local except the shared CI checks (script/ci, see .design/ci.md)
+# and the manual maintenance lints (script/lint, not wired into CI)
+!/script/
+/script/*
+!/script/ci/
+!/script/lint/
 .worktrees
 
 # claude code - externally installed skills (via install-sdlc.sh etc.)
@@ -17,6 +24,7 @@ frontend/src/client
 .task
 bin
 frontend/dist
+frontend/*.tsbuildinfo
 frontend/node_modules
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 # `task cli:build` output (a single binary dropped straight into build/,

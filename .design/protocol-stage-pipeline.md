@@ -122,6 +122,58 @@ run*Attempt（每个 failover attempt）
   （`MaxTokensDefaultTransform`），模型输出上限在 target 半段最前（`OutputLimitTransform`）。
   没有 handler 在 chain 之外改请求（原 `ExecuteAnthropicPreChain` 已删除）。
 
+## 模型输出上限：未知 ≠ 默认值 (#2842)
+
+`OutputLimitTransform` 的 `MaxAllowed` 由 `planAttempt` 的 `resolveMaxAllowed`
+（`attempt_plan.go`）决定：
+
+- **catalog 命中且声明了 `MaxOutput`**：用该真实上限，行为与之前一致（rule 显式设置
+  `max_output_tokens` 时除外，见下节）。
+- **catalog 不知道这个模型**（自定义 provider、改名或新发布的模型、catalog 落后）：
+  `MaxAllowed = 0`，不设上限，客户端的 `max_tokens` 原样发往上游，由上游按真实上限
+  约束或拒绝。修复前这里兜底成 `constant.DefaultMaxTokens`(8192)，对未知模型静默截断，
+  而客户端仍报自己请求的值，看起来像"配置没生效"（#2842）。
+- **可选的保守兜底**：`unknown_model_max_tokens`（server config，默认 0 = 关闭）只在未知
+  且客户端**发了**输出上限字段时作为上限；客户端没发时网关不替它补（该字段在 OpenAI 形态
+  可选）。默认关闭是因为猜错上限会静默截断输出，正是 #2842 的问题；需要硬保底时由运维
+  显式打开。
+- `OutputLimitTransform` **始终在 chain 里**：`MaxAllowed = 0` 时它不截断任何字段，但仍负责
+  Anthropic 的 wire 规则修复（`budget_tokens < max_tokens`，预算过大时收缩或关闭 thinking）。
+  这条规则与模型上限无关，不能因为上限未知而跳过。
+
+两种"默认值"语义不同，不要混用：`DefaultMaxTokens`
+（`MaxTokensDefaultTransform`，Source 半段）只在 Anthropic 客户端**没发** `max_tokens`
+时补一个该协议必填的值，从不覆盖客户端已发的值，也不作为上限参与 Target 半段；
+`MaxAllowed` 是已知模型上限或 0（未知）。两者不再共用同一个常量兜底。
+跨协议转换里的缺省填充也只在客户端**没发**上限时生效，取值优先用已知的
+`MaxAllowed`（保持已收录模型的既有行为），未知时才退回 `DefaultMaxTokens`
+（`TransformContext.Config.MaxTokens`，由 `TransformOpenAIResponses` 装入，
+`conversionFillMaxTokens`）。只用 `DefaultMaxTokens` 会把已知模型的上限压到 8192；
+直接用 `MaxAllowed` 则在未知时给 Anthropic 发 `max_tokens: 0`（该协议必填）。
+
+## 规则级 max_output_tokens
+
+`RuleFlags.MaxOutputTokens`（int，0 = 未设置）是单条 rule 的输出预算覆盖值，入口是规则编辑器的 Request 分类及 Claude Code 标题栏 Limits 胶囊（Max output tokens 配置项）。
+校验在 `config.AddRule`/`UpdateRule`（`typ.RuleFlags.ValidateMaxOutputTokens`）：0..1,000,000。
+
+优先级（同一请求的 `max_tokens` / `max_output_tokens`）：
+
+| 层 | 填充（客户端未给） | 覆盖 / 上限（Target 半段 `OutputLimitTransform`） |
+|----|-------------------|------------------------------------------|
+| rule `max_output_tokens` | 覆盖全局 `default_max_tokens`（`plan.FillMaxTokens`）；转换路径也优先于已知模型上限（`conversionFillMaxTokens`） | 成为 `MaxAllowed`，显式客户端值直接设置为该值（可向上或向下） |
+| catalog `MaxOutput` | 转换路径作为兜底填充 | rule 未设且模型已知时生效 |
+| 全局 `unknown_model_max_tokens` | — | rule 与 catalog 都没有时的兜底；rule 设置后由 rule 优先 |
+| 全局 `default_max_tokens` | rule 未设时兜底 | 不作为上限 |
+| 客户端显式值 | 不适用 | 被 rule（若设）覆盖，否则受 catalog/全局上限约束 |
+
+理由：rule 值是运维对"这条路由"的明确决定，所以它优先于 catalog 的模型上限与全局兜底；设了它就是要在
+这条路由上生效，不再需要第二个开关。可选的 OpenAI/Google 输出字段未提供时仍保持省略；Anthropic 必填字段仍补齐。没有 rule 时保持 #2843 的行为：已知模型用 catalog 上限，未知模型
+默认不设上限（除非运维打开 `unknown_model_max_tokens`）。
+
+跨协议转换同样适用：Responses / Chat → Anthropic 在客户端未给 limit 时，填充顺序是
+rule → 已知 `MaxAllowed` → `DefaultMaxTokens`（`conversionFillMaxTokens`）。Chat 路径此前硬编码 4096，
+现在仅在有 rule 值时改用 rule 值（无 rule 时保持 4096）。
+
 ## 现状偏差与迁移
 
 > 图：`protocol-stage-pipeline.pencil.md`「现状偏差与迁移」

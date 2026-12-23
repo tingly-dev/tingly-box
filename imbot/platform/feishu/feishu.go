@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	larkcard "github.com/larksuite/oapi-sdk-go/v3/card"
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
-	larkevent "github.com/larksuite/oapi-sdk-go/v3/event"
 	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 	larkws "github.com/larksuite/oapi-sdk-go/v3/ws"
@@ -81,6 +81,10 @@ type Bot struct {
 	adapter     *Adapter
 	eventCtx    context.Context
 	eventCancel context.CancelFunc
+	// names asks Feishu for the person / group names its events leave out.
+	names *nameDirectory
+	// menuEvents remembers recent bot menu clicks (see bot_menu.go).
+	menuEvents menuEventSeen
 }
 
 // buildIMService constructs the IM v1 service directly against a hand-built
@@ -149,12 +153,14 @@ func NewBot(config *core.Config, domain Domain) (*Bot, error) {
 
 	client, larkConfig := buildIMService(config.Auth.ClientID, config.Auth.ClientSecret, baseURL)
 
-	return &Bot{
+	b := &Bot{
 		BaseBot:    core.NewBaseBot(config),
 		client:     client,
 		larkConfig: larkConfig,
 		domain:     domain,
-	}, nil
+	}
+	b.names = newNameDirectory(larkNameFetcher{client: client, config: larkConfig}, func(format string, args ...any) { b.Logger().Warn(format, args...) })
+	return b, nil
 }
 
 // NewFeishuBot creates a Feishu bot (preserved for backward compatibility)
@@ -205,10 +211,14 @@ func (b *Bot) Disconnect(ctx context.Context) error {
 // This is the main method for establishing real-time event listening
 func (b *Bot) StartReceiving(ctx context.Context) error {
 	// Create event handler that converts Lark events to core.Message
-	// OnP2MessageReceiveV1 handles both v1.0 and v2.0 message receive events
+	// OnP2MessageReceiveV1 handles both v1.0 and v2.0 message receive events.
+	// The long connection is authenticated once at connect with the app
+	// credentials and carries no per-event signature, so the dispatcher needs
+	// no verification token or encrypt key.
 	eventHandler := dispatcher.NewEventDispatcher("", "").
 		OnP2MessageReceiveV1(b.handleP2MessageReceiveV1).
-		OnP2CardActionTrigger(b.handleCardActionTrigger)
+		OnP2CardActionTrigger(b.handleCardActionTrigger).
+		OnP2BotMenuV6(b.handleBotMenu)
 
 	// Determine base URL for WebSocket
 	wsDomain := feishuBaseURL
@@ -274,11 +284,43 @@ func (b *Bot) handleP2MessageReceiveV1(ctx context.Context, event *larkim.P2Mess
 
 	// Convert Lark event to core.Message
 	coreMsg := b.convertLarkMessageToCore(event)
+	b.addNames(ctx, coreMsg)
 
 	// Emit the message
 	b.EmitMessage(*coreMsg)
 
 	return nil
+}
+
+// addNames fills in who wrote the message and, in a group, what the group is
+// called. Events carry only ids; a name that cannot be had (no scope, API
+// error) stays empty and the chat is shown by its id.
+func (b *Bot) addNames(ctx context.Context, msg *core.Message) {
+	if b.names == nil || msg == nil {
+		return
+	}
+	var wg sync.WaitGroup
+	if msg.Sender.ID != "" && msg.Sender.DisplayName == "" {
+		idType := "open_id"
+		if userID, _ := msg.Metadata["sender_user_id"].(string); userID != "" {
+			idType = "user_id"
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			msg.Sender.DisplayName = b.names.UserName(ctx, idType, msg.Sender.ID)
+		}()
+	}
+	if chatType, _ := msg.Metadata["chat_type"].(core.ChatType); chatType != core.ChatTypeDirect && msg.Recipient.DisplayName == "" {
+		if chatID, _ := msg.Metadata["original_chat_id"].(string); chatID != "" {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				msg.Recipient.DisplayName = b.names.ChatName(ctx, chatID)
+			}()
+		}
+	}
+	wg.Wait()
 }
 
 // convertLarkMessageToCore converts a Lark P2MessageReceiveV1 event to core.Message
@@ -356,27 +398,28 @@ func (b *Bot) convertLarkMessageToCore(event *larkim.P2MessageReceiveV1) *core.M
 		replyTarget = chatID
 	}
 
-	// Extract message content - Lark Content is JSON string like {"text":"hello"}
-	var textContent string
-	if event.Event != nil && event.Event.Message != nil && event.Event.Message.Content != nil {
-		contentStr := *event.Event.Message.Content
-		b.Logger().Debug("Raw content: %s", contentStr)
-
-		// Parse the JSON content to extract actual text
-		// Format: {"text":"actual message content"} or more complex for rich text
-		var contentMap map[string]interface{}
-		if err := json.Unmarshal([]byte(contentStr), &contentMap); err == nil {
-			if text, ok := contentMap["text"].(string); ok {
-				textContent = text
-			} else {
-				textContent = contentStr // Fallback to raw string
-			}
-		} else {
-			b.Logger().Warn("Failed to parse content JSON: %v, using raw string", err)
-			textContent = contentStr // Fallback to raw string
+	// Extract message content. Lark Content is a JSON string whose shape
+	// depends on the message type: {"text":"hello"}, {"image_key":"..."},
+	// {"file_key":"...","file_name":"..."}, a rich-text post, ...
+	var msgType, contentStr string
+	if event.Event != nil && event.Event.Message != nil {
+		if event.Event.Message.MessageType != nil {
+			msgType = *event.Event.Message.MessageType
+		}
+		if event.Event.Message.Content != nil {
+			contentStr = *event.Event.Message.Content
 		}
 	}
-	b.Logger().Debug("Parsed text content: %s", textContent)
+	b.Logger().Debug("Raw content (%s): %s", msgType, contentStr)
+	if msgType == "" {
+		msgType = "text"
+	}
+	content := inboundContent(msgType, contentStr, messageID)
+	var textContent string
+	if tc, ok := content.(*core.TextContent); ok {
+		textContent = tc.Text
+	}
+	b.Logger().Debug("Parsed content: %s", content.ContentType())
 
 	// Build core.Message using the builder
 	// For direct messages, Recipient.ID should be the user_id (not chat_id) for sending replies
@@ -385,7 +428,7 @@ func (b *Bot) convertLarkMessageToCore(event *larkim.P2MessageReceiveV1) *core.M
 		WithTimestamp(time.Now().Unix()).
 		WithSender(senderID, "", "").
 		WithRecipient(replyTarget, string(chatType), "").
-		WithContent(core.NewTextContent(textContent))
+		WithContent(content)
 
 	// Add metadata for raw event access and original chat_id
 	messageBuilder.WithMetadata("raw_lark_event", event)
@@ -411,14 +454,14 @@ func (b *Bot) SendMessage(ctx context.Context, target string, opts *core.SendMes
 	// section is a future enhancement.
 	core.ResolveTextFromSegments(opts, core.GetPlatformCapabilities(core.PlatformFeishu).EffectiveThinkingRender())
 
-	// Handle text/card message
-	if opts.Text != "" {
-		return b.sendText(ctx, target, opts)
-	}
-
 	// Handle media
 	if len(opts.Media) > 0 {
 		return b.sendMedia(ctx, target, opts)
+	}
+
+	// Handle text/card message
+	if opts.Text != "" {
+		return b.sendText(ctx, target, opts)
 	}
 
 	return nil, core.NewBotError(core.ErrUnknown, "no content to send", false)
@@ -460,14 +503,22 @@ func (b *Bot) sendText(ctx context.Context, target string, opts *core.SendMessag
 	var msgType string
 	var content string
 
-	if opts.ParseMode == core.ParseModeMarkdown {
-		// For Lark/Feishu, markdown in card needs to be wrapped in div element
-		// MessageCardLarkMd implements MessageCardText interface
+	if opts.ParseMode == core.ParseModeMarkdown && b.domain == DomainFeishu {
+		// Feishu's rich-text md node supports CommonMark and GFM, including
+		// tables, which the older interactive card markdown does not render.
+		msgType = "post"
+		body := map[string]any{"zh_cn": map[string]any{"content": [][]map[string]string{{{"tag": "md", "text": opts.Text}}}}}
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("build markdown message: %w", err)
+		}
+		content = string(encoded)
+	} else if opts.ParseMode == core.ParseModeMarkdown {
 		msgType = "interactive"
 		cardJson, err := larkcard.NewMessageCard().
+			Config(cardConfig()).
 			Elements([]larkcard.MessageCardElement{
-				larkcard.NewMessageCardDiv().
-					Text(larkcard.NewMessageCardLarkMd().Content(opts.Text)),
+				larkcard.NewMessageCardMarkdown().Content(opts.Text),
 			}).
 			String()
 		if err != nil {
@@ -492,7 +543,7 @@ func (b *Bot) sendText(ctx context.Context, target string, opts *core.SendMessag
 		Build()
 
 	b.Logger().Debug("Sending message request: target=%s, msgType=%s, receiveIdType=%s", target, msgType, getReceiveIdType(target))
-	resp, err := b.client.Message.Create(context.Background(), req)
+	resp, err := b.client.Message.Create(ctx, req)
 
 	if err != nil {
 		b.Logger().Error("Failed to send message: %v", err)
@@ -512,14 +563,6 @@ func (b *Bot) sendText(ctx context.Context, target string, opts *core.SendMessag
 		MessageID: messageID,
 		Timestamp: 0,
 	}, nil
-}
-
-// sendMedia sends media
-func (b *Bot) sendMedia(ctx context.Context, target string, opts *core.SendMessageOptions) (*core.SendResult, error) {
-	if len(opts.Media) == 0 {
-		return nil, core.NewBotError(core.ErrUnknown, "no media to send", false)
-	}
-	return nil, core.NewMediaNotSupportedError(core.Platform(b.domain), opts.Media[0].Type)
 }
 
 // extractMessageIDFromResponse extracts the message ID from a Lark API response
@@ -558,40 +601,9 @@ func (d Domain) DisplayName() string {
 	}
 }
 
-// SetCardHandler sets the callback handler for card interactions
-func (b *Bot) SetCardHandler(handler func(context.Context, *larkcard.CardAction) (interface{}, error)) {
-	// Card handler would be set up separately for webhook handling
-	// This is a placeholder for future implementation
-}
-
-// HandleCardAction handles an incoming card callback webhook
-func (b *Bot) HandleCardAction(ctx context.Context, eventReq *larkevent.EventReq) (*larkevent.EventResp, error) {
-	// Placeholder for card callback handling
-	return nil, fmt.Errorf("card action handling not implemented")
-}
-
-// HandleWebhook handles an incoming webhook event (for webhook mode, the
-// reserved alternative to the WebSocket dispatcher; no server route consumes
-// this yet).
-func (b *Bot) HandleWebhook(body []byte) error {
-	coreMessage, err := b.adapter.AdaptWebhook(context.Background(), body)
-	if err != nil {
-		b.Logger().Error("Failed to adapt webhook: %v", err)
-		return err
-	}
-
-	b.EmitMessage(*coreMessage)
-	return nil
-}
-
 // GetWebhookURL returns the webhook path for this platform
 func (b *Bot) GetWebhookURL(webhookPath string) string {
 	return fmt.Sprintf("/webhook/%s/%s", b.domain, webhookPath)
-}
-
-// VerifyWebhook verifies webhook signature
-func (b *Bot) VerifyWebhook(signature, timestamp, body string) bool {
-	return true
 }
 
 // SendText sends a simple text message
@@ -637,92 +649,4 @@ func (b *Bot) EditMessage(ctx context.Context, messageID string, text string) er
 // DeleteMessage deletes a message
 func (b *Bot) DeleteMessage(ctx context.Context, messageID string) error {
 	return fmt.Errorf("delete message not implemented")
-}
-
-// SetQuickActions sets the bot's quick actions menu
-// This menu appears when users type / in a chat
-// Accepts either []map[string]string or a structured menu config
-//
-// Note: Feishu quick actions need to be configured manually in the app admin console
-// The API endpoint requires special permissions that may not be enabled by default
-func (b *Bot) SetQuickActions(actions interface{}) error {
-	if b.client == nil {
-		return fmt.Errorf("client is not initialized")
-	}
-
-	// Convert input to Feishu quick actions format
-	quickActions, err := b.convertToQuickActionsFormat(actions)
-	if err != nil {
-		return fmt.Errorf("failed to convert actions: %w", err)
-	}
-
-	b.Logger().Info("Quick actions configured for %s bot: %d actions", b.domain, len(quickActions))
-
-	// Log the quick actions for manual configuration
-	for i, action := range quickActions {
-		b.Logger().Info("  [%d] %s - %s", i+1, action["text"], action["description"])
-	}
-
-	b.Logger().Info("To enable quick actions in Feishu admin:")
-	b.Logger().Info("  1. Visit https://open.feishu.cn/app/[YOUR_APP]/dev/app")
-	b.Logger().Info("  2. Go to '能力添加' -> '快捷方式'")
-	b.Logger().Info("  3. Add commands from the list above")
-
-	return nil
-}
-
-// GetQuickActions gets the current quick actions configuration
-func (b *Bot) GetQuickActions() (map[string]interface{}, error) {
-	if b.client == nil {
-		return nil, fmt.Errorf("client is not initialized")
-	}
-
-	// Return current quick actions configuration
-	// TODO: Implement actual API call when Feishu provides the endpoint
-	return map[string]interface{}{
-		"status":   "configured",
-		"platform": string(b.domain),
-	}, nil
-}
-
-// convertToQuickActionsFormat converts various input formats to Feishu quick actions
-func (b *Bot) convertToQuickActionsFormat(actions interface{}) ([]map[string]interface{}, error) {
-	var quickActions []map[string]interface{}
-
-	switch v := actions.(type) {
-	case []map[string]string:
-		// Convert from []map[string]string format
-		for _, action := range v {
-			id := action["id"]
-			if id == "" {
-				id = action["command"]
-			}
-			text := action["label"]
-			if text == "" {
-				text = action["text"]
-			}
-			description := action["description"]
-
-			quickActions = append(quickActions, map[string]interface{}{
-				"id": id,
-				"text": map[string]interface{}{
-					"tag":     "plain_text",
-					"content": text,
-				},
-				"description": description,
-			})
-		}
-
-	case map[string]interface{}:
-		// Handle structured config with "actions" key
-		if items, ok := v["actions"].([]map[string]interface{}); ok {
-			return items, nil
-		}
-		return nil, fmt.Errorf("invalid actions format in config map")
-
-	default:
-		return nil, fmt.Errorf("unsupported actions type: %T", actions)
-	}
-
-	return quickActions, nil
 }

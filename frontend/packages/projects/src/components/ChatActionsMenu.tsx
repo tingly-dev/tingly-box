@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, ListItemIcon, ListItemText, Menu, MenuItem, TextField } from '@mui/material';
+import { useState } from 'react';
+import { Divider, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Conversation } from '../client';
 import { Delete, Edit, Star, StarBorder } from './icons';
 import { useNotify } from '../hooks/useNotify';
 import { useAppData } from '../contexts/AppDataContext';
 import { ConfirmDialog } from './ConfirmDialog';
+import { RenameDialog } from './RenameDialog';
 
 type ChatLike = Pick<Conversation, 'id' | 'title' | 'starred'>;
 
@@ -24,10 +25,6 @@ export function ChatActionsMenu({ chat, anchorEl, onClose, onChanged, onDeleted 
     const { refresh } = useAppData();
     const [renaming, setRenaming] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const [title, setTitle] = useState(chat.title);
-
-    useEffect(() => setTitle(chat.title), [chat.title]);
-
     const patch = async (body: { title?: string; starred?: boolean }) => {
         try {
             const c = await unwrap(api.PATCH('/api/v1/conversations/{id}', { params: { path: { id: chat.id } }, body }));
@@ -63,25 +60,8 @@ export function ChatActionsMenu({ chat, anchorEl, onClose, onChanged, onDeleted 
                 </MenuItem>
             </Menu>
 
-            <Dialog open={renaming} onClose={() => setRenaming(false)} maxWidth="xs" fullWidth>
-                <DialogTitle>{t('chat.renameTitle')}</DialogTitle>
-                <DialogContent>
-                    <TextField
-                        autoFocus
-                        fullWidth
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        sx={{ mt: 1 }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') void patch({ title }).then(() => setRenaming(false));
-                        }}
-                    />
-                </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
-                    <Button onClick={() => setRenaming(false)} color="inherit">{t('common.cancel')}</Button>
-                    <Button variant="contained" onClick={() => void patch({ title }).then(() => setRenaming(false))}>{t('common.save')}</Button>
-                </DialogActions>
-            </Dialog>
+            <RenameDialog open={renaming} title={t('chat.renameTitle')} initial={chat.title} allowEmpty
+                onClose={() => setRenaming(false)} onSave={(title) => patch({ title })} />
 
             <ConfirmDialog
                 open={deleting}

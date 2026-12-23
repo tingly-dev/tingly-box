@@ -5,26 +5,25 @@ import { Box, Button, Stack } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import PageLayout from '@/components/PageLayout';
-import PageHeader from '@/components/PageHeader';
+import PageLayout from '@tingly/ui/components/PageLayout';
+import PageHeader from '@tingly/ui/components/PageHeader';
 import ScenarioLogDialog from '@/components/RuleLogDialog';
 import { AgentStatusRow, AgentLogButton } from '@/pages/scenario/components/AgentStatusRow';
 import AgentAccessSection, { useAccessExpanded } from '@/pages/scenario/components/AgentAccessSection';
-import { usePluginsActive } from '@/hooks/usePluginsActive';
 import PluginFeatures from '@/components/PluginFeatures';
 import { useAgentObservation } from '@/pages/scenario/hooks/useAgentObservation';
 import ScenarioPageSkeleton from '@/pages/scenario/components/ScenarioPageSkeleton';
 import TemplatePage from '@/pages/scenario/components/TemplatePage.tsx';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, ScenarioCardHeader, agentPageHeaderSx } from '@/pages/scenario/components/ScenarioCardHeader';
 import { useScenarioPageInternal } from '@/pages/scenario/hooks/useScenarioPageInternal.ts';
-import { ScenarioPageModalProvider } from '@/pages/scenario/context/ScenarioPageContext';
+import { ScenarioPageModalProvider } from '@/features/scenario/ScenarioPageContext';
 
 const scenario = "imagegen";
 
 // Image API: how a client reaches /tingly/imagegen (base URL, quick start)
 // and which models it routes to. The Playground — the day-to-day work
 // surface — lives on its own page under the same Image rail item and runs
-// through exactly these rules. See .design/image-layout.md.
+// through exactly these rules. See .design/image-workspace.md.
 const ImageApiPageContent: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -48,9 +47,6 @@ const ImageApiPageContent: React.FC = () => {
     const observation = useAgentObservation(scenario);
     const launched = !!observation.data?.lastRequestAt;
     const access = useAccessExpanded(scenario, !launched);
-    // Whether any plugin is on, independent of the connection card's fold
-    // state, so the folded card can surface the row only when it matters.
-    const pluginsActive = usePluginsActive(scenario);
     const pluginsRow = <PluginFeatures scenario={scenario} />;
 
     const firstModel = rules.find((rule) => rule.active !== false && rule.request_model)?.request_model;
@@ -89,7 +85,7 @@ const ImageApiPageContent: React.FC = () => {
                     expanded={access.expanded}
                     onToggle={access.toggle}
                     url={`${baseUrl}/tingly/${scenario}`}
-                    foldedExtras={pluginsActive && pluginsRow}
+                    plugins={pluginsRow}
                 >
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                         <ProviderConfigCard
@@ -100,7 +96,6 @@ const ImageApiPageContent: React.FC = () => {
                             scenario={scenario}
                             showPlugins={false}
                         />
-                        <Box sx={{ px: 2, pt: 1 }}>{pluginsRow}</Box>
                     </Box>
                 </AgentAccessSection>
                 <CardGrid>
@@ -109,6 +104,7 @@ const ImageApiPageContent: React.FC = () => {
                         title={t('scenarioPage.imageGenModelRules')}
                         collapsible={true}
                         allowDeleteRule={true}
+                        allowReorder={true}
                         // The header's Log is the way into this scenario's logs.
                         hideTroubleshoot
                         rules={rules}

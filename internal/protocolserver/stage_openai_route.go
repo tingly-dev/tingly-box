@@ -3,10 +3,10 @@ package protocolserver
 import (
 	"fmt"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/responses"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol/request"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
@@ -51,7 +51,7 @@ func (ph *ProtocolHandler) serveOpenAIOnAnthropic(c *gin.Context, plan *attemptP
 	// OpenAI clients get no request guardrails before the chain, so the gate
 	// screens the converted request itself.
 	endpoint, err := stage.Compose(terminal,
-		toolround.New(ph.toolRoundConfig(c, provider, requestModel, false)),
+		toolround.New(ph.toolRoundConfig(c, provider, requestModel, false, source.RuleFlags)),
 		newTargetTransformStage(target, source, ph.targetTransforms(c, plan)),
 	)
 	if err != nil {
@@ -85,7 +85,13 @@ func openAIBetaRequest(source *transform.TransformContext) (*anthropic.BetaMessa
 	var req *anthropic.BetaMessageNewParams
 	switch client := source.Request.(type) {
 	case *openai.ChatCompletionNewParams:
-		req = request.ConvertOpenAIToAnthropicRequest(client, 4096)
+		// A rule-level fill (source.Config.MaxTokens) wins; otherwise keep the
+		// historical 4096 default for a Chat client that omitted its limit.
+		fill := source.Config.MaxTokens
+		if fill <= 0 {
+			fill = 4096
+		}
+		req = request.ConvertOpenAIToAnthropicRequest(client, fill)
 	case *responses.ResponseNewParams:
 		req = request.ConvertOpenAIResponsesToAnthropicBetaRequest(*client, source.Config.MaxTokens)
 	default:

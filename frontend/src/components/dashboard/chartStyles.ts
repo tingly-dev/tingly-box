@@ -1,6 +1,5 @@
 import type { Theme } from '@mui/material/styles';
-import { fontSizes } from '@/theme/fonts';
-import { lightPalette } from '@/theme/palettes/light';
+import { lightPalette } from '@tingly/ui/theme/palettes/light';
 
 // Token color palette with semantic meaning
 // These colors should be used with theme palette in components
@@ -27,54 +26,6 @@ export const getThemeChartStyles = (theme: Theme) => {
 // the unfilled track and "secondary" quota follow the palette too.
 export const getQuotaTrackColor = (theme: Theme) => theme.palette.action.hover;
 
-// Common grid style - very subtle (deprecated, use theme)
-export const gridStyle = {
-    stroke: '#f1f5f9',
-    strokeDasharray: '4 4',
-    strokeOpacity: 0.5,
-};
-
-// Common axis style (deprecated, use theme)
-export const axisStyle = {
-    stroke: '#e2e8f0',
-    strokeWidth: 1,
-};
-
-// Common tooltip style (deprecated, use theme)
-export const tooltipStyle = {
-    borderRadius: 2,
-    border: '1px solid #e2e8f0',
-    boxShadow: 'none',
-    backgroundColor: 'white',
-    padding: '12px',
-    minWidth: 200,
-};
-
-// Tooltip text styles
-export const tooltipTextStyles = {
-    title: {
-        fontWeight: 600,
-        mb: 1,
-        fontSize: '0.875rem',
-        color: '#0f172a',
-    },
-    body: {
-        color: '#0f172a',
-        fontSize: '0.875rem',
-    },
-    caption: {
-        color: '#64748b',
-        fontSize: fontSizes.sm,
-    },
-    divider: '1px solid #e2e8f0',
-};
-
-// Bar radius for rounded corners
-export const barRadius: [number, number, number, number] = [4, 4, 0, 0];
-
-// Animation duration for chart transitions
-export const ANIMATION_DURATION = 600;
-
 // Format large numbers compactly (999, 50K, 1.5M, 20.4B, 1.1T).
 //
 // Backed by Intl's compact notation instead of a hand-rolled unit ladder: a
@@ -90,6 +41,14 @@ const compactNumberFormatter = new Intl.NumberFormat('en-US', {
 });
 
 export const formatNumber = (n: number): string => compactNumberFormatter.format(n);
+
+const exactNumberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+// Compact value with the exact one beside it, for chart tooltips where the
+// precise count matters: "1.23M (1,234,567)". Below 1,000 compact notation
+// adds nothing (and would round 12.34 to 12.3), so the exact value is shown alone.
+export const formatNumberWithExact = (n: number): string =>
+    Math.abs(n) < 1000 ? exactNumberFormatter.format(n) : `${formatNumber(n)} (${exactNumberFormatter.format(n)})`;
 
 // The backend's total_tokens field is deliberately input+output only (cache
 // is billed separately — see .design/usage-tracking.md), so any

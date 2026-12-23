@@ -20,9 +20,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Name:        "group_by",
 			Type:        "string",
 			Required:    false,
-			Description: "Aggregation level: model, provider, scenario, rule, user, daily, hourly",
+			Description: "Aggregation level: model, provider, scenario, rule, user, team_user (key = recorded team ID, user_id = account), daily, hourly",
 			Default:     "model",
-			Enum:        []interface{}{"model", "provider", "scenario", "rule", "user", "daily", "hourly"},
+			Enum:        []interface{}{"model", "provider", "scenario", "rule", "user", "team_user", "daily", "hourly"},
 		}),
 		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{
 			Name:        "start_time",
@@ -66,6 +66,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Required:    false,
 			Description: "Filter by enterprise user ID",
 		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
+		}),
 		swagger.WithQueryConfig("status", swagger.QueryParamConfig{
 			Name:        "status",
 			Type:        "string",
@@ -73,6 +76,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Description: "Filter by status: success, error, partial",
 			Default:     "success",
 			Enum:        []interface{}{"success", "error", "partial"},
+		}),
+		swagger.WithQueryConfig("offset", swagger.QueryParamConfig{
+			Name: "offset", Type: "integer", Description: "Pagination offset for team_user", Minimum: intPtr(0),
 		}),
 		swagger.WithQueryConfig("limit", swagger.QueryParamConfig{
 			Name:        "limit",
@@ -114,9 +120,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Name:        "interval",
 			Type:        "string",
 			Required:    false,
-			Description: "Time bucket: minute, hour, day, week",
+			Description: "Time bucket: 5m (five minutes), minute, hour, day, week",
 			Default:     "hour",
-			Enum:        []interface{}{"minute", "hour", "day", "week"},
+			Enum:        []interface{}{"5m", "minute", "hour", "day", "week"},
 		}),
 		swagger.WithQueryConfig("start_time", swagger.QueryParamConfig{
 			Name:        "start_time",
@@ -153,6 +159,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Type:        "string",
 			Required:    false,
 			Description: "Filter by user ID",
+		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
 		}),
 		swagger.WithResponseModel(TimeSeriesResponse{}),
 		swagger.WithErrorResponses(
@@ -207,6 +216,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Required:    false,
 			Description: "Filter by user ID",
 		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
+		}),
 		swagger.WithQueryConfig("limit", swagger.QueryParamConfig{
 			Name:        "limit",
 			Type:        "integer",
@@ -252,6 +264,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		}),
 		swagger.WithQueryConfig("user_id", swagger.QueryParamConfig{
 			Name: "user_id", Type: "string", Description: "Filter by user ID",
+		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
 		}),
 		swagger.WithResponseModel(PerformanceSummaryResponse{}),
 		swagger.WithErrorResponses(

@@ -19,6 +19,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -323,7 +325,54 @@ func readRecordedLines(t flagTB, recordDir string) []map[string]any {
 }
 
 func ruleFlagCases() []flagCase {
+	return append(limitFlagCases(), baseRuleFlagCases()...)
+}
+
+func baseRuleFlagCases() []flagCase {
 	return []flagCase{
+		{key: "grok_cli_version", run: func(t flagTB, env *TestEnv) {
+			s := flagScenario()
+			env.virtual.RegisterScenario(s)
+			const providerName = "flag-grok-version"
+			if err := env.appConfig.AddProvider(&typ.Provider{
+				UUID: providerName, Name: providerName, APIBase: env.virtual.URL() + "/v1",
+				APIStyle: protocol.APIStyleOpenAI, AuthType: ai.AuthTypeOAuth,
+				OAuthDetail: &ai.OAuthDetail{Issuer: ai.IssuerXAI, AccessToken: "virtual-token"},
+				Enabled:     true, Timeout: int64(constant.DefaultRequestTimeout),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			providerModel := "virtual-model-" + s.Name
+			for _, version := range []string{"2.0.0", "3.1.2"} {
+				reqModel := "pv-grok-" + version
+				rule := newHarnessRule(reqModel, typ.ScenarioOpenAI, reqModel, providerModel, harnessService(providerName, providerModel))
+				rule.Flags = typ.RuleFlags{GrokCLIVersion: version, CustomUserAgent: "unrelated-UA"}
+				if err := env.appConfig.GetGlobalConfig().AddRequestConfig(rule); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, streaming := range []bool{false, true} {
+				for _, version := range []string{"2.0.0", "3.1.2", "2.0.0"} {
+					sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, "pv-grok-"+version, streaming, nil, nil)
+					up := env.virtual.LastRequest(EndpointChat)
+					if up == nil {
+						t.Fatal("no upstream request captured")
+					}
+					if got := up.Headers.Get("x-grok-client-version"); got != version {
+						t.Errorf("version = %q, want %q", got, version)
+					}
+					if got := up.Headers.Get("User-Agent"); got != "grok-shell/"+version {
+						t.Errorf("UA = %q for version %s", got, version)
+					}
+				}
+			}
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, s,
+				typ.RuleFlags{GrokCLIVersion: "2.0.0", CustomUserAgent: "GenericUA/1"})
+			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, model, false, nil, nil)
+			if up := env.virtual.LastRequest(EndpointChat); up == nil || up.Headers.Get("x-grok-client-version") != "" || up.Headers.Get("User-Agent") != "GenericUA/1" {
+				t.Error("Grok version flag affected an API-key provider")
+			}
+		}},
 		// ── custom_user_agent ────────────────────────────────────────────────
 		{key: "custom_user_agent", run: func(t flagTB, env *TestEnv) {
 			const ua = "HarnessFlagUA/9.9"
@@ -423,6 +472,52 @@ func ruleFlagCases() []flagCase {
 			}
 		}},
 
+		// ── max_output_tokens ────────────────────────────────────────────────
+		{key: "max_output_tokens", run: func(t flagTB, env *TestEnv) {
+			// Fill: Anthropic requires max_tokens, so an omitted one is filled
+			// from the rule value (ahead of the server default).
+			model := env.SetupRouteWithFlags(protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, flagScenario(),
+				typ.RuleFlags{MaxOutputTokens: 1234})
+			sendFlag(t, env, protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, model, false, func(m map[string]any) {
+				delete(m, "max_tokens")
+			}, nil)
+			body := env.virtual.LastRequest(EndpointAnthropic).JSON()
+			if got, ok := body["max_tokens"].(float64); !ok || got != 1234 {
+				t.Errorf("filled max_tokens = %v, want the rule value 1234", body["max_tokens"])
+			}
+
+			// Override: the explicit rule value wins in both directions.
+			chat := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(),
+				typ.RuleFlags{MaxOutputTokens: 32})
+			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, chat, false, nil, nil)
+			chatBody := env.virtual.LastRequest(EndpointChat).JSON()
+			if got, ok := chatBody["max_tokens"].(float64); !ok || got != 32 {
+				t.Errorf("max_tokens = %v, want the rule cap 32", chatBody["max_tokens"])
+			}
+			// Claude Code-shaped requests must preserve the upward override after
+			// conversion as well as on native Anthropic routes.
+			for _, tc := range []struct {
+				target protocol.APIType
+				field  string
+			}{
+				{protocol.TypeAnthropicBeta, "max_tokens"},
+				{protocol.TypeOpenAIChat, "max_tokens"},
+				{protocol.TypeOpenAIResponses, "max_output_tokens"},
+			} {
+				larger := env.SetupRouteWithFlags(protocol.TypeAnthropicBeta, tc.target, flagScenario(),
+					typ.RuleFlags{MaxOutputTokens: 256000})
+				sendFlag(t, env, protocol.TypeAnthropicBeta, tc.target, larger, false, func(m map[string]any) {
+					m["max_tokens"] = 128000
+					m["thinking"] = map[string]any{"type": "adaptive"}
+					m["output_config"] = map[string]any{"effort": "high"}
+				}, nil)
+				upstream := requireLastRequest(t, env, tc.target, "max output override").JSON()
+				if got, ok := upstream[tc.field].(float64); !ok || got != 256000 {
+					t.Errorf("%s %s = %v, want the rule override 256000", tc.target, tc.field, upstream[tc.field])
+				}
+			}
+		}},
+
 		// ── block_tools ──────────────────────────────────────────────────────
 		{key: "block_tools", run: func(t flagTB, env *TestEnv) {
 			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(), typ.RuleFlags{BlockTools: "web_search"})
@@ -446,6 +541,58 @@ func ruleFlagCases() []flagCase {
 			}
 		}},
 
+		{key: "disable_thinking_budget", run: func(t flagTB, env *TestEnv) {
+			for _, target := range []protocol.APIType{protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta} {
+				for _, enabled := range []bool{false, true} {
+					scenario := flagScenario()
+					scenario.Name = fmt.Sprintf("thinking-budget-%t", enabled)
+					model := env.SetupRouteWithFlags(protocol.TypeAnthropicV1, target, scenario, typ.RuleFlags{DisableThinkingBudget: enabled})
+					for _, streaming := range []bool{false, true} {
+						sendFlag(t, env, protocol.TypeAnthropicV1, target, model, streaming, func(m map[string]any) {
+							m["max_tokens"] = 8192
+							m["thinking"] = map[string]any{"type": "enabled", "budget_tokens": 4096}
+						}, nil)
+						body := env.virtual.LastRequest(EndpointAnthropic).JSON()
+						thinking, ok := body["thinking"].(map[string]any)
+						if !ok || thinking["type"] != "enabled" {
+							t.Errorf("%s flag=%v stream=%v: thinking mode changed: %v", target, enabled, streaming, body["thinking"])
+						}
+						budget, present := thinking["budget_tokens"]
+						if enabled && present || !enabled && (!present || budget != float64(4096)) {
+							t.Errorf("%s flag=%v stream=%v: budget_tokens = %v (present=%v)", target, enabled, streaming, budget, present)
+						}
+					}
+				}
+			}
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeAnthropicV1, flagScenario(), typ.RuleFlags{DisableThinkingBudget: true})
+			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeAnthropicV1, model, false, func(m map[string]any) {
+				m["max_tokens"] = 8192
+				m["reasoning_effort"] = "high"
+			}, nil)
+			body := env.virtual.LastRequest(EndpointAnthropic).JSON()
+			thinking, ok := body["thinking"].(map[string]any)
+			if !ok || thinking["type"] != "enabled" {
+				t.Errorf("OpenAI to Anthropic: thinking mode changed: %v", body["thinking"])
+			}
+			if _, ok := thinking["budget_tokens"]; ok {
+				t.Errorf("OpenAI to Anthropic: budget_tokens still forwarded: %v", thinking)
+			}
+			scenario := flagScenario()
+			scenario.Name = "thinking-effort-without-budget"
+			model = env.SetupRouteWithFlags(protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, scenario, typ.RuleFlags{DisableThinkingBudget: true, ThinkingEffort: typ.ThinkingEffortHigh})
+			sendFlag(t, env, protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, model, false, func(m map[string]any) {
+				m["max_tokens"] = 8192
+			}, nil)
+			body = env.virtual.LastRequest(EndpointAnthropic).JSON()
+			thinking, ok = body["thinking"].(map[string]any)
+			if !ok || thinking["type"] != "enabled" {
+				t.Errorf("thinking_effort: thinking mode changed: %v", body["thinking"])
+			}
+			if _, ok := thinking["budget_tokens"]; ok {
+				t.Errorf("thinking_effort: budget_tokens still forwarded: %v", thinking)
+			}
+		}},
+
 		// ── thinking_effort ──────────────────────────────────────────────────
 		{key: "thinking_effort", run: func(t flagTB, env *TestEnv) {
 			model := env.SetupRouteWithFlags(protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, flagScenario(), typ.RuleFlags{ThinkingEffort: typ.ThinkingEffortHigh})
@@ -463,6 +610,20 @@ func ruleFlagCases() []flagCase {
 			}
 			if thinking["type"] != "enabled" {
 				t.Errorf("thinking.type = %v, want enabled", thinking["type"])
+			}
+		}},
+
+		// ── thinking_levels ──────────────────────────────────────────────────
+		{key: "thinking_levels", run: func(t flagTB, env *TestEnv) {
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(), typ.RuleFlags{ThinkingLevels: "low,high"})
+			// medium is not allowed: the clamp picks the nearest allowed level
+			// at or below it.
+			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, model, false, func(m map[string]any) {
+				m["reasoning_effort"] = "medium"
+			}, nil)
+			body := env.virtual.LastRequest(EndpointChat).JSON()
+			if body["reasoning_effort"] != "low" {
+				t.Errorf("reasoning_effort = %v, want low (clamped into low,high)", body["reasoning_effort"])
 			}
 		}},
 
@@ -669,7 +830,7 @@ func ruleFlagCases() []flagCase {
 
 		// ── claude_code_version ──────────────────────────────────────────────
 		// On the real Claude OAuth path: unset follows the default (latest
-		// native client); "2.1.86" keeps the legacy emulation; "2.1.280"
+		// native client); "2.1.86" keeps the legacy emulation; "2.1.347"
 		// re-signs the request as the native client (.design/claude-code-oauth-compat.md
 		// §B0–§B8).
 		{key: "claude_code_version", run: func(t flagTB, env *TestEnv) {
@@ -697,7 +858,7 @@ func ruleFlagCases() []flagCase {
 				_ = env.appConfig.GetGlobalConfig().AddRequestConfig(rule)
 			}
 			addRule("pv-flag-ccver-legacy", typ.ClaudeCodeVersionLegacy)
-			addRule("pv-flag-ccver-280", typ.ClaudeCodeVersion2_1_280)
+			addRule("pv-flag-ccver-328", typ.ClaudeCodeVersion2_1_347)
 			addRule("pv-flag-ccver-default", typ.ClaudeCodeVersionDefault)
 
 			type upstream struct {
@@ -783,21 +944,21 @@ func ruleFlagCases() []flagCase {
 				t.Errorf("legacy metadata must not carry parent_session_id: %v", legacy.meta)
 			}
 
-			// 2.1.280: native client identity.
-			native := send("pv-flag-ccver-280")
-			if got := native.headers.Get("User-Agent"); got != "claude-cli/2.1.280 (external, cli)" {
+			// 2.1.347: native client identity.
+			native := send("pv-flag-ccver-328")
+			if got := native.headers.Get("User-Agent"); got != "claude-cli/2.1.347 (external, cli)" {
 				t.Errorf("native User-Agent = %q", got)
 			}
 			// Inbound per-turn flag replayed, foreign message-batches dropped.
 			if got := native.headers.Values("Anthropic-Beta"); len(got) != 1 {
 				t.Errorf("anthropic-beta must be one header value, got %v", got)
-			} else if want := "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,thinking-token-count-2026-05-13,context-management-2025-06-27,prompt-caching-scope-2026-01-05,mid-conversation-system-2026-04-07,per-turn-control-2026-07-01"; got[0] != want {
+			} else if want := "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,tool-provenance-2026-10-26,thinking-token-count-2026-05-13"; got[0] != want {
 				t.Errorf("anthropic-beta =\n  %s\nwant\n  %s", got[0], want)
 			}
-			if got := native.headers.Get("X-Stainless-Package-Version"); got != "0.112.1" {
+			if got := native.headers.Get("X-Stainless-Package-Version"); got != "0.128.0" {
 				t.Errorf("X-Stainless-Package-Version = %q", got)
 			}
-			if got := native.headers.Get("X-Stainless-Runtime-Version"); got != "v26.3.0" {
+			if got := native.headers.Get("X-Stainless-Runtime-Version"); got != "v26.12.1" {
 				t.Errorf("X-Stainless-Runtime-Version = %q", got)
 			}
 			if got := native.headers.Get("X-Stainless-Helper-Method"); got != "" {
@@ -822,7 +983,7 @@ func ruleFlagCases() []flagCase {
 				t.Fatalf("system blocks = %d, want 2 (billing header rebuilt in place): %v", len(native.system), native.system)
 			}
 			// cch algorithm is pinned in internal/client/claude_cch_test.go.
-			if want := regexp.MustCompile(`^x-anthropic-billing-header: cc_version=2\.1\.280\.31f; cc_entrypoint=cli; cch=[0-9a-f]{5}; cc_is_subagent=true;$`); !want.MatchString(native.system[0]) {
+			if want := regexp.MustCompile(`^x-anthropic-billing-header: cc_version=2\.1\.347\.c1c; cc_entrypoint=cli; cch=[0-9a-f]{5}; cc_is_subagent=true;$`); !want.MatchString(native.system[0]) {
 				t.Errorf("native billing header = %q", native.system[0])
 			}
 			if strings.Contains(native.system[0], "cch=00000;") {
@@ -889,8 +1050,8 @@ func ruleFlagCases() []flagCase {
 			if got, want := countTokens("pv-flag-ccver-ct-default", typ.ClaudeCodeVersionDefault).Get("User-Agent"), "claude-cli/"+typ.ClaudeCodeVersionLatest+" (external, cli)"; got != want {
 				t.Errorf("default count_tokens User-Agent = %q, want %q", got, want)
 			}
-			ct := countTokens("pv-flag-ccver-ct-280", typ.ClaudeCodeVersion2_1_280)
-			if got := ct.Get("User-Agent"); got != "claude-cli/2.1.280 (external, cli)" {
+			ct := countTokens("pv-flag-ccver-ct-328", typ.ClaudeCodeVersion2_1_347)
+			if got := ct.Get("User-Agent"); got != "claude-cli/2.1.347 (external, cli)" {
 				t.Errorf("native count_tokens User-Agent = %q", got)
 			}
 			if got := ct.Values("Anthropic-Beta"); len(got) != 1 || got[0] != "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27" {
@@ -1043,6 +1204,31 @@ func ruleFlagCases() []flagCase {
 			}
 			if !strings.Contains(up, "red bicycle") {
 				t.Errorf("describer output not spliced into the upstream text; body=%s", truncate(up, 400))
+			}
+		}},
+
+		// ── web_tool ────────────────────────────────────────────────────────
+		// A rule that selects a builtin web tool offers exactly that tool to
+		// the model for its requests, with the MCP feature flag off (web tools
+		// have no other switch). The default test env registers the builtin
+		// Server web tools source disabled, which does not matter; Fetch
+		// needs no credential so it is ready on demand, and the unselected
+		// Search tool must not appear.
+		{key: "web_tool", run: func(t flagTB, env *TestEnv) {
+			wireFetch := mcpruntime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName)
+			wireSearch := mcpruntime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName)
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(),
+				typ.RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName})
+			res := sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, model, false, nil, nil)
+			if res.HTTPStatus != 200 {
+				t.Fatalf("request failed: status=%d body=%s", res.HTTPStatus, truncate(string(res.RawBody), 300))
+			}
+			up := string(env.virtual.LastRequest(EndpointChat).Body)
+			if !strings.Contains(up, wireFetch) {
+				t.Errorf("rule-selected web tool not offered upstream; body=%s", truncate(up, 400))
+			}
+			if strings.Contains(up, wireSearch) {
+				t.Errorf("unselected web tool leaked upstream; body=%s", truncate(up, 400))
 			}
 		}},
 	}

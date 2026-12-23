@@ -6,12 +6,11 @@ import {
     Button,
     IconButton,
     Menu,
-    MenuItem,
-    ListItemText,
     Tooltip,
     TextField,
 } from '@mui/material';
 import { alpha, styled, type Theme } from '@mui/material/styles';
+import { MenuChoiceItem } from '@tingly/ui';
 import React, { useState } from 'react';
 import {
     Edit as EditIcon,
@@ -23,13 +22,16 @@ import {
 import { useTranslation } from 'react-i18next';
 import { isWildcardModelName } from '@/components/rule-card/utils';
 import { notify } from '@/utils/notify';
-import { writeToClipboard } from '@/utils/clipboard';
-import { fontMono, fontSizes } from '@/theme/fonts';
+import { writeToClipboard } from '@tingly/ui/utils/clipboard';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import type {OpenAIEndpointSelection} from '@/hooks/useResponsesToggle';
-import {CodexCompactChip} from '@/components/rule-card/CodexCompactChip';
+import {LimitsChip, type LimitField} from '@/components/rule-card/LimitsChip';
+import { radius } from '@tingly/ui/theme/radius';
+import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
 // Styled components - compact for graph use
 const HEADER_PADDING_X = 40;
+const HEADER_PADDING_X_PHONE = 12;
 const HEADER_PADDING_Y = 6;
 // Fixed (not just minimum) width for the "name + edit icon" slot, so the
 // controls that follow (1M, Endpoint, …) line up at the same x-position
@@ -44,7 +46,7 @@ const strategyButtonSx = {
     height: 26,
     minWidth: 0,
     px: 1,
-    borderRadius: 1.5,
+    borderRadius: radius.card,
     borderColor: 'divider',
     fontSize: fontSizes.sm,
     fontWeight: 600,
@@ -66,15 +68,16 @@ const highlightedStrategyButtonSx = (theme: Theme) => ({
 });
 
 const HeaderContainer = styled(Box, {
-    shouldForwardProp: (prop) => prop !== 'collapsible',
-})<{ collapsible?: boolean }>(({ collapsible, theme }) => ({
+    shouldForwardProp: (prop) => prop !== 'collapsible' && prop !== 'phone',
+})<{ collapsible?: boolean; phone?: boolean }>(({ collapsible, phone, theme }) => ({
     display: 'flex',
     // The actions stay at the right of the first row; at narrow widths it is
     // the title section that wraps (its controls drop to a second row).
     flexWrap: 'nowrap' as const,
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    padding: `${HEADER_PADDING_Y}px ${HEADER_PADDING_X}px`,
+    // The phone shell keeps the width for the name and its chips.
+    padding: `${HEADER_PADDING_Y}px ${phone ? HEADER_PADDING_X_PHONE : HEADER_PADDING_X}px`,
     gap: 4,
     cursor: collapsible ? 'pointer' : 'default',
     ...(collapsible && {
@@ -110,7 +113,7 @@ const ActionsSection = styled(Box)(({ theme }) => ({
 
 const ModelNameText = styled(Typography)(({ theme }) => ({
     fontWeight: 600,
-    fontSize: '0.875rem',
+    fontSize: fontSizes.base,
     color: theme.palette.text.primary,
     letterSpacing: '-0.01em',
     fontFamily: fontMono,
@@ -138,10 +141,9 @@ export interface ModelRequestHeaderProps {
     endpointSelection?: OpenAIEndpointSelection;
     responsesProbing?: boolean;
     onEndpointSelect?: (selection: OpenAIEndpointSelection) => void;
-    // Codex only: the share of the context window at which Codex auto-compacts
-    // this rule's model (0 = follow Auto Config). Config-only, see CodexCompactChip.
-    onCompactChange?: (percent: number) => void;
-    compactPercent?: number;
+    // Scenario-selected limit fields share one capsule.
+    limits?: readonly LimitField[];
+    limitsSaving?: boolean;
     // False when none of the rule's services is OpenAI-compatible: the chip stays
     // (and works) but its tooltip says it has no effect there.
     endpointApplicable?: boolean;
@@ -168,13 +170,14 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
     endpointSelection = 'auto',
     responsesProbing = false,
     onEndpointSelect,
-    onCompactChange,
-    compactPercent = 0,
+    limits = [],
+    limitsSaving = false,
     endpointApplicable = true,
     pluginsCount = 0,
     onPluginsClick,
 }) => {
     const { t } = useTranslation();
+    const phone = usePhoneShell();
     const [editMode, setEditMode] = useState(false);
     const [tempValue, setTempValue] = useState(modelName);
     const [contextMenuAnchor, setContextMenuAnchor] = useState<HTMLElement | null>(null);
@@ -233,7 +236,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             '& .MuiInputBase-input': {
                                 color: 'text.primary',
                                 fontWeight: 600,
-                                fontSize: '0.875rem',
+                                fontSize: fontSizes.base,
                                 px: 0.5,
                             },
                             '& .MuiOutlinedInput-notchedOutline': {
@@ -247,13 +250,13 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     <Tooltip title={tempValue.trim() ? 'Save (Enter)' : 'Model name cannot be empty'}>
                         <span>
                             <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleSave(); }} disabled={!tempValue.trim()} sx={{ p: 0.5 }}>
-                                <CheckIcon sx={{ fontSize: '1rem' }} />
+                                <CheckIcon sx={{ fontSize: 16 }} />
                             </IconButton>
                         </span>
                     </Tooltip>
                     <Tooltip title="Cancel (Esc)">
                         <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleCancel(); }} sx={{ p: 0.5 }}>
-                            <CloseIcon sx={{ fontSize: '1rem' }} />
+                            <CloseIcon sx={{ fontSize: 16 }} />
                         </IconButton>
                     </Tooltip>
                 </Box>
@@ -323,7 +326,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                 '&:hover': { opacity: 1 }
                             }}
                         >
-                            <EditIcon sx={{ fontSize: '0.95rem' }} />
+                            <EditIcon sx={{ fontSize: 16 }} />
                         </IconButton>
                     </Tooltip>
                 </Box>
@@ -359,26 +362,26 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             onClick={(e) => e.stopPropagation()}
                             slotProps={{paper: {sx: {maxWidth: 320}}}}
                         >
-                            <MenuItem
+                            <MenuChoiceItem
                                 selected={!context1M}
                                 onClick={() => {
                                     setContextMenuAnchor(null);
                                     if (context1M) onContext1MToggle();
                                 }}
-                                sx={{whiteSpace: 'normal', alignItems: 'flex-start', py: 0.75}}
-                            >
-                                <ListItemText primary="Off" secondary="Do not add 1M for this rule. Client-requested 1M still works where supported." slotProps={{secondary: {sx: {whiteSpace: 'normal', lineHeight: 1.3}}}} />
-                            </MenuItem>
-                            <MenuItem
+                                label="Off"
+                                description="Do not add 1M for this rule. Client-requested 1M still works where supported."
+                                descriptionSx={{whiteSpace: 'normal', lineHeight: 1.3}}
+                            />
+                            <MenuChoiceItem
                                 selected={context1M}
                                 onClick={() => {
                                     setContextMenuAnchor(null);
                                     if (!context1M) onContext1MToggle();
                                 }}
-                                sx={{whiteSpace: 'normal', alignItems: 'flex-start', py: 0.75}}
-                            >
-                                <ListItemText primary="On" secondary="Add 1M for this rule. The upstream model must support it." slotProps={{secondary: {sx: {whiteSpace: 'normal', lineHeight: 1.3}}}} />
-                            </MenuItem>
+                                label="On"
+                                description="Add 1M for this rule. The upstream model must support it."
+                                descriptionSx={{whiteSpace: 'normal', lineHeight: 1.3}}
+                            />
                         </Menu>
                     </Box>
                 )}
@@ -416,32 +419,26 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                 ['responses', 'Responses', 'Always send Responses to the upstream provider. Support is checked before saving.'],
                                 ['anthropic', 'Anthropic', 'Always send Anthropic Messages to the upstream provider, converting OpenAI clients. Providers without an Anthropic endpoint fall back to Auto.'],
                             ] as const).map(([value, label, description]) => (
-                                <MenuItem
+                                <MenuChoiceItem
                                     key={value}
                                     selected={endpointSelection === value}
                                     onClick={() => {
                                         setEndpointMenuAnchor(null);
                                         onEndpointSelect(value);
                                     }}
-                                    sx={{whiteSpace: 'normal', alignItems: 'flex-start', py: 0.75}}
-                                >
-                                    <ListItemText
-                                        primary={label}
-                                        secondary={description}
-                                        slotProps={{secondary: {sx: {whiteSpace: 'normal', lineHeight: 1.3}}}}
-                                    />
-                                </MenuItem>
+                                    label={label}
+                                    description={description}
+                                    descriptionSx={{whiteSpace: 'normal', lineHeight: 1.3}}
+                                />
                             ))}
                         </Menu>
                     </Box>
                 )}
 
-                {onCompactChange && (
-                    <CodexCompactChip
-                        percent={compactPercent}
-                        context1M={context1M}
-                        disabled={!active}
-                        onChange={onCompactChange}
+                {limits.length > 0 && (
+                    <LimitsChip
+                        fields={limits}
+                        disabled={!active || limitsSaving}
                         buttonSx={strategyButtonSx}
                         highlightedButtonSx={highlightedStrategyButtonSx}
                     />
@@ -493,7 +490,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                 cursor: 'pointer',
                                 transition: 'transform 0.2s',
                                 transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                                fontSize: '1.1rem',
+                                fontSize: fontSizes.lead,
                                 color: 'text.secondary',
                                 '&:hover': { color: 'text.primary' },
                             }}
@@ -507,6 +504,7 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
     return (
         <HeaderContainer
             collapsible={collapsible}
+            phone={phone}
             sx={sx}
             onClick={onClick}
         >

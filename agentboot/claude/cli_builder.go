@@ -12,6 +12,7 @@ import (
 type CommonOptions struct {
 	Model                string
 	FallbackModel        string
+	Effort               string
 	MaxTurns             int
 	CustomSystemPrompt   string
 	AppendSystemPrompt   string
@@ -20,9 +21,18 @@ type CommonOptions struct {
 	AllowedTools         []string
 	DisallowedTools      []string
 	MCPServers           map[string]interface{}
+	MCPConfigPath        string
 	StrictMcpConfig      bool
 	PermissionMode       string
 	SettingsPath         string
+	// Tools is --tools, SettingSources is --setting-sources
+	// (agentboot.ExecutionOptions).
+	Tools          []string
+	SettingSources *string
+	// AddDirs become one --add-dir each (agentboot.ExecutionOptions.AddDirs).
+	AddDirs []string
+
+	AdditionalMCPConfigPaths []string
 
 	// PermissionPromptTool specifies the tool for permission prompts (e.g., "stdio")
 	PermissionPromptTool string
@@ -40,6 +50,10 @@ func BuildCommonArgs(config Config, opts CommonOptions) []string {
 	}
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
+	}
+
+	if opts.Effort != "" {
+		args = append(args, "--effort", opts.Effort)
 	}
 
 	// Fallback model - only from opts (config doesn't have this in original)
@@ -95,6 +109,14 @@ func BuildCommonArgs(config Config, opts CommonOptions) []string {
 		args = append(args, "--resume", opts.Resume)
 	}
 
+	if opts.SettingSources != nil {
+		// One argument, so that an empty value cannot be dropped on the way.
+		args = append(args, "--setting-sources="+*opts.SettingSources)
+	}
+	if len(opts.Tools) > 0 {
+		args = append(args, "--tools", strings.Join(opts.Tools, ","))
+	}
+
 	// Tool filtering - both config and opts can contribute
 	if len(config.AllowedTools) > 0 {
 		args = append(args, "--allowedTools", strings.Join(config.AllowedTools, ","))
@@ -120,6 +142,12 @@ func BuildCommonArgs(config Config, opts CommonOptions) []string {
 		args = append(args, "--settings", opts.SettingsPath)
 	}
 
+	// Extra working directories: Claude Code loads their .claude/skills too,
+	// which settings' additionalDirectories does not (checked on 2.1.337).
+	for _, dir := range opts.AddDirs {
+		args = append(args, "--add-dir", dir)
+	}
+
 	// Permission prompt tool (e.g., "stdio" for callback-based permission handling)
 	if opts.PermissionPromptTool != "" {
 		args = append(args, "--permission-prompt-tool", opts.PermissionPromptTool)
@@ -141,11 +169,18 @@ func buildMCPArgs(config Config, opts CommonOptions) []string {
 		maps.Copy(mcpServers, opts.MCPServers)
 	}
 
+	if len(mcpServers) > 0 || opts.MCPConfigPath != "" || len(opts.AdditionalMCPConfigPaths) > 0 {
+		args = append(args, "--mcp-config")
+	}
 	if len(mcpServers) > 0 {
 		mcpConfig := map[string]interface{}{"mcpServers": mcpServers}
 		mcpJSON, _ := json.Marshal(mcpConfig)
-		args = append(args, "--mcp-config", string(mcpJSON))
+		args = append(args, string(mcpJSON))
 	}
+	if opts.MCPConfigPath != "" {
+		args = append(args, opts.MCPConfigPath)
+	}
+	args = append(args, opts.AdditionalMCPConfigPaths...)
 
 	// Strict MCP config
 	if config.StrictMcpConfig || opts.StrictMcpConfig {

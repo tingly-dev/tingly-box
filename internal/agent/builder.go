@@ -1,35 +1,5 @@
 package agent
 
-import (
-	"strings"
-
-	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
-	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/typ"
-)
-
-// BuildClaudeCodeModelConfig constructs the model configuration for Claude Code:
-// every slot uses the default model except the ones with a rule of their own
-// (config.SetClaudeCodeSlot).
-// Exported for use by HTTP handlers.
-func BuildClaudeCodeModelConfig(cfg *serverconfig.Config) aiagent.ClaudeCodeModelConfig {
-	m, _ := ClaudeCodeSlotModels(cfg, string(typ.ScenarioClaudeCode), false)
-	mc := aiagent.ClaudeCodeModelConfig{Default: m["ANTHROPIC_MODEL"]}
-	// A slot following the default stays empty ("uses Default").
-	own := func(key string) string {
-		if m[key] == mc.Default {
-			return ""
-		}
-		return m[key]
-	}
-	mc.Haiku = own(ccSlotEnvKeys["haiku"])
-	mc.Sonnet = own(ccSlotEnvKeys["sonnet"])
-	mc.Opus = own(ccSlotEnvKeys["opus"])
-	mc.Fable = own(ccSlotEnvKeys["fable"])
-	mc.SubAgent = own(ccSlotEnvKeys["subagent"])
-	return mc
-}
-
 // openCodeModelEntry builds a single OpenCode provider model entry.
 //
 // OpenCode only shows the image-attachment affordance and forwards image
@@ -95,25 +65,4 @@ func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]interfa
 		"$schema":  "https://opencode.ai/config.json",
 		"provider": providerConfig,
 	}
-}
-
-// CollectCodexModels deduplicates and preserves order of model names.
-// This helper processes routing rules to extract unique model names.
-func CollectCodexModels(rules []string) []string {
-	seen := map[string]struct{}{}
-	var out []string
-
-	for _, ruleModel := range rules {
-		model := strings.TrimSpace(ruleModel)
-		if model == "" {
-			continue
-		}
-		if _, exists := seen[model]; exists {
-			continue
-		}
-		seen[model] = struct{}{}
-		out = append(out, model)
-	}
-
-	return out
 }

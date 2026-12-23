@@ -59,7 +59,12 @@ type whatsappInboundMessage struct {
 	ID        string `json:"id"`
 	Timestamp string `json:"timestamp"`
 	Type      string `json:"type"`
-	Text      struct {
+	// GroupID is set only when the message was sent in a group (WhatsApp
+	// Groups API). The message arrives through the same messages[] webhook
+	// field as a one-to-one message, and From is then the participant who
+	// sent it, not the group.
+	GroupID string `json:"group_id,omitempty"`
+	Text    struct {
 		Body string `json:"body"`
 	} `json:"text,omitempty"`
 	// Context carries the replied-to message's ID when this message is a
@@ -68,6 +73,18 @@ type whatsappInboundMessage struct {
 	Context *struct {
 		ID string `json:"id"`
 	} `json:"context,omitempty"`
+	// Image and Document are set on an image or document message. The file
+	// itself is a media id the Graph API turns into bytes (Bot.DownloadMedia).
+	Image    *whatsappInboundMedia `json:"image,omitempty"`
+	Document *whatsappInboundMedia `json:"document,omitempty"`
+}
+
+// whatsappInboundMedia is the media object of an inbound image or document.
+type whatsappInboundMedia struct {
+	ID       string `json:"id"`
+	MimeType string `json:"mime_type"`
+	Filename string `json:"filename,omitempty"`
+	Caption  string `json:"caption,omitempty"`
 }
 
 // MessageEvent represents an incoming webhook event from WhatsApp
@@ -506,9 +523,21 @@ func (b *Bot) HandleWebhook(body []byte) error {
 // handleWhatsAppMessages handles incoming WhatsApp messages
 func (b *Bot) handleWhatsAppMessages(messages []whatsappInboundMessage) {
 	for _, msg := range messages {
-		// Only handle text messages for now
-		if msg.Type != "text" {
-			continue
+		// Text, images and documents are read; any other type (audio,
+		// video, sticker, location, ...) arrives as unsupported so the chat
+		// is told, rather than silently dropped.
+		var content core.Content
+		switch {
+		case msg.Type == "reaction":
+			continue // a reaction to a message is not a message
+		case msg.Type == "text":
+			content = core.NewTextContent(msg.Text.Body)
+		case msg.Type == "image" && msg.Image != nil:
+			content = core.NewMediaContent([]core.MediaAttachment{mediaAttachment("image", msg.Image)}, msg.Image.Caption)
+		case msg.Type == "document" && msg.Document != nil:
+			content = core.NewMediaContent([]core.MediaAttachment{mediaAttachment("document", msg.Document)}, msg.Document.Caption)
+		default:
+			content = core.NewSystemContent("unsupported", map[string]interface{}{"message_type": msg.Type})
 		}
 
 		// Create sender
@@ -523,14 +552,23 @@ func (b *Bot) handleWhatsAppMessages(messages []whatsappInboundMessage) {
 			sender.DisplayName = msg.From[:idx]
 		}
 
-		// Create recipient
-		recipient := core.Recipient{
-			ID:   msg.From,
-			Type: "direct",
+		// A group message names the group in group_id; its absence is a
+		// one-to-one chat. Carry the group id as the recipient (the same shape
+		// Telegram and Feishu use for their chat id) so authorization resolves
+		// the group and its GroupActor rules rather than a phantom DirectChat
+		// whose first sender would be auto-paired.
+		chatType := core.ChatTypeDirect
+		target := msg.From
+		if msg.GroupID != "" {
+			chatType = core.ChatTypeGroup
+			target = msg.GroupID
 		}
 
-		// Create content
-		content := core.NewTextContent(msg.Text.Body)
+		// Create recipient
+		recipient := core.Recipient{
+			ID:   target,
+			Type: string(chatType),
+		}
 
 		// Parse timestamp
 		timestamp := parseWhatsAppTimestamp(msg.Timestamp)
@@ -543,7 +581,7 @@ func (b *Bot) handleWhatsAppMessages(messages []whatsappInboundMessage) {
 			Sender:    sender,
 			Recipient: recipient,
 			Content:   content,
-			ChatType:  core.ChatTypeDirect,
+			ChatType:  chatType,
 			Metadata:  make(map[string]interface{}),
 		}
 		if msg.Context != nil && msg.Context.ID != "" {

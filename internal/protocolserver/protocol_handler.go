@@ -12,7 +12,9 @@ package protocolserver
 
 import (
 	"fmt"
+	"golang.org/x/time/rate"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
@@ -26,6 +28,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/obs"
 	pkgotel "github.com/tingly-dev/tingly-box/internal/otel"
 	"github.com/tingly-dev/tingly-box/internal/otel/tracker"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocolserver/servertool"
 	"github.com/tingly-dev/tingly-box/internal/recording"
 	"github.com/tingly-dev/tingly-box/internal/routing"
@@ -79,16 +82,12 @@ type ProtocolHandlerDeps struct {
 	// directly and has no *server.Server dependency.
 	VisionProxyService *visionproxy.Service
 
-	// MCPRuntime holds the virtual tool registry and advisor state for
-	// external MCP tools invoked during a live model request.
+	// MCPRuntime holds the virtual tool registry and the MCP tools invoked
+	// during a live model request.
 	MCPRuntime *mcpruntime.Runtime
 
-	// GetServertoolPipeline returns the current virtual-tool-provider pipeline
-	// (advisor quota hooks, etc.). A callback rather than a plain field
-	// because root's config hot-reload (registerAdviserFromConfig) reassigns
-	// *Server.servertoolPipeline in place — a plain field copied at
-	// NewHandler time would silently go stale on the next reload. May return
-	// nil — callers fall back to servertool.NewDefaultExecutor.
+	// GetServertoolPipeline returns the virtual-tool-provider pipeline. May
+	// return nil; callers then fall back to servertool.NewDefaultExecutor.
 	GetServertoolPipeline func() *servertool.Pipeline
 
 	// AffinityStore holds session→service affinity entries (sticky routing).
@@ -111,13 +110,20 @@ type ProtocolHandlerDeps struct {
 
 	// QuotaReader serves GET /tingly/:scenario/quota (may be nil — 503).
 	QuotaReader QuotaReader
+
+	// AccountPermissions answers whether a sharing-key account holds a
+	// permission. Only sharing-key requests consult it (the global model token
+	// is unrestricted). A nil reader denies every permission, preserving the
+	// previous behavior where quota was never shared with sharing keys.
+	AccountPermissions AccountPermissionReader
 }
 
 // ProtocolHandler is the aggregate handler for the AI Model API. Individual method
 // files (openai_*.go, anthropic_*.go, protocol_*.go, etc.) will be moved
 // here in later steps and become methods on *ProtocolHandler.
 type ProtocolHandler struct {
-	deps ProtocolHandlerDeps
+	deps            ProtocolHandlerDeps
+	webtoolsLimiter *rate.Limiter
 
 	// mcpTC caches the stateless MCP chain transforms (see
 	// protocol_transform.go); they depend only on construction-time deps.
@@ -126,7 +132,7 @@ type ProtocolHandler struct {
 
 // NewHandler constructs the AI Model API handler from its dependencies.
 func NewHandler(deps ProtocolHandlerDeps) *ProtocolHandler {
-	return &ProtocolHandler{deps: deps}
+	return &ProtocolHandler{deps: deps, webtoolsLimiter: rate.NewLimiter(rate.Every(2*time.Second), 5)}
 }
 
 // The methods below are thin wrappers wiring the Deps callbacks to the
@@ -143,16 +149,21 @@ func (ph *ProtocolHandler) guardrailsEnabledForScenario(scenario string) bool {
 	return GuardrailsEnabledForScenario(ph.deps.Config, ph.currentGuardrailsRuntime(), scenario)
 }
 
-func (ph *ProtocolHandler) mcpEnabled() bool {
-	return MCPEnabled(ph.deps.Config)
-}
-
-// serverToolsEnabled reports whether the MCP request path runs: with the
-// experimental MCP flag on, or because a Tingly Box Server Tool (Advisor) is on
-// by itself. Server Tools need no MCP connection, so the flag, which governs
-// connected MCP tools, must not gate them.
-func (ph *ProtocolHandler) serverToolsEnabled() bool {
-	return ph.mcpEnabled() || (ph.deps.MCPRuntime != nil && ph.deps.MCPRuntime.HasBuiltinServerTools())
+// serverToolsActive reports whether the request-path Server Tool logic
+// (injection, native-tool replacement, the strip guard and the tool round)
+// runs for a request. There is no feature flag: it runs only when the runtime
+// has a Server Tool to offer — the flags select web tools,
+// or an unconditional server-visible virtual tool is registered
+// (.design/rule-flags.md, .design/server-tool.md). Connected MCP sources are
+// never injected into model requests; agents reach them through a profile
+// endpoint, which needs no gate. Readiness is enforced later, when the selected
+// tools are actually injected.
+func (ph *ProtocolHandler) serverToolsActive(flags typ.RuleFlags) bool {
+	rt := ph.deps.MCPRuntime
+	if rt == nil {
+		return false
+	}
+	return rt.HasServerToolsForFlags(flags)
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip
@@ -167,16 +178,6 @@ func (ph *ProtocolHandler) mcpStripDisabledToolsEnabled() bool {
 		return false
 	}
 	return cfg.StripDisabledMCPTools
-}
-
-// MCPEnabled centralizes the MCP feature-flag check so gateway handlers do
-// not repeat scenario-flag lookups. Mirrors GuardrailsEnabledForScenario.
-func MCPEnabled(cfg *config.Config) bool {
-	if cfg == nil {
-		return false
-	}
-	return cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) ||
-		cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP)
 }
 
 // applyVisionProxy is the single entry point for the vision proxy plugin,
@@ -209,6 +210,7 @@ func resolveSessionID(c *gin.Context, req interface{}) typ.SessionID {
 // request model name, honoring the probe headers used by service-target
 // probes (X-Tingly-Probe-Rule / X-Tingly-Probe-Service).
 func (ph *ProtocolHandler) determineRuleWithScenario(ctx *gin.Context, scenario typ.RuleScenario, modelName string) (*typ.Rule, error) {
+	ctx.Request = protocol.BindProbeErrorCapture(ctx.Request)
 	cfg := ph.deps.Config
 
 	// X-Tingly-Probe-Rule: load a specific rule by UUID (for applying its flags

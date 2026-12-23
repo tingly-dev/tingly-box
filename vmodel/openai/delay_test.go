@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/internal/appconfig"
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/server"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -154,8 +155,10 @@ func TestDelayProvider_TPSCaptured(t *testing.T) {
 	dp := openaivm.NewDelayProviderWithConfig(openaivm.DelayConfig{
 		MinFirstTokenDelayMs: 50,
 		MaxFirstTokenDelayMs: 50,
-		MinEndDelayMs:        300,
-		MaxEndDelayMs:        300,
+		// TPS is only recorded when the decode window (latency - TTFT) is at
+		// least db.MinTPSDecodeWindowMs, so the stream must outlast it.
+		MinEndDelayMs: db.MinTPSDecodeWindowMs + 100,
+		MaxEndDelayMs: db.MinTPSDecodeWindowMs + 100,
 	})
 	defer dp.Close()
 

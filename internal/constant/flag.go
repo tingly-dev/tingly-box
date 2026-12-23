@@ -16,7 +16,17 @@ const (
 	FlagThinkingEffort  = "thinking_effort"
 	FlagRecordingV2     = "recording_v2"
 	FlagCustomUserAgent = "custom_user_agent"
+	FlagWebTool         = "web_tool"
+	FlagMCPProfile      = "mcp_profile"
 )
+
+// KnownStringFlags is every ScenarioFlags string field reachable through
+// Get/SetScenarioStringFlag. The batch read (GET /scenario/:scenario/flags)
+// walks it, so a new string flag belongs here next to its switch case and is
+// then answered by both the per-flag and the batch endpoints.
+var KnownStringFlags = []string{
+	FlagThinkingEffort, FlagRecordingV2, FlagCustomUserAgent, FlagWebTool, FlagMCPProfile,
+}
 
 // ScenarioFlags int field keys. Same contract as above but for
 // GetScenarioIntFlag / SetScenarioIntFlag. None are registered right now:
@@ -32,10 +42,10 @@ const (
 const (
 	ExtensionVisionProxyService = "vision_proxy_service"
 	ExtensionGuardrails         = "guardrails"
-	ExtensionMCP                = "mcp"
 	ExtensionSkillIDE           = "skill_ide"
-	ExtensionBench              = "bench"
 	ExtensionProjects           = "projects"
+	ExtensionRemoteHosts        = "remote_hosts"
+	ExtensionDesign             = "design"
 )
 
 // KnownExtensionBoolFlags is the single source of truth for which
@@ -45,7 +55,11 @@ const (
 // fields above). Adding a new global on/off feature toggle (e.g. a new row
 // in frontend/src/components/GlobalExperimentalFeatures.tsx) means adding
 // one key here — the getter and setter both pick it up automatically, with
-// no switch/case to remember to touch on the backend.
+// no switch/case to remember to touch on the backend. Every key here is also a
+// power-up switch in the web UI: add its field to AuthBootFlags
+// (internal/server/server_webui_api.go) and its row to
+// frontend/src/features/powerUps/registry.tsx; a test on each side fails
+// until both are done (.design/power-ups.md).
 //
 // This existed as an asymmetry before: GetScenarioFlag already fell back to
 // reading any key out of Extensions (defaulting to false when absent), but
@@ -61,9 +75,9 @@ const (
 // object (provider/model selection), not a bool, and is read directly off
 // ScenarioConfig.Extensions rather than through Get/SetScenarioFlag.
 var KnownExtensionBoolFlags = map[string]bool{
-	ExtensionGuardrails: true,
-	ExtensionMCP:        true,
-	ExtensionSkillIDE:   true,
-	ExtensionBench:      true,
-	ExtensionProjects:   true,
+	ExtensionGuardrails:  true,
+	ExtensionSkillIDE:    true,
+	ExtensionProjects:    true,
+	ExtensionRemoteHosts: true,
+	ExtensionDesign:      true,
 }

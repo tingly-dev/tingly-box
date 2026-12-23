@@ -3,7 +3,7 @@ package transform
 import (
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/ai"
@@ -69,12 +69,12 @@ func TestVendorTransform_AnthropicBeta_ClaudeCodeVersionSelectsNativeIdentity(t 
 		Request:  req,
 		Extra:    map[string]interface{}{"device": "dev", "user_id": "acct"},
 	}
-	require.NoError(t, NewClaudeCodeVersionTransform(typ.ClaudeCodeVersion2_1_280).Apply(ctx))
+	require.NoError(t, NewClaudeCodeVersionTransform(typ.ClaudeCodeVersion2_1_347).Apply(ctx))
 	require.NoError(t, vt.Apply(ctx))
 
 	out := ctx.Request.(*anthropic.BetaMessageNewParams)
 	require.NotEmpty(t, out.System)
-	assert.Equal(t, "x-anthropic-billing-header: cc_version=2.1.280.31f; cc_entrypoint=cli; cch=00000;", out.System[0].Text)
+	assert.Equal(t, "x-anthropic-billing-header: cc_version=2.1.347.c1c; cc_entrypoint=cli; cch=00000;", out.System[0].Text)
 	assert.Contains(t, out.Metadata.UserID.String(), `"device_id":"dev"`)
 }
 
@@ -140,7 +140,7 @@ func TestVendorTransform_AnthropicBeta_APIKeyOnAnthropicHostCarriesNoIdentity(t 
 		Request:  req,
 		Extra:    map[string]interface{}{"device": "dev", "user_id": "acct"},
 	}
-	require.NoError(t, NewClaudeCodeVersionTransform(typ.ClaudeCodeVersion2_1_280).Apply(ctx))
+	require.NoError(t, NewClaudeCodeVersionTransform(typ.ClaudeCodeVersion2_1_347).Apply(ctx))
 	require.NoError(t, vt.Apply(ctx))
 
 	out := ctx.Request.(*anthropic.BetaMessageNewParams)

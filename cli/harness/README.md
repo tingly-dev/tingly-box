@@ -34,6 +34,48 @@ construction). The duo-topology rungs (duo / routing) trade speed for
 process-level fidelity: two full `server.Start()` child processes and real
 TCP between them.
 
+### Terms used by the commands
+
+| Term | Meaning |
+|------|---------|
+| **definition** | A VModel `id` / `kind` file (JSON/YAML) loaded by `spec.Load`; the contract is in [`vmodel-definitions.md`](../../.design/vmodel-definitions.md). `matrix --config` takes these. |
+| **fixture** | A captured agent request body under `testdata/fixtures/` that `replay` posts (not a definition). |
+| **virtual** upstream | The in-process `VirtualServer` mock, used by `agent --mock` and `replay --upstream virtual`. |
+| **vmodel** upstream | The seeded builtin vmodel provider dispatched in-process, used by `replay --upstream vmodel` (IDs from the default definitions). |
+| `--config` | A VModel definition list for `matrix` only. |
+| `--providers` | A providers/credentials YAML for `agent` and `replay` (see `init-config`); `--config` still works there as a deprecated alias. |
+
+### Running your own definitions through the matrix
+
+```sh
+./harness matrix --mode=single --config model.yaml            # repeatable; replaces builtins
+./harness matrix --mode=single --config model.yaml --scenario my-id
+```
+
+Each definition needs an `expect` block (the matrix rejects ones without
+assertions) and `--mode=single`. Loading is strict: an explicit `kind` and
+exactly one behavior block, duplicate IDs fail.
+
+### Response retention acceptance
+
+```sh
+harness matrix --mode=response_retention
+harness matrix --mode=response_retention --json > retention-results.json
+```
+
+Runs 40 real-HTTP gateway cases for Chat/Responses clients against Anthropic
+V1/Beta upstream fixtures, in streaming and nonstream modes. Checks exact large
+integer tool arguments, empty input, split deltas replacing initial snapshots,
+initial text, Chat thinking, trailing usage and max-token truncation. Assertions
+inspect raw client wire values, bypassing semantic normalization that could hide
+number rounding. The suite also runs under `--mode=all` and
+`go test ./internal/protocoltest -run '^TestResponseRetention$'`.
+
+These are deterministic protocol acceptance cases with a controlled upstream;
+they do not establish live-provider compatibility or execute an external tool.
+MCP execution-hook suppression and mutable SDK-field behavior remain covered by
+the targeted protocol tests, because they cannot be induced by provider JSON alone.
+
 ### Scope
 
 The harness guards the **AI data plane** — protocol conversion, traffic
@@ -50,9 +92,9 @@ path — because that is the product's core. This boundary is deliberate:
   trace) because user configuration and explainability are part of the data
   plane's contract, but the harness does not aim to e2e the management plane.
 - **Known open axes** (product-decision-gated, not accidental gaps): the
-  Google target path, multimodal (image-block) scenarios, automated
-  real-provider conformance (Tier D — placeholder in `provider.go`, not part
-  of replay), and vmodel usage/quota tracking (the `IsVirtual()` short-circuit
+  remaining Google target paths (Responses has a dedicated matrix), multimodal (image-block) scenarios, automated
+  real-provider conformance (Tier D — no command; `agent --providers` and
+  `replay --upstream real` cover live providers by hand), and vmodel usage/quota tracking (the `IsVirtual()` short-circuit
   intentionally skips outbound dispatch helpers; tracked in the vmodel
   roadmap). See [Planned work & known issues](#planned-work--known-issues)
   below for scenario/fixture/upstream-coverage work still open.
@@ -65,23 +107,43 @@ hermetic remote-MCP cases run in the existing `matrix-servertool` CI leg.
 Configuration persistence, lifecycle and client grants are covered by the MCP
 package integration tests.
 
+The `webtools` matrix (`--mode=webtools`) proves the builtin Server web tools
+(`mcp_web_search` / `mcp_web_fetch`) actually **execute** end-to-end. Unlike the
+`flags` case (which only proves injection), each row crosses a real `mcp-builtin`
+stdio subprocess — the harness binary re-executes itself as the builtin server
+(`MaybeRunWebtoolsFixture`) — with only the outbound HTTP boundary redirected at
+a loopback Serper/Jina fixture, so request building, the tool round and result
+formatting all run through real code. It covers two states:
+
+- **ready** — the Server Tools source is globally enabled; and
+- **on-demand** — Server Tools is globally **off** (MCP feature flag off too) but
+  the rule's `web_tool` flag selects the tool. This is the #2859 on-demand
+  contract: the tool is injected **and** executed despite the disabled source.
+
+Each row asserts the model got the server replacement (native tool stripped, the
+other native tool kept), the fixture service was called exactly once, and its
+result was spliced into the second model round without the server-owned call
+leaking to the client. The go-test gold standard is
+`TestServerWebtoolsGatewayE2E`; the two share `webtools_fixture.go`.
+
 ### CI
 
 Every hermetic mode runs in
-[`.github/workflows/harness-matrix.yml`](../../.github/workflows/harness-matrix.yml)
-(shared leg definitions live in `harness-template.yml`, also called directly
-by `release-cli.yml` to gate releases): matrix (single / transitive / idempotent
-/ flags / content_shapes / cache_controls / cache_prefix / vendor /
-servertool / thinking_limits / flag_paths), one
+[`.github/workflows/harness-template.yml`](../../.github/workflows/harness-template.yml)
+(the single leg definition, called by `daily.yml` and by `release.yml` /
+`release-cli.yml` to gate releases): matrix (single / transitive / idempotent
+/ flags / content_shapes / cache_controls / cache_prefix /
+claude_passthrough / vendor / servertool / webtools / thinking_limits /
+flag_paths), one
 matrix leg per client driver (gosdk / python / node / aisdk), `replay batch`
-on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory`, and
+on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory` (functional + multi-hop usage), and
 `routing` — gated by a single required `Harness result` status check.
 
 Deliberate carve-outs:
 
-- The duo **memory phase** stays out of shared-runner CI — noisy neighbors
-  make retention-slope thresholds flaky. `TestDuoMemoryRegression` guards the
-  slope in the Go suite instead (same `DuoDefaultMaxSlopeKB`).
+- The duo **memory phase** is not a leg here: it runs in its own nightly
+  workflow, [`memory.yml`](../../.github/workflows/memory.yml), with the duo
+  memory Go tests (see [Scheduled memory check](#scheduled-memory-check)).
 - `--upstream real` stays **manual / nightly** — it needs `providers.yaml`
   with live credentials and is non-deterministic. This includes the Claude
   Code OAuth entry (below), the only live check that Anthropic accepts the
@@ -91,14 +153,15 @@ New matrix sections must add a leg here too — nothing enforces the mapping,
 so it silently drifts (see `cache_controls` / `cache_prefix` / `vendor`,
 which shipped without a CI leg for weeks).
 
-Triggers: `harness-matrix.yml` runs on `ci/**` pushes, PR-merge to the
-default branch, and manual dispatch, only when the protocol data plane or the
-harness itself changed (see the `paths` list in the workflow). Open PRs that
-touch those paths also get
-[`harness-pr.yml`](../../.github/workflows/harness-pr.yml): the in-process
-sections only (`matrix --mode=all`, which includes `servertool`), so a
-regression shows before merge; the toolchain-heavy client-driver legs stay
-on the triggers above.
+Triggers: the full matrix runs once a day on `main`
+([`daily.yml`](../../.github/workflows/daily.yml), skipped when `main` has not
+moved) and as the gate of every release (`release.yml`); both call
+`harness-template.yml`. It no longer runs per PR — see
+[`.design/ci.md`](../../.design/ci.md). `harness-matrix.yml` (`ci/**` pushes,
+PR-merge) and `harness-pr.yml` (in-process `matrix --mode=all` on PRs) are
+superseded and meant to be disabled; to run the harness on a branch now, use
+`workflow_dispatch` on `daily.yml`, or `go run ./cli/harness matrix --mode=all`
+locally.
 
 ### Checking a change locally
 
@@ -137,11 +200,11 @@ go build -o harness ./cli/harness
 # Tier B — replay captured fixtures through the gateway
 ./harness replay batch --upstream virtual     # deterministic mock upstream
 ./harness replay batch --upstream vmodel      # in-process vmodel dispatch
-./harness replay claude --upstream real --config providers.yaml
+./harness replay claude --upstream real --providers providers.yaml
 
 # Tier C — run a real agent CLI through the gateway
 ./harness agent claude   --mock
-./harness agent batch    --config providers.yaml
+./harness agent batch    --providers providers.yaml
 
 # Offline catalog validity check (providers.json + claude.models.json + cross-consistency)
 ./harness catalog check                       # embedded catalogs
@@ -154,8 +217,8 @@ go build -o harness ./cli/harness
 # ${CLAUDE_CODE_OAUTH_TOKEN}; such an entry goes through the gateway's Claude
 # OAuth chain signed as the newest native client (claude_code_version latest).
 export CLAUDE_CODE_OAUTH_TOKEN=$(claude setup-token)
-./harness replay claude --upstream real --config providers.yaml
-./harness agent  claude --config providers.yaml
+./harness replay claude --upstream real --providers providers.yaml
+./harness agent  claude --providers providers.yaml
 ```
 
 ### OAuth providers (Claude Code)
@@ -178,24 +241,20 @@ twin of this path is `TestSetupRealOAuthAgent_ClaudeCode`
 
 ## Tier A — `matrix`
 
-Validates **protocol transformation** as an exhaustive cross-product. Each
-cell boots (or reuses) an in-process gateway + VirtualServer mock, sends a
-minimal synthetic request as the source protocol over real HTTP, and asserts
+Validates **protocol transformation** over the 12 supported source → target
+pairs in `protocoltest.DefaultPairs()`, each crossed with scenarios and both
+streaming modes. Google targets and Anthropic V1 targets are not currently
+part of this matrix. Each cell boots (or reuses) an in-process gateway +
+VirtualServer mock, sends a minimal synthetic request as the source protocol over real HTTP, and asserts
 on the round-trip result — so the full pipeline (routing, transform,
 dispatch, response conversion) is on the tested path, not just the transform
 functions.
 
 ```
-   sources          targets             scenarios            streaming
-   ───────          ───────             ─────────            ─────────
-   anthropic_v1  ┐   anthropic_v1  ┐     text         ┐       false ┐
-   anthropic_beta│   anthropic_beta│     tool_use      │      true  ┘
-   openai_chat   ├─x─ openai_chat  ├──x──tool_result   ├──x──
-   openai_resp.  ┘   openai_resp.  │     thinking      │
-                     google        ┘     multi_turn    │
-                                         streaming_*   ┘
-
-            every cell = one TestResult (pass / fail / skip)
+  12 supported conversion pairs × scenarios × streaming/non-streaming
+                            │
+                            ▼
+              one TestResult per case (pass / fail / skip)
 ```
 
 - Defined by `protocoltest.DefaultMatrix()`; filter with
@@ -203,7 +262,8 @@ functions.
 - Known-broken cells are centralized in
   `protocoltest.skipSourceScenarios` (currently empty).
 - `--json` for CI; `-v` / `-vv` to raise log verbosity; `--record-dir` to dump
-  request/response pairs; `--batch N` for stability runs.
+  request/response pairs; `--batch N` (N ≥ 1) for stability runs. A selection
+  with no matching cases exits non-zero.
 
 **Use it for:** catching transform regressions exhaustively and instantly.
 
@@ -237,7 +297,7 @@ runs assertions on the round-trip result. **No agent CLI is spawned.**
   └─────────┼──────────────┼────────────────┼──────────────────┘
             │              │                │
    VirtualServer    in-process vmodel   live provider
-   mock responses   registry dispatch   (from --config)
+   mock responses   registry dispatch   (from --providers)
    (deterministic)  (IsVirtual short-   (real network I/O)
             │         circuit)               │
             ▼              ▼                  ▼
@@ -268,7 +328,7 @@ fixture, decides which provider+model the request resolves to.
 |--------------|-------------------------------------------------|---------------------------|
 | `virtual`    | built-in rule → in-process `VirtualServer` mock | `Scenario.Assertions` (content-level — response is deterministic) |
 | `vmodel`     | built-in rule → seeded builtin vmodel provider, dispatched in-process via `provider.IsVirtual()` short-circuit | `Scenario.Structural` (upstream-independent) |
-| `real`       | built-in rule → live provider from `--config`   | `Scenario.Structural` (upstream-independent) |
+| `real`       | built-in rule → live provider from `--providers` | `Scenario.Structural` (upstream-independent) |
 
 Only the `virtual` upstream controls the response byte-for-byte, so only it can
 run the scenario's **content** assertions. `vmodel` and `real` responses aren't
@@ -319,7 +379,7 @@ agent's own request construction, auth headers, and output parsing.
           └───────────────────▶│   in-process gateway       │
                                │                            │
                                │   --mock     → virtual      │
-                               │   --config   → real provider│
+                               │   --providers→ real provider│
                                └────────────────────────────┘
 ```
 
@@ -331,7 +391,7 @@ Two mutually-exclusive modes:
   code: the CLI's output must contain the mock's fixed answer
   (`protocoltest.VirtualMockAnswerMarker`), so a CLI that prints an error yet
   exits cleanly is a FAIL.
-- `--config <file>` — real-provider mode: for every provider×model in the YAML,
+- `--providers <file>` — real-provider mode: for every provider×model in the YAML,
   spins an isolated gateway, binds the built-in rule to that provider, and runs
   the agent CLI against it.
 
@@ -340,21 +400,46 @@ continues past failures, exits non-zero if any failed.
 
 ### Persistence & resume
 
+`--resume` is a boolean flag; no value is needed. Existing `--resume ""`
+invocations still work, but the empty positional argument is unnecessary.
+
 - Per-row results append to `harness-summary.csv` (flushed immediately, so
   partial progress survives Ctrl-C / crashes).
-- Full prompt + output go to markdown files under `harness-output/`.
-- `--resume ""` skips every `(agent, entry)` already recorded in the summary.
+- Full prompt + output go to markdown files under `harness-output/`, named
+  `<output_id>-<entry>.md` with the full UUID from the CSV. Filenames are
+  sanitized and bounded without splitting Unicode characters.
+- Summary/output write errors fail the command. Existing CSVs must have the
+  current header and a complete final line before appending; older column
+  layouts remain readable by
+  resume helpers, but use a new `--summary` path for new runs.
+- `--resume` skips every `(agent, entry)` already recorded in the summary.
 - `--only-failing` re-runs only `(agent, entry)` pairs whose latest recorded
   row is `FAIL`/`TIMEOUT` — real-provider mode only, mutually exclusive with
   `--resume` (summary is append-only either way; read the latest row per key).
 - `--timeout` caps each agent invocation (default `2m`; `0` disables). On
   timeout the child is killed and the row is recorded as `TIMEOUT`.
 
+The local `tests/harness-baseline.sh` wrapper reuses `.tmp/harness/latest`
+for `--resume` / `--only-failing`. Fresh runs get a unique directory. Its
+`--extra` accepts whitespace-separated arguments, without shell evaluation or
+quote expansion; paths supplied via `--real` / `HARNESS_BIN` preserve spaces.
+
 ### Agent config
 
-Per-agent env/config is **not** hand-built here — it's delegated to the
-canonical `internal/agent` package (`BuildClaudeCodeEnv`, `BuildOpenCodeConfig`,
-…) so the harness and production share one source of truth.
+Per-agent configuration is built by the production helpers:
+`internal/agent` for Claude Code / OpenCode and
+`internal/config.RenderCodexConfigTOML` for Codex. Codex's self-hosted provider sets
+`requires_openai_auth = true`, so its isolated `auth.json` token is sent in
+`Authorization: Bearer ...`. This uses the gateway token and requires no
+OpenAI/ChatGPT account. The child also receives that token as `OPENAI_API_KEY`
+to override any key inherited from the calling shell.
+
+With Codex installed, run the authenticated mock regression (including an
+incorrect inherited API key) without any real provider credentials:
+
+```bash
+HARNESS_CODEX_E2E=1 go test ./cli/harness -run '^TestCodexAgentMockAuthorization$' -v
+```
 
 **Use it for:** final compatibility validation against real CLIs and real
 providers.
@@ -517,26 +602,31 @@ deployment for incident diagnosis.)
 
 Every anthropic-source route the vmodel can back is wired:
 
-| route            | source          | target                      | tb1 endpoint                       |
-|------------------|-----------------|-----------------------------|------------------------------------|
-| `beta-chat`      | Anthropic beta  | OpenAI Chat                 | `/virtual/openai/v1/chat/completions` |
-| `beta-responses` | Anthropic beta  | OpenAI Responses            | `/virtual/openai/v1/responses`     |
-| `beta-anthropic` | Anthropic beta  | Anthropic (passthrough)     | `/virtual/anthropic/v1/messages`   |
-| `v1-chat`        | Anthropic v1    | OpenAI Chat                 | `/virtual/openai/v1/chat/completions` |
-| `v1-responses`   | Anthropic v1    | OpenAI Responses            | `/virtual/openai/v1/responses`     |
-| `v1-anthropic`   | Anthropic v1    | Anthropic (passthrough)     | `/virtual/anthropic/v1/messages`   |
+| route                 | client protocol         | upstream protocol         | Web Tool round | tb1 endpoint                          |
+|-----------------------|-------------------------|---------------------------|----------------|---------------------------------------|
+| `beta-to-chat`        | Anthropic Beta Messages | OpenAI Chat Completions   | no             | `/virtual/openai/v1/chat/completions` |
+| `beta-to-responses`   | Anthropic Beta Messages | OpenAI Responses          | no             | `/virtual/openai/v1/responses`        |
+| `beta-to-anthropic`   | Anthropic Beta Messages | Anthropic Messages        | no             | `/virtual/anthropic/v1/messages`      |
+| `v1-to-chat`          | Anthropic v1 Messages   | OpenAI Chat Completions   | no             | `/virtual/openai/v1/chat/completions` |
+| `v1-to-responses`     | Anthropic v1 Messages   | OpenAI Responses          | no             | `/virtual/openai/v1/responses`        |
+| `v1-to-anthropic`     | Anthropic v1 Messages   | Anthropic Messages        | no             | `/virtual/anthropic/v1/messages`      |
+| `beta-to-anthropic-web` | Anthropic Beta Messages | Anthropic Messages      | yes            | `/virtual/anthropic/v1/messages`      |
+| `v1-to-anthropic-web` | Anthropic v1 Messages   | Anthropic Messages        | yes            | `/virtual/anthropic/v1/messages`      |
+
+Route names read `<client>-to-<upstream>`. The `-web` routes run a Server
+Tool round per request (see `.design/harness-duo.md` §5a).
 
 (The Google target is deliberately not covered — the vmodel surface skips it
 for now.)
 
-Every route also has a **`-slow` backpressure variant** (e.g.
-`beta-chat-slow`): tb1 answers from a slow/large stream vmodel
+Every non-web route also has a **`-slow` backpressure variant** (e.g.
+`beta-to-chat-slow`): tb1 answers from a slow/large stream vmodel
 (`--stream-kb` KB over roughly 2×`--stream-ms` wall time) while the harness
 reads the SSE body slowly (`--read-delay-ms` between reads), so buffering
 and pinning under real TCP backpressure — invisible with instant mock
 responses — are on the measured path.
 
-Two phases, both on by default:
+Three phases, all on by default:
 
 - **Functional** — SSE event shape (`message_start` … `message_stop`),
   assembled content, `stop_reason`, usage propagation, and the non-streaming
@@ -547,25 +637,114 @@ Two phases, both on by default:
   concurrent burst, and goroutine counts. This is the setup that pinned down
   #1255: 823 KB/request retained on the gateway before the fix, ~0.5 KB
   after. The run fails if **either instance's** slope exceeds
-  `--max-slope-kb` (default 32). Default routes: `beta-chat` (fast) +
-  `beta-chat-slow` (backpressure).
+  `--max-slope-kb` (default 32). Default routes: `beta-to-chat` (fast) +
+  `beta-to-chat-slow` (backpressure), `v1-to-anthropic` and
+  `v1-to-anthropic-web` (the Anthropic SDK upstream, plain and with a Web
+  Tool round). `--timeline-dir` writes each route's heap/RSS timeline as CSV.
+- **Usage** (multi-hop, #3017) — its own chain of `--hops` tb processes
+  (default 3) in front of a mock provider that reports cache reads **and**
+  cache writes:
+
+  ```
+  client ──Anthropic v1/beta──▶ hop1 ──link──▶ hop2 ──link──▶ hop3 ──provider──▶ mock
+  ```
+
+  Routes read `<client>-to-<link>-to-<provider>` (`beta-to-chat-to-anthropic`
+  = Claude Code beta client, hops talk OpenAI Chat to each other, the last
+  hop talks Anthropic to the provider); link and provider are each `chat`,
+  `responses` or `anthropic`, 18 routes in all. Per route, one streaming and
+  one non-streaming request; the client's Anthropic usage and **every hop's
+  usage record** (`/api/v1/usage/records`: input, output, cache read, cache
+  write) must equal the mock's numbers. With 3 hops the middle one is a pure
+  passthrough of the link format, which a 2-hop chain never exercises.
+  `--usage-routes` picks routes, `--skip-usage` skips the phase. Without
+  functional and memory phases (`--skip-func --skip-memory`) the tb1+tb2
+  pair is not booted at all.
 
 ```bash
-./harness duo                                   # functional: all routes; memory: beta-chat fast + backpressure
+./harness duo                                   # functional: all routes; memory: the four default routes
 ./harness duo --mem-routes all                  # memory slope on every fast route
-./harness duo --mem-routes beta-chat-slow --stream-kb 1024 --stream-ms 2000 --read-delay-ms 50   # heavy backpressure
-./harness duo --routes beta-responses,v1-responses --skip-memory
+./harness duo --mem-routes beta-to-chat-slow --stream-kb 1024 --stream-ms 2000 --read-delay-ms 50   # heavy backpressure
+./harness duo --routes beta-to-responses,v1-to-responses --skip-memory
 ./harness duo --body-mb 4 --batch 30            # heavier sweep
 ./harness duo --skip-func --profile-dir /tmp    # memory only, write per-instance pprof heap profiles
-go tool pprof -top -inuse_space /tmp/duo-beta-chat-tb2-final.pb.gz
+go tool pprof -top -inuse_space /tmp/duo-beta-to-chat-tb2-final.pb.gz
+./harness duo --skip-func --skip-memory         # usage only: 3 hops × 18 routes, seconds once built
+./harness duo --skip-func --skip-memory --hops 5 --usage-routes beta-to-chat-to-chat -v
 ./harness duo --json                            # machine-readable report
 ./harness duo -v                                # relay both children's server logs
 ```
 
 The engine lives in `internal/protocoltest/duo*.go` and is shared with the
-`TestDuoFunctional` / `TestDuoMemoryRegression` / `TestDuoBackpressure` Go
-tests (whose `TestMain` re-executes the test binary as the child servers), so
-CI guards the same per-instance slope threshold.
+`TestDuoFunctional` / `TestDuoMemoryRegression` /
+`TestDuoAnthropicMemoryRegression` / `TestDuoBackpressure` /
+`TestDuoUsageChain` Go tests (whose
+`TestMain` re-executes the test binary as the child servers), so CI guards
+the same per-instance slope threshold.
+
+### Scheduled memory check
+
+[`memory.yml`](../../.github/workflows/memory.yml) runs every night at 04:47
+UTC+8 on `main` (skipped when `main` has not moved since the last green
+scheduled run), on manual dispatch, and on PRs that change the workflow or its
+scripts. Mock upstreams only (tb1's vmodels and the DeepSeek fixture), so no
+model spend. Two parallel jobs; on a cold Go cache the duo job takes ~8
+minutes (half of it the build, ~3.7 minutes the four routes) and the test job
+~4:
+
+| job | runs | fails when |
+|---|---|---|
+| Duo memory phase | `harness duo --skip-func --batch 30 --json --timeline-dir out --profile-dir out` over the default memory routes (2 MB bodies) | either instance's slope on any route > 32 KB/request |
+| Duo memory Go tests | `TestDuoMemoryRegression`, `TestDuoAnthropicMemoryRegression`, `TestDuoBackpressure` | same threshold, smaller bodies and batches |
+
+Margins: healthy routes measure 0–10 KB/request (tb2) and the #2899 pin
+measured 2050 (`v1-to-anthropic`) and 4116 (`v1-to-anthropic-web`) KB/request,
+so the threshold sits ~3× over the noise and ~60× under the leak. Each
+post-GC checkpoint takes the lower of two forced-GC samples 1.1 s apart: a
+request the instance is still finishing when the checkpoint fires otherwise
+counts as one retained body (±90 KB/request on an 8-request batch on a
+loaded runner).
+
+A scheduled failure opens an issue titled *Scheduled memory regression check
+is failing* (or comments on the open one); the next green scheduled run
+comments and closes it. Every run uploads artifacts for 14 days, so a green
+run is the baseline for a red one:
+
+- `duo-memory/summary.md` — one row per route: tb1 and tb2 KB/request kept,
+  verdict, tb2 churn, burst peak and RSS (also in the run's step summary).
+- `duo-memory/report.json` — the full `--json` report, timeline included.
+- `duo-memory/duo-<route>-timeline.csv` — heap and RSS every 250 ms plus the
+  post-GC checkpoints (`post_gc=true`).
+- `duo-memory/duo-<route>-<tb1|tb2>-{baseline,final}.pb.gz` — heap profiles.
+- `duo-memory-go-test/` — the test log and its profiles.
+
+Reading a failure:
+
+1. Which instance and route: the summary row marked **LEAK**. tb2 is the
+   gateway (conversion, routing, logging, trace store), tb1 the vmodel
+   upstream. A slope near one body per request (2048 KB for 2 MB bodies;
+   double on `-web`, which makes two upstream calls) is a per-request pin of
+   the request body. A few hundred KB on only one run, gone on a rerun, is
+   noise; dispatch the workflow again to tell.
+2. Retention or a stuck request: in the timeline CSV, the `post_gc=true`
+   rows climb by batch (staircase) for a pin; a climbing RSS with a flat heap
+   points outside the Go heap (tb2's `tb2_child_rss_mb` is the `mcp-builtin`
+   subprocess on `-web` routes).
+3. What holds it: diff the final heap against the baseline, and against a
+   green run's final profile of the same route:
+
+   ```bash
+   go tool pprof -top -inuse_space -diff_base duo-v1-to-anthropic-tb2-baseline.pb.gz duo-v1-to-anthropic-tb2-final.pb.gz
+   ```
+
+   Then look for the store that keeps it past the request (span store, log
+   rings, caches holding a substring of a parsed body: see the case studies
+   in `.design/harness-duo.md` §4).
+4. Reproduce locally with the same settings and an isolated `HOME`:
+   `HOME=$(mktemp -d) ./harness duo --skip-func --batch 30 --mem-routes <route> --profile-dir out --timeline-dir out`.
+
+Dispatch inputs `mem-routes`, `batch` and `body-mb` override the defaults
+(e.g. `mem-routes=all` for a wider sweep).
 
 ## Tier Routing — `routing`
 
@@ -638,23 +817,30 @@ cli/harness/
   main.go            Kong CLI root: version / matrix / agent / replay / lb /
                      duo / routing / provider / init-config
   matrix.go          Tier A command — wraps protocoltest.Matrix
+  matrix_definitions.go  --config: definition files → matrix scenarios
   replay.go          Tier B command — fixture replay, upstream selection
   duo.go             Tier Duo command — wraps protocoltest.DuoEnv (function +
-                     per-instance memory); child mode via MaybeRunDuoServe in main.go
+                     per-instance memory) and protocoltest.DuoChain (multi-hop
+                     usage); child mode via MaybeRunDuoServe in main.go
   routing.go         Tier Routing command — smart-routing scenarios on the duo
                      topology (built-ins, --file YAML, wire + trace assertions)
   duo_report.go      shared duo-topology CLI scaffolding (boot line, check
                      blocks, JSON/PASS/exit)
   testdata/routing/  example user-defined routing scenario YAML
-  agent.go           Tier C command — agent CLI subprocess driver (+ env wiring)
+  agent.go           Tier C command — flags, mode selection, resume/only-failing
+  agent_mock.go      Tier C --mock mode: one run against the VirtualServer upstream
+  agent_batch.go     Tier C `batch`: every agent in sequence, one summary
+  agent_exec.go      Tier C agent CLI drivers (claude/codex/opencode), timeout
   agent_real.go      Tier C real-provider mode: config iteration, per-entry runs
   lb.go              Tier LB command — load-balancing scenario simulator
+  lb_schema.go       lb scenario YAML schema (faults, services, program steps)
+  lb_expect.go       lb self-check: the `expect` block evaluated against the outcome
+  lb_render.go       lb trace output: pencil graph, table
                      (engine: internal/server.LBSimulator; shapes per
                      .design/tier-routing.md)
   testdata/lb/       sample LB scenario YAML files
   config.go          init-config: generates providers.yaml from provider templates
                      (Claude Code emitted as an oauth_token entry)
-  provider.go        Tier D placeholder (live provider API tests — not impl.)
   summary.go         CSV summary persistence / resume bookkeeping
   output.go          full prompt+output markdown file writer
   output_writer.go   table / JSON result rendering
@@ -673,7 +859,7 @@ internal/protocoltest/   shared engine used by all tiers
   aliases.go         re-exports of the check/scenario foundation (the canonical
                      Assertion library and Scenario fixtures live in
                      vmodel/benchmark/{check,scenario})
-  real_model.go      providers.yaml parsing for --upstream=real / --config
+  real_model.go      providers.yaml parsing for --upstream=real / --providers
   duo.go             Tier Duo parent: routes, child spawning, request driving
   duo_serve.go       Tier Duo child: full server boot + gateway/vmodel seeding
   duo_checks.go      Tier Duo functional phase
@@ -761,7 +947,7 @@ regenerated in CI.
   multi-block responses).
 - `--upstream real`: allow running **all** runnable config entries, not just
   `firstRunnableEntry`, so replay can sweep a provider matrix the way
-  `agent --config` does.
+  `agent --providers` does.
 
 ### Known issue: full single-process test run can exhaust file descriptors
 
@@ -794,3 +980,29 @@ Open items:
 - **Done when:** the fd probe shows 0 remaining fds after `TestEnv.Close`,
   and `go test ./internal/protocoltest/...` (full package, one process)
   passes at `ulimit -n 4096`.
+
+### Antigravity protocol conversion
+
+Run the Responses → Google single-hop matrix (shared conversion layer):
+
+```sh
+go build -o /tmp/harness ./cli/harness
+/tmp/harness matrix --mode=single --source openai_responses --target google
+```
+
+Run the dedicated local Antigravity transport test:
+
+```sh
+/tmp/harness matrix --mode=antigravity
+/tmp/harness matrix --mode=antigravity --streaming
+```
+
+The dedicated mode drives the real gateway, OAuth-provider client selection,
+Google SDK and Antigravity request/response envelope against a loopback
+fixture with synthetic credentials. It checks parallel function calls in
+one response, out-of-order results replayed in the next Responses request,
+call IDs versus item IDs, finish events and usage delivered after the finish
+marker. Both streaming modes are covered; no live account is required.
+The mode is included in `--mode=all`. Google's API is not an inbound
+two-hop gateway endpoint; the existing idempotent and transitive chains do
+not imply a Google-native inbound route.

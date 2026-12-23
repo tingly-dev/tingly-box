@@ -11,8 +11,9 @@ import { invalidateModels } from '../hooks/useModels';
 import { useAppData } from '../contexts/AppDataContext';
 import { useThemeMode, type ThemeMode } from '../contexts/ThemeModeContext';
 import { THEME_MODE_VALUES, ThemeModeIcon } from '../theme/modes';
+import { NotificationSettingsCard } from '../notifications/NotificationSettings';
 import { LANGUAGES } from '../i18n';
-import { PageHeader } from '@tingly/ui';
+import { MenuChoiceContent, PageHeader } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -274,6 +275,8 @@ export default function SettingsPage() {
                     )}
                 </Card>
 
+                <NotificationSettingsCard />
+
                 <Card title={t('settings.appearanceTitle')}>
                     <Stack spacing={2}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -288,7 +291,11 @@ export default function SettingsPage() {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                             <Typography sx={{ flex: 1, color: 'text.primary' }}>{t('settings.language')}</Typography>
                             <Select size="small" value={i18n.resolvedLanguage ?? 'en'} onChange={(e) => void i18n.changeLanguage(e.target.value)}>
-                                {LANGUAGES.map((l) => <MenuItem key={l.code} value={l.code}>{l.label}</MenuItem>)}
+                                {LANGUAGES.map((l) => (
+                                    <MenuItem key={l.code} value={l.code}>
+                                        <MenuChoiceContent selected={(i18n.resolvedLanguage ?? 'en') === l.code} label={l.label} />
+                                    </MenuItem>
+                                ))}
                             </Select>
                         </Box>
                     </Stack>

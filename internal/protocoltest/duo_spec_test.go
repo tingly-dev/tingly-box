@@ -20,6 +20,7 @@ func TestDuoSpecRoundTrip(t *testing.T) {
 		Port:          4242,
 		UpstreamURL:   "http://127.0.0.1:4141",
 		UpstreamToken: "sk-tingly-upstream",
+		WebFixtureURL: "http://127.0.0.1:4343",
 		HTTPTimeouts:  server.HTTPTimeouts{WriteTimeout: 300 * time.Millisecond},
 		Stream:        DuoStreamShape{SizeKB: 64, Delay: 150 * time.Millisecond},
 	}
@@ -44,7 +45,11 @@ func TestDuoSpecValidate(t *testing.T) {
 	upstream := duoInstanceSpec{Name: "tb1", Role: duoRoleUpstream, ConfigDir: "/tmp/duo-tb1", Port: 4141}
 	gateway := duoInstanceSpec{
 		Name: "tb2", Role: duoRoleGateway, ConfigDir: "/tmp/duo-tb2", Port: 4242,
-		UpstreamURL: "http://127.0.0.1:4141", UpstreamToken: "sk-tingly-upstream",
+		UpstreamURL: "http://127.0.0.1:4141", UpstreamToken: "sk-tingly-upstream", WebFixtureURL: "http://127.0.0.1:4343",
+	}
+	hop := duoInstanceSpec{
+		Name: "hop1", Role: duoRoleHop, ConfigDir: "/tmp/duo-hop1", Port: 4444,
+		UpstreamURL: "http://127.0.0.1:4545", UpstreamToken: "sk-mock-provider", UpstreamIsProvider: true,
 	}
 
 	cases := []struct {
@@ -59,6 +64,9 @@ func TestDuoSpecValidate(t *testing.T) {
 		{name: "missing config dir", spec: upstream, mutate: func(s *duoInstanceSpec) { s.ConfigDir = "" }, wantErr: "config_dir"},
 		{name: "missing port", spec: gateway, mutate: func(s *duoInstanceSpec) { s.Port = 0 }, wantErr: "port"},
 		{name: "gateway without upstream", spec: gateway, mutate: func(s *duoInstanceSpec) { s.UpstreamURL = ""; s.UpstreamToken = "" }, wantErr: "upstream_url, upstream_token"},
+		{name: "gateway without web fixture", spec: gateway, mutate: func(s *duoInstanceSpec) { s.WebFixtureURL = "" }, wantErr: "web_fixture_url"},
+		{name: "hop ok", spec: hop},
+		{name: "hop without upstream", spec: hop, mutate: func(s *duoInstanceSpec) { s.UpstreamURL = "" }, wantErr: "upstream_url"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

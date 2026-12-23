@@ -3,11 +3,11 @@ package transform
 import (
 	"testing"
 
-	anthropic "github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/responses"
-	"github.com/openai/openai-go/v3/shared"
+	anthropic "github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/responses"
+	"github.com/openai/openai-go/v4/shared"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -289,6 +289,22 @@ func TestConsistencyTransform_applyScenarioFlags_NonStreaming(t *testing.T) {
 	assert.True(t, req.StreamOptions.IncludeUsage.Value) // Should not modify
 }
 
+// A streaming Chat request always asks for usage, whatever the client sent:
+// without include_usage the upstream reports none, and a Responses client or
+// a Chat client that did not ask is recorded with estimated tokens and no
+// cache usage (#3017).
+func TestConsistencyTransform_StreamingAsksForUsage(t *testing.T) {
+	ct := NewConsistencyTransform(protocol.TypeOpenAIChat)
+
+	req := newOpenAIRequest("gpt-4", 1024)
+	require.NoError(t, ct.Apply(&TransformContext{Request: req, IsStreaming: true}))
+	assert.True(t, req.StreamOptions.IncludeUsage.Value)
+
+	nonStream := newOpenAIRequest("gpt-4", 1024)
+	require.NoError(t, ct.Apply(&TransformContext{Request: nonStream}))
+	assert.True(t, param.IsOmitted(nonStream.StreamOptions.IncludeUsage), "stream_options is for streaming requests only")
+}
+
 func TestConsistencyTransform_normalizeMessages_NoMessages(t *testing.T) {
 	ct := NewConsistencyTransform(protocol.TypeOpenAIChat)
 	req := newOpenAIRequest("gpt-4", 1024)
@@ -390,6 +406,39 @@ func TestValidationError_Error(t *testing.T) {
 			}
 			for _, s := range tt.notContains {
 				assert.NotContains(t, errStr, s)
+			}
+		})
+	}
+}
+
+// TestConsistencyTransform_validateResponses guards that an out-of-range
+// sampling value on a Responses request is rejected only when it is actually
+// set: the previous `!Valid()` guard both skipped set values and could never
+// fire for omitted ones.
+func TestConsistencyTransform_validateResponses(t *testing.T) {
+	tests := []struct {
+		name    string
+		req     *responses.ResponseNewParams
+		wantErr bool
+		field   string
+	}{
+		{name: "unset passes", req: &responses.ResponseNewParams{}},
+		{name: "temperature 0 passes", req: &responses.ResponseNewParams{Temperature: param.NewOpt(0.0)}},
+		{name: "temperature 3 rejected", req: &responses.ResponseNewParams{Temperature: param.NewOpt(3.0)}, wantErr: true, field: "temperature"},
+		{name: "top_p 1.5 rejected", req: &responses.ResponseNewParams{TopP: param.NewOpt(1.5)}, wantErr: true, field: "top_p"},
+		{name: "negative max_output_tokens rejected", req: &responses.ResponseNewParams{MaxOutputTokens: param.NewOpt(int64(-1))}, wantErr: true, field: "max_output_tokens"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ct := NewConsistencyTransform(protocol.TypeOpenAIResponses)
+			err := ct.Apply(&TransformContext{Request: tt.req})
+			if tt.wantErr {
+				require.Error(t, err)
+				validationErr, ok := err.(*ValidationError)
+				require.True(t, ok)
+				assert.Equal(t, tt.field, validationErr.Field)
+			} else {
+				require.NoError(t, err)
 			}
 		})
 	}

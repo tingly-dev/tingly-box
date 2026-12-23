@@ -1,0 +1,76 @@
+[
+  {
+    "kind": "system",
+    "content": "claude code session s-edge"
+  },
+  {
+    "kind": "system",
+    "content": "api retry attempt 2 (rate_limit), next in 4.0s"
+  },
+  {
+    "kind": "system",
+    "content": "api retry attempt 1"
+  },
+  {
+    "kind": "thinking",
+    "content": "plan it"
+  },
+  {
+    "role": "assistant",
+    "content": "first\nsecond"
+  },
+  {
+    "kind": "tool_use",
+    "content": "Bash",
+    "request_id": "tu1",
+    "payload": {
+      "command": "ls"
+    }
+  },
+  {
+    "kind": "tool_result",
+    "content": "Command running in background with ID: bx1. Output is being written to: /tmp/claude-1/-w/s-edge/tasks/bx1.output",
+    "request_id": "tu1",
+    "payload": {
+      "is_error": false
+    }
+  },
+  {
+    "kind": "task",
+    "request_id": "tu1",
+    "payload": {
+      "event": "output_file",
+      "task_id": "bx1",
+      "output_file": "/tmp/claude-1/-w/s-edge/tasks/bx1.output"
+    }
+  },
+  {
+    "kind": "tool_result",
+    "content": "line one\nline two",
+    "request_id": "tu-err",
+    "payload": {
+      "is_error": true
+    }
+  },
+  {
+    "kind": "error",
+    "content": "error_during_execution"
+  },
+  {
+    "kind": "usage",
+    "payload": {
+      "model": "tingly/cc",
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cache_read_tokens": 100,
+      "cache_write_tokens": 0,
+      "context_tokens": 110,
+      "context_window": 200000,
+      "duration_ms": 1500
+    }
+  },
+  {
+    "kind": "prompt_suggestion",
+    "content": "run the tests"
+  }
+]

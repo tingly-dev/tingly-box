@@ -30,6 +30,8 @@ tabs, the Quick tab is a typed form of model/reasoning knobs, and the
 Manual tab previews the real, server-rendered files. Scope is deliberately
 limited to **model / reasoning / profile** keys — no `approval_policy` /
 `sandbox_mode` safety toggles, no network-retry tuning.
+The one network key tb writes, `[features] respect_system_proxy`, sits outside
+the Quick prefs, next to Authentication: see `codex-system-proxy.md`.
 
 ---
 
@@ -271,6 +273,16 @@ and `auto_compact_percent` (decimal strings, range 50–100, `""` = default) but
 `model_reasoning_effort` accepts `max` and `ultra` in addition to the older
 tiers — current Codex models advertise them in `supported_reasoning_levels`.
 
+## Per-model reasoning levels (rule flag `thinking_levels`)
+
+Each catalog entry's `supported_reasoning_levels` is that model's own thinking
+level set (rule flag `thinking_levels`, else the model catalog; see
+`thinking-levels.md` D6), with `off` written as Codex's `none`. It rides in
+`CodexPrefs.ModelThinkingLevels` (`json:"-"`), filled by `agent.CodexRuleInputs`
+from `BuildThinkingLevelsFromRules`, so the UI Auto Config and the agent apply
+bridge both carry it. `default_reasoning_level` is the Quick form's effort clamped
+into the list. Models with no known set keep the four GPT-5 presets.
+
 ## Per-model auto-compact (rule flag `codex_compact_percent`)
 
 The two headroom numbers above are shared by every catalog entry. Models differ
@@ -286,9 +298,9 @@ pipeline, so it is deliberately not in `RuleFlagRegistry` (see `rule-flags.md`).
   window (third-party write-ups, unconfirmed), but that is deliberately not
   enforced: the practical limit in use is lower than that anyway (see below), so
   the warnings carry the guidance and nothing is clamped at 90.
-- **Editor.** A `Compact: 75% ▾` chip on the Codex rule header, next to `1M` and
-  `Endpoint`, opens a popover with a slider (`CodexCompactChip`). Unset reads
-  `Compact: Auto` and the popover shows the Auto Config value it follows; moving
+- **Editor.** A `Limits: 75% ▾` chip on the Codex rule header, next to `1M` and
+  `Endpoint`, opens a popover with a slider (`LimitsChip` with a compact field). Unset reads
+  `Limits: Auto` and the popover shows the Auto Config value it follows; moving
   the slider sets the override, "use Auto Config value" clears it.
 - **Slider layout.** The axis is labelled only at its ends (50% / 100%); zone
   boundaries are never placed as labels on the axis, because a boundary close to

@@ -6,16 +6,17 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/packages/ssestream"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/packages/ssestream"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/assembler"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/internal/vision/imagegen"
 )
 
 // guard
@@ -29,7 +30,7 @@ var _ OpenAIClientInterface = (*CodexClient)(nil)
 //   - Does NOT support standard Chat Completions API
 //   - Does NOT support /models endpoint
 //   - Does NOT support the public /images/generations or /images/edits contracts;
-//     generation rides the Responses API (image_generation tool) and editing uses
+//     ordinary generation rides Responses; GIF and unmasked editing use
 //     the Codex-native JSON images endpoint (see codex_images.go)
 //   - Chat surfaces ONLY work through the Responses API with special parameters
 type CodexClient struct {
@@ -118,10 +119,21 @@ func (c *CodexClient) ResponsesNewStreaming(ctx context.Context, req responses.R
 }
 
 // ImagesGenerate creates a new image generation request.
-// For Codex, this transforms the request to use the Responses API with the image_generation tool,
-// as ChatGPT backend API does not support the standard /images/generations endpoint.
+// GIF uses native Images; all other supported formats retain Responses image_generation.
 // Persistence of generated images is handled by the server layer, not the client.
 func (c *CodexClient) ImagesGenerate(ctx context.Context, req openai.ImageGenerateParams) (*openai.ImagesResponse, error) {
+	output := imagegen.GenerationOutput(&req)
+	if err := output.ValidateRoute(imagegen.VendorCodex, string(req.Model)); err != nil {
+		return nil, err
+	}
+	if output.Format == "gif" {
+		return c.nativeImages(ctx, "generations", codexImageCount(req.N), &codexImagesRequest{
+			Prompt: req.Prompt, Model: codexGIFModel(string(req.Model)),
+			Quality:    normalizeCodexImageQuality(string(req.Quality)),
+			Background: defaultCodexImageOption(string(req.Background)), Size: defaultCodexImageOption(string(req.Size)),
+			OutputFormat: "gif", FrameCount: req.FrameCount.Value, FrameDurationMs: req.FrameDurationMs.Value,
+		})
+	}
 	logrus.WithContext(ctx).Debugf("[Codex] Using Responses API for image generation, model: %s", req.Model)
 
 	// Build Responses API request; it carries no image count, so n > 1 is
@@ -402,6 +414,7 @@ func (c *CodexClient) buildImageGenerationResponsesRequest(req openai.ImageGener
 	params := responses.ResponseNewParams{
 		Model: strings.TrimSuffix(req.Model, fastModelSuffix),
 	}
+	applyCodexImageReasoning(&params, imagegen.ReasoningEffort(&req))
 
 	// Set default values directly on the struct
 	params.Store = param.NewOpt(false)
@@ -429,8 +442,8 @@ func (c *CodexClient) buildImageGenerationResponsesRequest(req openai.ImageGener
 
 	// Determine output format
 	outputFormat := "png"
-	if req.ResponseFormat != "" {
-		outputFormat = string(req.ResponseFormat)
+	if req.OutputFormat != "" {
+		outputFormat = string(req.OutputFormat)
 	}
 
 	// Build image_generation tool
@@ -440,7 +453,7 @@ func (c *CodexClient) buildImageGenerationResponsesRequest(req openai.ImageGener
 		Quality:      quality,
 		OutputFormat: outputFormat,
 		//Action:       "auto",
-		//Background:   "auto",
+		Background: string(req.Background),
 		//Moderation:   "auto",
 	}
 
@@ -483,10 +496,14 @@ func (c *CodexClient) parseImageGenerationStream(ctx context.Context, stream *ss
 	var imageCallID string
 	var failure codexImageFailure
 
+streamLoop:
 	for stream.Next() {
 		event := stream.Current()
 
 		switch event.Type {
+		case "response.completed":
+			// The response is complete even if the server leaves the SSE connection open.
+			break streamLoop
 		case "response.image_generation_call.partial_image":
 			partialEvent := event.AsResponseImageGenerationCallPartialImage()
 			if partialEvent.PartialImageB64 != "" {

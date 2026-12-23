@@ -1,5 +1,13 @@
 package typ
 
+import (
+	"fmt"
+	"strings"
+
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
+)
+
 // FlagValueType describes how a rule flag is represented in storage and UI.
 type FlagValueType string
 
@@ -51,6 +59,8 @@ const (
 	FlagCategoryRouting FlagCategory = "routing"
 	// FlagCategoryVision — image/vision handling (vision proxy describer).
 	FlagCategoryVision FlagCategory = "vision"
+	// FlagCategoryTools — builtin Server tool exposure (web search / fetch).
+	FlagCategoryTools FlagCategory = "tools"
 	// FlagCategoryObservability — recording / diagnostics that observe traffic
 	// without changing it.
 	FlagCategoryObservability FlagCategory = "observability"
@@ -81,6 +91,10 @@ type FlagSpec struct {
 	// allowing free-form input. Used by custom_user_agent to expose the common
 	// CLI/agent User-Agent strings (see DefaultUserAgents).
 	Suggestions []FlagOption `json:"suggestions,omitempty"`
+	// AllowCustom lets a FlagTypeMultiEnum flag hold values outside Options:
+	// the UI adds a free-text field for them next to the checkboxes. The
+	// flag's own validator decides which custom values are legal.
+	AllowCustom bool `json:"allow_custom,omitempty"`
 	// Shared indicates this flag also exists at the scenario level
 	// (ScenarioFlags) and participates in scenario→rule inheritance.
 	Shared bool `json:"shared,omitempty"`
@@ -110,6 +124,59 @@ func DefaultUserAgents() []FlagOption {
 	}
 }
 
+// WebToolFlagOptions returns the selectable values for the web_tool
+// flag: the registered Tingly Box Server web tools (Search and Fetch). It is the
+// single source of the option value domain, derived from the mcp tools package
+// so the flag, the runtime, and the UI never drift.
+func WebToolFlagOptions() []FlagOption {
+	return []FlagOption{
+		{Value: mcptools.BuiltinWebSearchToolName, Label: "Web Search"},
+		{Value: mcptools.BuiltinWebFetchToolName, Label: "Web Fetch"},
+	}
+}
+
+// WebToolNone is the web_tool value that turns every web tool off for one
+// rule. An empty value instead inherits the agent / global setting, so this is
+// how a rule opts out while those are on.
+const WebToolNone = "none"
+
+// ValidateWebTool rejects a web_tool selection naming a tool that is not a
+// registered builtin web tool. An empty selection (inherit) and WebToolNone on
+// its own are always valid.
+func (f RuleFlags) ValidateWebTool() error {
+	selection := f.WebToolSelection()
+	if len(selection) == 0 || len(selection) == 1 && selection[0] == WebToolNone {
+		return nil
+	}
+	allowed := make(map[string]struct{}, len(WebToolFlagOptions()))
+	for _, opt := range WebToolFlagOptions() {
+		allowed[opt.Value] = struct{}{}
+	}
+	for _, name := range selection {
+		if _, ok := allowed[name]; !ok {
+			return fmt.Errorf("web_tool: %q is not a supported Web Tool (currently: builtin web tools %s, %s)",
+				name, mcptools.BuiltinWebSearchToolName, mcptools.BuiltinWebFetchToolName)
+		}
+	}
+	return nil
+}
+
+// ValidateThinkingLevels rejects a thinking_levels value with a malformed
+// level. Ladder levels and custom ones (thinking.IsLevelToken: lowercase
+// letters, digits, "-", "_", at most 32 characters) are valid; empty (fall
+// back to the catalog) is valid.
+func (f RuleFlags) ValidateThinkingLevels() error {
+	if strings.TrimSpace(f.ThinkingLevels) == "" {
+		return nil
+	}
+	for _, raw := range strings.Split(f.ThinkingLevels, ",") {
+		if level := strings.ToLower(strings.TrimSpace(raw)); !thinking.IsLevelToken(level) {
+			return fmt.Errorf("thinking_levels: %q is not a valid level (letters, digits, - and _, at most 32 characters; e.g. %s)", raw, strings.Join(thinking.Ladder, ", "))
+		}
+	}
+	return nil
+}
+
 // RuleFlagRegistry returns the catalog of supported rule flags. The order is
 // the recommended display order in the UI — categories are grouped implicitly
 // by adjacent entries sharing the same Category value.
@@ -122,6 +189,14 @@ func RuleFlagRegistry() []FlagSpec {
 			Description: "Append custom HTTP headers to the outbound upstream request for requests matched by this rule. Applies to API-key providers only — OAuth/vendor providers (Claude Code, Codex, Kimi, Gemini, Antigravity) keep their handshake headers and ignore this. Headers are sent as configured, including ones the gateway also sets (Authorization, User-Agent, …) — overriding those is your call and your responsibility.",
 			Type:        FlagTypeHeaders,
 			Category:    FlagCategoryRequest,
+		},
+		{
+			Key:         "max_output_tokens",
+			Label:       "Max output tokens",
+			Description: "Rule-level output-token limit (0 = unset, maximum 1000000). When set, the outgoing output-token budget is set to this value (raised or lowered), overriding the provider catalog limit and the global unknown-model fallback. Optional omitted fields remain omitted. An Anthropic-compatible request that arrives without max_tokens (the protocol requires it) is filled with this value instead of the server default.",
+			Type:        FlagTypeInt,
+			Category:    FlagCategoryRequest,
+			Placeholder: "e.g. 8192 (0 = unset, max 1000000)",
 		},
 		// ── Request (OpenAI) ───────────────────────────────────────────────
 		{
@@ -181,28 +256,47 @@ func RuleFlagRegistry() []FlagSpec {
 		},
 		// ── Reasoning ──────────────────────────────────────────────────────
 		{
+			Key:         "disable_thinking_budget",
+			Label:       "Remove thinking budget",
+			Description: "Remove thinking.budget_tokens from Anthropic-compatible upstream requests while retaining the thinking mode. Use for providers that reject a budget; Anthropic's enabled thinking requires one.",
+			Type:        FlagTypeBool,
+			Category:    FlagCategoryReasoning,
+		},
+		{
 			Key:             "thinking_effort",
 			Label:           "Thinking",
-			Description:     "Single control for extended thinking. \"By Client\" passes the client's thinking config through unchanged. \"Off\" forces thinking disabled. The level values force thinking on at that effort — sent natively as reasoning_effort for OpenAI targets and output_config.effort for Anthropic targets, with a budget_tokens fallback for budget-based models (low 4K / medium 10K / high 20K / max 32K).",
+			Description:     "Thinking effort for this route. By Client inherits the scenario setting when configured. Off requests that the model disable thinking. Levels use the existing provider mappings, and upstreams may reject unsupported settings. On budget-based models, Low through Max target about 4K, 10K, 20K, 24K, and 32K tokens.",
 			Type:            FlagTypeEnum,
 			Category:        FlagCategoryReasoning,
 			Shared:          true,
 			InheritanceMode: "override",
-			// "minimal" and "xhigh" are deliberately not offered here: outside a
-			// handful of the newest OpenAI/Anthropic models they silently
-			// collapse onto "low"/"high"/"max" anyway (see the reasoning-effort
-			// tier maps in internal/protocol/ops and .design/model-data.md), so
-			// exposing them as distinct choices was mostly a false promise of
-			// precision. Both remain valid thinking.Level values — existing
-			// rules already set to "minimal"/"xhigh" keep working, they're just
-			// not offered to new selections.
 			Options: []FlagOption{
-				{Value: "", Label: "By Client"},
-				{Value: "off", Label: "Off"},
-				{Value: "low", Label: "Low (~4K tokens)"},
-				{Value: "medium", Label: "Medium (~10K tokens)"},
-				{Value: "high", Label: "High (~20K tokens)"},
-				{Value: "max", Label: "Max (~32K tokens)"},
+				{Value: ThinkingEffortDefault, Label: "By Client"},
+				{Value: ThinkingEffortOff, Label: "Off"},
+				{Value: ThinkingEffortLow, Label: "Low"},
+				{Value: ThinkingEffortMedium, Label: "Medium"},
+				{Value: ThinkingEffortHigh, Label: "High"},
+				{Value: ThinkingEffortXHigh, Label: "XHigh"},
+				{Value: ThinkingEffortMax, Label: "Max"},
+			},
+		},
+		{
+			Key:         "thinking_levels",
+			Label:       "Thinking levels",
+			Description: "Thinking levels this route's model accepts, using the vendors' own names (Anthropic: low to max; OpenAI: none to max; Gemini: minimal to xhigh; Codex: ultra). Requests asking for another level are moved to the nearest allowed one (at or below, else above); with neither Off nor None the model always thinks. Other levels can be typed in: they are sent as written and only used when asked for by name. Also listed in /v1/models and in the Codex model catalog. Nothing selected uses the model catalog when it knows the model.",
+			Type:        FlagTypeMultiEnum,
+			Category:    FlagCategoryReasoning,
+			AllowCustom: true,
+			Options: []FlagOption{
+				{Value: ThinkingEffortOff, Label: "Off (no thinking parameters)"},
+				{Value: thinking.LevelNone, Label: "None (OpenAI)"},
+				{Value: ThinkingEffortMinimal, Label: "Minimal (OpenAI, Gemini)"},
+				{Value: ThinkingEffortLow, Label: "Low"},
+				{Value: ThinkingEffortMedium, Label: "Medium"},
+				{Value: ThinkingEffortHigh, Label: "High"},
+				{Value: ThinkingEffortXHigh, Label: "XHigh"},
+				{Value: ThinkingEffortMax, Label: "Max (Anthropic, OpenAI)"},
+				{Value: thinking.LevelUltra, Label: "Ultra (Codex)"},
 			},
 		},
 		// ── Vision ─────────────────────────────────────────────────────────
@@ -212,6 +306,15 @@ func RuleFlagRegistry() []FlagSpec {
 			Description: "Describe images via a vision-capable model so text-only downstream models can read them. Applies only to requests matched by this rule. Same effect as the scenario-level Vision Proxy but scoped to this rule; when both are configured, this rule-level service takes precedence.",
 			Type:        FlagTypeServiceRef,
 			Category:    FlagCategoryVision,
+		},
+		// ── Tools ──────────────────────────────────────────────────────────
+		{
+			Key:         "web_tool",
+			Label:       "Web Tool",
+			Description: "Use the gateway's built-in Web Tool (search/fetch) on demand — handy for Claude Code and more.",
+			Type:        FlagTypeMultiEnum,
+			Category:    FlagCategoryTools,
+			Options:     WebToolFlagOptions(),
 		},
 		// ── Observability ──────────────────────────────────────────────────
 		{
@@ -242,10 +345,30 @@ func RuleFlagRegistry() []FlagSpec {
 		{
 			Key:         "session_affinity",
 			Label:       "Session affinity",
-			Description: "TTL in seconds for session-to-service pinning. Pinning improves cache hit rate → faster responses + lower token costs. Once a session lands on a service, follow-up requests keep hitting that service until the entry expires. 0 disables affinity. Works with any load-balancing tactic; does not require smart routing. Session identity is resolved from Anthropic metadata.user_id, the X-Tingly-Session-ID header, or the client IP. On by default (1800s) for the built-in Claude Code / Claude Desktop / Codex rules.",
+			Description: "TTL in seconds for session-to-service pinning. Pinning improves cache hit rate → faster responses + lower token costs. Once a session lands on a service, follow-up requests keep hitting that service until the entry expires. 0 disables affinity. Works with any load-balancing tactic; does not require smart routing. Session identity is resolved from Anthropic metadata.user_id, the X-Tingly-Session-ID header, or the client IP. On by default (1800s) for the built-in Claude Code / Claude Desktop / Codex rules and for newly created Team rules.",
 			Type:        FlagTypeInt,
 			Category:    FlagCategoryRouting,
 			Placeholder: "e.g. 3600",
+		},
+		{
+			Key:         "limit_overflow",
+			Label:       "When accounts are at their limit",
+			Description: "What to do when every account of this rule is at its concurrency/usage limit (limits are set on providers and on this rule's services). Queue (default) waits briefly for a free slot, then answers 429. Reject answers 429 at once with Retry-After. Ignore routes anyway — limits become advisory and only steer traffic when an alternative exists.",
+			Type:        FlagTypeEnum,
+			Category:    FlagCategoryRouting,
+			Options: []FlagOption{
+				{Value: "queue", Label: "Wait in queue, then 429 (default)"},
+				{Value: "reject", Label: "Reject with 429 immediately"},
+				{Value: "ignore", Label: "Ignore limits and route anyway"},
+			},
+		},
+		{
+			Key:         "limit_queue_timeout",
+			Label:       "Queue wait (seconds)",
+			Description: "How long a request may wait for a free account slot when the overflow policy is Queue. 0 uses the default (15 seconds). Only concurrency limits are waited on; exhausted usage budgets answer 429 immediately.",
+			Type:        FlagTypeInt,
+			Category:    FlagCategoryRouting,
+			Placeholder: "e.g. 15",
 		},
 		// ── App ────────────────────────────────────────────────────────────
 		{
@@ -304,16 +427,24 @@ func RuleFlagRegistry() []FlagSpec {
 		{
 			Key:             "claude_code_version",
 			Label:           "Claude Code version",
-			Description:     "Which Claude Code release the Claude OAuth chain impersonates upstream (headers, anthropic-beta, billing header, metadata). \"Default\" follows the latest release Anthropic accepts (currently 2.1.280, the native client); \"2.1.86\" keeps the legacy emulation. Claude OAuth providers only.",
+			Description:     "Which Claude Code release the Claude OAuth chain impersonates upstream (headers, anthropic-beta, billing header, metadata). \"Default\" follows the latest release Anthropic accepts (currently 2.1.347, the native client); \"2.1.86\" keeps the legacy emulation. Claude OAuth providers only.",
 			Type:            FlagTypeEnum,
 			Category:        FlagCategoryRequestAnthropic,
 			Shared:          true,
 			InheritanceMode: "override",
 			Options: []FlagOption{
 				{Value: ClaudeCodeVersionDefault, Label: "Default (latest: " + ClaudeCodeVersionLatest + ")"},
-				{Value: ClaudeCodeVersion2_1_280, Label: "2.1.280 (native client)"},
+				{Value: ClaudeCodeVersion2_1_347, Label: "2.1.347 (native client)"},
 				{Value: ClaudeCodeVersionLegacy, Label: "2.1.86 (legacy emulation)"},
 			},
+		},
+		{
+			Key:         "grok_cli_version",
+			Label:       "Grok CLI version",
+			Description: "Override the Grok CLI compatibility version sent in x-grok-client-version and the matching User-Agent for this rule. Use this when Grok rejects an older CLI version with HTTP 426. Enter a numeric release such as 1.0.98; leave empty to use the built-in version. Grok OAuth providers only; API-key providers and background quota reads are unaffected.",
+			Type:        FlagTypeString,
+			Category:    FlagCategoryRequestOpenAI,
+			Placeholder: "e.g. 1.0.98",
 		},
 		{
 			Key:         "context_1m",

@@ -24,7 +24,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	maybeRunWebtoolsFixture()
+	MaybeRunWebtoolsFixture()
 	MaybeRunDuoServe()
 	os.Exit(m.Run())
 }
@@ -94,6 +94,45 @@ func TestDuoMemoryRegression(t *testing.T) {
 		t.Fatalf("memory phase: %v", err)
 	}
 	assertDuoSlopes(t, report)
+}
+
+// TestDuoAnthropicMemoryRegression guards the #2899 class: a store kept past
+// the request (the OTel SpanStore) holding strings that alias the request
+// body the Anthropic SDK upstream parsed. The plain route pins one body per
+// request, the Web Tool route one per upstream call (two per request), and
+// neither touches the OpenAI routes TestDuoMemoryRegression drives.
+func TestDuoAnthropicMemoryRegression(t *testing.T) {
+	if testing.Short() {
+		t.Skip("duo e2e is not a -short test")
+	}
+	env, err := NewDuoEnv(DuoEnvConfig{})
+	if err != nil {
+		t.Fatalf("boot duo env: %v", err)
+	}
+	defer env.Close()
+
+	for _, name := range []string{"v1-to-anthropic", "v1-to-anthropic-web"} {
+		t.Run(name, func(t *testing.T) {
+			route, _ := FindDuoRoute(name)
+			webCalls := env.WebToolCalls()
+			report, err := env.RunMemoryPhase(DuoMemoryConfig{
+				Route:      &route,
+				BodyBytes:  512 * 1024,
+				Batch:      8,
+				Workers:    3,
+				PerWorker:  3,
+				ProfileDir: os.Getenv("OOM_PROFILE_DIR"),
+				Progress:   t.Logf,
+			})
+			if err != nil {
+				t.Fatalf("memory phase: %v", err)
+			}
+			if route.Web && env.WebToolCalls() == webCalls {
+				t.Fatal("no Web Tool round reached the backend fixture")
+			}
+			assertDuoSlopes(t, report)
+		})
+	}
 }
 
 // TestDuoRouting drives every built-in smart-routing scenario end-to-end:
@@ -190,5 +229,28 @@ func TestDuoWriteTimeoutSurvivesClearedDeadline(t *testing.T) {
 		if !c.Pass {
 			t.Errorf("check %s failed: %s (tb2's real WriteTimeout was not cleared — stream truncated)", c.Name, c.Detail)
 		}
+	}
+}
+
+// TestDuoUsageChain guards #3017: usage, cache reads and writes included,
+// must survive every hop of a tb chain in every link/provider format.
+func TestDuoUsageChain(t *testing.T) {
+	if testing.Short() {
+		t.Skip("duo e2e is not a -short test")
+	}
+	chain, err := NewDuoChain(DuoChainConfig{Hops: 3})
+	if err != nil {
+		t.Fatalf("boot duo chain: %v", err)
+	}
+	defer chain.Close()
+
+	for _, route := range AllDuoUsageRoutes() {
+		t.Run(route.Name(), func(t *testing.T) {
+			for _, c := range chain.RunUsageChecks(route) {
+				if !c.Pass {
+					t.Errorf("check %s failed: %s", c.Name, c.Detail)
+				}
+			}
+		})
 	}
 }

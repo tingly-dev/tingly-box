@@ -1,92 +1,119 @@
 import { useState } from 'react';
-import { Box, ButtonBase, Divider, InputBase, Menu, MenuItem, Typography } from '@mui/material';
+import { ButtonBase, Divider, Menu, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { MenuChoiceItem } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { folderName } from '../../utils/format';
 import { composerPickerLabelSx, composerPickerSx } from '../composerPicker';
-import { Add, ExpandMore, FolderOpen } from '../icons';
-import { radius } from '@tingly/ui/theme/radius';
+import { Add, ExpandMore, FolderOpen, Stack } from '../icons';
 
 interface Props {
     value: string;
     onChange: (path: string) => void;
     /** The known folders' paths. */
     folders: string[];
-    /** Shows "Add working folder" at the end of the list. */
+    /** Shows "New Workdir" at the end of the list. */
     onAddFolder?: () => void;
     disabled?: boolean;
+    /** Projects that can take the text instead: their coordinator gets it. A project's value is `project:<id>` (`projectTarget`). */
+    projects?: TargetProject[];
+    /** Lists one kind only (the start box's mode switch names the other); unset lists both. */
+    kind?: 'project' | 'folder';
+    /** Shows "New project" at the end of the projects, as `onAddFolder` does for folders. */
+    onNewProject?: () => void;
 }
+
+/** A project the start box can send to. */
+export interface TargetProject {
+    id: string;
+    name: string;
+    goal?: string;
+}
+
+/** The picker value that names a project. */
+export const projectTarget = (id: string) => `project:${id}`;
+/** The project a picker value names, if it names one. */
+export const targetProjectId = (value: string): string | null => (value.startsWith('project:') ? value.slice('project:'.length) : null);
 
 /**
  * The first picker in a new session's message box: the folder it works in,
  * named by its folder name (the full path on hover and in the list). Pick a
- * known folder or type a path. There is deliberately no server-side directory
- * browser: it would be an API that lists arbitrary paths on request.
+ * known folder, or "New Workdir" for the same dialog the sidebar and the
+ * Workdirs page open (one way to add a folder everywhere, not a path box here).
  */
-export function FolderPicker({ value, onChange, folders, onAddFolder, disabled }: Props) {
+const NO_PROJECTS: TargetProject[] = [];
+
+export function FolderPicker({ value, onChange, folders, onAddFolder, disabled, projects = NO_PROJECTS, kind, onNewProject }: Props) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const [typed, setTyped] = useState('');
     const close = () => setAnchor(null);
     const pick = (path: string) => {
         if (!disabled) onChange(path);
         close();
     };
-    const label = value ? folderName(value) : t('session.chooseFolder');
+    const projectId = targetProjectId(value);
+    const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
+    const label = project ? project.name : value && !projectId ? folderName(value) : t('session.chooseFolder');
+    const showProjects = kind !== 'folder';
+    const showFolders = kind !== 'project';
+    const grouped = !kind && projects.length > 0;
+    const groupSx = { px: 2, pt: 0.75, pb: 0.25, fontSize: fontSizes.micro, fontWeight: 600, color: 'text.secondary' } as const;
 
     return (
         <>
             <ButtonBase
                 disabled={disabled}
-                onClick={(e) => {
-                    setTyped(value);
-                    setAnchor(e.currentTarget);
-                }}
-                title={value || undefined}
-                aria-label={`${t('session.folder')}: ${label}`}
+                onClick={(e) => setAnchor(e.currentTarget)}
+                title={project ? project.goal || project.name : value || undefined}
+                aria-label={`${t(project ? 'session.project' : 'session.folder')}: ${label}`}
                 aria-haspopup="menu"
                 sx={{ ...composerPickerSx, display: 'inline-flex', alignItems: 'center', gap: 0.5, py: { xs: 0.75, md: 0.5 }, color: value ? 'text.primary' : 'text.secondary', fontWeight: 500 }}
             >
-                <FolderOpen />
-                <Typography noWrap sx={{ ...composerPickerLabelSx, fontWeight: 'inherit', maxWidth: 220 }}>{label}</Typography>
+                {project ? <Stack /> : <FolderOpen />}
+                <Typography noWrap sx={{ ...composerPickerLabelSx, fontSize: fontSizes.base, fontWeight: 'inherit', maxWidth: 220 }}>{label}</Typography>
                 <ExpandMore sx={{ fontSize: '16px !important' }} />
             </ButtonBase>
             <Menu
                 anchorEl={anchor}
                 open={!!anchor && !disabled}
                 onClose={close}
-                anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-                transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'left' }}
                 slotProps={{ paper: { sx: { minWidth: 300, maxWidth: 440 } } }}
             >
-                {folders.map((path) => (
-                    <MenuItem key={path} selected={path === value} onClick={() => pick(path)}>
-                        <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="body2" noWrap sx={{ color: 'text.primary' }}>{folderName(path)}</Typography>
-                            <Typography noWrap sx={{ fontFamily: fontMono, fontSize: fontSizes.xs, color: 'text.secondary' }}>{path}</Typography>
-                        </Box>
-                    </MenuItem>
+                {grouped && <Typography sx={groupSx}>{t('session.targetProjects')}</Typography>}
+                {showProjects && projects.map((p) => (
+                    <MenuChoiceItem key={p.id} selected={projectTarget(p.id) === value} onClick={() => pick(projectTarget(p.id))}
+                        icon={<Stack fontSize="small" />}
+                        label={p.name}
+                        description={p.goal}
+                        labelSx={{ fontSize: fontSizes.md }}
+                        descriptionSx={{ fontSize: fontSizes.micro }} />
                 ))}
-                {folders.length > 0 && <Divider />}
-                {/* Any folder by path: Enter uses it. */}
-                <Box sx={{ px: 2, py: 0.75 }} onKeyDown={(e) => e.stopPropagation()}>
-                    <InputBase
-                        fullWidth
-                        value={typed}
-                        onChange={(e) => setTyped(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && typed.trim() !== '' && !e.nativeEvent.isComposing) pick(typed.trim());
-                        }}
-                        placeholder={t('session.folderPlaceholder')}
-                        inputProps={{ 'aria-label': t('session.folderPlaceholder'), spellCheck: false }}
-                        sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, px: 1, py: 0.25, border: 1, borderColor: 'divider', borderRadius: radius.row }}
-                    />
-                </Box>
-                {onAddFolder && (
-                    <MenuItem onClick={() => { close(); onAddFolder(); }}>
-                        <Add fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />
-                        <Typography variant="body2" sx={{ color: 'text.primary' }}>{t('workdir.add')}</Typography>
-                    </MenuItem>
+                {showProjects && onNewProject && (
+                    <>
+                        {projects.length > 0 && <Divider />}
+                        <MenuChoiceItem onClick={() => { close(); onNewProject(); }}
+                            icon={<Add fontSize="small" />}
+                            label={t('session.newProject')}
+                            labelSx={{ fontSize: fontSizes.md }} />
+                    </>
+                )}
+                {grouped && <Divider />}
+                {grouped && <Typography sx={groupSx}>{t('session.targetFolders')}</Typography>}
+                {showFolders && folders.map((path) => (
+                    <MenuChoiceItem key={path} selected={path === value} onClick={() => pick(path)}
+                        label={folderName(path)}
+                        description={path}
+                        labelSx={{ fontSize: fontSizes.md }}
+                        descriptionSx={{ fontFamily: fontMono, fontSize: fontSizes.micro }} />
+                ))}
+                {showFolders && folders.length > 0 && <Divider />}
+                {showFolders && onAddFolder && (
+                    <MenuChoiceItem onClick={() => { close(); onAddFolder(); }}
+                        icon={<Add fontSize="small" />}
+                        label={t('workdir.add')}
+                        labelSx={{ fontSize: fontSizes.md }} />
                 )}
             </Menu>
         </>

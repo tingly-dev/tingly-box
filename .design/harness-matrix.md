@@ -73,6 +73,14 @@ Assertions + SemanticEquivalence checks
 
 ### Key types
 
+File-defined scenarios use the same `vmodel/spec` loader as `tb vmodel`:
+`harness matrix --mode=single --config model.yaml`.
+Files replace the default scenarios and must supply test assertions. The
+runtime's `Scenario(id)` adapter preserves protocol/mode restrictions, raw
+recordings and named Go behavior; native-only decision checks use HTTP plus
+`Runtime.Check` outside the chat matrix. See the contract and rationale in
+[`vmodel-definitions.md`](./vmodel-definitions.md).
+
 - **`Scenario`** — named test case. Carries `MockResponses` per format,
   `Assertions` to check, and `SkipTransitive` flag for scenarios that
   produce no comparable output (e.g. error responses).
@@ -226,27 +234,28 @@ go test ./internal/protocoltest/...
 executor (`ExecuteAll*`) so the CLI can run it directly — including idempotence
 and the rule-flag suite, which would otherwise be go-test-only.
 
-| `--mode` | single (A→B) | transitive (A→B→C) | idempotent (`g(f(A))==A`) | flags (per-rule) | content_shapes (§10.1) | cache_controls (§10.2) | vendor (§10.3) | cache_prefix (§10.4) |
-|----------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| `default` *(no flag)* | ✅ | — | ✅ | — | — | — | — | — |
-| `all` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `single` | ✅ | — | — | — | — | — | — | — |
-| `transitive` | — | ✅ | — | — | — | — | — | — |
-| `idempotent` | — | — | ✅ | — | — | — | — | — |
-| `flags` | — | — | — | ✅ | — | — | — | — |
-| `content_shapes` | — | — | — | — | ✅ | — | — | — |
-| `cache_controls` | — | — | — | — | — | ✅ | — | — |
-| `vendor` | — | — | — | — | — | — | ✅ | — |
-| `cache_prefix` | — | — | — | — | — | — | — | ✅ |
+| `--mode` | single (A→B) | transitive (A→B→C) | idempotent (`g(f(A))==A`) | flags (per-rule) | content_shapes (§10.1) | cache_controls (§10.2) | vendor (§10.3) | cache_prefix (§10.4) | claude_passthrough (§10.7) |
+|----------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `default` *(no flag)* | ✅ | — | ✅ | — | — | — | — | — | — |
+| `all` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `single` | ✅ | — | — | — | — | — | — | — | — |
+| `transitive` | — | ✅ | — | — | — | — | — | — | — |
+| `idempotent` | — | — | ✅ | — | — | — | — | — | — |
+| `flags` | — | — | — | ✅ | — | — | — | — | — |
+| `content_shapes` | — | — | — | — | ✅ | — | — | — | — |
+| `cache_controls` | — | — | — | — | — | ✅ | — | — | — |
+| `vendor` | — | — | — | — | — | — | ✅ | — | — |
+| `cache_prefix` | — | — | — | — | — | — | — | ✅ | — |
+| `claude_passthrough` | — | — | — | — | — | — | — | — | ✅ |
 
-`servertool`, `thinking_limits` (§10.5) and `flag_paths` (§10.6) are further
-sections with their own `--mode` value; all are included in `all`.
+`servertool`, `webtools`, `thinking_limits` (§10.5) and `flag_paths` (§10.6) are
+further sections with their own `--mode` value; all are included in `all`.
 
 This mode → section mapping is declared in one place: the `matrixSections`
 registry in `cli/harness/matrix.go`. Each entry names the section, lists the
 `--mode` values that include it, marks whether it is http-only (`flags`,
-`content_shapes`, `cache_controls`, `cache_prefix`, and `vendor` drive raw
-requests directly),
+`content_shapes`, `cache_controls`, `cache_prefix`, `vendor` and `webtools`
+drive raw requests directly),
 and points at its `ExecuteAll*` executor. Adding a section = one registry
 entry + extending the `--mode` enum (see §8 for why this replaced a
 hand-maintained if-chain).
@@ -269,6 +278,7 @@ go run ./cli/harness matrix --mode=content_shapes  # request content-shape regre
 go run ./cli/harness matrix --mode=cache_controls  # single-hop + ABA cache/no-cache
 go run ./cli/harness matrix --mode=cache_prefix    # cross-request prefix stability, per client shape
 go run ./cli/harness matrix --mode=vendor          # vendor-dispatch (ApplyProviderTransforms) against real vendor APIBase
+go run ./cli/harness matrix --mode=webtools        # builtin web search/fetch execution (ready + on-demand/global-off)
 
 # Filter by scenario / source / target
 go run ./cli/harness matrix --scenario text --source anthropic_v1
@@ -292,6 +302,20 @@ request against the final provider capture.
 The `vendor` section is documented in §10.3 below; `ExecuteAllVendorTransforms`
 reports one result per vendor fixture and stream mode.
 
+The `webtools` section proves the builtin Server web tools
+(`mcp_web_search` / `mcp_web_fetch`) actually **execute** end-to-end (the
+`flags` `web_tool` case only proves injection). Each row crosses a real
+`mcp-builtin` stdio subprocess — the harness binary re-executes itself as the
+builtin server via `protocoltest.MaybeRunWebtoolsFixture` — with only outbound
+HTTP redirected at a loopback Serper/Jina fixture, so request building, the tool
+round and result formatting run through real code. It covers **ready** (server
+source enabled) and **on-demand / global-off** (Server Tools off,
+but the rule's `web_tool` selects the tool), asserting the replacement was
+injected, the fixture was called once, and the result reached the second model
+round without leaking to the client. The go-test gold standard is
+`TestServerWebtoolsGatewayE2E`; both share `webtools_fixture.go`. `ExecuteAllWebtools`
+reports one result per pair/tool/state (`Name: "webtools/<case>"`).
+
 Other CLI flags (`--batch`, `--record-dir`, `--mcp`, `-v`) are documented in
 [`cli/harness/README.md`](../cli/harness/README.md); `--batch` and
 `--record-dir` additionally force the sections above to run sequentially
@@ -306,7 +330,7 @@ strictly (pydantic), and accumulate streams with protocol-enforcing state
 machines. `--client` swaps the sending stack while reusing the same matrix,
 scenarios, and assertions:
 
-| `--client` | Stack | CI leg (`harness-matrix.yml`) |
+| `--client` | Stack | CI leg (`harness-template.yml`) |
 |------------|-------|-------------------------------|
 | `http` *(default)* | raw JSON over `net/http` (`client_http.go`) | `matrix-single` / `matrix-transitive` / `matrix-idempotent` / `matrix-flags` |
 | `gosdk` | official `anthropic-sdk-go` + `openai-go`, in-process (`client_gosdk.go`) | `matrix-single-gosdk` / `matrix-idempotent-gosdk` |
@@ -824,11 +848,11 @@ source (anthropic_v1/beta, openai_chat, openai_responses)
   × client thinking level (none + minimal…max; budget for Anthropic,
                            reasoning effort for OpenAI clients)
   × client max_tokens (2048, 40000; OpenAI clients also absent)
-  × rule thinking_effort ("" / off / low / medium / high / max)
+  × rule thinking_effort ("" / off / low / medium / high / xhigh / max)
   × rule max-tokens field flag (Chat targets: none / use_max_completion_tokens
                                 / use_max_tokens)
   × streaming
-= 4200 combinations, one route (env) per source × target × rule flags
+= 4900 combinations, one route (env) per source × target × rule flags
 ```
 
 Each combination asserts properties of the request that reached the provider
@@ -896,3 +920,42 @@ provider) is still registered at the bottom of `flag_paths.go`. Run it with:
 go test ./internal/protocoltest -run TestFlagPaths -count=1
 go run ./cli/harness matrix --mode=flag_paths
 ```
+
+### 10.7 Claude Code body pass-through suite (`claude_passthrough.go`)
+
+v2 SDK 的 typed params 不再保留未声明的 body 成员：解码后的 params 会丢掉
+它们，代理只从原始字节恢复采样参数，其余成员必须由 body extras 按配对的
+`anthropic-beta` 回放；`tags`/`safeguards` 是网关自己的字段，永远不能发给
+上游。这层契约在 `internal/client` 有单测，但单测停在 client 接缝，证明不了
+完整 HTTP 链路（解码 wrapper → 规则 dispatch → client → transport）。
+
+本 suite 每个 case 起一个完整 gateway + VirtualServer，把带脏字段的
+Claude Code 请求发到 `/tingly/claude_code/v1/messages?beta=true`（native、
+OAuth provider）或 `/tingly/anthropic/v1/messages?beta=true`（generic、
+普通 provider），然后直接断言 mock 上游收到的 body：
+
+| 契约 | case |
+|---|---|
+| 采样参数被解码恢复并转发 | `sampling/native`、`sampling/api-key` |
+| `resumption` / `program_use_case_id` 跟随各自的 beta | `…/with-beta`、`…/without-beta` |
+| typed `thread` / `fallback_credit_token` / `fallbacks` 无 beta 时清空 | 同上的 with/without |
+| `cache_control.evict_on_complete` 跟随 `prompt-caching-evict`；`scope` 跟随 native baseline 的 `prompt-caching-scope` | `cache_control/…` |
+| `tags`/`safeguards` 及其 beta 永不出现 | `gateway_only/…`（native + api-key） |
+| generic 链路只发 pinned/transport beta，inbound beta 不足以放行成员（#3201 边界） | `resumption/api-key/without-transport-beta` |
+| typed `output_config.task_budget` / `diagnostics` 保留 | `typed_members/native` |
+
+```bash
+go test ./internal/protocoltest -run TestClaudePassthrough -count=1
+go run ./cli/harness matrix --mode=claude_passthrough
+```
+
+## Response retention acceptance
+
+`harness matrix --mode=response_retention` and `TestResponseRetention` share
+`response_retention.go`. Forty cases traverse the gateway over HTTP with a
+controlled Anthropic Messages provider, covering both V1/Beta and Chat/Responses,
+stream/nonstream. Tool argument strings are compared exactly on the client wire
+so float64 normalization cannot conceal large-integer corruption. Initial text,
+Chat thinking, finish reasons, usage tails and Responses terminal snapshots are
+checked on the same path. `--mode=all` includes this section. Live provider
+behavior and actual tool execution are outside this suite's evidence.

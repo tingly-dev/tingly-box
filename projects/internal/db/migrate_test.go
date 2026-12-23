@@ -351,8 +351,12 @@ func TestMigrationCarriesAnOldDatabaseToThreads(t *testing.T) {
 	assert.EqualValues(t, f.messages, rawCount(t, s.db, "SELECT COUNT(*) FROM project_messages"))
 	assert.EqualValues(t, 2, rawCount(t, s.db, "SELECT COUNT(*) FROM workdirs"))
 
-	// The unique path index is what stops a duplicate folder.
-	assert.Error(t, s.db.Create(&Project{ID: "dup", Name: "dup", Type: ProjectFolder, Path: folderA.Path}).Error)
+	// A folder may have more than one group (.design/workdir-groups.md); the
+	// migrated group stays the one its path names.
+	require.NoError(t, s.db.Create(&Project{ID: "dup", Name: "dup", Type: ProjectFolder, Path: folderA.Path}).Error)
+	found, err := s.FindFolder(folderA.Path)
+	require.NoError(t, err)
+	assert.Equal(t, folderA.ID, found.ID)
 }
 
 func mustThread(t *testing.T, s *Store, id string) *Thread {

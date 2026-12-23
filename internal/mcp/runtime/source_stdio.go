@@ -216,19 +216,8 @@ func (s *StdioToolSource) ListTools(ctx context.Context) ([]ToolDefinition, erro
 		return nil, err
 	}
 
-	result := make([]ToolDefinition, len(tools))
-	for i, tool := range tools {
-		result[i] = ToolDefinition{
-			Name:         tool.Name,
-			Description:  tool.Description,
-			InputSchema:  tool.schema(),
-			OutputSchema: tool.OutputSchema,
-			Annotations:  tool.Annotations,
-		}
-	}
-
-	logrus.Debugf("mcp: stdio source=%s listed %d tools", s.GetSourceID(), len(result))
-	return result, nil
+	logrus.Debugf("mcp: stdio source=%s listed %d tools", s.GetSourceID(), len(tools))
+	return tools, nil
 }
 
 // CallTool executes a tool from the stdio MCP server.

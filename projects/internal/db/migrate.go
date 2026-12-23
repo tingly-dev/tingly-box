@@ -22,6 +22,10 @@ import (
 // migrationMarker is the settings key set once the move has been committed.
 const migrationMarker = "migrations.unified_threads"
 
+// pinnedSettingsMarker is the settings key set once every existing thread
+// carries its own profile, model, effort and permission mode.
+const pinnedSettingsMarker = "migrations.thread_settings_pinned"
+
 // CanonicalPath is a folder path in the one spelling Projects stores: cleaned
 // (no trailing slash, no "." or ".."), with symlinks resolved when the path
 // exists.
@@ -40,7 +44,13 @@ func CanonicalPath(p string) string {
 // PathKey is what two spellings of one folder have in common: the canonical
 // path, folded to lower case on file systems that ignore case.
 func PathKey(p string) string {
-	p = CanonicalPath(p)
+	return FoldPath(CanonicalPath(p))
+}
+
+// FoldPath is PathKey for a path already canonical (a stored directory, a
+// resolved Git root): it does not touch the file system, so a slow or
+// unmounted path costs nothing.
+func FoldPath(p string) string {
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		p = strings.ToLower(p)
 	}
@@ -135,30 +145,90 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			return fmt.Errorf("rename threads.worktree: %w", err)
 		}
 	}
-	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}); err != nil {
+	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &WorkerInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
+	}
+	if m.HasTable("message_bookmarks") {
+		if err = migrateBookmarks(tx); err != nil {
+			return fmt.Errorf("migrate bookmarks: %w", err)
+		}
 	}
 	// Columns added to old rows are NULL, not "".
 	for _, q := range []string{
 		"UPDATE projects SET type = 'project' WHERE type IS NULL OR type = ''",
 		"UPDATE projects SET path = '' WHERE path IS NULL",
 		"UPDATE projects SET main_thread_id = '' WHERE main_thread_id IS NULL",
+		// A project from before coordinator auto-answer keeps it off: the empty
+		// setting is off, and nothing turns it on by itself.
+		"UPDATE projects SET coordinator_auto_answer = '' WHERE coordinator_auto_answer IS NULL",
+		// Decision card expiry is off for a project from before the setting.
+		"UPDATE projects SET decision_expiry_hours = 0 WHERE decision_expiry_hours IS NULL",
+		// Auto-start is off, and new threads keep their kind's auto-answer
+		// default, for a project from before the automation settings.
+		"UPDATE projects SET auto_start_requests = false WHERE auto_start_requests IS NULL",
+		// Next-prompt suggestions are off for a project from before the switch.
+		"UPDATE projects SET prompt_suggestions = false WHERE prompt_suggestions IS NULL",
+		"UPDATE projects SET thread_auto_answer = '' WHERE thread_auto_answer IS NULL",
+		fmt.Sprintf("UPDATE projects SET max_running_threads = %d WHERE type = 'project' AND (max_running_threads IS NULL OR max_running_threads < 1)", DefaultMaxRunningThreads),
 		"UPDATE threads SET parent_id = '' WHERE parent_id IS NULL",
+		// A project from before the GitHub settings keeps what it had: the tools
+		// that publish ran without a card unless it asked for one.
+		`UPDATE projects SET github_auto = '["publish"]' WHERE github_auto IS NULL AND COALESCE(thread_git_hub_access, '') <> 'ask'`,
+		"UPDATE projects SET github_auto = '[]' WHERE github_auto IS NULL",
+		// A project from before the setting does not wake its coordinator about
+		// conflicts: they show on the thread's card.
+		"UPDATE projects SET notify_pr_conflicts = false WHERE notify_pr_conflicts IS NULL",
+		// A project from before the wide config has none: every config setting
+		// reads its default (notifications all on, as they were).
+		"UPDATE projects SET config_json = '' WHERE config_json IS NULL",
+		"UPDATE threads SET reported_model = '' WHERE reported_model IS NULL",
+		"UPDATE threads SET effort_override = '' WHERE effort_override IS NULL",
 		"UPDATE threads SET agent = '' WHERE agent IS NULL",
 		"UPDATE threads SET seq = 0 WHERE seq IS NULL",
 		"UPDATE threads SET cwd = '' WHERE cwd IS NULL",
+		"UPDATE threads SET cache_read_tokens = 0 WHERE cache_read_tokens IS NULL",
+		"UPDATE threads SET cache_write_tokens = 0 WHERE cache_write_tokens IS NULL",
+		"UPDATE threads SET context_tokens = 0 WHERE context_tokens IS NULL",
+		"UPDATE threads SET context_window = 0 WHERE context_window IS NULL",
+		"UPDATE threads SET last_turn_ms = 0 WHERE last_turn_ms IS NULL",
 		"UPDATE threads SET model_override = '' WHERE model_override IS NULL",
 		"UPDATE thread_events SET source = '' WHERE source IS NULL",
 		"UPDATE thread_events SET source_ref = '' WHERE source_ref IS NULL",
 		"UPDATE thread_events SET source_platform = '' WHERE source_platform IS NULL",
 		"UPDATE thread_events SET source_chat_id = '' WHERE source_chat_id IS NULL",
+		"UPDATE thread_events SET source_role = '' WHERE source_role IS NULL",
+		"UPDATE thread_events SET source_group = false WHERE source_group IS NULL",
+		"UPDATE thread_events SET source_actor = '' WHERE source_actor IS NULL",
 		"UPDATE thread_events SET parent = '' WHERE parent IS NULL",
+		"UPDATE schedules SET version = 1 WHERE version IS NULL OR version < 1",
+		"UPDATE schedules SET created_by = '' WHERE created_by IS NULL",
+		"UPDATE schedules SET updated_by = '' WHERE updated_by IS NULL",
 		"UPDATE channel_bindings SET new_thread = false WHERE new_thread IS NULL",
-		"CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_path ON projects(path) WHERE path <> ''",
+		`UPDATE channel_bindings SET target_project_id = COALESCE(CASE WHEN COALESCE(folder, '') <> '' THEN
+			(SELECT id FROM projects WHERE type = 'folder' AND path = channel_bindings.folder AND archived_at IS NULL ORDER BY created_at, rowid LIMIT 1)
+			ELSE (SELECT project_id FROM threads WHERE id = channel_bindings.thread_id) END, '') WHERE target_project_id IS NULL`,
+		"UPDATE channel_bindings SET target_thread_id = '' WHERE target_thread_id IS NULL",
+		// A folder can have several groups (.design/workdir-groups.md): the
+		// path names the directory, not the group, so it is no longer unique.
+		// Existing folders keep their one group, and path look-ups their result.
+		"DROP INDEX IF EXISTS idx_projects_path",
+		"CREATE INDEX IF NOT EXISTS idx_thread_events_starred ON thread_events(starred_at DESC, id DESC) WHERE starred_at IS NOT NULL",
+		"CREATE INDEX IF NOT EXISTS idx_projects_folder_path ON projects(path) WHERE path <> ''",
+		// Inputs from before they were keyed by thread were all the
+		// coordinator's: the project's main thread.
+		`UPDATE coordinator_inputs SET thread_id = COALESCE((SELECT main_thread_id FROM projects WHERE projects.id = coordinator_inputs.project_id), '')
+			WHERE thread_id IS NULL OR thread_id = ''`,
 	} {
 		if err = tx.Exec(q).Error; err != nil {
 			return err
 		}
+	}
+	// A project that had coordinator auto-answer on before its enable time
+	// was kept counts from now: cards already waiting stay for the user.
+	if err = tx.Model(&Project{}).
+		Where("coordinator_auto_answer NOT IN ('', 'off') AND coordinator_auto_answer_since IS NULL").
+		UpdateColumn("coordinator_auto_answer_since", time.Now()).Error; err != nil {
+		return fmt.Errorf("backfill coordinator auto-answer time: %w", err)
 	}
 
 	if !done {
@@ -172,11 +242,59 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			return err
 		}
 	}
+	// The thread-number watermark never regresses. On a database from before it
+	// existed, initialize it to each project's highest number; on every later
+	// open, leave it alone (it is already at least that high — a thread deleted
+	// since must not lower it). Existing numbers are not touched or reassigned;
+	// this only sets the point future numbers count from. See
+	// .design/list-order-and-numbering.md.
+	if err = tx.Exec(`UPDATE projects SET thread_seq_watermark = MAX(COALESCE(thread_seq_watermark, 0),
+		(SELECT COALESCE(MAX(seq), 0) FROM threads WHERE threads.project_id = projects.id))
+		WHERE COALESCE(thread_seq_watermark, 0) <
+		(SELECT COALESCE(MAX(seq), 0) FROM threads WHERE threads.project_id = projects.id)`).Error; err != nil {
+		return fmt.Errorf("migrate thread seq watermark: %w", err)
+	}
+	if err = pinThreadSettings(tx); err != nil {
+		return fmt.Errorf("pin thread settings: %w", err)
+	}
 	// Events written before updated_at existed (or moved in above) were last written when created.
 	if err = tx.Exec("UPDATE thread_events SET updated_at = created_at WHERE updated_at IS NULL").Error; err != nil {
 		return err
 	}
 	return tx.Commit().Error
+}
+
+// pinThreadSettings is the one-shot move from threads that follow their
+// project's thread defaults to threads that own their settings (see Thread.
+// ProfileOverride). A thread that followed gets the project's value as it is
+// now: the best that can be known, since what it had when it started was never
+// stored. Later changes to the defaults then stop reaching it. A thread that
+// already pinned a field, such as a profile or a model chosen in its own panel,
+// keeps it. An empty model or effort was indistinguishable from "follow", so it
+// takes the project's value too.
+func pinThreadSettings(tx *gorm.DB) error {
+	var n int64
+	tx.Raw("SELECT COUNT(*) FROM settings WHERE key = ?", pinnedSettingsMarker).Scan(&n)
+	if n > 0 {
+		return nil
+	}
+	workers := "agent <> '" + AgentLLM + "' AND project_id IN (SELECT id FROM projects WHERE type = '" + ProjectProject + "')"
+	own := func(col string) string {
+		return "COALESCE((SELECT " + col + " FROM projects WHERE projects.id = threads.project_id), '')"
+	}
+	for _, q := range []string{
+		// The model goes before the profile: a thread with a profile of its own
+		// chose its model (or the profile's default) with it.
+		"UPDATE threads SET model_override = " + own("thread_model") + " WHERE " + workers + " AND profile_override IS NULL AND COALESCE(model_override, '') = ''",
+		"UPDATE threads SET effort_override = " + own("thread_effort") + " WHERE " + workers + " AND COALESCE(effort_override, '') = ''",
+		"UPDATE threads SET profile_override = " + own("thread_profile") + " WHERE " + workers + " AND profile_override IS NULL",
+		"UPDATE threads SET permission_mode = COALESCE(NULLIF((SELECT thread_permission_mode FROM projects WHERE projects.id = threads.project_id), ''), '" + legacyThreadPermissionMode + "') WHERE agent <> '" + AgentLLM + "' AND COALESCE(permission_mode, '') = ''",
+	} {
+		if err := tx.Exec(q).Error; err != nil {
+			return err
+		}
+	}
+	return tx.Exec("INSERT INTO settings (key, value, updated_at) VALUES (?, '1', ?)", pinnedSettingsMarker, time.Now()).Error
 }
 
 func count(tx *gorm.DB, query string, args ...any) int64 {

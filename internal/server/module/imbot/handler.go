@@ -10,8 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
-	"github.com/tingly-dev/tingly-box/remote/control/bot"
-	"github.com/tingly-dev/tingly-box/remote/control/remoteagent"
+	"github.com/tingly-dev/tingly-box/remote/bot"
+	"github.com/tingly-dev/tingly-box/remote/chat"
 
 	"github.com/tingly-dev/tingly-box/imbot"
 	"github.com/tingly-dev/tingly-box/internal/config"
@@ -48,7 +48,7 @@ type Handler struct {
 // straight through to NewBotManager — see its doc comment for why this must
 // happen at construction time rather than via a later SetChannelRegistry
 // call.
-func NewHandler(ctx context.Context, cfg *config.Config, channelRegistry *channel.Registry, consumerOpts ...remoteagent.ConsumerOption) (*Handler, error) {
+func NewHandler(ctx context.Context, cfg *config.Config, channelRegistry *channel.Registry, consumerOpts ...chat.ConsumerOption) (*Handler, error) {
 	sm := cfg.StoreManager()
 	botMgr, err := NewBotManager(ctx, cfg, channelRegistry, consumerOpts...)
 	if err != nil {
@@ -71,6 +71,17 @@ func NewHandler(ctx context.Context, cfg *config.Config, channelRegistry *channe
 	return h, nil
 }
 
+// NewSchemaHandler returns a Handler for OpenAPI generation only: it
+// registers the same routes as NewHandler but has no store and no bot
+// manager, so it opens nothing and starts no bots. Its handlers must never
+// be invoked.
+func NewSchemaHandler() *Handler {
+	return &Handler{
+		qrLoginHandler:   &WeChatQRLoginHandler{},
+		feishuRegHandler: &FeishuRegHandler{},
+	}
+}
+
 // ListSettings returns all ImBot configurations
 func (h *Handler) ListSettings(c *gin.Context) {
 	if h.store == nil {
@@ -87,6 +98,12 @@ func (h *Handler) ListSettings(c *gin.Context) {
 	response := ListResponse{
 		Success:  true,
 		Settings: settings,
+	}
+	if h.botMgr != nil && len(settings) > 0 {
+		response.Statuses = make(map[string]BotStatus, len(settings))
+		for _, s := range settings {
+			response.Statuses[s.UUID] = h.botMgr.StatusOf(s)
+		}
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -292,8 +309,9 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 	}
 
 	// Only set fields if they are provided in the request
-	if req.Name != "" {
-		settings.Name = strings.TrimSpace(req.Name)
+	if req.Name != nil {
+		settings.Name = strings.TrimSpace(*req.Name)
+		settings.ClearName = settings.Name == ""
 	}
 
 	settings.Platform = platform

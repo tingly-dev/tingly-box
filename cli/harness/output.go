@@ -234,10 +234,25 @@ func printKnownGaps(results []protocoltest.TestResult) {
 	fmt.Println()
 }
 
-// truncateString truncates a string to max length.
+// truncateString limits Unicode characters, including the ellipsis.
 func truncateString(s string, max int) string {
-	if len(s) <= max {
-		return s
+	if max <= 0 {
+		return ""
 	}
-	return s[:max-3] + "..."
+	suffix := "..."
+	if max < len(suffix) {
+		suffix = suffix[:max]
+	}
+	// Inspect only max+1 runes, even when a prompt or error is very large.
+	count, cut := 0, 0
+	for i := range s {
+		if count == max {
+			return s[:cut] + suffix
+		}
+		if count == max-len(suffix) {
+			cut = i
+		}
+		count++
+	}
+	return s
 }

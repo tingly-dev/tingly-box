@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import { Badge, Box, Button, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography, useTheme } from '@mui/material';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Add, Check, Folder, FolderOpen, Forum, MoreHoriz, Settings, SidebarCollapse } from '../components/icons';
+import { BookmarksMenu } from '../components/BookmarksMenu';
 import { useAppData } from '../contexts/AppDataContext';
 import { useProjectList } from '../hooks/useProjectList';
 import { folderName } from '../utils/format';
@@ -12,13 +13,18 @@ import type { Conversation } from '../client';
 import { THEME_MODE_VALUES, ThemeModeIcon } from '../theme/modes';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import { endProjectDrag, startProjectDrag } from '../components/workspace/projectDrag';
+import { splitIds } from '../utils/splitView';
 
 export const SIDEBAR_WIDTH = 272;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, end }: { title: string; children: ReactNode; end?: ReactNode }) {
     return (
         <Box sx={{ mt: 2 }}>
-            <Typography variant="caption" sx={{ px: 2, color: 'text.secondary', fontWeight: 600 }}>{title}</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', px: 2 }}>
+                <Typography variant="caption" sx={{ flex: 1, color: 'text.secondary', fontWeight: 600 }}>{title}</Typography>
+                {end}
+            </Box>
             <List dense disablePadding sx={{ mt: 0.5 }}>{children}</List>
         </Box>
     );
@@ -97,7 +103,7 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
             <Box sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 1.5, pb: 1 }}>
                 <Box component={NavLink} to="/" sx={{ display: 'flex', alignItems: 'center', gap: 1, textDecoration: 'none', color: 'text.primary', flex: 1 }}>
                     <Box component="img" src="/icon.svg" alt="" sx={{ width: 22, height: 22 }} />
-                    <Typography sx={{ fontWeight: 650, fontSize: fontSizes.base }}>Tingly Project</Typography>
+                    <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base }}>Tingly Project</Typography>
                 </Box>
                 {onCollapse && (
                     <Tooltip title={t('nav.collapse')}>
@@ -131,10 +137,15 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
             </List>
 
             <Box sx={{ flex: 1, overflowY: 'auto', pb: 2 }}>
-                {sideProjects.length > 0 && (
-                    <Section title={t('nav.projects')}>
+                {(sideProjects.length > 0 || sideFolders.length > 0) && (
+                    <Section title={t('nav.projects')} end={<BookmarksMenu />}>
                         {sideProjects.map((p) => (
-                            <ListItemButton key={p.id} component={NavLink} to={`/project/${p.id}`} selected={location.pathname === `/project/${p.id}`} sx={{ mx: 1, borderRadius: radius.card, py: 0.5 }}>
+                            <ListItemButton key={p.id} component={NavLink} to={`/project/${p.id}`}
+                                // The other panes of a split are open too.
+                                selected={location.pathname === `/project/${p.id}` || (location.pathname.startsWith('/project/') && splitIds(new URLSearchParams(location.search)).includes(p.id))}
+                                // Dragged onto a project page, it opens beside it, one above the other.
+                                onDragStart={(e: DragEvent) => startProjectDrag(e, { id: p.id, name: p.name })} onDragEnd={endProjectDrag}
+                                sx={{ mx: 1, borderRadius: radius.card, py: 0.5 }}>
                                 <ListItemIcon sx={{ minWidth: 28 }}>
                                     <Badge color="warning" variant="dot" invisible={p.threads.waiting + p.threads.failed === 0}><Folder sx={{ fontSize: 16 }} /></Badge>
                                 </ListItemIcon>
@@ -145,7 +156,7 @@ export function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; o
                     </Section>
                 )}
                 {sideFolders.length > 0 && (
-                    <Section title={t('workdir.title')}>
+                    <Section title={t('workdir.title')} end={<BookmarksMenu workdirs />}>
                         {sideFolders.map((f) => {
                             const path = f.path ?? '';
                             return (

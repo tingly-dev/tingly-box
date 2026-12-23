@@ -24,6 +24,15 @@ const defaultBusyTimeoutMs = 5000
 // SQLITE_BUSY — creating the parent directory first. A busyTimeoutMs of 0
 // takes the default.
 //
+// Transactions begin as writers (_txlock=immediate). A deferred transaction
+// that reads and then writes cannot be upgraded once another connection has
+// committed a write in between, and SQLite fails it at once with "database is
+// locked" without consulting the busy timeout. tingly.db is written by every
+// proxied request (usage) while IM chats run read-then-write transactions
+// (RemoteChatStore.mutate, BotAccessStore), so that race was routine; beginning
+// as a writer makes them queue instead (busy_test.go). Projects' database does
+// the same.
+//
 // This is the only place the option set is spelled out. It is exported for
 // databases outside this package that are nonetheless tingly's own (the
 // guardrails credential store); everything on tingly.db should go through
@@ -35,7 +44,7 @@ func OpenSQLite(dbPath string, busyTimeoutMs int) (*gorm.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0700); err != nil {
 		return nil, fmt.Errorf("failed to create db directory: %w", err)
 	}
-	dsn := fmt.Sprintf("%s?_busy_timeout=%d&_journal_mode=WAL&_foreign_keys=1", dbPath, busyTimeoutMs)
+	dsn := fmt.Sprintf("%s?_busy_timeout=%d&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate", dbPath, busyTimeoutMs)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})

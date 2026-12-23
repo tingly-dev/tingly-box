@@ -1,0 +1,76 @@
+name: subagent
+description: >
+  A thread starts a subagent with the Agent tool. In Claude Code 2.1.259 it
+  runs in the background: the thread's turn goes on and ends while the
+  subagent still works (its answer is held until then), the subagent makes its
+  own requests in the thread's session, and its completion notice gives the
+  thread one more turn. Projects reports to the coordinator once, after that
+  turn: a turn that ends with a background task running is not a report.
+  Claude Code 2.1.337: the subagent hands its report back with
+  SubagentHandback, and it reaches the thread as an agent message
+  ("[Subagent hand-back]"), not a task-notification.
+  A second "background task finished" follow-up turn ends with no text; it
+  reports nothing, so the coordinator is checked in once (a second check-in
+  would find its track out of steps).
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "demo\n"
+    main.go: "package main\n\nfunc main() {}\n"
+model:
+  id: subagent
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            reply:
+              tool_calls:
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Count the files, task: "Count the files in the repository with a helper agent."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
+          - id: started
+            reply: {content: "Started Count the files."}
+          - id: counted
+            expect: {last_text_contains: "2 files"}
+            reply: {content: "The repository has 2 files."}
+      thread:
+        bind: {system_contains: "Your task: Count the files", class: [main]}
+        steps:
+          - id: delegate
+            reply:
+              tool_calls:
+                - id: agent
+                  name: Agent
+                  arguments: {description: Count files, prompt: "Count the tracked files in the repository and answer with the number.", subagent_type: general-purpose}
+                  spawns: helper
+          - id: waiting
+            reply: {content: "A helper is counting the files; I will report when it is done."}
+          - id: notified
+            expect: {last_user_contains: "Subagent hand-back"}
+            reply: {content: "The helper found 2 files."}
+      helper:
+        bind: {class: [subagent]}
+        steps:
+          - id: list
+            reply:
+              tool_calls:
+                - {id: ls, name: Bash, arguments: {command: "git ls-files | wc -l", description: Count tracked files}, expect_result: {contains: "2"}}
+          - id: answer
+            after: [thread.waiting]
+            # Claude Code 2.1.3xx: a subagent delivers its report with
+            # SubagentHandback; a plain text answer is asked for it again.
+            reply:
+              tool_calls:
+                - {id: handback, name: SubagentHandback, arguments: {message: "There are 2 files."}}
+          - id: handed
+            optional: true
+            reply: {content: "There are 2 files."}
+steps:
+  - say: How many files does the repository have?
+  - served: coordinator.counted
+expect:
+  threads: 1
+  conversation_contains: ["has 2 files"]

@@ -103,7 +103,7 @@ func (a *Adapter) AdaptCallback(ctx context.Context, query *models.CallbackQuery
 	if hasMessage {
 		messageBuilder = messageBuilder.
 			WithID(strconv.Itoa(messageID)).
-			WithRecipient(strconv.FormatInt(chatID, 10), "direct", "")
+			WithRecipient(strconv.FormatInt(chatID, 10), string(a.getChatType(&msg.Message.Chat)), msg.Message.Chat.Title)
 	}
 
 	messageBuilder = messageBuilder.
@@ -148,7 +148,11 @@ func (a *Adapter) extractContent(msg *models.Message) core.Content {
 		if m.Text != "" {
 			return m.Text, a.extractEntities(m.Entities), true
 		}
-		if m.Caption != "" {
+		// A caption on a photo, document, video or audio is that media's
+		// caption (the media handlers below return it): reading it as the
+		// message's text dropped the file. Only a caption on a kind this
+		// adapter does not read stays text.
+		if m.Caption != "" && len(m.Photo) == 0 && m.Document == nil && m.Video == nil && m.Audio == nil {
 			return m.Caption, a.extractEntities(m.CaptionEntities), true
 		}
 		return "", nil, false
@@ -156,18 +160,18 @@ func (a *Adapter) extractContent(msg *models.Message) core.Content {
 
 	registry.Register(core.NewMediaHandler("image", func(m *models.Message) ([]core.MediaAttachment, string, bool) {
 		if len(m.Photo) > 0 {
-			media := make([]core.MediaAttachment, len(m.Photo))
-			for i, photo := range m.Photo {
-				media[i] = core.MediaAttachment{
-					Type:     "image",
-					URL:      a.getTelegramFileURL(photo.FileID),
-					Width:    photo.Width,
-					Height:   photo.Height,
-					Size:     int64(photo.FileSize),
-					Raw:      map[string]interface{}{"file_id": photo.FileID, "file_unique_id": photo.FileUniqueID, "platform": "telegram"},
-					MimeType: "image/jpeg",
-				}
-			}
+			// Photo lists one photo in several sizes, smallest first: it is
+			// one picture, so it is the largest size, not one file per size.
+			photo := m.Photo[len(m.Photo)-1]
+			media := []core.MediaAttachment{{
+				Type:     "image",
+				URL:      a.getTelegramFileURL(photo.FileID),
+				Width:    photo.Width,
+				Height:   photo.Height,
+				Size:     int64(photo.FileSize),
+				Raw:      map[string]interface{}{"file_id": photo.FileID, "file_unique_id": photo.FileUniqueID, "platform": "telegram"},
+				MimeType: "image/jpeg",
+			}}
 			caption := m.Caption
 			return media, caption, true
 		}

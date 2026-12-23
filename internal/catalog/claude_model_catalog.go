@@ -43,6 +43,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 )
 
 //go:embed claude.models.json
@@ -66,6 +68,24 @@ type ClaudeThinkingCaps struct {
 
 // SupportsEffort reports whether the model accepts output_config.effort at all.
 func (c ClaudeThinkingCaps) SupportsEffort() bool { return len(c.EffortLevels) > 0 }
+
+// ThinkingLevels is the model's level set on the thinking ladder:
+// its effort levels, plus "off" unless thinking is mandatory. nil when the
+// model has no effort support (budget-only or no thinking): the catalog then
+// says nothing about levels and requests are not clamped by it.
+func (c ClaudeThinkingCaps) ThinkingLevels() []string {
+	if !c.SupportsEffort() {
+		return nil
+	}
+	levels := make([]string, 0, len(c.EffortLevels)+1)
+	if !c.ThinkingMandatory {
+		levels = append(levels, thinking.LevelOff)
+	}
+	for l := range c.EffortLevels {
+		levels = append(levels, l)
+	}
+	return thinking.NormalizeLevels(levels)
+}
 
 type catalogModel struct {
 	ID        string `json:"id"`
@@ -179,6 +199,13 @@ func normalizeClaudeCatalogID(model string) (string, bool) {
 	m = strings.TrimSuffix(m, "-thinking")
 	if at := strings.IndexByte(m, '@'); at >= 0 {
 		m = m[:at]
+	}
+	// Antigravity uses model IDs with a reasoning effort suffix.
+	if last := strings.LastIndexByte(m, '-'); last >= 0 {
+		switch m[last+1:] {
+		case "low", "medium", "high", "max":
+			m = m[:last]
+		}
 	}
 	return m, m != ""
 }

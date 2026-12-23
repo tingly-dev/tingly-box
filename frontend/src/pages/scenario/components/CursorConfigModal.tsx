@@ -1,9 +1,11 @@
 import { Alert, Dialog, DialogActions, DialogContent, DialogTitle, Button, Typography, Stack } from '@mui/material';
 import React from 'react';
-import { useScenarioPageModal } from '@/pages/scenario/context/ScenarioPageContext';
+import { useScenarioPageModal } from '@/features/scenario/ScenarioPageContext';
 import { CopyUrlKeyButtons } from './config/CopyUrlKeyButtons';
 import { InstructionSteps } from './config/InstructionSteps';
-import { fontMono } from '@/theme/fonts';
+import { looksUnreachableFromCloud } from './config/publicUrl';
+import { fontMono } from '@tingly/ui/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
 
 interface CursorConfigModalProps {
     open: boolean;
@@ -13,21 +15,8 @@ interface CursorConfigModalProps {
 }
 
 // Cursor calls "Override OpenAI Base URL" from its own cloud backend
-// (api2.cursor.sh), never from the local Cursor app — so a localhost or
-// private-network URL is unreachable from there and the chat just hangs
-// with no local traffic to debug. See .design/cursor.md.
-const looksUnreachableFromCursorCloud = (url: string): boolean => {
-    try {
-        const { hostname, protocol } = new URL(url);
-        if (protocol !== 'https:') return true;
-        if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true;
-        if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname)) return true;
-        return false;
-    } catch {
-        return true;
-    }
-};
-
+// (api2.cursor.sh), never from the local Cursor app, so the URL must be public
+// HTTPS. See .design/cursor.md.
 const CursorConfigModal: React.FC<CursorConfigModalProps> = ({
     open,
     onClose,
@@ -36,7 +25,7 @@ const CursorConfigModal: React.FC<CursorConfigModalProps> = ({
 }) => {
     // Get token from context
     const { token } = useScenarioPageModal();
-    const unreachable = looksUnreachableFromCursorCloud(baseUrl);
+    const unreachable = looksUnreachableFromCloud(baseUrl);
     return (
         <Dialog
             open={open}
@@ -46,7 +35,7 @@ const CursorConfigModal: React.FC<CursorConfigModalProps> = ({
             slotProps={{
                 paper: {
                     sx: {
-                        borderRadius: 3,
+                        borderRadius: radius.card,
                     }
                 }
             }}

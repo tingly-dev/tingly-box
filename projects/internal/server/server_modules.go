@@ -17,13 +17,16 @@ type Deps struct {
 	Layout project.Layout
 	// Agents run thread turns; nil uses the Claude Code CLI.
 	Agents *project.Agents
+	// Sessions tunes how long the Claude Code processes stay open (not used
+	// with Agents).
+	Sessions project.SessionConfig
 }
 
 // ProjectModules builds the Projects modules (projects and their threads)
 // on host. The standalone app and an embedding host (package projects) both
 // mount exactly this set, under the same /projects paths.
 func ProjectModules(d Deps, host project.Host) ([]module.Module, *project.Service) {
-	agents := project.ClaudeAgents()
+	agents := project.ClaudeAgents(d.Sessions)
 	if d.Agents != nil {
 		agents = *d.Agents
 	}
@@ -43,6 +46,9 @@ func ProjectModules(d Deps, host project.Host) ([]module.Module, *project.Servic
 func build(d Deps) ([]module.Module, *project.Service) {
 	settingsSvc := settings.NewService(d.Store)
 	mods, svc := ProjectModules(d, settingsSvc)
+	// A saved connection changes what threads launch with; bring their
+	// resident processes to it now.
+	settingsSvc.OnChange(svc.RefreshConfigsAsync)
 	return append(mods,
 		conversation.NewHandler(d.Store, settingsSvc),
 		settings.NewHandler(settingsSvc),

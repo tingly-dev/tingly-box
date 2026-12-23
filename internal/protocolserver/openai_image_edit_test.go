@@ -2,6 +2,7 @@ package protocolserver
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"io"
 	"mime/multipart"
@@ -12,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -235,7 +236,7 @@ func TestPersistImageEdit(t *testing.T) {
 	}
 	resp := &openai.ImagesResponse{Data: []openai.Image{{B64JSON: b64}}}
 
-	h.persistImageEdit(req, resp)
+	h.persistImageEdit(context.Background(), req, resp)
 
 	dirs, err := os.ReadDir(constant.GetImageDir(tmp))
 	require.NoError(t, err)

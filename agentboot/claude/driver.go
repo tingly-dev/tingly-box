@@ -22,6 +22,8 @@ type Driver struct {
 	cliPath        string
 	discovery      *CLIDiscovery
 	forceAvailable bool
+	// flags caches which flags each binary's --help lists (see listsFlag).
+	flags sync.Map // flagKey -> bool
 }
 
 // NewDriver creates a new Claude Driver.
@@ -117,6 +119,9 @@ func (d *Driver) Prepare(ctx context.Context, prompt string, opts agentboot.Exec
 	if err != nil {
 		return nil, err
 	}
+	if opts.PromptSuggestions && format == agentboot.OutputFormatStreamJSON && d.listsFlag(ctx, binary, flagPromptSuggestions) {
+		args = append(args, flagPromptSuggestions)
+	}
 
 	logrus.Infof("claude code cmd: %s %s", binary, strings.Join(args, " "))
 
@@ -139,22 +144,43 @@ func (d *Driver) Prepare(ctx context.Context, prompt string, opts agentboot.Exec
 	if len(opts.Env) > 0 {
 		env = MergeEnv(env, opts.Env)
 	}
+	if opts.EagerHostTools {
+		// Claude Code defers MCP discovery behind ToolSearch unless told not to.
+		env = MergeEnv(env, []string{FormatEnv(EnvEnableToolSearch, "false")})
+	}
+	if opts.ResumeInterruptedTurn {
+		env = MergeEnv(env, []string{FormatEnv(EnvResumeInterruptedTurn, "1")})
+	}
+	if format == agentboot.OutputFormatStreamJSON {
+		// The CLI's own state reports, compared with ours (agent_state.go).
+		env = MergeEnv(env, []string{FormatEnv(envEmitSessionStateEvents, "1")})
+	}
 
 	// Build the initial prompt channel (stream-json mode injects a user message into stdin)
 	var initialInput <-chan any
 	if format == agentboot.OutputFormatStreamJSON {
 		builder := NewStreamPromptBuilder()
-		builder.AddUserMessage(prompt)
-		ch := builder.Close()
-		// Convert chan map[string]any to chan any
-		anyC := make(chan any, 100)
-		go func() {
-			defer close(anyC)
-			for m := range ch {
-				anyC <- m
-			}
-		}()
-		initialInput = anyC
+		if prompt == "" {
+			// Recovery launch (ResumeInterruptedTurn): we inject no message
+			// of our own — the CLI replays the interrupted turn from its
+			// transcript. Stdin must stay open: an immediate EOF would end
+			// a --print stream-json process before it recovers anything.
+			// The runner's own shutdown path closes stdin when the turn
+			// (or the session) ends.
+			initialInput = make(chan any)
+		} else {
+			builder.AddUserMessage(prompt)
+			ch := builder.Close()
+			// Convert chan map[string]any to chan any
+			anyC := make(chan any, 100)
+			go func() {
+				defer close(anyC)
+				for m := range ch {
+					anyC <- m
+				}
+			}()
+			initialInput = anyC
+		}
 	}
 
 	// Resolve working directory
@@ -218,17 +244,26 @@ func (d *Driver) buildArgs(
 	commonOpts := CommonOptions{
 		Model:                opts.Model,
 		FallbackModel:        opts.FallbackModel,
+		Effort:               opts.Effort,
 		MaxTurns:             opts.MaxTurns,
 		CustomSystemPrompt:   opts.CustomSystemPrompt,
 		AppendSystemPrompt:   opts.AppendSystemPrompt,
-		AllowedTools:         opts.AllowedTools,
-		DisallowedTools:      opts.DisallowedTools,
+		Tools:                opts.Tools,
+		SettingSources:       opts.SettingSources,
+		AllowedTools:         allowedTools(opts),
+		DisallowedTools:      disallowedTools(opts),
 		MCPServers:           opts.MCPServers,
+		MCPConfigPath:        opts.MCPConfigPath,
 		StrictMcpConfig:      opts.StrictMcpConfig,
 		PermissionMode:       opts.PermissionMode,
 		SettingsPath:         opts.SettingsPath,
+		AddDirs:              opts.AddDirs,
 		PermissionPromptTool: opts.PermissionPromptTool,
+
+		AdditionalMCPConfigPaths: opts.AdditionalMCPConfigPaths,
 	}
+
+	withOutputStyle(&commonOpts, opts.OutputStyle)
 
 	// Auto-enable stdio permission protocol for stream-json mode.
 	if format == agentboot.OutputFormatStreamJSON && commonOpts.PermissionPromptTool == "" {
@@ -251,8 +286,12 @@ func (d *Driver) buildArgs(
 		}
 	}
 
-	// Session/resume handling.
-	if opts.SessionID != "" {
+	// Session/resume handling. A fork resumes its source and saves the copy
+	// under its own id.
+	fork := opts.ForkFrom != "" && opts.SessionID != ""
+	if fork {
+		commonOpts.Resume = opts.ForkFrom
+	} else if opts.SessionID != "" {
 		if opts.Resume || config.ContinueConversation {
 			commonOpts.Resume = opts.SessionID
 		}
@@ -262,8 +301,13 @@ func (d *Driver) buildArgs(
 
 	args := BuildCommonArgs(config, commonOpts)
 
-	// Non-resume session ID.
-	if opts.SessionID != "" && !opts.Resume && !config.ContinueConversation {
+	if fork {
+		if opts.ForkAt != "" {
+			args = append(args, "--resume-session-at", opts.ForkAt)
+		}
+		args = append(args, "--fork-session", "--session-id", opts.SessionID)
+	} else if opts.SessionID != "" && !opts.Resume && !config.ContinueConversation {
+		// Non-resume session ID.
 		args = append(args, "--session-id", opts.SessionID)
 	}
 
@@ -301,4 +345,28 @@ func (d *Driver) buildArgs(
 
 func isRoot() bool {
 	return os.Getuid() == 0
+}
+
+// withOutputStyle ends the session's system prompt with style: after a
+// replaced prompt (--system-prompt) when there is one, else after what is
+// appended to Claude Code's own. Claude Code's native outputStyle setting is
+// not used: in 2.1.337 a native style reaches the model as a <system-reminder>
+// user message rather than the system prompt, its built-in styles are written
+// for coding sessions, and a custom one must be a file under the repository's
+// or the user's .claude/output-styles (projects/.design/output-style.md).
+func withOutputStyle(opts *CommonOptions, style string) {
+	if style == "" {
+		return
+	}
+	join := func(prompt string) string {
+		if prompt == "" {
+			return style
+		}
+		return prompt + "\n\n" + style
+	}
+	if opts.CustomSystemPrompt != "" {
+		opts.CustomSystemPrompt = join(opts.CustomSystemPrompt)
+		return
+	}
+	opts.AppendSystemPrompt = join(opts.AppendSystemPrompt)
 }

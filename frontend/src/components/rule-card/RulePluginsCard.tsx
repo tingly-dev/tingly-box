@@ -2,6 +2,7 @@ import { Add as AddIcon, Close as CloseIcon, Extension as ExtensionIcon } from '
 import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { alpha, styled } from '@mui/material/styles';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     getRouteGraphActiveColor,
     getRouteGraphBorderColor,
@@ -11,8 +12,9 @@ import {
     NODE_LAYER_STYLES,
 } from '@/components/nodes/styles';
 import type { FlagSpec, RuleFlags, VisionProxyServiceRef } from '@/components/RoutingGraphTypes';
-import { getFlagValue, headersValue, isFlagActive } from './flagHelpers';
-import { fontSizes } from '@/theme/fonts';
+import { getFlagValue, headersValue, isFlagActive, localizeFlagSpec } from './flagHelpers';
+import { fontSizes } from '@tingly/ui/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
 
 const CARD_STYLES = {
     width: MODEL_NODE_STYLES.width,
@@ -63,6 +65,11 @@ const formatSeconds = (s: number): string => {
     return `${s}s`;
 };
 
+// Int flags carry different units; only session_affinity is a duration. The
+// rest (max_output_tokens) show the raw number.
+const formatIntFlag = (key: string, value: number): string =>
+    key === 'session_affinity' ? formatSeconds(value) : String(value);
+
 const flagStringValue = (flags: RuleFlags | undefined, key: string): string =>
     (getFlagValue(flags, key) as string) ?? '';
 
@@ -77,11 +84,14 @@ export interface RulePluginsListProps {
 }
 
 /** The rows of enabled plugins (label, value, remove ×), shared by the card and the rule header's popover. */
-export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled, onOpenCatalog, onRemoveFlag }) => (
+export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled, onOpenCatalog, onRemoveFlag }) => {
+    const { t } = useTranslation();
+    return (
     <Stack sx={{
         gap: 0.4
     }}>
-        {enabled.map((spec) => {
+        {enabled.map((rawSpec) => {
+            const spec = localizeFlagSpec(rawSpec, t);
             const isString = spec.type === 'string';
             const isEnum = spec.type === 'enum';
             const isServiceRef = spec.type === 'service_ref';
@@ -98,7 +108,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                 ? `${spec.description}\nValue: ${displayVal}`
                 : spec.description;
             return (
-                <Tooltip key={spec.key} title={spec.type === 'int' ? `${spec.label}: ${spec.description}\nValue: ${formatSeconds(flagIntValue(flags, spec.key))}` : `${spec.label}: ${tooltipTitle}`} placement="left">
+                <Tooltip key={spec.key} title={spec.type === 'int' ? `${spec.label}: ${spec.description}\nValue: ${formatIntFlag(spec.key, flagIntValue(flags, spec.key))}` : `${spec.label}: ${tooltipTitle}`} placement="left">
                     <Box
                         onClick={(e) => { e.stopPropagation(); onOpenCatalog(spec.key); }}
                         sx={{
@@ -106,7 +116,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                             cursor: 'pointer',
                             px: 0.75,
                             py: 0.35,
-                            borderRadius: 0.75,
+                            borderRadius: radius.chip,
                             border: '1px solid',
                             borderColor: 'transparent',
                             backgroundColor: 'action.hover',
@@ -148,7 +158,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                                     flexGrow: 1,
                                 }}
                             >
-                                : {spec.type === 'int' ? formatSeconds(flagIntValue(flags, spec.key)) : displayVal}
+                                : {spec.type === 'int' ? formatIntFlag(spec.key, flagIntValue(flags, spec.key)) : displayVal}
                             </Typography>
                         )}
                         {onRemoveFlag && (
@@ -158,7 +168,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                                 onClick={(e) => { e.stopPropagation(); onRemoveFlag(spec.key); }}
                                 sx={{ p: 0, ml: 'auto', flexShrink: 0, color: 'text.disabled', '&:hover': { color: 'error.main' } }}
                             >
-                                <CloseIcon sx={{ fontSize: fontSizes.xs }} />
+                                <CloseIcon sx={{ fontSize: fontSizes.micro }} />
                             </IconButton>
                         )}
                     </Box>
@@ -166,7 +176,8 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
             );
         })}
     </Stack>
-);
+    );
+};
 
 /**
  * RulePluginsCard renders a compact card displaying the rule's enabled
@@ -195,7 +206,7 @@ export const RulePluginsCard: React.FC<RulePluginsCardProps> = ({
                     mb: 0.75
                 }}>
                 <ExtensionIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
-                <Typography variant="caption" sx={{ fontWeight: 700, fontSize: fontSizes.xs, color: 'text.secondary', flexGrow: 1, lineHeight: 1 }}>
+                <Typography variant="caption" sx={{ fontWeight: 600, fontSize: fontSizes.micro, color: 'text.secondary', flexGrow: 1, lineHeight: 1 }}>
                     Plugins{enabled.length > 0 ? ` (${enabled.length})` : ''}
                 </Typography>
                 {/* Visual affordance only — the whole card is clickable. */}
@@ -212,7 +223,7 @@ export const RulePluginsCard: React.FC<RulePluginsCardProps> = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         color: 'text.disabled',
-                        fontSize: fontSizes.xs,
+                        fontSize: fontSizes.micro,
                         lineHeight: 1.25,
                         textAlign: 'center',
                         px: 1,
@@ -234,7 +245,7 @@ export const RulePluginsCard: React.FC<RulePluginsCardProps> = ({
                         '&::-webkit-scrollbar-track': { backgroundColor: 'transparent' },
                         '&::-webkit-scrollbar-thumb': {
                             backgroundColor: (theme) => alpha(getRouteGraphActiveColor(theme), theme.palette.mode === 'dark' ? 0.34 : 0.24),
-                            borderRadius: 3,
+                            borderRadius: radius.pill,
                         },
                         '&::-webkit-scrollbar-thumb:hover': {
                             backgroundColor: (theme) => alpha(getRouteGraphActiveColor(theme), theme.palette.mode === 'dark' ? 0.5 : 0.36),

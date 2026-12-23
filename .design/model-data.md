@@ -52,11 +52,16 @@
   catalog,再加 providers.json,否则测试失败。
 - 不在 catalog 中的模型(第三方代理模型、比快照新的发布)由消费方给保守兜底
   (thinking 场景:budget-only、剥离 effort,见 `ops.anthropicModelThinkingCaps`)。
+- **`max_output` 缺失 = 上限未知,不是 8192。** `GetMaxTokensForModel[ByProvider]`
+  只在模板确实声明了 `MaxOutput`(或 `ModelCapacities`)时返回数值,查不到时返回 0;
+  0 表示"未知",调用方不得把它当作硬上限。网关对未知模型原样透传客户端的
+  `max_tokens`,由上游按真实上限约束(见 `.design/protocol-stage-pipeline.md`
+  "模型输出上限:未知 ≠ 默认值" 与 #2842)。
 
 ## 合法性校验
 
 `harness catalog check`（校验逻辑在 `internal/catalog/catalog_check.go`）离线检查两份数据各自合法 + 跨 catalog 一致，
-`harness-pr.yml` 在 `internal/catalog/**` 变化时运行。维护规则见 `internal/catalog/AGENTS.md`。
+每日 CI（`daily.yml` 的 `catalog-check`）会运行它。维护规则见 `internal/catalog/AGENTS.md`。
 
 ## 数值单位
 

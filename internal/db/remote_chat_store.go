@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/tingly-dev/tingly-box/remote/control/bot"
+	"github.com/tingly-dev/tingly-box/remote/bot"
 )
 
 // Compile-time proof that this store backs the remote bot runtime's chat
@@ -42,6 +42,19 @@ func NewRemoteChatStore(db *gorm.DB) *RemoteChatStore {
 }
 
 func (s *RemoteChatStore) ready() bool { return s != nil && s.db != nil }
+
+// rekeyWeixinChatOwners replaces the bot id that older weixin SDKs reported
+// as every WeChat sender (see rekeyWeixinDirectPeers) in owner_id and
+// paired_sender_id. A WeChat chat is one-to-one and its chat id is the user,
+// so the user is the chat id. Idempotent.
+func rekeyWeixinChatOwners(db *gorm.DB) error {
+	for _, column := range []string{"owner_id", "paired_sender_id"} {
+		if err := db.Exec(`UPDATE remote_chats SET `+column+` = chat_id WHERE platform = ? AND `+column+` <> '' AND `+column+` <> chat_id`, "weixin").Error; err != nil {
+			return fmt.Errorf("re-key weixin %s: %w", column, err)
+		}
+	}
+	return nil
+}
 
 // ---------- mapping ----------
 
@@ -187,21 +200,6 @@ func (s *RemoteChatStore) UpsertChat(chat *bot.Chat) error {
 	return upsertChatRecord(s.db, chat)
 }
 
-// ImportChat stores a chat exactly as given, without restamping UpdatedAt.
-//
-// Migration needs this for the same reason sessions do: UpdatedAt orders
-// ListChats, so stamping it on import would make every migrated chat look
-// equally and freshly active in the bot's chat list.
-func (s *RemoteChatStore) ImportChat(chat *bot.Chat) error {
-	if !s.ready() {
-		return ErrStoreClosed
-	}
-	if chat == nil || chat.ChatID == "" {
-		return ErrChatIDRequired
-	}
-	return upsertChatRecord(s.db, chat)
-}
-
 // upsertChatRecord writes a chat as a whole row.
 //
 // Upsert rather than GORM's Updates: struct-based Updates skips zero values, so
@@ -229,8 +227,9 @@ func (s *RemoteChatStore) UpdateChat(chatID string, fn func(*bot.Chat)) error {
 	}
 
 	// No SELECT ... FOR UPDATE here: SQLite has no row locks, and the write
-	// at the end of the transaction is what serializes concurrent updaters
-	// (busy_timeout covers the upgrade contention).
+	// at the end of the transaction is what serializes concurrent updaters.
+	// The transaction begins as a writer (_txlock=immediate in OpenSQLite):
+	// busy_timeout alone does not cover a reader-to-writer upgrade.
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var rec RemoteChatRecord
 		err := tx.Where("chat_id = ?", chatID).First(&rec).Error
@@ -342,6 +341,16 @@ func (s *RemoteChatStore) BindProject(chatID, platform, projectPath, ownerID str
 		chat.Platform = platform
 		chat.OwnerID = ownerID
 		chat.PushProjectHistory(projectPath)
+	})
+}
+
+// RememberFolder pushes a folder onto the chat's MRU history, creating the
+// chat if needed, and leaves ProjectPath as it was.
+func (s *RemoteChatStore) RememberFolder(chatID, platform, folder, ownerID string) error {
+	return s.mutate(chatID, platform, func(chat *bot.Chat) {
+		chat.Platform = platform
+		chat.OwnerID = ownerID
+		chat.RememberFolder(folder)
 	})
 }
 

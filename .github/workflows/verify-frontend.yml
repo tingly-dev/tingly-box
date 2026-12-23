@@ -1,0 +1,60 @@
+name: Verify Frontend
+
+# The only PR-time check. It typechecks, tests and builds the frontend and
+# @tingly/projects, and runs frontend lint when a PR touches frontend/ or the
+# committed openapi.json its client is generated from.
+#
+# The Go-side checks (compile cli/gui, Projects and Remote tests, the IM and
+# Projects harness) no longer run per PR: daily.yml runs them once a day on
+# main, and release.yml gates every release on the harness and builds every
+# binary. See .design/ci.md.
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '!frontend/**/*.md'
+      # The client is generated from the committed spec (setup-frontend).
+      - 'openapi.json'
+      - '.github/actions/setup-frontend/**'
+      - '.github/workflows/verify-frontend.yml'
+      # The checks themselves (script/ci/README.md).
+      - 'script/ci/lib.sh'
+      - 'script/ci/setup/frontend.sh'
+      - 'script/ci/checks/frontend-*.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-frontend:
+    name: Compile frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Same install + codegen as the release build (build-frontend.yml).
+      - name: Set up frontend
+        uses: ./.github/actions/setup-frontend
+
+      # Each step is one script under script/ci/checks; run the same locally.
+      - name: Type check
+        run: script/ci/checks/frontend-typecheck.sh
+
+      - name: Build frontend
+        run: script/ci/checks/frontend-build.sh
+
+      # @tingly/projects (the Projects web UI) is type-clean, so its checks block.
+      - name: Projects web UI
+        run: script/ci/checks/frontend-projects.sh
+
+      - name: Unit tests
+        run: script/ci/checks/frontend-test.sh
+
+      - name: Lint
+        run: script/ci/checks/frontend-lint.sh

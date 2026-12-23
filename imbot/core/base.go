@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -107,6 +108,17 @@ func (b *BaseBot) UpdateConnected(connected bool) {
 	}
 }
 
+// SetAccountName records the bot's own platform identity (empty is ignored).
+func (b *BaseBot) SetAccountName(name string) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.status.AccountName = name
+}
+
 // UpdateAuthenticated updates the authenticated state
 func (b *BaseBot) UpdateAuthenticated(authenticated bool) {
 	b.mu.Lock()
@@ -165,6 +177,23 @@ func (b *BaseBot) ClearError() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.status.Error = ""
+}
+
+// MarkPaused records that the bot stays connected but holds off its platform
+// until the given time, with reason as the status error.
+func (b *BaseBot) MarkPaused(reason string, until time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.status.Error = reason
+	b.status.PausedUntil = until.Unix()
+}
+
+// ClearPause undoes MarkPaused.
+func (b *BaseBot) ClearPause() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.status.Error = ""
+	b.status.PausedUntil = 0
 }
 
 // Logger returns the logger

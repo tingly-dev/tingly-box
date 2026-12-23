@@ -324,3 +324,43 @@ func TestGormStoreHistoryDailyAppliesLimitAfterSelectingExtrema(t *testing.T) {
 		t.Fatalf("raw history lost full snapshot: %#v", raw[0])
 	}
 }
+
+func TestStoredRelayKeepsReadingAgeAcrossPulls(t *testing.T) {
+	store, err := NewGormStore(filepath.Join(t.TempDir(), "test.db"), logrus.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	source := now.Add(-time.Hour)
+	usage := &ProviderUsage{
+		ProviderUUID: "edge", ProviderType: ProviderTypeTinglyBox,
+		FetchedAt: now, UpstreamFetchedAt: &source,
+		Windows: []*UsageWindow{{Type: WindowTypeWeekly, Used: 30, Limit: 100, Unit: UsageUnitPercent}},
+	}
+	if err := store.Save(ctx, usage); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Get(ctx, usage.ProviderUUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := now.Add(-time.Minute)
+	history, err := store.History(ctx, HistoryQuery{ProviderUUID: usage.ProviderUUID, StartTime: &start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 1 || !history[0].readingTime().Equal(source) {
+		t.Fatalf("expected a recent pull with the original reading time, got %v", history)
+	}
+	if !got.FetchedAt.Equal(now) || !got.readingTime().Equal(source) {
+		t.Fatalf("local = %v, source = %v", got.FetchedAt, got.readingTime())
+	}
+	if f, _ := got.FreshnessAt(now, 30*time.Minute); f != FreshnessStale {
+		t.Errorf("freshness = %s, want stale", f)
+	}
+	if next := RelayUsage([]*ProviderUsage{got}); !next.FetchedAt.Equal(source) {
+		t.Errorf("next relay dated %v, want %v", next.FetchedAt, source)
+	}
+}

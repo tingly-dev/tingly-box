@@ -17,8 +17,8 @@
     "model_meta_fields": "可选字段：sources（string[]，支撑该条 model 具体数据/状态——context、max_output、note、deprecated、openai_endpoints——的参考链接）。用法与 provider_meta_fields 的 sources 相同，只是作用域缩小到单个 model：优先选官方文档/changelog/开源仓库 issue，其次官方博客；不确定来源、或多个 model 共享同一条 provider 级 sources 时就不必重复写。同样只在确实核实过这条 model 时添加，不必为未改动的 model 补齐历史。不进入 Go 的 ModelInfo 结构体，encoding/json 会静默丢弃——和 note/created/deprecated 一样，是给读源码的人看的引用轨迹，运行时/前端都看不到。首个试点：codex 模板（见 2026-09-18 的模型刷新）。",
     "token_limit_units": "context / max_output 一律写十进制整数：K=1000、M=1000000（1M=1000000、256K=256000、128K=128000、64K=64000），不写 2 的幂（1048576/262144/131072/65536）。官方给出的精确非整数值（如 gpt-3.5-turbo 的 16385）保持原样。"
   },
-  "version": "2.5.0",
-  "last_updated": "2026-10-08T00:00:00Z",
+  "version": "2.10.0",
+  "last_updated": "2026-12-22T00:00:00Z",
   "providers": {
     "aws-bedrock": {
       "id": "aws-bedrock",
@@ -40,6 +40,8 @@
       "api_style": "anthropic",
       "icon": "aws",
       "models": [
+        { "id": "global.anthropic.claude-haiku-5-5", "sources": ["https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html"] },
+        {"id": "global.anthropic.claude-fable-5-2", "sources": ["https://platform.claude.com/docs/en/models/overview"]},
         { "id": "anthropic.claude-opus-5-5" },
         { "id": "anthropic.claude-sonnet-5-5" },
         { "id": "anthropic.claude-fable-5-1" },
@@ -79,6 +81,7 @@
       "api_style": "anthropic",
       "icon": "vertexai",
       "models": [
+        {"id": "claude-fable-5-2", "context": 1000000, "max_output": 128000, "sources": ["https://platform.claude.com/docs/en/models/overview"]},
         { "id": "claude-opus-5-5" },
         { "id": "claude-sonnet-5-5" },
         { "id": "claude-fable-5-1" },
@@ -111,17 +114,69 @@
       "description": "Gemini models on GCP Vertex AI (service-account auth)",
       "type": "cloud",
       "api_doc": "https://cloud.google.com/vertex-ai/generative-ai/docs",
-      "model_doc": "https://cloud.google.com/vertex-ai/generative-ai/docs/models",
+      "model_doc": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions",
       "pricing_doc": "https://cloud.google.com/vertex-ai/generative-ai/pricing",
       "auth_type": "gcp_sa",
       "api_style": "google",
       "icon": "vertexai",
       "models": [
+        {
+          "id": "gemini-4-neon",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-11-18",
+          "note": "Available to verified enterprise customers in select regions.",
+          "sources": [
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon",
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions"
+          ]
+        },
+        {
+          "id": "gemini-4-carbon",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-11-10",
+          "sources": [
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon",
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions"
+          ]
+        },
+        {
+          "id": "gemini-4-argon",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-10-13",
+          "sources": [
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon",
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-11-12",
+          "sources": [
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen",
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions"
+          ]
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-09-02",
+          "sources": [
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash",
+            "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions"
+          ]
+        },
         { "id": "gemini-3-flash" },
-        { "id": "gemini-3.5-flash" },
-        { "id": "gemini-2.5-pro" },
-        { "id": "gemini-2.5-flash" },
-        { "id": "gemini-2.5-flash-lite" }
+        { "id": "gemini-3.5-flash" }
+      ],
+      "last_updated": "2026-11-23",
+      "sources": [
+        "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions"
       ]
     },
     "azure-openai": {
@@ -144,6 +199,22 @@
       "api_style": "openai",
       "icon": "azure",
       "models": [
+        {"id": "gpt-6.1-sol", "context": 1050000, "max_output": 128000, "sources": ["https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure"]},
+        {"id": "gpt-6.1-terra", "context": 1050000, "max_output": 128000, "sources": ["https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure"]},
+        {
+          "id": "gpt-6.2-astra",
+          "context": 1050000,
+          "max_output": 128000,
+          "created": "2026-11-17",
+          "sources": ["https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure"]
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "context": 1050000,
+          "max_output": 128000,
+          "created": "2026-11-17",
+          "sources": ["https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure"]
+        },
         {
           "id": "gpt-6-astra",
           "context": 1050000,
@@ -263,7 +334,7 @@
           ]
         }
       ],
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-11-23",
       "sources": [
         "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure",
         "https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule",
@@ -283,17 +354,44 @@
       "description": "Official OpenAI API service",
       "type": "official",
       "api_doc": "https://platform.openai.com/docs/quickstart",
-      "model_doc": "https://platform.openai.com/docs/models",
+      "model_doc": "https://developers.openai.com/api/docs/models",
       "pricing_doc": "https://platform.openai.com/docs/pricing",
       "base_url_openai": "https://api.openai.com/v1",
       "base_url_anthropic": null,
       "models": [
         {
+          "id": "gpt-6.3-astra",
+          "context": 1050000,
+          "max_output": 128000,
+          "created": "2026-12-11",
+          "recommended": true,
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+            "https://developers.openai.com/api/docs/changelog"
+          ]
+        },
+        {
+          "id": "gpt-6.2-cyber",
+          "context": 1050000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "openai_endpoints": [
+            "responses"
+          ],
+          "note": "Requires Daybreak Red approval and access_programs.cyber set to daybreak_red.",
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.2-cyber",
+            "https://developers.openai.com/api/docs/changelog"
+          ]
+        },
+        {"id": "gpt-6.2-sol", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/guides/latest-model", "https://developers.openai.com/api/docs/changelog"], "created": "2026-11-17", "recommended": true},
+        {"id": "gpt-6.2-astra", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/guides/latest-model", "https://developers.openai.com/api/docs/changelog"], "created": "2026-11-17"},
+        {"id": "gpt-6.1-terra", "context": 1050000, "max_output": 128000, "sources": ["https://developers.openai.com/api/docs/models/gpt-6.1-terra", "https://developers.openai.com/api/docs/changelog"], "created": "2026-10-26"},
+        {
           "id": "gpt-6-astra",
           "context": 1050000,
           "max_output": 128000,
-          "created": "2026-09-03",
-          "recommended": true
+          "created": "2026-09-03"
         },
         {
           "id": "gpt-6.1-sol",
@@ -318,8 +416,7 @@
           "id": "gpt-5.6-sol",
           "context": 1050000,
           "max_output": 128000,
-          "created": "2026-07",
-          "recommended": true
+          "created": "2026-07"
         },
         {
           "id": "gpt-5.6-terra",
@@ -376,21 +473,27 @@
           "context": 1000000,
           "max_output": 32000,
           "created": "2025-04",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4.1-mini",
           "context": 1000000,
           "max_output": 32000,
           "created": "2025-04",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4.1-nano",
           "context": 1000000,
           "max_output": 32000,
           "created": "2025-04",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-luna",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -399,21 +502,27 @@
           "context": 128000,
           "max_output": 16000,
           "created": "2024-05",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4o-mini",
           "context": 128000,
           "max_output": 16000,
           "created": "2024-07",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4",
           "context": 8000,
           "max_output": 8000,
           "created": "2023-03",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -422,7 +531,7 @@
           "context": 128000,
           "max_output": 4000,
           "created": "2024-04",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -431,7 +540,7 @@
           "context": 16385,
           "max_output": 4000,
           "created": "2023-11",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-terra",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -439,15 +548,15 @@
           "id": "o3",
           "context": 200000,
           "max_output": 100000,
-          "deprecated": "o3-2025-04-16 snapshot shutdown scheduled 2026-12-11",
-          "note": "replaced by gpt-5.6-sol",
+          "deprecated": "shut down 2026-12-11",
+          "note": "replaced by gpt-6.2-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "o3-mini",
           "context": 200000,
           "max_output": 100000,
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -455,7 +564,7 @@
           "id": "o1",
           "context": 200000,
           "max_output": 100000,
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -471,7 +580,7 @@
       "supports_models_endpoint": true,
       "icon": "openai",
       "openai_endpoint_mode": "both",
-      "last_updated": "2026-10-08",
+      "last_updated": "2026-12-22",
       "sources": [
         "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
         "https://developers.openai.com/api/docs/models/gpt-6-astra",
@@ -499,6 +608,25 @@
       "base_url_openai": null,
       "base_url_anthropic": "https://api.anthropic.com",
       "models": [
+        {
+          "id": "claude-opus-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
+        {"id": "claude-fable-5-2", "context": 1000000, "max_output": 128000, "sources": ["https://platform.claude.com/docs/en/models/overview"]},
         {
           "id": "claude-haiku-5-5",
           "context": 1000000,
@@ -600,6 +728,7 @@
         },
         {
           "id": "claude-sonnet-4-5-20250929",
+          "deprecated": "retired 2026-11-30",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -617,6 +746,7 @@
         },
         {
           "id": "claude-opus-4-5-20251101",
+          "deprecated": "retirement scheduled 2027-01-22",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -676,8 +806,9 @@
       "supports_models_endpoint": true,
       "web_search_schema": "web_search_anthropic",
       "icon": "anthropic",
-      "last_updated": "2026-10-08",
+      "last_updated": "2026-12-22",
       "sources": [
+        "https://platform.claude.com/docs/en/build-with-claude/effort",
         "https://platform.claude.com/docs/en/models/overview",
         "https://platform.claude.com/docs/en/about-claude/model-deprecations",
         "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
@@ -702,6 +833,32 @@
       "base_url_openai": null,
       "base_url_anthropic": "https://api.anthropic.com",
       "models": [
+        {
+          "id": "claude-opus-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-12-21",
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
+        {
+          "id": "claude-fable-5-2",
+          "context": 1000000,
+          "max_output": 128000,
+          "sources": [
+            "https://platform.claude.com/docs/en/models/overview"
+          ]
+        },
         {
           "id": "claude-haiku-5-5",
           "context": 1000000,
@@ -731,6 +888,7 @@
         },
         {
           "id": "claude-sonnet-4-5",
+          "deprecated": "retired 2026-11-30",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -745,6 +903,7 @@
         },
         {
           "id": "claude-opus-4-5",
+          "deprecated": "retirement scheduled 2027-01-22",
           "context": 200000,
           "max_output": 64000,
           "legacy": true,
@@ -793,8 +952,10 @@
       "oauth_provider": "claude_code",
       "web_search_schema": "web_search_anthropic",
       "icon": "claudecode",
-      "last_updated": "2026-10-08",
+      "last_updated": "2026-12-22",
       "sources": [
+        "https://platform.claude.com/docs/en/build-with-claude/effort",
+        "https://platform.claude.com/docs/en/about-claude/model-deprecations",
         "https://www.anthropic.com/claude-fable-and-mythos-5-1",
         "https://www.anthropic.com/claude-opus-5-5",
         "https://platform.claude.com/docs/en/models/overview",
@@ -816,49 +977,102 @@
       "description": "ChatGPT Code API via OAuth authorization",
       "auth_type": "oauth",
       "api_doc": "https://platform.openai.com/docs/guides/function-calling",
-      "model_doc": "https://platform.openai.com/docs/models",
+      "model_doc": "https://learn.chatgpt.com/docs/models",
       "pricing_doc": "https://platform.openai.com/pricing",
       "base_url_openai": "https://chatgpt.com/backend-api",
       "base_url_anthropic": null,
       "models": [
         {
+          "id": "gpt-6.3-astra",
+          "context": 272000,
+          "max_output": 128000,
+          "created": "2026-12-11",
+          "note": "Codex 默认上下文 272000，最大上下文 872000",
+          "openai_endpoints": ["responses"],
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+            "https://developers.openai.com/api/docs/changelog",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ]
+        },
+        {
+          "id": "gpt-6.3-astra:fast",
+          "context": 272000,
+          "max_output": 128000,
+          "created": "2026-12-11",
+          "note": "Fast 模式，使用 priority 服务层级（2x speed，消耗更高）；Codex 默认上下文 272000，最大上下文 872000",
+          "openai_endpoints": ["responses"],
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+            "https://developers.openai.com/api/docs/changelog",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ]
+        },
+        {"id": "gpt-6.2-sol", "context": 500000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
+        {"id": "gpt-6.2-sol:fast", "context": 500000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client. Tingly Box virtual :fast suffix selects the priority service tier, not a separate upstream model ID.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
+        {"id": "gpt-6.2-astra", "context": 272000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
+        {"id": "gpt-6.2-astra:fast", "context": 272000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client. Tingly Box virtual :fast suffix selects the priority service tier, not a separate upstream model ID.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
+        {
           "id": "gpt-6.1-terra",
           "context": 500000,
           "note": "Codex 模型；默认上下文 500000，最大上下文 872000（依据 Codex 模型目录）",
           "openai_endpoints": ["responses"],
-          "sources": ["https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]
+          "sources": [
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json",
+            "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+            "https://developers.openai.com/api/docs/changelog"
+          ],
+          "max_output": 128000,
+          "created": "2026-10-26"
         },
         {
           "id": "gpt-6.1-terra:fast",
           "context": 500000,
           "note": "Codex 模型 · Fast 模式，请求 OpenAI 优先算力通道（Codex 模型目录标注 1.5x speed）；默认上下文 500000，最大上下文 872000",
           "openai_endpoints": ["responses"],
-          "sources": ["https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]
+          "sources": [
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json",
+            "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+            "https://developers.openai.com/api/docs/changelog"
+          ],
+          "max_output": 128000,
+          "created": "2026-10-26"
         },
         {
           "id": "gpt-6.1-sol",
-          "context": 272000,
+          "context": 500000,
           "max_output": 128000,
           "created": "2026-09-29",
-          "note": "接近 gpt-6-astra 性能但成本更低，适合复杂编码、computer use 与专业工作；按账户套餐、灰度进度和工作区设置开放；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
-          "openai_endpoints": ["responses"],
-          "sources": ["https://developers.openai.com/api/docs/changelog", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]
+          "note": "接近 gpt-6-astra 性能但成本更低，适合复杂编码、computer use 与专业工作；按账户套餐、灰度进度和工作区设置开放；Codex 默认上下文 500000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "openai_endpoints": [
+            "responses"
+          ],
+          "sources": [
+            "https://developers.openai.com/api/docs/changelog",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json",
+            "https://learn.chatgpt.com/docs/models?surface=cli"
+          ]
         },
         {
           "id": "gpt-6.1-sol:fast",
-          "context": 272000,
+          "context": 500000,
           "max_output": 128000,
           "created": "2026-09-29",
-          "note": "接近 gpt-6-astra 性能的模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持（Codex 模型目录 priority 档位标注 2x speed, increased usage）；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
-          "openai_endpoints": ["responses"],
-          "sources": ["https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]
+          "note": "接近 gpt-6-astra 性能的模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持（Codex 模型目录 priority 档位标注 2x speed, increased usage）；Codex 默认上下文 500000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "openai_endpoints": [
+            "responses"
+          ],
+          "sources": [
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json",
+            "https://learn.chatgpt.com/docs/models?surface=cli"
+          ]
         },
         {
           "id": "gpt-6-sol",
           "context": 272000,
           "max_output": 128000,
           "created": "2026-09-22",
-          "note": "上一代主力模型（Codex 模型目录描述为 Previous generation workhorse model，最新主力为 gpt-6.1-sol），适合复杂编码和长程 Agent 工作流；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "上一代主力模型（Codex 模型目录描述为 Previous generation workhorse model），适合复杂编码和长程 Agent 工作流；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
           "openai_endpoints": ["responses"],
           "sources": [
             "https://learn.chatgpt.com/docs/models",
@@ -902,7 +1116,7 @@
           "context": 272000,
           "max_output": 128000,
           "created": "2026-09-03",
-          "note": "最新旗舰模型，代码/应用/研究综合能力最强；Codex 仓库模型目录（models.json）中已为 visibility=list、最低客户端版本 0.153.0，按账户套餐、灰度进度和工作区设置开放（企业版需管理员在后台开启）；旧版客户端或未展示时可在 config.toml 显式设置 model = \"gpt-6-astra\"；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "上一代旗舰模型，适合代码/应用/研究工作；Codex 仓库模型目录（models.json）中已为 visibility=list、最低客户端版本 0.153.0，按账户套餐、灰度进度和工作区设置开放（企业版需管理员在后台开启）；旧版客户端或未展示时可在 config.toml 显式设置 model = \"gpt-6-astra\"；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
           "openai_endpoints": ["responses"],
           "sources": [
             "https://learn.chatgpt.com/docs/models",
@@ -916,7 +1130,7 @@
           "context": 272000,
           "max_output": 128000,
           "created": "2026-09-03",
-          "note": "最新旗舰模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持（Codex 模型目录 priority 档位标注 2x speed, increased usage）；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "上一代旗舰模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持（Codex 模型目录 priority 档位标注 2x speed, increased usage）；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
           "openai_endpoints": ["responses"],
           "sources": ["https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]
         },
@@ -925,40 +1139,52 @@
           "context": 272000,
           "max_output": 128000,
           "created": "2026-07-09",
-          "note": "上一代旗舰模型，适合复杂编码、长程 Agent 和高难度推理；Codex 模型目录已将其标为旧模型并指向 gpt-6-sol；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.2-sol",
           "openai_endpoints": ["responses"],
           "sources": [
             "https://learn.chatgpt.com/docs/models",
             "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
-          ]
+          ],
+          "deprecated": "removed from most Codex model pickers 2026-12-02"
         },
         {
           "id": "gpt-5.6-sol:fast",
           "context": 272000,
           "max_output": 128000,
           "created": "2026-07-09",
-          "note": "旗舰模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
-          "openai_endpoints": ["responses"]
-        },
-        {
-          "id": "gpt-5.6-terra",
-          "context": 272000,
-          "max_output": 128000,
-          "created": "2026-07-09",
-          "note": "上一代平衡模型，适合常规开发任务；已取代于 2026-08-31 退役的 gpt-5.4，Codex 模型目录已指向 gpt-6-sol；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.2-sol",
           "openai_endpoints": ["responses"],
+          "deprecated": "removed from most Codex model pickers 2026-12-02",
           "sources": [
             "https://learn.chatgpt.com/docs/models",
             "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
           ]
         },
         {
+          "id": "gpt-5.6-terra",
+          "context": 272000,
+          "max_output": 128000,
+          "created": "2026-07-09",
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.1-terra",
+          "openai_endpoints": ["responses"],
+          "sources": [
+            "https://learn.chatgpt.com/docs/models",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ],
+          "deprecated": "removed from most Codex model pickers 2026-12-02"
+        },
+        {
           "id": "gpt-5.6-terra:fast",
           "context": 272000,
           "max_output": 128000,
           "created": "2026-07-09",
-          "note": "平衡模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
-          "openai_endpoints": ["responses"]
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.1-terra",
+          "openai_endpoints": ["responses"],
+          "deprecated": "removed from most Codex model pickers 2026-12-02",
+          "sources": [
+            "https://learn.chatgpt.com/docs/models",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ]
         },
         {
           "id": "gpt-5.6-luna",
@@ -985,7 +1211,7 @@
       "oauth_provider": "codex",
       "icon": "codex",
       "openai_endpoint_mode": "responses",
-      "last_updated": "2026-10-27",
+      "last_updated": "2026-12-22",
       "sources": [
         "https://learn.chatgpt.com/docs/models",
         "https://learn.chatgpt.com/docs/changelog?type=codex-cli",
@@ -1013,8 +1239,36 @@
       "base_url_anthropic": null,
       "models": [
         {
+          "id": "gemini-4-neon",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-11-18",
+          "sources": ["https://aistudio.google.com/docs/models/gemini-4-neon"]
+        },
+        {
+          "id": "gemini-4-carbon",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-11-10",
+          "sources": ["https://aistudio.google.com/docs/models/gemini-4-carbon"]
+        },
+        {
+          "id": "gemini-4-argon",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-10-13",
+          "sources": ["https://aistudio.google.com/docs/models/gemini-4-argon"]
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "context": 1000000,
+          "max_output": 64000,
+          "created": "2026-11-12",
+          "sources": ["https://aistudio.google.com/docs/models/gemini-4-hydrogen"]
+        },
+        {
           "id": "gemini-3.8-flash",
-          "context": 1024000,
+          "context": 1000000,
           "max_output": 64000,
           "sources": ["https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash"]
         },
@@ -1022,7 +1276,12 @@
           "id": "gemini-3.7-flash",
           "context": 1024000,
           "max_output": 64000,
-          "sources": ["https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash"]
+          "sources": [
+            "https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash",
+            "https://aistudio.google.com/docs/deprecations"
+          ],
+          "legacy": true,
+          "deprecated": "API requests route to gemini-3.8-flash"
         },
         {
           "id": "gemini-3.6-flash",
@@ -1041,7 +1300,12 @@
           "context": 1024000,
           "max_output": 64000,
           "created": "2026-05",
-          "sources": ["https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash"]
+          "sources": [
+            "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash",
+            "https://aistudio.google.com/docs/deprecations"
+          ],
+          "legacy": true,
+          "deprecated": "API requests route to gemini-3.6-flash"
         },
         {
           "id": "gemini-3.1-flash-lite",
@@ -1059,9 +1323,12 @@
           "id": "gemini-3.1-pro-preview",
           "context": 1024000,
           "max_output": 64000,
-          "created": "2026-01",
-          "note": "preview; highest current Pro-tier id, no non-preview GA id published yet",
-          "sources": ["https://ai.google.dev/gemini-api/docs/models/gemini-3.1-pro-preview"]
+          "created": "2026-02-19",
+          "note": "Preview endpoint",
+          "sources": [
+            "https://ai.google.dev/gemini-api/docs/models/gemini-3.1-pro-preview",
+            "https://aistudio.google.com/docs/deprecations"
+          ]
         },
         {
           "id": "gemini-3-flash-preview",
@@ -1076,14 +1343,16 @@
       ],
       "supports_models_endpoint": true,
       "icon": "gemini",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-11-23",
       "sources": [
         "https://ai.google.dev/gemini-api/docs/models",
         "https://ai.google.dev/gemini-api/docs/deprecations",
         "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
         "https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash",
         "https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash",
-        "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite"
+        "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
+        "https://aistudio.google.com/docs/changelog",
+        "https://aistudio.google.com/docs/deprecations"
       ]
     },
     "gemini-cli": {
@@ -1096,7 +1365,7 @@
       "region": "global",
       "plan": "oauth",
       "website": "https://ai.google.dev",
-      "description": "Google Gemini API via OAuth authorization (NOTE: Google folded Gemini CLI's free/Pro/Ultra OAuth tiers into Antigravity CLI starting 2026-06-18 per developers.googleblog.com; verify current availability before routing new traffic, this entry may need to be consolidated into the antigravity provider)",
+      "description": "Gemini CLI OAuth for Gemini Code Assist Standard and Enterprise accounts. Individual free, Google AI Pro, and Google AI Ultra access moved to Antigravity on 2026-06-18.",
       "auth_type": "oauth",
       "api_doc": "https://ai.google.dev/gemini-api/docs/oauth",
       "model_doc": "https://ai.google.dev/gemini-api/docs/models",
@@ -1150,7 +1419,7 @@
       "supports_models_endpoint": true,
       "oauth_provider": "gemini",
       "icon": "gemini",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-11-23",
       "sources": [
         "https://github.com/google-gemini/gemini-cli/discussions/27274",
         "https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/",
@@ -1167,7 +1436,7 @@
       "region": "global",
       "plan": "oauth",
       "website": "https://antigravity.google",
-      "description": "Google Antigravity agentic IDE via Google OAuth (Code Assist endpoint). Exposes Gemini 3, Anthropic Claude, and an OpenAI open model.",
+      "description": "Google Antigravity via Google OAuth (Code Assist). Model availability depends on the Google plan and account entitlements.",
       "auth_type": "oauth",
       "api_doc": "https://antigravity.google/docs",
       "model_doc": "https://antigravity.google/docs/models",
@@ -1175,16 +1444,146 @@
       "base_url_openai": "https://cloudcode-pa.googleapis.com",
       "base_url_anthropic": null,
       "models": [
-        { "id": "gemini-3-pro-high" },
-        { "id": "gemini-3-pro-low" },
-        { "id": "gemini-3-flash" },
-        { "id": "claude-sonnet-4-6" },
-        { "id": "claude-opus-4-6-thinking" },
-        { "id": "gpt-oss-120b-medium" }
+        {
+          "id": "gemini-4-neon-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-neon-medium",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-neon-low",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-neon-xhigh",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-carbon-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-carbon-medium",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-carbon-low",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-argon-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-argon-medium",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-hydrogen-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-hydrogen-medium",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-hydrogen-low",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-4-hydrogen-xhigh",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-3.8-flash-medium",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-3.8-flash-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-3.7-flash-medium",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-3.7-flash-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-3.6-flash-medium",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-3.6-flash-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "gemini-3.1-pro-high",
+          "sources": ["https://antigravity.google/docs/cli/headless/"]
+        },
+        {
+          "id": "claude-opus-5-5-medium",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-opus-5-5-low",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-opus-5-5-high",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-opus-5-5-max",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-sonnet-5-5-medium",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-sonnet-5-5-low",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-sonnet-5-5-high",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-sonnet-5-5-max",
+          "sources": ["https://antigravity.google/docs/enterprise"]
+        },
+        {
+          "id": "claude-sonnet-4-6",
+          "legacy": true,
+          "deprecated": "Removal scheduled for 2026-11-30",
+          "sources": ["https://antigravity.google/docs/models"]
+        },
+        {
+          "id": "claude-opus-4-6-thinking",
+          "legacy": true,
+          "deprecated": "Removal scheduled for 2026-11-30",
+          "sources": ["https://antigravity.google/docs/models"]
+        },
+        {
+          "id": "gpt-oss-120b-medium",
+          "legacy": true,
+          "deprecated": "Removal scheduled for 2026-11-30",
+          "sources": ["https://antigravity.google/docs/models"]
+        }
       ],
       "supports_models_endpoint": false,
       "oauth_provider": "antigravity",
-      "icon": "google"
+      "icon": "google",
+      "last_updated": "2026-11-23",
+      "sources": [
+        "https://antigravity.google/docs/models",
+        "https://antigravity.google/docs/cli/headless/",
+        "https://antigravity.google/docs/enterprise"
+      ]
     },
     "x-ai": {
       "id": "x-ai",
@@ -1344,20 +1743,6 @@
       "base_url_anthropic": "https://api.deepseek.com/anthropic",
       "models": [
         {
-          "id": "deepseek-chat",
-          "context": 128000,
-          "max_output": 8000,
-          "deprecated": "shutdown scheduled 2026-07-24 (legacy alias; maps to deepseek-v4-flash non-thinking/thinking mode)",
-          "sources": ["https://api-docs.deepseek.com/updates"]
-        },
-        {
-          "id": "deepseek-reasoner",
-          "context": 128000,
-          "max_output": 64000,
-          "deprecated": "shutdown scheduled 2026-07-24 (legacy alias; maps to deepseek-v4-flash non-thinking/thinking mode)",
-          "sources": ["https://api-docs.deepseek.com/updates"]
-        },
-        {
           "id": "deepseek-flash",
           "context": 1000000,
           "max_output": 384000,
@@ -1366,6 +1751,36 @@
             "chat",
             "responses"
           ],
+          "sources": [
+            "https://api-docs.deepseek.com/quick_start/pricing",
+            "https://api-docs.deepseek.com/updates"
+          ],
+          "note": "Serves DeepSeek-V4.1-Flash-1017 and supports vision input."
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "context": 1000000,
+          "max_output": 384000,
+          "openai_endpoints": [
+            "chat",
+            "responses"
+          ],
+          "sources": [
+            "https://api-docs.deepseek.com/quick_start/pricing",
+            "https://api-docs.deepseek.com/updates"
+          ],
+          "note": "Serves DeepSeek-V4-Pro-0813."
+        },
+        {
+          "id": "deepseek-v4-flash-vision-exp",
+          "context": 1000000,
+          "max_output": 384000,
+          "openai_endpoints": [
+            "chat",
+            "responses"
+          ],
+          "legacy": true,
+          "deprecated": "Retired model ID routed to deepseek-flash",
           "sources": [
             "https://api-docs.deepseek.com/quick_start/pricing",
             "https://api-docs.deepseek.com/updates"
@@ -1380,21 +1795,8 @@
             "responses"
           ],
           "deprecated": "retired 2026-09-10; name temporarily routed to deepseek-flash (DeepSeek-V4.1-Flash), billed at Flash price",
-          "note": "legacy alias of deepseek-flash",
+          "note": "Legacy alias routed to deepseek-flash (DeepSeek-V4.1-Flash-1017).",
           "legacy": true,
-          "sources": [
-            "https://api-docs.deepseek.com/quick_start/pricing",
-            "https://api-docs.deepseek.com/updates"
-          ]
-        },
-        {
-          "id": "deepseek-v4-pro",
-          "context": 1000000,
-          "max_output": 384000,
-          "openai_endpoints": [
-            "chat",
-            "responses"
-          ],
           "sources": [
             "https://api-docs.deepseek.com/quick_start/pricing",
             "https://api-docs.deepseek.com/updates"
@@ -1403,7 +1805,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "deepseek",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-11-23",
       "sources": [
         "https://api-docs.deepseek.com/quick_start/pricing",
         "https://api-docs.deepseek.com/updates"
@@ -1427,6 +1829,10 @@
       "base_url_openai": "https://api.mistral.ai/v1",
       "base_url_anthropic": null,
       "models": [
+        {"id": "zai-glm-5-4", "context": 1000000, "sources": ["https://docs.mistral.ai/models/zai-glm-5-4"]},
+        {"id": "deepseek-v4-1-flash-1017", "context": 1000000, "max_output": 128000, "sources": ["https://docs.mistral.ai/models/deepseek-v4-flash-1017"]},
+        {"id": "zai-glm-5-3-flash", "context": 1000000, "max_output": 128000, "sources": ["https://docs.mistral.ai/models/zai-glm-5-3-flash"]},
+        {"id": "mistral-large-4", "context": 1000000, "sources": ["https://docs.mistral.ai/models/mistral-large-4-0"]},
         {
           "id": "mistral-large-2512",
           "context": 256000,
@@ -1494,7 +1900,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "mistral",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://docs.mistral.ai/models/overview",
         "https://docs.mistral.ai/models/mistral-medium-3-5-26-04",
@@ -1521,6 +1927,11 @@
       "base_url_openai": "https://dashscope.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://dashscope.aliyuncs.com/apps/anthropic",
       "models": [
+        {"id": "qwen4-max", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/text-generation-model"]},
+        {"id": "qwen4-35b-a3b", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/text-generation-model"]},
+        {"id": "MiniMax/MiniMax-M4", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/text-generation-model"]},
+        {"id": "antdigital/Ling-3.1-flash", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/newly-released-models"]},
+        {"id": "kimi-k3.1-pro", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/kimi-k3-1-pro"]},
         {
           "id": "qwen-max",
           "context": 32000,
@@ -1609,7 +2020,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "qwen",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://www.alibabacloud.com/help/en/model-studio/models",
         "https://help.aliyun.com/zh/model-studio/models",
@@ -1637,6 +2048,9 @@
       "base_url_openai": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://dashscope-intl.aliyuncs.com/apps/anthropic",
       "models": [
+        {"id": "qwen4-max", "context": 1000000, "sources": ["https://www.alibabacloud.com/help/en/model-studio/text-generation-model"]},
+        {"id": "qwen4-35b-a3b", "context": 1000000, "sources": ["https://www.alibabacloud.com/help/en/model-studio/text-generation-model"]},
+        {"id": "kimi-k3.1-pro", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/kimi-k3-1-pro"]},
         {
           "id": "qwen-max",
           "context": 128000,
@@ -1725,7 +2139,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "qwen",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://www.alibabacloud.com/help/en/model-studio/models",
         "https://www.alibabacloud.com/help/en/model-studio/anthropic-api-messages",
@@ -1933,29 +2347,90 @@
       "base_url_openai": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic",
       "models": [
-        { "id": "auto", "note": "platform routing model: picks an underlying model per request" },
-        { "id": "qwen3.8-max", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.8-flash", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.7-max", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.7-plus", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.6-flash", "context": 1000000, "max_output": 64000 },
-        { "id": "deepseek-v4.1-flash", "context": 1000000, "max_output": 384000 },
-        { "id": "deepseek-v4-pro", "context": 1000000, "max_output": 384000 },
-        { "id": "deepseek-v4-pro-0813", "context": 1000000, "max_output": 384000 },
-        { "id": "deepseek-v4-flash-0731" },
-        { "id": "glm-5.3" },
-        { "id": "glm-5.2" }
+        {"id": "qwen4-max", "context": 1000000, "sources": ["https://help.aliyun.com/zh/model-studio/token-plan-personal-overview"]},
+        {"id": "glm-5.4", "sources": ["https://help.aliyun.com/zh/model-studio/token-plan-personal-overview"]},
+        {
+          "id": "auto",
+          "note": "platform routing model: picks an underlying model per request"
+        },
+        {
+          "id": "qwen4-max-preview",
+          "context": 1000000,
+          "deprecated": "Preview retired; requests route to qwen4-max at standard pricing",
+          "note": "Official maximum 393216 tokens shared by thinking and answer during preview",
+          "sources": [
+            "https://help.aliyun.com/zh/model-studio/token-plan-personal-overview",
+            "https://help.aliyun.com/zh/model-studio/qwen4-max-preview"
+          ]
+        },
+        {
+          "id": "qwen3.8-max",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.8-flash",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.7-max",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.7-plus",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.6-flash",
+          "context": 1000000,
+          "max_output": 64000
+        },
+        {
+          "id": "deepseek-v4.1-flash",
+          "context": 1000000,
+          "max_output": 384000
+        },
+        {
+          "id": "deepseek-v4.1-flash-1017"
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "context": 1000000,
+          "max_output": 384000
+        },
+        {
+          "id": "deepseek-v4-pro-0813",
+          "context": 1000000,
+          "max_output": 384000
+        },
+        {
+          "id": "deepseek-v4-flash-0731"
+        },
+        {
+          "id": "glm-5.3"
+        },
+        {
+          "id": "glm-5.2"
+        },
+        {
+          "id": "decision-model-preview",
+          "note": "Limited-time preview"
+        }
       ],
       "supports_models_endpoint": false,
       "icon": "qwen",
-      "last_updated": "2026-09-30",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://help.aliyun.com/zh/model-studio/token-plan-overview",
         "https://help.aliyun.com/zh/model-studio/token-plan-personal-overview",
         "https://help.aliyun.com/zh/model-studio/token-plan-team-overview",
         "https://help.aliyun.com/en/model-studio/token-plan-team-quickstart",
         "https://help.aliyun.com/en/model-studio/base-url",
-        "https://help.aliyun.com/zh/model-studio/text-generation-model"
+        "https://help.aliyun.com/zh/model-studio/text-generation-model",
+        "https://help.aliyun.com/zh/model-studio/qwen4-max-preview"
       ]
     },
     "dashscope-intl-token": {
@@ -1976,27 +2451,84 @@
       "base_url_openai": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
       "base_url_anthropic": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/apps/anthropic",
       "models": [
-        { "id": "auto", "note": "platform routing model: picks an underlying model per request" },
-        { "id": "qwen3.8-max", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.8-flash", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.7-max", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.7-plus", "context": 1000000, "max_output": 128000 },
-        { "id": "qwen3.6-flash", "context": 1000000, "max_output": 64000 },
-        { "id": "deepseek-v4.1-flash", "context": 1000000, "max_output": 384000 },
-        { "id": "deepseek-v4-pro", "context": 1000000, "max_output": 384000 },
-        { "id": "deepseek-v4-pro-0813", "context": 1000000, "max_output": 384000 },
-        { "id": "deepseek-v4-flash-0731" },
-        { "id": "glm-5.3" },
-        { "id": "glm-5.2" }
+        {"id": "qwen4-max", "context": 1000000, "sources": ["https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview"]},
+        {"id": "glm-5.4", "sources": ["https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview"]},
+        {
+          "id": "auto",
+          "note": "platform routing model: picks an underlying model per request"
+        },
+        {
+          "id": "qwen4-max-preview",
+          "context": 1000000,
+          "deprecated": "Preview retired; requests route to qwen4-max at standard pricing",
+          "note": "Official maximum 393216 tokens shared by thinking and answer during preview",
+          "sources": [
+            "https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview",
+            "https://help.aliyun.com/zh/model-studio/qwen4-max-preview"
+          ]
+        },
+        {
+          "id": "qwen3.8-max",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.8-flash",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.7-max",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.7-plus",
+          "context": 1000000,
+          "max_output": 128000
+        },
+        {
+          "id": "qwen3.6-flash",
+          "context": 1000000,
+          "max_output": 64000
+        },
+        {
+          "id": "deepseek-v4.1-flash",
+          "context": 1000000,
+          "max_output": 384000
+        },
+        {
+          "id": "deepseek-v4.1-flash-1017"
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "context": 1000000,
+          "max_output": 384000
+        },
+        {
+          "id": "deepseek-v4-pro-0813",
+          "context": 1000000,
+          "max_output": 384000
+        },
+        {
+          "id": "deepseek-v4-flash-0731"
+        },
+        {
+          "id": "glm-5.3"
+        },
+        {
+          "id": "glm-5.2"
+        }
       ],
       "supports_models_endpoint": false,
       "icon": "qwen",
-      "last_updated": "2026-09-30",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://www.alibabacloud.com/help/en/model-studio/token-plan-overview",
         "https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview",
         "https://www.alibabacloud.com/help/en/model-studio/base-url",
-        "https://www.alibabacloud.com/help/en/model-studio/text-generation-model"
+        "https://www.alibabacloud.com/help/en/model-studio/text-generation-model",
+        "https://help.aliyun.com/zh/model-studio/qwen4-max-preview"
       ]
     },
     "qianwenaiapi": {
@@ -2665,6 +3197,8 @@
       "base_url_openai": "https://api.minimaxi.com/v1",
       "base_url_anthropic": "https://api.minimaxi.com/anthropic",
       "models": [
+        {"id": "MiniMax-M4", "context": 1000000, "sources": ["https://platform.minimax.cn/docs/api-reference/text-anthropic-api"]},
+        {"id": "MiniMax-M3.1-Flash", "context": 1000000, "sources": ["https://platform.minimax.cn/docs/guides/models-intro"]},
         {
           "id": "MiniMax-M2",
           "context": 200000,
@@ -2754,7 +3288,7 @@
       ],
       "supports_models_endpoint": false,
       "icon": "minimax",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://www.minimax.io/blog/minimax-m3",
         "https://www.minimax.io/models/text/m3",
@@ -2781,6 +3315,8 @@
       "base_url_openai": "https://api.minimax.io/v1",
       "base_url_anthropic": "https://api.minimax.io/anthropic",
       "models": [
+        {"id": "MiniMax-M4", "context": 1000000, "sources": ["https://platform.minimax.io/docs/api-reference/text-anthropic-api"]},
+        {"id": "MiniMax-M3.1-Flash", "context": 1000000, "sources": ["https://platform.minimax.io/docs/guides/models-intro"]},
         {
           "id": "MiniMax-M2",
           "context": 200000,
@@ -2870,7 +3406,7 @@
       ],
       "supports_models_endpoint": false,
       "icon": "minimax",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://www.minimax.io/blog/minimax-m3",
         "https://www.minimax.io/models/text/m3",
@@ -2897,6 +3433,7 @@
       "base_url_openai": "https://api.z.ai/api/paas/v4",
       "base_url_anthropic": "https://api.z.ai/api/anthropic",
       "models": [
+        {"id": "glm-5.4", "context": 1000000, "sources": ["https://docs.z.ai/guides/llm/glm-5.4"]},
         {
           "id": "glm-4.5",
           "context": 128000,
@@ -2929,7 +3466,7 @@
           "context": 1000000,
           "max_output": 128000,
           "created": "2026-08",
-          "note": "same base model as GLM-5.2, post-training improvements",
+          "note": "same base model as GLM-5.2, post-training improvements. Text input. Reasoning is always enabled with low, high, and max effort.",
           "sources": [
             "https://docs.z.ai/guides/llm/glm-5.3",
             "https://docs.z.ai/release-notes/new-released"
@@ -2956,7 +3493,7 @@
       "supports_models_endpoint": true,
       "web_search_schema": "web_search_glm",
       "icon": "zhipu",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://docs.z.ai/guides/llm/glm-5.3",
         "https://docs.z.ai/guides/llm/glm-5.3-flash",
@@ -2977,11 +3514,22 @@
       "description": "ZAI API service For GLM Coding Plan (International)",
       "type": "official",
       "api_doc": "https://docs.z.ai/guides/develop/http/introduction",
-      "model_doc": "https://docs.z.ai/guides/overview/pricing",
+      "model_doc": "https://docs.z.ai/devpack/latest-model",
       "pricing_doc": "https://docs.z.ai/guides/overview/pricing",
       "base_url_openai": "https://api.z.ai/api/coding/paas/v4",
       "base_url_anthropic": "https://api.z.ai/api/anthropic",
       "models": [
+        {
+          "id": "glm-5.4",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-11-23",
+          "note": "Coding Plan model with video, image, text, and file input.",
+          "sources": [
+            "https://docs.z.ai/devpack/latest-model",
+            "https://docs.z.ai/guides/llm/glm-5.4"
+          ]
+        },
         {
           "id": "glm-5.3",
           "context": 1000000,
@@ -2990,7 +3538,8 @@
           "sources": [
             "https://docs.z.ai/devpack/overview",
             "https://docs.z.ai/guides/llm/glm-5.3"
-          ]
+          ],
+          "note": "Text input. Reasoning is always enabled with low, high, and max effort."
         },
         {
           "id": "glm-5.3-flash",
@@ -3027,7 +3576,7 @@
       "supports_models_endpoint": true,
       "web_search_schema": "web_search_glm",
       "icon": "zhipu",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-11-24",
       "sources": [
         "https://docs.z.ai/devpack/overview",
         "https://docs.z.ai/guides/llm/glm-5.3",
@@ -3053,6 +3602,7 @@
       "base_url_openai": "https://open.bigmodel.cn/api/paas/v4",
       "base_url_anthropic": "https://open.bigmodel.cn/api/anthropic",
       "models": [
+        {"id": "glm-5.4", "context": 1000000, "sources": ["https://docs.bigmodel.cn/cn/guide/models/glm-5.4"]},
         {
           "id": "glm-4.5",
           "context": 128000,
@@ -3085,7 +3635,7 @@
           "context": 1000000,
           "max_output": 128000,
           "created": "2026-08",
-          "note": "same base model as GLM-5.2, post-training improvements",
+          "note": "same base model as GLM-5.2, post-training improvements. Text input. Reasoning is always enabled with low, high, and max effort.",
           "sources": [
             "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3",
             "https://docs.bigmodel.cn/cn/guide/start/model-overview"
@@ -3109,7 +3659,7 @@
       "supports_models_endpoint": true,
       "web_search_schema": "web_search_glm",
       "icon": "zhipu",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://docs.bigmodel.cn/cn/guide/start/model-overview",
         "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3"
@@ -3135,6 +3685,17 @@
       "base_url_anthropic": "https://open.bigmodel.cn/api/anthropic",
       "models": [
         {
+          "id": "glm-5.4",
+          "context": 1000000,
+          "max_output": 128000,
+          "created": "2026-11-23",
+          "note": "Coding Plan model with video, image, text, and file input. The recommended coding client context window is 512000 tokens.",
+          "sources": [
+            "https://docs.bigmodel.cn/cn/coding-plan/latest-model",
+            "https://docs.bigmodel.cn/cn/guide/models/glm-5.4"
+          ]
+        },
+        {
           "id": "glm-5.3",
           "context": 1000000,
           "max_output": 128000,
@@ -3142,7 +3703,8 @@
           "sources": [
             "https://docs.bigmodel.cn/cn/coding-plan/overview",
             "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3"
-          ]
+          ],
+          "note": "Text input. Reasoning is always enabled with low, high, and max effort."
         },
         {
           "id": "glm-5.3-flash",
@@ -3179,7 +3741,7 @@
       "supports_models_endpoint": true,
       "web_search_schema": "web_search_glm",
       "icon": "zhipu",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-11-24",
       "sources": [
         "https://docs.bigmodel.cn/cn/coding-plan/overview",
         "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3",
@@ -3204,6 +3766,8 @@
       "base_url_openai": "https://api.moonshot.ai/v1",
       "base_url_anthropic": "https://api.moonshot.ai/anthropic",
       "models": [
+        {"id": "kimi-k3.1-pro", "context": 1000000, "sources": ["https://platform.kimi.ai/docs/models"]},
+        {"id": "kimi-k3.1-pro-highspeed", "context": 1000000, "sources": ["https://platform.kimi.ai/docs/models"]},
         {
           "id": "moonshot-v1-8k",
           "context": 8000,
@@ -3295,6 +3859,8 @@
       "base_url_openai": "https://api.moonshot.cn/v1",
       "base_url_anthropic": "https://api.moonshot.cn/anthropic",
       "models": [
+        {"id": "kimi-k3.1-pro", "context": 1000000, "sources": ["https://platform.kimi.com/docs/models"]},
+        {"id": "kimi-k3.1-pro-highspeed", "context": 1000000, "sources": ["https://platform.kimi.com/docs/models"]},
         {
           "id": "moonshot-v1-8k",
           "context": 8000,
@@ -3385,6 +3951,8 @@
       "base_url_openai": "https://api.kimi.com/coding/v1",
       "base_url_anthropic": "https://api.kimi.com/coding/",
       "models": [
+        {"id": "k3.1-pro", "sources": ["https://www.kimi.com/code/docs/en/kimi-code/models"]},
+        {"id": "k3.1-pro-highspeed", "sources": ["https://www.kimi.com/code/docs/en/kimi-code/models"]},
         {
           "id": "kimi-for-coding",
           "context": 1024000,
@@ -3440,6 +4008,8 @@
       "base_url_openai": "https://api.kimi.ai/coding/v1",
       "base_url_anthropic": "https://api.kimi.ai/coding/",
       "models": [
+        {"id": "k3.1-pro", "sources": ["https://www.kimi.com/code/docs/en/kimi-code/models"]},
+        {"id": "k3.1-pro-highspeed", "sources": ["https://www.kimi.com/code/docs/en/kimi-code/models"]},
         {
           "id": "kimi-for-coding",
           "context": 1024000,
@@ -3476,6 +4046,79 @@
         "https://www.kimi.com/code/docs/en/kimi-code/models"
       ]
     },
+    "volces-com-agent": {
+      "id": "volces-com-agent",
+      "name": "Volcengine Ark Agent Plan (CN)",
+      "alias": "Volcengine Agent Plan | 火山方舟 Agent Plan",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "ark.cn-beijing.volces.com",
+      "vendor_family": "bytedance",
+      "region": "cn",
+      "plan": "coding",
+      "website": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh",
+      "description": "Agent Plan personal subscription uses a dedicated key; text models are for interactive AI tools and availability varies by subscription tier.",
+      "type": "official",
+      "api_doc": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh",
+      "model_doc": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh",
+      "pricing_doc": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh",
+      "base_url_openai": "https://ark.cn-beijing.volces.com/api/plan/v3",
+      "base_url_anthropic": "https://ark.cn-beijing.volces.com/api/plan",
+      "models": [
+        {
+          "id": "ark-code-latest"
+        },
+        {
+          "id": "doubao-seed-2.0-mini"
+        },
+        {
+          "id": "doubao-seed-2.1-lite"
+        },
+        {
+          "id": "doubao-seed-2.1-pro"
+        },
+        {
+          "id": "doubao-seed-evolving"
+        },
+        {
+          "id": "glm-5.3"
+        },
+        {
+          "id": "glm-5.3-flash"
+        },
+        {
+          "id": "deepseek-v4.1-flash"
+        },
+        {
+          "id": "deepseek-v4.1-flash-economy"
+        },
+        {
+          "id": "deepseek-v4-pro"
+        },
+        {
+          "id": "deepseek-v4-flash"
+        },
+        {
+          "id": "kimi-k3"
+        },
+        {
+          "id": "kimi-k3.1-pro"
+        },
+        {
+          "id": "kimi-k2.8-preview"
+        },
+        {
+          "id": "glm-latest"
+        }
+      ],
+      "supports_models_endpoint": false,
+      "icon": "doubao",
+      "last_updated": "2026-11-12",
+      "sources": [
+        "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh"
+      ],
+      "openai_endpoint_mode": "both"
+    },
     "volces-com": {
       "id": "volces-com",
       "name": "Volcengine Ark (CN)",
@@ -3495,6 +4138,10 @@
       "base_url_openai": "https://ark.cn-beijing.volces.com/api/v3",
       "base_url_anthropic": "https://ark.cn-beijing.volces.com/api/v3",
       "models": [
+        {"id": "kimi-k3-1-pro-261024", "sources": ["https://docs.volcengine.com/docs/ark/model-list?lang=zh"]},
+        {"id": "deepseek-v4-1-flash-261017", "sources": ["https://docs.volcengine.com/docs/ark/model-list?lang=zh"]},
+        {"id": "deepseek-v4-1-flash-economy-261017", "sources": ["https://docs.volcengine.com/docs/ark/model-list?lang=zh"]},
+        {"id": "glm-5-2-260617", "sources": ["https://docs.volcengine.com/docs/ark/model-list?lang=zh"]},
         {
           "id": "doubao-seed-evolving",
           "context": 1024000,
@@ -3599,6 +4246,8 @@
       "base_url_openai": "https://ark.cn-beijing.volces.com/api/coding/v3",
       "base_url_anthropic": "https://ark.cn-beijing.volces.com/api/coding",
       "models": [
+        {"id": "kimi-k3.1-pro", "sources": ["https://docs.volcengine.com/docs/ark/coding-plan-personal-model-release?lang=zh"]},
+        {"id": "deepseek-v4.1-flash-economy", "sources": ["https://docs.volcengine.com/docs/ark/coding-plan-personal-model-release?lang=zh"]},
         { "id": "ark-code-latest" },
         {
           "id": "doubao-seed-evolving",
@@ -3814,6 +4463,132 @@
         "https://www.volcengine.com/docs/82379/1350667"
       ]
     },
+    "baidubce-com-token-personal": {
+      "id": "baidubce-com-token-personal",
+      "name": "Baidu Qianfan Token Plan (Personal)",
+      "alias": "Baidu Token Plan Personal | 百度千帆 Token Plan 个人版",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "qianfan.baidubce.com",
+      "vendor_family": "baidu",
+      "region": "cn",
+      "plan": "coding",
+      "website": "https://cloud.baidu.com/doc/qianfan/s/Dmrabu8b6",
+      "description": "Baidu Qianfan Token Plan Personal requires a dedicated plan key; interactive coding and agent tools only. Model availability depends on the subscription.",
+      "type": "official",
+      "api_doc": "https://cloud.baidu.com/doc/qianfan/s/Dmrabu8b6",
+      "model_doc": "https://cloud.baidu.com/doc/qianfan/s/Dmrabu8b6",
+      "pricing_doc": "https://cloud.baidu.com/doc/qianfan/s/Dmrabu8b6",
+      "base_url_openai": "https://qianfan.baidubce.com/v2/tokenplan/personal",
+      "base_url_anthropic": "https://qianfan.baidubce.com/anthropic/tokenplan/personal",
+      "models": [
+        {
+          "id": "qianfan-code-latest"
+        },
+        {
+          "id": "ernie-5.5-flash-preview"
+        },
+        {
+          "id": "ernie-light-dt-1.0"
+        },
+        {
+          "id": "deepseek-v4.1-flash-1017"
+        },
+        {
+          "id": "deepseek-v4.1-flash"
+        },
+        {
+          "id": "deepseek-v4-pro"
+        },
+        {
+          "id": "deepseek-v4-pro-0813"
+        },
+        {
+          "id": "deepseek-v4-flash-0731"
+        },
+        {
+          "id": "glm-5.3"
+        },
+        {
+          "id": "glm-5.3-flash"
+        },
+        {
+          "id": "glm-5.2"
+        },
+        {
+          "id": "glm-5.1"
+        }
+      ],
+      "supports_models_endpoint": false,
+      "icon": "baidu",
+      "last_updated": "2026-11-12",
+      "sources": [
+        "https://cloud.baidu.com/doc/qianfan/s/Dmrabu8b6"
+      ]
+    },
+    "baidubce-com-token-team": {
+      "id": "baidubce-com-token-team",
+      "name": "Baidu Qianfan Token Plan (Team)",
+      "alias": "Baidu Token Plan Team | 百度千帆 Token Plan 企业版",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "qianfan.baidubce.com",
+      "vendor_family": "baidu",
+      "region": "cn",
+      "plan": "coding",
+      "website": "https://cloud.baidu.com/doc/qianfan/s/ymq8wwch2",
+      "description": "Baidu Qianfan Token Plan Team requires a dedicated plan key; interactive coding and agent tools only. Model availability depends on the subscription.",
+      "type": "official",
+      "api_doc": "https://cloud.baidu.com/doc/qianfan/s/ymq8wwch2",
+      "model_doc": "https://cloud.baidu.com/doc/qianfan/s/ymq8wwch2",
+      "pricing_doc": "https://cloud.baidu.com/doc/qianfan/s/ymq8wwch2",
+      "base_url_openai": "https://qianfan.baidubce.com/v2/tokenplan/team",
+      "base_url_anthropic": "https://qianfan.baidubce.com/anthropic/tokenplan/team",
+      "models": [
+        {
+          "id": "ernie-5.5-flash-preview"
+        },
+        {
+          "id": "ernie-light-dt-1.0"
+        },
+        {
+          "id": "deepseek-v4.1-flash-1017"
+        },
+        {
+          "id": "deepseek-v4.1-flash"
+        },
+        {
+          "id": "deepseek-v4-pro"
+        },
+        {
+          "id": "deepseek-v4-pro-0813"
+        },
+        {
+          "id": "deepseek-v4-flash-0731"
+        },
+        {
+          "id": "glm-5.3"
+        },
+        {
+          "id": "glm-5.3-flash"
+        },
+        {
+          "id": "glm-5.2"
+        },
+        {
+          "id": "glm-5.1"
+        },
+        {
+          "id": "deepseek-v3.2"
+        }
+      ],
+      "supports_models_endpoint": false,
+      "icon": "baidu",
+      "last_updated": "2026-11-12",
+      "sources": [
+        "https://cloud.baidu.com/doc/qianfan/s/ymq8wwch2"
+      ]
+    },
     "baidubce-com": {
       "id": "baidubce-com",
       "name": "Baidu Qianfan (CN)",
@@ -3896,6 +4671,187 @@
       "last_updated": "2026-09-29",
       "sources": [
         "https://cloud.baidu.com/doc/qianfan/s/imlg0beiu"
+      ]
+    },
+    "tencent-com-token": {
+      "id": "tencent-com-token",
+      "name": "Tencent TokenHub Token Plan",
+      "alias": "Tencent Token Plan | 腾讯云 Token Plan",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "tokenhub.tencentmaas.com",
+      "vendor_family": "tencent",
+      "region": "cn",
+      "plan": "coding",
+      "website": "https://cloud.tencent.com/document/product/1823",
+      "description": "Tencent TokenHub personal General and Hy Token Plans share endpoints and API key. Hy plan supports hy4-flash, hy4, hy4-preview and hy3 aliases only; the remaining listed models require General plan. Interactive AI tools only.",
+      "type": "official",
+      "api_doc": "https://cloud.tencent.com/document/product/1823/130060",
+      "model_doc": "https://cloud.tencent.com/document/product/1823/130060",
+      "pricing_doc": "https://cloud.tencent.com/document/product/1823/130060",
+      "base_url_openai": "https://tokenhub.tencentmaas.com/plan/v3",
+      "base_url_anthropic": "https://tokenhub.tencentmaas.com/plan/anthropic",
+      "models": [
+        {"id": "hy4-flash", "sources": ["https://cloud.tencent.com/document/product/1823/130060"]},
+        {"id": "glm-5.4", "sources": ["https://cloud.tencent.com/document/product/1823/130060"]},
+        {"id": "kimi-k3.1-pro", "sources": ["https://cloud.tencent.com/document/product/1823/130060"]},
+        {"id": "minimax-m3.1-flash", "sources": ["https://cloud.tencent.com/document/product/1823/130060"]},
+        {"id": "minimax-m4", "sources": ["https://cloud.tencent.com/document/product/1823/130060"]},
+        {"id": "step-5", "sources": ["https://cloud.tencent.com/document/product/1823/130060"]},
+        {
+          "id": "tc-code-latest",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "deepseek-v4.1-flash-1017",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "deepseek-v4-pro-0813",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "deepseek/deepseek-flash",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "hy4"
+        },
+        {
+          "id": "hy4-preview",
+          "deprecated": "Retired 2026-12-07",
+          "sources": ["https://cloud.tencent.com/document/product/1823/130060"]
+        },
+        {
+          "id": "minimax-m3",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "minimax-m-3-0",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "glm-5.3",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "glm-5-3",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "glm-5.3-flash",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "kimi-k2.7-code",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "kimi-k3",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "mimo-v2.6-flash",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "glm-5.2",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "glm-5-2",
+          "note": "General Token Plan only"
+        },
+        {
+          "id": "minimax-m2.7",
+          "note": "General Token Plan only",
+          "deprecated": "Retired 2026-11-17"
+        },
+        {
+          "id": "minimax-m-2-7",
+          "note": "General Token Plan only",
+          "deprecated": "Retired 2026-11-17"
+        },
+        {
+          "id": "deepseek-v4-flash-202605",
+          "note": "General Token Plan only",
+          "deprecated": "Retirement scheduled 2026-12-10"
+        },
+        {
+          "id": "deepseek/deepseek-v4-flash-0731",
+          "note": "General Token Plan only",
+          "deprecated": "Retirement scheduled 2026-12-10"
+        },
+        {
+          "id": "deepseek/deepseek-v4-flash",
+          "note": "General Token Plan only",
+          "deprecated": "Retirement scheduled 2026-12-10"
+        },
+        {
+          "id": "deepseek-v4-pro-202606",
+          "note": "General Token Plan only",
+          "deprecated": "Retirement scheduled 2026-12-10"
+        },
+        {
+          "id": "deepseek/deepseek-v4-pro-0813",
+          "note": "General Token Plan only",
+          "deprecated": "Retirement scheduled 2026-12-10"
+        },
+        {
+          "id": "deepseek/deepseek-v4-pro",
+          "note": "General Token Plan only",
+          "deprecated": "Retirement scheduled 2026-12-10"
+        },
+        {
+          "id": "hy3",
+          "note": "Hy Token Plan only; hy3-preview routes to hy3"
+        },
+        {
+          "id": "hy3-preview",
+          "note": "Hy Token Plan only; hy3-preview routes to hy3"
+        },
+        {
+          "id": "hy3-202608",
+          "note": "Hy Token Plan only; hy3-preview routes to hy3"
+        }
+      ],
+      "supports_models_endpoint": false,
+      "icon": "tencent",
+      "last_updated": "2026-12-10",
+      "sources": [
+        "https://cloud.tencent.com/document/product/1823/130060"
+      ],
+      "openai_endpoint_mode": "both"
+    },
+    "tencent-com-coding": {
+      "id": "tencent-com-coding",
+      "name": "Tencent TokenHub Coding Plan",
+      "alias": "Tencent Coding Plan | 腾讯云 Coding Plan",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "api.lkeap.cloud.tencent.com",
+      "vendor_family": "tencent",
+      "region": "cn",
+      "plan": "coding",
+      "website": "https://cloud.tencent.com/document/product/1823",
+      "description": "Tencent TokenHub Coding Plan uses a dedicated subscription key and endpoints; interactive coding tools only.",
+      "type": "official",
+      "api_doc": "https://cloud.tencent.com/document/product/1823/130092",
+      "model_doc": "https://cloud.tencent.com/document/product/1823/130092",
+      "pricing_doc": "https://cloud.tencent.com/document/product/1823/130092",
+      "base_url_openai": "https://api.lkeap.cloud.tencent.com/coding/v3",
+      "base_url_anthropic": "https://api.lkeap.cloud.tencent.com/coding/anthropic",
+      "models": [
+        {
+          "id": "tc-code-latest",
+          "note": "Auto routing"
+        }
+      ],
+      "supports_models_endpoint": false,
+      "icon": "tencent",
+      "last_updated": "2026-11-12",
+      "sources": [
+        "https://cloud.tencent.com/document/product/1823/130092"
       ]
     },
     "tencent-com": {
@@ -4040,6 +4996,7 @@
       "base_url_openai": "https://api.stepfun.com/v1",
       "base_url_anthropic": "https://api.stepfun.com",
       "models": [
+        {"id": "step-5", "context": 1000000, "max_output": 64000, "sources": ["https://platform.stepfun.com/docs/zh/guides/models/step-5"]},
         {
           "id": "step-5-preview",
           "context": 1000000,
@@ -4065,7 +5022,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "stepfun",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://models.dev/labs/stepfun/",
         "https://cloud.tencent.com/developer/news/3993306",
@@ -4094,6 +5051,7 @@
       "base_url_openai": "https://api.stepfun.com/step_plan/v1",
       "base_url_anthropic": "https://api.stepfun.com/step_plan",
       "models": [
+        {"id": "step-5", "context": 1000000, "max_output": 64000, "sources": ["https://platform.stepfun.com/docs/zh/guides/models/step-5", "https://platform.stepfun.com/docs/zh/step-plan/overview"]},
         {
           "id": "step-5-preview",
           "context": 1000000,
@@ -4128,7 +5086,7 @@
       ],
       "supports_models_endpoint": false,
       "icon": "stepfun",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://platform.stepfun.com/docs/zh/step-plan/overview",
         "https://platform.stepfun.com/docs/zh/step-plan/integrations/reasoning-api",
@@ -4153,6 +5111,7 @@
       "base_url_openai": "https://api.stepfun.ai/v1",
       "base_url_anthropic": "https://api.stepfun.ai",
       "models": [
+        {"id": "step-5", "context": 1000000, "max_output": 64000, "sources": ["https://platform.stepfun.ai/docs/en/guides/models/step-5"]},
         {
           "id": "step-5-preview",
           "context": 1000000,
@@ -4178,7 +5137,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "stepfun",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://models.dev/labs/stepfun/",
         "https://platform.stepfun.ai/docs/en/step-plan/integrations/claude-code",
@@ -4205,6 +5164,7 @@
       "base_url_openai": "https://api.stepfun.ai/step_plan/v1",
       "base_url_anthropic": "https://api.stepfun.ai/step_plan",
       "models": [
+        {"id": "step-5", "context": 1000000, "max_output": 64000, "sources": ["https://platform.stepfun.ai/docs/en/guides/models/step-5", "https://platform.stepfun.ai/docs/en/step-plan/overview"]},
         {
           "id": "step-5-preview",
           "context": 1000000,
@@ -4239,7 +5199,7 @@
       ],
       "supports_models_endpoint": false,
       "icon": "stepfun",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://platform.stepfun.ai/docs/en/step-plan/overview",
         "https://platform.stepfun.ai/docs/en/step-plan/integrations/reasoning-api",
@@ -4697,6 +5657,17 @@
       "base_url_openai": "https://api.together.xyz/v1",
       "base_url_anthropic": "https://api.together.xyz/",
       "models": [
+        {"id": "stepfun-ai/Step-5", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "deepseek-ai/DeepSeek-V4.1-Flash-1017", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "meta-models/Muse-Glimmer-30B", "context": 128000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "meta-models/Muse-Spark-Open-816B-A42B", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "MiniMaxAI/MiniMax-M3.1-Flash", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "moonshotai/Kimi-K3.1-Pro", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL", "context": 256000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "Qwen/Qwen3.7-Max", "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "Qwen/Qwen3.7-Plus", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "Qwen/Qwen3.8-Flash", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
+        {"id": "zai-org/GLM-5.3-Flash", "context": 1000000, "sources": ["https://docs.together.ai/docs/serverless/models"]},
         {
           "id": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
           "context": 128000
@@ -4752,7 +5723,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "together",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://docs.together.ai/docs/serverless/models",
         "https://docs.together.ai/docs/deprecations"
@@ -4986,7 +5957,7 @@
           "sources": ["https://docs.cohere.com/docs/models"]
         },
         {
-          "id": "north-mini-code-1-0",
+          "id": "north-mini-code-1.0",
           "context": 256000,
           "max_output": 64000,
           "note": "30B/3B-active MoE agentic coding model (Apache 2.0)",
@@ -4996,7 +5967,7 @@
           ]
         },
         {
-          "id": "north-small-translate-1-0",
+          "id": "north-small-translate-1.0",
           "context": 16000,
           "max_output": 16000,
           "note": "218B/25B-active MoE translation model, free tier, non-commercial open weights",
@@ -5165,6 +6136,56 @@
       "supports_models_endpoint": true,
       "icon": "hyperbolic"
     },
+    "runcrate-ai": {
+      "id": "runcrate-ai",
+      "name": "Runcrate",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "api.runcrate.ai",
+      "vendor_family": "runcrate",
+      "region": "global",
+      "plan": "standard",
+      "website": "https://www.runcrate.ai",
+      "description": "Runcrate inference API for open models (OpenAI + Anthropic compatible)",
+      "type": "reseller",
+      "api_doc": "https://www.runcrate.ai/llms.txt",
+      "model_doc": "https://api.runcrate.ai/v1/models",
+      "pricing_doc": "https://www.runcrate.ai/inference/pricing",
+      "base_url_openai": "https://api.runcrate.ai/v1",
+      "base_url_anthropic": "https://api.runcrate.ai",
+      "models": [],
+      "supports_models_endpoint": true,
+      "last_updated": "2026-10-28",
+      "sources": [
+        "https://www.runcrate.ai/llms.txt",
+        "https://api.runcrate.ai/v1/models"
+      ]
+    },
+    "cloudgpu-app": {
+      "id": "cloudgpu-app",
+      "name": "CloudGPU",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "cloudgpu.app",
+      "vendor_family": "cloudgpu",
+      "region": "global",
+      "plan": "standard",
+      "website": "https://cloudgpu.app",
+      "description": "CloudGPU inference API (Chat Completions and Messages compatible)",
+      "type": "reseller",
+      "api_doc": "https://cloudgpu.app/api/docs",
+      "model_doc": "https://cloudgpu.app/v1/models",
+      "pricing_doc": "",
+      "base_url_openai": "https://cloudgpu.app/v1",
+      "base_url_anthropic": "https://cloudgpu.app",
+      "models": [],
+      "supports_models_endpoint": true,
+      "last_updated": "2026-11-02",
+      "sources": [
+        "https://cloudgpu.app/api/docs",
+        "https://cloudgpu.app/v1/models"
+      ]
+    },
     "vercel-ai-gateway": {
       "id": "vercel-ai-gateway",
       "name": "Vercel AI Gateway",
@@ -5281,11 +6302,17 @@
       "description": "OpenCode Zen - tested and verified models provided by the OpenCode team",
       "type": "reseller",
       "api_doc": "https://opencode.ai/docs/providers/",
-      "model_doc": "https://opencode.ai/docs/providers/",
+      "model_doc": "https://opencode.ai/docs/console/models/",
       "pricing_doc": "https://opencode.ai/docs/providers/",
       "base_url_openai": "https://opencode.ai/zen/v1",
       "base_url_anthropic": "https://opencode.ai/zen",
       "models": [
+        {"id": "seaglass-alpha-free", "sources": ["https://opencode.ai/zen/v1/models"]},
+        {"id": "subq-savant-1.4-free", "sources": ["https://opencode.ai/zen/v1/models"]},
+        {"id": "deepseek-v4.1-flash-ultra-fast", "sources": ["https://opencode.ai/zen/v1/models"]},
+        {"id": "amazon-ergo-1.0", "sources": ["https://opencode.ai/zen/v1/models"]},
+        {"id": "muse-ember-1.1-free", "sources": ["https://opencode.ai/zen/v1/models"]},
+        {"id": "flint-v1.1-free", "sources": ["https://opencode.ai/zen/v1/models"]},
         {
           "id": "qwen3.8-max",
           "sources": ["https://opencode.ai/docs/zen/"]
@@ -5319,6 +6346,7 @@
           "deprecated": "retired 2026-05-14",
           "note": "listed in the Zen deprecation table; still returned by /zen/v1/models as of 2026-09-29",
           "sources": [
+        "https://opencode.ai/docs/console/models/",
             "https://opencode.ai/docs/zen/",
             "https://opencode.ai/zen/v1/models"
           ]
@@ -5355,7 +6383,7 @@
       ],
       "supports_models_endpoint": true,
       "icon": "opencode",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
         "https://opencode.ai/docs/zen/",
         "https://opencode.ai/zen/v1/models"
@@ -5374,11 +6402,18 @@
       "description": "OpenCode Go - low-cost code templates for everyone",
       "type": "reseller",
       "api_doc": "https://opencode.ai/docs/providers/",
-      "model_doc": "https://opencode.ai/docs/providers/",
+      "model_doc": "https://opencode.ai/docs/console/go/",
       "pricing_doc": "https://opencode.ai/docs/providers/",
       "base_url_openai": "https://opencode.ai/zen/go/v1",
       "base_url_anthropic": "https://opencode.ai/zen/go",
       "models": [
+        {"id": "step-5", "sources": ["https://opencode.ai/zen/go/v1/models"]},
+        {"id": "hy4-flash", "sources": ["https://opencode.ai/zen/go/v1/models"]},
+        {"id": "beam-contributor", "sources": ["https://opencode.ai/zen/go/v1/models"]},
+        {"id": "glm-5.4", "sources": ["https://opencode.ai/zen/go/v1/models"]},
+        {"id": "minimax-m4", "sources": ["https://opencode.ai/zen/go/v1/models"]},
+        {"id": "subq-savant-1.4-free", "sources": ["https://opencode.ai/zen/go/v1/models"]},
+        {"id": "muse-ember-1.1-free", "sources": ["https://opencode.ai/zen/go/v1/models"]},
         { "id": "kimi-k3" },
         { "id": "kimi-k2.7-code" },
         { "id": "kimi-k2.6" },
@@ -5461,8 +6496,9 @@
       ],
       "supports_models_endpoint": true,
       "icon": "opencode",
-      "last_updated": "2026-09-29",
+      "last_updated": "2026-12-10",
       "sources": [
+        "https://opencode.ai/docs/console/go/",
         "https://opencode.ai/docs/go/",
         "https://opencode.ai/zen/go/v1/models"
       ]
@@ -5673,6 +6709,28 @@
       ],
       "models": [],
       "note": "The default loopback server accepts keyless inference when no API key is configured; network binds require configured authentication."
+    },
+    "rapid-mlx": {
+      "id": "rapid-mlx",
+      "name": "Rapid-MLX",
+      "status": "active",
+      "valid": true,
+      "vendor_family": "rapid-mlx",
+      "region": "self-hosted",
+      "plan": "standard",
+      "type": "self-hosted",
+      "description": "Local inference server for Apple Silicon with OpenAI and Anthropic compatible APIs",
+      "website": "https://rapidmlx.com",
+      "base_url_openai": "http://localhost:8000/v1",
+      "base_url_anthropic": "http://localhost:8000",
+      "no_key_required": true,
+      "supports_models_endpoint": true,
+      "icon": "rapid-mlx",
+      "last_updated": "2026-12-14",
+      "sources": [
+        "https://github.com/raullenchai/Rapid-MLX/blob/70460495835d0b5ea67097c8c833a478ebc5a4d3/README.md"
+      ],
+      "models": []
     }
   }
 }

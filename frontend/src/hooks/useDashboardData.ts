@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getTotalTokens } from '@/components/dashboard';
-import type { TimeSeriesData, AggregatedStat, UsageRecord } from '@/components/dashboard';
+import type { TimeSeriesData, AggregatedStat } from '@/components/dashboard';
 import api from '@/services/api';
+import { loadUsageTokens } from '@/features/dashboard/usageTokens';
+import { useTeamContext } from '@/contexts/TeamContext';
+import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
+import { identityQuery, teamScopeId } from '@/features/dashboard/identityScope';
 
 export interface Provider {
     uuid: string;
@@ -29,9 +33,11 @@ export interface UsageIdentity {
 
 export type TimeRange = 'today' | 'yesterday' | '3d' | '7d' | '30d' | '90d';
 
+// `5m` is the resolution both one-day charts draw (they bucket to five
+// minutes); asking for minute data only made them fold it down themselves.
 export const TIME_RANGE_CONFIG: Record<TimeRange, { labelKey: string; days: number; interval: string }> = {
-    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: 'minute' },
-    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: 'minute' },
+    today: { labelKey: 'dashboard.overview.range.today', days: 1, interval: '5m' },
+    yesterday: { labelKey: 'dashboard.overview.range.yesterday', days: 1, interval: '5m' },
     '3d': { labelKey: 'dashboard.overview.range.3d', days: 3, interval: 'day' },
     '7d': { labelKey: 'dashboard.overview.range.7d', days: 7, interval: 'day' },
     '30d': { labelKey: 'dashboard.overview.range.30d', days: 30, interval: 'day' },
@@ -69,24 +75,23 @@ const MAIN_ACCOUNT_USER_ID = 'admin';
 
 /**
  * Data layer of the usage dashboard: seq-guarded stat/time-series loads,
- * one-shot filter-option metadata (providers + sharing keys), the records
- * query for the requests view, auto-refresh, and the filter-option
+ * one-shot filter-option metadata (providers + sharing keys), auto-refresh, and the filter-option
  * snapshots (providers/models currently in the data). Filter/UI state that
  * only shapes rendering (view mode) stays with the page.
  */
 export function useDashboardData({
     timeRange,
-    isHourlyRange,
-    viewMode,
     initialScenario = 'all',
+    initialUser = 'all',
 }: {
     timeRange: TimeRange;
-    isHourlyRange: boolean;
-    viewMode: 'summary' | 'requests' | 'activity';
+    /** Account (a key's user_id or a `team:<id>` scope) to start filtered to — a link from Team usage. */
+    initialUser?: string;
     /** Agent to start filtered to (a deep link from an agent page). */
     initialScenario?: string;
 }) {
     const { t } = useTranslation();
+    const { teams } = useTeamContext();
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -99,20 +104,17 @@ export function useDashboardData({
     ]);
     const [selectedProvider, setSelectedProvider] = useState<string>('all');
     const [selectedModel, setSelectedModel] = useState<string>('all');
-    const [selectedUser, setSelectedUser] = useState<string>('all');
+    const [selectedUser, setSelectedUser] = useState<string>(initialUser);
+    // A deep-linked key is only judged missing once the key list has loaded.
+    const [identitiesLoaded, setIdentitiesLoaded] = useState(false);
     const [selectedScenario, setSelectedScenario] = useState<string>(initialScenario);
     const [scenarioOptions, setScenarioOptions] = useState<ScenarioOption[]>([]);
     // Bumped on manual refresh so the fixed-window activity heatmap refetches too.
     const [heatmapRefresh, setHeatmapRefresh] = useState(0);
-    const [records, setRecords] = useState<UsageRecord[]>([]);
-    const [recordsLoading, setRecordsLoading] = useState(false);
-    // Real total in range from the server (records itself is capped at 500).
-    const [recordsTotal, setRecordsTotal] = useState(0);
     // Full parameter set for the records query (time window + filters),
-    // written by loadData after each load. A fresh object per load means the
-    // requests-view effect refires exactly once per dashboard load — records
-    // used to be fetched twice per filter change (once from the filter deps,
-    // once from the new time params).
+    // written by loadData after each load. The requests view and the
+    // performance card page/query from it themselves; a fresh object per load
+    // makes them refetch exactly once per dashboard load.
     const [recordsParams, setRecordsParams] = useState<DashboardRecordsParams | null>(null);
 
     const buildTimeParams = useCallback((provider: string, model: string, user: string, scenario: string, range: TimeRange) => {
@@ -143,9 +145,8 @@ export function useDashboardData({
         if (model && model !== 'all') {
             params.model = model;
         }
-        if (user && user !== 'all') {
-            params.user_id = user;
-        }
+        // One key (user_id) or a whole Team (team_id).
+        Object.assign(params, identityQuery(user));
         if (scenario && scenario !== 'all') {
             params.scenario = scenario;
         }
@@ -159,18 +160,21 @@ export function useDashboardData({
     // Providers and API tokens are filter metadata that doesn't depend on the
     // selected time range or filters — fetch them once (and on manual
     // refresh) instead of on every filter change / auto-refresh tick.
-    const loadFilterOptions = useCallback(async () => {
+    const loadFilterOptions = useCallback(async (force = false) => {
         try {
             const [providersResult, tokensResult] = await Promise.all([
-                api.getProviders(),
-                api.listAPITokens({ limit: 500 }),
+                api.getProviders({ fresh: force }),
+                loadUsageTokens().catch((error) => {
+                    console.error('Failed to load dashboard accounts:', error);
+                    return null;
+                }),
             ]);
 
             if (providersResult?.success && providersResult?.data) {
                 setProviders(providersResult.data);
             }
-            if (tokensResult?.success && tokensResult?.data) {
-                const tokens: APIToken[] = Array.isArray(tokensResult.data) ? tokensResult.data : tokensResult.data.tokens || [];
+            if (tokensResult) {
+                const tokens: APIToken[] = tokensResult;
                 const sharingKeysByUserId = new Map<string, UsageIdentity>();
                 tokens.forEach((token) => {
                     if (!token.user_id) return;
@@ -188,6 +192,7 @@ export function useDashboardData({
                     { userId: MAIN_ACCOUNT_USER_ID, label: t('dashboard.overview.mainAccount', { defaultValue: 'Main account' }), type: 'owner', enabled: true },
                     ...sharingKeys,
                 ]);
+                setIdentitiesLoaded(true);
             }
         } catch (error) {
             console.error('Failed to load dashboard filter options:', error);
@@ -232,50 +237,6 @@ export function useDashboardData({
         }
     }, [buildTimeParams]);
 
-    // Same out-of-order protection as loadData: without it, a slow earlier
-    // response could overwrite the requests view after a newer one landed.
-    const recordsSeq = useRef(0);
-
-    const loadRecords = useCallback(async (params: DashboardRecordsParams | null) => {
-        if (!params) return;
-        const seq = ++recordsSeq.current;
-        setRecordsLoading(true);
-        try {
-            const filters: Record<string, any> = {
-                start_time: params.start_time,
-                end_time: params.end_time,
-                limit: 500,
-                offset: 0,
-            };
-            if (params.provider !== 'all') {
-                filters.provider = params.provider;
-            }
-            if (params.model !== 'all') {
-                filters.model = params.model;
-            }
-            if (params.user !== 'all') {
-                filters.user_id = params.user;
-            }
-            if (params.scenario !== 'all') {
-                filters.scenario = params.scenario;
-            }
-            const result = await api.getUsageRecords(filters);
-            if (seq !== recordsSeq.current) {
-                return;
-            }
-            if (result?.data) {
-                setRecords(result.data);
-                setRecordsTotal(result.meta?.total ?? result.data.length);
-            }
-        } catch (error) {
-            console.error('Failed to load records:', error);
-        } finally {
-            if (seq === recordsSeq.current) {
-                setRecordsLoading(false);
-            }
-        }
-    }, []);
-
     useEffect(() => {
         loadFilterOptions();
     }, [loadFilterOptions]);
@@ -319,14 +280,6 @@ export function useDashboardData({
         }
     }, [timeRange]);
 
-    // Load records when entering the requests view or when a dashboard load
-    // publishes new query params (filters are carried inside recordsParams).
-    useEffect(() => {
-        if (viewMode === 'requests') {
-            loadRecords(recordsParams);
-        }
-    }, [viewMode, recordsParams, loadRecords]);
-
     // Reset a selection only when it disappears from the configured metadata
     // (a deleted provider / sharing key). Checking against the already-filtered
     // stats used to wipe BOTH provider and model back to "all" whenever a
@@ -335,10 +288,13 @@ export function useDashboardData({
         if (selectedProvider !== 'all' && providers.length > 0 && !providers.some((p) => p.uuid === selectedProvider)) {
             setSelectedProvider('all');
         }
-        if (selectedUser !== 'all' && !usageIdentities.some((identity) => identity.userId === selectedUser)) {
+        const scopedTeam = teamScopeId(selectedUser);
+        if (scopedTeam
+            ? teams.length > 0 && !teams.some((team) => team.id === scopedTeam)
+            : selectedUser !== 'all' && identitiesLoaded && !usageIdentities.some((identity) => identity.userId === selectedUser)) {
             setSelectedUser('all');
         }
-    }, [providers, usageIdentities, selectedProvider, selectedUser]);
+    }, [providers, usageIdentities, identitiesLoaded, teams, selectedProvider, selectedUser]);
 
     useEffect(() => {
         if (autoRefresh) {
@@ -355,7 +311,7 @@ export function useDashboardData({
 
     const handleRefresh = () => {
         setRefreshing(true);
-        loadFilterOptions();
+        loadFilterOptions(true);
         void loadScenarioOptions();
         loadData(selectedProvider, selectedModel, selectedUser, selectedScenario, timeRange);
         setHeatmapRefresh((n) => n + 1);
@@ -439,11 +395,24 @@ export function useDashboardData({
     const identityLabel = (identity: UsageIdentity): string =>
         identity.type === 'owner'
             ? t('dashboard.overview.mainAccount', { defaultValue: 'Main account' })
-            : identity.label;
+            : usageAccountLabel(identity.label, identity.teamId, teams);
 
-    const selectedIdentity = usageIdentities.find((i) => i.userId === selectedUser);
+    // The account column of the request table: a key's name (with its Team), or
+    // the shortened id of a key that no longer exists.
+    const accountLabel = (userId: string): string => {
+        const identity = usageIdentities.find((i) => i.userId === userId);
+        return identity ? identityLabel(identity) : shortenUserId(userId);
+    };
+
+    const scopedUserId = identityQuery(selectedUser).user_id;
+    const selectedIdentity = usageIdentities.find((i) => i.userId === scopedUserId);
+    const scopedTeamId = teamScopeId(selectedUser);
     const selectedIdentityLabel = selectedUser === 'all'
-        ? t('dashboard.overview.allIdentities', { defaultValue: 'All identities' })
+        ? t('dashboard.overview.allIdentities', { defaultValue: 'All accounts' })
+        : scopedTeamId && scopedUserId
+            ? usageAccountLabel(selectedIdentity?.label ?? shortenUserId(scopedUserId), scopedTeamId, teams)
+        : scopedTeamId
+            ? t('dashboard.overview.scopeTeam', { team: teams.find((team) => team.id === scopedTeamId)?.name ?? scopedTeamId })
         : selectedIdentity
             ? identityLabel(selectedIdentity)
             : shortenUserId(selectedUser);
@@ -465,9 +434,6 @@ export function useDashboardData({
         // data
         stats,
         timeSeries,
-        records,
-        recordsLoading,
-        recordsTotal,
         recordsParams,
         heatmapRefresh,
         // filters
@@ -487,5 +453,6 @@ export function useDashboardData({
         modelOptions,
         usageIdentities,
         selectedIdentityLabel,
+        accountLabel,
     };
 }

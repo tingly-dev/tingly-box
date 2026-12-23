@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import {
     Alert,
     Box,
-    Card,
     Button,
     Checkbox,
     Dialog,
@@ -19,16 +18,19 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
-import { Add, Delete, Edit, Refresh } from '@/components/icons';
-import { PageLayout } from '@/components/PageLayout';
-import PageHeader from '@/components/PageHeader';
-import ConfirmDialog from '@/components/ConfirmDialog';
+import { Add, Close, Delete, Edit, Refresh } from '@/components/icons';
+import { triStateOf } from '@tingly/ui/components/TriStateSwitch';
+import { PageLayout } from '@tingly/ui/components/PageLayout';
+import PageHeader from '@tingly/ui/components/PageHeader';
+import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import AgentAccessSection, { useAccessExpanded } from '@/pages/scenario/components/AgentAccessSection';
 import { agentPageHeaderSx } from '@/pages/scenario/components/ScenarioCardHeader';
 import { getApiBaseUrl } from '@/utils/protocol';
 import { api } from '@/services/api';
 import ProfileConnect from './ProfileConnect';
+import MCPToolGroup from './MCPToolGroup';
 import MCPToolRow from './MCPToolRow';
+import MCPToolTestDialog from './MCPToolTestDialog';
 import GitHubScope from './GitHubScope';
 import MCPWorkspaceAlerts from './MCPWorkspaceAlerts';
 import { useMCPWorkspace } from './useMCPWorkspace';
@@ -37,14 +39,17 @@ import {
     defaultProfile,
     isDefaultProfile,
     profileCandidates,
+    profileGroups,
     profileRows,
     profileServerName,
     removeProfileTool,
+    removeProfileTools,
     setProfileToolOn,
+    setProfileToolsOn,
 } from './profileState';
 import { nextMCPId } from './workspaceState';
-import { publishMCPProfiles } from './profileStore';
-import { MCP_DEFAULT_PROFILE_ID, type MCPProfile } from './types';
+import { publishMCPProfiles } from '../../features/mcp/profileStore';
+import { MCP_DEFAULT_PROFILE_ID, type MCPProfile } from '../../features/mcp/types';
 
 // Keyed by profile so each one remembers its own folded state.
 function ProfileAccess({ profile, url }: { profile: MCPProfile; url: string }) {
@@ -68,7 +73,7 @@ export default function MCPProfilesPage() {
     const { profileId } = useParams();
     const navigate = useNavigate();
     const ws = useMCPWorkspace();
-    const { config, routing, enabled, busy, checking } = ws;
+    const { config, routing, busy, checking } = ws;
     const saved = config.profiles || [];
     const profiles: MCPProfile[] = useMemo(
         () => [saved.find((p) => p.id === MCP_DEFAULT_PROFILE_ID) || defaultProfile(), ...saved.filter((p) => p.id !== MCP_DEFAULT_PROFILE_ID)],
@@ -89,10 +94,13 @@ export default function MCPProfilesPage() {
         void getApiBaseUrl().then(setApiBase);
     }, []);
     const [confirmDelete, setConfirmDelete] = useState(false);
-    const [probe, setProbe] = useState<{ success: boolean; tools: string[]; error?: string } | null>(null);
+    const [lastProbe, setProbe] = useState<{ profileId: string; success: boolean; tools: string[]; error?: string } | null>(null);
+    const [test, setTest] = useState<{ profileId: string; name: string } | null>(null);
+    const probe = lastProbe?.profileId === profile.id ? lastProbe : null;
     const rows = profileRows(profile, routing);
+    const testTool = test?.profileId === profile.id ? rows.find((row) => row.name === test.name && row.on)?.tool : undefined;
     const route = routing?.profiles.find((p) => p.id === profile.id);
-    const exposed = enabled && route?.enabled ? route.sources.reduce((sum, source) => sum + source.tools.length, 0) : 0;
+    const exposed = route?.enabled ? route.sources.reduce((sum, source) => sum + source.tools.length, 0) : 0;
     const save = (next: MCPProfile) =>
         ws.run(async () => {
             await ws.acceptConfig(await api.saveMCPProfile(next));
@@ -137,7 +145,7 @@ export default function MCPProfilesPage() {
                     title={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                             <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {custom ? profile.name || profile.id : label('defaultProfileName', 'MCP Integration')}
+                                {custom ? profile.name || profile.id : label('defaultProfileName', 'Default MCP Server')}
                             </Box>
                             {custom && (
                                 <>
@@ -196,12 +204,12 @@ export default function MCPProfilesPage() {
                             <Button
                                 variant="outlined"
                                 size="small"
-                                disabled={busy || !enabled || profile.enabled === false}
+                                disabled={busy || profile.enabled === false}
                                 onClick={() =>
                                     void ws.run(async () => {
                                         setProbe(null);
                                         const result = await api.probeMCPProfile(profile.id, {});
-                                        setProbe({ success: result.success, tools: result.tools || [], error: result.error });
+                                        setProbe({ profileId: profile.id, success: result.success, tools: result.tools || [], error: result.error });
                                     })
                                 }
                             >
@@ -238,9 +246,19 @@ export default function MCPProfilesPage() {
                     <GitHubScope profile={profile} busy={busy} onSave={(next) => void save(next)} />
                 )}
                 <Box component="section" aria-label={label('profileTools', 'Tools in this profile')}>
-                    <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
-                        {label('profileTools', 'Tools in this profile')}
-                    </Typography>
+                    <Stack direction="row" sx={{ alignItems: 'baseline', gap: 1, mb: 0.5 }}>
+                        <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                            {label('profileTools', 'Tools in this profile')}
+                        </Typography>
+                        {rows.length > 0 && (
+                            <Typography variant="caption" color="text.secondary">
+                                {label('toolsOn', '{{on}} of {{total}} tools on', {
+                                    on: rows.filter((row) => row.on && row.tool?.enabled).length,
+                                    total: rows.length,
+                                })}
+                            </Typography>
+                        )}
+                    </Stack>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                         {custom
                             ? label(
@@ -260,42 +278,69 @@ export default function MCPProfilesPage() {
                         </Typography>
                     )}
                     {rows.length > 0 && (
-                        <Card variant="outlined" sx={{ mt: 1, borderRadius: 1.5, overflow: 'hidden' }}>
-                            <Box sx={{ px: 2, py: 1, bgcolor: 'action.hover' }}>
-                                <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                                    {label('toolsOn', '{{on}} of {{total}} tools on', {
-                                        on: rows.filter((row) => row.on && row.tool?.enabled).length,
-                                        total: rows.length,
-                                    })}
-                                </Typography>
-                            </Box>
-                            {rows.map((row) => {
-                                const globallyOff = row.tool ? !row.tool.enabled : true;
+                        // One group per connection, the same group as on MCP Tools; its switch is this profile's.
+                        <Stack spacing={1.5} sx={{ mt: 1 }}>
+                            {profileGroups(rows).map((group) => {
+                                const name = group.sourceName || label('goneGroup', 'Removed tools');
+                                const names = group.rows.map((row) => row.name);
                                 return (
-                                    <MCPToolRow
-                                        key={row.name}
-                                        name={row.tool?.name || row.name}
-                                        prefix={row.sourceName}
-                                        tool={row.tool}
-                                        checked={row.on}
+                                    <MCPToolGroup
+                                        key={group.sourceName}
+                                        title={name}
+                                        ariaLabel={name}
+                                        on={group.rows.filter((row) => row.on && row.tool?.enabled).length}
+                                        total={group.rows.length}
+                                        switchState={group.rows.length > 1 ? triStateOf(group.rows.map((row) => row.on)) : undefined}
                                         switchDisabled={busy}
-                                        muted={globallyOff}
-                                        caption={
-                                            globallyOff
-                                                ? row.tool
-                                                    ? label('globallyOff', 'Off on the MCP Tools page, so it is unavailable here')
-                                                    : label('toolGone', 'This tool no longer exists')
-                                                : undefined
+                                        switchLabel={`${name}: ${label('groupEnabled', 'All tools on')}`}
+                                        onSwitch={(on) => void save(setProfileToolsOn(profile, names, on))}
+                                        foldKey={`profile-${profile.id}-${group.sourceName}`}
+                                        actions={
+                                            custom && (
+                                                <Tooltip title={label('removeGroupFromProfile', 'Remove these tools from the MCP profile')}>
+                                                    <IconButton
+                                                        size="small"
+                                                        disabled={busy}
+                                                        aria-label={`${name}: ${label('removeGroupFromProfile', 'Remove these tools from the MCP profile')}`}
+                                                        onClick={() => void save(removeProfileTools(profile, names))}
+                                                    >
+                                                        <Close fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            )
                                         }
-                                        groupRole
-                                        ariaLabel={`${row.sourceName} / ${row.tool?.name || row.name}`}
-                                        onToggle={(on) => void save(setProfileToolOn(profile, row.name, on))}
-                                        onRemove={custom ? () => void save(removeProfileTool(profile, row.name)) : undefined}
-                                        removeDisabled={busy}
-                                    />
+                                    >
+                                        {group.rows.map((row) => {
+                                            const globallyOff = row.tool ? !row.tool.enabled : true;
+                                            return (
+                                                <MCPToolRow
+                                                    key={row.name}
+                                                    name={row.tool?.name || row.name}
+                                                    tool={row.tool}
+                                                    checked={row.on}
+                                                    switchDisabled={busy}
+                                                    muted={globallyOff}
+                                                    caption={
+                                                        globallyOff
+                                                            ? row.tool
+                                                                ? label('globallyOff', 'Off globally on the MCP Tools page; a profile cannot turn it on.')
+                                                                : label('toolGone', 'This tool no longer exists')
+                                                            : undefined
+                                                    }
+                                                    groupRole
+                                                    ariaLabel={`${row.sourceName} / ${row.tool?.name || row.name}`}
+                                                    onToggle={(on) => void save(setProfileToolOn(profile, row.name, on))}
+                                                    onTest={row.tool ? () => setTest({ profileId: profile.id, name: row.name }) : undefined}
+                                                    testDisabled={busy || profile.enabled === false || !row.on || globallyOff}
+                                                    onRemove={custom ? () => void save(removeProfileTool(profile, row.name)) : undefined}
+                                                    removeDisabled={busy}
+                                                />
+                                            );
+                                        })}
+                                    </MCPToolGroup>
                                 );
                             })}
-                        </Card>
+                        </Stack>
                     )}
                 </Box>
             </Stack>
@@ -318,6 +363,8 @@ export default function MCPProfilesPage() {
                     })
                 }
             />
+            {testTool && <MCPToolTestDialog key={`${profile.id}/${testTool.normalized_name}`} tool={testTool}
+                enabled={profile.enabled !== false} profileId={profile.id} onClose={() => setTest(null)} />}
             <Dialog open={renaming !== null} onClose={() => setRenaming(null)} maxWidth="xs" fullWidth>
                 <DialogTitle>{label('renameProfile', 'Rename profile')}</DialogTitle>
                 <DialogContent>

@@ -7,13 +7,20 @@
 // It owns no storage. A host passes a Store, which receives every
 // transcript entry and status change, and keeps its own session records and
 // settings. Projects' threads and working-folder sessions are its host. The
-// behaviour and the reasons for it are in tingly-box's .design/desk.md §3
-// (written for its first host).
+// behaviour and the reasons for it are in tingly-box's .design/agentboot-runtime.md.
+//
+// The public methods are grouped by primitive (tingly-box's
+// .design/agentboot-primitives.md): session.go (Open, Release, Restart, Evict,
+// Shutdown, RenderSessionConfig), message.go (Start, Retry, Inject),
+// control.go (Stop, StopTask, Compact, ContextUsage, SideQuestion,
+// RefreshSettings, Support), ask.go (Ask, Answer, Respond and the pending
+// asks), event.go (transcript entries) and state.go (Busy, CanRetry,
+// AwaitingInput, Injectable, LastActivity, BackgroundTasks). turn.go,
+// resident.go, activity.go and tasks.go are the machinery under them.
 package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -21,39 +28,38 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/pool"
+	"github.com/tingly-dev/tingly-box/agentboot/transcript"
 )
 
-// Entry is one transcript entry. Kind "" is a plain chat message (Role
-// "user" or "assistant"); the other kinds are listed below.
-type Entry struct {
-	Role    string
-	Content string
-	// Kind is one of the Kind* constants, or "" for a chat message.
-	Kind string
-	// RequestID correlates a request with its response, and a tool call
-	// with its result and its task events.
-	RequestID string
-	// Payload is kind-specific structured data.
-	Payload json.RawMessage
-	// Parent is the Agent tool call whose subagent produced this entry, ""
-	// for the main conversation.
-	Parent    string
-	Timestamp time.Time
-}
+// The transcript vocabulary lives in agentboot/transcript, where an agent
+// adapter can produce it without importing the engine; these names keep the
+// engine's API as it was.
+type (
+	// Entry is one transcript entry; see [transcript.Entry].
+	Entry = transcript.Entry
+	// TurnUsage is the payload of a "usage" entry; see [transcript.TurnUsage].
+	TurnUsage = transcript.TurnUsage
+	// TaskEvent is the payload of a "task" entry; see [transcript.TaskEvent].
+	TaskEvent = transcript.TaskEvent
+	TaskUsage = transcript.TaskUsage
+	TaskRef   = transcript.TaskRef
+)
 
-// Transcript entry kinds.
+// Transcript entry kinds; see agentboot/transcript.
 const (
-	KindThinking         = "thinking"
-	KindToolUse          = "tool_use"
-	KindToolResult       = "tool_result"
-	KindApprovalRequest  = "approval_request"
-	KindApprovalResponse = "approval_response"
-	KindAskRequest       = "ask_request"
-	KindAskResponse      = "ask_response"
-	KindTask             = "task"  // payload: TaskEvent
-	KindUsage            = "usage" // payload: TurnUsage
-	KindSystem           = "system"
-	KindError            = "error"
+	KindThinking         = transcript.KindThinking
+	KindToolUse          = transcript.KindToolUse
+	KindToolResult       = transcript.KindToolResult
+	KindApprovalRequest  = transcript.KindApprovalRequest
+	KindApprovalResponse = transcript.KindApprovalResponse
+	KindAskRequest       = transcript.KindAskRequest
+	KindAskResponse      = transcript.KindAskResponse
+	KindTask             = transcript.KindTask
+	KindUsage            = transcript.KindUsage
+	KindCompact          = transcript.KindCompact
+	KindSystem           = transcript.KindSystem
+	KindError            = transcript.KindError
+	KindPromptSuggestion = transcript.KindPromptSuggestion
 )
 
 // Store is where a host keeps its sessions. The engine writes to it and
@@ -92,10 +98,32 @@ type Config struct {
 	// act on: the host answers through its prompter. bypassPermissions
 	// still approves tool use without asking it. Optional.
 	Prompter func(id string) agentboot.Prompter
+	// AskHost shows and records the session's approvals and questions (Ask)
+	// when the host gives one; without it they are transcript entries,
+	// answered through Respond and denied after approvalTimeout. Optional.
+	AskHost AskHost
 	// OnTurnEnd is called once after every turn, solicited or not, once
 	// its status is recorded and the session is free for the next Start.
 	// Optional.
 	OnTurnEnd func(id string, end TurnEnd)
+	// OnLive is called once a session's resident process is registered, the
+	// moment Inject can start landing on its running turn. A host uses it to
+	// republish whether a message sent now would join the turn, instead of
+	// learning it only from a later poll. Optional; also fired when a
+	// resident is opened without a turn (a side question), so it must be
+	// tolerant of no turn in flight.
+	OnLive func(id string)
+	// OnUnsolicitedTurn is called when Claude Code starts a turn by itself
+	// (a finished background task, or a message it read only after the
+	// previous turn's result), on the goroutine that appends the turn's
+	// entries and before the first of them: what follows belongs to that
+	// turn. Its end is reported through OnTurnEnd with Unsolicited set.
+	// Optional.
+	OnUnsolicitedTurn func(id string)
+	// TurnIdleTimeout cancels a turn that shows no activity for this long
+	// (activity.go). Zero uses DefaultTurnIdleTimeout; negative never
+	// cancels a silent turn.
+	TurnIdleTimeout time.Duration
 }
 
 // TurnEnd is how a turn ended.
@@ -104,6 +132,8 @@ type TurnEnd struct {
 	Err error
 	// Stopped: the user stopped it (Stop, Shutdown).
 	Stopped bool
+	// NotStarted means cancellation prevented even the first process launch.
+	NotStarted bool
 	// NotSent: the message never reached Claude, because Claude had just
 	// started a turn of its own (a background task finished). The host
 	// may send it again once that turn ends.
@@ -120,17 +150,53 @@ type Engine struct {
 	permissionMode func(id string) string
 	hostPrompter   func(id string) agentboot.Prompter
 	onTurnEnd      func(id string, end TurnEnd)
+	onLive         func(id string)
+	onUnsolicited  func(id string)
+	turnIdle       time.Duration
 
 	mu   sync.Mutex
 	runs map[string]*run // session id -> live turn, while one is in flight
-	// launch records what each resident process was started with (see
-	// launchSignature), so a changed setting restarts it instead of being
-	// silently ignored.
-	launch map[string]launchState
-	// residents holds the Conductor of each pooled process (resident.go).
+	// waiting is a turn Claude Code started by itself while the session's
+	// run was still held by another turn: the previous one settling after
+	// its result, or a Start that its Send will refuse. It takes that run's
+	// place once it is released (releaseRun), so the session never reads as
+	// free while Claude works.
+	waiting map[string]*run
+	// settling tracks callbacks after the engine has released the turn claim.
+	settling   map[string]int
+	settled    map[string]chan struct{}
+	restarting map[string]bool
+	// lastTurn remembers each session's latest turn for Retry (turn.go).
+	lastTurn map[string]lastTurn
+	// residents holds each pooled process: its Conductor and what it was
+	// started with, so a changed setting restarts it instead of being
+	// silently ignored (resident.go).
 	residents map[string]*resident
+	// starting counts the processes being launched for each session (State's
+	// ProcessStarting).
+	starting map[string]int
+	// shuttingDown: Shutdown has begun; processes ending now need no note.
+	shuttingDown bool
+	// opening marks a session whose process is being opened for a side
+	// question (no turn). begin waits for it so a message and a side question
+	// never open two processes on one session.
+	opening map[string]bool
+	// sideMu serializes side-question opens; they are rare and short.
+	sideMu sync.Mutex
 	// live is each session's running background tasks (tasks.go).
-	live          map[string][]TaskBrief
+	live map[string][]TaskBrief
+	// actMu guards activity on its own: Touch is called with mu held.
+	actMu     sync.Mutex
+	activity  map[string]time.Time // session id -> last sign of life (activity.go)
+	prompting map[string]int       // session id -> approvals/questions a host prompter holds (activity.go)
+	// promptReleased, set by tests only, runs once a host prompter's wait
+	// stops counting (activity.go).
+	promptReleased func(id string)
+	// asks are each session's pending approvals and questions (asks.go).
+	askMu   sync.Mutex
+	asks    map[string]*askBook
+	askHost AskHost
+
 	stopKeepAlive chan struct{}
 	shutdownOnce  sync.Once
 }
@@ -138,14 +204,24 @@ type Engine struct {
 // run is what Stop and Respond need for a session with a turn in flight.
 // It is removed once the turn ends.
 type run struct {
-	cancel   context.CancelFunc
-	prompter *webPrompter
-	done     chan struct{} // closed once the turn goroutine has fully exited
+	cancel context.CancelFunc
+	done   chan struct{} // closed once the turn goroutine has fully exited
 	// unsolicited marks a turn Claude Code started by itself (resident.go):
 	// no goroutine of ours waits on it, so stopping it means interrupting
 	// the process directly.
 	unsolicited bool
 	stopped     atomic.Bool // the user stopped it, so its error result is expected
+	// oneShot: no resident process could take the turn (no pool, the pool
+	// full, the launch failed), so it runs on a process of its own.
+	oneShot atomic.Bool
+	// compact collects the compaction events of a turn started by Compact.
+	compact *compactCapture
+	// end is how the turn ended; set before done closes.
+	end TurnEnd
+	// statusMu orders a waiting turn's takeOver with its end, which sets
+	// ended: a turn that has ended is not recorded running again.
+	statusMu sync.Mutex
+	ended    bool
 }
 
 var (
@@ -153,6 +229,10 @@ var (
 	ErrNoTurn = errors.New("no turn in progress")
 	// ErrBusy: the session has a turn in flight.
 	ErrBusy = errors.New("a turn is in progress")
+	// ErrNotSent: Compact's request never reached the agent, because it had
+	// just started a turn of its own. The host's OnTurnEnd already saw this
+	// (TurnEnd.NotSent); a host that re-queues on that must not do so again.
+	ErrNotSent = errors.New("the agent started a turn of its own first")
 	// ErrUnknownRequest: no pending approval or question has that id.
 	ErrUnknownRequest = errors.New("no such pending request")
 	// ErrTaskNotRunning: the session has no live background task by that id.
@@ -167,10 +247,20 @@ func New(cfg Config) *Engine {
 		pool:           cfg.Pool,
 		permissionMode: cfg.PermissionMode,
 		hostPrompter:   cfg.Prompter,
+		askHost:        cfg.AskHost,
 		onTurnEnd:      cfg.OnTurnEnd,
+		onLive:         cfg.OnLive,
+		onUnsolicited:  cfg.OnUnsolicitedTurn,
+		waiting:        map[string]*run{},
+		turnIdle:       cfg.TurnIdleTimeout,
 		runs:           map[string]*run{},
-		launch:         map[string]launchState{},
+		settling:       map[string]int{},
+		settled:        map[string]chan struct{}{},
+		restarting:     map[string]bool{},
+		lastTurn:       map[string]lastTurn{},
 		residents:      map[string]*resident{},
+		opening:        map[string]bool{},
+		starting:       map[string]int{},
 		live:           map[string][]TaskBrief{},
 		stopKeepAlive:  make(chan struct{}),
 	}
@@ -180,136 +270,26 @@ func New(cfg Config) *Engine {
 	return e
 }
 
-// Busy reports whether id has a turn in flight.
-func (e *Engine) Busy(id string) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	_, ok := e.runs[id]
-	return ok
+// releaseRun ends id's run claim; a turn Claude Code started meanwhile
+// takes it over and is returned (see takeOver). The caller holds e.mu.
+func (e *Engine) releaseRun(id string) *run {
+	delete(e.runs, id)
+	w := e.waiting[id]
+	if w != nil {
+		delete(e.waiting, id)
+		e.runs[id] = w
+	}
+	return w
 }
 
-// AwaitingInput reports whether id's live turn is blocked on the user: an
-// approval or a question nobody has answered yet.
-func (e *Engine) AwaitingInput(id string) bool {
-	e.mu.Lock()
-	r, ok := e.runs[id]
-	e.mu.Unlock()
-	return ok && r.prompter.hasPending()
-}
-
-// Respond answers a pending approval or question of id's live turn.
-func (e *Engine) Respond(id, requestID string, approved bool, answer string) error {
-	e.mu.Lock()
-	r, ok := e.runs[id]
-	e.mu.Unlock()
-	if !ok {
-		return ErrNoTurn
-	}
-	if !r.prompter.resolve(requestID, approved, answer) {
-		return ErrUnknownRequest
-	}
-	return nil
-}
-
-// Stop cancels id's in-flight turn, if any, and returns a channel closed
-// once it has exited. The session stays resumable. Returns false if there
-// was no turn to stop.
-func (e *Engine) Stop(id string) (<-chan struct{}, bool) {
-	e.mu.Lock()
-	r, ok := e.runs[id]
-	e.mu.Unlock()
-	if !ok {
-		return nil, false
-	}
-	r.stopped.Store(true)
-	r.cancel()
-	if r.unsolicited {
-		if res, ok := e.residentFor(id); ok {
-			ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
-			defer cancel()
-			_ = res.c.Interrupt(ctx)
-		}
-	}
-	return r.done, true
-}
-
-// ErrNotInjectable: Inject has nothing to join (no turn in flight on a live
-// process), so the message is a new turn for Start.
-var ErrNotInjectable = errors.New("no running turn to add the message to")
-
-// Inject adds prompt to the turn id has in flight, without ending it:
-// Claude takes it up at its next step. The message is recorded as the
-// user's. Returns ErrNotInjectable when there is no such turn, for the caller
-// to Start one instead.
-func (e *Engine) Inject(id, prompt string) error {
-	e.mu.Lock()
-	_, running := e.runs[id]
-	e.mu.Unlock()
-	res, ok := e.residentFor(id)
-	if !running || !ok {
-		return ErrNotInjectable
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), liveControlTimeout)
-	defer cancel()
-	if err := res.c.Inject(ctx, prompt); err != nil {
-		if errors.Is(err, agentboot.ErrNoTurnInFlight) || errors.Is(err, agentboot.ErrSessionClosed) {
-			return ErrNotInjectable
-		}
-		return err
-	}
-	e.store.Append(id, Entry{Role: "user", Content: prompt, Timestamp: time.Now()})
-	return nil
-}
-
-// Release closes id's resident process so something else (a terminal) can
-// take the Claude session over: two processes writing one session file
-// corrupt it. A turn in flight is refused with ErrBusy rather than killed,
-// and the session is claimed while the process closes, so no turn can
-// start in between and have its process closed under it.
-func (e *Engine) Release(id string) error {
-	done := make(chan struct{})
-	e.mu.Lock()
-	if _, busy := e.runs[id]; busy {
-		e.mu.Unlock()
-		return ErrBusy
-	}
-	e.runs[id] = &run{cancel: func() {}, prompter: newWebPrompter(id, e.store), done: done}
-	e.mu.Unlock()
-	defer func() {
-		e.mu.Lock()
-		delete(e.runs, id)
-		e.mu.Unlock()
-		close(done)
-	}()
-	e.Evict(id)
-	return nil
-}
-
-// Evict closes and forgets id's resident process, if any. A no-op without
-// a pool or when the session only ever ran one-shot turns.
-func (e *Engine) Evict(id string) {
-	if e.pool == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
-	defer cancel()
-	_ = e.pool.CloseAndRemove(ctx, id)
-	e.mu.Lock()
-	delete(e.launch, id)
-	e.mu.Unlock()
-}
-
-// Shutdown stops every in-flight turn and closes every resident process,
-// so none outlives the host holding its Claude session file open.
-func (e *Engine) Shutdown(ctx context.Context) {
-	e.shutdownOnce.Do(func() { close(e.stopKeepAlive) })
-	e.mu.Lock()
-	for _, r := range e.runs {
-		r.cancel()
-	}
-	e.mu.Unlock()
-	if e.pool != nil {
-		e.pool.Shutdown(ctx)
+// takeOver records the turn that took id's released run over as running,
+// once the previous turn's end has been reported (its host may have recorded
+// the session idle), unless that turn has ended by now.
+func (e *Engine) takeOver(id string, w *run) {
+	w.statusMu.Lock()
+	defer w.statusMu.Unlock()
+	if !w.ended {
+		e.store.SetRunning(id)
 	}
 }
 
@@ -321,27 +301,27 @@ func (e *Engine) appendError(id, text string) {
 	e.store.Append(id, Entry{Kind: KindError, Content: text, Timestamp: time.Now()})
 }
 
-// prompterFor is the prompter a turn of id answers with, before the
-// bypassPermissions wrapper: the host's, or the engine's own wp.
-func (e *Engine) prompterFor(id string, wp *webPrompter, mode string) agentboot.Prompter {
-	var p agentboot.Prompter = wp
-	if e.hostPrompter != nil {
-		p = e.hostPrompter(id)
-	}
-	if autoApproves(mode) {
-		p = autoApprovePrompter{inner: p}
-	}
-	return p
-}
-
 func (e *Engine) turnEnded(id string, end TurnEnd) {
 	if e.onTurnEnd != nil {
 		e.onTurnEnd(id, end)
 	}
 }
 
-// autoApproves reports whether the host should answer permission requests
-// itself. Only bypassPermissions promises unconditional approval; every
-// other mode keeps Claude Code's own deny/plan/classifier semantics (the
-// same policy as @cc's own noApprovalModes).
-func autoApproves(mode string) bool { return mode == "bypassPermissions" }
+// startSettling records a host callback before releasing the turn claim.
+func (e *Engine) startSettling(id string) {
+	if e.settling[id] == 0 {
+		e.settled[id] = make(chan struct{})
+	}
+	e.settling[id]++
+}
+
+func (e *Engine) finishSettling(id string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.settling[id]--
+	if e.settling[id] == 0 {
+		close(e.settled[id])
+		delete(e.settled, id)
+		delete(e.settling, id)
+	}
+}

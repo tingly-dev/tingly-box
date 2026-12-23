@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Box, Button, CircularProgress, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { IconTextPlus } from '@tabler/icons-react';
-import { CopyIconButton } from '@/components/CopyIconButton';
+import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { DeleteOutline, Palette, Refresh, tablerMui } from '@/components/icons';
 import type { PromptRunBase } from './promptRunStore';
+import { usePromptEditor } from './PromptAssistant';
+import { radius } from '@tingly/ui/theme/radius';
 
 const TextPlus = tablerMui(IconTextPlus);
 
@@ -36,13 +38,14 @@ const runTimeLabel = (createdAt: number): string => {
 // re-renders on every keystroke, and the list keeps runs across days).
 const PromptRunCard = ({ run, aside, header, pendingLabel, failedHint, onCommit, onUse, onSaveSnippet, onRetry, onRemove }: PromptRunCardProps) => {
     const { t } = useTranslation();
+    const editor = usePromptEditor();
     const [draft, setDraft] = useState(run.prompt);
     useEffect(() => { setDraft(run.prompt); }, [run.prompt]);
     const commit = () => { if (draft !== run.prompt) onCommit(run.id, draft); };
     const time = runTimeLabel(run.createdAt);
 
     return (
-        <Box sx={{ display: 'flex', gap: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1.5, bgcolor: 'background.paper' }}>
+        <Box sx={{ display: 'flex', gap: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
             {aside}
             <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
                 {header}
@@ -86,9 +89,20 @@ const PromptRunCard = ({ run, aside, header, pendingLabel, failedHint, onCommit,
                                     <TextPlus sx={{ fontSize: 16 }} />
                                 </IconButton>
                             </Tooltip>
-                            <Button size="small" variant="outlined" startIcon={<Palette sx={{ fontSize: 16 }} />} onClick={() => onUse(draft)} sx={{ ml: 0.5 }}>
-                                {t('imagePrompt.usePlayground', { defaultValue: 'Use in Playground' })}
-                            </Button>
+                            {editor ? (
+                                <>
+                                    <Button size="small" disabled={!draft.trim()} onClick={() => editor.replace(draft)}>
+                                        {t('imageProfile.replace')}
+                                    </Button>
+                                    <Button size="small" variant="outlined" disabled={!draft.trim()} onClick={() => editor.append(draft)}>
+                                        {t('imageProfile.append')}
+                                    </Button>
+                                </>
+                            ) : (
+                                <Button size="small" variant="outlined" disabled={!draft.trim()} startIcon={<Palette sx={{ fontSize: 16 }} />} onClick={() => onUse(draft)}>
+                                    {t('imagePrompt.usePlayground')}
+                                </Button>
+                            )}
                         </>
                     )}
                     {run.status === 'failed' && (

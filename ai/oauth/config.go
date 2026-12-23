@@ -20,7 +20,7 @@ const DefaultSessionExpiry = 10 * time.Minute
 func ParseIssuer(i ai.Issuer) (ai.Issuer, error) {
 	// Validate by checking against known providers
 	switch i {
-	case ai.IssuerClaudeCode, ai.IssuerOpenAI, ai.IssuerGoogle, ai.IssuerGemini, ai.IssuerGitHub, ai.IssuerQwenCode, ai.IssuerAntigravity, ai.IssuerIFlow, ai.IssuerCodex, ai.IssuerMock, ai.IssuerKimiCode, ai.IssuerKimiCodeIntl, ai.IssuerCursor, ai.IssuerCopilot, ai.IssuerZCode, ai.IssuerZCodeCN, ai.IssuerXAI, ai.IssuerWorkBuddy, ai.IssuerWorkBuddyCN:
+	case ai.IssuerClaudeCode, ai.IssuerOpenAI, ai.IssuerGoogle, ai.IssuerGemini, ai.IssuerGitHub, ai.IssuerQwenCode, ai.IssuerAntigravity, ai.IssuerIFlow, ai.IssuerCodex, ai.IssuerMock, ai.IssuerKimiCode, ai.IssuerKimiCodeIntl, ai.IssuerCursor, ai.IssuerCopilot, ai.IssuerZCode, ai.IssuerZCodeCN, ai.IssuerXAI, ai.IssuerWorkBuddy, ai.IssuerWorkBuddyCN, ai.IssuerQoder, ai.IssuerQoderCN:
 		return i, nil
 	default:
 		return "", fmt.Errorf("unknown provider type: %s", i)
@@ -195,6 +195,10 @@ type ProviderConfig struct {
 
 	// Scopes is the list of OAuth scopes to request
 	Scopes []string
+
+	// RefreshScopes, when set, is sent as `scope` on refresh_token grants.
+	// Empty keeps the refresh scope-less (the grant keeps its original scopes).
+	RefreshScopes []string
 
 	// AuthStyle is the authentication style (in header, body, etc.)
 	AuthStyle AuthStyle

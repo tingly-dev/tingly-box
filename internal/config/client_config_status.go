@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	tomlpkg "github.com/pelletier/go-toml/v2"
 	yamlpkg "gopkg.in/yaml.v3"
 )
 
@@ -58,6 +57,7 @@ type CodexAppliedState struct {
 	Model          string         // top-level model
 	CatalogModels  []string       // slugs in the tingly model catalog, nil if none
 	ContextWindows map[string]int // catalog context_window per slug
+	HybridAuth     bool           // the gateway token sits in the provider stanza (hybrid auth)
 }
 
 // CompareCodexConfig compares the applied Codex state with the models and
@@ -67,10 +67,14 @@ func CompareCodexConfig(applied CodexAppliedState, models []string, contextWindo
 		return ClientConfigNotApplied, nil
 	}
 	var diffs []ClientConfigDiff
-	if len(models) > 0 && applied.Model != models[0] {
+	// `model` is only the default pick. Codex rewrites it when the user
+	// chooses another model with /model, so any model the gateway serves is as
+	// good as the first one; only one it no longer serves is a difference.
+	if len(models) > 0 && !slices.Contains(models, applied.Model) {
 		diffs = append(diffs, ClientConfigDiff{Key: "model", Applied: applied.Model, Expected: models[0]})
 	}
-	if applied.CatalogModels != nil {
+	// With no models an apply writes no catalog, so there is nothing to compare.
+	if applied.CatalogModels != nil && len(models) > 0 {
 		if joinModels(applied.CatalogModels) != joinModels(models) {
 			diffs = append(diffs, ClientConfigDiff{Key: "models", Applied: joinModels(applied.CatalogModels), Expected: joinModels(models)})
 		}
@@ -95,23 +99,17 @@ func CompareCodexConfig(applied CodexAppliedState, models []string, contextWindo
 // one, the tingly model catalog. A missing or unparseable file is simply
 // "not managed".
 func ReadCodexAppliedState() (CodexAppliedState, error) {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return CodexAppliedState{}, fmt.Errorf("failed to get home directory: %w", err)
-	}
-	data, err := os.ReadFile(filepath.Join(homeDir, ".codex", "config.toml"))
-	if err != nil {
-		return CodexAppliedState{}, nil
-	}
-	cfg := map[string]interface{}{}
-	if err := tomlpkg.Unmarshal(data, &cfg); err != nil {
-		return CodexAppliedState{}, nil
+	cfg, ok, err := readCodexConfigTOML()
+	if err != nil || !ok {
+		return CodexAppliedState{}, err
 	}
 	state := CodexAppliedState{Managed: isTinglyManagedCodexConfig(cfg)}
 	state.Model, _ = cfg["model"].(string)
 	if providers, ok := cfg["model_providers"].(map[string]interface{}); ok {
 		if stanza, ok := providers[codexGatewayProviderName].(map[string]interface{}); ok {
 			state.BaseURL, _ = stanza["base_url"].(string)
+			token, _ := stanza["experimental_bearer_token"].(string)
+			state.HybridAuth = token != ""
 		}
 	}
 	if catalogPath, ok := cfg["model_catalog_json"].(string); ok && catalogPath != "" {

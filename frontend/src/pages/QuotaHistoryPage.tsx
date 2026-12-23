@@ -8,8 +8,6 @@ import {
     MenuItem,
     Paper,
     Select,
-    ToggleButton,
-    ToggleButtonGroup,
     Tooltip,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +16,8 @@ import { visuallyHidden } from '@/components/dashboard/visuallyHidden';
 import { QuotaHistoryView } from '@/components/dashboard';
 import api from '@/services/api';
 import { toLocalISOString } from '@/utils/datetime';
+import { radius } from '@tingly/ui/theme/radius';
+import TimeRangeControl from '@/components/TimeRangeControl';
 
 type TimeRange = '5h' | '1d' | '7d' | '30d';
 
@@ -32,6 +32,13 @@ const RANGE_MINUTES: Record<TimeRange, number> = {
     '7d': 7 * 24 * 60,
     '30d': 30 * 24 * 60,
 };
+
+const QUOTA_RANGES: { value: TimeRange; label: string }[] = [
+    { value: '5h', label: '5H' },
+    { value: '1d', label: '1D' },
+    { value: '7d', label: '7D' },
+    { value: '30d', label: '30D' },
+];
 
 const buildTimeRange = (range: TimeRange) => {
     const now = new Date();
@@ -77,7 +84,7 @@ export default function QuotaHistoryPage() {
             <Box component="h1" sx={visuallyHidden}>
                 {t('dashboard.quotaHistory.title', { defaultValue: 'Quota history' })}
             </Box>
-            <Paper variant="outlined" sx={{ px: 1.5, py: 1, borderRadius: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
+            <Paper variant="outlined" sx={{ px: 1.5, py: 1, borderRadius: radius.card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
                         <FormControl size="small" sx={{ minWidth: 180 }}>
                             <InputLabel>{t('dashboard.overview.provider', { defaultValue: 'Provider' })}</InputLabel>
                             <Select
@@ -92,18 +99,13 @@ export default function QuotaHistoryPage() {
                             </Select>
                         </FormControl>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <ToggleButtonGroup
-                            size="small"
-                            exclusive
+                        {/* Rolling windows (5H … 30D) in the same control as the usage pages. */}
+                        <TimeRangeControl
                             value={range}
-                            onChange={(_, value: TimeRange | null) => value && setRange(value)}
-                            aria-label={t('dashboard.userUsage.timeRange', { defaultValue: 'Time range' })}
-                        >
-                            <ToggleButton value="5h">5H</ToggleButton>
-                            <ToggleButton value="1d">1D</ToggleButton>
-                            <ToggleButton value="7d">7D</ToggleButton>
-                            <ToggleButton value="30d">30D</ToggleButton>
-                        </ToggleButtonGroup>
+                            onChange={setRange}
+                            ariaLabel={t('dashboard.userUsage.timeRange', { defaultValue: 'Time range' })}
+                            presets={QUOTA_RANGES}
+                        />
                         <Tooltip title={t('common.refresh', { defaultValue: 'Refresh' })}>
                             <span>
                                 <IconButton onClick={refresh} disabled={refreshing} aria-label={t('common.refresh', { defaultValue: 'Refresh' })}>

@@ -56,11 +56,17 @@ func attrValue(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// envelopeEscaper defuses every tag the system writes around relayed text.
+var envelopeEscaper = func() *strings.Replacer {
+	var pairs []string
+	for _, tag := range []string{"event", "cited", "user_said", "sent_file"} {
+		pairs = append(pairs, "<"+tag, "‹"+tag, "</"+tag, "‹/"+tag)
+	}
+	return strings.NewReplacer(pairs...)
+}()
+
 // escapeEnvelope stops text from forging envelope tags.
-func escapeEnvelope(s string) string {
-	s = strings.ReplaceAll(s, "<event", "‹event")
-	return strings.ReplaceAll(s, "</event", "‹/event")
-}
+func escapeEnvelope(s string) string { return envelopeEscaper.Replace(s) }
 
 func stamp(t time.Time) string {
 	if t.IsZero() {
@@ -71,8 +77,11 @@ func stamp(t time.Time) string {
 
 // userSource is the envelope source of a user event.
 func userSource(e db.ThreadEvent) string {
-	if e.Source == db.SourceIM {
+	switch e.Source {
+	case db.SourceIM:
 		return "im"
+	case db.SourceSchedule:
+		return "schedule"
 	}
 	return "web"
 }

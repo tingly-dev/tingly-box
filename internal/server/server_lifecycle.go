@@ -65,6 +65,7 @@ func (s *Server) Start(port int) error {
 		logrus.Info("Remote-coder auto-start initiated")
 	}
 
+	s.listenPort = port
 	addr := fmt.Sprintf("%s:%d", s.host, port)
 	s.httpServer = &http.Server{
 		Addr:              addr,
@@ -92,7 +93,33 @@ func (s *Server) Start(port int) error {
 
 	scheme := "http"
 
-	// CASE 1: Non-UI Mode ---
+	webUIURL := fmt.Sprintf("%s://%s:%d", scheme, resolvedHost, port)
+	if s.config.HasUserToken() {
+		webUIURL = fmt.Sprintf("%s/login/%s", webUIURL, s.config.GetUserToken())
+	}
+
+	if s.openBrowser && s.enableUI {
+		fmt.Printf("Starting server and opening browser...\n")
+	} else {
+		fmt.Printf("Starting server...\n")
+	}
+
+	// Use a channel to capture the immediate error if ListenAndServe fails
+	serverError := make(chan error, 1)
+	go func() {
+		serverError <- s.httpServer.ListenAndServe()
+	}()
+
+	// Instead of a fixed 100ms sleep, we poll the port. The wait also watches
+	// ListenAndServe's error channel so a bind failure (port taken, bad host)
+	// returns immediately instead of after the poll ceiling.
+	if err := waitForPortOrError(addr, serverError, 2*time.Second); err != nil {
+		return err
+	}
+
+	// Server is up: only now tell the user where it is. Printing the URL (or
+	// the endpoints and key) before the listener exists handed out links that
+	// could not be opened yet.
 	if !s.enableUI {
 		fmt.Printf("OpenAI v1 Chat API endpoint: %s://%s:%d/openai/v1/chat/completions\n", scheme, resolvedHost, port)
 		fmt.Printf("Anthropic v1 Message API endpoint: %s://%s:%d/anthropic/v1/messages\n", scheme, resolvedHost, port)
@@ -105,60 +132,40 @@ func (s *Server) Start(port int) error {
 		fmt.Printf("Virtual Model API (Anthropic): %s://%s:%d/virtual/anthropic/v1/messages\n", scheme, resolvedHost, port)
 		fmt.Printf("Mode name: %s\n", constant.DefaultModeName)
 		fmt.Printf("Model API key: %s\n", s.config.GetModelToken())
-		return s.httpServer.ListenAndServe()
-	}
-
-	// CASE 2: Web UI Mode ---
-	webUIURL := fmt.Sprintf("%s://%s:%d", scheme, resolvedHost, port)
-	if s.config.HasUserToken() {
-		webUIURL = fmt.Sprintf("%s/login/%s", webUIURL, s.config.GetUserToken())
-	}
-
-	fmt.Printf("Web UI: %s\n", webUIURL)
-	if s.openBrowser {
-		fmt.Printf("Starting server and opening browser...\n")
 	} else {
-		fmt.Printf("Starting server...\n")
-	}
-
-	// Use a channel to capture the immediate error if ListenAndServe fails
-	serverError := make(chan error, 1)
-	go func() {
-		serverError <- s.httpServer.ListenAndServe()
-	}()
-
-	// Instead of a fixed 100ms sleep, we poll the port
-	if err := waitForPort(addr, 2*time.Second); err != nil {
-		// Check if the server goroutine already caught a "port in use" error
-		select {
-		case e := <-serverError:
-			return e
-		default:
-			return fmt.Errorf("timeout: server did not start on %s: %v", addr, err)
+		fmt.Printf("Web UI: %s\n", webUIURL)
+		if s.openBrowser {
+			browser.OpenURL(webUIURL)
 		}
-	}
-
-	// Server is up, now open browser if enabled
-	if s.openBrowser {
-		browser.OpenURL(webUIURL)
 	}
 
 	// Block until server shuts down or errors out
 	return <-serverError
 }
 
-// Helper: Polls the port to ensure it's open before browser opens
-func waitForPort(addr string, timeout time.Duration) error {
+// Helper: Polls the port to ensure it's open before browser opens, and returns
+// the ListenAndServe error as soon as it arrives so a bind failure is reported
+// at once rather than after the poll ceiling.
+func waitForPortOrError(addr string, serverError <-chan error, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
+	var lastErr error
+	for {
 		conn, err := net.DialTimeout("tcp", addr, 100*time.Millisecond)
 		if err == nil {
 			conn.Close()
 			return nil
 		}
+		lastErr = err
+		select {
+		case e := <-serverError:
+			return e
+		default:
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("timeout: server did not start on %s: %v", addr, lastErr)
+		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return fmt.Errorf("port %s not reachable", addr)
 }
 
 // GetRouter returns the Gin engine for testing purposes
@@ -298,6 +305,12 @@ func (s *Server) Stop(ctx context.Context) error {
 		} else {
 			log.Println("Projects threads stopped")
 		}
+	}
+
+	if s.remoteHosts != nil {
+		s.remoteHosts.Close()
+		s.remoteHosts = nil
+		log.Println("Remote host connections stopped")
 	}
 
 	// Stop token refresher

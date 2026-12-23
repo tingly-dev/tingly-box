@@ -56,7 +56,7 @@ tingly-box 有三类"请求发生了什么"的数据，各有唯一的权威来�
 
 **命名空间纪律**：网关自有维度不占用标准前缀，放 `tingly.*`：`tingly.scenario` / `tingly.provider.uuid` / `tingly.rule.uuid` / `tingly.streaming` / `tingly.user.tier`。观测平台（Datadog / New Relic 等）的 GenAI 面板自动识别 `gen_ai.*`，我们的维度作为自定义标签共存。
 
-**Span 约定**：命名 `"{operation} {request model}"`（如 `chat claude-sonnet-4-6`），kind CLIENT，属性 `gen_ai.operation.name` / `gen_ai.provider.name` / `gen_ai.request.model` + `tingly.*`；token 用量是 span 属性 `gen_ai.usage.input_tokens` / `output_tokens`（`Tracer.SetTokenUsage`），不是 event。
+**Span 约定**：命名 `"{operation} {request model}"`（如 `chat claude-sonnet-4-6`），kind CLIENT，属性 `gen_ai.operation.name` / `gen_ai.provider.name` / `gen_ai.request.model` + HTTP 标准属性（`http.request.method` / `http.route` / `url.path`）+ `tingly.*`（含 `tingly.protocol.inbound` / `tingly.protocol.upstream`：`<vendor>.<api>` 写法，如 `openai.chat`、`anthropic.messages`；由 `DispatchChainResult` 记入 gin ctx，没走 dispatch 的请求不带）；token 用量是 span 属性 `gen_ai.usage.input_tokens` / `output_tokens`（`Tracer.SetTokenUsage`），不是 event。
 
 ## 4. 基数纪律（#1255 的血泪，不可回退）
 
@@ -66,10 +66,11 @@ cumulative 指标的每个不同属性组合都是一条**进程生命周期内�
    （span 不受此限：span 导出后即释放，每请求值就该放 span 上。）
 2. **属性字符串必须与请求缓冲区解绑**：model / request model / error code 可能是 gjson 解析出的整个请求体的子串切片，保留属性会 pin 住整个 multi-MB 缓冲区。`RecordUsage` 对这些值 `strings.Clone`。
 3. **span 属性同样要解绑（trace 侧变体）**：span 结束后会在 batch 导出队列里滞留（collector 慢时最多囤 2048 个），别名请求体的属性会造成瞬时数 GB 的 pin。`StartRequestSpan` 对 model `strings.Clone`；调用方经 `SetSpanAttributes` 传入请求来源字符串时须遵守同样纪律。
+4. **常驻 SpanStore 在入口解绑，不信任 span 的来源**：全局 provider 上的 span 不全是 tb 自己开的——Anthropic SDK（libs fork，10-21 起）为每次 Messages 调用开 span，`gen_ai.request.model` 等属性直接取自请求参数，而参数由请求体（或 Beta→V1 的 JSON 往返）解析而来，是整个对话缓冲区的子串。SpanStore 保留最近 200 个 trace，字节上限只按属性串长度估算，挡不住别名 pin，因此每个 trace 会 pin 住整份请求体。`convertSpan` 对保留的 name / status / 属性值 `strings.Clone`：只拷几个短串，不拷请求。解绑放在存储入口而不是 client 层：保留发生在存储，client 不该为 SDK 的埋点细节改请求字段。实测 1 MB 请求体下停流量后驻留从 190–377 MB 降到 ~11 MB（`.research/oom-stress-2026-12.md`）。局限：开启 OTLP 时 batch 导出队列持有原始 ReadOnlySpan，直到导出前仍别名请求体，根治在 SDK fork。
 
 守护测试（指针级断言，比对 `unsafe.StringData` 确认属性值不与源缓冲区共享存储）：
 - `tracker/token_tracker_test.go`：`TestRecordUsage_NoHighCardinalityAttributes`（latency 不上属性 + error.type 截断）、`TestRecordUsage_DetachesRequestBufferStrings`（clone 解绑）
-- `internal/otel/oom_regression_test.go`：`TestStartRequestSpan_DetachesModelString`（span 侧解绑）
+- `internal/otel/oom_regression_test.go`：`TestStartRequestSpan_DetachesModelString`（span 侧解绑）、`TestSpanStore_DetachesSpanStrings`（SpanStore 入口解绑）
 - `internal/obs/memorylog_test.go`：`TestFireDetachesValues`（内存日志 detach，另一条 OOM 战线，见 `.design/logging.md`）
 
 ## 5. Trace 管道的具体接线
@@ -158,7 +159,7 @@ middleware——会成环。文件名从 `tracing_middleware.go` 改为 `tracing
 - **root span**：`tracingMiddleware`（`contextMiddleware` 之后）创建。入口 Extract 入站
   `traceparent`（propagator 未启用时是全局 no-op，零成本）；`c.Next()` 之后从 tracking
   context 读回 provider/model/rule/LB 决策，`span.SetName("{operation} {request model}")`
-  （operation 从路径推导：/embeddings → embeddings，其余 chat，与 UsageOptions.Operation
+  （operation 由路由用 `DeclareOperation(Operation…)` 声明——/responses → responses、/embeddings → embeddings 等，未声明的（chat/completions、Anthropic messages）默认 chat，与 UsageOptions.Operation
   同轴同默认）并补全属性，按 HTTP 状态置 error（**canceled ≠ error 规则同 §3**：
   `c.Request.Context().Err() == Canceled` 时不置 error status）。
 - **失败尝试不再丢失**：`UpdateTrackingForFailover` 覆盖 ctx 只留最终赢家（UsageRecord

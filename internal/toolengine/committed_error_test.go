@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
@@ -43,7 +43,7 @@ func (f *failingForwarder) ForwardNonStream(context.Context, any, string, any) (
 
 func serverToolRegistry() *coretool.VirtualToolRegistry {
 	registry := coretool.NewVirtualToolRegistry()
-	registry.Register(coretool.VirtualTool{Name: "advisor"})
+	registry.Register(coretool.VirtualTool{Name: "echo"})
 	return registry
 }
 

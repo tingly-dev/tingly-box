@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	"github.com/tingly-dev/tingly-box/internal/obs"
@@ -38,6 +39,17 @@ func WithVersion(version string) ServerOption {
 func WithLaunchSource(source string) ServerOption {
 	return func(s *Server) {
 		s.launchSource = source
+	}
+}
+
+// WithInstanceToken sets the token the health endpoint echoes in the
+// X-Tingly-Instance header. A launcher generates a fresh token per start,
+// hands it to this server, and then requires it back — so a restart cannot be
+// fooled by an older instance that is still answering on the same port. An
+// empty token (the default) makes the header absent.
+func WithInstanceToken(token string) ServerOption {
+	return func(s *Server) {
+		s.instanceToken = token
 	}
 }
 
@@ -76,6 +88,14 @@ func WithProjectsDir(dir string) ServerOption {
 	}
 }
 
+// WithDesignAgents runs the Design editor's agent on svc instead of the
+// Claude Code CLI (tests pass agentboot/engine/enginetest's scripted agent).
+func WithDesignAgents(svc *agentboot.AgentService) ServerOption {
+	return func(s *Server) {
+		s.designAgents = svc
+	}
+}
+
 // WithRecordingCAS toggles content-addressed dedup alongside the default
 // gzip recording. When enabled, each session is written twice: once as a
 // gzip JSONL.gz (default), and once as content-addressed slim JSONL plus a
@@ -94,8 +114,7 @@ func WithGuardrails(runtime *guardrails.Guardrails) ServerOption {
 }
 
 // WithServertoolProviders registers additional in-process server tools. They
-// join the servertool pipeline alongside the configured advisor and survive
-// config hot reload. Used by the protocol harness to exercise server-owned
+// make up the servertool pipeline. Used by the protocol harness to exercise server-owned
 // tool loops without an external MCP source.
 func WithServertoolProviders(providers ...servertool.ToolProvider) ServerOption {
 	return func(s *Server) {

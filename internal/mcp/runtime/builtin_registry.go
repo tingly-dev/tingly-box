@@ -20,17 +20,11 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 
 	// Check if builtins already exist
 	var existingWebtools *typ.MCPSourceConfig
-	var existingAdvisor *typ.MCPSourceConfig
 	webtoolsIndex := -1
-	advisorIndex := -1
 	for i, source := range cfg.Sources {
 		if source.ID == mcptools.BuiltinWebtoolsSourceID {
 			existingWebtools = &cfg.Sources[i]
 			webtoolsIndex = i
-		}
-		if source.ID == mcptools.BuiltinAdvisorSourceID {
-			existingAdvisor = &cfg.Sources[i]
-			advisorIndex = i
 		}
 	}
 
@@ -146,61 +140,8 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 		cfg.Sources = append(cfg.Sources, server)
 	}
 
-	// Create advisor configuration and register as virtual tool.
-	advisorEnabled := typ.BoolPtr(true) // default: on; it is only offered once a consultation provider is set
-	advisorVisibility := typ.ToolVisibilityServer
-	advisorTools := mcptools.DefaultBuiltinAdvisorToolNames()
-	advisorEnv := map[string]string{}
-	advisorCfg := &typ.AdvisorConfig{
-		MaxUsesPerRequest: 3,
-		MaxTokens:         4096,
-	}
-	if existingAdvisor != nil {
-		if existingAdvisor.Enabled != nil {
-			advisorEnabled = existingAdvisor.Enabled
-		}
-		if existingAdvisor.Visibility != "" {
-			advisorVisibility = existingAdvisor.Visibility
-		}
-		if len(existingAdvisor.Tools) > 0 {
-			advisorTools = existingAdvisor.Tools
-		}
-		// Preserve user's custom environment variables
-		maps.Copy(advisorEnv, existingAdvisor.Env)
-		if existingAdvisor.Advisor != nil {
-			copied := *existingAdvisor.Advisor
-			advisorCfg = &copied
-		}
-	}
-	builtinAdvisor := typ.MCPSourceConfig{
-		ID:         mcptools.BuiltinAdvisorSourceID,
-		Name:       mcptools.BuiltinAdvisorSourceName,
-		Enabled:    advisorEnabled,
-		Visibility: advisorVisibility,
-		Tools:      advisorTools,
-		Env:        advisorEnv,
-		Advisor:    advisorCfg,
-	}
-	if existingAdvisor != nil {
-		if existingAdvisor.Name != "" {
-			builtinAdvisor.Name = existingAdvisor.Name
-		}
-		builtinAdvisor.Usage = existingAdvisor.Usage
-		builtinAdvisor.ToolPolicies = maps.Clone(existingAdvisor.ToolPolicies)
-	}
-
-	// Update or append advisor configuration
-	if advisorIndex >= 0 {
-		cfg.Sources[advisorIndex] = builtinAdvisor
-		logrus.Info("mcp: updated builtin advisor configuration")
-	} else {
-		cfg.Sources = append(cfg.Sources, builtinAdvisor)
-		logrus.Info("mcp: registered builtin advisor configuration")
-	}
-
-	// Note: We no longer create a transport-based MCPSourceConfig for adviser.
-	// Instead, the virtual tool is registered directly into the runtime's VirtualRegistry.
-	// This is done in Runtime initialization, not here.
+	cfg.Sources = registerBuiltinImages(cfg.Sources)
+	cfg.Sources = registerBuiltinAdvisor(cfg.Sources)
 
 	if err := setConfig("mcp_runtime", cfg); err != nil {
 		logrus.WithError(err).Error("mcp: failed to save builtin webtools configuration")
@@ -208,4 +149,54 @@ func RegisterBuiltinTools(getConfig func() *typ.MCPRuntimeConfig, setConfig func
 	}
 
 	return nil
+}
+
+// registerBuiltinImages seeds the in-process Images source (.design/image-mcp.md).
+// The user's switch, name and per-tool policies are kept as they are.
+func registerBuiltinImages(sources []typ.MCPSourceConfig) []typ.MCPSourceConfig {
+	return registerBuiltinInProcess(sources, mcptools.BuiltinImagesSourceID, mcptools.BuiltinImagesSourceName, false)
+}
+
+// registerBuiltinAdvisor seeds the in-process Advisor source
+// (.design/advisor-mcp.md). Whatever an older version stored under the
+// "advisor" id (the retired gateway Advisor had no transport and an "advisor"
+// settings block) is replaced, because its switch meant something else.
+func registerBuiltinAdvisor(sources []typ.MCPSourceConfig) []typ.MCPSourceConfig {
+	return registerBuiltinInProcess(sources, mcptools.BuiltinAdvisorSourceID, mcptools.BuiltinAdvisorSourceName, true)
+}
+
+// registerBuiltinInProcess seeds an in-process built-in source, off by default
+// because every call is a paid upstream request. Only the wiring is managed
+// here and it is rewritten on every boot. With onlyAdoptInProcess, an existing
+// record is kept only when it is already this built-in in-process source;
+// otherwise it starts fresh: off, with no tool policies.
+func registerBuiltinInProcess(sources []typ.MCPSourceConfig, id, name string, onlyAdoptInProcess bool) []typ.MCPSourceConfig {
+	source := typ.MCPSourceConfig{ID: id, Name: name, Enabled: typ.BoolPtr(false)}
+	index := -1
+	for i := range sources {
+		if sources[i].ID != id {
+			continue
+		}
+		index = i
+		if !onlyAdoptInProcess || (sources[i].Transport == mcptools.TransportInProcess && sources[i].Origin == "builtin") {
+			source = sources[i]
+		}
+		break
+	}
+	source.Origin = "builtin"
+	source.Transport = mcptools.TransportInProcess
+	source.Visibility = typ.ToolVisibilityClient
+	source.Command, source.Args, source.Endpoint = "", nil, ""
+	if source.Name == "" {
+		source.Name = name
+	}
+	if source.ToolPolicies == nil {
+		source.ToolPolicies = map[string]typ.MCPToolPolicy{}
+	}
+	if index >= 0 {
+		sources[index] = source
+		return sources
+	}
+	logrus.WithField("source", id).Info("mcp: registered builtin in-process source")
+	return append(sources, source)
 }

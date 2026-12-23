@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/nonstream"
@@ -48,6 +48,11 @@ func (b *openAIChatBridge) Open(_ context.Context, call stage.Call, operation st
 	targetRequest := request.ConvertOpenAIResponsesToChat(responsesRequest, b.options.DefaultMaxTokens)
 	if targetRequest == nil {
 		return nil, fmt.Errorf("open OpenAI Responses to Chat bridge: request conversion returned nil")
+	}
+	if operation == stage.OperationStream {
+		// A Chat stream carries usage only when asked for; the converter
+		// reads the trailing usage chunk for response.completed and the record.
+		targetRequest.StreamOptions.IncludeUsage = openai.Bool(true)
 	}
 	targetCall := call
 	targetCall.Request = targetRequest

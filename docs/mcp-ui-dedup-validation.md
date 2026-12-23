@@ -1,5 +1,7 @@
 # MCP display cleanup: independent validation
 
+> Historical revision only. For current pages and redirects see [Gateway → MCP](../.design/mcp.md#5-pages).
+
 Base: `feat/mcp-responsibility-split` (`1af3a70a`).
 Branch: `feat/mcp-ui-dedup`. Earlier version documents are unchanged.
 

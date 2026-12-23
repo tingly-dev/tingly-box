@@ -4,12 +4,16 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 )
 
 // ServerOps abstracts server operations needed by interceptors/processors
 type ServerOps interface {
-	TrackUsage(c *gin.Context, input, output, cache int)
+	// TrackUsage records the usage of the whole client request, summed over
+	// every upstream round.
+	TrackUsage(c *gin.Context, usage *protocol.TokenUsage)
 	CallMCPTool(ctx context.Context, toolName, arguments string, messages []map[string]any) (string, error)
 	GetRecorder() ProtocolRecorder
 }
@@ -57,13 +61,6 @@ func (r ToolExecutionResult) TextContent() string {
 	return out
 }
 
-// TokenUsage represents token usage information
-type TokenUsage struct {
-	InputTokens  int
-	OutputTokens int
-	CacheTokens  int
-}
-
 // FormatAdapter abstracts differences between API formats (Anthropic/OpenAI)
 type FormatAdapter interface {
 	// Request/Response types
@@ -102,8 +99,8 @@ type FormatAdapter interface {
 	ShouldSuppressEvent(event any, virtualRegistry *coretool.VirtualToolRegistry) bool
 	RewriteEventIndex(event any, offset int) ([]byte, error)
 
-	// Usage extraction
-	ExtractUsage(response any) (TokenUsage, error)
+	// Usage extraction: the round's usage, normalized (see internal/protocol/usage).
+	ExtractUsage(response any) (*protocol.TokenUsage, error)
 }
 
 // StreamHandle represents a generic streaming response

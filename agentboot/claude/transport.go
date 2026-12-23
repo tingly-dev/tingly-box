@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"errors"
 	"maps"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 // runner drives the lifecycle.
 type Transport struct {
 	accumulator *MessageAccumulator
+	compact     compactTracker
 	execCtx     executionContext
 }
 
@@ -76,13 +78,10 @@ func (t *Transport) Classify(ev protocol.Event) (agentboot.EventKind, agentboot.
 // 0+ rich claude.Message values for the runner to wrap as MessageEvents.
 // Implements [agentboot.AgentTransport].
 func (t *Transport) AccumulateMessage(ev protocol.Event) []any {
+	out := t.compact.observe(ev)
 	msgs, _, _ := t.accumulator.AddEvent(ev)
-	if len(msgs) == 0 {
-		return nil
-	}
-	out := make([]any, len(msgs))
-	for i, m := range msgs {
-		out[i] = m
+	for _, m := range msgs {
+		out = append(out, m)
 	}
 	return out
 }
@@ -114,6 +113,12 @@ func (t *Transport) EncodeUserMessage(prompt string) any {
 	}
 }
 
+// EncodeMidTurnMessage is the same user message as a turn's own: Claude Code
+// reads stdin during a turn and adds what it finds to its next model request
+// (observed, agentboot/claude/ref/live-control.md). Implements
+// [agentboot.MidTurnInputEncoder].
+func (t *Transport) EncodeMidTurnMessage(prompt string) any { return t.EncodeUserMessage(prompt) }
+
 // EncodeControlRequest converts a host-initiated request into Claude's
 // control_request wire shape. Implements [agentboot.ControlRequestEncoder].
 // Both requests are acknowledged with a control_response the transport
@@ -134,10 +139,33 @@ func (t *Transport) EncodeControlRequest(reqID string, req agentboot.ControlRequ
 		body = map[string]any{"subtype": ControlRequestSubtypeSetModel, "model": model}
 	case agentboot.SetPermissionModeRequest:
 		body = map[string]any{"subtype": ControlRequestSubtypeSetPermissionMode, "mode": r.Mode}
+	case agentboot.ApplySettingsRequest:
+		body = map[string]any{"subtype": ControlRequestSubtypeApplyFlagSettings, "settings": r.Settings}
+	case agentboot.ContextUsageRequest:
+		body = map[string]any{"subtype": ControlRequestSubtypeGetContextUsage}
+	case agentboot.SideQuestionRequest:
+		body = map[string]any{"subtype": ControlRequestSubtypeSideQuestion, "question": r.Question}
 	default:
 		return nil
 	}
 	return map[string]any{"type": ControlMsgTypeRequest, "request_id": reqID, "request": body}
+}
+
+// EncodeControlCancelRequest withdraws one of the host's own control
+// requests. It implements [agentboot.ControlCancelRequestEncoder].
+func (t *Transport) EncodeControlCancelRequest(reqID string) any {
+	return map[string]any{"type": ControlMsgTypeCancelRequest, "request_id": reqID}
+}
+
+// DecodeSideQuestion reads a side question's answer body. It implements
+// [agentboot.SideQuestionReader].
+func (t *Transport) DecodeSideQuestion(body map[string]any) (agentboot.SideQuestionAnswer, error) {
+	text, ok := body["response"].(string)
+	if !ok {
+		return agentboot.SideQuestionAnswer{}, errors.New("claude: side_question answer has no response")
+	}
+	synthetic, _ := body["synthetic"].(bool)
+	return agentboot.SideQuestionAnswer{Response: text, Synthetic: synthetic}, nil
 }
 
 // DecodeControlResponse recognizes Claude's answer to a host-initiated
@@ -156,6 +184,16 @@ func (t *Transport) DecodeControlResponse(ev protocol.Event) (string, error, boo
 		return reqID, &agentboot.ControlRejectedError{Message: msg}, true
 	}
 	return reqID, nil, true
+}
+
+// IsControlProgress reports progress of a host-initiated control request. It
+// implements [agentboot.ControlProgressDetector].
+func (t *Transport) IsControlProgress(ev protocol.Event) bool {
+	if ev.Type != SDKSystemMessage {
+		return false
+	}
+	subtype, _ := ev.Data["subtype"].(string)
+	return subtype == SystemSubtypeControlRequestProgress
 }
 
 // IsTurnStart reports whether ev opens a turn: in stream-json mode Claude
@@ -221,6 +259,7 @@ func (t *Transport) parseControlRequest(ev protocol.Event) (agentboot.StreamEven
 			AgentType: agentboot.AgentTypeClaude,
 			ToolName:  toolName,
 			Input:     stamped,
+			Reason:    decisionReason(controlData),
 			SessionID: t.execCtx.sessionID,
 			ChatID:    t.execCtx.chatID,
 			Platform:  t.execCtx.platform,
@@ -230,6 +269,24 @@ func (t *Transport) parseControlRequest(ev protocol.Event) (agentboot.StreamEven
 	default:
 		logrus.Warnf("claude transport: unsupported control subtype %q", subtype)
 		return nil, nil
+	}
+}
+
+// decisionReason is why Claude Code asks about a tool call, as far as it says:
+// the classifier's own words when auto mode gives a call back to the user, or
+// the kind of rule that matched. Empty when it just asks (the mode requires
+// it).
+func decisionReason(req map[string]any) string {
+	if reason, _ := req["decision_reason"].(string); strings.TrimSpace(reason) != "" {
+		return strings.TrimSpace(reason)
+	}
+	switch kind, _ := req["decision_reason_type"].(string); kind {
+	case "":
+		return ""
+	case "rule":
+		return "matched an ask rule in the permission settings"
+	default:
+		return kind
 	}
 }
 

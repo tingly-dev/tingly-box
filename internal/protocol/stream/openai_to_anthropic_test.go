@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	openaiOption "github.com/openai/openai-go/v3/option"
-	openaistream "github.com/openai/openai-go/v3/packages/ssestream"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	openaiOption "github.com/openai/openai-go/v4/option"
+	openaistream "github.com/openai/openai-go/v4/packages/ssestream"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

@@ -2,15 +2,33 @@ name: Verify CI
 
 # Lints the CI itself on PRs that touch it: actionlint over the workflows
 # (bad `needs`, wrong `with:` inputs, expression errors, and the shell in each
-# `run:` through shellcheck) plus shellcheck over .github/scripts/. Same check
-# AGENTS.md asks for before committing; warnings and errors fail, shellcheck's
+# `run:` through shellcheck) plus shellcheck over .github/scripts/ and
+# script/ci/. Same check AGENTS.md asks for before committing
+# (script/ci/checks/ci-lint.sh); warnings and errors fail, shellcheck's
 # info/style notes do not.
+#
+# It also checks standalone Go module tidy state, workspace coverage and the
+# go.work local Go checks generate when libs/* are empty, before
+# the license gate: any change to a go.mod/go.sum, the notices
+# or the checks themselves runs them here, so a dependency bump that
+# would add a copyleft/unknown module fails on its PR. Everything is Go-side
+# otherwise daily, but this is the one Go-adjacent check with a narrow trigger
+# and a PR-sized runtime (see .design/ci.md).
 on:
   pull_request:
     paths:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/scripts/**'
+      - 'build/darwin/*.sh'
+      - 'script/ci/**'
+      - '**/go.mod'
+      - '**/go.sum'
+      - 'go.work'
+      - 'go.work.sum'
+      - '.gitmodules'
+      - 'libs/**'
+      - 'THIRD_PARTY_NOTICES.md'
   workflow_dispatch:
 
 permissions:
@@ -20,28 +38,41 @@ concurrency:
   group: verify-ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  ACTIONLINT_VERSION: '1.7.12'
-
 jobs:
   lint:
     name: actionlint + shellcheck
     runs-on: ubuntu-latest
-    env:
-      SHELLCHECK_OPTS: --severity=warning
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Install actionlint
-        run: |
-          bash <(curl -sSfL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash") "$ACTIONLINT_VERSION"
-          ./actionlint -version
+      # Downloads the pinned actionlint and shellcheck.
+      - name: actionlint + shellcheck
+        run: script/ci/checks/ci-lint.sh
 
-      # Only workflows/*.yml: actionlint reads actions/*/action.yml as
-      # workflows and rejects them.
-      - name: actionlint
-        run: ./actionlint .github/workflows/*.yml
+  go-license:
+    name: Go module consistency and licenses
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # The SDKs under libs/ are replaced into the modules; the scanner
+          # reads their LICENSE files.
+          submodules: true
 
-      - name: shellcheck .github/scripts
-        run: shellcheck --version && shellcheck .github/scripts/*.sh
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Check every Go module and workspace coverage
+        run: script/ci/checks/go-deps.sh
+
+      # The go.work the Go checks generate in a fresh worktree (empty libs/*).
+      - name: Check the generated go.work for empty libs/*
+        run: script/ci/checks/go-workspace.sh
+
+      - name: Check the Go dependencies' licenses
+        run: script/ci/checks/go-license.sh

@@ -52,29 +52,43 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
     [],
   );
 
+  // A cached read started before a refresh may finish after it. Only
+  // accept that read for providers whose snapshot hasn't been replaced.
+  const revisions = useRef(new Map<string, number>());
+  const applyQuota = useCallback((data: ProviderQuotaData, source: 'cache' | 'refresh') => {
+    const ids = Object.keys(data);
+    if (!ids.length) return;
+    if (source === 'refresh') {
+      for (const id of ids) revisions.current.set(id, (revisions.current.get(id) ?? 0) + 1);
+    }
+    setQuotaData(prev => ({ ...prev, ...data }));
+    setErrors(prev => {
+      const next = new Map(prev);
+      for (const id of ids) next.delete(id);
+      return next;
+    });
+  }, []);
+
   // Batch fetch quota for multiple providers
   const batchFetchQuota = useCallback(async (providerUuids: string[]): Promise<void> => {
     if (providerUuids.length === 0) {
       return;
     }
 
+    const before = new Map(revisions.current);
     setLoading(true);
     try {
       const response = await fetchUIAPI('/provider-quota/batch', {
         method: 'POST',
         body: JSON.stringify({ provider_uuids: providerUuids }),
-      });
+      }, { readOnly: true });
 
       if (response.data) {
-        setQuotaData(prev => ({ ...prev, ...response.data }));
-        // Clear any previous errors for these providers
-        setErrors(prev => {
-          const next = new Map(prev);
-          for (const uuid of providerUuids) {
-            next.delete(uuid);
-          }
-          return next;
-        });
+        const data: ProviderQuotaData = {};
+        for (const id of providerUuids) {
+          if (response.data[id] && before.get(id) === revisions.current.get(id)) data[id] = response.data[id];
+        }
+        applyQuota(data, 'cache');
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -93,21 +107,16 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [applyQuota, notify]);
 
   // Fetch quota for a single provider
   const fetchQuota = useCallback(async (providerUuid: string): Promise<ProviderQuota | null> => {
     try {
+      const before = revisions.current.get(providerUuid);
       const response = await fetchUIAPI(`/provider-quota/${providerUuid}`);
 
       if (response && response.provider_uuid) {
-        setQuotaData(prev => ({ ...prev, [providerUuid]: response }));
-        // Clear any previous error for this provider
-        setErrors(prev => {
-          const next = new Map(prev);
-          next.delete(providerUuid);
-          return next;
-        });
+        if (before === revisions.current.get(providerUuid)) applyQuota({ [providerUuid]: response }, 'cache');
         return response;
       }
 
@@ -121,19 +130,20 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
       setErrors(prev => new Map(prev).set(providerUuid, errorMessage));
       return null;
     }
-  }, []);
+  }, [applyQuota]);
 
   // Refresh quota for a single provider
   const refreshQuota = useCallback(async (providerUuid: string): Promise<void> => {
     setRefreshing(prev => new Set(prev).add(providerUuid));
     try {
-      await fetchUIAPI(`/provider-quota/${providerUuid}/refresh`, {
+      const usage = await fetchUIAPI(`/provider-quota/${providerUuid}/refresh`, {
         method: 'POST',
       });
       // A refused upstream still answers 200: an unreadable provider comes
       // back as a usage record carrying last_error. The error is not toasted —
       // it's visible via Details on the quota row — so the refresh stays quiet.
-      await fetchQuota(providerUuid);
+      if (usage?.provider_uuid === providerUuid) applyQuota({ [providerUuid]: usage }, 'refresh');
+      else await fetchQuota(providerUuid);
     } catch (error) {
       if (isMissingQuota(error)) {
         return;
@@ -149,7 +159,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
         return next;
       });
     }
-  }, [fetchQuota, notify, providerName]);
+  }, [applyQuota, fetchQuota, notify, providerName]);
 
   // Spend one reward (a reset card). Irreversible and sent once by the server,
   // so this never retries; the usage it answers with replaces the old reading,
@@ -157,7 +167,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
   const redeemReward = useCallback(async (providerUuid: string, rewardId: string): Promise<RedeemOutcome> => {
     const apply = (answer: { usage?: ProviderQuota } | undefined) => {
       if (answer?.usage?.provider_uuid) {
-        setQuotaData(prev => ({ ...prev, [providerUuid]: answer.usage as ProviderQuota }));
+        applyQuota({ [providerUuid]: answer.usage }, 'refresh');
       }
     };
     try {
@@ -172,7 +182,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
       }
       return { status: 'error', message: error instanceof Error ? error.message : undefined };
     }
-  }, []);
+  }, [applyQuota]);
 
   // Fetch all quotas
   const fetchAllQuotas = useCallback(async () => {
@@ -180,15 +190,23 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
     await batchFetchQuota(uuids);
   }, [providers, batchFetchQuota]);
 
-  // Refresh every provider upstream in one call, then re-read them in one batch.
+  // Refresh every provider upstream in one call, then read only missing providers from cache.
   // Every provider counts as refreshing meanwhile, so each row shows it.
   const refreshAllQuotas = useCallback(async () => {
     const uuids = providers.map(p => p.uuid);
     if (uuids.length === 0) return;
     setRefreshing(new Set(uuids));
     try {
-      await fetchUIAPI('/provider-quota/refresh', { method: 'POST' });
-      await batchFetchQuota(uuids);
+      const response = await fetchUIAPI('/provider-quota/refresh', { method: 'POST' });
+      const missing = new Set(uuids);
+      const data: ProviderQuotaData = {};
+      if (Array.isArray(response?.data)) {
+        for (const usage of response.data) {
+          if (missing.delete(usage.provider_uuid)) data[usage.provider_uuid] = usage;
+        }
+      }
+      applyQuota(data, 'refresh');
+      await batchFetchQuota([...missing]);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       console.error('[useProviderQuota] Refresh all failed:', error);
@@ -196,15 +214,19 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
     } finally {
       setRefreshing(new Set());
     }
-  }, [providers, batchFetchQuota, notify]);
+  }, [providers, applyQuota, batchFetchQuota, notify]);
 
-  // Lazy load: fetch quotas when hook is initialized with providers
+  // Lazy load: fetch quotas for providers this hook hasn't asked about yet, so
+  // a provider added later costs a batch of one and a removed one costs nothing.
+  const requestedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!fetchOnMount || providers.length === 0) return;
+    if (!fetchOnMount) return;
 
-    const providerUuids = providers.map(p => p.uuid);
+    const providerUuids = providers.map(p => p.uuid).filter(uuid => !requestedRef.current.has(uuid));
+    if (providerUuids.length === 0) return;
+    for (const uuid of providerUuids) requestedRef.current.add(uuid);
     batchFetchQuota(providerUuids);
-  }, [providers.length, fetchOnMount, batchFetchQuota]);
+  }, [providers, fetchOnMount, batchFetchQuota]);
 
   return {
     quotaData,

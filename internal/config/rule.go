@@ -2,7 +2,10 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/routing/smartrouting"
@@ -17,7 +20,8 @@ const (
 // GetEffectiveAffinity returns the effective affinity TTL for a rule.
 // session_affinity is rule-only — there is no scenario-level inheritance.
 // The built-in Claude Code / Claude Desktop / Codex rules seed 1800s by
-// default (init + migration); every other rule is disabled unless it sets
+// default (init + migration), and new Team rules get it at creation
+// (applyScenarioCreateDefaults); every other rule is disabled unless it sets
 // an explicit value. Returns 0 (disabled) when the rule's value is 0.
 func (c *Config) GetEffectiveAffinity(rule *typ.Rule) time.Duration {
 	if rule.Flags.SessionAffinity > 0 {
@@ -38,8 +42,12 @@ func (c *Config) GetEffectiveAffinity(rule *typ.Rule) time.Duration {
 // mid-conversation system-role messages that strict Anthropic-compatible
 // providers reject (ClaudeCodeCompat) and Claude Code's injected billing header
 // that must not leak upstream (CleanHeader). Default both on so team rules work
-// out of the box. Only seed when the caller sent no flags at all, so an explicit
-// payload that sets any flag is left untouched.
+// out of the box. They also get the 30-minute session affinity the built-in
+// agent rules have: a team's clients keep a conversation on one upstream, so
+// prompt-cache hits survive. This covers every team scope ("team" and
+// "team:<id>"). Only seed when the caller sent no flags at all, so an explicit
+// payload that sets any flag is left untouched; existing rules are never
+// back-filled (see .design/team.md).
 //
 // Cursor: every request routed through /tingly/cursor is, by construction,
 // from the Cursor IDE — that's the whole point of giving it its own scenario
@@ -50,6 +58,7 @@ func applyScenarioCreateDefaults(rule *typ.Rule) {
 	if rule.Scenario.Is(typ.ScenarioTeam) && rule.Flags.IsZero() {
 		rule.Flags.ClaudeCodeCompat = true
 		rule.Flags.CleanHeader = true
+		rule.Flags.SessionAffinity = defaultSessionAffinitySeconds
 	}
 	if rule.Scenario.Is(typ.ScenarioCursor) && rule.Flags.IsZero() {
 		rule.Flags.CursorCompat = true
@@ -68,6 +77,26 @@ func validateRuleExtraHeaders(rule *typ.Rule) error {
 	return nil
 }
 
+// validateRuleMaxOutputTokens rejects an out-of-range rule-level output limit.
+// Lives in the AddRule/UpdateRule choke points so HTTP, CLI, TUI and import
+// share one gate (typ.RuleFlags.ValidateMaxOutputTokens).
+func validateRuleMaxOutputTokens(rule *typ.Rule) error {
+	if err := rule.Flags.ValidateMaxOutputTokens(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
+	}
+	return nil
+}
+
+// validateRuleWebTool rejects a web_tool selection naming a tool that is not
+// a registered builtin web tool. Lives in the AddRule/UpdateRule choke points so
+// HTTP, CLI, TUI and import share one gate (typ.RuleFlags.ValidateWebTool).
+func validateRuleWebTool(rule *typ.Rule) error {
+	if err := rule.Flags.ValidateWebTool(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
+	}
+	return nil
+}
+
 // AddRule updates the default Rule
 func (c *Config) AddRule(rule typ.Rule) error {
 	c.mu.Lock()
@@ -75,6 +104,9 @@ func (c *Config) AddRule(rule typ.Rule) error {
 
 	ensureRuleUUID(&rule)
 	applyScenarioCreateDefaults(&rule)
+	if err := c.checkCCFixedNameLocked(rule); err != nil {
+		return err
+	}
 
 	// A brand-new rule has no grandfathered references — validate everything.
 	if err := c.validateRuleServices(rule, nil); err != nil {
@@ -83,8 +115,20 @@ func (c *Config) AddRule(rule typ.Rule) error {
 	if err := validateSmartRoutingRules(rule); err != nil {
 		return err
 	}
+	if err := typ.ValidateGrokCLIVersion(rule.Flags.GrokCLIVersion); err != nil {
+		return err
+	}
 	if err := validateRuleExtraHeaders(&rule); err != nil {
 		return err
+	}
+	if err := validateRuleMaxOutputTokens(&rule); err != nil {
+		return err
+	}
+	if err := validateRuleWebTool(&rule); err != nil {
+		return err
+	}
+	if err := rule.Flags.ValidateThinkingLevels(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
 		return err
@@ -109,7 +153,7 @@ func (c *Config) AddRule(rule typ.Rule) error {
 
 	// If not found, append new config
 	c.Rules = append(c.Rules, rule)
-	return c.Save()
+	return c.saveLocked()
 }
 
 func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
@@ -121,16 +165,30 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 		rule.UUID = uid
 	}
 
+	prev := c.findRuleByUUID(uid)
+
 	// Incremental validation: references the persisted rule already carries
 	// stay editable even if their provider was disabled/deleted since.
-	if err := c.validateRuleServices(rule, c.findRuleByUUID(uid)); err != nil {
+	if err := c.validateRuleServices(rule, prev); err != nil {
 		return err
 	}
 	if err := validateSmartRoutingRules(rule); err != nil {
 		return err
 	}
+	if err := typ.ValidateGrokCLIVersion(rule.Flags.GrokCLIVersion); err != nil {
+		return err
+	}
 	if err := validateRuleExtraHeaders(&rule); err != nil {
 		return err
+	}
+	if err := validateRuleMaxOutputTokens(&rule); err != nil {
+		return err
+	}
+	if err := validateRuleWebTool(&rule); err != nil {
+		return err
+	}
+	if err := rule.Flags.ValidateThinkingLevels(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
 		return err
@@ -149,6 +207,14 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 		rule.ResponseModel = syncContext1MSuffix(rule.ResponseModel, rule.Flags.Context1M)
 	}
 
+	// A rename onto another Claude Code slot's fixed name is refused; a rule
+	// that already has one (an older config) stays editable.
+	if prev == nil || prev.RequestModel != rule.RequestModel {
+		if err := c.checkCCFixedNameLocked(rule); err != nil {
+			return err
+		}
+	}
+
 	// Guard name unique
 	for _, rc := range c.Rules {
 		if rc.RequestModel == rule.RequestModel && rc.GetScenario() == rule.Scenario {
@@ -162,7 +228,7 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 	for i, rc := range c.Rules {
 		if rc.UUID == uid {
 			c.Rules[i] = rule
-			return c.Save()
+			return c.saveLocked()
 		}
 	}
 
@@ -186,7 +252,7 @@ func (c *Config) AddRequestConfig(reqConfig typ.Rule) error {
 
 	// No existing rule, append new one
 	c.Rules = append(c.Rules, reqConfig)
-	return c.Save()
+	return c.saveLocked()
 }
 
 // GetRequestConfigs returns all Rules
@@ -282,18 +348,84 @@ func IsWildcardRuleName(name string) bool {
 	return name == WildcardRuleName
 }
 
-// legacyCCRequestAlias maps the request models Claude Code settings files used
-// to name — separate mode's "default" tier and the "tingly/cc*" names — to the
-// slot rule that answers to them now ("cc", "sonnet", ...; TEP-2197).
-var legacyCCRequestAlias = map[string]string{
+// ampAPIPreviewSuffix is an alias suffix Amp may append to a model id; the
+// provider API does not know it (as observed by ampcode-connector).
+const ampAPIPreviewSuffix = "-api-preview"
+
+// NormalizeAmpModelID reduces an Amp model id to the bare provider id used
+// for rule matching: a leading "provider/" (Amp's Custom URL mapping syntax,
+// e.g. "anthropic/claude-opus-4-6") and a trailing "-api-preview" are dropped.
+// Matching is case-sensitive like every other rule match.
+func NormalizeAmpModelID(id string) string {
+	id = strings.TrimSpace(id)
+	if i := strings.IndexByte(id, '/'); i >= 0 {
+		id = id[i+1:]
+	}
+	return strings.TrimSuffix(id, ampAPIPreviewSuffix)
+}
+
+// ccFixedRequestNames maps the names Claude Code settings files carry for a
+// slot whatever its rule is called now — the seeded short names ("cc",
+// "sonnet", ...), separate mode's "default" tier and the old "tingly/cc*"
+// names (TEP-2197) — to that slot. They resolve to the slot rule's UUID, so a
+// renamed rule keeps answering to them, and no other rule may take them
+// (checkCCFixedNameLocked).
+var ccFixedRequestNames = map[string]string{
+	"cc":                 "cc",
 	"tingly/cc":          "cc",
 	"tingly/cc-default":  "cc",
 	"default":            "cc",
+	"haiku":              "haiku",
 	"tingly/cc-haiku":    "haiku",
+	"sonnet":             "sonnet",
 	"tingly/cc-sonnet":   "sonnet",
+	"opus":               "opus",
 	"tingly/cc-opus":     "opus",
+	"subagent":           "subagent",
 	"tingly/cc-subagent": "subagent",
+	"fable":              "fable",
 	"tingly/cc-fable":    "fable",
+}
+
+// ccFixedNameOwnerLocked returns the slot a fixed Claude Code name belongs to
+// in scenario and that slot's rule; the rule is nil when the name is not fixed
+// or the slot has no rule.
+func (c *Config) ccFixedNameOwnerLocked(scenario typ.RuleScenario, name string) (string, *typ.Rule) {
+	if !scenario.Is(typ.ScenarioClaudeCode) {
+		return "", nil
+	}
+	slot, ok := ccFixedRequestNames[TrimContext1M(name)]
+	if !ok {
+		return "", nil
+	}
+	return slot, c.ccRuleLocked(scenario, slot)
+}
+
+// checkCCFixedNameLocked rejects giving rule a name that is fixed to another
+// slot's rule of its Claude Code scenario: a settings file naming it would
+// reach the wrong rule.
+func (c *Config) checkCCFixedNameLocked(rule typ.Rule) error {
+	slot, owner := c.ccFixedNameOwnerLocked(rule.GetScenario(), rule.RequestModel)
+	if owner == nil || owner.UUID == rule.UUID {
+		return nil
+	}
+	return fmt.Errorf("request model %q is reserved for the Claude Code %s rule (now %q); pick another name",
+		rule.RequestModel, slot, owner.RequestModel)
+}
+
+// warnCCFixedNameConflicts logs rules that already answer to a name fixed to
+// another Claude Code slot (configs from before the check, or a duplicate "cc"
+// rule an older apply created). They keep working as before: the exact name
+// match wins. Nothing is rewritten.
+func (c *Config) warnCCFixedNameConflicts() {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, r := range c.Rules {
+		if err := c.checkCCFixedNameLocked(r); err != nil {
+			logrus.WithFields(logrus.Fields{"rule_uuid": r.UUID, "scenario": r.GetScenario()}).
+				Warnf("Claude Code rule name conflict: %v", err)
+		}
+	}
 }
 
 // MatchRuleByModelAndScenario finds a rule by model name with wildcard support
@@ -325,12 +457,23 @@ func (c *Config) MatchRuleByModelAndScenario(requestModel string, scenario typ.R
 		}
 	}
 
-	// Settings written before the slot rules took their short names still
-	// name the old ones (TEP-2197).
-	if scenario.Is(typ.ScenarioClaudeCode) {
-		if alias, ok := legacyCCRequestAlias[TrimContext1M(requestModel)]; ok {
+	// A fixed slot name ("cc", "tingly/cc-sonnet", ...) reaches that slot's
+	// rule by UUID, whatever it is called now: settings written before a
+	// rename or before the short names (TEP-2197) keep routing.
+	if _, owner := c.ccFixedNameOwnerLocked(scenario, requestModel); owner != nil {
+		rule := *owner
+		return &rule
+	}
+
+	// Amp sends bare provider ids ("claude-opus-4-6"), sometimes with an
+	// "-api-preview" alias suffix, while users may write rules in Amp's
+	// Custom URL syntax ("anthropic/claude-opus-4-6"). Compare both sides in
+	// one form so either spelling of a rule wins over the wildcard.
+	if scenario.Is(typ.ScenarioAmp) {
+		if want := NormalizeAmpModelID(requestModel); want != "" {
 			for _, rule := range c.Rules {
-				if rule.RequestModel == alias && rule.GetScenario() == scenario {
+				if rule.GetScenario() == scenario && !IsWildcardRuleName(rule.RequestModel) &&
+					NormalizeAmpModelID(rule.RequestModel) == want {
 					return &rule
 				}
 			}
@@ -355,7 +498,7 @@ func (c *Config) SetRequestConfigs(requestConfigs []typ.Rule) error {
 	ensureRuleUUIDs(requestConfigs)
 	c.Rules = requestConfigs
 
-	return c.Save()
+	return c.saveLocked()
 }
 
 // UpdateRequestConfigAt updates the Rule at the given index
@@ -374,7 +517,7 @@ func (c *Config) UpdateRequestConfigAt(index int, reqConfig typ.Rule) error {
 	ensureRuleUUID(&reqConfig)
 
 	c.Rules[index] = reqConfig
-	return c.Save()
+	return c.saveLocked()
 }
 
 // UpdateRequestConfigByRequestModel updates a Rule by its request model name
@@ -390,7 +533,7 @@ func (c *Config) UpdateRequestConfigByRequestModel(requestModel string, reqConfi
 			}
 			ensureRuleUUID(&reqConfig)
 			c.Rules[i] = reqConfig
-			return c.Save()
+			return c.saveLocked()
 		}
 	}
 
@@ -409,7 +552,7 @@ func (c *Config) UpdateRequestConfigByUUID(uuid string, reqConfig typ.Rule) erro
 				reqConfig.UUID = uuid
 			}
 			c.Rules[i] = reqConfig
-			return c.Save()
+			return c.saveLocked()
 		}
 	}
 
@@ -429,14 +572,14 @@ func (c *Config) AddOrUpdateRequestConfigByRequestModel(reqConfig typ.Rule) erro
 			}
 			ensureRuleUUID(&reqConfig)
 			c.Rules[i] = reqConfig
-			return c.Save()
+			return c.saveLocked()
 		}
 	}
 
 	// Rule not found, add new one
 	ensureRuleUUID(&reqConfig)
 	c.Rules = append(c.Rules, reqConfig)
-	return c.Save()
+	return c.saveLocked()
 }
 
 // IsTacticValid checks if the tactic params are valid (not zero values)
@@ -481,7 +624,91 @@ func (c *Config) DeleteRule(ruleUUID string) error {
 	}
 
 	c.Rules = append(c.Rules[:index], c.Rules[index+1:]...)
-	return c.Save()
+	return c.saveLocked()
+}
+
+// ReorderRules moves one scenario's rules into the given UUID order and writes
+// the new positions through to the store. It is the single entry point behind
+// POST /rules/reorder (the Web UI's pin-to-top / move buttons, and any future
+// drag-and-drop — all of which submit the whole visible list). The order is
+// hard state: it drives /v1/models listing, same-tier match priority in
+// MatchRuleByModelAndScenario, and the model order written into client
+// configs, because every consumer walks the same array.
+//
+// Semantics:
+//   - orderedUUIDs must be duplicate-free and name only rules of the scenario;
+//     anything else is a caller error (HTTP 400 material).
+//   - Scenario rules missing from orderedUUIDs (e.g. created on another
+//     surface after the caller loaded the page) keep their current relative
+//     order and follow the named ones — a tolerant merge so a stale client
+//     submission can never drop a rule it has not seen.
+//   - Rules of other scenarios keep their exact positions in c.Rules: the
+//     scenario's rules permute among the slots they already occupy, so a
+//     reorder of one scenario never shifts another scenario's rules.
+func (c *Config) ReorderRules(scenario typ.RuleScenario, orderedUUIDs []string) ([]typ.Rule, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if len(orderedUUIDs) == 0 {
+		return nil, fmt.Errorf("ordered_uuids is empty")
+	}
+
+	seen := make(map[string]bool, len(orderedUUIDs))
+	for _, uuid := range orderedUUIDs {
+		if seen[uuid] {
+			return nil, fmt.Errorf("uuid %s appears more than once in ordered_uuids", uuid)
+		}
+		seen[uuid] = true
+	}
+
+	// Index the current rules: every named uuid must exist and belong to the
+	// scenario; unnamed scenario rules (if any) queue up after the named ones.
+	scenarioOf := make(map[string]typ.RuleScenario, len(c.Rules))
+	for i := range c.Rules {
+		scenarioOf[c.Rules[i].UUID] = c.Rules[i].GetScenario()
+	}
+	for _, uuid := range orderedUUIDs {
+		if _, ok := scenarioOf[uuid]; !ok {
+			return nil, fmt.Errorf("rule with UUID %s not found", uuid)
+		}
+		if scenarioOf[uuid] != scenario {
+			return nil, fmt.Errorf("rule %s belongs to scenario %s, not %s", uuid, scenarioOf[uuid], scenario)
+		}
+	}
+
+	next := make([]string, 0, len(orderedUUIDs))
+	next = append(next, orderedUUIDs...)
+	for i := range c.Rules {
+		rule := &c.Rules[i]
+		if rule.GetScenario() == scenario && !seen[rule.UUID] {
+			next = append(next, rule.UUID)
+		}
+	}
+
+	// Splice: emit the scenario's rules in the new order wherever they sit,
+	// leave every other rule's slot untouched. Snapshot the block by value
+	// first — the pointers into c.Rules would alias the slots being written.
+	ruleByUUID := make(map[string]typ.Rule, len(next))
+	for i := range c.Rules {
+		rule := &c.Rules[i]
+		if rule.GetScenario() == scenario {
+			ruleByUUID[rule.UUID] = *rule
+		}
+	}
+	nextIdx := 0
+	reordered := make([]typ.Rule, 0, len(next))
+	for i := range c.Rules {
+		if c.Rules[i].GetScenario() == scenario {
+			c.Rules[i] = ruleByUUID[next[nextIdx]]
+			reordered = append(reordered, c.Rules[i])
+			nextIdx++
+		}
+	}
+
+	if err := c.saveLocked(); err != nil {
+		return nil, err
+	}
+	return reordered, nil
 }
 
 // validateSmartRoutingRules rejects invalid configured predicates before saving a rule.

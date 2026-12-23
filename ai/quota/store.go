@@ -89,11 +89,12 @@ type ProviderUsageRecordFields struct {
 	BreakdownsJSON *string `gorm:"column:breakdowns;type:text"`
 
 	// Metadata
-	FetchedAt   time.Time  `gorm:"column:fetched_at"`
-	ExpiresAt   time.Time  `gorm:"column:expires_at"`
-	LastError   *string    `gorm:"column:last_error"`
-	LastErrorAt *time.Time `gorm:"column:last_error_at"`
-	RawResponse *string    `gorm:"column:raw_response;type:text"` // Raw API response JSON.
+	FetchedAt         time.Time  `gorm:"column:fetched_at"`
+	UpstreamFetchedAt *time.Time `gorm:"column:upstream_fetched_at"`
+	ExpiresAt         time.Time  `gorm:"column:expires_at"`
+	LastError         *string    `gorm:"column:last_error"`
+	LastErrorAt       *time.Time `gorm:"column:last_error_at"`
+	RawResponse       *string    `gorm:"column:raw_response;type:text"` // Raw API response JSON.
 }
 
 // ProviderUsageHistoryRecord uses the same quota column mapping as
@@ -131,12 +132,13 @@ func (r *ProviderUsageHistoryRecord) toProviderUsage() *ProviderUsage {
 
 func providerUsageFromRecord(providerUUID string, r *ProviderUsageRecordFields) *ProviderUsage {
 	usage := &ProviderUsage{
-		ProviderUUID: providerUUID,
-		ProviderName: r.ProviderName,
-		ProviderType: ProviderType(r.ProviderType),
-		FetchedAt:    r.FetchedAt,
-		ExpiresAt:    r.ExpiresAt,
-		RawResponse:  rawMessageFromString(r.RawResponse),
+		ProviderUUID:      providerUUID,
+		ProviderName:      r.ProviderName,
+		ProviderType:      ProviderType(r.ProviderType),
+		FetchedAt:         r.FetchedAt,
+		UpstreamFetchedAt: r.UpstreamFetchedAt,
+		ExpiresAt:         r.ExpiresAt,
+		RawResponse:       rawMessageFromString(r.RawResponse),
 	}
 
 	if r.LastError != nil {
@@ -181,10 +183,11 @@ func toRecord(usage *ProviderUsage) *ProviderUsageRecord {
 	record := &ProviderUsageRecord{
 		ProviderUUID: usage.ProviderUUID,
 		ProviderUsageRecordFields: ProviderUsageRecordFields{
-			ProviderName: usage.ProviderName,
-			ProviderType: string(usage.ProviderType),
-			FetchedAt:    usage.FetchedAt,
-			ExpiresAt:    usage.ExpiresAt,
+			ProviderName:      usage.ProviderName,
+			ProviderType:      string(usage.ProviderType),
+			FetchedAt:         usage.FetchedAt,
+			UpstreamFetchedAt: usage.UpstreamFetchedAt,
+			ExpiresAt:         usage.ExpiresAt,
 		},
 	}
 
@@ -282,7 +285,8 @@ func getInt(i *int) int {
 
 // Store persists provider quota data.
 type Store interface {
-	// Save persists a quota snapshot.
+	// Save persists a quota snapshot. A failure (LastError with no reading) does
+	// not replace the stored reading; see GormStore.Save.
 	Save(ctx context.Context, usage *ProviderUsage) error
 
 	// Get returns the latest quota data for a provider.
@@ -338,7 +342,9 @@ func NewGormStore(dbPath string, logger *logrus.Logger) (*GormStore, error) {
 		return nil, fmt.Errorf("failed to create db directory: %w", err)
 	}
 
-	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1"
+	// _txlock=immediate: see internal/db.OpenSQLite — a read-then-write
+	// transaction on the shared file must wait for other writers, not fail.
+	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate"
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
@@ -388,7 +394,30 @@ func (s *GormStore) Save(ctx context.Context, usage *ProviderUsage) error {
 		ProviderUsageRecordFields: record.ProviderUsageRecordFields,
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Save(record).Error; err != nil {
+		latest := record
+		// A failed read has nothing to show, and storing it as is would wipe the
+		// last good reading. The current row keeps that reading — with its
+		// FetchedAt, so it still says how old it is — and takes only the error,
+		// so the latest state is plainly one or the other: LastErrorAt after
+		// FetchedAt means the newest attempt failed. History is a log of
+		// attempts, so it records the failure as it happened.
+		if usage.LastError != "" && !usage.HasReading() {
+			var prev ProviderUsageRecord
+			err := tx.Where("provider_uuid = ?", record.ProviderUUID).First(&prev).Error
+			switch {
+			case err == nil:
+				if prev.toProviderUsage().HasReading() {
+					prev.ProviderName = record.ProviderName
+					prev.ProviderType = record.ProviderType
+					prev.LastError = record.LastError
+					prev.LastErrorAt = record.LastErrorAt
+					latest = &prev
+				}
+			case !errors.Is(err, gorm.ErrRecordNotFound):
+				return err
+			}
+		}
+		if err := tx.Save(latest).Error; err != nil {
 			return err
 		}
 		return tx.Create(history).Error

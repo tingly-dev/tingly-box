@@ -1,14 +1,13 @@
 package nonstream
 
 import (
-	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/toolnamespace"
 	"github.com/tingly-dev/tingly-box/internal/protocol/usage"
@@ -164,12 +163,7 @@ func ConvertAnthropicBetaToResponsesWire(resp *anthropic.BetaMessage, responseMo
 		if block.Type != "tool_use" {
 			continue
 		}
-		argsJSON := "{}"
-		if block.Input != nil {
-			if raw, err := json.Marshal(block.Input); err == nil {
-				argsJSON = string(raw)
-			}
-		}
+		argsJSON := protocol.AnthropicToolInputJSON(block.RawJSON(), block.Input)
 		namespace, name := namespaces.Restore(block.Name)
 		output = append(output, wire.ResponsesOutputItemWire{
 			Type:      "function_call",

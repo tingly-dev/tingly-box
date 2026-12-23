@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/responses"
 
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/obs"
@@ -109,17 +109,11 @@ func (ph *ProtocolHandler) HandleResponsesCreate(c *gin.Context) {
 	// Select service using routing pipeline
 	provider, selectedService, err = ph.selectService(c, scenarioType, rule, req)
 	if err != nil {
-		writeErrorResponse(c, http.StatusBadRequest, ErrorResponse{
-			Error: ErrorDetail{
-				Message: err.Error(),
-				Type:    "invalid_request_error",
-			},
-		})
+		writeSelectionError(c, err)
 		return
 	}
 
 	actualModel := selectedService.Model
-	maxAllowed := ph.deps.TemplateManager.GetMaxTokensForModelByProvider(provider, actualModel)
 
 	// Inject session ID into request context so all downstream code can access it
 	sessionID := resolveSessionID(c, req.ResponseNewParams)
@@ -148,14 +142,14 @@ func (ph *ProtocolHandler) HandleResponsesCreate(c *gin.Context) {
 	// Vision descriptions must be consistent across all failover attempts.
 	ph.applyVisionProxy(c, scenarioType, rule, req.ResponseNewParams)
 
-	ph.ResponsesCreate(c, scenarioType, provider, rule, req, rule.RequestModel, maxAllowed)
+	ph.ResponsesCreate(c, scenarioType, provider, rule, req, rule.RequestModel)
 }
 
 // ResponsesCreate runs the provider-independent prologue once, then drives the
 // failover loop whose per-attempt callback re-runs the provider-dependent
 // pipeline (target resolution → transform → dispatch) so failover can rotate
 // across heterogeneous API styles.
-func (ph *ProtocolHandler) ResponsesCreate(c *gin.Context, scenarioType typ.RuleScenario, provider *typ.Provider, rule *typ.Rule, req *protocol.ResponseCreateRequest, responseModel string, maxAllowed int) {
+func (ph *ProtocolHandler) ResponsesCreate(c *gin.Context, scenarioType typ.RuleScenario, provider *typ.Provider, rule *typ.Rule, req *protocol.ResponseCreateRequest, responseModel string) {
 	// ── One-time prologue (provider-independent) ──
 
 	// Auto-detect context-1m from incoming beta header for Claude Code/Desktop/Codex.

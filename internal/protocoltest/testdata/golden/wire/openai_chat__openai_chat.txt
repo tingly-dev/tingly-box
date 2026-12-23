@@ -24,7 +24,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 429)
 {"error":{"message":"Failed to create streaming request: Upstream error: 429 Too Many Requests (type=rate_limit_error): simulated rate limit","type":"api_error"}}
@@ -55,7 +58,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error-500",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 500)
 {"error":{"message":"Failed to create streaming request: Upstream error: 500 Internal Server Error (type=api_error): simulated upstream error","type":"api_error"}}
@@ -86,7 +92,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error-auth-401",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 401)
 {"error":{"message":"Failed to create streaming request: Upstream error: 401 Unauthorized (type=authentication_error): authentication failed","type":"api_error"}}
@@ -117,7 +126,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-error-midstream-close",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":"hello world this stream will be truncated","refusal":null,"role":"assistant"},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-error-midstream-close","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
@@ -150,14 +162,17 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-incomplete",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":"","refusal":null,"role":"assistant"},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-incomplete","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
 
 data: {"choices":[{"delta":{"content":"This response was truncated due to output limit.","refusal":null},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-incomplete","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
 
-data: {"choices":[{"delta":{"content":"","refusal":null},"finish_reason":"length","index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-incomplete","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default","usage":{"completion_tokens":50,"prompt_tokens":10,"total_tokens":60,"completion_tokens_details":{"accepted_prediction_tokens":0,"audio_tokens":0,"reasoning_tokens":0,"rejected_prediction_tokens":0,"text_tokens":0},"prompt_tokens_details":{"audio_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"image_tokens":0,"text_tokens":0}}}
+data: {"choices":[{"delta":{"content":"","refusal":null},"finish_reason":"length","index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-incomplete","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default","usage":{"prompt_tokens":10,"completion_tokens":50,"total_tokens":60}}
 
 data: [DONE]
 
@@ -187,7 +202,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-multi_turn",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":"","refusal":null,"role":"assistant"},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-multi_turn","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
@@ -226,7 +244,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-streaming_text",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":"","refusal":null,"role":"assistant"},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-streaming_text","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
@@ -265,7 +286,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-streaming_tool_use",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":null,"refusal":null,"role":"assistant","tool_calls":[{"function":{"name":"get_weather"},"id":"<ID1>","index":0,"type":"function"}]},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID2>","model":"pv-openai_chat-to-openai_chat-streaming_tool_use","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
@@ -304,7 +328,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-text",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":"","refusal":null,"role":"assistant"},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-text","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
@@ -343,7 +370,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-thinking",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":"","refusal":null,"role":"assistant"},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-thinking","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
@@ -382,7 +412,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-tool_result",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":"","refusal":null,"role":"assistant"},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID1>","model":"pv-openai_chat-to-openai_chat-tool_result","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}
@@ -421,7 +454,10 @@ POST /v1/chat/completions
     }
   ],
   "model": "virtual-model-tool_use",
-  "stream": true
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
 }
 --- client response (status 200)
 data: {"choices":[{"delta":{"content":null,"refusal":null,"role":"assistant","tool_calls":[{"function":{"name":"get_weather"},"id":"<ID1>","index":0,"type":"function"}]},"finish_reason":null,"index":0,"logprobs":{"content":null,"refusal":null}}],"created":<TS>,"id":"<ID2>","model":"pv-openai_chat-to-openai_chat-tool_use","obfuscation":"<RANDOM>","object":"chat.completion.chunk","service_tier":"default"}

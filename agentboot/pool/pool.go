@@ -5,12 +5,13 @@
 // distinct concern from the process/protocol lifecycle Runner and
 // PersistentSession own: a Pool only ever calls the public
 // PersistentSession interface (Status/Close), never anything about how the
-// underlying process runs. See .design/claude-code-session.md §5.3.
+// underlying process runs. See .design/agentboot-runtime.md §1.
 package pool
 
 import (
 	"context"
 	"errors"
+	"sort"
 	"sync"
 	"time"
 
@@ -31,6 +32,14 @@ var (
 	ErrFull = errors.New("agentboot/pool: at capacity, no idle session to evict")
 )
 
+// DefaultIdleTimeout is the idle window a host can adopt when it has no
+// better number: half an hour. Long enough that a person coming back to a
+// thread in the same sitting still finds a warm process (and the hour-long
+// prompt cache half warm), short enough that a desk full of finished threads
+// does not keep a Claude Code process per thread for most of an hour. Pool
+// itself applies no default: a zero IdleTimeout disables idle eviction.
+const DefaultIdleTimeout = 30 * time.Minute
+
 // Config controls a [Pool]'s capacity and idle-eviction policy.
 type Config struct {
 	// MaxSessions caps how many PersistentSessions the pool holds
@@ -42,6 +51,16 @@ type Config struct {
 	// Status, not merely un-Touch-ed) for at least this long since its last
 	// Touch. Zero or negative disables idle eviction.
 	IdleTimeout time.Duration
+
+	// Hold, if set, vets every entry the pool is about to close for being
+	// idle or to make room: a session it reports true for is kept, and its
+	// idle clock restarts (so it gets a whole IdleTimeout after Hold stops
+	// reporting true). It is called with key only, never with the pool's lock
+	// held, so it may be slow and may call back into the pool. It answers
+	// "does something outside the session still depend on it?", which the
+	// session's own Status cannot say: for example a coordinator that sits
+	// Idle while the threads it started work.
+	Hold func(key string) bool
 
 	// SweepInterval is how often the idle sweep runs. Left zero with
 	// IdleTimeout > 0, it defaults to IdleTimeout/4 (floored at 1s).
@@ -73,9 +92,8 @@ type entry struct {
 }
 
 // Pool holds at most one [agentboot.PersistentSession] per caller-defined
-// key. The caller decides what a key means (e.g. tingly-box keys @cc's pool
-// by chatID+agent+project, the same tuple remote/session.Manager.FindBy
-// already uses).
+// key. The caller decides what a key means (the engine keys it by session
+// id).
 //
 // Pool never evicts a Running session (a turn in flight): capacity eviction
 // only considers Idle entries, and the idle sweep only ever inspects Idle
@@ -92,6 +110,9 @@ type Pool struct {
 
 	mu      sync.Mutex
 	entries map[string]*entry
+	// reserved is room claimed by Reserve for a session not yet opened; it
+	// counts toward MaxSessions.
+	reserved map[string]struct{}
 
 	stopOnce sync.Once
 	stopCh   chan struct{}
@@ -104,9 +125,10 @@ type Pool struct {
 func New(cfg Config) *Pool {
 	cfg = normalizeConfig(cfg)
 	p := &Pool{
-		cfg:     cfg,
-		entries: make(map[string]*entry),
-		stopCh:  make(chan struct{}),
+		cfg:      cfg,
+		entries:  make(map[string]*entry),
+		reserved: make(map[string]struct{}),
+		stopCh:   make(chan struct{}),
 	}
 	if cfg.IdleTimeout > 0 {
 		p.wg.Add(1)
@@ -145,53 +167,122 @@ func (p *Pool) Touch(key string) {
 }
 
 // Open registers session under key. Returns ErrKeyAlreadyOpen if key
-// already has a live session. If the pool is at MaxSessions capacity, the
+// already has a live session. A key with room reserved (Reserve) takes it.
+// Otherwise, if the pool is at MaxSessions capacity, the
 // least-recently-touched Idle entry (excluding key) is closed and evicted
 // first to make room; if no entry is safely evictable (every resident
-// session is Running), Open returns ErrFull and session is not registered
-// — closing session in that case is the caller's responsibility.
+// session is Running), Open returns ErrFull and session is not registered.
 func (p *Pool) Open(ctx context.Context, key string, session agentboot.PersistentSession) error {
 	p.mu.Lock()
-	if existing, ok := p.entries[key]; ok && existing.session.Status() != agentboot.SessionStateTerminated {
-		p.mu.Unlock()
-		return ErrKeyAlreadyOpen
-	}
-
-	var evictKey string
-	var evict *entry
-	if p.cfg.MaxSessions > 0 && len(p.entries) >= p.cfg.MaxSessions {
-		evictKey, evict = p.lruIdleLocked(key)
-		if evict == nil {
+	if _, ok := p.reserved[key]; ok {
+		delete(p.reserved, key)
+		if existing, ok := p.entries[key]; ok && existing.session.Status() != agentboot.SessionStateTerminated {
 			p.mu.Unlock()
-			return ErrFull
+			return ErrKeyAlreadyOpen
 		}
-		delete(p.entries, evictKey)
+		p.entries[key] = &entry{session: session, lastActivity: time.Now()}
+		p.mu.Unlock()
+		return nil
 	}
-	p.entries[key] = &entry{session: session, lastActivity: time.Now()}
 	p.mu.Unlock()
-
-	if evict != nil {
-		_ = p.closeEntry(ctx, evict)
-	}
-	return nil
+	return p.makeRoom(ctx, key, func() { p.entries[key] = &entry{session: session, lastActivity: time.Now()} })
 }
 
-// lruIdleLocked finds the least-recently-touched Idle entry other than
-// excludeKey. Caller holds p.mu.
-func (p *Pool) lruIdleLocked(excludeKey string) (string, *entry) {
-	var (
-		oldestKey string
-		oldest    *entry
-	)
-	for k, e := range p.entries {
-		if k == excludeKey || e.session.Status() != agentboot.SessionStateIdle {
+// Reserve claims room for key before its session exists, so a caller can
+// learn the pool is full before it launches a process, rather than after the
+// process has already taken the work (and an agent session id) it was given.
+// The next Open of key fills the reservation; Unreserve gives it back. It
+// evicts like Open and returns ErrFull or ErrKeyAlreadyOpen as Open does.
+func (p *Pool) Reserve(ctx context.Context, key string) error {
+	return p.makeRoom(ctx, key, func() { p.reserved[key] = struct{}{} })
+}
+
+// Unreserve gives back room Reserve claimed for key and Open did not take.
+func (p *Pool) Unreserve(key string) {
+	p.mu.Lock()
+	delete(p.reserved, key)
+	p.mu.Unlock()
+}
+
+// makeRoom runs place under p.mu once the pool has room for key, evicting the
+// least-recently-touched Idle entry Hold does not keep if it must.
+func (p *Pool) makeRoom(ctx context.Context, key string, place func()) error {
+	for {
+		p.mu.Lock()
+		if p.takenLocked(key) {
+			p.mu.Unlock()
+			return ErrKeyAlreadyOpen
+		}
+		if p.cfg.MaxSessions <= 0 || len(p.entries)+len(p.reserved) < p.cfg.MaxSessions {
+			place()
+			p.mu.Unlock()
+			return nil
+		}
+		candidates := p.idleByAgeLocked(key)
+		p.mu.Unlock()
+
+		victim := p.firstUnheld(candidates)
+		if victim == nil {
+			return ErrFull
+		}
+
+		p.mu.Lock()
+		// The pool moved while Hold ran: look again rather than evict a
+		// session that has since started a turn or gone.
+		if p.entries[victim.key] != victim.e || victim.e.session.Status() != agentboot.SessionStateIdle {
+			p.mu.Unlock()
 			continue
 		}
-		if oldest == nil || e.lastActivity.Before(oldest.lastActivity) {
-			oldestKey, oldest = k, e
+		if p.takenLocked(key) {
+			p.mu.Unlock()
+			return ErrKeyAlreadyOpen
+		}
+		delete(p.entries, victim.key)
+		place()
+		p.mu.Unlock()
+
+		_ = p.closeEntry(ctx, victim.e)
+		return nil
+	}
+}
+
+// takenLocked reports whether key has a live session or reserved room.
+// Caller holds p.mu.
+func (p *Pool) takenLocked(key string) bool {
+	if _, ok := p.reserved[key]; ok {
+		return true
+	}
+	existing, ok := p.entries[key]
+	return ok && existing.session.Status() != agentboot.SessionStateTerminated
+}
+
+type candidate struct {
+	key string
+	e   *entry
+}
+
+// idleByAgeLocked lists the Idle entries other than excludeKey, least
+// recently touched first. Caller holds p.mu.
+func (p *Pool) idleByAgeLocked(excludeKey string) []candidate {
+	var out []candidate
+	for k, e := range p.entries {
+		if k != excludeKey && e.session.Status() == agentboot.SessionStateIdle {
+			out = append(out, candidate{k, e})
 		}
 	}
-	return oldestKey, oldest
+	sort.Slice(out, func(i, j int) bool { return out[i].e.lastActivity.Before(out[j].e.lastActivity) })
+	return out
+}
+
+// firstUnheld returns the first candidate Hold does not keep, or nil. Call
+// it without p.mu.
+func (p *Pool) firstUnheld(candidates []candidate) *candidate {
+	for i := range candidates {
+		if p.cfg.Hold == nil || !p.cfg.Hold(candidates[i].key) {
+			return &candidates[i]
+		}
+	}
+	return nil
 }
 
 // CloseAndRemove closes key's session (if any) and removes it from the
@@ -206,7 +297,16 @@ func (p *Pool) CloseAndRemove(ctx context.Context, key string) error {
 	if !ok {
 		return nil
 	}
-	return p.closeEntry(ctx, e)
+	if err := p.closeEntry(ctx, e); err != nil {
+		// Retain a handle to a process whose termination could not be confirmed.
+		p.mu.Lock()
+		if _, exists := p.entries[key]; !exists {
+			p.entries[key] = e
+		}
+		p.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 // Remove drops key's bookkeeping without calling Close — for a session the
@@ -248,25 +348,43 @@ func (p *Pool) sweepLoop() {
 func (p *Pool) sweepIdle() {
 	cutoff := time.Now().Add(-p.cfg.IdleTimeout)
 
-	type victim struct {
-		key string
-		e   *entry
-	}
-	var victims []victim
-
 	p.mu.Lock()
+	var expired []candidate
 	for k, e := range p.entries {
 		if e.session.Status() == agentboot.SessionStateIdle && e.lastActivity.Before(cutoff) {
-			victims = append(victims, victim{k, e})
+			expired = append(expired, candidate{k, e})
 		}
-	}
-	for _, v := range victims {
-		delete(p.entries, v.key)
 	}
 	p.mu.Unlock()
 
-	for _, v := range victims {
-		_ = p.closeEntry(context.Background(), v.e)
+	// Hold runs outside the lock; the entry is checked again before it goes.
+	var held, victims []candidate
+	for _, c := range expired {
+		if p.cfg.Hold != nil && p.cfg.Hold(c.key) {
+			held = append(held, c)
+		} else {
+			victims = append(victims, c)
+		}
+	}
+
+	p.mu.Lock()
+	now := time.Now()
+	for _, c := range held {
+		if p.entries[c.key] == c.e {
+			c.e.lastActivity = now
+		}
+	}
+	var closing []candidate
+	for _, c := range victims {
+		if p.entries[c.key] == c.e && c.e.session.Status() == agentboot.SessionStateIdle && c.e.lastActivity.Before(cutoff) {
+			delete(p.entries, c.key)
+			closing = append(closing, c)
+		}
+	}
+	p.mu.Unlock()
+
+	for _, c := range closing {
+		_ = p.closeEntry(context.Background(), c.e)
 	}
 }
 

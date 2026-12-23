@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +13,27 @@ import (
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
+
+func envMapFromList(list []string) map[string]string {
+	kv := map[string]string{}
+	for _, e := range list {
+		for i := 0; i < len(e); i++ {
+			if e[i] == '=' {
+				kv[e[:i]] = e[i+1:]
+				break
+			}
+		}
+	}
+	return kv
+}
+
+func isolatedHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	return home
+}
 
 func TestNewTBClient(t *testing.T) {
 	cfg := &serverconfig.Config{}
@@ -165,6 +187,7 @@ func TestResolveClaudeCodeModels_InactiveRuleIgnored(t *testing.T) {
 }
 
 func TestGetClaudeCodeEnv_RoutesThroughGateway(t *testing.T) {
+	isolatedHome(t)
 	cfg := &serverconfig.Config{
 		ServerPort: 9000,
 		Rules:      []typ.Rule{ccRule("built-in-cc", "cc")},
@@ -174,16 +197,7 @@ func TestGetClaudeCodeEnv_RoutesThroughGateway(t *testing.T) {
 	env, err := client.GetClaudeCodeEnv(context.Background())
 	require.NoError(t, err)
 
-	kv := map[string]string{}
-	for _, e := range env {
-		for i := 0; i < len(e); i++ {
-			if e[i] == '=' {
-				kv[e[:i]] = e[i+1:]
-				break
-			}
-		}
-	}
-
+	kv := envMapFromList(env)
 	assert.Equal(t, "http://localhost:9000/tingly/claude_code", kv["ANTHROPIC_BASE_URL"])
 	// The sonnet slot follows the default, so ANTHROPIC_MODEL stays unset and
 	// Claude Code's /model picker ticks "Default".
@@ -192,6 +206,35 @@ func TestGetClaudeCodeEnv_RoutesThroughGateway(t *testing.T) {
 	assert.Equal(t, "cc", kv["ANTHROPIC_DEFAULT_OPUS_MODEL"])
 	_, hasToken := kv["ANTHROPIC_AUTH_TOKEN"]
 	assert.True(t, hasToken)
+}
+
+// A default-routed thread has no settings file; its launch env is the only
+// carrier, so it must include the user's main Claude Code settings (#2841).
+func TestGetClaudeCodeEnv_HonorsMainSettings(t *testing.T) {
+	home := isolatedHome(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "settings.json"),
+		[]byte(`{"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000","SOME_USER_KEY":"kept"}}`), 0o644))
+
+	cfg := &serverconfig.Config{ServerPort: 9000, Rules: []typ.Rule{ccRule("built-in-cc", "cc")}}
+	env, err := NewTBClient(cfg).GetClaudeCodeEnv(context.Background())
+	require.NoError(t, err)
+
+	kv := envMapFromList(env)
+	assert.Equal(t, "64000", kv["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+	assert.Equal(t, "kept", kv["SOME_USER_KEY"])
+}
+
+func TestGetClaudeCodeEnv_DefaultsWithoutSettings(t *testing.T) {
+	isolatedHome(t)
+
+	cfg := &serverconfig.Config{ServerPort: 9000, Rules: []typ.Rule{ccRule("built-in-cc", "cc")}}
+	env, err := NewTBClient(cfg).GetClaudeCodeEnv(context.Background())
+	require.NoError(t, err)
+
+	kv := envMapFromList(env)
+	assert.Equal(t, "32000", kv["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+	assert.Equal(t, "1", kv["DISABLE_TELEMETRY"])
 }
 
 func TestGetClaudeCodeSettingsPathForProfile_EmptyIDReturnsNoPath(t *testing.T) {
@@ -299,7 +342,7 @@ func TestResolveClaudeCodeModels_MatchesSettingsFile(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := tbagent.GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+			env := tbagent.GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 			m := NewTBClient(cfg).resolveClaudeCodeModels()
 			// An unset ANTHROPIC_MODEL means the default is the sonnet slot.
 			wantDef := env["ANTHROPIC_MODEL"]
@@ -314,4 +357,17 @@ func TestResolveClaudeCodeModels_MatchesSettingsFile(t *testing.T) {
 			assert.Equal(t, env["CLAUDE_CODE_SUBAGENT_MODEL"], m.subagent)
 		})
 	}
+}
+
+// A server started with --host 0.0.0.0 resolves ServerHost to a LAN address,
+// but a sandboxed Projects thread only reaches the host's loopback: the env
+// must point at the listen address (LocalBaseURL), here localhost.
+func TestGetClaudeCodeEnv_WildcardListenHostUsesLoopback(t *testing.T) {
+	isolatedHome(t)
+	cfg := &serverconfig.Config{ServerHost: "192.168.1.20", ServerListenHost: "0.0.0.0", ServerPort: 23580}
+	list, err := NewTBClient(cfg).GetClaudeCodeEnv(context.Background())
+	require.NoError(t, err)
+	env := envMapFromList(list)
+	assert.Equal(t, "http://localhost:23580/tingly/claude_code", env["ANTHROPIC_BASE_URL"])
+	assert.Equal(t, "http://localhost:23580", env["TINGLY_API_URL"])
 }

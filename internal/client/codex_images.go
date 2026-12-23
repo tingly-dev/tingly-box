@@ -9,9 +9,10 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/internal/vision/imagegen"
 )
 
 // Codex-native images protocol.
@@ -41,7 +42,7 @@ import (
 // (gpt-image-2 default model, auto defaults, 5-image cap, the
 // x-codex-image-turn-id request header). See .design/image-edit.md.
 //
-// Image generation continues to ride the Responses API image_generation tool
+// Non-GIF image generation continues to ride the Responses API image_generation tool
 // (codex_client.go); editing got its own endpoint because attaching reference
 // images to that tool was assumed impossible for Codex. That assumption is now
 // under test — codex itself sends input_image items to the same Responses
@@ -58,25 +59,33 @@ type codexImageInput struct {
 	ImageURL string `json:"image_url"`
 }
 
-// codexImageEditRequest mirrors codex-rs ImageEditRequest: images, prompt and
-// model are required; background/quality/size are omitted when unset. The
+// codexImagesRequest mirrors codex-rs ImageGenerationRequest / ImageEditRequest.
+// Only edits have images. GIF controls are siblings, not nested under gif. The
 // wire `n` is never sent (see ImagesEdit).
-type codexImageEditRequest struct {
-	Images     []codexImageInput `json:"images"`
-	Prompt     string            `json:"prompt"`
-	Model      string            `json:"model"`
-	Background string            `json:"background,omitempty"`
-	Quality    string            `json:"quality,omitempty"`
-	Size       string            `json:"size,omitempty"`
+type codexImagesRequest struct {
+	Images          []codexImageInput `json:"images,omitempty"`
+	OutputFormat    string            `json:"output_format,omitempty"`
+	FrameCount      int64             `json:"frame_count,omitempty"`
+	FrameDurationMs int64             `json:"frame_duration_ms,omitempty"`
+	Prompt          string            `json:"prompt"`
+	Model           string            `json:"model"`
+	Background      string            `json:"background,omitempty"`
+	Quality         string            `json:"quality,omitempty"`
+	Size            string            `json:"size,omitempty"`
 }
 
 // ImagesEdit serves an OpenAI /images/edits request against the Codex-native
 // images edit endpoint. The multipart-style file inputs are inlined as base64
 // data URLs per the Codex wire protocol.
 func (c *CodexClient) ImagesEdit(ctx context.Context, req openai.ImageEditParams) (*openai.ImagesResponse, error) {
-	// A mask has no representation in this protocol, so it decides the surface
-	// (codex_images_responses.go). Everything else stays on the proven endpoint.
+	output := imagegen.EditOutput(&req)
+	if err := output.ValidateRoute(imagegen.VendorCodex, string(req.Model)); err != nil {
+		return nil, err
+	}
 	if resolveCodexImageEditRoute(req.Mask != nil) == codexImageEditRouteResponses {
+		if output.Format == "gif" {
+			return nil, fmt.Errorf("Codex GIF editing requires the native Images endpoint, not a forced Responses route")
+		}
 		return c.imagesEditViaResponses(ctx, req)
 	}
 
@@ -87,9 +96,22 @@ func (c *CodexClient) ImagesEdit(ctx context.Context, req openai.ImageEditParams
 		return nil, err
 	}
 
-	// One image per call, n calls in parallel (codex_images_fanout.go). The
-	// body is built once — the reference readers are single-use — and reused.
-	return fanOutCodexImages(ctx, codexImageCount(req.N), func(ctx context.Context) (*openai.ImagesResponse, error) {
+	return c.nativeImages(ctx, "edits", codexImageCount(req.N), codexReq)
+}
+
+// Native Images needs an image model, not a Responses orchestrator (gpt-5…, etc.).
+// Follow codex-rs ext/image-generation/src/tool.rs for those routes.
+func codexGIFModel(model string) string {
+	model = strings.TrimSuffix(model, fastModelSuffix)
+	if strings.HasPrefix(model, "gpt-image-") || model == "chatgpt-image-latest" {
+		return model
+	}
+	return "gpt-image-2"
+}
+
+func (c *CodexClient) nativeImages(ctx context.Context, op string, n int, codexReq *codexImagesRequest) (*openai.ImagesResponse, error) {
+	// Read references once before fan-out, then share the immutable body.
+	return fanOutCodexImages(ctx, n, func(ctx context.Context) (*openai.ImagesResponse, error) {
 		var resp openai.ImagesResponse
 		opts := []option.RequestOption{
 			// Turn correlation id the Codex CLI sends on image requests
@@ -97,24 +119,23 @@ func (c *CodexClient) ImagesEdit(ctx context.Context, req openai.ImageEditParams
 			// Codex turn concept, so a fresh id per call stands in.
 			option.WithHeader("x-codex-image-turn-id", uuid.NewString()),
 		}
-		if err := c.Client().Post(ctx, "images/edits", codexReq, &resp, opts...); err != nil {
-			return nil, fmt.Errorf("codex image edit failed: %w", err)
+		if err := c.Client().Post(ctx, "images/"+op, codexReq, &resp, opts...); err != nil {
+			return nil, fmt.Errorf("codex images/%s failed: %w", op, err)
 		}
 		if len(resp.Data) == 0 {
-			return nil, fmt.Errorf("codex image edit returned no image data")
+			return nil, fmt.Errorf("codex images/%s returned no image data", op)
 		}
-		logrus.WithContext(ctx).Infof("[Codex] Image edit succeeded, images: %d", len(resp.Data))
-		return &resp, nil
+		return imagegen.CheckedOutput(codexReq.OutputFormat, &resp, nil)
 	})
 }
 
 // buildCodexImageEditRequest translates OpenAI ImageEditParams into the Codex
 // JSON edit request. Parameters the Codex wire schema does not carry
-// (response_format, output_format, output_compression, input_fidelity) are
+// (response_format, non-GIF output_format, output_compression, input_fidelity) are
 // dropped, mirroring how ImagesGenerate treats style. A mask is the one
 // exception: it changes what the result must be, so it errors rather than
 // being dropped.
-func buildCodexImageEditRequest(req *openai.ImageEditParams) (*codexImageEditRequest, error) {
+func buildCodexImageEditRequest(req *openai.ImageEditParams) (*codexImagesRequest, error) {
 	readers := imageEditInputReaders(req)
 	if len(readers) == 0 {
 		return nil, fmt.Errorf("image edit request has no input image")
@@ -133,7 +154,7 @@ func buildCodexImageEditRequest(req *openai.ImageEditParams) (*codexImageEditReq
 		images = append(images, codexImageInput{ImageURL: dataURL})
 	}
 
-	out := &codexImageEditRequest{
+	out := &codexImagesRequest{
 		Images:     images,
 		Prompt:     req.Prompt,
 		Model:      string(req.Model),
@@ -142,6 +163,12 @@ func buildCodexImageEditRequest(req *openai.ImageEditParams) (*codexImageEditReq
 		Size:       defaultCodexImageOption(string(req.Size)),
 	}
 
+	if req.OutputFormat == "gif" {
+		out.OutputFormat = "gif"
+		out.Model = codexGIFModel(out.Model)
+		out.FrameCount = req.FrameCount.Value
+		out.FrameDurationMs = req.FrameDurationMs.Value
+	}
 	// N stays unset: the wire field exists, but the Codex CLI never sends it
 	// and one image per call is the only shape known to work, so ImagesEdit
 	// serves n > 1 by fanning out instead.

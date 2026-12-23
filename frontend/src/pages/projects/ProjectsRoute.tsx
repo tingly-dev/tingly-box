@@ -1,12 +1,20 @@
-// Projects (frontend/packages/projects) mounted inside Tingly Box. The route
-// table lazy-loads this module. See .design/projects.md §3.
-import { ImSettingsPage, ProjectPage, ProjectsHostProvider, ProjectsPage, WorkdirPage } from '@tingly/projects';
+// Projects (frontend/packages/projects) mounted inside Tingly Box: the host
+// wiring every Projects page renders in. Each page is its own chunk
+// (routes/routeChunks.ts); the route table loads this shell next to it, so
+// the Workspace home does not download the thread view. See .design/projects.md §3.
+import type { ReactNode } from 'react';
+import { NotificationsBridge, ProjectsHostProvider } from '@tingly/projects';
 import { projectsHost } from './projectsHost';
 
-const ProjectsRoute = ({ page }: { page: 'list' | 'project' | 'folder' | 'im' }) => (
+const ProjectsRoute = ({ children }: { children: ReactNode }) => (
     <ProjectsHostProvider host={projectsHost}>
-        {page === 'list' ? <ProjectsPage /> : page === 'folder' ? <WorkdirPage /> : page === 'im' ? <ImSettingsPage /> : <ProjectPage />}
+        {children}
     </ProjectsHostProvider>
+);
+
+// Lazy just like the route, but kept mounted across navigation by Layout.
+export const ProjectsNotifications = () => (
+    <ProjectsRoute><NotificationsBridge /></ProjectsRoute>
 );
 
 export default ProjectsRoute;

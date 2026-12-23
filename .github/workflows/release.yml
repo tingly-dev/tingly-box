@@ -62,6 +62,8 @@ jobs:
     needs: [frontend, harness]
     if: github.event_name == 'push' || inputs.build_cli
     uses: ./.github/workflows/release-cli.yml
+    # The optional APPLE_* signing secrets (.design/macos-signing.md).
+    secrets: inherit
     permissions:
       contents: write
     with:
@@ -73,6 +75,8 @@ jobs:
     needs: [frontend, harness]
     if: github.event_name == 'push' || inputs.build_gui
     uses: ./.github/workflows/release-gui.yml
+    # The optional APPLE_* signing secrets (.design/macos-signing.md).
+    secrets: inherit
     permissions:
       contents: write
     with:

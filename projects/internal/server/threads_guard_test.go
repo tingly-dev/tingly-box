@@ -24,19 +24,23 @@ func TestWorkerActionsAreRefusedOnAMainThread(t *testing.T) {
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Demo"}, &p))
 	require.NotEmpty(t, p.MainThreadID)
-	main := "/threads/" + p.MainThreadID
+	main := "/projects/threads/" + p.MainThreadID
 
 	for _, call := range []struct {
 		method, path string
 		body         any
 	}{
+		{"POST", "/resolve", nil},
 		{"POST", "/archive", nil},
+		{"POST", "/restore", nil},
 		{"POST", "/reopen", nil},
 		{"POST", "/merge", nil},
 		{"POST", "/handoff", nil},
 		{"POST", "/stop", nil},
 		{"POST", "/respond", map[string]any{"request_id": "r", "allow": true}},
+		{"GET", "/requests", nil},
 		{"PUT", "/model", map[string]any{"model": "m"}},
+		{"PUT", "/effort", map[string]any{"effort": "high"}},
 		{"PUT", "/profile", map[string]any{"profile": "x"}},
 		{"PUT", "/permission-mode", map[string]any{"permission_mode": "plan"}},
 		{"PUT", "/auto-answer", map[string]any{"auto_answer": "now"}},
@@ -50,6 +54,36 @@ func TestWorkerActionsAreRefusedOnAMainThread(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadIdle, th.Status, "the conversation was not touched")
 	assert.Empty(t, th.PermissionMode)
+}
+
+func TestRequestsOfAThreadWithNothingPendingIsEmpty(t *testing.T) {
+	_, c := newServer(t, quietAgents())
+	var p db.Project
+	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &p))
+	var th db.Thread
+	require.Equal(t, 201, c.do("POST", "/projects/"+p.ID+"/threads", map[string]any{"content": "look around"}, &th))
+	var out struct {
+		Requests []db.ThreadEvent `json:"requests"`
+	}
+	require.Equal(t, 200, c.do("GET", "/projects/threads/"+th.ID+"/requests", nil, &out))
+	assert.NotNil(t, out.Requests)
+	assert.Empty(t, out.Requests)
+	assert.Equal(t, 404, c.do("GET", "/projects/threads/nope/requests", nil, &map[string]any{}))
+}
+
+func TestRequestsOfAProjectWithNothingPendingIsEmpty(t *testing.T) {
+	_, c := newServer(t, quietAgents())
+	var p db.Project
+	require.Equal(t, 200, c.do("POST", "/projects", map[string]any{"type": "folder", "path": t.TempDir()}, &p))
+	var th db.Thread
+	require.Equal(t, 201, c.do("POST", "/projects/"+p.ID+"/threads", map[string]any{"content": "look around"}, &th))
+	var out struct {
+		Requests []db.ThreadEvent `json:"requests"`
+	}
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/requests", nil, &out))
+	assert.NotNil(t, out.Requests)
+	assert.Empty(t, out.Requests)
+	assert.Equal(t, 404, c.do("GET", "/projects/nope/requests", nil, &map[string]any{}))
 }
 
 func TestProjectThreadsOfAnUnknownProjectIs404(t *testing.T) {
@@ -120,7 +154,7 @@ func TestAllProjectsStreamOmitsThreadEvents(t *testing.T) {
 		var d struct {
 			Thread db.Thread `json:"thread"`
 		}
-		c.do("GET", "/threads/"+th.ID, nil, &d)
+		c.do("GET", "/projects/threads/"+th.ID, nil, &d)
 		return d.Thread.Status == db.ThreadIdle
 	}, 5*time.Second, 20*time.Millisecond)
 drain:

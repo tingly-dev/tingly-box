@@ -13,6 +13,7 @@ import {
     errorMessage,
     getControlApiClient as getClient,
     getControlApiHeaders as getAuthHeaders,
+    revalidate,
 } from './openapi';
 
 async function teamApiCall<T>(
@@ -22,7 +23,8 @@ async function teamApiCall<T>(
         const client = await getClient();
         const headers = await getAuthHeaders();
         const {data, error, response} = await call(client, headers);
-        if (data === undefined || error !== undefined) {
+        // Successful mutations can return 204 No Content with no data.
+        if (!response.ok || error !== undefined) {
             return {success: false, error: {message: errorMessage(error) || `request failed (${response.status})`}};
         }
         return {success: true, data};
@@ -99,7 +101,7 @@ export const tokenApi = {
         })),
 
     listTeams: async (): Promise<any> =>
-        teamApiCall((client, headers) => client.GET('/api/v1/teams', {headers})),
+        teamApiCall((client, headers) => client.GET('/api/v1/teams', {headers, ...revalidate})),
 
     createTeam: async (data: {name: string}): Promise<any> =>
         teamApiCall((client, headers) => client.POST('/api/v1/teams', {headers, body: data})),
@@ -111,6 +113,14 @@ export const tokenApi = {
             body: data,
         })),
 
+    // Copy a Team's routing into a new Team (Team Keys are not copied). An empty name lets the backend pick "<name> copy".
+    duplicateTeam: async (teamId: string, name?: string): Promise<any> =>
+        teamApiCall((client, headers) => client.POST('/api/v1/teams/{team_id}/duplicate', {
+            headers,
+            params: {path: {team_id: teamId}},
+            body: name ? {name} : {},
+        })),
+
     setTeamEnabled: async (teamId: string, enabled: boolean): Promise<any> =>
         teamApiCall((client, headers) => enabled
             ? client.PUT('/api/v1/teams/{team_id}/enable', {headers, params: {path: {team_id: teamId}}})
@@ -120,5 +130,20 @@ export const tokenApi = {
         teamApiCall((client, headers) => client.DELETE('/api/v1/teams/{team_id}', {
             headers,
             params: {path: {team_id: teamId}},
+        })),
+
+    // Account permissions. A sharing key is one account; keys are stable
+    // strings and unknown ones are preserved server-side, so only the UI's
+    // known set is toggled here.
+    grantAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.PUT('/api/v1/tokens/{token_id}/permissions/{permission}', {
+            headers,
+            params: {path: {token_id: tokenId, permission}},
+        })),
+
+    revokeAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.DELETE('/api/v1/tokens/{token_id}/permissions/{permission}', {
+            headers,
+            params: {path: {token_id: tokenId, permission}},
         })),
 };

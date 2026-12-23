@@ -16,6 +16,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/app"
 	"github.com/tingly-dev/tingly-box/internal/appconfig"
 	"github.com/tingly-dev/tingly-box/internal/command/options"
+	"github.com/tingly-dev/tingly-box/internal/command/readiness"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/lock"
 	"github.com/tingly-dev/tingly-box/internal/obs"
@@ -64,6 +65,12 @@ type StartCmdKong struct {
 	Daemon               bool   `kong:"flag,name='daemon',default='true',negatable,help='Run in the background (default; pass --no-daemon for foreground)'"`
 	LogFile              string `kong:"flag,name='log-file',help='Log file path'"`
 	EnableShortcut       bool   `kong:"flag,name='shortcut',help='Also create/refresh a desktop shortcut for next time'"`
+	// StartTimeout caps how long this launcher waits for the server's health
+	// endpoint. 0 uses TINGLY_BOX_START_TIMEOUT or the built-in default.
+	StartTimeout time.Duration `kong:"flag,name='start-timeout',help='Max wait for the server health endpoint (default 60s, or $TINGLY_BOX_START_TIMEOUT)'"`
+	// Wait keeps waiting past StartTimeout while the server is still
+	// starting, instead of reporting "still starting" and exiting.
+	Wait bool `kong:"flag,name='wait',help='Keep waiting past --start-timeout while the server is still starting'"`
 }
 
 // resolveOptions converts the parsed Kong flags into resolved server options.
@@ -79,6 +86,8 @@ func (s *StartCmdKong) resolveOptions(appConfig *appconfig.AppConfig, portOverri
 		EnableStyleTransform: s.EnableStyleTransform,
 		Daemon:               s.Daemon,
 		LogFile:              s.LogFile,
+		StartTimeout:         s.StartTimeout,
+		KeepWaiting:          s.Wait,
 	})
 }
 
@@ -162,7 +171,7 @@ func (r *RestartCmdKong) Run(appManager *app.AppManager, source LaunchSource) er
 	if wasRunning {
 		fmt.Println("Stopping current server...")
 		if err := stopServerWithFileLock(fileLock); err != nil {
-			return fmt.Errorf("failed to stop server: %w", err)
+			return fmt.Errorf("failed to stop the running server; it may still be serving — %w", err)
 		}
 		fmt.Println("Server stopped successfully")
 	} else {
@@ -176,7 +185,13 @@ func (r *RestartCmdKong) Run(appManager *app.AppManager, source LaunchSource) er
 	}
 
 	opts := r.resolveOptions(appManager.AppConfig(), restartPort)
-	return startServer(appManager, opts, source)
+	err := startServer(appManager, opts, source)
+	if err != nil && wasRunning {
+		// The old server is already gone, so there is nothing to roll back to;
+		// say so plainly instead of leaving the user thinking something is up.
+		return fmt.Errorf("the previous server was stopped, but the new one failed to start — no server is running now. Fix the cause and run 'tingly-box start': %w", err)
+	}
+	return err
 }
 
 // OpenCmdKong opens the web UI
@@ -232,13 +247,19 @@ func (v *VersionCmdKong) Run() error {
 }
 
 // SwaggerCmdKong generates OpenAPI schema
+//
+// It is a pure generator: it never asks appManager for the config, so it
+// reads no ~/.tingly-box, opens no database, runs no migrations and starts
+// no bots or listeners (see server.GenerateOpenAPI). The only file it writes
+// is the output.
 type SwaggerCmdKong struct {
 	Output string `kong:"flag,name='output',short='o',help='Output file path'"`
 	Stdout bool   `kong:"flag,name='stdout',help='Write to stdout'"`
+	DryRun bool   `kong:"flag,name='dry-run',help='Generate the schema and report what would be written, without writing it'"`
 }
 
-func (s *SwaggerCmdKong) Run(appManager *app.AppManager) error {
-	return runSwagger(appManager, s.Output, s.Stdout)
+func (s *SwaggerCmdKong) Run() error {
+	return runSwagger(s.Output, s.Stdout, s.DryRun, os.Stdout, os.Stderr)
 }
 
 // Build information set by cli/tingly-box/main_kong.go at startup.
@@ -326,30 +347,35 @@ func runStatusCmd(appManager *app.AppManager) error {
 	return nil
 }
 
-// runSwagger extracts swagger logic from SwaggerCommand
-func runSwagger(appManager *app.AppManager, output string, stdout bool) error {
-	cfg := appManager.GetGlobalConfig()
-	if cfg == nil {
-		return fmt.Errorf("config not available")
-	}
-
-	json, err := server.GenerateOpenAPI(cfg)
+// runSwagger generates the OpenAPI schema and writes it to stdout or output
+// (default openapi.json). With dryRun it only reports what it would write.
+func runSwagger(output string, stdout, dryRun bool, out, errOut io.Writer) error {
+	spec, err := server.GenerateOpenAPI()
 	if err != nil {
+		logrus.WithError(err).Error("swagger: failed to generate OpenAPI schema")
 		return fmt.Errorf("failed to generate OpenAPI schema: %w", err)
 	}
 
 	if stdout {
-		fmt.Println(json)
-	} else {
-		if output == "" {
-			output = "openapi.json"
+		if dryRun {
+			fmt.Fprintf(errOut, "Dry run: would write %d bytes of OpenAPI schema to stdout\n", len(spec))
+			return nil
 		}
-		if err := os.WriteFile(output, []byte(json), 0644); err != nil {
-			return fmt.Errorf("failed to write to file %s: %w", output, err)
-		}
-		fmt.Fprintf(os.Stderr, "OpenAPI schema written to: %s\n", output)
+		fmt.Fprintln(out, spec)
+		return nil
 	}
-
+	if output == "" {
+		output = "openapi.json"
+	}
+	if dryRun {
+		fmt.Fprintf(errOut, "Dry run: would write %d bytes of OpenAPI schema to %s\n", len(spec), output)
+		return nil
+	}
+	if err := os.WriteFile(output, []byte(spec), 0644); err != nil {
+		logrus.WithError(err).WithField("output", output).Error("swagger: failed to write OpenAPI schema")
+		return fmt.Errorf("failed to write to file %s: %w", output, err)
+	}
+	fmt.Fprintf(errOut, "OpenAPI schema written to: %s\n", output)
 	return nil
 }
 
@@ -360,6 +386,75 @@ const (
 	webUITpl      = "http://localhost:%d/"
 	webUILoginTpl = "http://localhost:%d/login/%s"
 )
+
+// instanceTokenEnv carries the readiness instance token from a daemon parent
+// to its re-exec'd child. The child echoes it on its health endpoint, and the
+// parent requires it back, so a restart cannot mistake a still-dying old
+// server on the same port for the new one.
+const instanceTokenEnv = "_TINGLY_BOX_INSTANCE_TOKEN"
+
+// Bounds for stopping a running server. The graceful phase gives the server
+// time to close its listener (and MCP sources) after SIGTERM; the force phase
+// is the last resort before stop reports that the process would not die.
+// Variables, not constants, so tests can shorten them.
+var (
+	stopGracePeriod = 10 * time.Second
+	stopForcePeriod = 5 * time.Second
+)
+
+const stopPollInterval = 150 * time.Millisecond
+
+// waitLockReleased polls until the single-instance lock is released or the
+// timeout elapses. The OS releases a flock when the holder dies, so this is
+// also the process-exited signal.
+func waitLockReleased(fileLock *lock.FileLock, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if !fileLock.IsLocked() {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(stopPollInterval)
+	}
+}
+
+// finishStop cleans up a server's runtime files and, when the port is known,
+// waits for the socket to be released so an immediate restart can re-bind
+// without a race.
+func finishStop(fileLock *lock.FileLock, port int) error {
+	_ = fileLock.RemoveRuntimeFiles()
+	if port > 0 {
+		if err := network.WaitForPortAvailable(port, 3*time.Second); err != nil {
+			return fmt.Errorf("server stopped but port %d is still not available: %w", port, err)
+		}
+	}
+	return nil
+}
+
+// serverProcessForStop resolves the running server for stopping: the PID and
+// port recorded by the lock and a process handle. done is true when nothing is
+// running (stale runtime files already cleaned); err is set when the server is
+// running but cannot be signalled. Shared by the per-OS stop implementations,
+// which differ only in the signal sequence.
+func serverProcessForStop(fileLock *lock.FileLock) (pid, port int, process *os.Process, done bool, err error) {
+	if !fileLock.IsLocked() {
+		_ = fileLock.RemoveRuntimeFiles()
+		return 0, 0, nil, true, nil
+	}
+	pid, err = fileLock.GetPID()
+	if err != nil {
+		return 0, 0, nil, false, fmt.Errorf("server holds the lock but its PID is unreadable (%v); stop it manually", err)
+	}
+	// Read the live port before stopping; stopping removes the port file.
+	port, _ = fileLock.ReadPort()
+	process, err = os.FindProcess(pid)
+	if err != nil {
+		return 0, 0, nil, false, fmt.Errorf("failed to find server process %d: %w", pid, err)
+	}
+	return pid, port, process, false, nil
+}
 
 // BannerConfig holds configuration for banner display
 type BannerConfig struct {
@@ -463,7 +558,7 @@ func startServer(appManager *app.AppManager, opts options.StartServerOptions, so
 }
 
 // startServerWithHook handles the server starting logic with optional setup hooks.
-func startServerWithHook(appManager *app.AppManager, opts options.StartServerOptions, source LaunchSource, hooks ...func(*app.ServerManager) error) error {
+func startServerWithHook(appManager *app.AppManager, opts options.StartServerOptions, source LaunchSource, hooks ...func(*app.ServerManager) error) (retErr error) {
 	appConfig := appManager.AppConfig()
 
 	// Set logrus level based on debug flag
@@ -511,6 +606,17 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	logrus.Infof("Logging to file: %s (with rotation)", logFile)
 	logrus.Infof("JSON logging to: %s (for frontend/API)", multiLoggerCfg.JSONLogPath)
 
+	// A daemon child has no terminal (stderr is /dev/null), so the log file is
+	// the only place its startup failure can be read — and the launching
+	// parent points the user there.
+	if opts.Daemon && daemon.IsDaemonProcess() {
+		defer func() {
+			if retErr != nil {
+				logrus.Errorf("Server failed to start: %v", retErr)
+			}
+		}()
+	}
+
 	var port int = opts.Port
 	if port == 0 {
 		port = appConfig.GetServerPort()
@@ -533,20 +639,39 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 			versionNote = fmt.Sprintf(" (%s)", formatVersion(runningVersion))
 		}
 		fmt.Printf("Server is already running on port %d%s\n", runningPort, versionNote)
-		printBanner(BannerConfig{
-			Port:         runningPort,
-			Host:         opts.Host,
-			EnableUI:     opts.EnableUI,
-			GlobalConfig: appConfig.GetGlobalConfig(),
-			IsDaemon:     false,
+		// The lock is held from before the listener is up, so "running" alone
+		// does not mean the URL works: confirm it before showing it. No token
+		// here — we did not start this instance; any healthy tingly-box will do.
+		return startWait{
+			ProbeURL:    readiness.ProbeURL(opts.Host, runningPort),
+			Timeout:     opts.StartTimeout,
+			KeepWaiting: opts.KeepWaiting,
+			LogPath:     logFile,
+		}.confirm(func() {
+			printBanner(BannerConfig{
+				Port:         runningPort,
+				Host:         opts.Host,
+				EnableUI:     opts.EnableUI,
+				GlobalConfig: appConfig.GetGlobalConfig(),
+				IsDaemon:     false,
+			})
+			if runningVersion != "" && runningVersion != BuildVersion {
+				fmt.Printf("This launcher is %s — run 'tingly-box restart' / 'tb restart' to switch the running server to it.\n", formatVersion(BuildVersion))
+			} else {
+				fmt.Println("Use 'tingly-box restart' / 'tb restart' to restart the server")
+			}
+			fmt.Println("Use 'tingly-box stop' / 'tb stop' to stop it")
 		})
-		if runningVersion != "" && runningVersion != BuildVersion {
-			fmt.Printf("This launcher is %s — run 'tingly-box restart' / 'tb restart' to switch the running server to it.\n", formatVersion(BuildVersion))
-		} else {
-			fmt.Println("Use 'tingly-box restart' / 'tb restart' to restart the server")
-		}
-		fmt.Println("Use 'tingly-box stop' / 'tb stop' to stop it")
-		return nil
+	}
+
+	// Readiness identity: a background launcher generates a fresh token for the
+	// child it is about to spawn (via the environment); a server process (the
+	// re-exec'd daemon child or a foreground run) adopts the token it was
+	// given, or makes its own for a direct foreground start.
+	instanceToken := os.Getenv(instanceTokenEnv)
+	daemonLauncher := opts.Daemon && !daemon.IsDaemonProcess()
+	if daemonLauncher || instanceToken == "" {
+		instanceToken = readiness.NewInstanceToken()
 	}
 
 	// Check if port is available (AFTER checking if our server is already running).
@@ -555,7 +680,15 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	// the OS may not have released the socket yet — this matters for
 	// `restart`, which stops the old server and immediately reuses its port.
 	if err := network.WaitForPortAvailable(port, 3*time.Second); err != nil {
-		return fmt.Errorf("port %d is already in use by another process", port)
+		return fmt.Errorf("cannot start on port %d: it is already in use by another process (stop it, or choose another port with --port): %w", port, err)
+	}
+
+	// Background launch: this process only spawns the detached server and
+	// waits for it. It deliberately holds no lock — the child takes the
+	// single-instance lock itself — and prints access info only once the
+	// child answers its health endpoint (or reports why it did not).
+	if daemonLauncher {
+		return launchDaemon(opts, port, logFile, appConfig, instanceToken)
 	}
 
 	// Acquire lock before starting server
@@ -571,6 +704,11 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	// is needed here.
 	if err := fileLock.WritePort(port); err != nil {
 		logrus.Warnf("Failed to record server port: %v", err)
+	}
+	// And the listen host, so a CLI apply points clients at this server's
+	// address (config.LocalBaseURLFor), not just its port.
+	if err := fileLock.WriteHost(opts.Host); err != nil {
+		logrus.Warnf("Failed to record server host: %v", err)
 	}
 
 	// Record the running version alongside the port, so a later launcher
@@ -590,6 +728,7 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 		server.WithProjectsDir(opts.ProjectsDir),
 		server.WithMultiLogger(multiLogger),
 		server.WithLaunchSource(string(source)),
+		server.WithInstanceToken(instanceToken),
 	)
 
 	for _, hook := range hooks {
@@ -606,38 +745,20 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	// Print startup information before daemonizing
-	fmt.Printf("Server starting on port %d...\n", port)
-
-	printBanner(BannerConfig{
-		Port:         port,
-		Host:         opts.Host,
-		EnableUI:     opts.EnableUI,
-		GlobalConfig: appConfig.GetGlobalConfig(),
-		IsDaemon:     false,
-	})
-
-	// Handle daemon mode - fork and detach after all messages are printed
 	if opts.Daemon {
-		if !daemon.IsDaemonProcess() {
-			// Fork and detach - this call exits the parent process. Pin the
-			// resolved port so the re-exec'd child binds the same port instead
-			// of re-resolving from its own args (which omit a preserved/config
-			// port and would drift to the default).
-			if err := daemon.Daemonize("--port", strconv.Itoa(port)); err != nil {
-				fileLock.Unlock()
-				return fmt.Errorf("failed to daemonize: %w", err)
-			}
-			// Daemonize() calls os.Exit(0), so we never reach here in parent
-		}
-		// Child process continues here
-		fmt.Println("Server running in background (daemon mode)")
+		// Daemon child: no terminal to print to.
+		logrus.Infof("Server running in background (daemon mode) on port %d", port)
+	} else {
+		fmt.Printf("Server starting on port %d...\n", port)
 	}
 
 	// Start server in goroutine to keep it non-blocking
 	serverErr := make(chan error, 1)
+	startFailed := make(chan error, 1) // same result, for the readiness wait
 	go func() {
-		serverErr <- serverManager.Start()
+		err := serverManager.Start()
+		startFailed <- err
+		serverErr <- err
 	}()
 
 	// stopAndUnlock stops the server — including its HTTP listener — BEFORE
@@ -652,17 +773,93 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 		return stopErr
 	}
 
-	// Wait for either server error, shutdown signal, or web UI stop request
-	select {
-	case err := <-serverErr:
-		// Release lock on error (also removes the runtime port file)
-		fileLock.Unlock()
-		return fmt.Errorf("server stopped unexpectedly: %w", err)
-	case <-sigChan:
-		fmt.Println("\nReceived shutdown signal, stopping server...")
-		return stopAndUnlock()
-	case <-server.GetShutdownChannel():
-		fmt.Println("\nReceived stop request from web UI, stopping server...")
-		return stopAndUnlock()
+	// Foreground: the banner (URL, token) waits until the server really
+	// answers; the background child has nobody to tell, and its parent does
+	// the confirming.
+	var ready chan error
+	if !opts.Daemon {
+		ready = make(chan error, 1)
+		go func() {
+			ready <- startWait{
+				ProbeURL:    readiness.ProbeURL(opts.Host, port),
+				Token:       instanceToken,
+				Exited:      startFailed,
+				Timeout:     opts.StartTimeout,
+				KeepWaiting: opts.KeepWaiting,
+				LogPath:     logFile,
+			}.confirm(func() {
+				printBanner(BannerConfig{
+					Port:         port,
+					Host:         opts.Host,
+					EnableUI:     opts.EnableUI,
+					GlobalConfig: appConfig.GetGlobalConfig(),
+					IsDaemon:     false,
+				})
+			})
+		}()
 	}
+
+	// Wait for either server error, shutdown signal, or web UI stop request
+	for {
+		select {
+		case err := <-ready:
+			if err != nil {
+				_ = stopAndUnlock()
+				return fmt.Errorf("server failed to start: %w", err)
+			}
+			ready = nil
+		case err := <-serverErr:
+			// Release lock on error (also removes the runtime port file)
+			fileLock.Unlock()
+			return fmt.Errorf("server stopped unexpectedly: %w", err)
+		case <-sigChan:
+			fmt.Println("\nReceived shutdown signal, stopping server...")
+			return stopAndUnlock()
+		case <-server.GetShutdownChannel():
+			fmt.Println("\nReceived stop request from web UI, stopping server...")
+			return stopAndUnlock()
+		}
+	}
+}
+
+// launchDaemon starts the detached background server and returns only once it
+// is reachable. The access info is printed here, after the health endpoint
+// answers, so `start` never shows a URL that cannot be opened yet; if the
+// child dies or never comes up the error says so and points at the log, and
+// the command exits non-zero instead.
+//
+// token is a fresh per-launch readiness token: the child echoes it on the
+// health endpoint and this parent requires it back, so an older instance that
+// is still shutting down on the same port can never be mistaken for the child.
+func launchDaemon(opts options.StartServerOptions, port int, logFile string, appConfig *appconfig.AppConfig, token string) error {
+	fmt.Printf("Starting server on port %d...\n", port)
+
+	// Pin the resolved port so the re-exec'd child binds the same port instead
+	// of re-resolving from its own args (which omit a preserved/config port
+	// and would drift to the default).
+	child, err := daemon.SpawnProcess(
+		[]string{instanceTokenEnv + "=" + token},
+		"--port", strconv.Itoa(port),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to daemonize: %w", err)
+	}
+
+	return startWait{
+		ProbeURL:    readiness.ProbeURL(opts.Host, port),
+		Token:       token,
+		Exited:      child.Exited,
+		Timeout:     opts.StartTimeout,
+		KeepWaiting: opts.KeepWaiting,
+		LogPath:     logFile,
+		PID:         child.PID,
+	}.confirm(func() {
+		printBanner(BannerConfig{
+			Port:         port,
+			Host:         opts.Host,
+			EnableUI:     opts.EnableUI,
+			GlobalConfig: appConfig.GetGlobalConfig(),
+			IsDaemon:     true,
+		})
+	})
 }

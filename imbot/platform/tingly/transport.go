@@ -7,7 +7,10 @@
 package tingly
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -120,6 +123,36 @@ type InProcessTransport struct {
 
 	closed atomic.Bool
 	idSeq  atomic.Int64
+
+	// media is what HostMedia put under each key (see MediaScheme).
+	media map[string]hostedMedia
+}
+
+type hostedMedia struct {
+	body           []byte
+	mimeType, name string
+}
+
+// HostMedia puts a file under key, for an inbound attachment whose URL is
+// MediaScheme+key. A key nothing was put under fails its download.
+func (t *InProcessTransport) HostMedia(key string, body []byte, mimeType, name string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.media == nil {
+		t.media = map[string]hostedMedia{}
+	}
+	t.media[key] = hostedMedia{body: body, mimeType: mimeType, name: name}
+}
+
+// Media implements MediaHost.
+func (t *InProcessTransport) Media(key string) (*core.MediaDownload, error) {
+	t.mu.RLock()
+	m, ok := t.media[key]
+	t.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("tingly: no media under key %q", key)
+	}
+	return &core.MediaDownload{Body: io.NopCloser(bytes.NewReader(m.body)), MimeType: m.mimeType, Filename: m.name, Size: int64(len(m.body))}, nil
 }
 
 // NewInProcessTransport builds a fresh transport with no subscriber.

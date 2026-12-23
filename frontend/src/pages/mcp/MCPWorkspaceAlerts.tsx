@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button } from '@mui/material';
 import type { MCPWorkspace } from './useMCPWorkspace';
 
-// Load, status and execution-off notices shared by the Tools and Profiles pages.
-export default function MCPWorkspaceAlerts({ ws, serverTools = false }: { ws: MCPWorkspace; serverTools?: boolean }) {
+// Load and status notices shared by the Tools and Profiles pages.
+export default function MCPWorkspaceAlerts({ ws }: { ws: MCPWorkspace }) {
     const { t } = useTranslation();
     const label = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
     return (
@@ -23,21 +23,6 @@ export default function MCPWorkspaceAlerts({ ws, serverTools = false }: { ws: MC
                         'Connection status could not be refreshed. Saved settings remain available.'
                     )}{' '}
                     {ws.routeError}
-                </Alert>
-            )}
-            {!ws.enabled && !serverTools && (
-                <Alert
-                    severity="info"
-                    action={
-                        <Button disabled={ws.busy} onClick={() => void ws.enableExecution()}>
-                            {label('enableMCP', 'Enable MCP')}
-                        </Button>
-                    }
-                >
-                    {label(
-                        'executionOff',
-                        'MCP execution is off. Your configuration is saved; enable execution to use it.'
-                    )}
                 </Alert>
             )}
         </>

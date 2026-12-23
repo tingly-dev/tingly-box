@@ -2,7 +2,9 @@ package typ
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/ai"
@@ -55,6 +57,7 @@ type RuleScenario string
 const (
 	ScenarioOpenAI    RuleScenario = "openai"
 	ScenarioAnthropic RuleScenario = "anthropic"
+	ScenarioVModel    RuleScenario = "vmodel" // Virtual-model test routes through the normal gateway
 	// ScenarioAgent is deprecated — renamed to ScenarioCustom. Kept only so
 	// legacyScenarioAliases and the config migration can still reference it;
 	// no longer in BuiltinScenarios() and never written by new code.
@@ -64,6 +67,7 @@ const (
 	ScenarioCodex         RuleScenario = "codex"
 	ScenarioClaudeCode    RuleScenario = "claude_code"
 	ScenarioOpenCode      RuleScenario = "opencode"
+	ScenarioAmp           RuleScenario = "amp"       // Amp coding agent (https://ampcode.com), via Amp's Model Routing → Custom URL
 	ScenarioPi            RuleScenario = "pi"        // Pi agent (https://github.com/earendil-works/pi)
 	ScenarioWorkBuddy     RuleScenario = "workbuddy" // Tencent WorkBuddy desktop agent, via its custom-model (OpenAI-compatible) setting
 	ScenarioDsh           RuleScenario = "dsh"       // DeepSeek Harness (https://github.com/deepseek-ai/deepseek-harness)
@@ -83,11 +87,13 @@ func BuiltinScenarios() []RuleScenario {
 	return []RuleScenario{
 		ScenarioOpenAI,
 		ScenarioAnthropic,
+		ScenarioVModel,
 		ScenarioCustom,
 		ScenarioTeam,
 		ScenarioCodex,
 		ScenarioClaudeCode,
 		ScenarioOpenCode,
+		ScenarioAmp,
 		ScenarioPi,
 		ScenarioWorkBuddy,
 		ScenarioDsh,
@@ -188,6 +194,22 @@ type ScenarioFlags struct {
 	// ClaudeCodeVersion is the scenario-wide default for
 	// RuleFlags.ClaudeCodeVersion (the rule value wins when non-empty).
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
+
+	// WebTool is the scenario-wide default for RuleFlags.WebTool: a
+	// comma-separated set of builtin web tool names (mcp_web_search /
+	// mcp_web_fetch). It is the "Web Tool" quick toggle in the agent's Plugins
+	// strip — a global/composer-level on-demand enable of the gateway's builtin
+	// web tools for every rule of this scenario. A rule's own web_tool flag wins
+	// when non-empty (subset narrowing); empty here leaves the global Server
+	// Tools switch in charge. See .design/rule-flags.md §4.1.
+	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
+
+	// MCPProfile is the MCP profile this scenario's agent connects to, as an
+	// ordinary MCP server; empty means none. It is the "MCP" choice in the
+	// agent's Plugins strip. A Claude Code profile stores its choice on
+	// ProfileMeta.MCPProfile instead (its launches read it from there), and
+	// the scenario flag endpoints bridge the two for the profiled name.
+	MCPProfile string `json:"mcp_profile,omitempty" yaml:"mcp_profile,omitempty"`
 }
 
 // RuleFlags represents per-rule feature flags.
@@ -212,6 +234,13 @@ type RuleFlags struct {
 	// UseMaxTokens rewrites the `max_completion_tokens` request field back to the legacy
 	// `max_tokens` field. Use this for providers or models that reject `max_completion_tokens`.
 	UseMaxTokens bool `json:"use_max_tokens,omitempty" yaml:"use_max_tokens,omitempty"`
+
+	// MaxOutputTokens is the rule-scoped output-token limit (0 = unset). When
+	// set it replaces the request output budget in either direction, taking
+	// precedence over the provider catalog limit and global unknown_model_max_tokens
+	// fallback. It also fills Anthropic's required max_tokens when the client
+	// omitted it. See .design/protocol-stage-pipeline.md.
+	MaxOutputTokens int `json:"max_output_tokens,omitempty" yaml:"max_output_tokens,omitempty"`
 
 	// OpenAIEndpointOverride forces the OpenAI endpoint selection (chat or
 	// responses), overriding the capability-aware adaptive router. Empty or
@@ -242,6 +271,16 @@ type RuleFlags struct {
 	// budget_tokens for Anthropic (budget as fallback for budget-only models).
 	ThinkingEffort ThinkingEffortLevel `json:"thinking_effort,omitempty" yaml:"thinking_effort,omitempty"`
 
+	// ThinkingLevels is the comma-separated set of thinking levels this rule's
+	// model accepts (values of thinking.Ladder; "off" = thinking may be turned
+	// off). Requests are clamped into it, /v1/models advertises it and the
+	// Codex catalog lists it. Empty = fall back to the model catalog
+	// (.design/thinking-levels.md). Rule-only.
+	ThinkingLevels string `json:"thinking_levels,omitempty" yaml:"thinking_levels,omitempty"`
+
+	// DisableThinkingBudget removes thinking.budget_tokens on Anthropic-compatible requests.
+	DisableThinkingBudget bool `json:"disable_thinking_budget,omitempty" yaml:"disable_thinking_budget,omitempty"`
+
 	// CleanHeader strips x-anthropic-billing-header blocks from system messages.
 	// Auto-enabled for billing scenarios (claude_code, claude_desktop) during protocol
 	// transformation. Can be manually set to force enable/disable.
@@ -264,6 +303,17 @@ type RuleFlags struct {
 	// Code / Claude Desktop / Codex rules default this to 1800s (30 min) via
 	// init seeds + migration; any other rule is off unless explicitly set.
 	SessionAffinity int `json:"session_affinity,omitempty" yaml:"session_affinity,omitempty"`
+
+	// LimitOverflow decides what happens when every candidate of this rule is
+	// at its concurrency/usage limit (ai.Limits on providers/services):
+	// "queue" (default) waits up to LimitQueueTimeout for a free slot and then
+	// answers 429, "reject" answers 429 at once, "ignore" routes anyway
+	// (limits become advisory). See .design/routing-limits.md.
+	LimitOverflow string `json:"limit_overflow,omitempty" yaml:"limit_overflow,omitempty"`
+
+	// LimitQueueTimeout is the maximum queue wait in seconds for
+	// LimitOverflow == "queue". 0 = default (DefaultLimitQueueTimeout).
+	LimitQueueTimeout int `json:"limit_queue_timeout,omitempty" yaml:"limit_queue_timeout,omitempty"`
 
 	// VisionProxyService enables the rule-scoped vision proxy when set. When a
 	// request matched by this rule carries an image, the configured service
@@ -316,16 +366,88 @@ type RuleFlags struct {
 	// impersonates. Empty follows the default (ClaudeCodeVersionLatest);
 	// "2.1.86" keeps the legacy emulation. See .design/claude-code-oauth-compat.md.
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
+
+	// GrokCLIVersion overrides the CLI compatibility version and matching
+	// User-Agent on Grok OAuth requests. Empty uses the client's built-in version.
+	GrokCLIVersion string `json:"grok_cli_version,omitempty" yaml:"grok_cli_version,omitempty"`
+
+	// WebTool selects which builtin web tools this rule offers the model on
+	// demand — a proxy for web search/fetch, like the Vision Proxy: a
+	// comma-separated subset of the supported tools (mcp_web_search /
+	// mcp_web_fetch), or "none" (WebToolNone). This flag is the only switch for
+	// them: a selection makes those tools available to this rule's requests,
+	// gated by readiness; empty inherits the scenario's Web Tool toggle, else
+	// none; "none" opts out. See .design/rule-flags.md §4.1.
+	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
+}
+
+// MaxOutputTokensCeiling is the largest max_output_tokens value a rule may
+// carry. The largest context windows in the catalog are 1M tokens, so an
+// output limit above 1,000,000 is a typo, not a real model capability.
+const MaxOutputTokensCeiling = 1_000_000
+
+// ValidateMaxOutputTokens rejects an out-of-range rule-level output limit.
+// 0 means unset; a positive value must stay within MaxOutputTokensCeiling.
+// Non-integer JSON/YAML fails in the decoder before this runs.
+func (f RuleFlags) ValidateMaxOutputTokens() error {
+	if f.MaxOutputTokens < 0 {
+		return fmt.Errorf("max_output_tokens must be > 0 (0 leaves it unset), got %d", f.MaxOutputTokens)
+	}
+	if f.MaxOutputTokens > MaxOutputTokensCeiling {
+		return fmt.Errorf("max_output_tokens must be <= %d, got %d", MaxOutputTokensCeiling, f.MaxOutputTokens)
+	}
+	return nil
+}
+
+// WebToolSelection returns the builtin web tool names selected by the web_tool
+// flag, trimmed and de-duplicated, in the configured order. Returns nil when the
+// flag is unset, so callers can loop over it directly. An unknown name is kept
+// here and rejected by ValidateWebTool at the rule-save choke point.
+func (f RuleFlags) WebToolSelection() []string {
+	if strings.TrimSpace(f.WebTool) == "" {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	var out []string
+	for _, part := range strings.Split(f.WebTool, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
+}
+
+// SelectsAnyWebTool reports whether the selection names at least one tool
+// ("none" names none).
+func (f RuleFlags) SelectsAnyWebTool() bool {
+	selection := f.WebToolSelection()
+	return len(selection) > 0 && !(len(selection) == 1 && selection[0] == WebToolNone)
+}
+
+// SelectsWebTool reports whether the web_tool flag names toolName.
+func (f RuleFlags) SelectsWebTool(toolName string) bool {
+	for _, name := range f.WebToolSelection() {
+		if name == toolName {
+			return true
+		}
+	}
+	return false
 }
 
 // Values of the claude_code_version flag.
 const (
 	ClaudeCodeVersionDefault = ""        // follows ClaudeCodeVersionLatest
 	ClaudeCodeVersionLegacy  = "2.1.86"  // legacy emulation
-	ClaudeCodeVersion2_1_280 = "2.1.280" // native client profile
+	ClaudeCodeVersion2_1_347 = "2.1.347" // native client profile
 	// ClaudeCodeVersionLatest is the profile Anthropic currently accepts and
 	// the one ClaudeCodeVersionDefault resolves to.
-	ClaudeCodeVersionLatest = ClaudeCodeVersion2_1_280
+	ClaudeCodeVersionLatest = ClaudeCodeVersion2_1_347
 )
 
 // ResolveClaudeCodeVersion maps a configured claude_code_version to the
@@ -333,7 +455,7 @@ const (
 // default (latest); only an explicit "2.1.86" selects the legacy emulation.
 func ResolveClaudeCodeVersion(v string) string {
 	switch v {
-	case ClaudeCodeVersionLegacy, ClaudeCodeVersion2_1_280:
+	case ClaudeCodeVersionLegacy, ClaudeCodeVersion2_1_347:
 		return v
 	default:
 		return ClaudeCodeVersionLatest
@@ -343,7 +465,7 @@ func ResolveClaudeCodeVersion(v string) string {
 // ClaudeCodeVersionEnabled reports whether a resolved version selects a
 // native profile (anything but legacy or unset).
 func ClaudeCodeVersionEnabled(v string) bool {
-	return v == ClaudeCodeVersion2_1_280
+	return v == ClaudeCodeVersion2_1_347
 }
 
 // IsZero reports whether no flag is set at all. RuleFlags stopped being
@@ -369,11 +491,15 @@ type ProfileMeta struct {
 	Name       string                   `json:"name" yaml:"name"`                                   // Human-readable name (unique within base scenario)
 	Unified    bool                     `json:"unified" yaml:"unified"`                             // true=unified mode (single model), false=separate mode (individual models, default)
 	ClaudeCode *ClaudeCodeProfileConfig `json:"claude_code,omitempty" yaml:"claude_code,omitempty"` // Persistent overrides for generated Claude Code settings.
+	// MCPProfile is the MCP profile this Claude Code profile's launches
+	// connect to, as an ordinary MCP server; empty means none. Chosen by the
+	// user, never inherited.
+	MCPProfile string `json:"mcp_profile,omitempty" yaml:"mcp_profile,omitempty"`
 }
 
-// ClaudeCodeProfileConfig stores only the delta from a profile's inherited
-// Claude Code configuration. Env contains explicit values, UnsetEnv contains
-// inherited keys the profile removes, and an empty DefaultMode means inherit.
+// ClaudeCodeProfileConfig stores explicit overrides of inherited Claude Code
+// settings. Env contains explicit values, UnsetEnv contains keys the profile
+// removes, and an empty DefaultMode means inherit.
 // Generated settings files remain disposable runtime artifacts.
 type ClaudeCodeProfileConfig struct {
 	Env         map[string]string `json:"env,omitempty" yaml:"env,omitempty"`
@@ -515,6 +641,16 @@ type MCPRuntimeConfig struct {
 	Profiles              []MCPProfile      `json:"profiles,omitempty"`
 	RequestTimeout        int               `json:"request_timeout,omitempty"`          // seconds, default: 30
 	StripDisabledMCPTools bool              `json:"strip_disabled_mcp_tools,omitempty"` // dangerous: strip disabled MCP declarations/tool_calls
+
+	// DefaultEndpointEnabled keeps the "/api/v1/mcp/default" endpoint switch
+	// that used to live on the retired Default profile. nil/true = on.
+	DefaultEndpointEnabled *bool `json:"default_endpoint_enabled,omitempty"`
+
+	// DefaultRetirementConflicts lists tools that were switched off in the
+	// retired Default profile but are still enabled in a custom profile. They
+	// were kept globally available so no custom profile silently loses a tool;
+	// the UI shows a one-time notice and clears this list when acknowledged.
+	DefaultRetirementConflicts []string `json:"default_retirement_conflicts,omitempty"`
 }
 
 // MCPSourceConfig defines one MCP source connection.
@@ -547,24 +683,6 @@ type MCPSourceConfig struct {
 	ToolsAutoExec       []string          `json:"tools_to_auto_execute,omitempty"` // auto-execute tools (agent mode)
 	IsPingAvailable     *bool             `json:"is_ping_available,omitempty"`     // health check method
 	AutoRegistered      bool              `json:"auto_registered,omitempty"`       // true if auto-registered on first connect
-	Advisor             *AdvisorConfig    `json:"advisor,omitempty" yaml:"advisor,omitempty"`
-}
-
-// AdvisorConfig configures the in-process advisor tool source.
-type AdvisorConfig struct {
-	// ProviderUUID references a configured provider by UUID.
-	ProviderUUID string `json:"provider_uuid,omitempty" yaml:"provider_uuid,omitempty"`
-	Model        string `json:"model,omitempty" yaml:"model,omitempty"`
-
-	// ProviderResolver is a function that resolves a provider by UUID at call time.
-	// It is not persisted to JSON/YAML and must be set by the server before use.
-	ProviderResolver func(string) (*Provider, error) `json:"-" yaml:"-"`
-
-	MaxUsesPerRequest int `json:"max_uses_per_request,omitempty" yaml:"max_uses_per_request,omitempty"`
-	// The max token output by adviser. Too much explodes worker's context. 4k is enough for pure suggestions.
-	MaxTokens int `json:"max_tokens,omitempty" yaml:"max_tokens,omitempty"`
-	// TimeoutSeconds overrides the default 60s per-call timeout. Set higher for slow/large models.
-	TimeoutSeconds int `json:"timeout_seconds,omitempty" yaml:"timeout_seconds,omitempty"`
 }
 
 // MCPStdioConfig STDIO connection configuration
@@ -612,21 +730,6 @@ func ApplyMCPRuntimeDefaults(config *MCPRuntimeConfig) {
 		}
 		if config.Sources[i].Visibility == "" {
 			config.Sources[i].Visibility = ToolVisibilityClient
-			if config.Sources[i].ID == "advisor" || config.Sources[i].Transport == "advisor" || config.Sources[i].Advisor != nil {
-				config.Sources[i].Visibility = ToolVisibilityServer
-			}
-		}
-		// Apply defaults for in-process advisor source.
-		if config.Sources[i].Transport == "advisor" || config.Sources[i].Advisor != nil {
-			if config.Sources[i].Advisor == nil {
-				config.Sources[i].Advisor = &AdvisorConfig{}
-			}
-			if config.Sources[i].Advisor.MaxUsesPerRequest <= 0 {
-				config.Sources[i].Advisor.MaxUsesPerRequest = 3
-			}
-			if config.Sources[i].Advisor.MaxTokens <= 0 {
-				config.Sources[i].Advisor.MaxTokens = 4096
-			}
 		}
 	}
 }
@@ -662,6 +765,34 @@ type Rule struct {
 	// Smart Routing Configuration
 	SmartEnabled bool                        `json:"smart_enabled" yaml:"smart_enabled"`
 	SmartRouting []smartrouting.SmartRouting `json:"smart_routing,omitempty" yaml:"smart_routing,omitempty"`
+}
+
+// Overflow policies for Rule.Flags.LimitOverflow.
+const (
+	LimitOverflowQueue  = "queue"
+	LimitOverflowReject = "reject"
+	LimitOverflowIgnore = "ignore"
+
+	// DefaultLimitQueueTimeout is the queue wait when the flag is unset.
+	DefaultLimitQueueTimeout = 15 * time.Second
+)
+
+// LimitOverflowPolicy returns the effective overflow policy (default queue).
+func (r *Rule) LimitOverflowPolicy() string {
+	switch r.Flags.LimitOverflow {
+	case LimitOverflowReject, LimitOverflowIgnore:
+		return r.Flags.LimitOverflow
+	default:
+		return LimitOverflowQueue
+	}
+}
+
+// LimitQueueWait returns the effective maximum queue wait.
+func (r *Rule) LimitQueueWait() time.Duration {
+	if r.Flags.LimitQueueTimeout > 0 {
+		return time.Duration(r.Flags.LimitQueueTimeout) * time.Second
+	}
+	return DefaultLimitQueueTimeout
 }
 
 // AffinityEnabled reports whether session affinity should be applied for this

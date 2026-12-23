@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { getServiceProvidersSync, useProviderCatalogLoaded } from '@/services/serviceProviders';
+import { getServiceProvidersSync } from '@/services/serviceProviders';
+import { getProviderIconCatalogSync, useProviderIconCatalogLoaded, type ProviderIconCatalogEntry } from '@/services/providerIconCatalog';
 
 /** The slice of a provider the icon lookup reads. */
 export interface IconSource {
@@ -17,6 +17,7 @@ const OAUTH_ISSUER_ICON: Record<string, string> = {
     antigravity: 'google',
     zcode_cn: 'zcode',
     workbuddy_cn: 'workbuddy',
+    qoder_cn: 'qoder',
 };
 
 /**
@@ -66,7 +67,7 @@ function iconIdFromCatalog(provider: IconSource | undefined): string | undefined
     const host = hostOf(provider?.api_base);
     if (!host) return undefined;
     let best: { domain: string; icon: string } | undefined;
-    for (const template of Object.values(getServiceProvidersSync())) {
+    for (const template of iconTemplates()) {
         if (!template.icon || template.auth_type === 'oauth') continue;
         const domains = [template.canonical_domain, hostOf(template.base_url_openai), hostOf(template.base_url_anthropic)];
         for (const raw of domains) {
@@ -79,10 +80,23 @@ function iconIdFromCatalog(provider: IconSource | undefined): string | undefined
 }
 
 /**
- * providerIconId as a hook: re-renders once the provider catalog has loaded, so
- * a list rendered before that resolves picks up its icons afterwards.
+ * Where the host→icon mapping reads from: the slim `?view=icons` projection
+ * that only logo-only pages fetch, or — while that is standing down because
+ * this page already reads the whole catalog (credentials) — the full entries.
+ */
+function iconTemplates(): Array<Pick<ProviderIconCatalogEntry, 'icon' | 'auth_type' | 'canonical_domain' | 'base_url_openai' | 'base_url_anthropic'>> {
+    const slim = getProviderIconCatalogSync();
+    if (slim) return Object.values(slim);
+    return Object.values(getServiceProvidersSync());
+}
+
+/**
+ * providerIconId as a hook: re-renders once the logo source has loaded, so a
+ * list rendered before that resolves picks up its icons afterwards. Only the
+ * slim projection is requested here: a page that already reads the full catalog
+ * (credentials) re-renders on its own and passes the loaded list down.
  */
 export function useProviderIconId() {
-    useProviderCatalogLoaded();
-    return useCallback(providerIconId, []);
+    useProviderIconCatalogLoaded();
+    return providerIconId;
 }

@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Composer } from './Composer';
 import { ModelPicker } from './ModelPicker';
 import { ConversationPane } from './project/ConversationPane';
 import { invalidateModels } from '../hooks/useModels';
+import { MachineProvider } from '../host/machine';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -30,21 +31,22 @@ afterEach(cleanup);
 it('uses the host model list in project composers and worker pickers', async () => {
     const choose = vi.fn();
     const view = render(<ConversationPane projectId="p1" threadId="main" messages={[]} threads={new Map()} busy={false}
-        disabled={false} model="" onModelChange={choose} effort="" onEffortChange={choose} onSend={vi.fn()} onOpenThread={vi.fn()} onStartSuggestions={vi.fn()} onChooseDecision={vi.fn()} />);
-    await waitFor(() => expect(fetchModels).toHaveBeenCalledOnce());
+        disabled={false} model="" onModelChange={choose} effort="" onEffortChange={choose} onSend={vi.fn()} onOpenThread={vi.fn()} onCardAction={vi.fn()} onChooseDecision={vi.fn()} />);
+    const modelCalls = () => fetchModels.mock.calls.filter(([p]) => p === '/api/v1/projects/models').length;
+    await waitFor(() => expect(modelCalls()).toBe(1));
     fireEvent.click(screen.getByRole('button', { name: /model\.auto/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'host-model' }));
     expect(choose).toHaveBeenCalledWith('host-model');
-    expect(fetchModels).toHaveBeenCalledWith('/api/v1/projects/models');
+    expect(fetchModels).toHaveBeenCalledWith('/api/v1/projects/models', {});
     // The coordinator's effort picker sits beside its model picker.
-    expect(screen.getByRole('button', { name: 'conversation.coordinatorEffort · effort.default' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'effort.default' })).toBeInTheDocument();
     view.unmount();
 
     render(<ModelPicker source="projects" value="" defaultLabel="Project default · host-model" onChange={choose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Project default · host-model' }));
     expect(await screen.findByRole('menuitem', { name: 'Project default · host-model' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'host-model' })).toBeInTheDocument();
-    expect(fetchModels).toHaveBeenCalledOnce();
+    expect(modelCalls()).toBe(1);
 });
 
 it('can restore the inherited model without confusing an explicit matching model', async () => {
@@ -84,4 +86,40 @@ it('shows what an alias resolves to, the way the status line routes it', async (
     expect(screen.getByRole('menuitem', { name: 'claude-opus-4-6' })).toBeInTheDocument();
     fireEvent.click(alias);
     expect(choose).toHaveBeenCalledWith('sonnet');
+});
+
+it('shows the provider route for an inherited project model without changing the selected value', async () => {
+    fetchModels.mockImplementation(async () => ({ data: { models: hostModels }, response: new Response() }));
+    const choose = vi.fn();
+    render(<ModelPicker source="projects" value="" inheritedModel="sonnet" defaultLabel="Project default · sonnet" defaultDisplayLabel="sonnet" onChange={choose} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'sonnet → claude-sonnet-4-5' }));
+    expect(screen.getByRole('menuitem', { name: 'Project default · sonnet → claude-sonnet-4-5' })).toHaveClass('Mui-selected');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'claude-opus-4-6' }));
+    expect(choose).toHaveBeenCalledWith('claude-opus-4-6');
+});
+
+it('marks the selected model with a check in the left slot, before its label', async () => {
+    render(<ModelPicker source="projects" value="host-model" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'host-model' }));
+    const row = await screen.findByRole('menuitem', { name: 'host-model' });
+    const mark = row.querySelector<HTMLElement>('[data-menu-choice-mark]')!;
+    expect(mark).toHaveAttribute('data-menu-choice-mark', 'filled');
+    expect(mark.querySelector('svg')).toBeInTheDocument();
+    // The mark precedes the label, so the check is on the left, not the right.
+    expect(mark.compareDocumentPosition(within(row).getByText('host-model')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('offers a remote host\'s models on that host\'s pages (?host=, D14)', async () => {
+    fetchModels.mockImplementation(async (_path: string, options?: { fetch?: unknown }) => {
+        const id = options?.fetch ? 'remote-model' : 'host-model';
+        return { data: { models: [{ id, display_name: id }] }, response: new Response() };
+    });
+    render(<MachineProvider host="dev"><ModelPicker source="projects" value="" defaultLabel="default" onChange={vi.fn()} /></MachineProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'default' }));
+    expect(await screen.findByRole('menuitem', { name: 'remote-model' })).toBeInTheDocument();
+    cleanup();
+    // This machine's list is kept apart.
+    render(<ModelPicker source="projects" value="" defaultLabel="default" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'default' }));
+    expect(await screen.findByRole('menuitem', { name: 'host-model' })).toBeInTheDocument();
 });

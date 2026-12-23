@@ -15,6 +15,9 @@ includes:
   projects:
     taskfile: ./projects/Taskfile.yml
     dir: ./projects
+  remote:
+    taskfile: ./remote/Taskfile.yml
+    dir: ./remote
 
 vars:
   VERSION: ""
@@ -27,29 +30,71 @@ vars:
 
   # Submodule versions (format: "name:branch/tag/commit")
   # Example: "openai-go:tingly-dev-v3.32.0"
-  OPENAI_GO_VERSION: "tingly-dev-v3.84.0"
-  ANTHROPIC_SDK_GO_VERSION: "tingly-dev-v1.84.0"
-  GO_GENAI_VERSION: "upstream-v1.75.0"
+  OPENAI_GO_VERSION: "tingly-dev-v4.13.0"
+  ANTHROPIC_SDK_GO_VERSION: "tingly-dev-v2.24.0"
+  GO_GENAI_VERSION: "upstream-v1.84.0"
+
+  # Tingly-Design: the npm SDK (frontend) and the Go module (server mount).
+  # Change these, then run `task design:update`.
+  TINGLY_DESIGN_VERSION: "0.261222.2052"
+  TINGLY_DESIGN_GO_VERSION: "v0.6.0"
 
 tasks:
   build:
     aliases:
       - cli:build
+    # Same result as cleanup + web:dist + go:build, with each step skipped
+    # when its inputs are unchanged and one link (~15 s) instead of two in
+    # the common cases: openapi.json comes from the binary itself, built
+    # first with the last frontend build, so after a Go-only or a
+    # frontend-only change the second go:build finds nothing to relink
+    # (Go's cache skips it: go:build's ldflags are fixed per checkout).
+    cmds:
+      - task: web:stage
+      - task: build:codegen
+      - task: web:bundle
+      - task: web:stage
+      - task: go:build
+
+  build:codegen:
+    internal: true
+    deps:
+      - task: go:build
+      - task: web:deps
+    cmds:
+      # A cross-compiled (OS=/ARCH=) or Windows binary can't be run here as
+      # is; those take openapi.json from `go run`, like `task swagger`.
+      - task: '{{if and (not .OS) (not .ARCH) (ne OS "windows")}}build:swagger{{else}}swagger{{end}}'
+      - task: web:gen:api
+
+  build:swagger:
+    internal: true
+    cmds:
+      - ./build/{{.CLI_BIN_NAME}} swagger
+
+  web:stage:
+    internal: true
+    # The old `cleanup` + copy, with the copy only when frontend/dist is a
+    # production build (see web:bundle's status), so a binary built from it
+    # embeds exactly what `task build` ships.
     cmds:
       - task: cleanup
-      - task: web:dist
-      - task: go:build
-  
+      - |
+        if [ -n "$(find frontend/dist/assets -name '*.br' -print -quit 2>/dev/null)" ]; then
+          mkdir -p internal/web/dist/
+          cp -R frontend/dist/* internal/web/dist/
+        fi
+
   test:build:
     desc: Test build task orchestration without compiling or installing dependencies
     cmds:
-      - python3 script/test_task_build.py -v
+      - python3 tests/test_task_build.py -v
 
   cleanup:
     cmds:
       - |
         rm -rf internal/web/dist/assets
-  
+
   dev:
     aliases:
       - cli:dev
@@ -83,11 +128,44 @@ tasks:
         go run ./cli/tingly-box swagger
 
   codegen:
-    cmds:
+    # openapi.json (Go) and node_modules (pnpm) don't depend on each other, so
+    # they are prepared in parallel; the client is generated from both.
+    deps:
       - task: swagger
+      - task: web:deps
+    cmds:
+      - task: web:gen:api
+
+  web:deps:
+    summary: pnpm install for frontend/, skipped while its manifests are unchanged
+    # run: once — reached through more than one task in a single run.
+    run: once
+    sources:
+      - frontend/package.json
+      - frontend/pnpm-lock.yaml
+      - frontend/pnpm-workspace.yaml
+      - frontend/packages/*/package.json
+    generates:
+      - frontend/node_modules/.modules.yaml
+    cmds:
       - |
-        cd frontend
-        pnpm install
+        cd frontend;
+        if [ "$CI" = "true" ]; then
+          pnpm install --no-frozen-lockfile;
+        else
+          pnpm install;
+        fi
+
+  web:gen:api:
+    summary: Generate frontend/src/client/schema.d.ts from openapi.json, skipped while both are unchanged
+    sources:
+      - openapi.json
+      - frontend/pnpm-lock.yaml
+    generates:
+      - frontend/src/client/schema.d.ts
+    cmds:
+      - |
+        cd frontend;
         pnpm gen:api
 
   gen:py:quota:
@@ -143,10 +221,18 @@ tasks:
       OS:
     cmds:
       - |
-        # Get build info
+        # Get build info. Everything here is fixed for a given checkout, so an
+        # unchanged tree gives the same ldflags and Go's cache skips the link
+        # (~15 s): buildTime is the commit's time (UTC), not the wall clock,
+        # and uncommitted changes show as a "-dirty" commit, like the web UI's
+        # dev version (frontend/src/utils/devVersion.ts).
         VERSION="dev"
         GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo 'unknown')"
-        BUILD_TIME="$(date -u '+%Y-%m-%d-%H-%M-%S' 2>/dev/null || echo 'unknown')"
+        if [ "$GIT_COMMIT" != "unknown" ] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+          GIT_COMMIT="${GIT_COMMIT}-dirty"
+        fi
+        BUILD_TIME="$(TZ=UTC git log -1 --date=format-local:'%Y-%m-%d-%H-%M-%S' --format=%cd 2>/dev/null || true)"
+        BUILD_TIME="${BUILD_TIME:-unknown}"
         GO_VERSION="$(go env GOVERSION 2>/dev/null || echo 'unknown')"
         PLATFORM="${OS}/${ARCH}"
 
@@ -163,7 +249,6 @@ tasks:
         # Build with ldflags
         mkdir -p build
         LDFLAGS="-X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.buildTime=${BUILD_TIME} -X main.goVersion=${GO_VERSION} -X main.platform=${PLATFORM}"
-        GOOS={{.OS}} GOARCH={{.ARCH}} go build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}} ./cli/tingly-box
         CGO_ENABLED=${CGO_ENABLED} GOOS={{.OS}} GOARCH={{.ARCH}} go build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}}${BINARY_EXT} ./cli/tingly-box
 
   go:test:
@@ -212,28 +297,44 @@ tasks:
       - web:dist
     cmds:
       - task: codegen
-      - |
-        cd frontend;
-        if [ "$CI" = "true" ]; then
-          pnpm install --no-frozen-lockfile;
-        else
-          pnpm install;
-        fi;
-        pnpm build
+      - task: web:bundle
+      # The copy stays outside web:bundle: an up-to-date frontend/dist must
+      # still be copied after `task cleanup` removed internal/web/dist/assets.
       - |
         mkdir -p internal/web/dist/
         cp -R frontend/dist/* internal/web/dist/
 
+  web:bundle:
+    summary: pnpm build into frontend/dist, skipped while the frontend sources are unchanged (force with `task web:bundle --force`)
+    # Named trees rather than frontend/**/*: walking node_modules to exclude
+    # it costs seconds on every run.
+    sources:
+      - frontend/*
+      - frontend/src/**/*
+      - frontend/public/**/*
+      - frontend/scripts/**/*
+      - frontend/packages/*/*
+      - frontend/packages/*/src/**/*
+      - frontend/packages/*/public/**/*
+      - exclude: frontend/**/*.tsbuildinfo
+    generates:
+      - frontend/dist/index.html
+    # frontend/dist is shared with dev builds (web:build:dev, the Wails tasks,
+    # a manual `pnpm build:dev`); only a production build precompresses, so
+    # without .br files it is not this build's output.
+    status:
+      - test -n "$(find frontend/dist/assets -name '*.br' -print -quit 2>/dev/null)"
+    cmds:
+      - |
+        cd frontend;
+        pnpm build
+
   web:build:dev:
     cmds:
       - task: codegen
+      # A dev build stamps the commit into the bundle, so it always rebuilds.
       - |
         cd frontend;
-        if [ "$CI" = "true" ]; then
-          pnpm install --no-frozen-lockfile;
-        else
-          pnpm install;
-        fi;
         pnpm build:dev
       - |
         mkdir -p internal/web/dist/
@@ -407,6 +508,16 @@ tasks:
         git --no-pager log -n 1
         cd - > /dev/null
         
+  design:update:
+    desc: Pin the Tingly-Design npm SDK and Go module to TINGLY_DESIGN_VERSION / TINGLY_DESIGN_GO_VERSION
+    cmds:
+      - cd frontend && pnpm add --save-exact @tingly-dev/tingly-design@{{.TINGLY_DESIGN_VERSION}}
+      - go get github.com/tingly-dev/tingly-design/go@{{.TINGLY_DESIGN_GO_VERSION}}
+      - go mod verify
+      - |
+        # The sandbox runtime TB serves must be the one the package ships.
+        sha256sum frontend/node_modules/@tingly-dev/tingly-design/sandbox/runtime.js
+
   changelog:
     cmds:
       - |
@@ -428,3 +539,9 @@ tasks:
     cmds:
       - |
         go run ./cli/harness matrix
+
+  harness:webtools:
+    desc: "Builtin web search/fetch execution matrix (ready + on-demand/global-off) through a real mcp-builtin subprocess"
+    cmds:
+      - |
+        go run ./cli/harness matrix --mode=webtools

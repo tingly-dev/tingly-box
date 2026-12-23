@@ -6,7 +6,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
 	weixinadapter "github.com/tingly-dev/tingly-box/imbot/platform/weixin"
-	"github.com/tingly-dev/weixin/types"
+	"github.com/tingly-dev/weixin/v2/types"
 )
 
 // Adapter converts types.Message (already translated from WeCom wire format by the SDK)
@@ -36,12 +36,17 @@ func (a *Adapter) AdaptMessage(ctx context.Context, msg *types.Message) (*core.M
 		recipientID = cid
 	}
 
+	content := weixinadapter.BuildContent(msg, mapMimeType)
+	if mc, ok := content.(*core.MediaContent); ok {
+		attachAESKeys(mc, msg.Metadata)
+	}
+
 	builder := core.NewMessageBuilder(a.Platform()).
 		WithID(msg.MessageID).
 		WithTimestamp(msg.Timestamp.Unix()).
 		WithSender(msg.SenderID, "", "").
 		WithRecipient(recipientID, string(chatType), "").
-		WithContent(weixinadapter.BuildContent(msg, mapMimeType)).
+		WithContent(content).
 		WithMetadata("context_token", msg.ContextToken)
 
 	if msg.ReplyToID != "" {
@@ -51,6 +56,28 @@ func (a *Adapter) AdaptMessage(ctx context.Context, msg *types.Message) (*core.M
 	}
 
 	return builder.Build(), nil
+}
+
+// rawAESKey is the Raw key of a WeCom attachment's decryption key.
+const rawAESKey = "wecom_aes_key"
+
+// attachAESKeys gives each attachment the key its bytes are encrypted with.
+// The SDK keeps a single image's, file's or video's key in the message
+// metadata; a mixed message's images carry none (see Bot.DownloadMedia).
+func attachAESKeys(mc *core.MediaContent, meta map[string]interface{}) {
+	if len(mc.Media) != 1 {
+		return
+	}
+	for _, k := range []string{"image_aes_key", "file_aes_key", "video_aes_key"} {
+		if key, _ := meta[k].(string); key != "" {
+			if mc.Media[0].Raw == nil {
+				mc.Media[0].Raw = map[string]interface{}{}
+			}
+			mc.Media[0].Raw[rawAESKey] = key
+			mc.Media[0].Raw["platform"] = "wecom"
+			return
+		}
+	}
 }
 
 // mapChatType maps SDK ChatType to core ChatType.

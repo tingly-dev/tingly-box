@@ -9,7 +9,6 @@ export default {
       "description": "Click \"Add Rule\" to create your first rule"
     },
     "card": {
-      "unspecifiedModel": "Please specify model name",
       "useKey": "Use {{count}} {{key}}",
       "key": "Key",
       "keys": "Keys",
@@ -40,6 +39,7 @@ export default {
         "left": "{{value}} left",
         "resetsIn": "resets in {{duration}}",
         "updated": "Updated {{duration}} ago",
+        "notCurrent": "Last known, not current",
         "clickToRefresh": "click to refresh",
         "refreshing": "Refreshing…",
         "refreshFailed": "Refresh failed — showing the last reading"
@@ -57,7 +57,6 @@ export default {
       "helpZero": "Set to 0 for T0 — the first tier.",
       "tierLabel": "T{{index}}",
       "tierBalanced": "Balanced",
-      "dividerHelp": "Lower-numbered tiers are always tried first. Only when all models in a tier fail (circuit open) does traffic fall through to the next tier. Models within the same tier are load-balanced.",
       "tooltip": "T0 is tried first, T1 is the fallback, and so on. Models within the same tier are load-balanced.",
       "nodeTooltipPrimaryTitle": "T0 — Highest priority",
       "nodeTooltipPrimaryBody": "Tried first on every request. Models here are load-balanced.",
@@ -146,8 +145,8 @@ export default {
           "official": "Official",
           "mirror": "Mirror",
           "install": { "title": "Install {{agent}}", "content": "Install it with the command below (it is also in the Install row of the connection section), then come back here." },
-          "apply": { "title": "Apply the config", "content": "Auto Config in the page header writes the Base URL and key into {{agent}}'s config file. The existing file is backed up first and your other settings are kept." },
-          "applyHint": "Click Auto Config at the top right of the page. Config out of date in the header means it still needs applying.",
+          "apply": { "title": "Apply the config", "content": "Apply Config in the page header writes the Base URL and key into {{agent}}'s config file. The existing file is backed up first and your other settings are kept." },
+          "applyHint": "Click Apply Config at the top right of the page. Config out of date in the header means it still needs applying.",
           "verify": { "title": "Start {{agent}} and check", "content": "Run {{agent}} once. The header then shows the last request, which means the gateway is connected and the rules below are routing it." },
           "verifyHint": "No request yet after starting {{agent}}? Check that the Base URL in the connection section matches what {{agent}} uses."
         },
@@ -225,6 +224,10 @@ export default {
       "loadBalance": "Load balance",
       "fallbackTier": "Fallback tier"
     },
+    "phone": {
+      "conditionsOnDesktop": "Adding and editing conditions is on the desktop.",
+      "targetActions": "Model actions"
+    },
     "guideDiagrams": {
       "empty": { "description": "Example rule" },
       "single-provider": { "description": "Single provider rule" },
@@ -273,31 +276,16 @@ export default {
     },
     "notifications": {
       "loadFailed": "Failed to load data",
-      "requestModelRequired": "Request model name is required",
-      "modelRequired": "Please select a model for provider {{name}}",
       "saved": "Rule \"{{model}}\" saved successfully",
       "saveFailed": "Failed to save rule: {{error}}",
       "saveError": "Error saving rule: {{error}}",
       "reset": "Rule reset to latest saved state",
-      "modelsRefreshed": "Successfully refreshed models for {{name}}",
-      "modelsRefreshFailed": "Failed to refresh models: {{error}}",
-      "modelsRefreshError": "Failed to refresh models: {{error}}"
     },
     "deleteDialog": {
       "title": "Delete Rule",
       "description": "Are you sure you want to delete this rule? This action cannot be undone.",
-      "cancelButton": "Cancel",
-      "confirmButton": "Delete"
-    },
-    "status": {
-      "clickToActivate": "Click to activate",
-      "clickToDeactivate": "Click to deactivate",
-      "cannotToggle": "Cannot toggle"
     },
     "smart": {
-      "untitledRule": "Untitled Smart Rule",
-      "noOperation": "No Operation",
-      "noValue": "No value",
       "deleteTooltip": "Delete smart rule",
       "unconditional": "Unconditional, ignore"
     }
@@ -318,30 +306,51 @@ export default {
     "smartConditionOff": "Turn on smart condition",
     "smartConditionAdd": "Add smart condition",
     "ruleActions": "Rule actions",
-    "compact": {
-      "chip": "Compact: {{value}}",
+    "limits": {
+      "chip": "Limits: {{value}}",
       "auto": "Auto",
-      "aria": "Auto-compact for this model: {{value}}",
-      "tooltip": "Choose when Codex compacts this model's context",
+      "tooltip": "Configure this rule’s token limits",
+      "title": "Limits"
+    },
+    "maxTokens": {
+      "title": "Max output tokens",
+      "description": "Overrides the client’s output budget, including thinking. Auto caps by the catalog or optional global fallback; otherwise it passes through. Choose a value your upstream supports.",
+      "invalid": "Enter a whole number from 1 to 1,000,000.",
+      "range": "1–1,000,000 tokens",
+      "reset": "Use Auto"
+    },
+    "compact": {
       "title": "Auto-compact trigger",
       "description": "Codex compacts the conversation once the context reaches this share of the window. It only goes into the Codex config; requests are not affected.",
-      "following": "Following Auto Config ({{percent}}%). Drag to set a value for this model only.",
+      "following": "Following Apply Config ({{percent}}%). Drag to set a value for this model only.",
       "window": "Window",
       "line": "Compacts at",
       "remain": "Free when compacting",
       "low": "Only about {{remain}} tokens will be free when compacting (at least {{min}} recommended). A long tool output could overflow the window and make compaction fail.",
-      "limited": "Capped by the usable window ({{effective}}%), so {{applied}}% is what takes effect. To compact later, raise Usable window in Auto Config.",
+      "limited": "Capped by the usable window ({{effective}}%), so {{applied}}% is what takes effect. To compact later, raise Usable window in Apply Config.",
       "zoneLow": "{{from}}–{{to}}%: too few tokens left when compacting",
       "zoneCapped": "Above {{effective}}% counts as {{effective}}% (usable window)",
-      "needsApply": "Takes effect after Auto Config is applied.",
-      "reset": "Use Auto Config value ({{percent}}%)"
+      "needsApply": "Takes effect after Apply Config is applied.",
+      "reset": "Use Apply Config value ({{percent}}%)"
+    }
+  },
+  "flags": {
+    "grokCliVersion": {
+      "label": "Grok CLI version",
+      "description": "Override the CLI version and matching User-Agent for Grok OAuth requests on this rule. Set a version such as 1.0.98 when Grok reports HTTP 426 (CLI version outdated). Empty uses the built-in version. API-key providers and background quota reads are unaffected."
+    },
+    "maxOutputTokens": {
+      "label": "Max output tokens",
+      "description": "Rule-level output-token override (0 = unset, max 1000000). Sets the outgoing output budget to this value, raising or lowering it, instead of the catalog or global fallback. Fills a missing required Anthropic max_tokens; optional omitted fields remain omitted."
+    },
+    "webTool": {
+      "label": "Web Tool",
+      "description": "Use the gateway's built-in Web Tool (search/fetch) on demand — handy for Claude Code and more."
     }
   },
   "templateActions": {
     "troubleshoot": "Troubleshoot",
     "more": "More",
-    "sortMenuToName": "Sort by name (A→Z)",
-    "sortMenuToOriginal": "Sort by original order",
     "collapseAllRules": "Collapse all rules",
     "expandAllRules": "Expand all rules",
     "connectAI": "Connect AI",
@@ -355,12 +364,21 @@ export default {
     "addModels_one": "Add {{count}} model",
     "addModels_other": "Add {{count}} models",
     "howRoutingWorks": "How routing works",
-    "sortOriginal": "Original order",
-    "sortByName": "Name (A→Z)",
-    "sortTooltipToName": "Showing original order — click to sort by name",
-    "sortTooltipToOriginal": "Showing by name — click to restore original order"
   },
   "templatePage": {
+    "reorder": {
+      "saved": "Moved {{name}} to position {{position}} of {{total}}",
+      "savedPlain": "Rule order saved",
+      "handle": "Drag to reorder {{name}}",
+      "instructions": "To reorder, press space to pick up the rule, use the arrow keys to move it, then press space to drop it or escape to cancel.",
+      "saveFailed": "Couldn't save the new order: {{message}}",
+      "announce": {
+        "start": "Picked up {{name}}, position {{position}} of {{total}}.",
+        "over": "{{name}} is now over position {{position}} of {{total}}.",
+        "end": "Dropped {{name}} at position {{position}} of {{total}}.",
+        "cancel": "Reordering cancelled. {{name}} stays where it was."
+      }
+    },
     "noProviders": {
       "title": "No Providers Configured",
       "description": "Add an API key provider to start routing requests",
@@ -369,6 +387,45 @@ export default {
     "noRules": "No rules yet. Click \"New Model\" to add one.",
     "noRulesFixed": "No model rules yet.",
     "copiedToClipboard": "{{label}} copied to clipboard!"
+  },
+  "decisionTry": {
+    "title": "Try Decisions",
+    "subtitle": "Ask a structured question through a configured rule.",
+    "noRules": "Add and enable a Decisions rule below to try it.",
+    "rule": "Rule",
+    "model": "Request model",
+    "concreteModel": "Enter a concrete model for a wildcard rule.",
+    "input": "Input text",
+    "type": "Question type",
+    "choice": "Choose an option",
+    "predicate": "Yes / no probability",
+    "score": "Score on a scale",
+    "question": "Question",
+    "options": "Options",
+    "levels": "Levels, lowest to highest",
+    "onePerLine": "One per line.",
+    "invalidOptions": "Enter 2–{{max}} distinct values, one per line.",
+    "run": "Run decision",
+    "running": "Running…",
+    "failed": "Decision request failed.",
+    "missingAnswer": "The response did not include the requested answer.",
+    "result": "Result",
+    "confidence": "Confidence",
+    "differentRule": "The request matched a different rule. Review your routing configuration.",
+    "raw": "Raw response",
+    "exampleInput": "My invoice shows an unexpected charge.",
+    "exampleQuestion": "Which team should handle this?",
+    "exampleOptions": "billing\ntechnical",
+    "examplePredicate": "Does the customer report an unexpected charge?",
+    "exampleScore": "How urgent is this request?",
+    "exampleLevels": "low\nmedium\nhigh",
+    "tokens": "Tokens: {{input}} input · {{output}} output",
+    "runningHint": "Waiting for the model’s decision…",
+    "emptyTitle": "Your result will appear here",
+    "emptyBody": "Review the example or add your own text, then run a decision.",
+    "answer": "Model answer",
+    "probabilities": "OPTION PROBABILITIES",
+    "stale": "Inputs have changed since this result. Run again to update it."
   },
   "decisionsGuide": {
     "title": "Decisions API Quick Start",
@@ -384,5 +441,8 @@ export default {
     "appliedOn": "1M context on. {{client}}'s config is updated; restart {{client}} to take effect.",
     "appliedOff": "1M context off. {{client}}'s config is updated; restart {{client}} to take effect.",
     "restartOnlyHint": "Please restart {{client}} and re-select the model for changes to take effect."
+  },
+  "ruleRename": {
+    "applied": "Rule renamed. {{client}}'s config is updated; restart {{client}} to take effect."
   }
 };

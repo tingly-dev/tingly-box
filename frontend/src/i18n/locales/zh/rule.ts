@@ -9,7 +9,6 @@ export default {
       "description": "点击「添加规则」创建您的第一个规则"
     },
     "card": {
-      "unspecifiedModel": "请指定模型名称",
       "useKey": "使用 {{count}} 个 {{key}}",
       "key": "密钥",
       "keys": "密钥",
@@ -40,6 +39,7 @@ export default {
         "left": "剩余 {{value}}",
         "resetsIn": "{{duration}} 后重置",
         "updated": "{{duration}} 前更新",
+        "notCurrent": "上次读数，非当前额度",
         "clickToRefresh": "点击刷新",
         "refreshing": "刷新中…",
         "refreshFailed": "刷新失败，显示的是上次读数"
@@ -57,7 +57,6 @@ export default {
       "helpZero": "设为 0 即 T0——第一层级。",
       "tierLabel": "T{{index}}",
       "tierBalanced": "均衡",
-      "dividerHelp": "编号越小的层级越优先。只有当该层级所有模型均不可用（熔断）时，流量才会降级到下一层级。同一层级内的模型之间负载均衡。",
       "tooltip": "T0 最先尝试，T1 为备用，依此类推。同一层级内的模型负载均衡。",
       "nodeTooltipPrimaryTitle": "T0 — 最高优先级",
       "nodeTooltipPrimaryBody": "每次请求优先尝试，同层级内模型负载均衡。",
@@ -146,8 +145,8 @@ export default {
           "official": "官方源",
           "mirror": "镜像源",
           "install": { "title": "安装 {{agent}}", "content": "用下面的命令安装（连接区的 Install 行里也有），装好再回来。" },
-          "apply": { "title": "应用配置", "content": "页面头部的自动配置会把 Base URL 和密钥写进 {{agent}} 的配置文件。写入前会先备份原文件，其他设置原样保留。" },
-          "applyHint": "点页面右上角的自动配置。头部显示“配置已过期”就说明还没应用。",
+          "apply": { "title": "应用配置", "content": "页面头部的应用配置会把 Base URL 和密钥写进 {{agent}} 的配置文件。写入前会先备份原文件，其他设置原样保留。" },
+          "applyHint": "点页面右上角的应用配置。头部显示“配置已过期”就说明还没应用。",
           "verify": { "title": "启动 {{agent}} 并确认", "content": "运行一次 {{agent}}。头部会显示最近一次请求，说明网关已连通，下面的规则正在转发。" },
           "verifyHint": "启动后还没有请求？检查连接区的 Base URL 与 {{agent}} 实际使用的是否一致。"
         },
@@ -225,6 +224,10 @@ export default {
       "loadBalance": "负载均衡",
       "fallbackTier": "兜底层"
     },
+    "phone": {
+      "conditionsOnDesktop": "添加和编辑条件请在桌面版进行。",
+      "targetActions": "模型操作"
+    },
     "guideDiagrams": {
       "empty": { "description": "示例规则" },
       "single-provider": { "description": "单提供商规则" },
@@ -273,31 +276,16 @@ export default {
     },
     "notifications": {
       "loadFailed": "加载数据失败",
-      "requestModelRequired": "请求模型名称是必填项",
-      "modelRequired": "请为提供商 {{name}} 选择模型",
       "saved": "规则 \"{{model}}\" 保存成功",
       "saveFailed": "保存规则失败：{{error}}",
       "saveError": "保存规则时出错：{{error}}",
       "reset": "规则已重置为最新保存状态",
-      "modelsRefreshed": "成功刷新 {{name}} 的模型",
-      "modelsRefreshFailed": "刷新模型失败：{{error}}",
-      "modelsRefreshError": "刷新模型失败：{{error}}"
     },
     "deleteDialog": {
       "title": "删除规则",
       "description": "您确定要删除此规则吗？此操作无法撤销。",
-      "cancelButton": "取消",
-      "confirmButton": "删除"
-    },
-    "status": {
-      "clickToActivate": "点击以激活",
-      "clickToDeactivate": "点击以停用",
-      "cannotToggle": "无法切换"
     },
     "smart": {
-      "untitledRule": "未命名的智能规则",
-      "noOperation": "无操作",
-      "noValue": "无值",
       "deleteTooltip": "删除智能规则",
       "unconditional": "无条件，跳过"
     }
@@ -318,30 +306,37 @@ export default {
     "smartConditionOff": "开启智能条件",
     "smartConditionAdd": "添加智能条件",
     "ruleActions": "规则操作",
+    "limits": {
+      "chip": "限制：{{value}}",
+      "auto": "自动",
+      "tooltip": "配置此规则的 token 限制",
+      "title": "限制"
+    },
+    "maxTokens": {
+      "title": "最大输出 tokens",
+      "description": "覆盖客户端输出预算（含思考 tokens）。自动模式按 Catalog 或可选全局兜底限制，均未设置则透传。请选择上游支持的值。",
+      "invalid": "请输入 1 至 1,000,000 的整数。",
+      "range": "1–1,000,000 tokens",
+      "reset": "恢复自动"
+    },
     "compact": {
-      "chip": "压缩：{{value}}",
-      "auto": "跟随默认",
-      "aria": "此模型的自动压缩：{{value}}",
-      "tooltip": "设置 Codex 在上下文用到多少时压缩这个模型的对话",
       "title": "自动压缩触发点",
       "description": "上下文用到窗口的这个比例时，Codex 会先压缩历史对话。只写入 Codex 配置，不影响请求转发。",
-      "following": "当前跟随 Auto Config（{{percent}}%）。拖动即只为这个模型单独设置。",
+      "following": "当前跟随 应用配置（{{percent}}%）。拖动即只为这个模型单独设置。",
       "window": "窗口",
       "line": "压缩线",
       "remain": "压缩时剩余",
       "low": "压缩时仅剩约 {{remain}} tokens（建议不低于 {{min}}）。长工具输出可能撞上窗口上限，导致压缩失败。",
-      "limited": "受「可用窗口 {{effective}}%」限制，实际按 {{applied}}% 生效。要更晚压缩，请先在 Auto Config 调高可用窗口。",
+      "limited": "受「可用窗口 {{effective}}%」限制，实际按 {{applied}}% 生效。要更晚压缩，请先在 应用配置 调高可用窗口。",
       "zoneLow": "{{from}}–{{to}}%：压缩时剩余太少",
       "zoneCapped": "超过 {{effective}}% 按 {{effective}}% 生效（可用窗口）",
-      "needsApply": "改动需点 Auto Config 应用后生效。",
-      "reset": "恢复为 Auto Config 的值（{{percent}}%）"
+      "needsApply": "改动需点 应用配置 应用后生效。",
+      "reset": "恢复为 应用配置 的值（{{percent}}%）"
     }
   },
   "templateActions": {
     "troubleshoot": "错误检查",
     "more": "更多",
-    "sortMenuToName": "按名称排序（A→Z）",
-    "sortMenuToOriginal": "按原始顺序排序",
     "collapseAllRules": "收起所有规则",
     "expandAllRules": "展开所有规则",
     "connectAI": "连接 AI",
@@ -353,12 +348,35 @@ export default {
     "clearSelection": "清除",
     "addModels_other": "添加 {{count}} 个模型",
     "howRoutingWorks": "路由原理",
-    "sortOriginal": "原始顺序",
-    "sortByName": "按名称（A→Z）",
-    "sortTooltipToName": "当前按原始顺序显示 — 点击按名称排序",
-    "sortTooltipToOriginal": "当前按名称排序 — 点击恢复原始顺序"
+  },
+  "flags": {
+    "grokCliVersion": {
+      "label": "Grok CLI 版本",
+      "description": "覆盖本规则的 Grok OAuth 请求版本头及匹配的 User-Agent。遇到 HTTP 426（CLI 版本过旧）时，可填写所需版本，如 1.0.98；留空使用内置版本。不影响 API-key 服务商和后台额度读取。"
+    },
+    "maxOutputTokens": {
+      "label": "最大输出 token",
+      "description": "规则级输出 token 覆盖值（0 = 未设置，最大 1000000）。可提高或降低出站请求预算，优先于 Catalog 和全局兜底。缺少 Anthropic 必填 max_tokens 时用此值补齐；未提供的可选字段保持省略。"
+    },
+    "webTool": {
+      "label": "网页工具",
+      "description": "按需使用网关内置的网页工具（搜索/抓取），适合 Claude Code 等场景。"
+    }
   },
   "templatePage": {
+    "reorder": {
+      "saved": "已将 {{name}} 移到第 {{position}} / {{total}} 位",
+      "savedPlain": "规则顺序已保存",
+      "handle": "拖动以调整 {{name}} 的顺序",
+      "instructions": "调整顺序：按空格键拿起规则，用方向键移动，再按空格键放下，或按 Esc 取消。",
+      "saveFailed": "新顺序保存失败：{{message}}",
+      "announce": {
+        "start": "已拿起 {{name}}，当前位置 {{position}} / {{total}}。",
+        "over": "{{name}} 移到了第 {{position}} / {{total}} 位。",
+        "end": "已将 {{name}} 放在第 {{position}} / {{total}} 位。",
+        "cancel": "已取消排序，{{name}} 保持原位。"
+      }
+    },
     "noProviders": {
       "title": "尚未配置提供商",
       "description": "添加一个 API Key 提供商以开始路由请求",
@@ -367,6 +385,45 @@ export default {
     "noRules": "还没有规则。点击「新建模型」添加。",
     "noRulesFixed": "还没有模型规则。",
     "copiedToClipboard": "{{label}} 已复制到剪贴板！"
+  },
+  "decisionTry": {
+    "title": "体验 Decisions",
+    "subtitle": "通过已配置的规则，尝试一个结构化问题。",
+    "noRules": "请先在下方添加并启用 Decisions 规则。",
+    "rule": "规则",
+    "model": "请求模型",
+    "concreteModel": "通配符规则需要填写具体模型名称。",
+    "input": "输入内容",
+    "type": "问题类型",
+    "choice": "选择一个选项",
+    "predicate": "是 / 否概率",
+    "score": "等级评分",
+    "question": "问题",
+    "options": "选项",
+    "levels": "等级，从低到高",
+    "onePerLine": "每行一个。",
+    "invalidOptions": "请输入 2–{{max}} 个不重复的值，每行一个。",
+    "run": "开始测试",
+    "running": "测试中…",
+    "failed": "决策请求失败。",
+    "missingAnswer": "响应未包含所请求的答案。",
+    "result": "结果",
+    "confidence": "置信度",
+    "differentRule": "请求匹配了其他规则，请检查路由配置。",
+    "raw": "原始响应",
+    "exampleInput": "我的账单中有一笔不明费用。",
+    "exampleQuestion": "应该由哪个团队处理？",
+    "exampleOptions": "账单\n技术",
+    "examplePredicate": "客户是否提到不明费用？",
+    "exampleScore": "这个请求有多紧急？",
+    "exampleLevels": "低\n中\n高",
+    "tokens": "Token：输入 {{input}} · 输出 {{output}}",
+    "runningHint": "正在等待模型返回决策…",
+    "emptyTitle": "结果将显示在这里",
+    "emptyBody": "可以直接运行示例，也可以修改输入和问题后再测试。",
+    "answer": "模型回答",
+    "probabilities": "各选项概率",
+    "stale": "输入已更改，当前显示的是上次结果。重新运行可更新。"
   },
   "decisionsGuide": {
     "title": "Decisions API 快速开始",
@@ -382,5 +439,8 @@ export default {
     "appliedOn": "已开启 1M 上下文，{{client}} 配置已自动更新，重启 {{client}} 后生效。",
     "appliedOff": "已关闭 1M 上下文，{{client}} 配置已自动更新，重启 {{client}} 后生效。",
     "restartOnlyHint": "请重启 {{client}} 并重新选择模型以使更改生效。"
+  },
+  "ruleRename": {
+    "applied": "已重命名规则，{{client}} 配置已自动更新，重启 {{client}} 后生效。"
   }
 };

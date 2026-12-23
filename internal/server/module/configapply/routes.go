@@ -105,8 +105,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 
 	// Config preview endpoint - returns config for display without applying
 	router.GET("/config/preview/opencode", h.GetOpenCodeConfigPreview,
-		swagger.WithDescription("Generate OpenCode configuration preview from system state"),
+		swagger.WithDescription("Generate the manual OpenCode configuration and setup scripts from system state"),
 		swagger.WithTags("config"),
+		swagger.WithQuery("baseUrl", "string", "Address the manual config points at (the one the browser reached tb at); empty means the server's listen address"),
 		swagger.WithResponseModel(OpenCodeConfigPreviewResponse{}),
 	)
 
@@ -116,17 +117,24 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(WorkBuddyConfigPreviewResponse{}),
 	)
 
+	router.POST("/config/claude/preview", h.PreviewClaudeConfig,
+		swagger.WithDescription("Preview the Claude Code dialog: the preferences and env an apply writes, with the rules' model slots and 1M window"),
+		swagger.WithTags("config"),
+		swagger.WithRequestModel(PreviewClaudeConfigRequest{}),
+		swagger.WithResponseModel(ClaudeConfigPreviewResponse{}),
+	)
+
 	router.POST("/config/preview/codex", h.GetCodexConfigPreview,
 		swagger.WithDescription("Generate Codex configuration preview from system state"),
 		swagger.WithTags("config"),
-		swagger.WithRequestModel(ApplyCodexConfigRequest{}),
+		swagger.WithRequestModel(PreviewCodexConfigRequest{}),
 		swagger.WithResponseModel(CodexConfigPreviewResponse{}),
 	)
 
 	router.POST("/config/preview/dsh", h.GetDshConfigPreview,
 		swagger.WithDescription("Generate DeepSeek Harness (dsh) configuration preview from system state"),
 		swagger.WithTags("config"),
-		swagger.WithRequestModel(ApplyDshConfigRequest{}),
+		swagger.WithRequestModel(PreviewDshConfigRequest{}),
 		swagger.WithResponseModel(DshConfigPreviewResponse{}),
 	)
 

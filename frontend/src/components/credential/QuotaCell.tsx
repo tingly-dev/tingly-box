@@ -12,20 +12,19 @@ import {
     tightestWindow,
 } from '@/types/quota';
 import { useTheme } from '@mui/material/styles';
-import { getStatusColor } from '@/theme/status';
+import { getStatusColor } from '@tingly/ui/theme/status';
 import { formatNumber } from '../dashboard/chartStyles';
 import { QuotaRing, formatQuotaDuration, quotaRingColor, quotaRingSpinSx } from './QuotaRing';
-import { QuotaRawResponseDialog } from './QuotaRawResponseDialog';
+import { QuotaRawResponseDialog } from './LazyQuotaRawResponseDialog';
 import { useQuotaBars } from './useQuotaBars';
-import ConfirmDialog from '@/components/ConfirmDialog';
+import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { useNotify } from '@/hooks/useNotify';
 import type { RedeemOutcome } from '@/hooks/useProviderQuota';
 import type { UsageRedeem } from '@/types/quota';
-import { fontSizes } from '@/theme/fonts';
+import { fontSizes } from '@tingly/ui/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
 
-// Older than this, the figure is dimmed: the cache is refreshed in the
-// background, so a stale snapshot means the refresher could not reach upstream.
-const STALE_AFTER_MS = 60 * 60 * 1000;
+import { NOT_CURRENT_OPACITY, isQuotaCurrent } from './quotaFreshness';
 
 // Lines shown in the cell: up to two allowances, plus one line kept for money
 // (a balance, a wallet, a spend) when there is any — a balance is exactly the
@@ -78,6 +77,15 @@ interface CellLine {
     exhausted?: boolean;
 }
 
+/** A clock time today, or date and time on another day, in the browser's locale. */
+function formatRetryTime(at: number): string {
+    const date = new Date(at);
+    const sameDay = date.toDateString() === new Date().toDateString();
+    return date.toLocaleString([], sameDay
+        ? { hour: '2-digit', minute: '2-digit' }
+        : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 /**
  * The Quota column of the credential tables. One line per window worth a
  * figure — the same ring the rule graph shows on a service node, the window's
@@ -100,6 +108,15 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
     const theme = useTheme();
     const notify = useNotify();
     const [rawOpen, setRawOpen] = useState(false);
+    // Which edges of the hover's list have more beyond them: those fade out so
+    // a list cut off by its height does not read as the whole list.
+    const [edges, setEdges] = useState({ top: false, bottom: false });
+    const measureEdges = (el: HTMLElement | null) => {
+        if (!el) return;
+        const top = el.scrollTop > 1;
+        const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+        setEdges(prev => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    };
     // Spending a reward cannot be undone, so it always goes through a dialog
     // that says what it will do; `spending` keeps a double click from sending
     // a second request while the first is out.
@@ -134,8 +151,7 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                 return { item, kind: 'wallet', remaining: quotaRemainingPercent(window), text: t('rule.service.quota.left', { value: formatMoney(left, window) }) };
             }
             if (window.available != null) return { item, kind: 'balance', text: formatMoney(window.available, window) };
-            if (window.used > 0) return { item, kind: 'spend', text: t('providerTable.quota.used', { value: formatMoney(window.used, window) }) };
-            return undefined;
+            return { item, kind: 'spend', text: t('providerTable.quota.used', { value: formatMoney(window.used, window) }) };
         }
         if (countable) {
             const remaining = quotaRemainingPercent(window);
@@ -175,9 +191,17 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
 
     const now = Date.now();
     const fetchedAt = quota?.fetched_at ? new Date(quota.fetched_at).getTime() : NaN;
-    const stale = Number.isFinite(fetchedAt) && now - fetchedAt > STALE_AFTER_MS;
     const lastError = quota?.last_error;
     const hasRaw = quota?.raw_response != null;
+    // The server keeps the last good reading past a failed refresh, with its
+    // own fetched_at and the error beside it, and says when a reading is not
+    // current (refused, failed, or older than a day). Such a figure is dimmed
+    // and labelled last-known (.design/quota-freshness.md).
+    const notCurrent = !!quota && !isQuotaCurrent(quota, now);
+    // While automatic refreshes are held back after repeated failures, say when
+    // the next one comes; clicking the cell still refreshes right now.
+    const retryAt = quota?.backoff ? new Date(quota.backoff.next_attempt_at).getTime() : NaN;
+    const retryText = Number.isFinite(retryAt) && retryAt > now ? formatRetryTime(retryAt) : undefined;
 
     // A cost that restates a money window (e.g. Kimi's booster wallet) would
     // show the same amount twice; it only earns a row when nothing else does.
@@ -192,7 +216,28 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
 
     const tooltip = (
         <Box sx={{ minWidth: 240, py: 0.25 }}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+            {/* A provider can list dozens of quotas or billed models; the list
+                scrolls inside the hover while the actions below stay in view. */}
+            <Box
+                ref={measureEdges}
+                onScroll={(e) => measureEdges(e.currentTarget)}
+                sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.75,
+                    maxHeight: 'min(60vh, 420px)',
+                    overflowY: 'auto',
+                    overscrollBehavior: 'contain',
+                    pr: 0.75,
+                    // Overlay scrollbars hide until used, so keep a thin one showing.
+                    scrollbarWidth: 'thin',
+                    '&::-webkit-scrollbar': { width: 6 },
+                    '&::-webkit-scrollbar-thumb': { borderRadius: radius.row, bgcolor: 'action.disabled' },
+                    ...((edges.top || edges.bottom) && {
+                        maskImage: `linear-gradient(to bottom, transparent 0, currentColor ${edges.top ? 20 : 0}px, currentColor calc(100% - ${edges.bottom ? 28 : 0}px), transparent 100%)`,
+                    }),
+                }}
+            >
                 {windows.map((item) => {
                     const { key, label, window } = item;
                     const line = describe(item);
@@ -228,7 +273,9 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                                     label={label}
                                     // A spendable entry offers the action where the status would
                                     // be: "available" is implied by being listed and spendable.
-                                    value={onRedeem && redeem
+                                    // A last-known reading may list a reward already spent:
+                                    // offer it only on a current one.
+                                    value={onRedeem && redeem && !notCurrent
                                         ? (
                                             <UseButton
                                                 label={t(redeem.scope === 'daily' ? 'providerTable.quota.redeem.checkin' : 'providerTable.quota.redeem.use')}
@@ -241,9 +288,11 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                                         )
                                         : voucher
                                             ? window.label
-                                            : isCountable(window)
-                                                ? t('rule.service.quota.left', { value: formatQuotaRemaining(window, formatNumber) })
-                                                : formatQuotaAvailable(window, formatNumber)}
+                                            : isMoney(window) && !isCountable(window) && window.available == null
+                                                ? t('providerTable.quota.used', { value: formatMoney(window.used, window) })
+                                                : isCountable(window)
+                                                    ? t('rule.service.quota.left', { value: formatQuotaRemaining(window, formatNumber) })
+                                                    : formatQuotaAvailable(window, formatNumber)}
                                     detail={voucher
                                         ? window.description
                                         : Number.isFinite(resetsAt) && resetsAt > now
@@ -264,11 +313,21 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                             : quota ? t('providerTable.quota.noLimits') : t('providerTable.quota.none')}
                     </Typography>
                 )}
+                {notCurrent && described.length > 0 && (
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        {t('rule.service.quota.notCurrent')}
+                    </Typography>
+                )}
                 {/* A failed read stores no raw response, so the reason upstream
                     gave is the only thing that says what to fix. */}
                 {lastError && (
                     <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'monospace', wordBreak: 'break-word' }}>
                         {lastError}
+                    </Typography>
+                )}
+                {lastError && retryText && (
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        {t('providerTable.quota.retryAt', { time: retryText })}
                     </Typography>
                 )}
             </Box>
@@ -397,8 +456,8 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                     px: 0.75,
                     py: 0.25,
                     mx: -0.75,
-                    borderRadius: 1,
-                    opacity: stale && !refreshing ? 0.5 : 1,
+                    borderRadius: radius.row,
+                    opacity: notCurrent && !refreshing ? NOT_CURRENT_OPACITY : 1,
                     cursor: refreshing ? 'progress' : 'pointer',
                     '&:hover': { bgcolor: 'action.hover' },
                     '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
@@ -532,7 +591,7 @@ function TooltipRow({ remaining, dot, dotMuted, label, value, detail, indent }: 
                 {value}
             </Typography>
             {detail && (
-                <Typography variant="caption" sx={{ gridColumn: '2 / 4', color: 'text.disabled', fontSize: fontSizes.xs, lineHeight: 1.3 }}>
+                <Typography variant="caption" sx={{ gridColumn: '2 / 4', color: 'text.disabled', fontSize: fontSizes.micro, lineHeight: 1.3 }}>
                     {detail}
                 </Typography>
             )}

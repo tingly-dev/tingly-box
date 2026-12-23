@@ -1,28 +1,34 @@
-import { Box, ClickAwayListener, Drawer, IconButton, Tooltip, Stack } from '@mui/material';
+import { Box, ClickAwayListener, Drawer, GlobalStyles, IconButton, Tooltip, Stack } from '@mui/material';
+import { fullViewportHeight } from '@tingly/ui/theme/viewport';
 import { Menu as IconMenu, Visibility as IconVisibility, Check as IconCheck, tablerMui } from '@/components/icons';
-import { IconLayoutSidebarLeftCollapse } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { IconLayoutSidebarLeftCollapse, IconPower } from '@tabler/icons-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useLocation } from 'react-router-dom';
-import { Z_INDEX } from '../constants/zIndex';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { activityBarWidth, sidebarWidth } from './constants';
 import { mobileContentSx, mobileMenuButtonSx, mobileNavigationBarSx } from './styles';
 import { ActivityBar } from './ActivityBar.tsx';
 import { Sidebar } from './Sidebar';
 import { useActivityItems } from './useActivityItems.tsx';
+import { resolveActiveActivity } from './activeActivity';
 import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
-import type { ActivityItem, LayoutProps } from './types';
+import type { ActivityItem, LayoutProps, RailSection } from './types';
+import { resolveActiveSection, sectionChildren } from './railSections';
 import { FloatingStatusIndicators } from '../components/FloatingStatusIndicators';
 import { syncUiPrefs } from '../services/uiPrefs';
-import { useHiddenScenarios, usePinnedScenarios } from '@/pages/scenario/scenarioRegistry';
-import { rememberAgentPath } from '@/pages/scenario/lastAgent';
-import { CoachMark } from '@/components/CoachMark';
+import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scenarioRegistry';
+import { rememberAgentPath } from '@/features/scenario/lastAgent';
+import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
+import { AGENT_VISIBILITY_TIP_KEY } from '@/utils/onboardingFlags';
 import type { NavItem } from './types';
-
-// The eye in the Agent sidebar header introduces itself once: a callout
-// pointing at it until the user closes it (or uses the eye).
-export const AGENT_VISIBILITY_TIP_KEY = 'layout.agentVisibilityTip.dismissed';
+import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
+import { prefetchLikelyRoutes, projectsShell } from '@/routes/routeChunks';
+import { api } from '@/services/api';
+import { useNotify } from '@/hooks/useNotify';
+import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
+import { useUiShell } from '@/shell/uiShell';
 
 // Outside edit mode hidden rows go, and so does any divider they leave
 // leading, trailing or doubled.
@@ -52,6 +58,9 @@ const MobileNavigationBar = ({ onMenuClick }: { onMenuClick: () => void }) => (
 const LayoutInner = ({ children }: LayoutProps) => {
     const { t } = useTranslation();
     const location = useLocation();
+    const navigate = useNavigate();
+    const notify = useNotify();
+    const flags = useFeatureFlags();
     const [mobileOpen, setMobileOpen] = useState(false);
 
     // Layout only renders after sign-in: bring this surface's UI prefs in
@@ -60,7 +69,13 @@ const LayoutInner = ({ children }: LayoutProps) => {
         void syncUiPrefs();
     }, []);
 
-    const activityItems = useActivityItems();
+    // With the Workspace on, fetch its pages once this one has settled, so a
+    // click in its sidebar does not wait for a chunk (routes/routeChunks.ts).
+    useEffect(() => {
+        if (flags.enableProjects) prefetchLikelyRoutes();
+    }, [flags.enableProjects]);
+
+    const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '', location.pathname);
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
 
     // The tray hub is a compact, chrome-free landing page — it renders inside
@@ -70,25 +85,13 @@ const LayoutInner = ({ children }: LayoutProps) => {
     // Projects' pages are work surfaces that lay out their own spacing
     // (full-height split views), so they get the content area edge to edge,
     // clear of the mobile menu bar only.
-    const isProjectsPage = location.pathname === '/projects' || location.pathname.startsWith('/projects/');
-
-    const isActive = (path: string) => location.pathname === path;
-    const isChildActive = (children?: ActivityItem['children']) =>
-        children?.some(item => item.type !== 'divider' && (item.match ? item.match(location.pathname) : isActive(item.path))) ?? false;
+    const isWorkSurface = /^\/design\/[^/]+$/.test(location.pathname) || location.pathname === '/workspace' || location.pathname === '/projects' || location.pathname.startsWith('/projects/');
 
     // Determine active activity from current path, falling back to localStorage
-    const activeActivity = useMemo(() => {
-        if (location.pathname === '/help') return 'help';
-        for (const item of activityItems) {
-            if (item.path && isActive(item.path)) return item.key;
-            if (item.children && isChildActive(item.children)) return item.key;
-        }
-        // Check if saved activity is still valid
-        const saved = sessionStorage.getItem('layout.activeActivity') || localStorage.getItem('layout.activeActivity');
-        if (saved && activityItems.some(item => item.key === saved)) return saved;
-        // Fallback to 'scenario' (which is valid - it's the agent activity)
-        return 'scenario';
-    }, [activityItems, location.pathname]);
+    const activeActivity = useMemo(
+        () => resolveActiveActivity(activityItems, location.pathname, sessionStorage.getItem('layout.activeActivity') || localStorage.getItem('layout.activeActivity')),
+        [activityItems, location.pathname],
+    );
 
     // Persist the active activity for cross-session boot. Each activity
     // re-opens at its defaultPath (the scenario activity opens its overview).
@@ -108,37 +111,51 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const { toggleHidden } = useHiddenScenarios();
     const { togglePinned } = usePinnedScenarios();
     const { dismissed: tipDismissed, dismiss: dismissTip } = useOneTimeTip(AGENT_VISIBILITY_TIP_KEY);
+    const [disabledNotice, setDisabledNotice] = useState<{ name: string; anchor: HTMLElement } | null>(null);
+    const [featureBusy, setFeatureBusy] = useState(false);
+    useEffect(() => {
+        const onDisabled = (event: Event) => {
+            // The rail is mounted twice (desktop and mobile). Anchor to the
+            // visible settings button, not the rail or the mobile menu button.
+            const anchor = Array.from(document.querySelectorAll<HTMLElement>('[data-settings-anchor]'))
+                .find(el => el.offsetParent !== null);
+            if (anchor) setDisabledNotice({ name: (event as CustomEvent<string>).detail, anchor });
+        };
+        window.addEventListener(FEATURE_DISABLED_EVENT, onDisabled);
+        return () => window.removeEventListener(FEATURE_DISABLED_EVENT, onDisabled);
+    }, []);
     // The header renders in both the desktop nav and the (kept-mounted)
     // mobile drawer; anchor the callout to whichever eye is on screen.
     const [eyeEl, setEyeEl] = useState<HTMLElement | null>(null);
     const eyeRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setEyeEl(el);
     }, []);
+
+    // An expandable rail item (Gateway) shows one section's rows at a time:
+    // the section the URL belongs to (railSections.ts).
+    const activeItem = activityItems.find(item => item.key === activeActivity);
+    const activeSection = useMemo(
+        () => resolveActiveSection(activeItem, location.pathname, sessionStorage.getItem('layout.railSection')),
+        [activeItem, location.pathname],
+    );
     useEffect(() => {
-        if (activeActivity !== 'scenario') setEditingAgents(false);
-    }, [activeActivity]);
+        if (activeSection) sessionStorage.setItem('layout.railSection', activeSection.key);
+    }, [activeSection]);
+    // Agent visibility editing lives in the Agent section only.
+    const canEditAgents = activeActivity === 'scenario' && (!activeSection || activeSection.key === 'agent');
+    useEffect(() => {
+        if (!canEditAgents) setEditingAgents(false);
+    }, [canEditAgents]);
 
     const sidebarItems = useMemo(() => {
-        const activity = activityItems.find(item => item.key === activeActivity);
-        const children = activity?.children || [];
-        const visible = withoutHidden(children);
-        if (!editingAgents) return visible;
-        // Edit mode lists hidden agents too, but after the visible ones
-        // (behind a divider) rather than interleaved, so the shown list
-        // still reads as the sidebar the user will get.
-        const hidden = children.filter(item => item.type !== 'divider' && item.hidden);
-        return hidden.length > 0 ? [...visible, { type: 'divider' as const }, ...hidden] : visible;
-    }, [activityItems, activeActivity, editingAgents]);
+        const children = activeItem && activeSection ? sectionChildren(activeItem, activeSection) : activeItem?.children || [];
+        return editingAgents ? children : withoutHidden(children);
+    }, [activeItem, activeSection, editingAgents]);
 
-    // Power-ups keeps its secondary layout even with one enabled page.
-    // Other single-page activities still navigate without a sidebar.
     const activeSidebar = activityItems.find(item => item.key === activeActivity)?.sidebar;
-    const hasSidebar = !!activeSidebar || sidebarItems.filter(item => item.type !== 'divider').length > (activeActivity === 'powerups' ? 0 : 1);
+    const hasSidebar = !!activeSidebar || sidebarItems.filter(item => item.type !== 'divider').length > 1;
 
-    const activeActivityLabel = useMemo(() => {
-        const activity = activityItems.find(item => item.key === activeActivity);
-        return activity?.label || '';
-    }, [activityItems, activeActivity]);
+    const activeActivityLabel = activeSection?.label ?? activeItem?.label ?? '';
 
     // Navigation itself now happens via ActivityBar's own <RouterLink> (so
     // right-click "copy link"/"open in new tab" work on level-1 items), so
@@ -149,13 +166,21 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const [flyoutOpen, setFlyoutOpen] = useState(false);
 
     const handleActivityClick = (item: ActivityItem) => {
-        const hasSidebarItems = !!item.sidebar || (item.children?.filter(child => child.type !== 'divider').length ?? 0) > (item.key === 'powerups' ? 0 : 1);
+        const hasSidebarItems = !!item.sidebar || (item.children?.filter(child => child.type !== 'divider').length ?? 0) > 1;
         if (!hasSidebarItems) {
             setMobileOpen(false);
         }
         setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
 
         sessionStorage.setItem('layout.activeActivity', item.key);
+    };
+
+    const handleSectionClick = (item: ActivityItem, section: RailSection) => {
+        const hasSidebarItems = sectionChildren(item, section).filter(child => child.type !== 'divider').length > 1;
+        if (!hasSidebarItems) setMobileOpen(false);
+        setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
+        sessionStorage.setItem('layout.activeActivity', item.key);
+        sessionStorage.setItem('layout.railSection', section.key);
     };
 
     // Sidebar header actions: the collapse toggle always sits in the header
@@ -177,9 +202,33 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Tooltip>
     );
 
+    const canDisableProjects = activeActivity === 'projects' && flags.enableProjects;
+    const disableProjects = async () => {
+        if (!canDisableProjects || featureBusy) return;
+        setFeatureBusy(true);
+        try {
+            const result = await api.setScenarioFlag('_global', 'projects', false);
+            if (!result.success) throw new Error('Feature update rejected');
+            await flags.refresh();
+        } catch {
+            notify.error(t('system.experimentalFeatures.enableFailed'));
+            return;
+        } finally { setFeatureBusy(false); }
+        navigate('/agent');
+        announceFeatureDisabled(activeActivityLabel);
+    };
+
     const sidebarHeaderAction = (
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-            {activeActivity === 'scenario' && (
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+            {canDisableProjects && (
+                <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
+                    <IconButton size="small" disabled={featureBusy || flags.loading}
+                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableProjects()} sx={{ color: 'text.secondary' }}>
+                        <IconPower size={18} />
+                    </IconButton>
+                </Tooltip>
+            )}
+            {canEditAgents && (
                 <Tooltip
                     title={editingAgents ? t('layout.sidebar.doneEditing') : t('scenarioOverview.editTooltip')}
                     arrow
@@ -193,7 +242,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             dismissTip();
                         }}
                         aria-pressed={editingAgents}
-                        aria-label={t('scenarioOverview.editTooltip')}
+                        aria-label={editingAgents ? t('layout.sidebar.doneEditing') : t('scenarioOverview.editTooltip')}
                         sx={{
                             color: editingAgents ? 'primary.main' : 'text.secondary',
                             '&:hover': { color: 'primary.main' },
@@ -207,13 +256,14 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Stack>
     );
 
-    const showTip = !tipDismissed && activeActivity === 'scenario' && hasSidebar && !sidebarCollapsed && !!eyeEl && eyeEl.isConnected;
+    const showTip = !disabledNotice && !tipDismissed && canEditAgents && hasSidebar && !sidebarCollapsed && !!eyeEl && eyeEl.isConnected;
     const visibilityTip = (
         <CoachMark
             open={showTip}
             anchorEl={eyeEl}
             title={t('layout.coachMarks.agentVisibility.title')}
             text={t('layout.coachMarks.agentVisibility.text')}
+            gotItLabel={t('layout.coachMarks.gotIt')}
             onDismiss={dismissTip}
         />
     );
@@ -224,9 +274,11 @@ const LayoutInner = ({ children }: LayoutProps) => {
                 activityItems={activityItems}
                 activeActivity={activeActivity}
                 onActivityClick={handleActivityClick}
+                activeSection={activeSection?.key}
+                onSectionClick={handleSectionClick}
                 onStandaloneNavigate={() => setMobileOpen(false)}
                 // One callout at a time: the rail's waits for this one.
-                tipsBlocked={showTip}
+                tipsBlocked={showTip || !!disabledNotice}
             />
             {hasSidebar && !sidebarCollapsed && (
                 <Sidebar
@@ -236,6 +288,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                     onClose={() => setMobileOpen(false)}
                     headerAction={sidebarHeaderAction}
                     editing={editingAgents}
+                    groupHeadings={!activeSection}
                     onToggleHidden={toggleHidden}
                     onTogglePinned={togglePinned}
                 />
@@ -256,6 +309,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             onClose={() => { setFlyoutOpen(false); setMobileOpen(false); }}
                             headerAction={sidebarHeaderAction}
                             editing={editingAgents}
+                            groupHeadings={!activeSection}
                             onToggleHidden={toggleHidden}
                     onTogglePinned={togglePinned}
                         />
@@ -266,8 +320,15 @@ const LayoutInner = ({ children }: LayoutProps) => {
     );
 
     return (
-        <Box sx={{ display: 'flex', height: isProjectsPage ? '100dvh' : '100vh', overflow: 'hidden', position: 'relative', zIndex: Z_INDEX.main }}>
+        <Box sx={{ display: 'flex', ...fullViewportHeight, overflow: 'hidden', position: 'relative', zIndex: Z_INDEX.main }}>
+            {/* The app is a fixed shell: only its own panels scroll. Locking the
+                document keeps a portal (popper, coach mark, floating window)
+                from growing the page and giving it a second, outer scrollbar. */}
+            <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
             {visibilityTip}
+            <CoachMark open={!!disabledNotice} anchorEl={disabledNotice?.anchor ?? null} align="bottom"
+                title={t('layout.featureSwitch.disabledTitle', { name: disabledNotice?.name })}
+                text={t('layout.featureSwitch.disabledText')} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={() => setDisabledNotice(null)} />
             {!isHubPage && <FloatingStatusIndicators />}
 
             {!isHubPage && (
@@ -302,12 +363,12 @@ const LayoutInner = ({ children }: LayoutProps) => {
             {/* Main content */}
             <Box
                 component="main"
-                sx={{ flexGrow: 1, height: isProjectsPage ? '100dvh' : '100vh', display: 'flex', flexDirection: 'column', overflowX: 'hidden', position: 'relative', zIndex: 1 }}
+                sx={{ flexGrow: 1, ...fullViewportHeight, display: 'flex', flexDirection: 'column', overflowX: 'hidden', position: 'relative', zIndex: 1 }}
             >
                 {/* The hub panel is full-bleed: no mobile toolbar exists on
                     /hub (nav is hidden above), so mobileContentSx's xs
                     padding-top would just be 72px of dead space. */}
-                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' } : isProjectsPage ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', pt: { xs: 7, md: 0 } } : mobileContentSx}>
+                <Box sx={isHubPage ? { flex: 1, minHeight: 0, overflow: 'hidden' } : isWorkSurface ? { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', pt: { xs: 7, md: 0 } } : mobileContentSx}>
                     {children ?? <Outlet />}
                 </Box>
             </Box>
@@ -316,13 +377,42 @@ const LayoutInner = ({ children }: LayoutProps) => {
     );
 };
 
+const ProjectsNotifications = lazy(async () => ({ default: (await projectsShell()).ProjectsNotifications }));
+// The phone shell is its own chunk: desktop never loads it.
+const MobileShell = lazy(() => import('@/shell/MobileShell'));
+
 // The collapse state is shared between ActivityBar (toggle) and the Sidebar
 // slot here, so the provider is mounted at the Layout boundary — both children
-// consume the same context.
-const Layout = ({ children }: LayoutProps) => (
-    <SidebarCollapsedProvider>
-        <LayoutInner>{children}</LayoutInner>
-    </SidebarCollapsedProvider>
-);
+// consume the same context. The tray hub is a desktop window and keeps the
+// desktop layout whatever the shell preference.
+const Shell = ({ children }: LayoutProps) => {
+    const { shell } = useUiShell();
+    const { pathname } = useLocation();
+    if (shell === 'mobile' && pathname !== '/hub') {
+        return (
+            <Suspense fallback={null}>
+                <MobileShell>{children}</MobileShell>
+            </Suspense>
+        );
+    }
+    return (
+        <SidebarCollapsedProvider>
+            <LayoutInner>{children}</LayoutInner>
+        </SidebarCollapsedProvider>
+    );
+};
+
+const Layout = ({ children }: LayoutProps) => {
+    const { enableProjects } = useFeatureFlags();
+    const { pathname } = useLocation();
+    return (
+        <>
+            <Shell>{children}</Shell>
+            {enableProjects && pathname !== '/hub' && (
+                <Suspense fallback={null}><ProjectsNotifications /></Suspense>
+            )}
+        </>
+    );
+};
 
 export default Layout;

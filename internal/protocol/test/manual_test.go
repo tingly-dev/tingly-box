@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"google.golang.org/genai"
 
 	"github.com/tingly-dev/tingly-box/internal/client"

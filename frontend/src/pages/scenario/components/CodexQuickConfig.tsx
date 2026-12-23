@@ -12,10 +12,11 @@ import {
 } from '@mui/material';
 import { InfoOutlined as InfoOutlinedIcon } from '@/components/icons';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
-import { type AppLanguage, resolveLanguage } from '@/i18n';
-import { fontMono, fontSizes } from '@/theme/fonts';
+import { type AppLanguage } from '@/i18n';
+import { useAppLanguage } from '@/hooks/useAppLanguage';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { CODEX_COMPACT, planCodexCompact } from '@/components/rule-card/codexCompact';
+import { radius } from '@tingly/ui/theme/radius';
 
 // CodexPrefs mirrors the Go struct in internal/config (CodexPrefs).
 // Keys are the literal Codex config.toml keys so the object round-trips
@@ -140,7 +141,7 @@ const FIELDS_TEXT_ZH: FieldTextMap = {
     auto_compact_percent: {
         label: '自动压缩阈值 (%)',
         purpose: '上下文用到窗口的这个比例时触发自动压缩',
-        tooltip: '写入模型目录的 auto_compact_token_limit（窗口 × 比例），范围 50–100，且不会高于可用窗口比例。留空用 tb 默认（75）。这是所有模型的默认值，单个模型可在规则行的“压缩”芯片里覆盖。',
+        tooltip: '写入模型目录的 auto_compact_token_limit（窗口 × 比例），范围 50–100，且不会高于可用窗口比例。留空用 tb 默认（75）。这是所有模型的默认值，单个模型可在规则行的“限制”芯片里覆盖。',
     },
 };
 
@@ -173,7 +174,7 @@ const FIELDS_TEXT_EN: FieldTextMap = {
     auto_compact_percent: {
         label: 'Auto-compact at (%)',
         purpose: 'Compact the conversation once context reaches this share of the window',
-        tooltip: 'Written to the catalog as auto_compact_token_limit (window × percent), range 50–100, never above the usable window Empty = tb default (75). This is the default for every model; a single model can override it with the Compact chip on its rule row.',
+        tooltip: 'Written to the catalog as auto_compact_token_limit (window × percent), range 50–100, never above the usable window Empty = tb default (75). This is the default for every model; a single model can override it with the Limits chip on its rule row.',
     },
 };
 
@@ -206,7 +207,7 @@ const FIELDS_TEXT_RU: FieldTextMap = {
     auto_compact_percent: {
         label: 'Автосжатие при (%)',
         purpose: 'Сжимать диалог, когда контекст достигает этой доли окна',
-        tooltip: 'Записывается в каталог как auto_compact_token_limit (окно × доля), диапазон 50–100, не выше доступного окна Пусто — значение tb по умолчанию (75). Это значение по умолчанию для всех моделей; для отдельной модели его можно переопределить чипом «Сжатие» в строке правила.',
+        tooltip: 'Записывается в каталог как auto_compact_token_limit (окно × доля), диапазон 50–100, не выше доступного окна Пусто — значение tb по умолчанию (75). Это значение по умолчанию для всех моделей; для отдельной модели его можно переопределить чипом «Лимиты» в строке правила.',
     },
 };
 
@@ -233,14 +234,10 @@ const UI_TEXT: Record<AppLanguage, { panelHeader: string; sectionTitle: string; 
     },
 };
 
-function useLang(): AppLanguage {
-    const { i18n } = useTranslation();
-    return resolveLanguage(i18n.language);
-}
 
 // ── Auto-compact warnings ──────────────────────────────────────────────
 // The shared default is judged against the default 200K window; a rule that
-// sets the 1M flag has far more room (the Compact chip on its header judges it
+// sets the 1M flag has far more room (the Limits chip on its header judges it
 // against its own window).
 
 const COMPACT_WARN_TEXT: Record<AppLanguage, { low: string; limited: string }> = {
@@ -305,7 +302,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
         </Box>
     );
 
-    const lang = useLang();
+    const lang = useAppLanguage();
     const warning = field.key === 'auto_compact_percent' ? compactDefaultWarning(prefs, COMPACT_WARN_TEXT[lang]) : null;
 
     return (
@@ -327,10 +324,10 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
                     sx={{
                         px: 0.75,
                         py: 0.25,
-                        borderRadius: 0.75,
+                        borderRadius: radius.chip,
                         bgcolor: 'action.hover',
                         fontFamily: fontMono,
-                        fontSize: fontSizes.xs,
+                        fontSize: fontSizes.micro,
                         color: 'text.secondary',
                         whiteSpace: 'nowrap',
                     }}
@@ -355,7 +352,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
                         placeholder={String(CONTEXT_PERCENT_DEFAULTS[field.key as keyof typeof CONTEXT_PERCENT_DEFAULTS])}
                         onChange={(e) => setValue(e.target.value)}
                         slotProps={{ htmlInput: { min: CONTEXT_PERCENT_MIN, max: CONTEXT_PERCENT_MAX, step: 1 } }}
-                        sx={{ width: 160, '& input': { fontSize: fontSizes.lg } }}
+                        sx={{ width: 160, '& input': { fontSize: fontSizes.md } }}
                     />
                 )}
                 {field.kind === 'enum' && (
@@ -364,7 +361,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
                         value={value}
                         displayEmpty
                         onChange={(e) => setValue(e.target.value)}
-                        sx={{ minWidth: 160, fontSize: fontSizes.lg }}
+                        sx={{ minWidth: 160, fontSize: fontSizes.md }}
                     >
                         <MenuItem value={UNSET}>
                             <Typography variant="body2" sx={{
@@ -372,7 +369,7 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, unsetLabel, prefs, set
                             }}>{unsetLabel}</Typography>
                         </MenuItem>
                         {field.enumValues!.map((v) => (
-                            <MenuItem key={v} value={v} sx={{ fontFamily: fontMono, fontSize: fontSizes.lg }}>{v}</MenuItem>
+                            <MenuItem key={v} value={v} sx={{ fontFamily: fontMono, fontSize: fontSizes.md }}>{v}</MenuItem>
                         ))}
                     </Select>
                 )}
@@ -410,6 +407,58 @@ const CATALOG_TEXT: Record<AppLanguage, { sectionTitle: string; label: string; p
     },
 };
 
+// ── Switch row ─────────────────────────────────────────────────────────
+// Label + info icon, the file or key it writes as a code badge, and a switch
+// on the right: the catalog row here and the modal's "Use system proxy" row.
+
+interface CodexSwitchRowProps {
+    label: string;
+    /** Tooltip: a one-line purpose, then the details. */
+    purpose: string;
+    tooltip: string;
+    badge: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}
+
+export const CodexSwitchRow: React.FC<CodexSwitchRowProps> = ({ label, purpose, tooltip, badge, checked, onChange }) => (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1, minHeight: 44 }}>
+        <Box sx={{ flex: '0 0 180px', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+            <Typography variant="body2" noWrap sx={{
+                fontWeight: 500
+            }}>{label}</Typography>
+            <Tooltip placement="top" arrow title={
+                <Box sx={{ maxWidth: 300 }}>
+                    <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>{purpose}</Typography>
+                    <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>{tooltip}</Typography>
+                </Box>
+            }>
+                <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
+            </Tooltip>
+        </Box>
+        <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>
+            <Box
+                component="span"
+                sx={{
+                    px: 0.75, py: 0.25, borderRadius: radius.chip,
+                    bgcolor: 'action.hover', fontFamily: fontMono,
+                    fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap',
+                }}
+            >
+                {badge}
+            </Box>
+        </Box>
+        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+            <Switch
+                size="small"
+                checked={checked}
+                onChange={(_, c) => onChange(c)}
+                slotProps={{ input: { 'aria-label': label } }}
+            />
+        </Box>
+    </Box>
+);
+
 // ── Panel ──────────────────────────────────────────────────────────────
 
 interface CodexQuickConfigProps {
@@ -420,17 +469,10 @@ interface CodexQuickConfigProps {
 }
 
 const CodexQuickConfig: React.FC<CodexQuickConfigProps> = ({ prefs, setPrefs, writeCatalog, setWriteCatalog }) => {
-    const lang = useLang();
+    const lang = useAppLanguage();
     const uiText = UI_TEXT[lang];
     const fieldsText = FIELDS_TEXT[lang];
     const catalogText = CATALOG_TEXT[lang];
-
-    const catalogTooltip = (
-        <Box sx={{ maxWidth: 300 }}>
-            <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>{catalogText.purpose}</Typography>
-            <Typography variant="caption" sx={{ display: 'block', opacity: 0.85 }}>{catalogText.tooltip}</Typography>
-        </Box>
-    );
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -444,35 +486,14 @@ const CodexQuickConfig: React.FC<CodexQuickConfigProps> = ({ prefs, setPrefs, wr
                     <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{catalogText.sectionTitle}</Typography>
                 </Box>
                 <Divider />
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1, minHeight: 44 }}>
-                    <Box sx={{ flex: '0 0 180px', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-                        <Typography variant="body2" noWrap sx={{
-                            fontWeight: 500
-                        }}>{catalogText.label}</Typography>
-                        <Tooltip placement="top" arrow title={catalogTooltip}>
-                            <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled', cursor: 'help' }} />
-                        </Tooltip>
-                    </Box>
-                    <Box sx={{ flex: '0 0 320px', minWidth: 0 }}>
-                        <Box
-                            component="span"
-                            sx={{
-                                px: 0.75, py: 0.25, borderRadius: 0.75,
-                                bgcolor: 'action.hover', fontFamily: fontMono,
-                                fontSize: fontSizes.xs, color: 'text.secondary', whiteSpace: 'nowrap',
-                            }}
-                        >
-                            ~/.codex/tingly-model-catalog.json
-                        </Box>
-                    </Box>
-                    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
-                        <Switch
-                            size="small"
-                            checked={writeCatalog}
-                            onChange={(_, c) => setWriteCatalog(c)}
-                        />
-                    </Box>
-                </Box>
+                <CodexSwitchRow
+                    label={catalogText.label}
+                    purpose={catalogText.purpose}
+                    tooltip={catalogText.tooltip}
+                    badge="~/.codex/tingly-model-catalog.json"
+                    checked={writeCatalog}
+                    onChange={setWriteCatalog}
+                />
             </Box>
             <Box>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, mb: 0.5 }}>

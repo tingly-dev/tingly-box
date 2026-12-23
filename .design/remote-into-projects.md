@@ -1,6 +1,6 @@
 # Remote 的聊天控制并入 Projects
 
-> 状态：**实施中**（第 2 期能力、第 3 期 a 切换已提 PR）。承接 [projects-im.md](./projects-im.md)（M1–M5 已落地：绑定了的 chat 走 Projects）
+> 状态：**已实施**（第 2 期命令与第 3 期切换已合入：#2190–#2193 删除旧执行路径，#2428 让 `/dir` 等命令在所有 IM chat 生效；`@tb`/`@cc` 已下线，未绑定 chat 的前缀只做剥离并提示直接发消息）。承接 [projects-im.md](./projects-im.md)（M1–M5 已落地：绑定了的 chat 走 Projects）
 > 和 [projects-desk-absorption.md](./projects-desk-absorption.md)（Desk 并入 Projects 的先例，本文沿用它的做法）。
 
 ## 目标
@@ -53,6 +53,7 @@ YZ（2026-10-21）：Remote 原有的行为迁到 Projects 的**项目**或**文
 | `/project`（`/p`） | 列本 chat 用过的目录，点选切换 | 改名 `/dir`（YZ：project、folders 都不是好词，命令名不用复数）：不带参数列出本 chat 用过的目录，`/dir N` 或 `/dir <路径>` 切过去（= `/cd`）；`/project`、`/p` 留作别名 | 只列文件夹，不列项目 |
 | `/clear`、`/stop`、`/interrupt` | 清会话 / 停 | 已在 M2b 接管：`/clear` = 停 + 下一条开新会话 | 无 |
 | `/new` | 无 | M2b | 新增 |
+| `/mute` | 无 | 解绑本 chat：和 Web 的“删除绑定”是同一个删除，按 `(platform, chat_id)` 定位。之后 chat 在 Projects 里没有落点，下条消息按“未绑定”处理。见下“`/mute`：解绑当前 chat” | 新增 |
 | `/status` | 当前 agent、会话、目录 | 绑在哪（项目或文件夹）、线程 `#N`、状态、模型、权限模式 | 内容换成 Projects 的 |
 | `/resume [n]` | 列 Claude Code 磁盘会话，选一个续上 | 同样列出；选中后开一个文件夹线程，`SessionID` 用选中的那个（线程本来就用 `--resume <SessionID>` 续接） | 无 |
 | `/yolo` | 切换本 chat 自动批准 | 切换绑定线程的权限模式（`bypassPermissions` ↔ 文件夹默认） | 作用在线程上，Web 上看得见 |
@@ -200,12 +201,15 @@ Remote 页面保留，只去掉 SmartGuide 模型和“常驻会话”这类作�
 
 ## 命令精简（已定，YZ 2026-10-22）
 
-新模式下聊天只做三件事：选在哪干（目录、会话）、控制当前会话、看状态。`/help` 只列这 9 个，**旧名字一律不留**（不做隐藏别名，用到了回“Unknown command”）：
+新模式下聊天只做三件事：选在哪干（目录、项目、会话）、控制当前会话、看状态。2026-11-01 更新：`/dir` 列 Projects 注册的未归档文件夹，`/project` 单独列项目并绑定协调者。`/help` 按聊天权限列出命令；历史命令除下述明确重新使用的短写外不保留：
+
+2026-11-01 补充：主动绑定的对象是 Project、Folder 或指定的 Folder Session。绑定归属保存在 `target_project_id`，指定 Folder Session 时另有 `target_thread_id`；`thread_id` 是当前交互焦点。Project 初始焦点是协调者，Folder 可先无焦点、首条消息创建 Session。`/session N` 只切换焦点、不改变归属；`@N` 只将一条消息发给目标线程。旧绑定升级时按已有线程或待启动文件夹推断归属，历史数据没有记录是否由用户主动选中某个 Folder Session，无法恢复该意图。
 
 | 命令 | 由谁执行 | 说明 |
 |---|---|---|
 | `/cd <路径>` | Remote → `ToFolder` | 换文件夹，下一条开新会话 |
-| `/dir [N\|路径]` | Remote → `ToFolder` | 不带参数列出本 chat 用过的目录（原 `/project`），带参数 = `/cd` |
+| `/dir [N\|路径]` | Remote → `ToFolder` | 列出已注册的工作文件夹，带参数切换文件夹；聊天使用历史只影响排序 |
+| `/project [N]` | Remote → Projects | 列出未归档项目，选择后绑定该项目的协调者；编号来自上一次列表 |
 | `/session [N]` | Projects | 不带参数列出会话（项目的对话是 `#0`），带参数切过去；替代 `/threads`、`/focus`、`/back`、`/resume` |
 | `/new [话]` | Projects | 下一条（或这句话）开新会话，正在跑的不受影响 |
 | `/stop [#N]` | Projects | 停 |
@@ -214,11 +218,17 @@ Remote 页面保留，只去掉 SmartGuide 模型和“常驻会话”这类作�
 | `/verbose on\|off` | Projects | 见“要补的能力”② |
 | `/yolo` | Projects | 当前会话在 `bypassPermissions` 和继承的模式之间切换（YZ：保留）；`/new`、`/cd` 开的新会话沿用它 |
 
-`@N <话>` 保留（不是命令）。`/bind`、`/join`（接入层）照旧，不进帮助。删掉：`/bash`（Claude Code 自己能跑命令）、`/mock`、
-`/resume`（并入 `/session`；在 Projects 外开的 CLI 会话不列）、`/project` `/p`、`/threads`、`/focus`、`/back`、`/interrupt` `/s` `/i`、
-`/quiet` `/noverbose`、`/h`，以及裸词 `stop`（现在是普通消息）。
+命令的读法与权限（2026-11-04，YZ，详见 `bot-capability-access-control.md` §6.2）：**@ 只存在于群聊**——群里同一条命令各平台装饰不同（Telegram `/dir@bot`、Slack/Discord `<@U1> /dir`、飞书 `@_user_1 /dir`、企微/WhatsApp `@bot /dir`、钉钉前导空格、全角 `／dir`），单聊只认朴素的 `/xxx`；解析只在 `imbot.ParseSlashCommand(text, group)`，闸门和处理器必须传同一个 group。Telegram 群里发给别的 bot 的 `/cmd@otherbot` 由 Telegram 适配器丢弃。直聊里选择已注册的文件夹和项目只需 start，自由路径（`/cd <路径>`、`/dir <路径>`、目录浏览器）和发文件需要 `remote_control.privileged`（界面“任意文件夹和文件”），群聊里全部需要；拒绝时回一句指向该开关，`/help` 只列聊天能跑的命令。
 
-## 已定（YZ，2026-10-21）
+**命令短写（当前实现）**：`/h` → `/help`，`/d` → `/dir`，`/p` → `/project`，`/s` → `/session`，`/n` → `/new`，`/cls` → `/clear`，`/stat` → `/status`，`/v` → `/verbose`。`/start` 和 `/bind` 仍分别是 `/help` 和 `/pair` 的既有别名；`/cd`、`/stop`、`/yolo` 不另加短写。帮助在允许的主命令旁展示短写，平台菜单仍只列主命令。
+
+`remote/commands` 是短写映射的共同来源：注册表使用别名，授权按规范名及原参数分类，Projects 会话分发也先转换名称而保留参数。群聊装饰、私聊解析、待审批及权限闸门与主命令一致；尤其 `/d <path>` 仍需要特权，群聊 `/d`、`/p` 也需要特权。
+
+`@N <话>` 保留（不是命令）。`/bind`、`/join`（接入层）照旧，不进帮助。删掉：`/bash`（Claude Code 自己能跑命令）、`/mock`、
+`/resume`（并入 `/session`；在 Projects 外开的 CLI 会话不列）、`/threads`、`/focus`、`/back`、`/interrupt` `/i`、
+`/quiet` `/noverbose`，以及裸词 `stop`（现在是普通消息）。`/h` 后来恢复为上面的帮助短写。历史上 `/p` 是旧目录列表的别名，现在重新用于项目列表，含义已改变；历史 `/s` 是旧 `/interrupt` 的停止别名，退役后现重新用于 `/session`，不再停止任务；停止请用 `/stop`。
+
+## 历史决定（YZ，2026-10-21；命令名称以“命令精简”的当前实现为准）
 
 1. 命令名：`/cd` 保留；`/dir`（替代 `/project`）和 `/session`（替代 `/threads`、`/focus`）。规则是**名词命令不带参数就列出，带参数就切换**，
    所以只记两个词。旧名都留作别名。命令名不用 project、folder，也不用复数；`/list`、`/ls` 不用（不说列什么，`/ls` 会被当成列文件）。项目仍只在 Web 绑。
@@ -227,3 +237,23 @@ Remote 页面保留，只去掉 SmartGuide 模型和“常驻会话”这类作�
 4. 运行中再发消息：排队（Projects 现状）。
 5. 审批与提问：只有权限审批是按钮，其余都在聊天里回答（见“要补的能力”①）。
 
+
+## `/mute`：解绑当前 chat
+
+`/mute` 就是 Web 上的“删除绑定”，只是能从 IM 里发起：用 `(platform, chat_id)` 定位，
+调用与 `DELETE /projects/channel-bindings/:id` 相同的删除。**它只做解绑，不引入额外的静默/mute 状态。**
+
+- **一个 chat 只有一个绑定**：`channel_bindings` 以 `(platform, chat_id)` 唯一（可能指向项目、文件夹或某个线程，
+  含“只有文件夹、等第一条消息开线程”的待绑定行）。所以 `/mute` 解绑的是这一行，不需要参数。
+- **幂等**：没有绑定时回“not bound”，不报错。`/mute` 本身不先自动落点——否则未绑定的 chat 会先被
+  `ToFolder(ifNew)` 拉进默认文件夹、再被删掉，等于凭空建了一个文件夹。
+- **之后**：与在 Web 上删除绑定完全一致——Projects 里不再有这一行，Relay 投递前重新查绑定
+  （`relay.go`）所以旧线程的回复不再发来；chat 下一条消息按“未绑定”处理（`adoptChat` 照常给它默认文件夹）。
+- **恢复**：重新绑定即可，入口是 `/cd <路径>`、`/project` 或 Web 的 `PUT /projects/channel-bindings`。
+- **权限**：群里 `/mute` 要求 `remote_control.privileged`（“Any folder and files”，与 `/cd`、`/project` 同级），
+  私聊只要求 `remote_control.start`。判定在 `bot.inboundAction` 的 `commandAction`，由 `AuthorizationGate` 在进 handler 前拦截；
+  handler 里再按同一个 checker 兜底（无访问策略的宿主任由所有人）。
+- **审计**：成功/幂等都以结构化日志写一条 `action=imbot.channel.unbind`，字段含 `sender_id`、`bot_uuid`、`platform`、
+  `chat_id`、`was_bound`、被解绑的 `thread_id` / `project_id` / `folder`。
+- **Web 同步**：解绑就是删行，`GET /projects/channel-bindings` 下次读取即不含该项。
+- **没做**：单独的 `/unmute`、chat 级静默状态、群成员级的更细权限。

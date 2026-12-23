@@ -1,0 +1,386 @@
+{
+  "accounts": {
+    "accounts": [
+      {
+        "accountType": "ENTERPRISE",
+        "accountVerification": "NOT_VERIFIED",
+        "accountVerifyTime": null,
+        "createTime": "2026-07-28T10:42:45.352007Z",
+        "displayName": "",
+        "email": "",
+        "name": "",
+        "notificationSettings": {
+          "monthlySpendThresholds": [
+            {
+              "currencyCode": "USD",
+              "nanos": 0,
+              "units": "100"
+            },
+            {
+              "currencyCode": "USD",
+              "nanos": 0,
+              "units": "1000"
+            },
+            {
+              "currencyCode": "USD",
+              "nanos": 0,
+              "units": "10000"
+            },
+            {
+              "currencyCode": "USD",
+              "nanos": 0,
+              "units": "240000"
+            }
+          ]
+        },
+        "productivityOnly": false,
+        "ratelimitTier": 3,
+        "scimEnabled": false,
+        "state": "READY",
+        "status": {
+          "code": "OK",
+          "message": ""
+        },
+        "suspendState": "UNSUSPENDED",
+        "updateTime": "2026-12-04T09:54:35.326750Z"
+      }
+    ],
+    "nextPageToken": "",
+    "totalSize": 0
+  },
+  "quota": {
+    "maxValue": "9999999",
+    "name": "",
+    "updateTime": "2026-12-04T09:53:05.565816Z",
+    "usage": 249118.73,
+    "value": "9999999"
+  },
+  "summary": {
+    "lineItems": [
+      {
+        "category": "LLM input tokens (cached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "DeepSeek V4.1 Flash 1017",
+        "quantity": 1028847673198,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 0,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 6,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (cached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "GLM 5.3",
+        "quantity": 54948565,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 286626900,
+          "units": "14"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 260,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (cached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "GLM 5.3 Flash",
+        "quantity": 7415804,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 222474120,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 30,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (cached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3",
+        "quantity": 1930477400,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 143220000,
+          "units": "579"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 300,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (cached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3.1 Pro",
+        "quantity": 603062407930,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 0,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 200,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (uncached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "DeepSeek V4.1 Flash",
+        "quantity": 3573,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 1071900,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 300,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (uncached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "DeepSeek V4.1 Flash 1017",
+        "quantity": 43454065064,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 0,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 300,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (uncached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "GLM 5.3",
+        "quantity": 1670747,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 339045800,
+          "units": "2"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 1400,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (uncached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "GLM 5.3 Flash",
+        "quantity": 494066,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 74109900,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 150,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (uncached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3",
+        "quantity": 748074305,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 222915000,
+          "units": "2244"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 3000,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (uncached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3 (Fast)",
+        "quantity": 13567,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 61051500,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 4500,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM input tokens (uncached)",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3.1 Pro",
+        "quantity": 31696144509,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 0,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 2000,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM output tokens",
+        "groupingKey": "model_bucket",
+        "groupingValue": "DeepSeek V4.1 Flash",
+        "quantity": 669,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 802800,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 1200,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM output tokens",
+        "groupingKey": "model_bucket",
+        "groupingValue": "DeepSeek V4.1 Flash 1017",
+        "quantity": 8864045539,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 0,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 1200,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM output tokens",
+        "groupingKey": "model_bucket",
+        "groupingValue": "GLM 5.3",
+        "quantity": 332464,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 462841600,
+          "units": "1"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 4400,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM output tokens",
+        "groupingKey": "model_bucket",
+        "groupingValue": "GLM 5.3 Flash",
+        "quantity": 88659,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 44329500,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 500,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM output tokens",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3",
+        "quantity": 108215598,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 233970000,
+          "units": "1623"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 15000,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM output tokens",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3 (Fast)",
+        "quantity": 42,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 945000,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 22500,
+          "units": "0"
+        }
+      },
+      {
+        "category": "LLM output tokens",
+        "groupingKey": "model_bucket",
+        "groupingValue": "Kimi K3.1 Pro",
+        "quantity": 3099128080,
+        "series": "SERVERLESS",
+        "totalCost": {
+          "currencyCode": "USD",
+          "nanos": 0,
+          "units": "0"
+        },
+        "unitAmount": {
+          "currencyCode": "USD",
+          "nanos": 10000,
+          "units": "0"
+        }
+      }
+    ],
+    "usageBuckets": []
+  }
+}

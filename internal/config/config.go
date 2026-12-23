@@ -19,10 +19,9 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/db"
-	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/pkg/auth"
 )
 
 // Config represents the global configuration
@@ -42,6 +41,7 @@ type Config struct {
 	LegacyRules        []typ.Rule           `yaml:"-" json:"rules"`
 	UserToken          string               `yaml:"user_token" json:"user_token"`               // User token for UI and control API authentication
 	ModelToken         string               `yaml:"model_token" json:"model_token"`             // Model token for OpenAI and Anthropic API authentication
+	MCPToken           string               `yaml:"mcp_token" json:"mcp_token"`                 // MCP token for the MCP profile endpoints only
 	InternalAPIToken   string               `json:"-"`                                          // Internal API token for probe testing (generated at startup, not persisted)
 	EncryptProviders   bool                 `yaml:"encrypt_providers" json:"encrypt_providers"` // Whether to encrypt provider info (default false)
 	Scenarios          []typ.ScenarioConfig `yaml:"scenarios" json:"scenarios"`                 // Scenario-specific configurations
@@ -59,18 +59,36 @@ type Config struct {
 	Providers   []*typ.Provider          `json:"providers_v2"`
 	ServerPort  int                      `json:"-"`
 	ServerHost  string                   `json:"-"` // Server host address (e.g., "localhost", "0.0.0.0", "192.168.1.100")
-	JWTSecret   string                   `json:"jwt_secret"`
+	// ServerListenHost is the host the server was told to listen on, as given
+	// (--host), before ServerHost resolves 0.0.0.0 to a LAN address. See LocalBaseURL.
+	ServerListenHost string `json:"-"`
+	JWTSecret        string `json:"jwt_secret"`
 
 	// ProjectsDir is the Projects data directory chosen with --projects-dir,
 	// remembered so a later start or restart without the flag keeps using it.
 	// Empty means "<config dir>-project".
 	ProjectsDir string `json:"projects_dir,omitempty"`
 
+	// RemoteHosts are the tingly-box instances the Workspace browses over SSH
+	// (.design/remote-hosts.md). Only non-secret fields live here; the remote
+	// token, key passphrase, password and trusted host-key fingerprint are in
+	// remote_hosts.secrets.json (0600).
+	RemoteHosts []remotehost.HostConfig `json:"remote_hosts,omitempty" yaml:"remote_hosts,omitempty"`
+
 	// Server settings
 	DefaultMaxTokens int  `json:"default_max_tokens"` // Default max_tokens for anthropic API requests
 	Verbose          bool `json:"verbose"`            // Verbose mode for detailed logging
 	Debug            bool `json:"-"`                  // Debug mode for Gin debug level logging
 	OpenBrowser      bool `yaml:"-" json:"-"`         // Auto-open browser in web UI mode (default: true)
+
+	// UnknownModelMaxTokens is the opt-in fallback output cap for a routed
+	// model whose limit the provider catalog does not know. 0 (the default)
+	// means no cap: the client's max_tokens passes through and the upstream
+	// enforces its own limit (#2842). It caps an output-limit field the client
+	// actually sent; it does not fill an omitted OpenAI max_tokens (the field
+	// is optional there, and filling it would be a default, not a cap). See
+	// .design/protocol-stage-pipeline.md.
+	UnknownModelMaxTokens int `json:"unknown_model_max_tokens"`
 
 	// UIPrefs holds small, UI-only preferences (which agents are hidden,
 	// Quick Start progress, ...) so the browser tab and the desktop window —
@@ -79,6 +97,12 @@ type Config struct {
 	// Not omitempty: Save() keeps file keys missing from the marshalled
 	// config, so clearing the map must serialize as null to stick.
 	UIPrefs map[string]json.RawMessage `json:"ui_prefs"`
+
+	// CustomCommands are user-defined slash commands for the Projects
+	// composer (.design/custom-composer-commands.md): a name, a one-line
+	// description and a prompt. Structural problems are logged at load and
+	// the bad entries are skipped; the file keeps them.
+	CustomCommands []CustomCommand `json:"custom_commands,omitempty" yaml:"custom_commands,omitempty"`
 
 	// Generic tool configs map for all tool types
 	// Key is tool_type (e.g., "tool_interceptor", "code_execution")
@@ -131,11 +155,6 @@ type Config struct {
 	providerStore      *db.ProviderStore
 	imbotSettingsStore *db.ImBotSettingsStore
 	templateManager    *catalog.ProviderCatalogManager
-
-	// credentialStore backs the guardrails protected-credential database,
-	// which is a separate file from tingly.db. Built lazily by
-	// CredentialStore.
-	credentialStore *guardrailsutils.ProtectedCredentialStore
 
 	// Provider lifecycle hooks
 	providerUpdateHooks []ProviderUpdateHook
@@ -298,37 +317,11 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 		cfg.JWTSecret = generateSecret()
 		updated = true
 	}
-	if cfg.UserToken == "" {
-		// Always generate a cryptographically secure random token for new installs.
-		// Falling back to a well-known default would defeat the purpose, so fail loudly instead.
-		userToken, err := GenerateUserToken()
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure user token: %w", err)
-		}
-		cfg.UserToken = userToken
-		logrus.Info("=============================================")
-		logrus.Info("Generated new UserToken for control panel:")
-		logrus.Infof("  %s", cfg.UserToken)
-		logrus.Info("Use this token to log in to the web UI at:")
-		logrus.Infof("  http://localhost:%d/login/%s", cfg.ServerPort, cfg.UserToken)
-		logrus.Info("=============================================")
-		updated = true
-	} else if IsDefaultToken(cfg.UserToken) {
-		// Legacy config detected: pre-existing install with the well-known default token.
-		// Warn but do not silently rotate, so the operator can re-distribute the new token.
-		logrus.Warn("=============================================")
-		logrus.Warn("SECURITY WARNING: Using default UserToken!")
-		logrus.Warn("Please reset to a secure token via:")
-		logrus.Warn("  1. Web UI: System page > Access Control")
-		logrus.Warn("  2. CLI: tingly-box auth token --reset (coming soon)")
-		logrus.Warn("=============================================")
+	tokensChanged, err := cfg.ensureTokens()
+	if err != nil {
+		return nil, err
 	}
-	if cfg.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(cfg.JWTSecret).GenerateToken("tingly-box")
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure model token: %w", err)
-		}
-		cfg.ModelToken = modelToken
+	if tokensChanged {
 		updated = true
 	}
 
@@ -430,6 +423,7 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 
 	// Log proxy environment at startup so operators can diagnose unexpected proxy usage.
 	cfg.logProxyEnvironment()
+	cfg.warnCCFixedNameConflicts()
 
 	return cfg, nil
 }
@@ -447,6 +441,8 @@ func NewConfigWithDir(configDir string, opts ...ConfigOption) (*Config, error) {
 
 // load loads the global configuration from file
 func (c *Config) load() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	// Store the config file path before unmarshaling
 	configFile := c.ConfigFile
 
@@ -461,6 +457,14 @@ func (c *Config) load() error {
 
 	// Restore the config file path after unmarshaling
 	c.ConfigFile = configFile
+
+	// Report malformed custom composer commands once, at load; the accessor
+	// returns only the valid ones.
+	if _, problems := ValidateCustomCommands(c.CustomCommands); len(problems) > 0 {
+		for _, p := range problems {
+			logrus.Warn("Ignoring custom composer command: " + p)
+		}
+	}
 
 	// After the one-time hydration, the database is authoritative for rules
 	// and Save() writes the file's "rules" key as null. A non-empty array
@@ -482,6 +486,13 @@ func (c *Config) load() error {
 
 // Save saves the global configuration to file
 func (c *Config) Save() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.saveLocked()
+}
+
+// saveLocked persists the config while c.mu is held.
+func (c *Config) saveLocked() error {
 	if c.ConfigFile == "" {
 		return fmt.Errorf("ConfigFile is empty")
 	}
@@ -529,7 +540,13 @@ func (c *Config) Save() error {
 	}
 
 	c.backupFileRulesOnce(existingRaw, next)
-	return os.WriteFile(c.ConfigFile, out, 0644)
+	// config.json holds the user, model and MCP tokens and signing secrets:
+	// owner-only. WriteFile keeps an existing file's mode, so tighten it too
+	// (installs before this wrote 0644).
+	if err := os.WriteFile(c.ConfigFile, out, 0600); err != nil {
+		return err
+	}
+	return os.Chmod(c.ConfigFile, 0600)
 }
 
 // retiredConfigKeys are config.json keys no code reads or writes anymore;
@@ -588,24 +605,19 @@ func (c *Config) StoreManager() *db.StoreManager {
 }
 
 // CloseStores releases every database handle the config owns: the shared
-// store-manager connection (which every store, including the one the
-// ModelListManager wraps, now runs on) and the guardrails credential store,
-// a separate file holding three descriptors with WAL on. The long-lived
-// server closes the store manager from Stop; short-lived embedders (tests,
-// harness environments) call this so each instance does not leak SQLite
+// store-manager connection, which every store, including the one the
+// ModelListManager wraps, now runs on. The long-lived server closes the
+// store manager from Stop; short-lived embedders (tests, harness
+// environments) call this so each instance does not leak SQLite
 // descriptors for the process lifetime. Safe to call more than once.
 func (c *Config) CloseStores() error {
 	c.mu.Lock()
 	storeManager := c.storeManager
-	credentialStore := c.credentialStore
 	c.mu.Unlock()
 
 	var errs []error
 	if storeManager != nil {
 		errs = append(errs, storeManager.Close())
-	}
-	if credentialStore != nil {
-		errs = append(errs, credentialStore.Close())
 	}
 	return errors.Join(errs...)
 }
@@ -623,11 +635,21 @@ func (c *Config) CreateDefaultConfig() error {
 		c.UserToken = userToken
 	}
 	if c.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(c.JWTSecret).GenerateToken("tingly-box")
+		// Random, not a JWT: a JWT here was signed before JWTSecret was set
+		// (an empty key) and carried only the install time, so anyone could
+		// rebuild it.
+		modelToken, err := GenerateModelToken()
 		if err != nil {
 			return fmt.Errorf("failed to generate secure model token: %w", err)
 		}
-		c.ModelToken = "tingly-box-" + modelToken
+		c.ModelToken = modelToken
+	}
+	if c.MCPToken == "" {
+		mcpToken, err := GenerateMCPToken()
+		if err != nil {
+			return fmt.Errorf("failed to generate secure MCP token: %w", err)
+		}
+		c.MCPToken = mcpToken
 	}
 
 	// Initialize merged fields with defaults

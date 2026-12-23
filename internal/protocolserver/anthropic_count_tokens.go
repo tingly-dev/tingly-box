@@ -7,10 +7,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/client"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stream"
 	"github.com/tingly-dev/tingly-box/internal/protocol/token"
@@ -78,14 +79,12 @@ func (ph *ProtocolHandler) AnthropicCountTokens(c *gin.Context) {
 		return
 	}
 
+	// count_tokens is a cheap helper call clients fire constantly; it must not
+	// eat the caller's person/team request or concurrency budget.
+	c.Set(constant.CtxKeyLimitActorDone, true)
 	provider, selectedService, err := ph.selectService(c, scenarioType, rule, nil)
 	if err != nil {
-		writeErrorResponse(c, http.StatusBadRequest, ErrorResponse{
-			Error: ErrorDetail{
-				Message: err.Error(),
-				Type:    "invalid_request_error",
-			},
-		})
+		writeSelectionError(c, err)
 		return
 	}
 
@@ -118,6 +117,11 @@ func (ph *ProtocolHandler) anthropicCountTokens(c *gin.Context, provider *typ.Pr
 		base = c.Request.Context()
 	}
 	timeout := time.Duration(provider.Timeout) * time.Second
+	if provider.Timeout <= 0 {
+		// Providers stored without a timeout (e.g. ones added through the CLI)
+		// carry 0; a zero context deadline would fail every count_tokens call.
+		timeout = time.Duration(constant.DefaultRequestTimeout) * time.Second
+	}
 	ctx, cancel := context.WithTimeout(base, timeout)
 	defer cancel()
 

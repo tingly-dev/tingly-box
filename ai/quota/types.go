@@ -27,6 +27,8 @@ const (
 	ProviderTypeMiniMaxCN  ProviderType = "minimaxi"
 	ProviderTypeCursor     ProviderType = "cursor"
 	ProviderTypeCodex      ProviderType = "codex"
+	ProviderTypeXAI        ProviderType = "xai"
+	ProviderTypeFireworks  ProviderType = "fireworks"
 	ProviderTypeOpenCode   ProviderType = "opencode"
 	ProviderTypeWorkBuddy  ProviderType = "workbuddy"  // both regions; the issuer picks the host
 	ProviderTypeTinglyBox  ProviderType = "tingly_box" // another tingly-box gateway (see gateway.go)
@@ -77,6 +79,10 @@ type ProviderUsage struct {
 	FetchedAt    time.Time    `json:"fetched_at"`    // fetch time
 	ExpiresAt    time.Time    `json:"expires_at"`    // data expiration time
 
+	// UpstreamFetchedAt dates the original reading when FetchedAt records
+	// a successful local pull from another Tingly Box.
+	UpstreamFetchedAt *time.Time `json:"upstream_fetched_at,omitempty"`
+
 	// Account-level quota windows, in display order (see NormalizeWindows).
 	Windows []*UsageWindow `json:"windows,omitempty"`
 
@@ -89,12 +95,32 @@ type ProviderUsage struct {
 	// Group breakdowns (e.g., by model, by region)
 	Breakdowns []*UsageBreakdown `json:"breakdowns,omitempty"`
 
-	// Error information (if fetch failed)
+	// Error information (if fetch failed). A failed fetch keeps the last good
+	// reading in Windows/Breakdowns/Cost, with FetchedAt the time of that
+	// success: LastErrorAt after FetchedAt means the newest attempt failed.
 	LastError   string     `json:"last_error,omitempty"`
 	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
 
+	// Backoff is set while automatic refreshes are being held back after
+	// repeated failures. Runtime state, never stored.
+	Backoff *UsageBackoff `json:"backoff,omitempty"`
+
+	// Freshness says whether the reading describes the provider now; only a
+	// fresh one may drive routing, limits, the relay or anything an agent
+	// reads (see freshness.go). FreshnessReason says why it is not. Derived on
+	// read by the Manager, never stored.
+	Freshness       Freshness `json:"freshness,omitempty"`
+	FreshnessReason string    `json:"freshness_reason,omitempty"`
+
 	// Raw response data (for debugging and review)
 	RawResponse json.RawMessage `json:"raw_response,omitempty"`
+}
+
+// UsageBackoff says when the background refresher will next ask a provider
+// that keeps failing. A manual refresh is never held back.
+type UsageBackoff struct {
+	Failures      int       `json:"failures"`        // consecutive automatic failures
+	NextAttemptAt time.Time `json:"next_attempt_at"` // earliest next automatic refresh
 }
 
 // UsageBreakdown represents grouped quota breakdowns (e.g., by model, by region)
@@ -279,8 +305,8 @@ type Config struct {
 	Enabled         bool                           `json:"enabled"`          // whether quota tracking is enabled
 	RefreshInterval time.Duration                  `json:"refresh_interval"` // background refresh interval (default 5 minutes)
 	CacheTTL        time.Duration                  `json:"cache_ttl"`        // stored-data validity period (default 20 minutes; keep > RefreshInterval so data survives missed ticks)
-	RetryOnFailure  bool                           `json:"retry_on_failure"` // whether to retry on failure
-	MaxRetries      int                            `json:"max_retries"`      // maximum retry attempts
+	MaxBackoff      time.Duration                  `json:"max_backoff"`      // cap on how far failures delay a provider's automatic refresh (default 6 hours; zero means the default)
+	FreshFor        time.Duration                  `json:"fresh_for"`        // how long a successful reading counts as current for decisions (default 1 day; zero means the default); a failure ends it at once
 	Providers       map[string]ProviderUsageConfig `json:"providers"`        // provider-specific configuration
 	// AutoClaimRewards lets the background refresher take rewards marked
 	// UsageRedeem.Auto (a daily check-in) once a day.
@@ -293,8 +319,8 @@ func DefaultConfig() *Config {
 		Enabled:         true,
 		RefreshInterval: 5 * time.Minute,
 		CacheTTL:        20 * time.Minute,
-		RetryOnFailure:  true,
-		MaxRetries:      3,
+		MaxBackoff:      defaultMaxBackoff,
+		FreshFor:        DefaultFreshFor,
 		Providers:       make(map[string]ProviderUsageConfig),
 
 		AutoClaimRewards: true,

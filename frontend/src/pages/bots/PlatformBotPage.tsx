@@ -1,11 +1,11 @@
-import { BotTable, BotConfigDialog, BotAccessDialog } from '@/components/bot';
-import EmptyState from '@/components/EmptyState';
-import { PageLayout } from '@/components/PageLayout';
-import CollapsibleGuide from '@/components/remote-control/CollapsibleGuide';
+import { useEntityLabels } from '@/components/entity/useEntityLabels';
+import { BotTable, BotConfigDialog } from '@/components/bot';
+import EmptyState from '@tingly/ui/components/EmptyState';
+import { PageLayout } from '@tingly/ui/components/PageLayout';
+import CollapsibleGuide from '@/pages/bots/CollapsibleGuide';
 import UnifiedCard from '@/components/UnifiedCard';
-import type { BotSettings } from '@/types/bot';
-import { useBotList } from '@/hooks/useBotList';
-import { useBotToggle } from '@/hooks/useBotToggle';
+import { useBotList } from '@/pages/bots/useBotList';
+import { useBotToggle } from '@/pages/bots/useBotToggle';
 import { useNotify } from '@/hooks/useNotify';
 import { Add } from '@/components/icons';
 import { Box, Button, CircularProgress } from '@mui/material';
@@ -23,8 +23,6 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
     const { t } = useTranslation();
     const [searchParams, setSearchParams] = useSearchParams();
 
-	const [accessBot,setAccessBot]=useState<BotSettings|null>(null);
-
     // Add/Edit dialog state — the dialog itself is the shared BotConfigDialog.
     const [dialogOpen, setDialogOpen] = useState(false);
     const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add');
@@ -39,8 +37,8 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
     }, [notify]);
 
     // Bot list + restart/delete via the shared useBotList hook (same ops
-    // across all bot pages). `spinnerOnRefresh` keeps this page's behavior of
-    // re-showing the loading spinner on every reload, not just the first.
+    // across all bot pages).
+    const entities = useEntityLabels();
     const {
         bots,
         loading: botLoading,
@@ -48,7 +46,7 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
         restart: handleBotRestart,
         isRestarting,
         remove: handleDeleteBot,
-    } = useBotList({notify: showNotification, spinnerOnRefresh: true});
+    } = useBotList({notify: showNotification});
 
     // Filter bots by platform. useMemo (not a derived-state effect) so this
     // is never one render behind `bots` - a lagging value here previously
@@ -87,7 +85,7 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
     }, [searchParams, setSearchParams, dialogOpen, openAddDialog]);
 
     // Toggle uses the shared useBotToggle hook (same op across all bot pages).
-    const {toggle: handleBotToggle, isToggling} = useBotToggle({onDone: loadBotSettings});
+    const {toggle: handleBotToggle, isToggling} = useBotToggle({onDone: loadBotSettings, describe: (uuid) => { const b = bots.find((x) => x.uuid === uuid); return b ? entities.botText(b) : uuid; }});
 
     return (
         <PageLayout
@@ -132,7 +130,6 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
                         onRestart={(uuid) => handleBotRestart(uuid)}
                         isToggling={isToggling}
                         isRestarting={isRestarting}
-						onManageAccess={(bot)=>setAccessBot(bot)}
                     />
                 )}
             </UnifiedCard>
@@ -154,7 +151,6 @@ const PlatformBotPage = ({ platformId, platformName, platformGuide }: PlatformBo
                 onSaved={loadBotSettings}
                 notify={showNotification}
             />
-            <BotAccessDialog open={Boolean(accessBot)} bot={accessBot} onClose={()=>setAccessBot(null)} onChanged={loadBotSettings}/>
         </PageLayout>
     );
 };

@@ -1,0 +1,110 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Project, Thread } from '../../client';
+import { CoordinatorStatus } from './CoordinatorStatus';
+
+const get = vi.hoisted(() => vi.fn());
+vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: get } }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('@tingly/ui/hooks/usePhoneShell', () => ({ usePhoneShell: () => phone.on }));
+
+afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    phone.on = false;
+    vi.clearAllMocks();
+});
+
+const project = { id: 'p', name: 'Pay', coordinator_model: 'sonnet', coordinator_effort: 'high' } as Project;
+const coordinator = (o: Partial<Thread> = {}): Thread => ({
+    id: 'main', status: 'idle', turns: 4, input_tokens: 90000, output_tokens: 6000, cache_read_tokens: 72000, cache_write_tokens: 3000,
+    context_tokens: 57500, context_window: 200000, last_turn_ms: 4200, last_turn_at: new Date().toISOString(), reported_model: 'sonnet-4', session_id: '1c9d5e7a-0000-4000-8000-000000000000', ...o,
+} as Thread);
+const props = () => ({ project, queued: 0, onFiles: vi.fn(), onSchedules: vi.fn(), onSettings: vi.fn(), trailing: <button>Detail controls</button> });
+const coordinatorPill = () => screen.getByRole('button', { name: /^thread\.backCoordinator/ });
+
+describe('CoordinatorStatus', () => {
+    it('is one row of text pills beside the row controls: the coordinator with its context, files, schedules and the settings gear', () => {
+        render(<CoordinatorStatus {...props()} coordinator={coordinator({ status: 'working' })} />);
+        const row = screen.getByTestId('composer-strip');
+        expect(within(row).getByRole('button', { name: 'thread.backCoordinator 29%' })).toHaveAttribute('aria-expanded', 'false');
+        for (const name of ['sentFiles.title', 'projectSettings.scheduleTitle', 'projectSettings.title']) {
+            expect(within(row).getByRole('button', { name })).toHaveAttribute('aria-haspopup', 'dialog');
+        }
+        // Only the gear carries an icon.
+        expect(within(row).getAllByRole('button').filter((b) => b.querySelector('svg')).map((b) => b.getAttribute('aria-label'))).toEqual(['projectSettings.title']);
+        expect(within(row).getByRole('button', { name: 'Detail controls' })).toBeInTheDocument();
+        expect(within(row).queryByText(/^thread\.status\./)).not.toBeInTheDocument();
+        // The pills read nothing: files and schedules are listed where they open.
+        expect(get).not.toHaveBeenCalled();
+    });
+
+    it('hands files, schedules and the gear to the project dialogs', () => {
+        const p = props();
+        render(<CoordinatorStatus {...p} coordinator={coordinator()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'sentFiles.title' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.scheduleTitle' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.title' }));
+        expect(p.onFiles).toHaveBeenCalledOnce();
+        expect(p.onSchedules).toHaveBeenCalledOnce();
+        expect(p.onSettings).toHaveBeenCalledOnce();
+    });
+
+    it('opens the coordinator status and usage in a popup from its pill', () => {
+        render(<CoordinatorStatus {...props()} coordinator={coordinator({ status: 'working' })} queued={2} />);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        fireEvent.click(coordinatorPill());
+        const popup = screen.getByRole('dialog', { name: 'rail.coordinatorStatus' });
+        const status = within(popup).getByRole('region', { name: 'rail.status' });
+        expect(within(status).queryByText('rail.state')).not.toBeInTheDocument();
+        expect(within(status).getByText('sonnet')).toBeInTheDocument();
+        expect(within(status).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
+        expect(within(status).getByRole('progressbar', { name: 'rail.context' })).toHaveAttribute('aria-valuenow', '29');
+        expect(within(status).getByText('4.2s')).toBeInTheDocument();
+        expect(within(status).getByText('2')).toBeInTheDocument();
+        expect(within(status).getByText('rail.lastModel')).toBeInTheDocument();
+        expect(within(status).getByText('1c9d5e7a')).toBeInTheDocument();
+        const usage = within(popup).getByRole('region', { name: 'rail.usage' });
+        expect(within(usage).getByText('96k')).toBeInTheDocument();
+        expect(within(usage).getByText('90k / 6k')).toBeInTheDocument();
+        expect(within(usage).getByText('80%')).toBeInTheDocument();
+    });
+
+    it('does not repeat the reported model when it is the one in use, and hides an empty queue', () => {
+        render(<CoordinatorStatus {...props()} project={{ ...project, coordinator_model: '' }} coordinator={coordinator()} />);
+        fireEvent.click(coordinatorPill());
+        const status = screen.getByRole('region', { name: 'rail.status' });
+        expect(within(status).queryByText('rail.lastModel')).not.toBeInTheDocument();
+        expect(within(status).queryByText('rail.queued')).not.toBeInTheDocument();
+    });
+
+    it('still renders before the first turn, with nothing to count yet', () => {
+        render(<CoordinatorStatus {...props()} coordinator={coordinator({ turns: 0, input_tokens: 0, output_tokens: 0, context_tokens: 0, last_turn_ms: 0, last_turn_at: undefined, reported_model: undefined, session_id: undefined })} />);
+        expect(screen.getByRole('button', { name: 'thread.backCoordinator' })).toBeInTheDocument();
+        fireEvent.click(coordinatorPill());
+        expect(screen.getByText('rail.contextEmpty')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'rail.usage' })).not.toBeInTheDocument();
+    });
+
+    it('on a phone folds the row controls into a ⋯ pill after the others, and opens the status in a sheet', () => {
+        phone.on = true;
+        render(<CoordinatorStatus {...props()} coordinator={coordinator()} />);
+        const row = screen.getByTestId('composer-strip');
+        expect(within(row).queryByRole('button', { name: 'Detail controls' })).not.toBeInTheDocument();
+        const buttons = within(row).getAllByRole('button');
+        expect(buttons.at(-1)).toHaveAccessibleName('composer.more');
+        fireEvent.click(buttons.at(-1)!);
+        expect(screen.getByRole('button', { name: 'Detail controls' })).toBeInTheDocument();
+        fireEvent.keyDown(screen.getByRole('presentation'), { key: 'Escape' });
+        fireEvent.click(coordinatorPill());
+        expect(within(screen.getByRole('dialog', { name: 'rail.coordinatorStatus' })).getByRole('region', { name: 'rail.status' })).toBeInTheDocument();
+    });
+
+    it('keeps the row before the coordinator is known, without its pill', () => {
+        render(<CoordinatorStatus {...props()} />);
+        expect(screen.getByRole('button', { name: 'Detail controls' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'sentFiles.title' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^thread\.backCoordinator/ })).not.toBeInTheDocument();
+    });
+});

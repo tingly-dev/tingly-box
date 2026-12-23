@@ -234,7 +234,7 @@ func (l *appLauncher) Start(appManager *app.AppManager, flags command.ServerFlag
 
 	// The same runtime files the CLI server writes next to its lock
 	// (.design/runtime-port-file.md): they are how a second GUI launch
-	// (notifyRunningGUI) and CLI readers (`tb cc`, `tb log`, `tb open`, `tb
+	// (notifyRunningGUI) and CLI readers (`tb profile`, `tb log`, `tb open`, `tb
 	// start`'s version hint) find this instance, since --port is never
 	// persisted to config.json.
 	if err := fileLock.WritePort(opts.Port); err != nil {

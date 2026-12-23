@@ -3,9 +3,9 @@ package transform
 import (
 	"fmt"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/request"
 	"github.com/tingly-dev/tingly-box/internal/protocol/toolnamespace"
@@ -203,8 +203,13 @@ func (t *BaseTransform) convertToAnthropicBeta(ctx *TransformContext) error {
 		return fmt.Errorf("cannot convert Anthropic v1 to beta in base transform - they are incompatible API versions")
 
 	case *openai.ChatCompletionNewParams:
-		// OpenAI Chat to Anthropic beta conversion
-		ctx.Request = request.ConvertOpenAIToAnthropicRequest(req, 4096)
+		// OpenAI Chat to Anthropic beta conversion. A rule-level fill
+		// (Config.MaxTokens) wins; otherwise keep the historical 4096 default.
+		fill := ctx.Config.MaxTokens
+		if fill <= 0 {
+			fill = 4096
+		}
+		ctx.Request = request.ConvertOpenAIToAnthropicRequest(req, fill)
 		return nil
 
 	case *responses.ResponseNewParams:
@@ -259,8 +264,17 @@ func (t *BaseTransform) convertToGoogle(ctx *TransformContext) error {
 		}
 
 	case *responses.ResponseNewParams:
-		// OpenAI Responses API to Google conversion is not yet implemented
-		return fmt.Errorf("OpenAI Responses to Google conversion is not yet implemented")
+		model, contents, config, err := request.ConvertResponsesToGoogleRequest(req, 4096)
+		if err != nil {
+			return err
+		}
+		if namespaces := toolnamespace.IndexOf(req.Tools); len(namespaces) > 0 {
+			if ctx.Extra == nil {
+				ctx.Extra = map[string]interface{}{}
+			}
+			ctx.Extra[ExtraResponsesNamespaces] = namespaces
+		}
+		ctx.Request = &protocol.GoogleRequest{Model: model, Contents: contents, Config: config}
 
 	case *protocol.GoogleRequest:
 		// Already in Google format, no conversion needed

@@ -2,16 +2,17 @@ import { Alert, Box, CircularProgress, DialogActions, DialogContent, FormControl
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoOutlined, RestartAlt } from '@/components/icons';
-import CodexQuickConfig, { type CodexPrefs, defaultCodexPrefs, mergeSavedCodexPrefs } from './CodexQuickConfig';
+import CodexQuickConfig, { type CodexPrefs, CodexSwitchRow, defaultCodexPrefs, mergeSavedCodexPrefs } from './CodexQuickConfig';
 import Context1MChangeBanner from './Context1MChangeBanner';
 import { ConfigModalShell, QuickApplyActions } from './config/ConfigModalShell';
-import { AdvancedSection } from './config/AdvancedSection';
+import { AdvancedSection } from '@/components/AdvancedSection';
 import { ManualFileSection } from './config/ManualFileSection';
 import { writeFileScripts } from './config/writeFileScripts';
 import { useAppliedPrefs } from './config/useAppliedPrefs';
 import { useDebouncedPreview } from './config/useDebouncedPreview';
 import { api } from '@/services/api';
-import { useScenarioPageModal } from '@/pages/scenario/context/ScenarioPageContext';
+import { useScenarioPageModal } from '@/features/scenario/ScenarioPageContext';
+import { radius } from '@tingly/ui/theme/radius';
 
 interface CodexConfigModalProps {
     open: boolean;
@@ -53,6 +54,13 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
     const [mainTab, setMainTab] = React.useState<MainTab>('quick');
     const [prefs, setPrefs] = React.useState<CodexPrefs>(() => defaultCodexPrefs());
     const [writeCatalog, setWriteCatalog] = React.useState(true);
+    // `[features] respect_system_proxy` in config.toml, read back on open
+    // whoever wrote it. null = the read failed: the switch shows off and apply
+    // leaves the file's value alone until the user flips it. Not one of the
+    // Quick prefs (not reset, not counted as customised): it is about how
+    // Codex connects, so it sits next to Authentication in every mode.
+    // See .design/codex-system-proxy.md.
+    const [respectSystemProxy, setRespectSystemProxy] = React.useState<boolean | null>(null);
     // Three mutually-exclusive auth states, picked directly. They aren't two
     // orthogonal axes: "direct routing without keeping the official login" is
     // an invalid combination, so a routing×keep-login grid would leave a dead
@@ -90,7 +98,11 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
     const isConfigLoading = useAppliedPrefs({
         open,
         deps: [pendingContext1MChange],
-        fetch: () => api.getAppliedCodexConfig(),
+        fetch: async () => {
+            const result = await api.getAppliedCodexConfig();
+            setRespectSystemProxy(result?.success ? result.respectSystemProxy === true : null);
+            return result;
+        },
         applySaved: (result) => {
             setPrefs(mergeSavedCodexPrefs(result.preferences || {}));
             setWriteCatalog(result.writeCatalog !== false);
@@ -103,6 +115,7 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
             setAuthMode('apikey');
             setSelectedOAuthProvider('');
             setCodexOAuthProviders([]);
+            setRespectSystemProxy(null);
         },
     });
 
@@ -140,9 +153,11 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
     useDebouncedPreview({
         open,
         enabled: authMode !== 'chatgpt',
-        deps: [prefs, writeCatalog, token, authMode],
+        deps: [prefs, writeCatalog, token, authMode, respectSystemProxy],
         fetch: async () => {
-            const resp = await api.getCodexConfigPreview(prefs as Record<string, string>, writeCatalog, authMode);
+            const resp = await api.getCodexConfigPreview(
+                prefs as Record<string, string>, writeCatalog, authMode, undefined, respectSystemProxy === true,
+            );
             if (resp?.success) {
                 setConfigToml(resp.configToml || '');
                 // Hybrid leaves auth.json alone → backend returns no authJson.
@@ -181,6 +196,7 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                 writeCatalog,
                 authMode,
                 showOAuthSelector ? (selectedOAuthProvider || undefined) : undefined,
+                respectSystemProxy ?? undefined,
             );
             if (response?.success) {
                 showNotification?.(t('codexConfig.applySuccess'), 'success');
@@ -228,7 +244,7 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                     <Context1MChangeBanner enabled={pendingContext1MChange} clientName="Codex" />
                 )}
 
-                <Box sx={{ mb: 2, p: 2, borderRadius: 2, bgcolor: 'action.hover' }}>
+                <Box sx={{ mb: 2, p: 2, borderRadius: radius.card, bgcolor: 'action.hover' }}>
                     {/* One 3-way select for the three valid auth states. Each
                         option's caption carries the concrete consequence
                         (routing + what lands in auth.json) so the two
@@ -333,7 +349,23 @@ const CodexConfigModal: React.FC<CodexConfigModalProps> = ({
                         </FormControl>
                     </Box>
                 )}
-                {authMode !== 'chatgpt' && mainTab === 'quick' && isConfigLoading && (
+                {/* Both tabs, like Authentication: the Manual tab's config.toml
+                    follows this switch. */}
+                {!isConfigLoading && (
+                    <Box sx={{ mb: 2, px: 0.5 }}>
+                        <Typography variant="subtitle2">{t('codexConfig.network.title')}</Typography>
+                        <CodexSwitchRow
+                            label={t('codexConfig.network.systemProxy')}
+                            purpose={t('codexConfig.network.systemProxyPurpose')}
+                            tooltip={t('codexConfig.network.systemProxyTooltip')}
+                            badge="[features] respect_system_proxy"
+                            checked={respectSystemProxy === true}
+                            onChange={setRespectSystemProxy}
+                        />
+                    </Box>
+                )}
+
+                {mainTab === 'quick' && isConfigLoading && (
                     <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
                         <CircularProgress size={28} />
                     </Box>

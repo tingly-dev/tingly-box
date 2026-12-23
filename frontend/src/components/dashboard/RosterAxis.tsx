@@ -8,13 +8,11 @@ import {
     TableHead,
     TableRow,
     Typography,
-    alpha,
-    useTheme,
 } from '@mui/material';
 import { getTotalTokens, getCacheHitRate, hasCacheWrites } from './chartStyles';
 import { UsageMetricHeaderCells, UsageMetricValueCells } from './UsageMetricCells';
 import type { UsageMetricKey, UsageMetricLabels } from './usageMetricColumns';
-import { fontSizes } from '@/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
 
 export type SortField = 'name' | UsageMetricKey;
 export type SortDirection = 'asc' | 'desc';
@@ -101,6 +99,8 @@ export interface RosterAxis<T extends MetricRow, D> {
     selected: T | undefined;
     detail: D[];
     detailLoading: boolean;
+    /** Grand total tokens across the whole axis roster — the share % denominator. */
+    rosterTotal: number;
 }
 
 // Drives one roster axis (account / model / provider / ...) end to end:
@@ -118,6 +118,7 @@ export function useRosterAxis<T extends MetricRow, D, R>({
     rowsPerPage,
     range,
     loadDetail,
+    enabled = true,
 }: {
     roster: T[];
     getKey: (row: T) => string;
@@ -126,6 +127,11 @@ export function useRosterAxis<T extends MetricRow, D, R>({
     rowsPerPage: number;
     range: R;
     loadDetail: (selected: T | undefined, range: R) => Promise<D[]>;
+    /** Load the detail only while this axis is the one on screen. A hidden
+     *  axis used to fetch its detail up front, so a page with three axes sent
+     *  three detail queries on load and showed one. The detail already loaded
+     *  for the same row and range is kept when the axis is shown again. */
+    enabled?: boolean;
 }): RosterAxis<T, D> {
     const [search, setSearch] = useState('');
     const [sortField, setSortField] = useState<SortField>('total');
@@ -135,6 +141,11 @@ export function useRosterAxis<T extends MetricRow, D, R>({
     const [detail, setDetail] = useState<D[]>([]);
     const [detailLoading, setDetailLoading] = useState(false);
     const detailSeq = useRef(0);
+    type DetailKey = { selected: T | undefined; range: R; loadDetail: typeof loadDetail };
+    const requestedFor = useRef<DetailKey | null>(null);
+    // What `detail` currently describes; lets a freshly shown axis report
+    // "loading" on its first render instead of flashing an empty table.
+    const [detailFor, setDetailFor] = useState<DetailKey | null>(null);
 
     const visibleRows = useMemo(
         () => filterAndSort(roster, search, searchText, sortField, sortDirection, nameOf),
@@ -143,6 +154,14 @@ export function useRosterAxis<T extends MetricRow, D, R>({
     const pagedRows = useMemo(
         () => visibleRows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
         [visibleRows, page, rowsPerPage],
+    );
+
+    // Grand total across the whole axis roster (every row, not just the page
+    // or the current search filter) — each row's share % is its tokens over
+    // this. Matches the share the removed Top list computed.
+    const rosterTotal = useMemo(
+        () => roster.reduce((sum, row) => sum + getTotalTokens(row), 0),
+        [roster],
     );
 
     // Filtering/sorting/range can shrink the result set below the current page.
@@ -166,13 +185,18 @@ export function useRosterAxis<T extends MetricRow, D, R>({
     );
 
     useEffect(() => {
+        if (!enabled) return;
+        const last = requestedFor.current;
+        if (last && last.selected === selected && last.range === range && last.loadDetail === loadDetail) return;
+        const key: DetailKey = { selected, range, loadDetail };
+        requestedFor.current = key;
         const seq = ++detailSeq.current;
         setDetailLoading(true);
         loadDetail(selected, range)
-            .then((result) => { if (seq === detailSeq.current) setDetail(result); })
-            .catch(() => { if (seq === detailSeq.current) setDetail([]); })
+            .then((result) => { if (seq === detailSeq.current) { setDetail(result); setDetailFor(key); } })
+            .catch(() => { if (seq === detailSeq.current) { setDetail([]); setDetailFor(key); } })
             .finally(() => { if (seq === detailSeq.current) setDetailLoading(false); });
-    }, [selected, range, loadDetail]);
+    }, [selected, range, loadDetail, enabled]);
 
     const handleSort = (field: SortField) => {
         if (field === sortField) {
@@ -188,7 +212,10 @@ export function useRosterAxis<T extends MetricRow, D, R>({
         sortField, sortDirection, page, setPage, handleSort,
         visibleRows, pagedRows,
         selectedKey, setSelectedKey, selected,
-        detail, detailLoading,
+        detail,
+        detailLoading: detailLoading
+            || (enabled && !(detailFor && detailFor.selected === selected && detailFor.range === range && detailFor.loadDetail === loadDetail)),
+        rosterTotal,
     };
 }
 
@@ -204,6 +231,7 @@ export function RosterBreakdownTable<D extends MetricRow>({
     noUsageLabel,
     noUsageHint,
     usageMetricLabels,
+    shareLabel,
 }: {
     items: D[];
     rowKey: (item: D) => string;
@@ -212,12 +240,13 @@ export function RosterBreakdownTable<D extends MetricRow>({
     noUsageLabel: string;
     noUsageHint?: string;
     usageMetricLabels: UsageMetricLabels;
+    shareLabel: string;
 }) {
-    const theme = useTheme();
     const showCacheWrite = hasCacheWrites(items);
+    const shareTotal = items.reduce((sum, item) => sum + getTotalTokens(item), 0);
     if (items.length === 0) {
         return (
-            <Box sx={{ py: 4, textAlign: 'center', bgcolor: 'action.hover', borderRadius: 1.5 }}>
+            <Box sx={{ py: 4, textAlign: 'center', bgcolor: 'action.hover', borderRadius: radius.card }}>
                 <Typography variant="body1">{noUsageLabel}</Typography>
                 {noUsageHint && <Typography variant="body2">{noUsageHint}</Typography>}
             </Box>
@@ -237,26 +266,14 @@ export function RosterBreakdownTable<D extends MetricRow>({
         >
             <Table stickyHeader sx={{ minWidth: showCacheWrite ? 1080 : 980 }}>
                 <TableHead>
-                    <TableRow
-                        sx={{
-                            // Same translucent sticky-header background as the
-                            // roster table, so both tables read as one style.
-                            backgroundColor: alpha(theme.palette.background.paper, 0.8),
-                            '& .MuiTableCell-root': {
-                                fontWeight: 600,
-                                fontSize: fontSizes.sm,
-                                whiteSpace: 'nowrap',
-                                color: 'text.secondary',
-                                py: 1.25,
-                            },
-                        }}
-                    >
+                    <TableRow>
                         {identityColumns.map((col) => <TableCell key={col.key}>{col.label}</TableCell>)}
                         <UsageMetricHeaderCells
                             labels={usageMetricLabels}
                             showTotal
                             showCacheWrite={showCacheWrite}
                         />
+                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{shareLabel}</TableCell>
                     </TableRow>
                 </TableHead>
                 <TableBody>
@@ -278,6 +295,9 @@ export function RosterBreakdownTable<D extends MetricRow>({
                                 showTotal
                                 showCacheWrite={showCacheWrite}
                             />
+                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                {shareTotal > 0 ? `${((getTotalTokens(item) / shareTotal) * 100).toFixed(1)}%` : '—'}
+                            </TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

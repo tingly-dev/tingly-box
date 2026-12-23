@@ -16,7 +16,6 @@ import (
 
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
-	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"gopkg.in/yaml.v3"
 )
@@ -135,29 +134,6 @@ func WriteFileAtomic(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
-}
-
-// CredentialStore returns the protected-credential sqlite store shared by
-// request-time masking (AI Model API) and the admin credential CRUD (WebUI
-// Management API), building it on first use.
-//
-// The Config owns it for the same reason it owns the other stores: the store
-// holds a lazily-opened SQLite connection, and something has to be able to
-// close it. This used to be a free function handing out a fresh store per
-// call, which left a new connection behind on every credential-cache
-// refresh — i.e. on the request path.
-func (c *Config) CredentialStore() (*guardrailsutils.ProtectedCredentialStore, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if c.credentialStore != nil {
-		return c.credentialStore, nil
-	}
-	if c.ConfigDir == "" {
-		return nil, errors.New("config directory not set")
-	}
-	c.credentialStore = guardrailsutils.NewProtectedCredentialStore(DBPath(c.ConfigDir))
-	return c.credentialStore, nil
 }
 
 // applyGuardrailsDefaults ensures the global scenario has an extensions map so

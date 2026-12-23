@@ -3,8 +3,8 @@ package request
 import (
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -155,10 +155,10 @@ func TestConvertAnthropicV1ToResponsesRequest_FullConversion(t *testing.T) {
 // TestConvertAnthropicBetaToResponsesRequest_WithTemperature tests conversion with temperature
 func TestConvertAnthropicBetaToResponsesRequest_WithTemperature(t *testing.T) {
 	anthropicReq := &anthropic.BetaMessageNewParams{
-		Model:       anthropic.Model("claude-3-5-sonnet-latest"),
-		Messages:    []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("Test"))},
-		Temperature: anthropic.Opt(0.7),
+		Model:    anthropic.Model("claude-3-5-sonnet-latest"),
+		Messages: []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("Test"))},
 	}
+	anthropicReq.SetExtraFields(map[string]any{"temperature": 0.7})
 
 	result := ConvertAnthropicBetaToResponsesRequest(anthropicReq)
 
@@ -173,10 +173,10 @@ func TestConvertAnthropicBetaToResponsesRequest_WithTemperature(t *testing.T) {
 // TestConvertAnthropicV1ToResponsesRequest_WithTemperature tests v1 conversion with temperature
 func TestConvertAnthropicV1ToResponsesRequest_WithTemperature(t *testing.T) {
 	anthropicReq := &anthropic.MessageNewParams{
-		Model:       anthropic.Model("claude-3-5-sonnet-20241022"),
-		Messages:    []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("Test"))},
-		Temperature: anthropic.Opt(0.8),
+		Model:    anthropic.Model("claude-3-5-sonnet-20241022"),
+		Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("Test"))},
 	}
+	anthropicReq.SetExtraFields(map[string]any{"temperature": 0.8})
 
 	result := ConvertAnthropicV1ToResponsesRequest(anthropicReq)
 
@@ -252,4 +252,36 @@ func TestConvertAnthropicV1ToolChoiceToResponses(t *testing.T) {
 			assert.Equal(t, tt.expected, result.OfToolChoiceMode.Value)
 		})
 	}
+}
+
+// TestConvertAnthropicV1ToResponsesRequest_ExplicitZeroSampling guards the
+// "explicit 0 vs unset" rule: temperature/top_p sent as 0 are meaningful and
+// must survive the conversion, while omitted fields stay omitted.
+func TestConvertAnthropicV1ToResponsesRequest_ExplicitZeroSampling(t *testing.T) {
+	t.Run("explicit zeros are preserved", func(t *testing.T) {
+		req := &anthropic.MessageNewParams{
+			Model:    anthropic.Model("claude-3-5-sonnet-20241022"),
+			Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("Test"))},
+		}
+		SetSamplingExtras(req, ParamOpt(0.0), ParamOpt(0.0))
+
+		result := ConvertAnthropicV1ToResponsesRequest(req)
+
+		assert.True(t, result.Temperature.Valid(), "explicit temperature 0 must be kept")
+		assert.Equal(t, 0.0, result.Temperature.Value)
+		assert.True(t, result.TopP.Valid(), "explicit top_p 0 must be kept")
+		assert.Equal(t, 0.0, result.TopP.Value)
+	})
+
+	t.Run("omitted fields stay omitted", func(t *testing.T) {
+		req := &anthropic.MessageNewParams{
+			Model:    anthropic.Model("claude-3-5-sonnet-20241022"),
+			Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("Test"))},
+		}
+
+		result := ConvertAnthropicV1ToResponsesRequest(req)
+
+		assert.False(t, result.Temperature.Valid())
+		assert.False(t, result.TopP.Valid())
+	})
 }

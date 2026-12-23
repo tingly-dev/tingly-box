@@ -8,28 +8,22 @@ import (
 )
 
 func TestExpandMCPRuntimeEnvRefs(t *testing.T) {
+	t.Setenv("SOME_VAR", "expanded")
 	cfg := &typ.MCPRuntimeConfig{
 		Sources: []typ.MCPSourceConfig{
 			{
-				ID:        "advisor",
+				ID:        "custom",
 				Enabled:   typ.BoolPtr(true),
-				Transport: "advisor",
+				Transport: "stdio",
 				Env: map[string]string{
 					"SOME_VAR": "${SOME_VAR}",
-				},
-				Advisor: &typ.AdvisorConfig{
-					ProviderUUID: "abc-123",
-					Model:        "gpt-4.1",
 				},
 			},
 		},
 	}
 
-	// ProviderUUID and Model are plain strings — no expansion needed.
-	// SOME_VAR is unresolved so it may appear as an issue, but advisor fields are clean.
 	_ = ExpandMCPRuntimeEnvRefs(cfg)
-	require.Equal(t, "abc-123", cfg.Sources[0].Advisor.ProviderUUID)
-	require.Equal(t, "gpt-4.1", cfg.Sources[0].Advisor.Model)
+	require.Equal(t, "expanded", cfg.Sources[0].Env["SOME_VAR"])
 }
 
 func TestValidateEnabledMCPSourceEnvRefs(t *testing.T) {
@@ -37,7 +31,7 @@ func TestValidateEnabledMCPSourceEnvRefs(t *testing.T) {
 	disabled := typ.BoolPtr(false)
 	sources := []typ.MCPSourceConfig{
 		{
-			// Non-advisor transport — env refs are validated.
+			// stdio transport — env refs are validated.
 			ID:        "custom-enabled",
 			Enabled:   enabled,
 			Transport: "stdio",
@@ -53,22 +47,19 @@ func TestValidateEnabledMCPSourceEnvRefs(t *testing.T) {
 			},
 		},
 		{
-			// Advisor transport — env refs are skipped regardless of enabled state.
-			ID:        "advisor-enabled",
+			// In-process transport — env refs are skipped regardless of enabled state.
+			ID:        "inprocess-enabled",
 			Enabled:   enabled,
-			Transport: "advisor",
+			Transport: string(TransportInProcess),
 			Env: map[string]string{
 				"MISSING_KEY": "${MISSING_KEY}",
-			},
-			Advisor: &typ.AdvisorConfig{
-				ProviderUUID: "uuid-123",
 			},
 		},
 	}
 
 	issues := ValidateEnabledMCPSourceEnvRefs(sources)
 	// Only the enabled stdio source's missing env var should be reported.
-	// Disabled source and advisor transport source are both skipped.
+	// Disabled source and in-process source are both skipped.
 	require.NotEmpty(t, issues)
 	for _, issue := range issues {
 		require.Equal(t, "custom-enabled", issue.SourceID)

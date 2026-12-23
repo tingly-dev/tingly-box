@@ -1,4 +1,5 @@
 import {Box, Card, CardContent, Collapse, Stack,} from '@mui/material';
+import type { Limits } from './limits/LimitsEditor';
 import {alpha, styled} from '@mui/material/styles';
 import React, {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -20,12 +21,15 @@ import {
     SmartOpNode,
     TierNode,
 } from '@/components/nodes';
-import NodeTooltip from '@/components/nodes/NodeTooltip';
 import ModelRequestHeader from '@/components/ModelRequestHeader';
+import type { LimitField } from '@/components/rule-card/LimitsChip';
 import {TierGuideDialog} from '@/components/tier/TierGuideDialog';
 import type {Provider} from '../types/provider';
 import type {ConfigRecord} from './RoutingGraphTypes';
 import {useResponsesToggle} from '@/hooks/useResponsesToggle';
+import { overlay } from '@tingly/ui/theme/overlay';
+import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { PhoneRuleTargets } from '@/components/rule-card/PhoneRuleTargets';
 
 // Routing mode controls display behavior
 export type RoutingMode = 'smart' | 'direct' | 'auto';
@@ -85,10 +89,12 @@ export interface UnifiedRoutingGraphProps {
     guideMode?: boolean;
 
     // Callbacks
-    onUpdateRecord?: (field: keyof ConfigRecord, value: any) => void;
+    /** Resolves to false when the save failed (RuleCard's updateField). */
+    onUpdateRecord?: (field: keyof ConfigRecord, value: any) => void | Promise<boolean>;
     onServiceNodeClick?: (serviceUuid: string) => void;
     onEditProvider?: (providerUuid: string) => void;
     onTierChange?: (serviceUuid: string, tier: number) => void;
+    onLimitsChange?: (serviceUuid: string, limits: Limits) => void;
     onDeleteService?: (serviceUuid: string) => void;
     onAddService?: (tier?: number) => void;
     onToggleExpanded?: () => void;
@@ -139,7 +145,7 @@ const StyledCard = styled(Card, {
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(0,0,0,0.03) 10px, rgba(0,0,0,0.03) 20px)',
+            backgroundImage: `repeating-linear-gradient(45deg, transparent, transparent 10px, ${overlay.hatch} 10px, ${overlay.hatch} 20px)`,
             pointerEvents: 'none',
             borderRadius: theme.shape.borderRadius,
         },
@@ -184,6 +190,7 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                                                                             onServiceNodeClick,
                                                                             onEditProvider,
                                                                             onTierChange,
+                                                                            onLimitsChange,
                                                                             onDeleteService,
                                                                             onAddService,
                                                                             onToggleExpanded,
@@ -203,6 +210,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                                                                         }) => {
     const {t} = useTranslation();
     const isExpanded = !collapsible || expanded;
+    // Phone shell: no room for the graph — the rule's targets are a list.
+    const phone = usePhoneShell();
 
     // Ref for the scrollable container
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -383,6 +392,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                                 onDelete={() => onDeleteService?.(p.uuid)}
                                 onNodeClick={() => onServiceNodeClick?.(p.uuid)}
                                 onEditProvider={onEditProvider}
+                                ruleUuid={record.uuid}
+                                onLimitsChange={onLimitsChange ? (limits) => onLimitsChange(p.uuid, limits) : undefined}
                                 showTier={false}
                                 forceShowActions={shouldShowActions ?? (hoveredTier === group.tier)}
                                 onMoveTierUp={group.tier > 0 && onTierChange ? () => onTierChange(p.uuid, group.tier - 1) : undefined}
@@ -410,7 +421,7 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 })}
             </Box>
         );
-    }, [pendingTier, t, tierGroups, active, saving, record.providers.length, getApiStyle, providers, onDeleteService, onServiceNodeClick, onEditProvider, onTierChange, onAddService, hoveredTier, guideMode, handleShowGuide]);
+    }, [pendingTier, t, tierGroups, active, saving, record.providers.length, getApiStyle, providers, onDeleteService, onServiceNodeClick, onEditProvider, onTierChange, onLimitsChange, record.uuid, onAddService, hoveredTier, guideMode, handleShowGuide]);
 
     // Render smart rules section
     const renderSmartRules = () => {
@@ -479,8 +490,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 ) : null}
 
                 {/* Add condition sits in the condition column; the turn-off node lines up with the service column.
-                    The whole row is optional controls: it folds away at rest (the nodes themselves stay
-                    full-size — the row carries the quiet behavior). */}
+                    The whole row is optional controls: it is transparent at rest but keeps its place, so
+                    hovering the rule never changes its height (the row carries the quiet behavior). */}
                 <Box className={ROUTE_GRAPH_QUIET_ROW_CLASS}>
                     <GraphRow>
                         <NodeContainer>
@@ -539,8 +550,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
         const addCondition = !showSmartRouting;
         if (!addCondition && !canAddFallbackTier) return null;
         return (
-            // Optional controls only: the row folds away at rest, so no blank
-            // strip is reserved under the tiers (nodes stay full-size).
+            // Optional controls only: the row is transparent at rest but keeps
+            // its place, so hovering the rule never changes its height.
             <Box className={ROUTE_GRAPH_QUIET_ROW_CLASS}>
                 <GraphRow>
                     <NodeContainer sx={{width: SMART_NODE_STYLES.width}}>
@@ -570,6 +581,28 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
         );
     };
 
+    // Only the scenario determines which limit controls are available. The
+    // editor supports any combination; rule flags keep their own semantics.
+    const limitFields: LimitField[] = [];
+    if (onUpdateRecord && !guideMode) {
+        const scenario = record.scenario?.split(':')[0];
+        if (scenario === 'claude_code') {
+            limitFields.push({
+                kind: 'maxOutput',
+                value: record.flags?.maxOutputTokens || 0,
+                onChange: (value) => onUpdateRecord('flags', { ...record.flags, maxOutputTokens: value || undefined }),
+            });
+        }
+        if (scenario === 'codex') {
+            limitFields.push({
+                kind: 'compact',
+                value: record.flags?.codexCompactPercent || 0,
+                context1M: record.flags?.context1m || false,
+                onChange: (value) => onUpdateRecord('flags', { ...record.flags, codexCompactPercent: value || undefined }),
+            });
+        }
+    }
+
     return (
         <StyledCard active={active}>
             {/* Header Section - Using ModelRequestHeader with all elements integrated */}
@@ -585,21 +618,20 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 isExpanded={isExpanded}
                 onToggleExpanded={onToggleExpanded}
                 context1M={record.flags?.context1m || false}
-                onContext1MToggle={() => {
+                onContext1MToggle={async () => {
                     const newState = !(record.flags?.context1m || false);
                     // Update the flags
                     const updatedFlags = { ...record.flags, context1m: newState };
-                    onUpdateRecord?.('flags', updatedFlags);
-                    // Notify parent for scenario-specific handling
+                    // Notify the parent once the rule is saved: a Claude Code
+                    // re-apply reads the flag from the saved rule.
+                    if (await onUpdateRecord?.('flags', updatedFlags) === false) return;
                     onContext1MToggle?.(newState, record.uuid);
                 }}
                 endpointSelection={endpointSelection}
                 responsesProbing={responsesProbing}
                 onEndpointSelect={handleEndpointSelect}
-                onCompactChange={record.scenario === 'codex' ? (percent) => {
-                    onUpdateRecord?.('flags', { ...record.flags, codexCompactPercent: percent || undefined });
-                } : undefined}
-                compactPercent={record.flags?.codexCompactPercent || 0}
+                limits={limitFields}
+                limitsSaving={saving}
                 endpointApplicable={endpointApplicable}
                 pluginsCount={pluginsCount}
                 onPluginsClick={onPluginsClick}
@@ -619,6 +651,22 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
 
             {/* Graph Content */}
             <Collapse in={isExpanded} timeout="auto" unmountOnExit>
+                {phone ? (
+                    <PhoneRuleTargets
+                        record={record}
+                        providers={providers}
+                        active={active}
+                        saving={saving}
+                        onServiceNodeClick={onServiceNodeClick}
+                        onEditProvider={onEditProvider}
+                        onTierChange={onTierChange}
+                        onLimitsChange={onLimitsChange}
+                        onDeleteService={onDeleteService}
+                        onAddService={onAddService}
+                        onAddServiceToSmartRule={onAddServiceToSmartRule}
+                        onDeleteServiceFromSmartRule={onDeleteServiceFromSmartRule}
+                    />
+                ) : (
                 <CardContent sx={{pt: 0, pb: 0.25, '&:last-child': {pb: 0.25}}}>
                     <Stack spacing={graph.stackSpacing}>
                         {/* Graph row: scrollable graph + pinned extensions card */}
@@ -657,6 +705,7 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                         </Box>
                     </Stack>
                 </CardContent>
+                )}
             </Collapse>
         </StyledCard>
     );

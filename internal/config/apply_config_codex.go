@@ -14,6 +14,7 @@ import (
 	"time"
 
 	tomlpkg "github.com/pelletier/go-toml/v2"
+	"github.com/tingly-dev/tingly-box/internal/protocol/thinking"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -67,6 +68,11 @@ type CodexPrefs struct {
 	// (catalog slug -> percent), filled by the server from the rules'
 	// codex_compact_percent flag. Never read from a request.
 	ModelAutoCompactPercent map[string]int `json:"-"`
+	// ModelThinkingLevels carries each model's thinking level set (catalog
+	// slug -> levels), filled by the server from the rules
+	// (BuildThinkingLevelsFromRules). Models absent keep the default presets.
+	// json:"-" so a request can never set it.
+	ModelThinkingLevels map[string][]string `json:"-"`
 }
 
 // codexLegacySupportsSummariesKey is the config.toml key older versions wrote;
@@ -237,22 +243,13 @@ func isTinglyManagedCodexConfig(cfg map[string]interface{}) bool {
 // never-configured machine reads as "not applied" and the form falls back to
 // defaults.
 func ReadCodexConfig() (prefs *CodexPrefs, writeCatalog bool, exists bool, err error) {
-	homeDir, err := os.UserHomeDir()
+	cfg, ok, err := readCodexConfigTOML()
 	if err != nil {
-		return nil, false, false, fmt.Errorf("failed to get home directory: %w", err)
+		return nil, false, false, err
 	}
-	targetPath := filepath.Join(homeDir, ".codex", "config.toml")
-
-	data, readErr := os.ReadFile(targetPath)
-	if readErr != nil {
-		// Missing file is not an error — first-time setup, no applied state.
-		return DefaultCodexPrefs(), false, false, nil
-	}
-
-	cfg := map[string]interface{}{}
-	if err := tomlpkg.Unmarshal(data, &cfg); err != nil {
-		// Unparseable file: surface the error but still report non-existence so
-		// the form falls back to defaults rather than showing a blank state.
+	if !ok {
+		// Missing or unparseable file: no applied state, so the form falls
+		// back to defaults rather than showing a blank state.
 		return DefaultCodexPrefs(), false, false, nil
 	}
 
@@ -399,7 +396,8 @@ func ApplyCodexConfigWithContextWindows(baseURL string, models []string, prefs *
 // RenderCodexConfigTOML returns the TOML that would be written to a fresh
 // ~/.codex/config.toml — i.e. the merge applied to an empty starting point.
 // Used by the preview endpoint so the UI can show exactly what's pending.
-func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, writeCatalog bool, bearerToken string) ([]byte, error) {
+// respectSystemProxy adds `[features] respect_system_proxy = true`.
+func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, writeCatalog bool, bearerToken string, respectSystemProxy bool) ([]byte, error) {
 	catalogPathForConfig := ""
 	if len(models) > 0 && writeCatalog {
 		// Guard against environments where UserHomeDir returns "" with no
@@ -412,6 +410,9 @@ func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, w
 	}
 	cfg := map[string]interface{}{}
 	mergeCodexConfig(cfg, baseURL, models, catalogPathForConfig, prefs, bearerToken)
+	if respectSystemProxy {
+		setCodexRespectSystemProxy(cfg, true)
+	}
 	return tomlpkg.Marshal(cfg)
 }
 
@@ -419,8 +420,9 @@ func RenderCodexConfigTOML(baseURL string, models []string, prefs *CodexPrefs, w
 // preserving everything else. See ApplyCodexConfig for the contract.
 //
 // catalogPath is the absolute path to write into `model_catalog_json`. Pass
-// "" to leave that key untouched (e.g. when no models are configured — we
-// don't want to point Codex at a file we never wrote).
+// "" to not write one (e.g. when no models are configured — we don't want to
+// point Codex at a file we never wrote); a pointer to tingly's own catalog
+// left by an earlier apply is then dropped, any other path is left alone.
 //
 // bearerToken, when non-empty, is written into the tingly-box provider stanza
 // as `experimental_bearer_token` (with `requires_openai_auth = true`). This is
@@ -444,6 +446,11 @@ func mergeCodexConfig(cfg map[string]interface{}, baseURL string, models []strin
 	cfg["model_provider"] = codexGatewayProviderName
 	if catalogPath != "" {
 		cfg["model_catalog_json"] = catalogPath
+	} else if cur, _ := cfg["model_catalog_json"].(string); filepath.Base(cur) == codexModelCatalogFile {
+		// Not writing the catalog now: stop pointing at the one an earlier
+		// apply left, which would go stale as the rules change. A catalog the
+		// user set up themselves is not ours to remove.
+		delete(cfg, "model_catalog_json")
 	}
 
 	providers, _ := cfg["model_providers"].(map[string]interface{})
@@ -522,16 +529,6 @@ func RenderCodexModelCatalog(models []string, contextWindows map[string]int) ([]
 func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string]int, prefs *CodexPrefs) ([]byte, error) {
 	effectivePct, compactPct := prefs.contextHeadroom()
 	supportsSummaries := prefs != nil && strings.TrimSpace(prefs.SupportsReasoningSummaries) == "true"
-	// supported_reasoning_levels is Vec<ReasoningEffortPreset>, not a bare
-	// string list — each element is an {effort, description} object. Values
-	// mirror Codex's bundled catalog for GPT-5 so /model shows the familiar
-	// presets.
-	reasoningPresets := []map[string]interface{}{
-		{"effort": "minimal", "description": "Minimal reasoning for the fastest responses"},
-		{"effort": "low", "description": "Fast responses with lighter reasoning"},
-		{"effort": "medium", "description": "Balances speed and reasoning depth for everyday tasks"},
-		{"effort": "high", "description": "Greater reasoning depth for complex problems"},
-	}
 	entries := make([]map[string]interface{}, 0, len(models))
 	for _, model := range models {
 		// Per-model override (e.g. 1M context); indexing a nil map is safe.
@@ -542,12 +539,13 @@ func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string
 			maxContextWindow = cw
 		}
 
+		presets, defaultLevel := codexReasoningLevels(prefs, model)
 		entries = append(entries, map[string]interface{}{
 			"slug":                             model,
 			"display_name":                     model,
 			"description":                      "Tingly Box managed model",
-			"supported_reasoning_levels":       reasoningPresets,
-			"default_reasoning_level":          "medium",
+			"supported_reasoning_levels":       presets,
+			"default_reasoning_level":          defaultLevel,
 			"shell_type":                       "shell_command",
 			"visibility":                       "list",
 			"supported_in_api":                 true,
@@ -572,6 +570,80 @@ func RenderCodexModelCatalogWithPrefs(models []string, contextWindows map[string
 		"models":  entries,
 	}
 	return json.MarshalIndent(payload, "", "  ")
+}
+
+// codexDefaultReasoningLevels is the level list a catalog entry gets when the
+// model's thinking levels are unknown. It mirrors Codex's bundled catalog for
+// GPT-5 so /model shows the familiar presets.
+var codexDefaultReasoningLevels = []string{thinking.LevelMinimal, thinking.LevelLow, thinking.LevelMedium, thinking.LevelHigh}
+
+// codexReasoningDescriptions describes each preset in Codex's /model picker,
+// keyed by ladder level.
+var codexReasoningDescriptions = map[string]string{
+	thinking.LevelOff:     "No reasoning, for the fastest responses",
+	thinking.LevelNone:    "No reasoning, for the fastest responses",
+	thinking.LevelMinimal: "Minimal reasoning for the fastest responses",
+	thinking.LevelLow:     "Fast responses with lighter reasoning",
+	thinking.LevelMedium:  "Balances speed and reasoning depth for everyday tasks",
+	thinking.LevelHigh:    "Greater reasoning depth for complex problems",
+	thinking.LevelXHigh:   "Extra reasoning depth for the hardest problems",
+	thinking.LevelMax:     "Maximum reasoning depth",
+	thinking.LevelUltra:   "Beyond maximum reasoning depth",
+}
+
+// codexEffort spells a level the way Codex's ReasoningEffort does: "off" is
+// Codex's "none"; every other level (custom ones included) is sent as is.
+func codexEffort(level string) string {
+	if level == thinking.LevelOff {
+		return thinking.LevelNone
+	}
+	return level
+}
+
+// codexReasoningLevels builds one catalog entry's supported_reasoning_levels
+// and default_reasoning_level. The levels are the model's own set from the
+// rules (ModelThinkingLevels), else the default presets; "off" and "none"
+// become one "none" entry, and custom levels get a generic description. The
+// default is the Quick form's model_reasoning_effort ("medium" when unset)
+// clamped into the list, so it is always one of the listed levels.
+//
+// supported_reasoning_levels is Vec<ReasoningEffortPreset>, not a bare string
+// list — each element is an {effort, description} object.
+func codexReasoningLevels(prefs *CodexPrefs, model string) ([]map[string]interface{}, string) {
+	levels := codexDefaultReasoningLevels
+	if prefs != nil {
+		if own := thinking.NormalizeLevels(prefs.ModelThinkingLevels[model]); len(own) > 0 {
+			levels = own
+		}
+	}
+	presets := make([]map[string]interface{}, 0, len(levels))
+	listed := map[string]bool{}
+	for _, l := range levels {
+		effort := codexEffort(l)
+		if listed[effort] {
+			continue
+		}
+		listed[effort] = true
+		desc, ok := codexReasoningDescriptions[l]
+		if !ok {
+			desc = "Custom reasoning level"
+		}
+		presets = append(presets, map[string]interface{}{"effort": effort, "description": desc})
+	}
+	want := thinking.LevelMedium
+	if prefs != nil && prefs.ModelReasoningEffort != "" {
+		want = prefs.ModelReasoningEffort
+	}
+	def := thinking.Clamp(want, levels)
+	if !slices.Contains(levels, def) {
+		// A custom effort the model doesn't list: take medium's place instead.
+		def = thinking.Clamp(thinking.LevelMedium, levels)
+	}
+	if !slices.Contains(levels, def) {
+		// Only custom levels: nothing to clamp to, take the first.
+		def = levels[0]
+	}
+	return presets, codexEffort(def)
 }
 
 // restoreCodexCatalogHeadroom reads the headroom percentages back from the
@@ -629,7 +701,7 @@ func codexAutoCompactTokenLimit(contextWindow int) int {
 
 // BuildContextWindowsFromRules maps each active Codex rule carrying the
 // context_1m flag to the 1M context window. Keys are the rules' request
-// models verbatim — exactly the names collectCodexRuleModels feeds into the
+// models verbatim — exactly the names agent.ScenarioRuleModels feeds into the
 // catalog — so the override always lands on its catalog entry.
 func BuildContextWindowsFromRules(cfg *Config) map[string]int {
 	contextWindows := make(map[string]int)
@@ -658,6 +730,29 @@ func BuildCompactPercentsFromRules(cfg *Config) map[string]int {
 		}
 	}
 	return percents
+}
+
+// BuildThinkingLevelsFromRules maps each active Codex rule to its thinking
+// level set (rule thinking_levels flag, else the catalog entry of the model
+// its first active service sends to), keyed like BuildContextWindowsFromRules.
+// Rules with no known set are absent: they keep the default presets.
+func BuildThinkingLevelsFromRules(cfg *Config) map[string][]string {
+	out := make(map[string][]string)
+	tm := cfg.GetTemplateManager()
+	for _, rule := range cfg.GetRequestConfigs() {
+		if rule.GetScenario() != typ.ScenarioCodex || !rule.Active {
+			continue
+		}
+		model := strings.TrimSpace(rule.RequestModel)
+		if model == "" {
+			continue
+		}
+		provider, target := cfg.PrimaryRuleService(rule)
+		if levels := tm.EffectiveThinkingLevels(rule.Flags.ThinkingLevels, provider, target); len(levels) > 0 {
+			out[model] = levels
+		}
+	}
+	return out
 }
 
 var codexProfileKeyInvalid = regexp.MustCompile(`[^A-Za-z0-9_-]`)

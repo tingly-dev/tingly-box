@@ -50,7 +50,7 @@ export function reloadProjectList(): void {
     if (document.visibilityState === 'hidden') return;
     const request = ++store.latest;
     store.sinceFetch = new Map();
-    unwrap(api.GET('/api/v1/projects'))
+    readList()
         .then((r) => {
             if (request !== store.latest) return;
             let list = r.projects;
@@ -105,7 +105,52 @@ function applyEvent(ev: ProjectEvent) {
         // A memory change ({memory}) is not on the row.
         if (!d.id) return;
         if (!patchRow(d.id, (p) => (d.archived_at ? null : { ...p, ...d })) && !d.archived_at) reloadProjectListSoon();
+    } else if (ev.type === 'thread_event' && (ev.data as { kind?: string } | null)?.kind === 'decision') {
+        // A decision card was asked, answered or closed: the row's open decisions changed.
+        reloadProjectListSoon();
     }
+}
+
+/**
+ * Stars or unstars a project (the same `starred` field as the project page's
+ * star). The row moves at once; a failed save puts it back and throws.
+ */
+export async function setProjectStarred(id: string, starred: boolean): Promise<void> {
+    patchRow(id, (p) => ({ ...p, starred }));
+    try {
+        await unwrap(api.PATCH('/api/v1/projects/{id}', { params: { path: { id } }, body: { starred } }));
+    } catch (e) {
+        patchRow(id, (p) => ({ ...p, starred: !starred }));
+        throw e;
+    }
+    window.dispatchEvent(new Event(PROJECTS_CHANGED));
+}
+
+type ReadList = () => Promise<{ projects: ProjectSummary[] }>;
+
+const ownRead: ReadList = () => unwrap(api.GET('/api/v1/projects'));
+let readList: ReadList = ownRead;
+
+/**
+ * Where the list is read from: the host's shared read (ProjectsHost.readProjects)
+ * or, without it, a request of the list's own.
+ */
+export function setProjectListSource(source: ReadList | undefined): void {
+    readList = source ?? ownRead;
+}
+
+type AllEvents =(onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;
+
+const ALL_EVENTS_URL = '/api/v1/projects/events';
+let allEvents: AllEvents = (on, reopen) => openEventStream(ALL_EVENTS_URL, on, reopen);
+
+/**
+ * Where the stream comes from: the host's shared one (ProjectsHost.allEvents)
+ * or, without it, a connection of the list's own. Takes effect on the next
+ * start; the provider sets it before any page subscribes.
+ */
+export function setAllEventsSource(source: AllEvents | undefined): void {
+    allEvents = source ?? ((on, reopen) => openEventStream(ALL_EVENTS_URL, on, reopen));
 }
 
 const onEvent = (ev: ProjectEvent) => {
@@ -123,7 +168,7 @@ function start(): () => void {
     const poll = window.setInterval(reloadProjectList, POLL_MS);
     window.addEventListener(PROJECTS_CHANGED, reloadProjectListSoon);
     document.addEventListener('visibilitychange', reloadProjectListSoon);
-    const close = openEventStream('/api/v1/projects/events', onEvent, onOpen);
+    const close = allEvents(onEvent, onOpen);
     return () => {
         store.latest++;
         store.sinceFetch = null;

@@ -95,9 +95,8 @@ func builtinScenarioDescriptorFor(scenario RuleScenario) ScenarioDescriptor {
 			AllowDirectPathUse: true,
 		}
 	// ScenarioImagePrompt: the chat model of the Image rail's prompt tools,
-	// Image to Prompt and Idea to Prompt (.design/image-to-prompt.md,
-	// .design/idea-to-prompt.md), its own scenario so the rules their
-	// pickers create stay out of openai's.
+	// Image to Prompt and Idea to Prompt (.design/image-prompt-assistant.md).
+	// Keep picker-created rules out of the general OpenAI scenario.
 	case ScenarioCustom, ScenarioClaudeDesktop, ScenarioSmartGuide, ScenarioImagePrompt:
 		return ScenarioDescriptor{
 			ID:                 scenario,
@@ -117,6 +116,15 @@ func builtinScenarioDescriptorFor(scenario RuleScenario) ScenarioDescriptor {
 			AllowRuleBinding:   true,
 			AllowDirectPathUse: true,
 		}
+	case ScenarioAmp:
+		// Amp's provider paths speak Anthropic Messages or an OpenAI-style
+		// format, so Amp rules must resolve for either transport.
+		return ScenarioDescriptor{
+			ID:                 scenario,
+			SupportedTransport: []ScenarioTransport{TransportOpenAI, TransportAnthropic},
+			AllowRuleBinding:   true,
+			AllowDirectPathUse: true,
+		}
 	case ScenarioCodex, ScenarioOpenCode, ScenarioPi, ScenarioWorkBuddy, ScenarioXcode, ScenarioVSCode, ScenarioCursor:
 		return ScenarioDescriptor{
 			ID:                 scenario,
@@ -124,9 +132,15 @@ func builtinScenarioDescriptorFor(scenario RuleScenario) ScenarioDescriptor {
 			AllowRuleBinding:   true,
 			AllowDirectPathUse: true,
 		}
+	case ScenarioVModel:
+		// The fixed VModel endpoint selects builtin models by ID directly.
+		return ScenarioDescriptor{
+			ID:                 scenario,
+			SupportedTransport: []ScenarioTransport{TransportOpenAI, TransportAnthropic},
+			AllowRuleBinding:   false,
+			AllowDirectPathUse: true,
+		}
 	case ScenarioDsh:
-		// DeepSeek Harness: the provider layer is a plugin, so the emitted
-		// protocol is not fixed — accept both OpenAI and Anthropic transports.
 		return ScenarioDescriptor{
 			ID:                 scenario,
 			SupportedTransport: []ScenarioTransport{TransportOpenAI, TransportAnthropic},

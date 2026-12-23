@@ -2,13 +2,15 @@
 
 Guardrails adds rule-based safety checks around model output, tool calls, tool results, and protected credentials.
 
+Open **Gateway → Power-ups → Guardrails**. If it is missing, enable Guardrails in **Preferences → Power-ups**. See [Gateway navigation](./user-manual.md#gateway-navigation) for phone access.
+
 ## What Guardrails manages
 
 Guardrails is organized into three user-facing areas:
 
 - **Policies**: Define concrete rules.
 - **Policy Groups**: Organize policies and control which policy sets are active.
-- **Protected Credentials**: Store secrets that should be masked before model access.
+- **Secrets** (protected credentials): Store secrets that should be masked before model access.
 
 Built-in policies are shown directly inside the Policies page under the matching category. They start disabled and can be enabled manually.
 
@@ -170,7 +172,7 @@ When a protected credential is enabled:
 - the real secret is replaced with an alias before content is sent to the model
 - the real value is restored locally when needed for tool execution or local handling
 
-This means credential masking is driven directly by the Protected Credentials page, not by creating a dedicated mask policy.
+This means credential masking is driven directly by the **Secrets** page, not by creating a dedicated mask policy.
 
 ## Built-in policies
 

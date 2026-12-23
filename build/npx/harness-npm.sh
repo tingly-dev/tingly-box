@@ -223,7 +223,7 @@ build_shim() { # <pkg dir> <built list> <version>
 	  while read -r name; do name="${name%$'\r'}"; [ -n "$name" ] && npm pkg set "optionalDependencies.${name}=${ver}"; done < "$list"
 	  sed -i.bak "s|const BINARY_RELEASE_BRANCH = .*|const BINARY_RELEASE_BRANCH = 'v$ver';|g" bin.js && rm -f bin.js.bak
 	  # the real registry for esbuild: the user config points npm at the local one
-	  npm_config_registry="$REAL_REGISTRY" npx --yes esbuild@0.25.9 bin.js --bundle --platform=node --target=node18 \
+	  npm_config_registry="$REAL_REGISTRY" npx --yes esbuild@0.25.9 bin.js --bundle --minify --platform=node --target=node18 \
 		--format=esm --external:@aws-sdk/client-s3 \
 		--banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
 		--outfile=bin.bundled.js --log-level=warning || exit 1
@@ -267,7 +267,7 @@ ls "$(npm_mods "$CLI_PREFIX")/tingly-box/node_modules/@tingly-dev" 2>/dev/null |
 
 set_cache_env "$FRESH/cache-cli"
 OUT="$(env "${CACHE_ENV[@]}" "$(npm_bin "$CLI_PREFIX" tingly-box)" version 2>&1)"
-echo "$OUT" | grep -q "Installing binary from @tingly-dev/tingly-box-.*@$VERSION" && ! echo "$OUT" | grep -q "Downloading" \
+echo "$OUT" | grep -q "preparing Tingly Box from @tingly-dev/tingly-box-.*@$VERSION" && ! echo "$OUT" | grep -q "Downloading" \
 	&& pass "first run installed the binary from the platform package, nothing downloaded" || { fail "first run did not use the platform package"; echo "$OUT" | head -5; }
 echo "$OUT" | grep -Eq "Version:[[:space:]]+${TAG}[[:space:]]*\$" \
 	&& pass "the binary reports $TAG (built from this tree)" || { fail "binary version is not $TAG"; echo "$OUT" | grep Version; }

@@ -10,6 +10,9 @@
 > `internal/db/bot_access_store.go`; this does not assert that every UX and
 > platform acceptance criterion in §20 is complete. This document owns the
 > final model; migration history is separate in `remote-storage.md`.
+>
+> 2026-12 group-chat permission audit: findings, fixes and the remaining
+> product decisions are in §21.
 
 本文延续 `.design/bot-arch.md` 的「Bot 是连接资源」结论，但将其中面向产品的
 `Consumer` 正式收敛为 **Capability**，并重新定义会话访问控制。
@@ -413,6 +416,44 @@ Remote Control 表示人通过 IM 控制 Tingly-Box / agent。
 approval button              → remote_control.approve
 /cd, file access, shell      → remote_control.start + remote_control.privileged
 ```
+
+特权动作（2026-11-04 重新划分，原因见 6.2.1）：在**直聊**里，从运维注册的文件夹和项目中**选择**只需
+`remote_control.start`：`/dir`、`/dir N`、`/project`、`/project N`、文件夹列表按钮和菜单的 project 按钮。
+**命名自由路径**需要 `remote_control.privileged`：`/cd <路径>`、`/dir <路径>`、目录浏览器（`bind:*`、`action:bind`）和发文件。
+**群聊**里工作目录被全体成员共用，这几条命令及相关按钮仍全部需要 privileged。`/dir` 的参数只有为空或
+`bot.ParseListNumber` 认的正整数才算选择，否则是路径——闸门与命令处理器共用这一个函数。
+
+**群聊里改会话/权限模式的命令也需要 privileged**（2026-12 审查补充，原因见 §21）：`/yolo`（关闭工具审批，
+`bypassPermissions`）、`/new`、`/clear`、`/session`（把群切到新会话或另一个线程）。它们在**直聊**里仍是
+`remote_control.start`——直聊的配对 peer 有权决定自己的会话怎么跑，且新配对默认 privileged=deny，改成
+privileged 会让直聊的 `/yolo` 静默失效。`/stop`、`/btw`、`/status`、`/verbose`、`/compact` 保持 start；
+`/stop` 是安全阀，任何能控制的成员都可以停掉失控的回合（这是产品语义，见 §21 的待拍板项）。
+
+命令按 `imbot.ParseSlashCommand(text, group)` 识别，`group` 是入站消息的聊天类型：群聊里 `/dir@bot`、`@bot /dir`、
+`@bot/dir`、`<@U1> /dir`、全角 `／dir` 与 `/dir` 同级；单聊里只有朴素的 `/dir`（容忍空白和全角斜杠），带 mention
+的写法是普通文本。闸门与 `HandleMessage` 必须用同一个解析器、同一个 group，否则特权命令会被当成
+`remote_control.start`。有待答审批时，文件夹命令仍按各自的动作判断，不会被当成 approve。
+
+被拒的特权动作，如果聊天本来可以 start，闸门回一句“需要‘任意文件夹和文件’权限”，指向管理界面里同名的开关，
+不再沉默；连 start 都没有的聊天、群里发的文件（只是聊天内容）不回，避免向未授权方泄露信息。`/help` 只列聊天能跑的
+命令（宿主通过 context 把与闸门同一个 authorizer 的 `bot.PrivilegeChecker` 交给 consumer）。管理界面 `BotAccessDialog`
+给每个能遥控的直聊、每个已授权的群成员一个开关，单行写 `remote_control.privileged`；“可遥控”预设保留已有授权，
+“无权限”和“仅通知”连同授权一起收回，授权从不作为副作用被打开。
+
+#### 6.2.1 为什么 `/cd`、`/dir`、`/project` 是特权（2026-11-04）
+
+PR #2360 把 `/dir` 从“本聊天用过的目录”改成“Projects 注册的全部文件夹”，并写明“现有模型没有逐目录权限”，所以整个
+文件系统导航挂在唯一的特权动作下；`/cd` 自 `8b4f1e094` 起就是特权，配对写 `privileged=deny` 来自“资源创建时写入
+完整显式 policy、缺失即拒”（§7.1）。后果：新配对的聊天跑 `/dir`、`/cd`、`/project` 被闸门静默丢弃，看起来是命令坏了。
+
+风险评估（判断，不是已验证的事实）：特权更像“意图与影响范围”的闸门，而不是硬边界——有 start + approve 的聊天可以
+`/yolo`，Claude Code 本身不限于 cwd。多出来的只有：改变会话所在目录（`/cd`、`/dir <路径>` 可指向任意已存在目录）、
+绑定别的项目协调者、在群里改动所有人共用的目录。数据模型里没有“所有者”，配对只证明拿过一次性码，不能按“所有者配对”
+区分默认值。
+
+决定（YZ）：选择类命令降为 start，自由路径和发文件保持特权，群聊不变，并在管理界面加开关（上面）。
+未采用：配对时默认授予（会推翻显式 deny 的设计，且不修复已配对聊天的 deny 行）。已配对的聊天保持 deny，
+运维用开关授予一次。群成员的“Privileged controller”预设（§12.4）仍由这个开关承担。
 
 ### 6.3 Why Interact is not a top-level Capability
 
@@ -875,7 +916,11 @@ Transcript 继续作为无界追加产物保存；授权资源只保存可查询
 ```text
 GET  /api/v1/bots/{bot}/capabilities
 PUT  /api/v1/bots/{bot}/capabilities/{capability}
+GET  /api/v1/bots/capabilities?bots={uuid},{uuid},...   # batch read, list pages
 ```
+
+列表页一次读取所有 Bot 的 Capability（逗号分隔，最多 200 个），避免每 Bot 一个请求；
+`CapabilityListResponse` 的单 Bot 读取保留给只关心一个 Bot 的界面。
 
 ```json
 {
@@ -1118,7 +1163,8 @@ Identity issue:      actor_mismatch, actor_not_registered
 消息入站被拒绝时，是否向群里回复取决于拒绝类型：
 
 - 未登记 Actor 的普通消息默认静默，避免群噪声；
-- 显式调用 Bot 命令可返回简短拒绝与下一步；
+- 未登记 Actor 在**已启用**的群里显式调用命令或按按钮时，返回自己的平台 ID（以及群 ID）与「让运维添加你」
+  的下一步，每人每窗口一次（§21.7）；命令本身仍被拒绝；
 - 已登记 Actor 权限不足时返回具体但不泄密的说明；
 - 重复/高频拒绝按 target + actor 限流。
 
@@ -1365,3 +1411,182 @@ Non-goals 排除的需求时才重新评估。
 10. 每次拒绝都有稳定 reason code，管理 UI 能展示真实失败门。
 11. 任何 callback/file/platform-specific path 都没有授权旁路。
 12. API models 先在后端定义并进入 Swagger；前端 SDK 由 codegen 生成。
+
+---
+
+## 21. 群聊权限审查（2026-12）
+
+本节记录对「Projects 接入 IM 群聊」的权限模型审查结论、已修问题与仍需产品拍板的语义。实现位置：
+`remote/bot/authorization.go`（闸门与动作映射）、`remote/bot/ratelimit.go`（限额）、`internal/db/bot_access_store.go`
+（`Snapshot` 的 Group 分支、`AddGroupActor` 默认值）、`remote/chat/{handler_message,handler_bind,callback}.go`
+（绑定与回答的二次闸门）。测试：`internal/remotehost/authorization_group_test.go`（角色 × 命令/审批）与
+`internal/server/module/projects/tingly_group_permissions_test.go`（真实 group + 真实 Projects 端到端）。
+
+### 21.1 触发面 × 权限要求（现状）
+
+| 触发面 | 直聊 | 群聊 | 实现 |
+|---|---|---|---|
+| 普通文本 | peer 的 `remote_control.start` | 必须是已登记的 GroupActor，且该 Actor 有 `start` | `inboundAction` 默认 start；`Snapshot` Group 分支要求 ActorRegistered + `group_actor_permissions` |
+| `/help`、`/status`、`/verbose`、`/btw`、`/compact` | start | start（不改变绑定） | `commandAction` 不映射 → start |
+| `/stop` | start | start（安全阀，见 21.5） | 同上 |
+| `/cd`、`/dir <path>`、目录浏览器（`bind:*`、`action:bind`）、发文件 | privileged | **privileged** | `commandAction` / `buttonAction` → privileged |
+| `/dir`、`/dir N`、`/project`、`/project N`（选择） | start | **privileged**（群目录共用） | `pickerAction(group)` |
+| `/yolo`、`/new`、`/clear`、`/session` | start | **privileged**（群会话共用） | §21.3 新增映射 |
+| `/mute`（解绑） | start | **privileged** | `commandAction` mute → picker |
+| 审批/问题卡（`pj`、`perm`）与文本回答 | peer 的 `approve` | **该 Actor 的 `approve`** | `inboundAction` 对 `perm`/`pj`、pending 回答、`MayAnswerText` 候选统一映射 approve |
+| Retry/Skip/决议/建议卡按钮 | approve | approve | 同 `pj`；`routeProjectAnswer` 再查一次 |
+| 群绑定/改绑定/切目录 | start 或 privileged（见上） | **privileged** | 见 21.4 |
+
+**谁能触发**：只有运维在 Web 显式加入该群的 GroupActor，且具备对应 action 的人。不存在
+「群被启用 → 全体成员可用」。**谁能批准**：具备 `remote_control.approve` 的 GroupActor（默认加入时即授予，
+运维可逐条收回）；**谁能改绑定**：群聊里只有 privileged 成员（`/cd`、文件夹按钮、`/yolo`、`/new` 等），
+隐含的 `adoptChat` 也不再让 start-only 成员把群绑到 bot 默认目录。
+
+### 21.2 角色判定与 fail-closed
+
+- 平台角色（群主/管理员）**不**自动成为授权事实（§5.6、§7.4）。adapter 可以把平台角色当诊断信息，
+  但授权只来自 `remote_group_actors` + `group_actor_permissions`。
+- 未知平台、未知角色、未观察到的成员：`GroupActor` 不存在 → `ActorRegistered=false` →
+  `actor_not_registered`，**默认拒绝**；普通消息默认静默（不向未知成员泄露 bot 能力），
+  但**已启用群**里显式命令/按钮会得到 ID 自举（§21.7），否则运维无法得知成员 ID，群完全不可用。
+- 缺失 policy 一律 fail closed（`Snapshot` 零值 + `Evaluate`）。群能力 deny 高于 Actor 权限（§7.2）。
+- 已登记 Actor 但缺某个 action 时，直聊/群聊都返回一句具体、不泄密的提示（`DeniedActionText`）；
+  隐式拒绝（普通消息）按 (target, actor, action, 请求文本) 限流为每分钟最多一次，显式命令/按钮每次都回答，
+  避免「命令看起来坏了」。
+
+### 21.3 本次修复
+
+1. **群目录改动一律 privileged**：`adoptChat` 不再给未绑定的群自动套用 bot 默认目录（start-only 成员
+   无法借一条普通消息选目录）；目录浏览器「请输入路径」的等待输入状态按 chat 共享，`handleCustomPathInput`
+   与 `completeBind` 都要求 privileged，且拒绝发生在 `os.Stat` 之前（不给 start-only 成员文件系统存在性探针）。
+2. **群会话改动 privileged**：`/yolo`（关闭工具审批）、`/new`、`/clear`、`/session` 映射为群聊 privileged，
+   直聊保持 start（见 §6.2）。
+3. **审批按钮二次闸门**：`routeProjectAnswer` 在调用 Projects 的 `Answer` 前重新检查 `approve`，即使将来
+   payload 形状变化也不会绕过闸门；文本回答由 `AuthorizeAnswer` 在消费点再查（原本已有）。
+4. **防滥用**：每个 bot 一个 `RateLimiter`（仅在装有 access policy 时启用），按 (bot, chat, actor)
+   令牌桶限制**已授权**文本触发（默认 burst 20、每 2s 回填 1；按钮不计，避免打断交互）。限流提示按窗口
+   只发一次，不会「为每条被丢弃消息回一条」；`/stop`、`/pair`、`/bind` 不受限。限流器排在
+   `promptReplyRouter` 之后，审批的文本回答不会被吞。拒绝提示：隐式拒绝按 (target,actor,action) 每窗口一次，
+   显式命令/按钮用重复预算；两者都不按消息文本分键，换字不能绕过。
+5. **审计**：`bot.authorization.decision` 结构化字段补齐 `platform`、`external_target_id`、
+   `external_actor_id`、`sender_name`、`group`、`capability/action`、`reason/failed_gate`；群内任何被允许的触发
+   以及任何 chat 的高风险动作（privileged/approve）记 info，直聊普通消息记 debug。触发成本审计可据此回答
+   「谁、哪个群、做了什么」。
+6. **群按钮身份**：Telegram 与 Feishu 的 callback 适配器不再把所有按钮事件写成 `direct`
+   （Telegram 用 `Chat.Type`，Feishu 用 `oc_` 前缀）。否则群里的审批/绑定按钮会按直聊授权，配对关闭时还会为
+   群 id 造出幽灵 DirectChat 并自动配对首个按键者。
+7. **拒绝后不再谎报成功**：`completeBind` 返回是否成功；目录浏览器的 Select/Create 不再在拒绝后编辑
+   “✅ Bound”；`bind:create` 在 `os.MkdirAll` 之前先检查群 privileged。等待输入的普通消息由
+   `HandleMessage` 按发送者判断：不能完成绑定的群成员正常聊天，不会被别人的提示吞掉，也不会清掉发起者的流程。
+
+### 21.4 仍需产品拍板（已按安全默认实现，可调整）
+
+| 语义问题 | 现状 | 推荐 |
+|---|---|---|
+| 群成员能否「都能提问」而不只是被加入者 | 只有 GroupActor 可提问 | 保持显式 allow-list（安全）；若要「任何成员可提问」，应作为独立的只读/低权预设，而不是默认 |
+| 谁能批准 | 任一有 `approve` 的 GroupActor | 保持按 Actor；若需要「只有绑定者/管理员能批准」，需给 binding 记录一个 owner 字段，目前模型没有 owner |
+| `/stop` 是否限制 | 任何 start 成员都能停所有人共享的回合 | 作为安全阀保留；若担心骚扰，可限制为「发起者或 privileged」，需要记录谁发起了当前回合 |
+| 群自动绑定默认目录 | 已改为未绑定群不再自动 adopt | 保持显式绑定（`/cd` 或 Web）；若希望群也有默认目录，应在 Web 建组时由 privileged 明确选择 |
+| 逐成员并发/总量限额 | 每个 (bot, chat, actor) 独立 | 目前够用；如需防「多账号合流」需按 (bot, chat) 聚合或平台级限流 |
+
+### 21.5 已知但未在本次修改的范围
+
+- ~~群仍受旧 `ChatStore` 白名单 gate 约束~~（2026-12-06 已修）：这条「重复但 fail-closed」实际上让
+  所有平台（Telegram 以外没有 `/join`）在 Web 启用的群里每条消息都回「This group is not enabled」，
+  群聊完全不可用（用户在钉钉复现）。修法：宿主装了 access 闸门时（`BotHandler.accessGated`，与
+  `AuthorizationGate` 同条件安装的 start checker），`handleInboundGate` 不再查旧白名单，群的启用只看
+  Group policy + GroupActor；host-less harness 保持旧行为。不需要数据迁移：已在 Web 启用的群立即可用。
+  诊断：旧白名单拒绝记 Warn（含被查的 chat_id 与该平台已白名单的 id 列表）；access 闸门对未启用/
+  被屏蔽的群记 Info（`external_target_id`、`reason`）。回归测试
+  `internal/server/module/projects/tingly_group_enable_test.go`。
+- `outbox` 只检查 blocked/disabled，不检查 `notify.receive`；被解绑/降级前已建的线程仍会向绑定群发送回复。
+  回复是线程自己的产出，不跨群泄露，但「关掉 Notify 仍收到回复」是策略不一致。
+- 平台角色（如 Telegram 群管理员）尚未作为诊断字段写入审计；不影响授权结论。
+- 其余平台的群聊身份仍是已知缺口：WhatsApp 文本适配器把所有消息写成 `ChatTypeDirect`
+  (`imbot/platform/whatsapp/whatsapp.go`)，Discord reaction 也写 `direct`
+  (`imbot/platform/discord/adapter.go`)。如果这些平台承载群聊，入站会被按直聊授权。
+  Telegram/Feishu 的**按钮**路径本 PR 已修；其余适配器需要单独的 PR（平台 API 是否提供
+  群类型/群 id 不同），不能只改一行而不验证适配器契约。
+
+### 21.6 文案目录
+
+#2925（`remote/msgcat` 单一文案目录 + `TestNoScatteredUserCopy` / `TestKeysAreUsed` 守卫）已合入。
+本分支已 rebase 到 main 并把新增/改写的用户可见文案全部迁入目录（en/zh/ru），不再有裸字符串：
+`access.denied.start`、`access.denied.approve_group_actor`、`chat.too_many_messages`、
+`chat.group_no_folder`、`chat.group_folder_needs_privileged`。approve 的拒绝文案已按提醒拆成两条：
+群内 Actor 缺 approve 权限（`access.denied.approve_group_actor`）与会话/绑定不允许回答
+（`access.denied.approve`）；权限判定与行为不变。
+
+### 21.7 群成员 ID 自举（2026-12-04 补充）
+
+**问题**：群成员未登记时，闸门在 `actor_not_registered` 处静默丢弃消息，`/h`、`/start`、`/help`
+也不例外。`helpText` 本来会输出 `Your ID` / `Chat ID`，但根本执行不到；Web 的 Actor 列表只显示
+**已绑定**成员（`ListGroupActors` 不列观察到的 `remote_actors`），所以运维既无法从聊天得知 ID，
+也无法从 Web 发现成员——群在绑定任何人之前完全不可用。
+
+**决定**（不需要新的 DB 关系，先解决可用性）：
+
+- 触发条件严格限定为：群消息、消息是**显式请求**（斜杠命令或按钮，非普通聊天/媒体）、
+  `FailedGate=actor` 且 `Reason=actor_not_registered`。该 reason 只在**群能力已 allow** 后才会到达，
+  因此未启用的群不会回应，Bot 不会被「广告」给运维没邀请成员进入的群。
+- 回应内容：成员自己的平台 ID、群 ID（与 `/help` 用同一对文案 key），一段说明「把这些 ID 发给
+  运维，在 Tingly Box（远程 > 谁可以控制此机器人）里添加，然后重试」。命令本身仍被拒绝（fail-closed）。
+- 限流：每个 (bot, 群, 成员) 每 `DefaultDenialNoticeWindow` 最多一次（`RateLimiter.NotifyOnce`，
+  key 不含 action，换命令/按钮也不重复刷屏）。普通聊天维持静默（§21.2），避免群噪声。
+- 为什么不给所有普通消息都回：那会让任何被拉进群的成员都收到营销式提示，放大噪声且暴露 bot 存在；
+  显式命令是「人在向 bot 提问」，回 ID 是恰当的。Telegram 等平台的命令菜单会让 `/help` 可发现。
+- 为什么不用单独的 `/id` 命令：它会和拒绝路径重复；任何显式命令（包括误输入）都会得到同样的
+  ID 自举，且不新增命令面。已登记成员发 `/h` 仍得到完整帮助（含 ID）。
+- 实现：`AuthorizationGateWithLimiter` 新增 `notifyUnknownActor` 回调（`AuthorizationGate` 传 nil，
+  host-less/测试保持原行为）；文案 `access.group_unknown_actor`（en/zh/ru）+ 复用的
+  `help.your_id` / `help.chat_id`；Manager 负责发送。审计日志 `bot authorization told an
+  unregistered group actor their ID`（info，含 bot/群/成员/平台）。
+
+**测试**：`internal/remotehost/authorization_group_test.go`（显式命令/按钮触发、每窗口一次、
+普通消息静默、未启用群静默、按成员隔离）与
+`internal/server/module/projects/tingly_group_permissions_test.go`
+（真实群：未登记成员普通消息无回应、`/h` 收到含自己 ID 的回复且共享目录不变）。
+
+**后续可做（不在本次范围）**：把「在群里出现过但未绑定」的成员暴露到 Web Actor 列表，需要记录
+group↔actor 的观察关系（新表或列），让运维无需聊天往返即可添加；本次先用聊天内 ID 自举解决可用性。
+
+### 21.8 群邀请码（2026-12-04 补充，最小版）
+
+§21.7 的 ID 自举让成员能把 ID 告诉运维，但仍需一轮聊天往返。邀请码让成员**自助绑定**：运维在 Web
+生成一个只对某个群有效的码，成员在该群发送 `/bind CODE` 即被加入。
+
+**语义（已按产品确认的最小版实现，不做的项列在最后）**：
+
+- **作用域**：`(bot, group)`。A 群的码在 B 群无效；与 DM pairing 码是两套状态（DM 码是 bot 级、
+  绑定整个直聊，见 `imbot/core/pairing.go`），混用会让 DM 码的持有者进入任意群。
+- **生成**：Web 群 Actor 区域「邀请码」：`GET/POST/DELETE /bots/:bot/groups/:group/invites`
+  （展示 / 生成或轮换 / 撤销）。每次 reveal 与 mint 都记审计（`imbot.group.invite.reveal` / `.mint` /
+  `.revoke`，含操作者 user id）。
+- **兑换**：只支持群内 `/bind CODE`（`bind` 是 `pair` 的别名，`/pair CODE` 也接受）；**不支持裸码**。
+  成员必须是未登记 Actor，且群 `remote_control` 已 allow（闸门 `GateActor` 只在能力/目标检查通过后
+  到达），所以未启用的群不兑换、不回应。
+- **绑定对象**：只绑定**发送者本人**（`msg.Sender.ID`），不接受文本里声明的 ID；参数里带多余内容
+  （例如 `/bind CODE someone-else`）视为无效码。
+- **权限**：完全等于 `AddGroupActor` 的默认权限：`start` + `approve` allow，`privileged` deny。
+  共享码**绝不授予 privileged**；需要改群目录/会话的成员仍由运维逐个授予。
+- **生命周期**：单次使用、15 分钟 TTL、内存保存（进程重启即失效）。生成新码会作废旧码并清空该群的
+  失败计数。
+- **防护**：常量时间比较；失败按 `(bot, group, sender)` 计数，5 次后锁 10 分钟（只影响该发送者）；
+  missing / expired / mismatch 统一回「无效或已过期」，不泄露码是否存在；日志只记 invite ID 与
+  reason，不记明文码。
+- **已登记 Actor**：`/bind` 对他们是普通 start 命令，不走向邀请码路径（原 handler 回「pair 只在直聊」）。
+- **审计**：`imbot.group.bind.success` / `.fail`，字段含 bot、group、external actor id、显示名、
+  platform；成功另记 `invite_id` 与 `created_by`；失败记 reason（missing/expired/mismatch/locked/store）。
+
+**实现**：`remote/bot/invites.go`（`GroupInviteManager`，`AuthorizationGateWithLimiter` 的
+`tryBindGroupActor` 回调）；Manager 在成功兑换后调用 `AccessStore.AddGroupActor` 并发送
+`access.group_bind.*` 文案（en/zh/ru）。Web 面板复用 PairingCodePanel 的 reveal/copy/rotate 形态。
+
+**测试**：`remote/bot/invites_test.go`（单次、跨群、过期、按发送者锁定、锁定到期、轮换/撤销、空输入）；
+`internal/remotehost/authorization_group_test.go`（路由到兑换而非 ID 自举、裸 `/bind`、未启用群静默、
+已登记 Actor 不走兑换）；`internal/server/module/projects/tingly_group_permissions_test.go`
+（真实群：成功并校验 start/approve allow + privileged deny、只绑定发送者且单次、跨群无效、未启用群静默）。
+
+**本版不做（后续可增量）**：裸码（直接发码）、多次使用码、邀请码授予 privileged、邀请过期持久化、
+在聊天里由 privileged 成员生成邀请。
+

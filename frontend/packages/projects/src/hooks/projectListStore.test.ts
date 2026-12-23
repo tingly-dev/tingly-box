@@ -1,6 +1,8 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROJECTS_CHANGED } from '../host/ProjectsHost';
-import { getProjectList, POLL_MS, RELOAD_DEBOUNCE_MS, reloadProjectListSoon, subscribeProjectList } from './projectListStore';
+import { getProjectList, POLL_MS, RELOAD_DEBOUNCE_MS, reloadProjectListSoon, setAllEventsSource, subscribeProjectList } from './projectListStore';
+import { useProjectList } from './useProjectList';
 import type { ProjectEvent } from './useProjectEvents';
 
 const m = vi.hoisted(() => ({ get: vi.fn(), open: vi.fn(), close: vi.fn(), emit: undefined as undefined | ((ev: ProjectEvent) => void) }));
@@ -34,6 +36,25 @@ describe('shared project list', () => {
         leave[1]();
         expect(m.close).not.toHaveBeenCalled();
         leave[2]();
+        expect(m.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses the latest event listener without reopening the shared stream', async () => {
+        const first = vi.fn();
+        const second = vi.fn();
+        const view = renderHook(({ onEvent }) => useProjectList(true, onEvent), { initialProps: { onEvent: first } });
+        const event: ProjectEvent = { type: 'thread_event', project_id: 'f1', data: {} };
+
+        act(() => m.emit?.(event));
+        view.rerender({ onEvent: second });
+        act(() => m.emit?.(event));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+
+        expect(first).toHaveBeenCalledExactlyOnceWith(event);
+        expect(second).toHaveBeenCalledExactlyOnceWith(event);
+        expect(m.open).toHaveBeenCalledTimes(1);
+        expect(m.close).not.toHaveBeenCalled();
+        view.unmount();
         expect(m.close).toHaveBeenCalledTimes(1);
     });
 
@@ -98,6 +119,19 @@ describe('shared project list', () => {
         leave();
     });
 
+    it('reads the list again when a decision card is asked or answered, and only then', async () => {
+        const leave = subscribeProjectList(() => undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        m.get.mockClear();
+        m.emit?.({ type: 'thread_event', project_id: 'p1', data: { kind: 'assistant' } });
+        await vi.advanceTimersByTimeAsync(RELOAD_DEBOUNCE_MS);
+        expect(m.get).not.toHaveBeenCalled();
+        m.emit?.({ type: 'thread_event', project_id: 'p1', data: { kind: 'decision' } });
+        await vi.advanceTimersByTimeAsync(RELOAD_DEBOUNCE_MS);
+        expect(m.get).toHaveBeenCalledTimes(1);
+        leave();
+    });
+
     it('fetches for a project it does not have', async () => {
         const { leave } = await listed(row('f1'));
         m.emit?.({ type: 'thread', project_id: 'new', data: {}, threads: counts(1) });
@@ -117,5 +151,33 @@ describe('shared project list', () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(getProjectList()?.map((p) => [p.id, p.threads.waiting])).toEqual([['f1', 3], ['f2', 0]]);
         leave();
+    });
+});
+
+describe('the host\'s shared stream', () => {
+    it('joins the host\'s all-projects stream instead of opening its own, and resyncs on its reconnect', async () => {
+        let emit: ((ev: ProjectEvent) => void) | undefined;
+        let reopen: (() => void) | undefined;
+        const leaveHost = vi.fn();
+        setAllEventsSource((on, again) => {
+            emit = on;
+            reopen = again;
+            return leaveHost;
+        });
+        try {
+            const seen = vi.fn();
+            const leave = subscribeProjectList(() => undefined, seen);
+            expect(m.open).not.toHaveBeenCalled();
+            expect(m.get).toHaveBeenCalledTimes(1);
+            const ev: ProjectEvent = { type: 'channel_bindings', project_id: '', data: null };
+            emit?.(ev);
+            expect(seen).toHaveBeenCalledWith(ev);
+            reopen?.();
+            expect(m.get).toHaveBeenCalledTimes(2);
+            leave();
+            expect(leaveHost).toHaveBeenCalledTimes(1);
+        } finally {
+            setAllEventsSource(undefined);
+        }
     });
 });

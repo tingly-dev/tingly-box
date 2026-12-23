@@ -24,7 +24,7 @@ it('guards sends synchronously, serializes controls and keeps pending saves scop
         void hook.result.current.setPermission('plan');
     });
     expect(put).toHaveBeenCalledTimes(1);
-    expect(put).toHaveBeenCalledWith('/api/v1/threads/{id}/model', { params: { path: { id: 'a' } }, body: { model: 'requested' } });
+    expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/model', { params: { path: { id: 'a' } }, body: { model: 'requested' } });
     hook.rerender({ selected: b });
     expect(hook.result.current.saving).toBe(false);
     expect(hook.result.current.canSend()).toBe(true);
@@ -50,7 +50,7 @@ it('saves folder profile before its model and keeps a successfully saved profile
     const changed = vi.fn();
     const hook = renderHook(() => useThreadSettings(thread('a', { profile: 'old', model: 'opus' }), true, changed));
     await act(async () => { await hook.result.current.setLaunch({ profile: 'new', model: 'sonnet' }); });
-    expect(put.mock.calls.map((c) => c[0])).toEqual(['/api/v1/threads/{id}/profile', '/api/v1/threads/{id}/model']);
+    expect(put.mock.calls.map((c) => c[0])).toEqual(['/api/v1/projects/threads/{id}/profile', '/api/v1/projects/threads/{id}/model']);
     expect(changed).toHaveBeenCalledOnce();
     expect(changed).toHaveBeenCalledWith(expect.objectContaining({ profile: 'new', model: '' }));
 });
@@ -59,4 +59,32 @@ it('merges settings without rolling back streamed status, usage or observed work
     const current = thread('a', { status: 'ready', turns: 3, model: 'latest-observed' });
     const saved = thread('a', { status: 'working', turns: 2, model: 'old-observed', model_override: 'chosen', permission_mode: 'plan' });
     expect(mergeThreadSettings(current, saved, false)).toMatchObject({ status: 'ready', turns: 3, model: 'latest-observed', model_override: 'chosen', permission_mode: 'plan' });
+});
+
+
+it('saves effort per thread and preserves it when merging settings', async () => {
+    const saved = thread('a', { effort_override: 'high' });
+    put.mockResolvedValueOnce(response(saved));
+    const changed = vi.fn();
+    const hook = renderHook(() => useThreadSettings(thread('a'), false, changed));
+    await act(async () => { await hook.result.current.setEffort('high'); });
+    expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/effort', { params: { path: { id: 'a' } }, body: { effort: 'high' } });
+    expect(mergeThreadSettings(thread('a'), saved, false).effort_override).toBe('high');
+});
+
+it('pins an explicit default model on a worker following the project', async () => {
+    const worker = thread('a', { profile_override: null });
+    put.mockResolvedValueOnce(response(thread('a', { profile_override: 'project-profile' })));
+    const hook = renderHook(() => useThreadSettings(worker, false, vi.fn()));
+    await act(async () => { await hook.result.current.setLaunch({ profile: '', model: '' }); });
+    expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/model', { params: { path: { id: 'a' } }, body: { model: '' } });
+});
+
+it.each(['old', null])('keeps the copied project model when switching from %s to the project profile', async (profile) => {
+    const worker = thread('a', { profile_override: profile });
+    put.mockResolvedValueOnce(response(thread('a', { profile_override: 'new', model_override: 'sonnet' })));
+    const hook = renderHook(() => useThreadSettings(worker, false, vi.fn()));
+    await act(async () => { await hook.result.current.setWorkerLaunch(null, ''); });
+    expect(put).toHaveBeenCalledOnce();
+    expect(put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/profile', { params: { path: { id: 'a' } }, body: { profile: '', inherit: true } });
 });

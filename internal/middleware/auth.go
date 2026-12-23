@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"crypto/rsa"
+	"crypto/subtle"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -248,6 +249,33 @@ func verifyEnterpriseContextJWT(cfg *config.Config, rawToken string) (*enterpris
 	}, nil
 }
 
+// TokenEqual compares a presented credential with the configured one in
+// constant time, so response timing does not reveal how much of a guess was
+// right. An empty configured token never matches.
+func TokenEqual(presented, configured string) bool {
+	if configured == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(presented), []byte(configured)) == 1
+}
+
+// MCPAuthMiddleware authenticates the MCP profile endpoints. It accepts the
+// MCP token, which is good for nothing else, so an agent can be given it
+// without the control API; any other credential goes to userAuth, which
+// already grants everything.
+func (am *AuthMiddleware) MCPAuthMiddleware(userAuth gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		scheme, token, ok := strings.Cut(c.GetHeader("Authorization"), " ")
+		if ok && scheme == "Bearer" && am.config != nil {
+			if want := am.config.GetMCPToken(); want != "" && subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1 {
+				c.Next()
+				return
+			}
+		}
+		userAuth(c)
+	}
+}
+
 // UserAuthMiddleware middleware for UI and control API authentication
 func (am *AuthMiddleware) UserAuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -276,8 +304,7 @@ func (am *AuthMiddleware) UserAuthMiddleware() gin.HandlerFunc {
 				token = token[7:]
 			}
 
-			// Direct token comparison
-			if token == configToken || strings.TrimPrefix(token, "Bearer ") == configToken {
+			if TokenEqual(token, configToken) {
 				// Token matches the one in global config, allow access
 				// For UI user authentication, set user_id to default admin
 				// This matches the migrated user_id in usage_records
@@ -345,6 +372,9 @@ func (am *AuthMiddleware) ModelAuthMiddleware() gin.HandlerFunc {
 					c.Set(constant.CtxKeyAuthKind, constant.AuthKindSharingKey)
 					c.Set(constant.CtxKeyUserID, tokenRecord.UserID)
 					c.Set(constant.CtxKeyTeamID, tokenRecord.TeamID)
+					// The sharing key itself is the account whose per-account
+					// permissions (e.g. quota relay) are checked later.
+					c.Set(constant.CtxKeyAccountID, tokenRecord.TokenID)
 
 					// Update last used asynchronously
 					go am.apiTokenStore.UpdateLastUsed(tokenRecord.TokenID)
@@ -369,8 +399,7 @@ func (am *AuthMiddleware) ModelAuthMiddleware() gin.HandlerFunc {
 
 		configToken := cfg.GetModelToken()
 
-		// Direct token comparison
-		if token == configToken || xApiKey == configToken {
+		if TokenEqual(token, configToken) || TokenEqual(xApiKey, configToken) {
 			// Set UserID to default admin for usage tracking consistency
 			// This matches the migrated user_id values in usage_records
 			c.Set(constant.CtxKeyAuthKind, constant.AuthKindGlobalModelToken)

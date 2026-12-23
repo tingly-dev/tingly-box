@@ -11,18 +11,19 @@ import {
 } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import { Brush, Check, Close, ContentCopy, Create, Download, Edit, GridView, RestartAlt, tablerMui } from '@/components/icons';
 import { IconBookmarkPlus, IconPhotoScan } from '@tabler/icons-react';
 import { fullBleedDialogPaperSx, overlayPlateSx } from './ImageGenPlayground.chrome';
-import type { GenerationRun, SelectedImage } from './ImageGenPlayground.types';
+import type { GenerationRun, SelectedImage } from '../../../features/image/ImageGenPlayground.types';
 import type { LightboxFrame } from './useImageGenLightbox';
 import type { ReferenceImage } from './ImageGenReferenceImages';
 import { keepImage, useAssets } from '../library/assetStore';
+import { extensionForMime } from '@tingly/vision';
 import { deriveLabel } from '../profiles/promptLabel';
-import { handOffPicture } from '../prompt/pictureHandoff';
-import ThumbImage from './ThumbImage';
-import { THUMB_EDGE_BADGE } from './imageThumbnails';
+import ThumbImage from '../../../features/image/ThumbImage';
+import { THUMB_EDGE_BADGE } from '../../../features/image/imageThumbnails';
+import { radius } from '@tingly/ui/theme/radius';
+import { overlay } from '@tingly/ui/theme/overlay';
 
 // Kept shows as a check: Tabler's filled bookmark loses its fill through
 // tablerMui and would render as nothing.
@@ -32,8 +33,8 @@ const PhotoScan = tablerMui(IconPhotoScan);
 // Shared by the lightbox's overlay buttons — restyling the bar should be one edit.
 const overlayIconSx = {
     color: 'common.white',
-    bgcolor: 'rgba(255, 255, 255, 0.08)',
-    '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.16)' },
+    bgcolor: overlay.onDark.fill,
+    '&:hover': { bgcolor: overlay.onDark.fillHover },
 } as const;
 
 interface ImageGenLightboxProps {
@@ -47,6 +48,7 @@ interface ImageGenLightboxProps {
     onShowFrame: (frame: LightboxFrame) => void;
     promptCopied: boolean;
     onCopyPrompt: (text: string) => void;
+    onGetPrompt: (src: string, name: string) => void;
     reuseLabel: string;
     onReuseRun: (run: GenerationRun) => void;
     onSlice: (image: SelectedImage) => void;
@@ -70,6 +72,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
     onShowFrame,
     promptCopied,
     onCopyPrompt,
+    onGetPrompt,
     reuseLabel,
     onReuseRun,
     onSlice,
@@ -79,7 +82,6 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
     onUseAsReference,
 }) => {
     const { t } = useTranslation();
-    const navigate = useNavigate();
     // "Keep" puts any image on the panel — a result, an import, a reference —
     // into the library. The only way in: nothing is added behind the user's back.
     const assets = useAssets();
@@ -162,10 +164,10 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                                     // width with the artwork it sits over.
                                     width: { xs: 36, sm: 48 },
                                     height: { xs: 36, sm: 48 },
-                                    borderRadius: 1,
+                                    borderRadius: radius.row,
                                     overflow: 'hidden',
                                     outline: active ? '2px solid' : '1px solid',
-                                    outlineColor: active ? 'primary.main' : 'rgba(255, 255, 255, 0.24)',
+                                    outlineColor: active ? 'primary.main' : overlay.onDark.line,
                                     outlineOffset: -1,
                                     opacity: active ? 1 : 0.72,
                                     transition: 'opacity 0.16s ease-out',
@@ -206,7 +208,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 2,
-                    bgcolor: 'rgba(15, 23, 42, 0.96)',
+                    bgcolor: overlay.backdrop,
                     color: 'common.white',
                 }}
             >
@@ -219,8 +221,8 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                                 sx={{
                                     flexShrink: 0,
                                     px: 0.75,
-                                    borderRadius: 1,
-                                    bgcolor: 'rgba(255, 255, 255, 0.14)',
+                                    borderRadius: radius.row,
+                                    bgcolor: overlay.onDark.fillStrong,
                                     color: 'grey.200',
                                     fontWeight: 600,
                                 }}
@@ -264,7 +266,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                                     ...overlayIconSx,
                                     // Pressed reads as pressed: the button takes
                                     // the tint the overlay is drawn in.
-                                    ...(showMask ? { color: 'warning.light', bgcolor: 'rgba(255, 255, 255, 0.2)' } : {}),
+                                    ...(showMask ? { color: 'warning.light', bgcolor: overlay.onDark.fillActive } : {}),
                                 }}
                             >
                                 <Brush fontSize="small" />
@@ -308,7 +310,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                                 <IconButton
                                     onClick={() => { void keepImage({
                                         src: selectedImage.src,
-                                        name: selectedImage.label ?? `${deriveLabel(selectedImage.prompt, 12) || 'image'}-${selectedImage.index + 1}.png`,
+                                        name: selectedImage.label ?? `${deriveLabel(selectedImage.prompt, 12) || 'image'}-${selectedImage.index + 1}.${extensionForMime(selectedImage.mimeType ?? '')}`,
                                     }); }}
                                     disabled={kept}
                                     aria-label={keepLabel}
@@ -326,8 +328,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                         <Tooltip title={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}>
                             <IconButton
                                 onClick={() => {
-                                    handOffPicture(selectedImage.src, selectedImage.label ?? `image-${selectedImage.index + 1}.png`);
-                                    navigate('/image/to-prompt');
+                                    onGetPrompt(selectedImage.src, selectedImage.label ?? `image-${selectedImage.index + 1}.${extensionForMime(selectedImage.mimeType ?? '')}`);
                                 }}
                                 aria-label={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}
                                 sx={overlayIconSx}

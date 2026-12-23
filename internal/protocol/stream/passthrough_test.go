@@ -4,14 +4,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
-	anthropic "github.com/anthropics/anthropic-sdk-go"
-	anthropicstream "github.com/anthropics/anthropic-sdk-go/packages/ssestream"
+	anthropic "github.com/anthropics/anthropic-sdk-go/v2"
+	anthropicstream "github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream"
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	openaistream "github.com/openai/openai-go/v3/packages/ssestream"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	openaistream "github.com/openai/openai-go/v4/packages/ssestream"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -264,6 +265,50 @@ func TestHandleOpenAIChatStream_UsageTokens(t *testing.T) {
 	require.NotNil(t, usage)
 }
 
+// TestHandleOpenAIChatStream_ForwardsUsageOnlyChunk: with include_usage,
+// OpenAI reports usage in a final chunk with no choices. The handler must
+// record it AND forward it, cache reads and writes included: the client is
+// often another tb that records what it receives (#3017).
+func TestHandleOpenAIChatStream_ForwardsUsageOnlyChunk(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+	usageChunk := `{"id":"chatcmpl-test","object":"chat.completion.chunk","created":1000,"model":"gpt-4o","choices":[],` +
+		`"usage":{"prompt_tokens":2488,"completion_tokens":64,"total_tokens":2552,` +
+		`"prompt_tokens_details":{"cached_tokens":2048,"cache_write_tokens":320}}}`
+	dec := &fakeChatDecoder{events: []string{
+		buildChatContentChunkJSON(t, "Hi"),
+		buildChatFinishChunkJSON(t),
+		usageChunk,
+	}, current: -1}
+	stream := openaistream.NewStream[openai.ChatCompletionChunk](dec, nil)
+
+	usage, err := HandleOpenAIChatStream(newTestHandleContext(c), stream)
+	require.NoError(t, err)
+	assert.Equal(t, 440, usage.InputTokens)
+	assert.Equal(t, 2048, usage.CacheReadTokens)
+	assert.Equal(t, 320, usage.CacheWriteTokens)
+	assert.Equal(t, 64, usage.OutputTokens)
+
+	var forwarded []gjson.Result
+	for _, line := range strings.Split(w.Body.String(), "\n") {
+		data, ok := strings.CutPrefix(line, "data:")
+		if !ok || strings.TrimSpace(data) == "[DONE]" {
+			continue
+		}
+		if u := gjson.Get(data, "usage"); u.Exists() {
+			forwarded = append(forwarded, u)
+		}
+	}
+	require.Len(t, forwarded, 1, "exactly one usage chunk reaches the client:\n%s", w.Body.String())
+	assert.Equal(t, int64(2488), forwarded[0].Get("prompt_tokens").Int())
+	assert.Equal(t, int64(64), forwarded[0].Get("completion_tokens").Int())
+	assert.Equal(t, int64(2048), forwarded[0].Get("prompt_tokens_details.cached_tokens").Int())
+	assert.Equal(t, int64(320), forwarded[0].Get("prompt_tokens_details.cache_write_tokens").Int())
+}
+
 func TestHandleOpenAIChatStream_ZeroReasoningTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
@@ -447,6 +492,73 @@ func TestHandleOpenAIResponsesStream_TerminalEventNoError(t *testing.T) {
 	_, err := HandleOpenAIResponsesStream(hc, stream, "gpt-4o")
 	require.NoError(t, err)
 	assert.NotContains(t, w.Body.String(), "upstream_truncated")
+}
+
+// Codex deserializes completion usage strictly. In particular, null is valid,
+// but a partial object created by backfilling only reasoning_tokens is not.
+func TestHandleOpenAIResponsesStream_CompletionUsageContract(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name  string
+		usage string
+	}{
+		{"null usage", `null`},
+		{"absent usage", ``},
+		{"absent details", `{"input_tokens":7,"output_tokens":3,"total_tokens":10}`},
+		{"empty details", `{"input_tokens":7,"output_tokens":3,"total_tokens":10,"input_tokens_details":{},"output_tokens_details":{}}`},
+		{"null counters", `{"input_tokens":7,"output_tokens":3,"total_tokens":10,"input_tokens_details":{"cached_tokens":null},"output_tokens_details":{"reasoning_tokens":null}}`},
+		{"null details", `{"input_tokens":7,"output_tokens":3,"total_tokens":10,"input_tokens_details":null,"output_tokens_details":null}`},
+		{"reported counters", `{"input_tokens":7,"output_tokens":3,"total_tokens":10,"input_tokens_details":{"cached_tokens":2,"cache_write_tokens":1},"output_tokens_details":{"reasoning_tokens":1}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			response := `{"id":"resp_contract","status":"completed"`
+			if tc.usage != "" {
+				response += `,"usage":` + tc.usage
+			}
+			response += `}`
+			decoder := newFakeResponsesDecoder([]string{`{"type":"response.completed","response":` + response + `}`})
+			upstream := openaistream.NewStream[responses.ResponseStreamEventUnion](decoder, nil)
+			stat, err := HandleOpenAIResponsesStream(newTestHandleContext(c), upstream, "model")
+			require.NoError(t, err)
+			events := parseSSEEvents(w.Body.String())
+			completed := events["response.completed"]
+			require.NotNil(t, completed)
+			raw, err := json.Marshal(completed)
+			require.NoError(t, err)
+			usage := gjson.GetBytes(raw, "response.usage")
+			if tc.usage == "" {
+				assert.False(t, usage.Exists())
+				return
+			}
+			if tc.usage == "null" {
+				assert.True(t, usage.Exists())
+				assert.Equal(t, gjson.Null, usage.Type)
+				return
+			}
+			for _, field := range []string{"input_tokens", "output_tokens", "total_tokens"} {
+				assert.Equal(t, gjson.Number, usage.Get(field).Type, field)
+				assert.Equal(t, gjson.Get(tc.usage, field).Int(), usage.Get(field).Int(), field)
+			}
+			for _, field := range []string{"input_tokens_details.cached_tokens", "output_tokens_details.reasoning_tokens"} {
+				detailsField, _, _ := strings.Cut(field, ".")
+				details := usage.Get(detailsField)
+				if details.IsObject() {
+					assert.Equal(t, gjson.Number, usage.Get(field).Type, field)
+					assert.Equal(t, gjson.Get(tc.usage, field).Int(), usage.Get(field).Int(), field)
+				}
+			}
+			if tc.name == "reported counters" {
+				assert.Equal(t, int64(1), usage.Get("input_tokens_details.cache_write_tokens").Int())
+				assert.Equal(t, 5, stat.InputTokens)
+				assert.Equal(t, 2, stat.CacheReadTokens)
+				assert.Equal(t, 1, stat.CacheWriteTokens)
+				assert.Equal(t, 1, stat.ReasoningTokens)
+			}
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------

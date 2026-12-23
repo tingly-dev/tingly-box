@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, ButtonBase, CircularProgress, Divider, IconButton, Menu, MenuItem, Paper, Stack, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, CircularProgress, Divider, IconButton, Menu, Paper, Stack, Typography } from '@mui/material';
+import { MenuChoiceItem } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Refresh, Sort } from '@/components/icons';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
@@ -9,6 +10,7 @@ import { QuotaCell } from '@/components/credential/QuotaCell';
 import { quotaRemainingPercent, quotaToWindows, tightestWindow, type ProviderQuota } from '@/types/quota';
 import { api } from '@/services/api';
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
+import { radius } from '@tingly/ui/theme/radius';
 
 interface HubProvider {
     uuid: string;
@@ -91,9 +93,10 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
         <Paper
             elevation={0}
             sx={{
-                borderRadius: 2,
+                borderRadius: radius.card,
                 bgcolor: 'background.paper',
                 flex: 1,
+                minWidth: 0,
                 minHeight: 0,
                 display: 'flex',
                 flexDirection: 'column',
@@ -122,7 +125,7 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                         slotProps={{ list: { dense: true } }}
                     >
                         {SORT_MODES.map((mode) => (
-                            <MenuItem
+                            <MenuChoiceItem
                                 key={mode}
                                 selected={mode === sortMode}
                                 onClick={() => {
@@ -130,9 +133,8 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                                     try { localStorage.setItem(SORT_STORAGE_KEY, mode); } catch { /* not remembered */ }
                                     setSortAnchor(null);
                                 }}
-                            >
-                                {t(`hub.quota.sort.${mode}`)}
-                            </MenuItem>
+                                label={t(`hub.quota.sort.${mode}`)}
+                            />
                         ))}
                     </Menu>
                     <IconButton
@@ -168,14 +170,21 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                                 <ButtonBase
                                     onClick={() => onNavigate(SHELL_ROUTES.credentials)}
                                     sx={{
+                                        flex: 1,
                                         minWidth: 0,
                                         justifyContent: 'flex-start',
-                                        borderRadius: 1,
+                                        borderRadius: radius.row,
                                         '&:hover .hub-provider-name': { color: 'primary.main' },
                                     }}
                                 >
-                                    <ProviderLabel provider={provider} gap={0.75}>
-                                        <Typography className="hub-provider-name" variant="body2" sx={{ fontWeight: 500 }} noWrap>
+                                    <ProviderLabel provider={provider} gap={0.75} sx={{ width: '100%' }}>
+                                        <Typography
+                                            className="hub-provider-name"
+                                            variant="body2"
+                                            title={provider.name || provider.uuid}
+                                            sx={{ minWidth: 0, fontWeight: 500 }}
+                                            noWrap
+                                        >
                                             {provider.name || provider.uuid}
                                         </Typography>
                                     </ProviderLabel>

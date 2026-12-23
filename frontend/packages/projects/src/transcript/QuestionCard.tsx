@@ -4,7 +4,8 @@ import {alpha} from '@mui/material/styles';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
-import {useDraft} from './context';
+import {useDraft, useTranscriptHost} from './context';
+import {CardHeader} from './CardHeader';
 import type {AskOption, AskQuestion} from './model';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -60,7 +61,7 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
                 <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', minWidth: 0}}>
                     <Typography variant="body2" sx={{fontWeight: 600, color: 'inherit', fontSize: fontSizes.base, wordBreak: 'break-word'}}>{option.text}</Typography>
                     {option.recommended && (
-                        <Chip size="small" color="primary" variant="outlined" label={t('projects.transcript.recommended', {defaultValue: 'Recommended'})} sx={{height: 18, fontSize: fontSizes.xs}}/>
+                        <Chip size="small" color="primary" variant="outlined" label={t('projects.transcript.recommended', {defaultValue: 'Recommended'})} sx={{height: 18, fontSize: fontSizes.micro}}/>
                     )}
                 </Stack>
                 {option.description && (
@@ -74,8 +75,8 @@ const OptionButton = ({option, selected, multi, disabled, onClick}: {
 
 // autoNote says when the thread goes with the suggestion on its own: the
 // suggested option by name for one question, "the suggested answers" for more.
-const autoNote = (t: TFunction, questions: AskQuestion[], autoAt: string): string => {
-    const time = new Date(autoAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const autoNote = (t: TFunction, questions: AskQuestion[], autoAt: string, lang?: string): string => {
+    const time = new Date(autoAt).toLocaleTimeString(lang || [], {hour: '2-digit', minute: '2-digit'});
     const only = questions.length === 1 ? questions[0].options.find((o) => o.recommended) : undefined;
     return only
         ? t('projects.transcript.autoAt', {defaultValue: 'Goes with “{{answer}}” at {{time}} if you don’t answer', answer: only.text, time})
@@ -86,8 +87,10 @@ const autoNote = (t: TFunction, questions: AskQuestion[], autoAt: string): strin
 // question's options as buttons (the suggested one marked), a box for
 // other words, and one send. A single question with a single choice goes
 // out on the click itself.
-const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
+const QuestionCard = ({requestId, title, questions, autoAt, at, onRespond}: {
     requestId: string;
+    // When the thread asked.
+    at?: string;
     // When the thread goes with the suggestion unless answered first.
     autoAt?: string;
     // The question as the engine summarized it, used when there are no
@@ -96,7 +99,8 @@ const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
     questions: AskQuestion[];
     onRespond: (approved: boolean, answer: string, remember?: boolean, answers?: Record<string, string>) => Promise<boolean>;
 }) => {
-    const {t} = useTranslation();
+    const {t, i18n} = useTranslation();
+    const {responseRecovery, asker} = useTranscriptHost();
     const [draft, setDraft, latest] = useDraft(`questionDraft:${requestId}`, decodeQuestion);
     const [failed, setFailed] = useState(false);
     const busy = draft.status === 'sending';
@@ -157,7 +161,14 @@ const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
 
     return (
         <Paper data-request-id={requestId} variant="outlined" sx={{p: 1.5, borderRadius: radius.card, borderColor: 'primary.main'}}>
-            <Stack spacing={1.75}>
+            <CardHeader who={asker || t('projects.transcript.askerThread', {defaultValue: 'This thread'})}
+                kind={t('projects.transcript.kindAsk', {defaultValue: 'Ask'})}
+                at={at}
+                auto={submitted ? undefined : autoAt
+                    ? <span data-testid="auto-answer-note">{autoNote(t, shown, autoAt, i18n?.language)}</span>
+                    : t('projects.transcript.autoNever', {defaultValue: 'Won’t auto-answer'})}
+                autoTitle={t('projects.transcript.autoByThread', {defaultValue: 'By the thread’s auto-answer setting'})}/>
+            <Stack spacing={1.75} sx={{mt: 1}}>
                 {shown.map((q, qi) => (
                     <Box key={qi} role="group" aria-label={q.question}>
                         <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start', mb: 1}}>
@@ -207,12 +218,7 @@ const QuestionCard = ({requestId, title, questions, autoAt, onRespond}: {
                         />
                     </Box>
                 ))}
-                {failed && <Alert severity="error">{t('projects.transcript.responseRetry', {defaultValue: 'Response was not accepted. Your answer is kept; try again.'})}</Alert>}
-                {autoAt && !submitted && (
-                    <Typography variant="caption" sx={{color: 'text.secondary'}} data-testid="auto-answer-note">
-                        {autoNote(t, shown, autoAt)}
-                    </Typography>
-                )}
+                {failed && <Alert severity="error" action={responseRecovery}>{t('projects.transcript.responseRetry', {defaultValue: 'Response was not accepted. Your answer is kept; try again.'})}</Alert>}
                 {submitted && <Typography role="status" variant="caption">{t('projects.transcript.responseSubmitted', {defaultValue: 'Response sent — waiting for the agent…'})}</Typography>}
                 <Stack direction="row" spacing={1}>
                     <Button size="small" variant="contained" startIcon={<Check/>} disabled={locked || !complete} onClick={() => void send(true, latest())}>

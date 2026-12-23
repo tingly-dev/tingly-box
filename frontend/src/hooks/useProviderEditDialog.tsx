@@ -2,6 +2,7 @@ import OAuthDetailDialog from '@/components/OAuthDetailDialog';
 import ProviderFormDialog, { type EnhancedProviderFormData } from '@/components/ProviderFormDialog';
 import { isCloudAuthType } from '@/components/cloud/cloudCredentialSchema';
 import { api } from '@/services/api';
+import { compactLimits, type Limits } from '@/components/limits/LimitsEditor';
 import type { Provider } from '@/types/provider';
 import { type FormEvent, useCallback, useMemo, useState } from 'react';
 
@@ -14,10 +15,12 @@ interface OAuthEditFormData {
     apiBaseAnthropic?: string;
     enabled: boolean;
     proxyUrl?: string;
+    limits?: Limits;
 }
 
 interface UseProviderEditDialogOptions {
-    onUpdated?: (providerUuid: string) => void | Promise<void>;
+    /** Called after a save with the server's copy of the provider, when it sent one. */
+    onUpdated?: (providerUuid: string, updated?: Provider) => void | Promise<void>;
     showNotification?: (message: string, severity: 'success' | 'error') => void;
 }
 
@@ -59,6 +62,8 @@ export function useProviderEditDialog({ onUpdated, showNotification }: UseProvid
             proxy_url: fd.proxyUrl ?? '',
             api_base_openai: fd.apiBaseOpenAI ?? '',
             api_base_anthropic: fd.apiBaseAnthropic ?? '',
+            // Omitted (undefined) leaves limits unchanged; `{}` clears them.
+            limits: fd.limits ? compactLimits(fd.limits) : undefined,
         };
     }, [providerFormData]);
 
@@ -101,10 +106,14 @@ export function useProviderEditDialog({ onUpdated, showNotification }: UseProvid
                         apiStyle: provider.api_style || 'openai',
                         apiBaseOpenAI: provider.api_base_openai || '',
                         apiBaseAnthropic: provider.api_base_anthropic || '',
-                        token: '',
+                        // Seed the field with the stored key (password-masked,
+                        // eye toggles it). Saving unchanged resends the same
+                        // value — a harmless no-op for the backend.
+                        token: provider.token || '',
                         enabled: provider.enabled,
                         noKeyRequired: provider.no_key_required || false,
                         proxyUrl: provider.proxy_url || '',
+                        limits: provider.limits,
                         authType: provider.auth_type || 'api_key',
                     } as any);
                     setApiKeyDialogOpen(true);
@@ -125,7 +134,7 @@ export function useProviderEditDialog({ onUpdated, showNotification }: UseProvid
         if (result.success) {
             showNotification?.('Provider updated successfully!', 'success');
             closeApiKeyDialog();
-            try { await onUpdated?.(providerFormData.uuid); } catch (error) {
+            try { await onUpdated?.(providerFormData.uuid, result.data); } catch (error) {
                 showNotification?.(`Refresh failed: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
             }
         } else {
@@ -146,10 +155,11 @@ export function useProviderEditDialog({ onUpdated, showNotification }: UseProvid
                 : {}),
             enabled: data.enabled,
             proxy_url: data.proxyUrl ?? '',
+            limits: data.limits ? compactLimits(data.limits) : undefined,
         });
         if (!result.success) throw new Error(result.error || 'Failed to update provider');
         showNotification?.('Provider updated successfully!', 'success');
-        try { await onUpdated?.(oauthDetailProvider.uuid); } catch (error) {
+        try { await onUpdated?.(oauthDetailProvider.uuid, result.data); } catch (error) {
             showNotification?.(`Refresh failed: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
         }
     }, [oauthDetailProvider, onUpdated, showNotification]);

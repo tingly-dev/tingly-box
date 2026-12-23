@@ -10,7 +10,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
-	"github.com/tingly-dev/tingly-box/internal/protocolserver"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -20,11 +19,6 @@ func (s *Server) guardrailsEnabled() bool {
 	}
 	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails) ||
 		s.config.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionGuardrails)
-}
-
-// mcpEnabled checks if MCP feature is enabled via scenario flag
-func (s *Server) mcpEnabled() bool {
-	return protocolserver.MCPEnabled(s.config)
 }
 
 // projectsEnabled reports whether Projects (a coordinator conversation
@@ -37,6 +31,16 @@ func (s *Server) projectsEnabled() bool {
 		return false
 	}
 	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects)
+}
+
+// remoteHostsEnabled reports whether the Workspace may browse remote
+// tingly-box instances over SSH (.design/remote-hosts.md). Off by default: it
+// opens outbound SSH connections and carries another instance's token.
+func (s *Server) remoteHostsEnabled() bool {
+	if s.config == nil {
+		return false
+	}
+	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts)
 }
 
 // adoptProjectsForRemote turns Projects on, once, for an install that was
@@ -168,7 +172,7 @@ func (s *Server) syncGuardrailsFromConfig() {
 		return
 	}
 
-	if s.guardrailsState.Current() == nil {
+	if runtime := s.guardrailsState.Current(); runtime == nil || runtime.PolicyEngine() == nil {
 		s.initGuardrailsRuntime()
 	}
 }

@@ -73,8 +73,8 @@ type SmartRouting struct {
 // IsValid checks if the position is valid
 func (p SmartOpPosition) IsValid() bool {
 	switch p {
-	case PositionModel, PositionThinking, PositionContextSystem, PositionContextUser, PositionLatestUser, PositionToken,
-		PositionServiceTTFT, PositionServiceCapacity, PositionServiceQuota, PositionAgentClaudeCode, PositionTime:
+	case PositionModel, PositionThinking, PositionContextSystem, PositionContextUser, PositionLatestUser, PositionFirstUser, PositionToken,
+		PositionServiceTTFT, PositionServiceCapacity, PositionServiceQuota, PositionServiceConcurrency, PositionServiceUsage, PositionAgentClaudeCode, PositionTime:
 		return true
 	default:
 		return false

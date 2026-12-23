@@ -26,7 +26,12 @@ export interface ChartDataPoint {
     // Cache writes are a SUBSET of inputTokens, never a fourth stacked series —
     // charting them separately would double count the same tokens.
     cacheWriteTokens: number;
-    cacheRatio: number;
+    // Low-cache annotation, precomputed per bucket so the charts, tooltip and
+    // summary chip all read one assessment (see lowCache.ts).
+    cacheHitRate: number;
+    hasPromptTraffic: boolean;
+    isPartial: boolean;
+    isLowCache: boolean;
 }
 
 export type SeriesKey = 'cache' | 'input' | 'output';

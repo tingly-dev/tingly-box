@@ -18,9 +18,18 @@ import (
 // ErrNotFound is returned when a lookup by ID finds nothing.
 var ErrNotFound = errors.New("not found")
 
+// ErrVersionConflict is returned when an update names a version that is no
+// longer current: someone else edited the row first.
+var ErrVersionConflict = errors.New("version conflict")
+
+// ErrScheduleLimit is returned when a project already has the maximum number
+// of schedules and another create is attempted.
+var ErrScheduleLimit = errors.New("schedule limit reached")
+
 // Store wraps the gorm handle with the queries the modules need.
 type Store struct {
-	db *gorm.DB
+	db    *gorm.DB
+	hooks ChangeHooks
 }
 
 type openOptions struct{ projectsDir string }
@@ -47,7 +56,11 @@ func Open(path string, opts ...Option) (*Store, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return nil, fmt.Errorf("create data dir: %w", err)
 		}
-		path += "?_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL"
+		// _txlock=immediate: a transaction that reads and then writes cannot
+		// be upgraded after another writer committed, and SQLite fails it at
+		// once ("database is locked") without consulting the busy timeout.
+		// Beginning as a writer makes it wait instead (busy_test.go).
+		path += "?_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL&_txlock=immediate"
 	}
 	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
@@ -224,6 +237,12 @@ func (s *Store) PutSetting(key string, v any) error {
 		return err
 	}
 	return s.db.Save(&Setting{Key: key, Value: string(b), UpdatedAt: time.Now()}).Error
+}
+
+// DeleteSetting removes the value stored under key; a key never written is
+// not an error.
+func (s *Store) DeleteSetting(key string) error {
+	return s.db.Delete(&Setting{}, "key = ?", key).Error
 }
 
 // SetConversationTitle renames a conversation without bumping UpdatedAt.

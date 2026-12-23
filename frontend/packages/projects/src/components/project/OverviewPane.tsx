@@ -1,138 +1,136 @@
-import { useEffect, useRef, useState } from 'react';
-import { Box, Button, Chip, IconButton, LinearProgress, Tab, Tabs, Tooltip, Typography } from '@mui/material';
+import { BookmarkList } from '../BookmarkList';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { Box, Tab, Tabs } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { CopyIconButton } from '@tingly/ui';
-import { api, apiFetch, unwrap, type LibraryFile, type Thread } from '../../client';
-import { Delete, Description, Download, UploadFile } from '../icons';
+import type { Thread } from '../../client';
+import { ConfirmDialog } from '@tingly/ui';
+import { needsUser } from './threadStatus';
+import { threadOps } from './threadOps';
+import { ThreadsView } from '../workspace/ThreadsView';
+import { Library } from './Library';
+import { isOpenLink, ProjectLinks, projectLinks } from './ProjectLinks';
+import { BySwitch, useThreadsBy } from '../workspace/ViewSwitch';
 import { useNotify } from '../../hooks/useNotify';
-import { formatBytes, timeAgo } from '../../utils/format';
-import { STATUS_ORDER, ThreadBadges, ThreadSubtitle, needsUser } from './threadStatus';
-import { StatusGroups } from '../workspace/StatusGroups';
-import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { readLocal, writeLocal } from '../../utils/storage';
+import { NeedsYouView, needsYouCount } from './NeedsYouView';
+import { useThreadRequestsContext } from '../../hooks/threadRequests';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-const mono = { fontFamily: fontMono } as const;
+export type OverviewTab = 'needs' | 'threads' | 'library' | 'files' | 'bookmarks';
+/** What a band window opens on: a tab, or the Threads tab's issues and PRs. */
+export type OverviewOpen = OverviewTab | 'links';
 
-function ThreadGroups({ threads, selectedId, onOpen }: { threads: Thread[]; selectedId?: string; onOpen: (id: string) => void }) {
-    const { t, i18n } = useTranslation('projects');
-    const groups = STATUS_ORDER.map((status) => ({
-        key: status, label: t(`overview.group.${status}`), collapsed: status === 'resolved',
-    }));
-    const rows = threads.map((th) => ({
-        id: th.id, group: th.status, title: th.title, selected: th.id === selectedId,
-        subtitle: <ThreadSubtitle thread={th} />, badges: <ThreadBadges thread={th} />, meta: timeAgo(th.updated_at, i18n.language),
-    }));
-    return <StatusGroups groups={groups} rows={rows} onOpen={onOpen} empty={t('overview.noThreads')} />;
+/** What the Needs you tab shows and answers with, besides the threads the pane already has. */
+export type NeedsYouProps = Omit<ComponentProps<typeof NeedsYouView>, 'threads' | 'onOpen'>;
+
+const TAB_KEY = 'overview.tab';
+const TABS: OverviewTab[] = ['needs', 'threads', 'library', 'files', 'bookmarks'];
+
+/** The tab the user last picked, per browser. Issues & PRs was a tab of its
+ * own: that choice reads as the Threads tab (`useThreadsBy` reads it as its
+ * view), until the user picks a tab again. */
+function storedTab(): OverviewTab | null {
+    const v = readLocal(TAB_KEY);
+    if (v === 'links') return 'threads';
+    return v && (TABS as string[]).includes(v) ? (v as OverviewTab) : null;
 }
 
-function Library({ projectId, refreshKey }: { projectId: string; refreshKey: number }) {
-    const { t, i18n } = useTranslation('projects');
-    const notify = useNotify();
-    const input = useRef<HTMLInputElement>(null);
-    const [files, setFiles] = useState<LibraryFile[] | null>(null);
-    const [dir, setDir] = useState('');
-    const [uploading, setUploading] = useState(false);
-    const [tick, setTick] = useState(0);
-
-    useEffect(() => {
-        unwrap(api.GET('/api/v1/projects/{id}/library', { params: { path: { id: projectId } } }))
-            .then((r) => {
-                setFiles(r.files);
-                setDir(r.dir);
-            })
-            .catch((e: Error) => notify(e.message, 'error'));
-    }, [projectId, refreshKey, tick, notify]);
-
-    const upload = async (list: FileList) => {
-        const form = new FormData();
-        Array.from(list).forEach((f) => form.append('files', f));
-        setUploading(true);
-        try {
-            const res = await apiFetch(`/api/v1/projects/${projectId}/library`, { method: 'POST', body: form });
-            if (!res.ok) throw new Error(((await res.json()) as { error?: string }).error ?? res.statusText);
-            setTick((x) => x + 1);
-        } catch (e) {
-            notify((e as Error).message, 'error');
-        } finally {
-            setUploading(false);
-            if (input.current) input.current.value = '';
-        }
-    };
-
-    // Through apiFetch rather than a plain link, so the host's
-    // authentication applies to downloads too.
-    const download = async (path: string) => {
-        try {
-            const res = await apiFetch(`/api/v1/projects/${projectId}/library/file?path=${encodeURIComponent(path)}`);
-            if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
-            const url = URL.createObjectURL(await res.blob());
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = path.split('/').pop() || path;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 0);
-        } catch (e) {
-            notify((e as Error).message, 'error');
-        }
-    };
-
-    return (
-        <Box sx={{ p: 1.5 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{t('library.intro')}</Typography>
-                <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()}>{t('library.add')}</Button>
-            </Box>
-            {dir && (
-                // One line, clipped at the start so the project's own folder stays in view.
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
-                    <Tooltip title={dir}>
-                        <Typography variant="caption" noWrap sx={{ ...mono, flex: 1, minWidth: 0, color: 'text.disabled', direction: 'rtl', textAlign: 'left' }}>
-                            <bdi>{dir}</bdi>
-                        </Typography>
-                    </Tooltip>
-                    <CopyIconButton value={dir} label={t('library.copyPath')} copiedLabel={t('common.copied')} iconSize={14} />
-                </Box>
-            )}
-            {uploading && <LinearProgress sx={{ mb: 1 }} />}
-            <input ref={input} type="file" multiple hidden onChange={(e) => e.target.files && void upload(e.target.files)} />
-            {files?.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.empty')}</Typography>}
-            {files?.map((f) => (
-                <Box key={f.path} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1, borderRadius: radius.card, '&:hover': { bgcolor: 'action.hover' }, '& .act': { opacity: 0 }, '&:hover .act': { opacity: 1 } }}>
-                    <Description sx={{ fontSize: 18, color: 'text.secondary' }} />
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography noWrap sx={{ fontSize: fontSizes.base, color: 'text.primary', ...mono }}>{f.path}</Typography>
-                        <Typography variant="caption" color="text.secondary">{formatBytes(f.size)} · {timeAgo(f.updated_at, i18n.language)}</Typography>
-                    </Box>
-                    <Chip size="small" variant="outlined" label={t(`library.origin.${f.origin}`)} sx={{ height: 20, fontSize: fontSizes.xs }} />
-                    <Tooltip title={t('library.download')}>
-                        <IconButton className="act" size="small" onClick={() => void download(f.path)}><Download fontSize="small" /></IconButton>
-                    </Tooltip>
-                    <Tooltip title={t('common.delete')}>
-                        <IconButton className="act" size="small" onClick={() => {
-                            unwrap(api.DELETE('/api/v1/projects/{id}/library/file', { params: { path: { id: projectId }, query: { path: f.path } } }))
-                                .then(() => setTick((x) => x + 1))
-                                .catch((e: Error) => notify(e.message, 'error'));
-                        }}><Delete fontSize="small" /></IconButton>
-                    </Tooltip>
-                </Box>
-            ))}
-        </Box>
-    );
-}
-
-export function OverviewPane({ projectId, threads, onOpen, libraryKey, selectedId, initialTab = 'threads' }: { projectId: string; threads: Thread[]; onOpen: (id: string) => void; libraryKey: number; selectedId?: string; initialTab?: 'threads' | 'library' }) {
+export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, onTasks, libraryKey, libraryFocus, selectedId, initialTab, needs, projectFiles, onBookmark }: { docked?: boolean; projectId: string; threads: Thread[]; /** The coordinator's thread: its own issues and PRs are listed with the threads'. */ coordinator?: Thread; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; /** A path to show in the Library (Library's `focus`). */ libraryFocus?: { path: string; n: number } | null; selectedId?: string; /** Opens on this tab or view (a band window), without remembering it. */ initialTab?: OverviewOpen; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps; /** The project's Project files setting: without it there is no such tab. */ projectFiles?: boolean; onBookmark?: () => void }) {
     const { t } = useTranslation('projects');
-    const [tab, setTab] = useState<'threads' | 'library'>(initialTab);
-    const waiting = threads.filter((th) => needsUser(th.status)).length;
+    const notify = useNotify();
+    const requests = useThreadRequestsContext();
+    const waiting = needs ? needsYouCount(needs.decisions, needs.proposals, threads, requests?.byThread) : threads.filter((th) => needsUser(th.status)).length;
+    const [picked, setPicked] = useState<OverviewTab | null>(() => (initialTab === 'links' ? 'threads' : initialTab) ?? storedTab());
+    const [by, setBy] = useThreadsBy(initialTab === 'links' ? 'links' : undefined, !initialTab);
+    // Before the user has ever picked one: Needs you while something waits
+    // (the count can arrive after the first render), else Threads. Without
+    // the Needs you props there is no such tab.
+    const wanted = picked ?? (waiting > 0 ? 'needs' : 'threads');
+    const tab = (wanted === 'needs' && !needs) || (wanted === 'files' && !projectFiles) ? 'threads' : wanted;
+    // A path to show brings the Library tab up, even if another was picked in this pane.
+    useEffect(() => { if (libraryFocus) setPicked('library'); }, [libraryFocus]);
+    const pick = (v: OverviewTab) => {
+        setPicked(v);
+        if (!initialTab) writeLocal(TAB_KEY, v);
+    };
+    // The bulk confirm: one dialog for the picked threads, then they are
+    // resolved or archived one by one — each is re-checked server-side, and
+    // one refusal does not stop the others.
+    const [bulk, setBulk] = useState<{ action: 'resolve' | 'archive'; ids: string[] } | null>(null);
+    const [acting, setActing] = useState(false);
+    const countBadge = waiting > 0 && (
+        <Box component="span" aria-hidden sx={{ px: 0.75, minWidth: 18, borderRadius: radius.pill, bgcolor: 'warning.main', color: 'warning.contrastText', fontSize: fontSizes.micro, fontWeight: 600, lineHeight: '18px', textAlign: 'center' }}>{waiting}</Box>
+    );
+    const openLinks = useMemo(() => projectLinks(threads, coordinator).filter(isOpenLink).length, [threads, coordinator]);
+    const bySwitch = <BySwitch by={by} onChange={setBy} threads={threads.length} links={openLinks} />;
+    const runBulk = async () => {
+        if (!bulk) return;
+        setActing(true);
+        let ok = 0;
+        let failed = 0;
+        for (const id of bulk.ids) {
+            try {
+                await (bulk.action === 'resolve' ? threadOps(id).finish() : threadOps(id).archiveSession());
+                ok += 1;
+            } catch {
+                failed += 1;
+            }
+        }
+        setActing(false);
+        setBulk(null);
+        const key = bulk.action === 'resolve' ? 'overview.bulkResolved' : 'overview.bulkArchived';
+        const failedPart = failed > 0 ? t('overview.bulkFailedSuffix', { count: failed }) : '';
+        notify(t(key, { ok, failed: failedPart }), failed > 0 ? 'warning' : 'success');
+    };
+    // In a full-height pane the tab strip (including its divider) is the header.
+    const tabHeight = docked ? 51 : 44;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-            <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 1, minHeight: 44, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { minHeight: 44 } }}>
-                <Tab value="threads" label={waiting > 0 ? t('overview.threadsWaiting', { count: waiting }) : t('overview.threads')} />
-                <Tab value="library" label={t('overview.library')} />
-            </Tabs>
-            <Box sx={{ flex: 1, overflowY: 'auto' }}>
-                {tab === 'threads' ? <ThreadGroups threads={threads} selectedId={selectedId} onOpen={onOpen} /> : <Library projectId={projectId} refreshKey={libraryKey} />}
+            {/* Tabs only: a control of one view does not live in this row, where a narrow pane would squeeze it or a tab out. */}
+            <Box sx={{ borderBottom: docked || tab === 'library' || tab === 'files' || tab === 'bookmarks' ? 1 : 0, borderColor: 'divider' }}>
+                <Tabs value={tab} onChange={(_, v) => pick(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1, minHeight: tabHeight, '& .MuiTab-root': { minHeight: tabHeight, minWidth: 0 } }}>
+                    {needs && (
+                        <Tab value="needs" aria-label={waiting > 0 ? t('needsYou.tabCount', { count: waiting }) : undefined}
+                            label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{t('needsYou.title')}{countBadge}</Box>} />
+                    )}
+                    {/* The waiting count is on Needs you when there is one; without it, Threads carries it as before. */}
+                    <Tab value="threads" aria-label={!needs && waiting > 0 ? t('overview.threadsWaiting', { count: waiting }) : undefined}
+                        label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{t('overview.threads')}{!needs && countBadge}</Box>} />
+                    <Tab value="bookmarks" label={t('bookmarks.title')} />
+                    <Tab value="library" label={t('overview.library')} />
+                    {projectFiles && <Tab value="files" label={t('overview.projectFiles')} />}
+                </Tabs>
             </Box>
+            <Box sx={{ flex: 1, minHeight: 0, ...((tab === 'library' || tab === 'files' || tab === 'bookmarks') && { overflowY: 'auto', overflowX: 'hidden' }) }}>
+                {tab === 'needs' && needs ? (
+                    <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />
+                ) : tab === 'threads' && by === 'links' ? (
+                    <ProjectLinks projectId={projectId} threads={threads} coordinator={coordinator} onOpen={onOpen} lead={bySwitch} />
+                ) : tab === 'threads' ? (
+                    <ThreadsView lead={bySwitch} scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks}
+                        countLabel={(count) => t('overview.threadCount', { count })} empty={t('overview.noThreads')}
+                        bulk={{
+                            resolve: (ids) => setBulk({ action: 'resolve', ids }),
+                            archive: (ids) => setBulk({ action: 'archive', ids }),
+                        }} />
+                ) : tab === 'bookmarks' ? (
+                    <BookmarkList project={projectId} onNavigate={onBookmark} />
+                ) : tab === 'files' ? (
+                    // The directories the project covers, read-only, in the Library's own tree and preview.
+                    <Library key={`${projectId}:dirs`} projectId={projectId} source="dirs" refreshKey={libraryKey} />
+                ) : <Library key={projectId} projectId={projectId} refreshKey={libraryKey} focus={libraryFocus} />}
+            </Box>
+            <ConfirmDialog
+                open={bulk !== null}
+                title={bulk?.action === 'resolve' ? t('overview.bulkResolveConfirm', { count: bulk.ids.length }) : t('overview.bulkArchiveConfirm', { count: bulk?.ids.length ?? 0 })}
+                description={bulk?.action === 'archive' ? t('overview.bulkArchiveBody') : undefined}
+                loading={acting}
+                confirmLabel={bulk?.action === 'resolve' ? t('overview.bulkResolve') : t('overview.bulkArchive')}
+                confirmColor={bulk?.action === 'archive' ? 'warning' : 'primary'}
+                onClose={() => setBulk(null)}
+                onConfirm={() => void runBulk()}
+            />
         </Box>
     );
 }

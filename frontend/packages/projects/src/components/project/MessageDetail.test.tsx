@@ -7,9 +7,10 @@ import { showManagerMessage } from './messageDetail';
 import { readLocal, writeLocal } from '../../utils/storage';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{text}</div> }));
-vi.mock('../attachments', () => ({ AttachmentChips: ({ items }: { items: { name: string }[] }) => <div>{items.map((item) => <button key={item.name}>{item.name}</button>)}</div>, uploadAttachments: vi.fn() }));
-vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ onSend, context, onModelChange }: { onSend: (text: string, files: []) => Promise<boolean>; context?: React.ReactNode; onModelChange?: (model: string) => void }) => <div>{context}<button onClick={() => onModelChange?.('next-model')}>Switch model</button><button onClick={() => void onSend('New message', [])}>Send message</button></div> }));
+vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{text}</div>, CodeBlock: () => null }));
+vi.mock('../attachments', () => ({ AttachmentChips: ({ items }: { items: { name: string }[] }) => <div>{items.map((item) => <button key={item.name}>{item.name}</button>)}</div>, AttachmentGallery: ({ children }: { children: unknown }) => <>{children}</>, uploadAttachments: vi.fn() }));
+vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ modelSlot, onSend }: { modelSlot?: React.ReactNode; onSend: (text: string, files: []) => Promise<boolean> }) => <div>{modelSlot}<button onClick={() => void onSend('New message', [])}>Send message</button></div> }));
+vi.mock('../ModelPicker', () => ({ ModelPicker: ({ onChange }: { onChange: (model: string) => void }) => <button onClick={() => onChange('next-model')}>Switch model</button> }));
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -28,8 +29,8 @@ const messages = [
 const worker = { id: 'worker', title: 'Worker title', status: 'running', branch: '', commits_ahead: 0, files_changed: 0 } as Thread;
 const props = () => ({
     projectId: 'project', threadId: 'main', messages, threads: new Map([['worker', worker]]), busy: false, disabled: false,
-    onSend: vi.fn().mockResolvedValue(true), onOpenThread: vi.fn(), onStartSuggestions: vi.fn().mockResolvedValue(undefined), onChooseDecision: vi.fn().mockResolvedValue(undefined),
-    onModelChange: vi.fn(), composerContext: <button>Switch control</button>,
+    onSend: vi.fn().mockResolvedValue(true), onOpenThread: vi.fn(), onCardAction: vi.fn().mockResolvedValue(undefined), onChooseDecision: vi.fn().mockResolvedValue(undefined),
+    onModelChange: vi.fn(),
 });
 const show = (p = props()) => render(<MemoryRouter><ConversationPane {...p} /></MemoryRouter>);
 
@@ -94,7 +95,6 @@ describe('manager message detail', () => {
         fireEvent.click(screen.getByRole('button', { name: 'messageDetail.concise' }));
         expect(screen.getByText('Manager reply')).toBeInTheDocument();
         expect(screen.getByText('User request')).toBeInTheDocument();
-        expect(screen.queryByText('Peer message')).toBeNull();
         for (const text of ['Worker title', 'Worker report', 'Proposed task', 'Thread failed']) expect(screen.getByText(text)).toBeInTheDocument();
         fireEvent.click(screen.getByText('Worker title'));
         expect(p.onOpenThread).toHaveBeenCalledWith('worker');
@@ -102,10 +102,9 @@ describe('manager message detail', () => {
         expect(screen.getByText('Thread report')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'conversation.openThread' }));
         expect(p.onOpenThread).toHaveBeenCalledTimes(2);
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'conversation.start' })));
-        expect(p.onStartSuggestions).toHaveBeenCalledWith('suggest', [0]);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'conversation.start: Proposed task' })));
+        expect(p.onCardAction).toHaveBeenCalledWith('suggest', 'start', [0]);
         expect(screen.getByRole('button', { name: 'evidence.png' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Switch control' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Switch model' }));
         expect(p.onModelChange).toHaveBeenCalledWith('next-model');
         expect(readLocal('conversation.messageDetail')).toBe('concise');
@@ -132,7 +131,6 @@ describe('manager message detail', () => {
             expect(screen.getByText('Worker report').compareDocumentPosition(nodes[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         };
         assertReplies();
-        expect(screen.queryByText('Peer message')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'messageDetail.detailed' }));
         assertReplies();
         fireEvent.click(screen.getByRole('button', { name: 'messageDetail.concise' }));
@@ -155,7 +153,6 @@ describe('manager message detail', () => {
         second.unmount();
         show();
         expect(screen.getByText('Worker title')).toBeInTheDocument();
-        expect(screen.queryByText('Peer message')).toBeNull();
         expect(screen.getByText('Manager reply')).toBeInTheDocument();
     });
 });
