@@ -60,8 +60,14 @@ export function StatusBoard({ groupPick, threads, selectedId, onOpen, onTasks, f
     // Pinned threads leave their statuses for one section above them all, in the stored order (newest pin first).
     const pinnedList = pinnedIds != null ? pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null) : [];
     const defs = lanes ?? STATUS_ORDER.map((s) => ({ key: s, label: t(`overview.group.${s}`) }));
-    const groups = defs.map((g) => ({ key: g.key, status: g.key, label: g.label, list: threads.filter((th) => groupOf(th) === g.key && !pinned?.has(th.id)) }))
-        .filter((g) => g.list.length > 0);
+    const groups = defs.map((g) => ({
+        key: g.key,
+        status: g.key,
+        label: g.label,
+        list: threads
+            .filter((th) => groupOf(th) === g.key && !pinned?.has(th.id))
+            .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
+    })).filter((g) => g.list.length > 0);
     const sections = [
         ...(pinnedList.length > 0 ? [{ key: 'pinned', status: 'pinned', label: t('overview.pinned'), list: pinnedList }] : []),
         ...groups,
