@@ -124,23 +124,24 @@ it('lists a waiting decision the loaded transcript no longer holds', async () =>
     expect(within(inbox).getByTestId('decision-card')).toHaveTextContent('Merge the old PR?');
 });
 
-it('shows the coordinator status in the pills above its message box, not in the Overview', async () => {
+it('shows the coordinator status from its pill above the message box, not in the Overview', async () => {
     const main = { id: 'main', project_id: 'p', status: 'working', turns: 5, input_tokens: 1000, output_tokens: 200, cache_read_tokens: 500, cache_write_tokens: 0, context_tokens: 57500, context_window: 200000, last_turn_ms: 4200 };
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
         ? { project: p, threads: [a], coordinator: main, coordinator_busy: true, coordinator_queued: 3 }
         : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     const conversation = await screen.findByTestId('defaults');
-    const pill = await within(conversation).findByRole('button', { name: 'rail.context 29%' });
+    const pill = await within(conversation).findByRole('button', { name: 'thread.backCoordinator 29%' });
     expect(screen.queryByText('projectSettings.threadDefaults')).not.toBeInTheDocument();
     fireEvent.click(pill);
-    const card = within(conversation).getByRole('region', { name: 'rail.status' });
+    const card = screen.getByRole('region', { name: 'rail.status' });
     expect(within(card).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
     expect(within(card).queryByText('rail.state')).not.toBeInTheDocument();
     expect(within(card).getByText('3')).toBeInTheDocument();
     const onEvent = vi.mocked(useProjectEvents).mock.lastCall![1];
     act(() => onEvent({ type: 'thread', project_id: 'p', data: { ...main, turns: 0, context_tokens: 0, context_window: 0 } }));
-    expect(within(conversation).queryByText('57.5k / 200k · 29%')).not.toBeInTheDocument();
+    expect(screen.queryByText('57.5k / 200k · 29%')).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'rail.coordinatorStatus' }), { key: 'Escape' });
     // The gear goes to the project settings, where the thread defaults are kept.
     fireEvent.click(within(conversation).getByRole('button', { name: 'projectSettings.title' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();

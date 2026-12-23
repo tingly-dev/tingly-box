@@ -21,18 +21,16 @@ describe('ComposerStrip', () => {
         expect(screen.queryByTestId('composer-strip')).toBeNull();
     });
 
-    it('holds leading pills and the controls in one wrapping row, with what a pill opened under it', () => {
-        const { rerender } = render(<ComposerStrip leading={<button>Context</button>} trailing={<button>Concise</button>} below={<div>Details</div>} />);
+    it('holds leading pills and the controls in one wrapping row', () => {
+        const { rerender } = render(<ComposerStrip leading={<button>Context</button>} trailing={<button>Concise</button>} />);
         const row = screen.getByTestId('composer-strip');
         expect(row).toHaveAttribute('data-shape', 'pills');
         for (const name of ['Context', 'Concise']) expect(within(row).getByRole('button', { name })).toBeInTheDocument();
-        expect(within(row).getByText('Details')).toBeInTheDocument();
-        // With a linked thread the pills come before its links, and the panel still opens under the row.
+        // With a linked thread the pills come before its links.
         rerender(<ComposerStrip thread={thread({ links: [{ kind: 'pr', repo: 'acme/w', number: 12, url: 'https://github.com/acme/w/pull/12', title: 'Add the tool', role: 'opened', state: 'open', created_at: new Date().toISOString() } as ThreadLink] })}
-            leading={<button>Context</button>} trailing={<button>Concise</button>} below={<div>Details</div>} />);
+            leading={<button>Context</button>} trailing={<button>Concise</button>} />);
         const context = screen.getByRole('button', { name: 'Context' });
         expect(context.compareDocumentPosition(screen.getByTestId('composer-strip')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(screen.getByText('Details')).toBeInTheDocument();
     });
 
     describe('linked issues and PRs', () => {

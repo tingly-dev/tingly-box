@@ -20,8 +20,6 @@ interface Props {
     trailing?: React.ReactNode;
     /** Pills before the links (the coordinator's context, files, schedules and settings), in the links' pill style. */
     leading?: React.ReactNode;
-    /** What one of the leading pills opened, in the strip's panel under the row. */
-    below?: React.ReactNode;
 }
 
 /** The folded strip's one-line summary: how many are listed, how many PRs are open, and a red dot when one of those has failing checks or conflicts. */
@@ -61,10 +59,9 @@ const GAP = 8;
  *
  * Every session's row above its box is this one (pills, the conversation,
  * the controls under the box: `.design/coordinator-composer-status.md`):
- * `leading` pills (the coordinator's) come before the links, and `below` is
- * what one of them opened, in the same panel as the links' list.
+ * `leading` pills (the coordinator's) come before the links.
  */
-export function ComposerStrip({ thread, trailing, leading, below }: Props) {
+export function ComposerStrip({ thread, trailing, leading }: Props) {
     const { t } = useTranslation('projects');
     const [folds, setFolds] = useGroupFolds('composer-strip');
     const { ref: rowRef, width: rowWidth } = useElementWidth<HTMLDivElement>();
@@ -72,8 +69,6 @@ export function ComposerStrip({ thread, trailing, leading, below }: Props) {
     const { ref: trailingRef, width: trailingWidth } = useElementWidth<HTMLDivElement>();
     const links = stripLinks(thread?.links);
     const controls = trailing ? <Box ref={trailingRef} data-measure="trailing" sx={{ flexShrink: 0 }}>{trailing}</Box> : null;
-    const panelSx = { mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' } as const;
-    const belowPanel = below && <Box sx={{ ...panelSx, py: 0 }}>{below}</Box>;
     if (!thread || links.length === 0) {
         if (!leading) return controls && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>{controls}</Box>;
         // The pills and the controls share one line; where they do not fit, the controls go to the next, still at the right.
@@ -83,10 +78,11 @@ export function ComposerStrip({ thread, trailing, leading, below }: Props) {
                     <Box role="group" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>{leading}</Box>
                     {controls && <Box sx={{ display: 'flex', ml: 'auto', '& > * > *': { pb: 0 } }}>{controls}</Box>}
                 </Box>
-                {belowPanel}
             </Box>
         );
     }
+
+    const panelSx = { mb: 0.75, py: 0.5, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, lineHeight: 1.4, color: 'text.secondary', overflow: 'hidden' } as const;
 
     // Chips when the row holds them all and the controls with a gap between; before the first measure (and in jsdom) the strip.
     const chipMode = rowWidth > 0 && chipsWidth > 0 && rowWidth >= chipsWidth + (trailing ? GAP + trailingWidth : 0);
@@ -125,7 +121,6 @@ export function ComposerStrip({ thread, trailing, leading, below }: Props) {
                         {controls && <Box sx={{ display: 'flex', '& > * > *': { pb: 0 } }}>{controls}</Box>}
                     </Box>
                     {list && <Box sx={panelSx}>{list}</Box>}
-                    {belowPanel}
                 </>
             ) : (
                 <>
@@ -135,7 +130,6 @@ export function ComposerStrip({ thread, trailing, leading, below }: Props) {
                             {controls && <Box sx={{ display: 'flex', ml: 'auto' }}>{controls}</Box>}
                         </Box>
                     )}
-                    {belowPanel}
                     <Box data-testid="composer-strip" data-shape="strip" sx={panelSx}>
                         <DisclosureRow open={open} onToggle={toggle} variant="header" aria-controls="composer-strip-body"
                             sx={{ px: 1.25, py: 0, minHeight: ROW_H, fontWeight: 600, '@media (pointer: coarse)': { minHeight: mobile.tapMin } }}>
