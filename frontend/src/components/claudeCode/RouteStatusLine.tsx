@@ -14,7 +14,8 @@ import type {components} from '@/client/schema';
 export type RouteQuota = components['schemas']['RouteQuotaSegment'];
 
 export interface RouteStatus {
-    scenario: string;
+    /** The routing the route comes from (claude_code or claude_code:<profile>); absent when the host does not say. */
+    scenario?: string;
     requested_model?: string;
     provider_name?: string;
     provider_model?: string;
@@ -73,7 +74,7 @@ const RouteStatusLine = ({status, usage, sx}: RouteStatusLineProps) => {
             ? <> → {status.provider_model} @ {status.provider_name}</>
             : null;
         segments.push(
-            <Segment key="route" tip={status ? t('claudeSession.statusRoute', {defaultValue: 'Routed by the {{scenario}} rules', scenario: status.scenario}) : undefined}>
+            <Segment key="route" tip={status?.scenario ? t('claudeSession.statusRoute', {defaultValue: 'Routed by the {{scenario}} rules', scenario: status.scenario}) : undefined}>
                 {model}{routed}
             </Segment>,
         );

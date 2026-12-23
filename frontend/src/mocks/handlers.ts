@@ -6,7 +6,7 @@ import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
 import { credentialsHandlers } from './credentialsHandlers'
 import { createSkillHandlers } from './skillHandlers'
-import providerCatalog from '../../../internal/catalog/providers.json'
+import providerCatalog from '@catalog/providers.json'
 
 // ============================================
 // Mock Model Requests (correlated per-request traces)
@@ -4966,6 +4966,21 @@ export const handlers = [
     }),
     // Before Projects': a remote host's ids and the merged lists (D14).
     ...remoteGatewayHandlers,
+    // Projects' profile API (.design/remote-hosts.md D15): Tingly Box answers
+    // it from the claude_code profiles and scenario routes, as the server does.
+    ...(['profiles', 'models', 'route'] as const).map((route) => http.get(
+        route === 'profiles' ? '/api/v1/projects/profiles' : `/api/v1/projects/profiles/${route}`,
+        async ({ request }) => {
+            const url = new URL(request.url)
+            url.pathname = `/api/v1/scenario/claude_code/${route}`
+            url.searchParams.delete('host')
+            const res = await fetch(url, { headers: request.headers })
+            const body = await res.json() as { success?: boolean; data?: unknown; error?: string }
+            if (!res.ok) return HttpResponse.json({ error: body.error ?? 'failed' }, { status: res.status })
+            if (route === 'profiles') return HttpResponse.json({ profiles: (body.data as { id: string; name: string }[]).map(({ id, name }) => ({ id, name })) })
+            return HttpResponse.json(route === 'models' ? body.data as object : body)
+        },
+    )),
     ...projectsHandlers,
     ...remoteHostsHandlers,
 ]

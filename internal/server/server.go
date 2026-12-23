@@ -40,6 +40,7 @@ import (
 	imbotmodule "github.com/tingly-dev/tingly-box/internal/server/module/imbot"
 	oauthmodule "github.com/tingly-dev/tingly-box/internal/server/module/oauth"
 	providerQuotaModule "github.com/tingly-dev/tingly-box/internal/server/module/providerquota"
+	scenariomodule "github.com/tingly-dev/tingly-box/internal/server/module/scenario"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/worker/tokenrefresh"
 	"github.com/tingly-dev/tingly-box/pkg/auth"
@@ -162,6 +163,11 @@ type Server struct {
 
 	// quota manager for provider quota tracking
 	quotaManager providerQuotaModule.Manager
+
+	// scenario serves the scenario routes and, through the same tier
+	// listing and route resolution, Projects' profile API (scenarioHandler).
+	scenarioOnce sync.Once
+	scenarioH    *scenariomodule.Handler
 
 	// stops the hourly quota-window request loop
 	quotaWindowStop context.CancelFunc

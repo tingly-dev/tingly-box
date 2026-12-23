@@ -82,6 +82,10 @@ func (f *fakeRemote) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		j(`{"ok":true}`)
 	case r.URL.Path == "/api/v1/projects/models":
 		j(`{"models":[{"id":"sonnet"}]}`)
+	case r.URL.Path == "/api/v1/projects/profiles":
+		j(`{"profiles":[{"id":"p1","name":"remote work"}]}`)
+	case r.URL.Path == "/api/v1/projects/profiles/models":
+		j(`{"unified":false,"tiers":[{"alias":"","model":"glm"}]}`)
 	case r.URL.Path == "/api/v1/projects/events":
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
@@ -139,6 +143,8 @@ func gatewayEnv(t *testing.T) (*httptest.Server, *fakeRemote, *remotehost.Manage
 	g.GET("/projects/:id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
 	g.GET("/projects/:id/events", func(c *gin.Context) {})
 	g.GET("/projects/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
+	g.GET("/projects/profiles", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
+	g.GET("/projects/profiles/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects/channel-bindings", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects/threads/:id/events", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
 	g.POST("/projects/threads/:id/messages", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
@@ -232,6 +238,27 @@ func TestGatewayHostParamAndPlainRoutes(t *testing.T) {
 	}
 	if _, body := getJSON(t, local.URL+"/api/v1/projects/models"); body["local"] != true {
 		t.Fatalf("no host: this box's models, got %v", body)
+	}
+}
+
+// TestGatewayProfileAPI: a remote project's launch picker reads that
+// host's profiles and tiers through Projects' profile API (D15); profile ids
+// are that machine's names, not entities, and pass unprefixed.
+func TestGatewayProfileAPI(t *testing.T) {
+	local, fake, _ := gatewayEnv(t)
+	_, body := getJSON(t, local.URL+"/api/v1/projects/profiles?host=dev")
+	if got := fake.last(); !strings.HasPrefix(got, "GET /api/v1/projects/profiles ") {
+		t.Fatalf("remote saw %q", got)
+	}
+	if p := body["profiles"].([]any)[0].(map[string]any); p["id"] != "p1" || p["name"] != "remote work" {
+		t.Fatalf("a profile id is not an entity: %v", p)
+	}
+	getJSON(t, local.URL+"/api/v1/projects/profiles/models?profile=p1&host=dev")
+	if got := fake.last(); !strings.HasPrefix(got, "GET /api/v1/projects/profiles/models?profile=p1 ") {
+		t.Fatalf("remote saw %q", got)
+	}
+	if _, body := getJSON(t, local.URL+"/api/v1/projects/profiles"); body["local"] != true {
+		t.Fatalf("no host: this box's profiles, got %v", body)
 	}
 }
 

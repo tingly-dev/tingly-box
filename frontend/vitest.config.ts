@@ -9,6 +9,9 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': path.resolve(import.meta.dirname, './src'),
+            // Same as vite.config.ts.
+            '@projects': path.resolve(import.meta.dirname, './packages/projects/src'),
+            '@catalog': path.resolve(import.meta.dirname, '../internal/catalog'),
         },
     },
     // routes.contract.test.tsx reads the Wails tray's route constants from

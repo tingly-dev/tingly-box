@@ -2,9 +2,8 @@ import {useEffect, useState} from 'react';
 import {Box, LinearProgress} from '@mui/material';
 import {useTheme} from '@mui/material/styles';
 import {useTranslation} from 'react-i18next';
-import {Fact, RailCard, type SessionLaunch, type Thread} from '@tingly/projects';
+import {Fact, RailCard, launchProfiles, useMachine, type LaunchRoute, type SessionLaunch, type Thread} from '@tingly/projects';
 import {quotaColor, resetsIn} from '@/components/claudeCode/RouteStatusLine';
-import {profileApi, type ClaudeCodeRoute} from '@/services/profileApi';
 import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -17,19 +16,21 @@ import { radius } from '@tingly/ui/theme/radius';
 const QuotaCard = ({thread, launch}: {thread: Thread; launch: SessionLaunch}) => {
     const {t} = useTranslation();
     const theme = useTheme();
+    // The route of the page's machine: a remote thread's launch runs there.
+    const host = useMachine();
     // A reading belongs to the thread and launch it was asked for: the panel
     // stays mounted as the selection moves, and must not show another thread's.
     const key = `${thread.id}|${launch.profile}|${launch.model}`;
-    const [fetched, setFetched] = useState<{key: string; route?: ClaudeCodeRoute}>();
+    const [fetched, setFetched] = useState<{key: string; route?: LaunchRoute}>();
     useEffect(() => {
         let live = true;
-        profileApi.getClaudeCodeRoute({profile: launch.profile, tier: launch.model, model: thread.reported_model})
+        launchProfiles.route({profile: launch.profile, tier: launch.model, model: thread.reported_model}, host)
             .then((route) => live && setFetched({key, route}))
             .catch(() => live && setFetched({key}));
         return () => {
             live = false;
         };
-    }, [key, launch.profile, launch.model, thread.reported_model, thread.last_turn_at]);
+    }, [key, host, launch.profile, launch.model, thread.reported_model, thread.last_turn_at]);
 
     const route = fetched?.key === key ? fetched.route : undefined;
     if (!route || route.quota.length === 0) return null;

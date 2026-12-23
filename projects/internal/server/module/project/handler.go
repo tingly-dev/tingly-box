@@ -381,6 +381,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/models", h.models, tag,
 		swagger.WithDescription("Models the coordinator and threads can use"),
 		swagger.WithResponseModel(ProjectModelsResponse{}))
+	h.registerProfileRoutes(api, tag)
 	api.GET("/projects/runtime", h.runtime, tag,
 		swagger.WithDescription("What threads run on: the Claude Code CLI and the gateway it is pointed at"),
 		swagger.WithResponseModel(ProjectRuntimeResponse{}))

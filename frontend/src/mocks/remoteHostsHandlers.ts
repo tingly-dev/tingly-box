@@ -128,7 +128,8 @@ const toLocal = async (request: Request, host: string) => {
     headers.set(LOCAL, '1')
     const res = await fetch(url, { method: request.method, headers, body })
     const type = res.headers.get('Content-Type') ?? ''
-    if (!type.includes('application/json')) return res
+    // Profile ids are that machine's names, not entities (D15: plain routes).
+    if (!type.includes('application/json') || url.pathname.startsWith('/api/v1/projects/profiles')) return res
     return HttpResponse.json(prefixIDs(host, await res.json()) as Record<string, unknown>, { status: res.status })
 }
 

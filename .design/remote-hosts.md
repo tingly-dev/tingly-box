@@ -669,11 +669,61 @@ sidebar group and the remote projects in the Projects pages.
 `/remote-hosts/:id/projects…`, per-backend caches) is gone: the pages use the
 gateway's ids, and the proxy route is removed (#3204).
 
+### D15 — Profiles and model tiers are Projects API: a host capability (decided)
+
+**Problem.** The launch picker (the one menu for profile and model in the
+coordinator composer, its thread defaults, the settings fields, thread and
+folder sessions), the quota ring and the rail's quota card are Tingly Box's
+slots in the Projects pages. They read `GET /api/v1/scenario/claude_code/profiles`,
+`…/models?profile=` and `…/route?profile=&tier=&model=`. Those are not
+Projects routes, so the gateway never sees them: on a remote project the
+picker offered this machine's profiles, and the thread then launched on the
+remote with a profile id that means something else, or nothing, there.
+
+**Decision (user, 2026-12-23).** Every call the Projects pages make goes to
+the Projects API, which is also what isolates the API Projects needs: one
+surface, served the same way standalone and embedded, and forwarded by the
+gateway like every other Projects route.
+
+| Route (Projects' spec) | Tingly Box answers from |
+|---|---|
+| `GET /api/v1/projects/profiles` | its claude_code profiles |
+| `GET /api/v1/projects/profiles/models?profile=` | the service behind `GET /scenario/claude_code/models` |
+| `GET /api/v1/projects/profiles/route?profile=&tier=&model=` | the service behind `GET /scenario/claude_code/route` |
+
+- **Projects owns the API; the host serves it.** The routes and their types
+  (`LaunchProfile`, `LaunchModels`, `LaunchRoute`, …) are in
+  `projects/openapi.json`, answered by an optional host capability,
+  `ProfileSource` (beside `Launcher`). A host without it, the standalone
+  binary, answers empty lists and no route, and a named profile is a `404`.
+- **Tingly Box: thin, no copied logic.** Its Projects host
+  (`internal/server/module/projects/profiles.go`) maps the scenario module's
+  `ClaudeCodeModels` / `ClaudeCodeRoute` (extracted from the handlers; the
+  server builds one scenario module for both) to the Projects types. The
+  scenario routes stay for the rest of Tingly Box.
+- **The frontend calls the Projects client.** `launchProfiles` in
+  `@tingly/projects` (`client/profiles.ts`) asks the page's machine
+  (`useMachine()`, sent as `?host=`); Tingly Box's picker and quota views use
+  it. `projectsApiBoundary.test.tsx` fails if a Projects UI file names a
+  profile/model route outside `/api/v1/projects` or imports Tingly Box's
+  profile services.
+- **Gateway: `routePlain`.** Profile ids are names on that machine, not
+  entities, so the answer is not prefixed. Routes Tingly Box itself adds to
+  Projects' group (only `POST /projects/download-links`, `routeLocal`) are in
+  `hostProjectsRoutes`, checked against the root spec minus Projects'
+  (`TestHostRouteTableMatchesRootSpec`).
+- **Older remotes.** A remote from before D15 answers `404`, and the picker
+  shows "Models unavailable" until it is upgraded. No legacy mapping: the
+  gateway forwards Projects routes only.
+
 ### Decided
 
 - **One Projects API** (D14): a remote entity is `<host>~<id>`; the server
   gateway dispatches by id, merges lists and the event stream; the UI sees
   only Projects.
+- **Profiles and model tiers are Projects API** (D15), served by the host
+  (`ProfileSource`): one surface standalone and embedded, and a remote
+  project's picker reads that host's profiles.
 - **Remote projects work like local ones** (D13): the same pages, writes
   included, through a Projects-API proxy. (V1 was read-only; superseded.)
 - **A separate Remote section** in Workspace, not merged into the local

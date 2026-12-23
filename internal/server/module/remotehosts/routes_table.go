@@ -18,36 +18,41 @@ const (
 )
 
 var projectsRoutes = map[string]routeClass{
-	"GET /api/v1/projects/bookmarks":                                    routeRewrite,
-	"PUT /api/v1/projects/threads/{id}/bookmarks/{target}":              routeRewrite,
-	"DELETE /api/v1/projects/threads/{id}/bookmarks/{target}":           routeRewrite,
-	"GET /api/v1/conversations":                                         routeLocal,
-	"POST /api/v1/conversations":                                        routeLocal,
-	"DELETE /api/v1/conversations/{id}":                                 routeLocal,
-	"GET /api/v1/conversations/{id}":                                    routeLocal,
-	"PATCH /api/v1/conversations/{id}":                                  routeLocal,
-	"POST /api/v1/conversations/{id}/messages":                          routeLocal,
-	"POST /api/v1/conversations/{id}/regenerate":                        routeLocal,
-	"GET /api/v1/health":                                                routeLocal,
-	"GET /api/v1/models":                                                routeLocal,
-	"GET /api/v1/projects":                                              routeRewrite,
-	"POST /api/v1/projects":                                             routeRewrite,
-	"GET /api/v1/projects/channel-bindings":                             routeLocal,
-	"PUT /api/v1/projects/channel-bindings":                             routeLocal,
-	"DELETE /api/v1/projects/channel-bindings/{id}":                     routeLocal,
-	"DELETE /api/v1/projects/defaults":                                  routePlain,
-	"GET /api/v1/projects/defaults":                                     routePlain,
-	"PATCH /api/v1/projects/defaults":                                   routePlain,
-	"GET /api/v1/projects/defaults/coordinator-prompt":                  routePlain,
-	"PUT /api/v1/projects/defaults/coordinator-prompt":                  routePlain,
-	"GET /api/v1/projects/defaults/output-style":                        routePlain,
-	"PUT /api/v1/projects/defaults/output-style":                        routePlain,
-	"GET /api/v1/projects/deleted":                                      routeRewrite,
-	"POST /api/v1/projects/directories":                                 routePlain,
-	"POST /api/v1/projects/directories/create":                          routePlain,
-	"POST /api/v1/projects/directories/inspect":                         routePlain,
-	"GET /api/v1/projects/events":                                       routeRewrite,
-	"GET /api/v1/projects/models":                                       routePlain,
+	"GET /api/v1/projects/bookmarks":                          routeRewrite,
+	"PUT /api/v1/projects/threads/{id}/bookmarks/{target}":    routeRewrite,
+	"DELETE /api/v1/projects/threads/{id}/bookmarks/{target}": routeRewrite,
+	"GET /api/v1/conversations":                               routeLocal,
+	"POST /api/v1/conversations":                              routeLocal,
+	"DELETE /api/v1/conversations/{id}":                       routeLocal,
+	"GET /api/v1/conversations/{id}":                          routeLocal,
+	"PATCH /api/v1/conversations/{id}":                        routeLocal,
+	"POST /api/v1/conversations/{id}/messages":                routeLocal,
+	"POST /api/v1/conversations/{id}/regenerate":              routeLocal,
+	"GET /api/v1/health":                                      routeLocal,
+	"GET /api/v1/models":                                      routeLocal,
+	"GET /api/v1/projects":                                    routeRewrite,
+	"POST /api/v1/projects":                                   routeRewrite,
+	"GET /api/v1/projects/channel-bindings":                   routeLocal,
+	"PUT /api/v1/projects/channel-bindings":                   routeLocal,
+	"DELETE /api/v1/projects/channel-bindings/{id}":           routeLocal,
+	"DELETE /api/v1/projects/defaults":                        routePlain,
+	"GET /api/v1/projects/defaults":                           routePlain,
+	"PATCH /api/v1/projects/defaults":                         routePlain,
+	"GET /api/v1/projects/defaults/coordinator-prompt":        routePlain,
+	"PUT /api/v1/projects/defaults/coordinator-prompt":        routePlain,
+	"GET /api/v1/projects/defaults/output-style":              routePlain,
+	"PUT /api/v1/projects/defaults/output-style":              routePlain,
+	"GET /api/v1/projects/deleted":                            routeRewrite,
+	"POST /api/v1/projects/directories":                       routePlain,
+	"POST /api/v1/projects/directories/create":                routePlain,
+	"POST /api/v1/projects/directories/inspect":               routePlain,
+	"GET /api/v1/projects/events":                             routeRewrite,
+	"GET /api/v1/projects/models":                             routePlain,
+	// A remote project's launch picker and quota views read that host's
+	// profiles (D15); profile ids are names on that machine, not entities.
+	"GET /api/v1/projects/profiles":                                     routePlain,
+	"GET /api/v1/projects/profiles/models":                              routePlain,
+	"GET /api/v1/projects/profiles/route":                               routePlain,
 	"POST /api/v1/projects/repos/inspect":                               routePlain,
 	"GET /api/v1/projects/runtime":                                      routePlain,
 	"GET /api/v1/projects/threads":                                      routeRewrite,
@@ -154,4 +159,22 @@ var projectsRoutes = map[string]routeClass{
 	"PUT /api/v1/settings":                                              routeLocal,
 	"POST /api/v1/settings/models":                                      routeLocal,
 	"POST /api/v1/settings/test":                                        routeLocal,
+}
+
+// hostProjectsRoutes are the routes Tingly Box itself adds to Projects' group
+// (internal/server/module/projects), so they are in the root openapi.json but
+// not in Projects' own. TestHostRouteTableMatchesRootSpec fails when the host
+// adds one that is not classified here.
+var hostProjectsRoutes = map[string]routeClass{
+	// A signed link is good on the box that signed it only.
+	"POST /api/v1/projects/download-links": routeLocal,
+}
+
+// classOf is how the gateway treats a route ("METHOD /path/{param}") for a
+// remote host; 0 for one in neither table.
+func classOf(key string) routeClass {
+	if c, ok := projectsRoutes[key]; ok {
+		return c
+	}
+	return hostProjectsRoutes[key]
 }

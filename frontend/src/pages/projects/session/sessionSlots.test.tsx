@@ -3,32 +3,33 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import ProjectPage, { forgetProjectDetails } from '../../../../packages/projects/src/pages/ProjectPage';
-import { ProjectSettingsDialog } from '../../../../packages/projects/src/components/project/ProjectSettingsDialog';
-import { ProjectsHostProvider } from '../../../../packages/projects/src/host/ProjectsHost';
+import ProjectPage, { forgetProjectDetails } from '@projects/pages/ProjectPage';
+import { ProjectSettingsDialog } from '@projects/components/project/ProjectSettingsDialog';
+import { ProjectsHostProvider } from '@projects/host/ProjectsHost';
 import { sessionSlots } from './sessionSlots';
 
 const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key, i18n: { language: 'en' } }) }));
-vi.mock('../../../../packages/projects/src/client', async (actual) => ({ ...await actual<object>(), api: { GET: m.get, PATCH: m.patch } }));
-vi.mock('../../../../packages/projects/src/hooks/useModels', () => ({ useModels: () => ({ models: [] }) }));
-vi.mock('../../../../packages/projects/src/hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
-vi.mock('../../../../packages/projects/src/hooks/useProjectList', () => ({ useProjectList: () => ({ all: [] }) }));
-vi.mock('../../../../packages/projects/src/hooks/useTranscript', () => ({ useTranscript: () => ({ events: [], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(async () => undefined), subagents: {} }) }));
+vi.mock('@projects/client', async (actual) => ({ ...await actual<object>(), api: { GET: m.get, PATCH: m.patch } }));
+vi.mock('@projects/hooks/useModels', () => ({ useModels: () => ({ models: [] }) }));
+vi.mock('@projects/hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
+vi.mock('@projects/hooks/useProjectList', () => ({ useProjectList: () => ({ all: [] }) }));
+vi.mock('@projects/hooks/useTranscript', () => ({ useTranscript: () => ({ events: [], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(async () => undefined), subagents: {} }) }));
 // The coordinator's message box, reduced to where its picker sits.
-vi.mock('../../../../packages/projects/src/components/project/ConversationPane', () => ({
+vi.mock('@projects/components/project/ConversationPane', () => ({
     ConversationPane: ({ modelControl }: { modelControl: React.ReactNode }) => (
         <div data-testid="coordinator">{modelControl}</div>
     ),
 }));
-vi.mock('../../../../packages/projects/src/components/project/OverviewPane', () => ({ OverviewPane: () => null }));
-vi.mock('../../../../packages/projects/src/components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
+vi.mock('@projects/components/project/OverviewPane', () => ({ OverviewPane: () => null }));
+vi.mock('@projects/components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main }: { main: React.ReactNode }) => <>{main}</> }));
 vi.mock('./QuotaCard', () => ({ default: () => null }));
 vi.mock('./SessionQuotaRing', () => ({ default: () => null }));
-vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ getProfiles: () => [{ id: 'p1', name: 'Profile one' }] }) }));
-vi.mock('@/services/profileApi', () => ({
-    profileApi: {
-        getClaudeCodeModels: async (profile: string) => ({
+vi.mock('@tingly/projects', async (actual) => ({
+    ...await actual<object>(),
+    launchProfiles: {
+        list: async () => [{ id: 'p1', name: 'Profile one' }],
+        models: async (profile: string) => ({
             unified: false,
             tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: `${profile || 'main'}-default` },
                 ...(profile ? [{ alias: 'opus', model: 'opus', provider_name: 'B', provider_model: 'glm' }] : [])],

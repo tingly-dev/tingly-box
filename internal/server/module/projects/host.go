@@ -28,6 +28,8 @@ type Host struct {
 	routes *statusline.Handler
 	// out carries Projects messages to IM chats; see hostchannel.go.
 	out agent.Outbox
+	// profiles answers Projects' profile API (profiles.go).
+	profiles ProfileServices
 }
 
 var _ projectsapp.Host = (*Host)(nil)

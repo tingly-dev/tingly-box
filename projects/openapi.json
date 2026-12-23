@@ -901,6 +901,132 @@
         }
       }
     },
+    "/api/v1/projects/profiles": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
+        "description": "The launch profiles a coordinator, thread or folder session can run with; empty when the host has none",
+        "operationId": "apiV1ProjectsProfilesGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchProfilesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/models": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
+        "description": "The model tiers a session can ask for under the host's default routing or a profile, each with where it is routed",
+        "operationId": "apiV1ProjectsProfilesModelsGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Launch profile id; empty is the host's default routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchModels"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/route": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Where a session's next request goes under a profile and tier, and the quota it draws on",
+        "description": "Where a session's next request goes under a profile and tier, and the quota it draws on",
+        "operationId": "apiV1ProjectsProfilesRouteGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Launch profile id; empty is the host's default routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "Model tier alias the session asks for; empty is the default tier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Model the latest turn asked for, used when the tier cannot be read",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchRoute"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "profile not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/repos/inspect": {
       "post": {
         "tags": [
@@ -6730,6 +6856,162 @@
         },
         "required": [
           "ok"
+        ]
+      },
+      "LaunchModelTier": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "description": "Field alias"
+          },
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
+          }
+        },
+        "required": [
+          "alias",
+          "model"
+        ]
+      },
+      "LaunchModels": {
+        "type": "object",
+        "properties": {
+          "tiers": {
+            "type": "array",
+            "description": "Field tiers",
+            "items": {
+              "$ref": "#/components/schemas/LaunchModelTier"
+            }
+          },
+          "unified": {
+            "type": "boolean",
+            "description": "Field unified"
+          }
+        },
+        "required": [
+          "unified",
+          "tiers"
+        ]
+      },
+      "LaunchProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LaunchProfilesResponse": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "description": "Field profiles",
+            "items": {
+              "$ref": "#/components/schemas/LaunchProfile"
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ]
+      },
+      "LaunchQuota": {
+        "type": "object",
+        "properties": {
+          "balance": {
+            "type": "boolean",
+            "description": "Field balance"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field fetched_at"
+          },
+          "freshness": {
+            "type": "string",
+            "description": "Field freshness",
+            "example": "fresh"
+          },
+          "limit_reached": {
+            "type": "boolean",
+            "description": "Field limit_reached"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field resets_at"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          },
+          "used_percent": {
+            "type": "number",
+            "format": "double",
+            "description": "Field used_percent"
+          }
+        },
+        "required": [
+          "type",
+          "balance",
+          "text",
+          "used_percent",
+          "limit_reached"
+        ]
+      },
+      "LaunchRoute": {
+        "type": "object",
+        "properties": {
+          "provider_model": {
+            "type": "string",
+            "description": "Field provider_model"
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Field provider_name"
+          },
+          "quota": {
+            "type": "array",
+            "description": "Field quota",
+            "items": {
+              "$ref": "#/components/schemas/LaunchQuota"
+            }
+          },
+          "requested_model": {
+            "type": "string",
+            "description": "Field requested_model"
+          },
+          "scenario": {
+            "type": "string",
+            "description": "Field scenario"
+          }
+        },
+        "required": [
+          "quota"
         ]
       },
       "LibraryCopyStatus": {

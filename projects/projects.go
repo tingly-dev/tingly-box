@@ -70,7 +70,21 @@ type (
 	CommandSource = project.CommandSource
 	// CustomCommand is one config-defined composer command.
 	CustomCommand = project.CustomCommand
+	// ProfileSource serves Projects' profile API (launch profiles, their
+	// model tiers, a session's route and quota); without it Projects offers
+	// no profiles.
+	ProfileSource = project.ProfileSource
+	// LaunchProfile, LaunchModels, LaunchModelTier, LaunchRoute and LaunchQuota
+	// are its answers.
+	LaunchProfile   = project.LaunchProfile
+	LaunchModels    = project.LaunchModels
+	LaunchModelTier = project.LaunchModelTier
+	LaunchRoute     = project.LaunchRoute
+	LaunchQuota     = project.LaunchQuota
 )
+
+// ErrProfileNotFound is a ProfileSource's answer for an unknown profile.
+var ErrProfileNotFound = project.ErrProfileNotFound
 
 // DefaultDataDir is where Projects keeps its data when the host does not say
 // otherwise: $TINGLY_PROJECT_HOME, else ~/.tingly-project. It is deliberately

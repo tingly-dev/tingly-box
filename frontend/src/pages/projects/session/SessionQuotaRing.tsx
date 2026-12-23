@@ -2,12 +2,11 @@ import {useEffect, useMemo, useState} from 'react';
 import {Box, Button, Popover, Typography} from '@mui/material';
 import {useTheme} from '@mui/material/styles';
 import {useTranslation} from 'react-i18next';
-import {ControlTooltip, type Thread, type ThreadEvent} from '@tingly/projects';
+import {ControlTooltip, launchProfiles, useMachine, type LaunchRoute, type Thread, type ThreadEvent} from '@tingly/projects';
 import {QuotaRing, quotaRingColor, quotaRingSpinSx} from '@/components/credential/QuotaRing';
 import {NOT_CURRENT_OPACITY, isQuotaCurrent} from '@/components/credential/quotaFreshness';
 import RouteStatusLine, {resetsIn, type RouteQuota} from '@/components/claudeCode/RouteStatusLine';
 import {sessionUsage} from '@/components/claudeCode/sessionUsage';
-import {profileApi, type ClaudeCodeRoute} from '@/services/profileApi';
 import {Refresh} from '@/components/icons';
 import {fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
@@ -40,23 +39,25 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
     const usage = useMemo(() => sessionUsage(usageEvents), [usageEvents]);
     const turns = usageEvents.length;
     const lastModel = usage?.latest.model;
-    const [status, setStatus] = useState<ClaudeCodeRoute>();
+    const [status, setStatus] = useState<LaunchRoute>();
     const [refreshing, setRefreshing] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    // The route of the page's machine: a remote session's launch runs there.
+    const host = useMachine();
     const profile = session.profile ?? '';
     const tier = session.model ?? '';
 
     useEffect(() => {
         let live = true;
-        profileApi.getClaudeCodeRoute({profile, tier, model: lastModel})
+        launchProfiles.route({profile, tier, model: lastModel}, host)
             .then((s) => live && setStatus(s))
             .catch(() => live && setStatus(undefined))
             .finally(() => live && setRefreshing(false));
         return () => {
             live = false;
         };
-    }, [profile, tier, lastModel, turns, refreshKey]);
+    }, [host, profile, tier, lastModel, turns, refreshKey]);
 
     const quotas = useMemo(() => (status?.quota.filter((q) => !q.balance) ?? []) as RouteQuota[], [status]);
     const tightest = quotas.reduce<RouteQuota | undefined>((a, b) => (!a || b.used_percent > a.used_percent ? b : a), undefined);
