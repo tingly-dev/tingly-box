@@ -8,7 +8,10 @@ export const session = {
         threadProfileUnavailable: 'This thread uses a profile that is unavailable here. Switch it to this connection to continue.',
         settings: 'Thread settings',
         worktreeMode: 'Thread workspace',
-        workspace: { worktree: 'Separate worktree', shared: 'Shared directory' },
+        workspaceHelp: {
+            worktree: 'Each new thread gets its own worktree and branch. Changes stay separate from the original directory until merged.',
+            shared: 'New threads work directly in this directory, using its current branch for Git repositories. Changes are immediately visible in the shared directory.',
+        },
         model: 'Model', permissions: 'Permissions', projectDefault: 'Project default', defaultModel: 'Default model', defaultPermissions: 'Default permissions',
         defaults: 'Project thread defaults', defaultsHelp: 'Copied to each new thread when it starts. Threads already started keep their own settings, and a thread\'s own choices do not change these defaults.',
         nextTurn: 'Launch settings apply on the next started turn. Insert joins the current turn; to use new settings, choose Send after this turn or stop the turn first.',
