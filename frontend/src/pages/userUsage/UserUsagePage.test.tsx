@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import UserUsagePage from './UserUsagePage';
-import api from '@/services/api';
 
 vi.mock('react-i18next', async (original) => ({
     ...(await original<Record<string, unknown>>()),
@@ -12,12 +11,17 @@ vi.mock('@/contexts/TeamContext', () => {
     const teams = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }];
     return { useTeamContext: () => ({ teams, loading: false }), useLocalTeams: () => teams };
 });
-vi.mock('@/services/api', () => ({ default: { listAPITokens: vi.fn(), getUsageStats: vi.fn() } }));
+// Member usage and the key roster are Team's (T6); the test keeps one
+// stats function, called with the Team the path names as team_id.
+const mocked = vi.hoisted(() => ({ listTeamKeys: vi.fn(), getUsageStats: vi.fn() }));
+vi.mock('@/services/api', () => ({ default: { listTeamKeys: (_team: unknown, params: unknown) => mocked.listTeamKeys(params) } }));
+vi.mock('@/services/teamApi', () => ({ teamApi: { memberUsageStats: (team_id: string | undefined, query: object) => mocked.getUsageStats({ ...query, team_id }) } }));
+const api = { listTeamKeys: mocked.listTeamKeys, getUsageStats: mocked.getUsageStats };
 afterEach(cleanup);
 
 it('switches dimensions without changing totals, then drills into just the selected team', async () => {
     const tokens = ['a', 'b'].map(id => ({ user_id: id, team_id: id, display_name: 'Alex', enabled: true }));
-    vi.mocked(api.listAPITokens).mockResolvedValue({ success: true, data: { tokens } });
+    vi.mocked(api.listTeamKeys).mockResolvedValue({ success: true, data: { tokens } });
     vi.mocked(api.getUsageStats).mockImplementation(async ({ group_by, team_id } = {}) => ({
         data: group_by === 'team_user' ? tokens.filter(t => !team_id || t.team_id === team_id).map(t => ({
             key: t.team_id, user_id: t.user_id, request_count: 1, total_input_tokens: 10, total_output_tokens: 5,

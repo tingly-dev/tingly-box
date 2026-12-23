@@ -1,6 +1,6 @@
 import type { UsageToken as APITokenInfo } from '@/features/dashboard/usageTokens';
 import type { AggregatedStat, SortField, SortDirection } from '@/components/dashboard';
-import api from '@/services/api';
+import { teamApi } from '@/services/teamApi';
 import { toLocalISOString } from '@/utils/datetime';
 import type { TimeRange } from '@/hooks/useDashboardData';
 
@@ -97,9 +97,8 @@ export const providerSearchText = (row: AggregatedStat) => [row.provider_name ||
 // changes identity across renders — no useCallback needed at the call site.
 export async function fetchModelsForAccount(selected: UserUsageRow | undefined, range: TimeRange, teamId?: string): Promise<AggregatedStat[]> {
     if (!selected) return [];
-    const result = await api.getUsageStats({
+    const result = await teamApi.memberUsageStats(teamId, {
         ...buildTimeParams(range),
-        team_id: teamId,
         user_id: selected.user_id,
         group_by: 'model',
         sort_by: 'total_tokens',
@@ -114,9 +113,8 @@ export async function fetchModelsForAccount(selected: UserUsageRow | undefined, 
 // provider.
 export async function fetchAccountsForModel(selected: AggregatedStat | undefined, range: TimeRange, teamId?: string): Promise<AggregatedStat[]> {
     if (!selected) return [];
-    const result = await api.getUsageStats({
+    const result = await teamApi.memberUsageStats(teamId, {
         ...buildTimeParams(range),
-        team_id: teamId,
         model: selected.model,
         provider: selected.provider_uuid,
         group_by: 'user',
@@ -130,9 +128,8 @@ export async function fetchAccountsForModel(selected: AggregatedStat | undefined
 // Which accounts used this provider (across all its models).
 export async function fetchAccountsForProvider(selected: AggregatedStat | undefined, range: TimeRange, teamId?: string): Promise<AggregatedStat[]> {
     if (!selected) return [];
-    const result = await api.getUsageStats({
+    const result = await teamApi.memberUsageStats(teamId, {
         ...buildTimeParams(range),
-        team_id: teamId,
         provider: selected.provider_uuid,
         group_by: 'user',
         sort_by: 'total_tokens',

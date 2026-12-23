@@ -15360,6 +15360,140 @@
         }
       }
     },
+    "/api/v2/teams/members/usage/stats": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage recorded under every team, grouped by member or by what they used",
+        "description": "Usage recorded under every team, grouped by member or by what they used",
+        "operationId": "apiV2TeamsMembersUsageStatsGet",
+        "parameters": [
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "Query parameter group_by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "description": "Query parameter sort_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "Query parameter sort_order",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/teams/{team_id}": {
       "put": {
         "tags": [
@@ -16054,6 +16188,48 @@
         }
       }
     },
+    "/api/v2/teams/{team_id}/keys/{token_id}/regenerate": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Give one of the team's sharing keys a new key string; the old one stops working",
+        "description": "Give one of the team's sharing keys a new key string; the old one stops working",
+        "operationId": "apiV2TeamsTeam_idKeysToken_idRegeneratePost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenCreateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/teams/{team_id}/limits": {
       "get": {
         "tags": [
@@ -16142,6 +16318,457 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LimitPolicyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/performance": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Response performance (TTFT, output TPS, latency percentiles) of usage recorded under the team",
+        "description": "Response performance (TTFT, output TPS, latency percentiles) of usage recorded under the team",
+        "operationId": "apiV2TeamsTeam_idMembersUsagePerformanceGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "description": "Query parameter interval",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceSummaryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/records": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage records recorded under the team",
+        "description": "Usage records recorded under the team",
+        "operationId": "apiV2TeamsTeam_idMembersUsageRecordsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRecordsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/stats": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage recorded under the team, grouped by member or by what they used",
+        "description": "Usage recorded under the team, grouped by member or by what they used",
+        "operationId": "apiV2TeamsTeam_idMembersUsageStatsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "Query parameter group_by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "description": "Query parameter sort_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "Query parameter sort_order",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/timeseries": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage recorded under the team, over time",
+        "description": "Usage recorded under the team, over time",
+        "operationId": "apiV2TeamsTeam_idMembersUsageTimeseriesGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "description": "Query parameter interval",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeSeriesResponse"
                 }
               }
             }
@@ -24215,6 +24842,171 @@
           "num_gc",
           "num_goroutine",
           "gc_forced"
+        ]
+      },
+      "MemberUsageRecordsQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Limit"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Offset"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "Scenario": {
+            "type": "string",
+            "description": "Field Scenario"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "Status": {
+            "type": "string",
+            "description": "Field Status"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "One member (a key's user_id)"
+          }
+        },
+        "required": [
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "Scenario",
+          "UserID",
+          "Status",
+          "Limit",
+          "Offset"
+        ]
+      },
+      "MemberUsageSeriesQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "Interval": {
+            "type": "string",
+            "description": "5m | minute | hour | day | week"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "Scenario": {
+            "type": "string",
+            "description": "Field Scenario"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "One member (a key's user_id)"
+          }
+        },
+        "required": [
+          "Interval",
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "Scenario",
+          "UserID"
+        ]
+      },
+      "MemberUsageStatsQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "GroupBy": {
+            "type": "string",
+            "description": "team_user | user | model | provider"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Limit"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Offset"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "Scenario": {
+            "type": "string",
+            "description": "Field Scenario"
+          },
+          "SortBy": {
+            "type": "string",
+            "description": "Field SortBy"
+          },
+          "SortOrder": {
+            "type": "string",
+            "description": "Field SortOrder"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "Status": {
+            "type": "string",
+            "description": "Field Status"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "One member (a key's user_id)"
+          }
+        },
+        "required": [
+          "GroupBy",
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "Scenario",
+          "UserID",
+          "Status",
+          "SortBy",
+          "SortOrder",
+          "Limit",
+          "Offset"
         ]
       },
       "MemoryFile": {

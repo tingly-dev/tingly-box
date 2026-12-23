@@ -41,6 +41,16 @@ const clean = (query?: Query) => {
     return out;
 };
 
+// Member usage keeps scenario (a filter like any other); the Team is the path.
+const memberQuery = (query?: Query) => {
+    if (!query) return undefined;
+    const out: Record<string, string | number | boolean> = {};
+    for (const [k, v] of Object.entries(query)) {
+        if (v !== undefined && v !== '' && k !== 'team_id') out[k] = v;
+    }
+    return out;
+};
+
 export const teamApi = {
     // Rules
     getRules: (teamId: string) =>
@@ -95,6 +105,27 @@ export const teamApi = {
         controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/usage/stats', {
             headers, params: {path: {team_id: teamId}, query: clean(query) as any},
         })),
+    // Member usage (T6): what a Team's keys used, by the Team each request was
+    // recorded under. Every Team's when teamId is undefined (stats only).
+    memberUsageStats: (teamId: string | undefined, query?: Query) =>
+        controlApi((client, headers) => (teamId
+            ? client.GET('/api/v2/teams/{team_id}/members/usage/stats', {
+                headers, params: {path: {team_id: teamId}, query: memberQuery(query) as any},
+            })
+            : client.GET('/api/v2/teams/members/usage/stats', {headers, params: {query: memberQuery(query) as any}}))),
+    memberUsageTimeSeries: (teamId: string, query?: Query) =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/members/usage/timeseries', {
+            headers, params: {path: {team_id: teamId}, query: memberQuery(query) as any},
+        })),
+    memberUsagePerformance: (teamId: string, query?: Query, signal?: AbortSignal) =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/members/usage/performance', {
+            headers, signal, params: {path: {team_id: teamId}, query: memberQuery(query) as any},
+        })),
+    memberUsageRecords: (teamId: string, query?: Query) =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/members/usage/records', {
+            headers, params: {path: {team_id: teamId}, query: memberQuery(query) as any},
+        })),
+
     // The log routes answer bare bodies (no {success, data}), like /api/v1/requests.
     listRequests: async (teamId: string, query?: Query) => {
         const [client, headers] = await Promise.all([getControlApiClient(), getControlApiHeaders()]);

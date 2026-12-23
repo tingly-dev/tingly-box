@@ -71,7 +71,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 
 	// The rest echo what they were given.
 	for _, tg := range []target{tgScenario, tgScenarioSet, tgFlags, tgStringSet, tgUsageStats,
-		tgRequests, tgTrace, tgPolicies, tgPolicySet, tgProvider} {
+		tgUsageSeries, tgUsagePerf, tgUsageRecords, tgKeyRegen, tgRequests, tgTrace, tgPolicies, tgPolicySet, tgProvider} {
 		router.Handle(tg.method, tg.path, echo)
 	}
 	// Request records: "mine" is the fixture Team's, anything else another scope's.
@@ -261,6 +261,60 @@ func TestAPI_ScopeComesFromThePath(t *testing.T) {
 
 	if code, _ := f.do(t, http.MethodGet, "/api/v2/teams/nope/rules", ""); code != http.StatusNotFound {
 		t.Fatalf("unknown team = %d, want 404", code)
+	}
+}
+
+// Member usage is filtered by the Team a request was recorded under, named by
+// the path only; the all-Teams route names none (T6).
+func TestAPI_MemberUsageIsRecordedUnderTheTeam(t *testing.T) {
+	f := newAPIFixture(t)
+	team := "/api/v2/teams/" + f.team
+
+	e := f.echo(t, http.MethodGet, team+"/members/usage/stats?group_by=team_user&team_id=other&user_id=u1", "")
+	if got := e.Query["team_id"]; len(got) != 1 || got[0] != f.team || e.Query["user_id"][0] != "u1" || e.Query["group_by"][0] != "team_user" {
+		t.Fatalf("member stats: %+v", e.Query)
+	}
+	e = f.echo(t, http.MethodGet, "/api/v2/teams/members/usage/stats?group_by=model&team_id=other", "")
+	if e.Query["team_id"] != nil {
+		t.Fatalf("all-teams stats keeps a client team_id: %+v", e.Query)
+	}
+	e = f.echo(t, http.MethodGet, team+"/members/usage/timeseries?interval=hour&scenario=openai", "")
+	if e.Query["team_id"][0] != f.team || e.Query["scenario"][0] != "openai" || e.Query["interval"][0] != "hour" {
+		t.Fatalf("member series: %+v", e.Query)
+	}
+	if e = f.echo(t, http.MethodGet, team+"/members/usage/performance?team_id=x", ""); e.Query["team_id"][0] != f.team {
+		t.Fatalf("member performance: %+v", e.Query)
+	}
+	e = f.echo(t, http.MethodGet, team+"/members/usage/records?limit=5", "")
+	if e.Query["team_id"][0] != f.team {
+		t.Fatalf("member records: %+v", e.Query)
+	}
+	for _, gb := range []string{"", "scenario", "rule", "daily"} {
+		if code, _ := f.do(t, http.MethodGet, team+"/members/usage/stats?group_by="+gb, ""); code != http.StatusBadRequest {
+			t.Fatalf("group_by=%q = %d, want 400", gb, code)
+		}
+	}
+	if code, _ := f.do(t, http.MethodGet, "/api/v2/teams/nope/members/usage/records", ""); code != http.StatusNotFound {
+		t.Fatalf("unknown team = %d, want 404", code)
+	}
+}
+
+func TestAPI_RegenerateOnlyTheTeamsKey(t *testing.T) {
+	f := newAPIFixture(t)
+	team := "/api/v2/teams/" + f.team
+	own, err := f.tokens.CreateTokenForTeam("u-dan", "tb-share-dan", f.team, "dan", "admin", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := f.tokens.CreateTokenForTeam("u-eve", "tb-share-eve", db.DefaultTeamID, "eve", "admin", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := f.echo(t, http.MethodPost, team+"/keys/"+own.TokenID+"/regenerate", ""); e.Params["token_id"] != own.TokenID {
+		t.Fatalf("regenerate: %+v", e.Params)
+	}
+	if code, _ := f.do(t, http.MethodPost, team+"/keys/"+foreign.TokenID+"/regenerate", ""); code != http.StatusNotFound {
+		t.Fatalf("regenerate another team's key = %d, want 404", code)
 	}
 }
 
