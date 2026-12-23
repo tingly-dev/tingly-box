@@ -110,7 +110,7 @@ func TestAgentRunsInProjectFolderAndStreams(t *testing.T) {
 		t.Fatalf("cwd %q, want %q", opts.ProjectPath, want)
 	case opts.SessionID != session || !opts.Resume:
 		t.Fatalf("did not continue the project's session: %q resume=%v", opts.SessionID, opts.Resume)
-	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Edit(//p/**)" || strings.Join(opts.DisallowedTools, ",") != "Edit(//d/**),Edit(./.git),Edit(./.git/**)":
+	case opts.AppendSystemPrompt != "design rules" || strings.Join(opts.AllowedTools, ",") != "Edit(//p/**)" || strings.Join(opts.DisallowedTools, ",") != "Edit(//d/**)":
 		t.Fatal("system prompt not passed")
 	case opts.PermissionMode != "default" || strings.Join(opts.Tools, ",") != "Read,Edit,Write,Glob,Grep" || !slices.Contains(opts.Env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") || opts.SettingSources == nil || *opts.SettingSources != "":
 		t.Fatalf("permission mode %q", opts.PermissionMode)

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 
@@ -49,13 +48,6 @@ var (
 	// queues the message for the next turn.
 	ErrAgentNotInjectable = errors.New("design agent: the running turn takes no messages")
 )
-
-// repoRules keep a turn out of the project's repository, on top of the
-// module's boundary. The editor's Commit runs git there on the host, and a
-// repository config names programs git runs (filters). Claude Code only asks
-// before such a write, and "allow for this run" on the card covers the whole
-// tool. Relative to the turn's working directory; .git may also be a file.
-var repoRules = []string{"Edit(./.git)", "Edit(./.git/**)"}
 
 var sessionID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
@@ -135,7 +127,7 @@ func (a *Agent) Start(ctx context.Context, run AgentRun) (AgentTurn, error) {
 		PermissionMode:  run.PermissionMode,
 		Tools:           run.Tools,
 		AllowedTools:    run.AllowedTools,
-		DisallowedTools: append(slices.Clone(run.DisallowedTools), repoRules...),
+		DisallowedTools: run.DisallowedTools,
 		AddDirs:         run.AddDirs,
 		// No user or project settings file: their allow rules and hooks would
 		// widen the boundary. This also leaves out their MCP servers, memory
