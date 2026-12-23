@@ -706,7 +706,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
                 <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {disabledReason}
                 {/* Pills, the conversation, the controls under the box: the row a thread has above its box. */}
-                {strip ? strip(detailControl) : detailControl}
+                {strip ? strip(detailControl) : <Box sx={{ pb: 0.5 }}>{detailControl}</Box>}
                 <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} onClear={clearQueued} />
                 <ThreadComposer
                     ref={composer}

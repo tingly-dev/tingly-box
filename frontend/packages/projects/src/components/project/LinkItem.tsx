@@ -3,7 +3,6 @@ import { Box, ClickAwayListener, IconButton, Link, Stack, Tooltip } from '@mui/m
 import { useTranslation } from 'react-i18next';
 import type { Thread, ThreadLink } from '../../client';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
 import { timeAgo } from '../../utils/format';
 import { DiffIcon } from '../icons';
 import { ListRow } from '../ListRow';
@@ -11,6 +10,9 @@ import { colorOf, keyParts, LinkIcon, linkKey, linkParts, linkTrouble, rowParts,
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { canResolveConflicts, useResolveConflicts } from './ConflictBadge';
+import { pill } from './pillStyle';
+
+export { pill };
 
 /**
  * One issue or PR, the same component on every surface that lists one
@@ -182,14 +184,6 @@ export function LinkItem({ link, surface, thread, threadId, trail }: { link: Thr
 }
 
 /** The pill's look: the thread cards' issue/PR pills, `+N`, the composer's chips. */
-export const pill = {
-    display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.75, borderRadius: radius.chip, flexShrink: 0,
-    fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', color: 'text.secondary',
-    textDecoration: 'none', cursor: 'pointer', '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
-    '&:focus-visible': { outline: 'none', boxShadow: (th: { palette: { primary: { main: string } } }) => `0 0 0 2px ${th.palette.primary.main}` },
-    '& svg': { fontSize: 13, mt: 0 },
-} as const;
-
 /**
  * The card a pill shows on hover: the given links as `card` rows (Files
  * changed, refresh, details). Hover opens it for a look; `renderTrigger(open,

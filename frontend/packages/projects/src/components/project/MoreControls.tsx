@@ -4,15 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { ExpandMore, MoreHoriz } from '../icons';
-import { pill } from './LinkItem';
+import { pill } from './pillStyle';
 
 /**
  * The controls that did not fit a composer's one-row toolbar, behind one
  * quiet button. A popover (not a menu) so each picker keeps its own menu
  * instead of nesting two menus; the trigger says "More", not a bare glyph,
  * so it is findable. Shared by a thread's composer and the coordinator's.
- * `dots` makes the trigger a ⋯ pill, for the end of a row of pills (the
- * coordinator's on a phone, holding the font and Detailed | Concise controls).
+ * `dots` makes the trigger a ⋯ pill, for the end of the row of pills above a
+ * message box (`ComposerStrip`), holding the pills and the font and Detailed |
+ * Concise controls that did not fit.
  */
 export function MoreControls({ children, dots = false }: { children: ReactNode; dots?: boolean }) {
     const { t } = useTranslation('projects');

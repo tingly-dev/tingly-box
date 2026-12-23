@@ -14,6 +14,7 @@ afterEach(() => {
     localStorage.clear();
     phone.on = false;
     vi.clearAllMocks();
+    vi.restoreAllMocks();
 });
 
 const project = { id: 'p', name: 'Pay', coordinator_model: 'sonnet', coordinator_effort: 'high' } as Project;
@@ -87,8 +88,16 @@ describe('CoordinatorStatus', () => {
         expect(screen.queryByRole('region', { name: 'rail.usage' })).not.toBeInTheDocument();
     });
 
-    it('on a phone folds the row controls into a ⋯ pill after the others, and opens the status in a sheet', () => {
+    it('folds the row controls into a ⋯ pill after the others where they do not fit (a phone), and opens the status in a sheet on a phone', () => {
         phone.on = true;
+        // jsdom has no layout: a phone-wide row, 60 px pills and 220 px of controls.
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.dataset.testid === 'composer-strip' ? 360 : 0;
+        });
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            const width = this.dataset.measure === 'controls' ? 220 : this.dataset.measure ? 60 : 0;
+            return { width, height: 22, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 22, toJSON: () => ({}) } as DOMRect;
+        });
         render(<CoordinatorStatus {...props()} coordinator={coordinator()} />);
         const row = screen.getByTestId('composer-strip');
         expect(within(row).queryByRole('button', { name: 'Detail controls' })).not.toBeInTheDocument();
