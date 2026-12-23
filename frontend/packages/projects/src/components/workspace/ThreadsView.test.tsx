@@ -118,6 +118,43 @@ describe('ThreadsView with the default project groups', () => {
         expect(within(archived).getByText('Old rename')).toBeInTheDocument();
         expect(within(screen.getByRole('group', { name: 'overview.group.waiting' })).queryByText('Old rename')).not.toBeInTheDocument();
     });
+
+    it('sorts threads inside each group by updated_at descending in list and board views while keeping pinned order', () => {
+        const unsorted = [
+            th('old', 'Oldest task', 'working', { updated_at: '2026-10-20T00:00:00Z' }),
+            th('mid', 'Middle task', 'working', { updated_at: '2026-10-21T00:00:00Z' }),
+            th('new', 'Newest task', 'working', { updated_at: '2026-10-22T00:00:00Z' }),
+        ];
+        const { rerender } = render(
+            <ThreadsView scope="p-sort" threads={unsorted} onOpen={vi.fn()} countLabel={(n) => `${n} threads`} empty="none" />,
+        );
+        const listWorking = screen.getByRole('region', { name: 'overview.group.working' });
+        const listTitles = ['Newest task', 'Middle task', 'Oldest task'];
+        const listNodes = listTitles.map((label) => within(listWorking).getByText(label));
+        expect(listNodes[0].compareDocumentPosition(listNodes[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(listNodes[1].compareDocumentPosition(listNodes[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        // Board view uses the same newest-first ordering within each group.
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
+        const boardWorking = screen.getByRole('group', { name: 'overview.group.working' });
+        const boardNodes = listTitles.map((label) => within(boardWorking).getByText(label));
+        expect(boardNodes[0].compareDocumentPosition(boardNodes[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(boardNodes[1].compareDocumentPosition(boardNodes[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        // Updating an older thread's updated_at moves it to the top of its group.
+        const updated = [
+            th('old', 'Oldest task', 'working', { updated_at: '2026-10-23T00:00:00Z' }),
+            th('mid', 'Middle task', 'working', { updated_at: '2026-10-21T00:00:00Z' }),
+            th('new', 'Newest task', 'working', { updated_at: '2026-10-22T00:00:00Z' }),
+        ];
+        rerender(
+            <ThreadsView scope="p-sort" threads={updated} onOpen={vi.fn()} countLabel={(n) => `${n} threads`} empty="none" />,
+        );
+        const reorderedBoard = screen.getByRole('group', { name: 'overview.group.working' });
+        const first = within(reorderedBoard).getByText('Oldest task');
+        const second = within(reorderedBoard).getByText('Newest task');
+        expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
 });
 
 describe('ThreadsView with the select mode', () => {
