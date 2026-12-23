@@ -13,10 +13,11 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 // panel instead of ragged inline chips. Adding a future axis = one more row
 // here (and a field on ProbeAxes) — above the fold if most probes need to
 // see or set it, in the Advanced Content group if it's a fixed blob toggled
-// on/off (.design/bench.md §1). Protocol / Shape / Thinking / Scope stay
+// on/off (.design/bench.md §1). Protocol / Shape / Tool / Thinking / Scope stay
 // above the fold: Protocol leads because it's the coordinate system, not
 // because it's frequently touched (most probes never change it); Shape and
-// Scope are the axes 80% of probes touch; Thinking is there because many
+// Scope are the axes 80% of probes touch; Tool is a common test toggle;
+// Thinking is there because many
 // models reject thinking=none, so it decides whether a probe succeeds.
 
 interface ProbeControlsProps {
@@ -106,6 +107,17 @@ export const ProbeControls: React.FC<ProbeControlsProps> = ({
                 />
             </Axis>
 
+            <Axis label={t('probe.tool')} hint={t('probe.toolHint')}>
+                <ExclusiveToggle
+                    value={axes.tool ? 'on' : 'off'}
+                    onChange={(v) => set({ tool: v === 'on' })}
+                    options={[
+                        { value: 'off', label: t('probe.toolOff') },
+                        { value: 'on', label: t('probe.toolOn') },
+                    ]}
+                />
+            </Axis>
+
             {/* Thinking is a primary axis too: many models require it on, so
                 its value decides whether the default probe even succeeds —
                 it can't hide behind Advanced. A stepped slider reads as one
@@ -125,7 +137,6 @@ export const ProbeControls: React.FC<ProbeControlsProps> = ({
                     disabled={scopeDisabled}
                 />
             </Axis>
-
 
             {/* Everything else is advanced — collapsed out of the way until asked for. */}
             <Box>
@@ -147,22 +158,8 @@ export const ProbeControls: React.FC<ProbeControlsProps> = ({
                 </Box>
                 <Collapse in={advancedOpen}>
                     <Stack spacing={1.5} sx={{ mt: 0.5 }}>
-                        {/* Content: a fixed, unparametrized blob toggled on/off. There's no
-                            "which tool" or "which image" dial — the same canned content
-                            Bench's Templates menu offers, just body-fragment-sized instead
-                            of whole-body (.design/bench.md §1). */}
+                        {/* Optional image content and custom message overrides. */}
                         <AxisGroup label={t('probe.groupContent', { defaultValue: 'Content' })}>
-                            <Axis label={t('probe.tool')} hint={t('probe.toolHint')}>
-                                <ExclusiveToggle
-                                    value={axes.tool ? 'on' : 'off'}
-                                    onChange={(v) => set({ tool: v === 'on' })}
-                                    options={[
-                                        { value: 'off', label: t('probe.toolOff') },
-                                        { value: 'on', label: t('probe.toolOn') },
-                                    ]}
-                                />
-                            </Axis>
-
                             {/* Vision: does this route actually deliver images? 'User' puts the
                                 probe image in the user message; 'Tool' returns it from a synthetic
                                 tool round — the two channels that fail independently (issue #1606). */}
