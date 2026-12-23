@@ -3697,6 +3697,14 @@ export const handlers: RequestHandler[] = [
         return HttpResponse.json({...token, token: token.token_id}, {status: 201})
     }),
 
+    http.post('/api/v1/tokens/:tokenId/regenerate', ({params}) => {
+        const key = mockSharingKeys.find((token) => token.token_id === params.tokenId)
+        if (!key) return HttpResponse.json({error: 'token not found'}, {status: 404})
+        const next = `tb-share-${crypto.randomUUID().replaceAll('-', '')}`
+        mockSharingKeys = mockSharingKeys.map((token) => (token === key ? {...token, token_id: next} : token))
+        return HttpResponse.json({...key, token_id: next, token: next})
+    }),
+
     http.put('/api/v1/tokens/:tokenId/team', async ({params, request}) => {
         const body = await request.json() as any
         mockSharingKeys = mockSharingKeys.map((token) => token.token_id === params.tokenId ? {...token, team_id: body.team_id} : token)

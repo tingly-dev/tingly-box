@@ -82,6 +82,9 @@ var (
 	tgLimitsStatus = target{http.MethodGet, "/api/v1/limits/status"}
 	tgUsageRecords = target{http.MethodGet, "/api/v1/usage/records"}
 	tgUsageStats   = target{http.MethodGet, "/api/v1/usage/stats"}
+	tgUsageSeries  = target{http.MethodGet, "/api/v1/usage/timeseries"}
+	tgUsagePerf    = target{http.MethodGet, "/api/v1/usage/performance"}
+	tgKeyRegen     = target{http.MethodPost, "/api/v1/tokens/:token_id/regenerate"}
 	tgRequests     = target{http.MethodGet, "/api/v1/requests"}
 	tgRequest      = target{http.MethodGet, "/api/v1/requests/:id"}
 	tgTrace        = target{http.MethodGet, "/api/v1/traces/:trace_id"}
@@ -99,9 +102,9 @@ var (
 var allTargets = []target{
 	tgRules, tgRuleCreate, tgRuleUpdate, tgRuleDelete, tgRuleReorder, tgRuleFlags,
 	tgScenario, tgScenarioSet, tgFlags, tgStringFlag, tgStringSet,
-	tgKeys, tgKeyCreate, tgKeyDelete, tgKeyEnable, tgKeyDisable, tgKeyMove, tgKeyGrant, tgKeyRevoke,
+	tgKeys, tgKeyCreate, tgKeyDelete, tgKeyEnable, tgKeyDisable, tgKeyMove, tgKeyGrant, tgKeyRevoke, tgKeyRegen,
 	tgPolicies, tgPolicySet, tgLimitsStatus,
-	tgUsageRecords, tgUsageStats, tgRequests, tgRequest, tgTrace,
+	tgUsageRecords, tgUsageStats, tgUsageSeries, tgUsagePerf, tgRequests, tgRequest, tgTrace,
 	tgProviders, tgProvider, tgModels, tgModelsFetch, tgQuota, tgQuotaRefresh, tgMCPConfig, tgWebTool,
 }
 
@@ -464,6 +467,31 @@ func (a *API) inScope(tg target) func(*gin.Context) {
 			setQuery(c, "scenario", s, "team_id", "")
 			a.run(c, tg)
 		}
+	}
+}
+
+// memberGroupBys are the groupings of member usage (T6).
+var memberGroupBys = map[string]bool{"team_user": true, "user": true, "model": true, "provider": true}
+
+// members runs tg on the usage recorded under the Team in the path (every
+// Team's when the path names none): what its keys used, whatever rules served
+// it (.design/team-remote-hosts.md T6). Only the stats route groups.
+func (a *API) members(tg target) func(*gin.Context) {
+	return func(c *gin.Context) {
+		teamID := ""
+		if c.Param("team_id") != "" {
+			team, ok := a.team(c)
+			if !ok {
+				return
+			}
+			teamID = team.ID
+		}
+		if tg == tgUsageStats && !memberGroupBys[c.Query("group_by")] {
+			apierr.Message(c, http.StatusBadRequest, "group_by must be team_user, user, model or provider")
+			return
+		}
+		setQuery(c, "team_id", teamID)
+		a.run(c, tg)
 	}
 }
 

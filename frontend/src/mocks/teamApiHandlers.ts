@@ -15,6 +15,8 @@ type Rewrite = {
     path: string
     query?: Record<string, string | undefined>
     body?: (body: Record<string, unknown>) => Record<string, unknown>
+    /** Client query keys passed on as they are (member usage keeps scenario). */
+    keep?: string[]
 }
 
 export function createTeamApiHandlers(all: () => RequestHandler[]) {
@@ -23,7 +25,7 @@ export function createTeamApiHandlers(all: () => RequestHandler[]) {
         const url = new URL(request.url)
         const target = new URL(to.path, url.origin)
         url.searchParams.forEach((v, k) => {
-            if (k !== 'scenario' && k !== 'team_id') target.searchParams.set(k, v)
+            if ((k !== 'scenario' || to.keep?.includes(k)) && k !== 'team_id') target.searchParams.set(k, v)
         })
         for (const [k, v] of Object.entries(to.query ?? {})) {
             if (v === undefined) target.searchParams.delete(k)
@@ -98,12 +100,20 @@ export function createTeamApiHandlers(all: () => RequestHandler[]) {
             borrow(request, { path: '/api/v1/tokens', body: (b) => ({ ...b, team_id: p(params, 'teamId') }) })),
         http.delete(`${base}/:teamId/keys/:tokenId`, ({ request, params }) =>
             borrow(request, { path: `/api/v1/tokens/${p(params, 'tokenId')}` })),
+        http.post(`${base}/:teamId/keys/:tokenId/regenerate`, ({ request, params }) =>
+            borrow(request, { path: `/api/v1/tokens/${p(params, 'tokenId')}/regenerate` })),
         http.put(`${base}/:teamId/keys/:tokenId/move`, ({ request, params }) =>
             borrow(request, { path: `/api/v1/tokens/${p(params, 'tokenId')}/team` })),
         http.put(`${base}/:teamId/keys/:tokenId/:action`, ({ request, params }) =>
             borrow(request, { path: `/api/v1/tokens/${p(params, 'tokenId')}/${p(params, 'action')}` })),
         http.all(`${base}/:teamId/keys/:tokenId/permissions/:permission`, ({ request, params }) =>
             borrow(request, { path: `/api/v1/tokens/${p(params, 'tokenId')}/permissions/${p(params, 'permission')}` })),
+
+        // Member usage (T6): recorded under the Team; before the :teamId routes.
+        http.get(`${base}/members/usage/stats`, ({ request }) =>
+            borrow(request, { path: '/api/v1/usage/stats', keep: ['scenario'] })),
+        http.get(`${base}/:teamId/members/usage/:kind`, ({ request, params }) =>
+            borrow(request, { path: `/api/v1/usage/${p(params, 'kind')}`, query: { team_id: p(params, 'teamId') }, keep: ['scenario'] })),
 
         // Usage and request logs
         http.get(`${base}/:teamId/usage/:kind`, ({ request, params }) =>

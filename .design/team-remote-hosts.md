@@ -147,6 +147,7 @@ Team page's own `/usage/*` routes keep.
 | `GET /api/v2/teams/members/usage/stats` | Team usage, all Teams (`/dashboard/users`) | `GET /api/v1/usage/stats` |
 | `GET /api/v2/teams/{team_id}/members/usage/stats` | one Team's member usage; Dashboard scoped to a Team | `GET /api/v1/usage/stats?team_id=` |
 | `GET /api/v2/teams/{team_id}/members/usage/timeseries` | Dashboard chart and heatmap scoped to a Team | `GET /api/v1/usage/timeseries?team_id=` |
+| `GET /api/v2/teams/{team_id}/members/usage/performance` | Dashboard performance summary scoped to a Team | `GET /api/v1/usage/performance?team_id=` |
 | `GET /api/v2/teams/{team_id}/members/usage/records` | Dashboard requests list scoped to a Team | `GET /api/v1/usage/records?team_id=` |
 | `POST /api/v2/teams/{team_id}/keys/{token_id}/regenerate` | Credentials: rotate a Team key | `POST /api/v1/tokens/{token_id}/regenerate` |
 
@@ -171,7 +172,7 @@ request the Team API itself delegates does not pass through the check.
 | `POST /api/v1/tokens`, `DELETE /api/v1/tokens/{token_id}`, `PUT …/enable`, `…/disable`, `…/team`, `PUT`/`DELETE …/permissions/{permission}`, `POST …/regenerate` | same | refused |
 | `GET /api/v1/limit-policies`, `GET /api/v1/limits/status` | `kind` team, team_member, user | read-only (unchanged) |
 | `PUT`, `DELETE /api/v1/limit-policies/{kind}/{ref}` | `kind` is `team`, `team_member` or `user` (a key's holder) | refused; `model` unchanged |
-| `GET /api/v1/usage/stats`, `/timeseries`, `/records`; `DELETE /api/v1/usage/records` | a `team_id` filter, or `group_by=team_user` | refused; the same queries without them unchanged |
+| `GET /api/v1/usage/stats`, `/timeseries`, `/performance`, `/records`; `DELETE /api/v1/usage/records` | a `team_id` filter, or `group_by=team_user` | refused; the same queries without them unchanged |
 | `GET /api/v1/requests`, `/requests/{id}`, `/traces/{trace_id}` | `scenario` is a Team's | read-only (unchanged) |
 | `GET /api/v1/credentials` | the `sharing` rows | no longer listed |
 | `POST /api/v1/credentials/reveal`, `/rotate` | id `sharing:<n>` | refused |

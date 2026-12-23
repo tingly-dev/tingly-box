@@ -8,6 +8,7 @@ import { useLocalTeams } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
 import { identityQuery, teamScopeId } from '@/features/dashboard/identityScope';
+import { scopedUsage } from '@/features/dashboard/usageScope';
 
 export interface Provider {
     uuid: string;
@@ -208,8 +209,8 @@ export function useDashboardData({
             const [statsResult, timeSeriesResult] = await Promise.all([
                 // limit is the server-side max (1000): the stat-card totals are
                 // summed from these groups, so a low limit silently under-counts.
-                api.getUsageStats({ ...params, group_by: 'model', limit: 1000 }),
-                api.getUsageTimeSeries({ ...params, interval: config.interval }),
+                scopedUsage.stats({ ...params, group_by: 'model', limit: 1000 }),
+                scopedUsage.timeSeries({ ...params, interval: config.interval }),
             ]);
 
             // A newer request was issued while this one was in flight —

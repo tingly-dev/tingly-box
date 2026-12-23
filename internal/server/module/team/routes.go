@@ -46,6 +46,47 @@ type UsageRecordsQuery struct {
 	Offset    int    `form:"offset"`
 }
 
+// MemberUsageStatsQuery is the query of the member usage statistics: usage
+// recorded under the Team (T6), grouped by member or by what they used.
+type MemberUsageStatsQuery struct {
+	GroupBy   string `form:"group_by" binding:"required" description:"team_user | user | model | provider"`
+	StartTime string `form:"start_time" description:"Start time (RFC3339)"`
+	EndTime   string `form:"end_time" description:"End time (RFC3339)"`
+	Provider  string `form:"provider"`
+	Model     string `form:"model"`
+	Scenario  string `form:"scenario"`
+	UserID    string `form:"user_id" description:"One member (a key's user_id)"`
+	Status    string `form:"status"`
+	SortBy    string `form:"sort_by"`
+	SortOrder string `form:"sort_order"`
+	Limit     int    `form:"limit"`
+	Offset    int    `form:"offset"`
+}
+
+// MemberUsageSeriesQuery is the query of a Team's member usage time series.
+type MemberUsageSeriesQuery struct {
+	Interval  string `form:"interval" description:"5m | minute | hour | day | week"`
+	StartTime string `form:"start_time" description:"Start time (RFC3339)"`
+	EndTime   string `form:"end_time" description:"End time (RFC3339)"`
+	Provider  string `form:"provider"`
+	Model     string `form:"model"`
+	Scenario  string `form:"scenario"`
+	UserID    string `form:"user_id" description:"One member (a key's user_id)"`
+}
+
+// MemberUsageRecordsQuery is the query of a Team's member usage records.
+type MemberUsageRecordsQuery struct {
+	StartTime string `form:"start_time" description:"Start time (RFC3339)"`
+	EndTime   string `form:"end_time" description:"End time (RFC3339)"`
+	Provider  string `form:"provider"`
+	Model     string `form:"model"`
+	Scenario  string `form:"scenario"`
+	UserID    string `form:"user_id" description:"One member (a key's user_id)"`
+	Status    string `form:"status"`
+	Limit     int    `form:"limit"`
+	Offset    int    `form:"offset"`
+}
+
 // RequestsQuery is the query of GET /teams/{team_id}/requests.
 type RequestsQuery struct {
 	Limit    int    `form:"limit" description:"Maximum number of requests (default 100, max 1000)"`
@@ -174,6 +215,9 @@ func (a *API) RegisterRoutes(rt *module.Routes) {
 	g.DELETE("/teams/:team_id/keys/:token_id/permissions/:permission", a.onKey(tgKeyRevoke), tags,
 		swagger.WithDescription("Revoke a permission from one of the team's sharing keys"),
 		swagger.WithResponseModel(sharing.APITokenInfo{}))
+	g.POST("/teams/:team_id/keys/:token_id/regenerate", a.onKey(tgKeyRegen), tags,
+		swagger.WithDescription("Give one of the team's sharing keys a new key string; the old one stops working"),
+		swagger.WithResponseModel(sharing.TokenCreateResponse{}))
 	g.GET("/teams/:team_id/keys/:token_id/limits", a.getKeyLimit, tags,
 		swagger.WithDescription("The limit policy of one of the team's sharing keys"),
 		swagger.WithResponseModel(limits.LimitPoliciesResponse{}))
@@ -194,6 +238,29 @@ func (a *API) RegisterRoutes(rt *module.Routes) {
 	g.GET("/teams/limits/status", a.passthrough(tgLimitsStatus), tags,
 		swagger.WithDescription("Live state of every configured limit on this machine"),
 		swagger.WithResponseModel(limits.LimitsStatusResponse{}))
+
+	// Member usage: what the Team's keys used, by the Team each request was
+	// recorded under (T6); the routes below it are the Team's routing scope.
+	g.GET("/teams/members/usage/stats", a.members(tgUsageStats), tags,
+		swagger.WithDescription("Usage recorded under every team, grouped by member or by what they used"),
+		swagger.WithQueryModel(MemberUsageStatsQuery{}),
+		swagger.WithResponseModel(usage.UsageStatsResponse{}))
+	g.GET("/teams/:team_id/members/usage/stats", a.members(tgUsageStats), tags,
+		swagger.WithDescription("Usage recorded under the team, grouped by member or by what they used"),
+		swagger.WithQueryModel(MemberUsageStatsQuery{}),
+		swagger.WithResponseModel(usage.UsageStatsResponse{}))
+	g.GET("/teams/:team_id/members/usage/timeseries", a.members(tgUsageSeries), tags,
+		swagger.WithDescription("Usage recorded under the team, over time"),
+		swagger.WithQueryModel(MemberUsageSeriesQuery{}),
+		swagger.WithResponseModel(usage.TimeSeriesResponse{}))
+	g.GET("/teams/:team_id/members/usage/performance", a.members(tgUsagePerf), tags,
+		swagger.WithDescription("Response performance (TTFT, output TPS, latency percentiles) of usage recorded under the team"),
+		swagger.WithQueryModel(MemberUsageSeriesQuery{}),
+		swagger.WithResponseModel(usage.PerformanceSummaryResponse{}))
+	g.GET("/teams/:team_id/members/usage/records", a.members(tgUsageRecords), tags,
+		swagger.WithDescription("Usage records recorded under the team"),
+		swagger.WithQueryModel(MemberUsageRecordsQuery{}),
+		swagger.WithResponseModel(usage.UsageRecordsResponse{}))
 
 	// Usage and request logs of the team's scope.
 	g.GET("/teams/:team_id/usage/records", a.inScope(tgUsageRecords), tags,

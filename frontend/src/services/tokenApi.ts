@@ -169,6 +169,12 @@ export const tokenApi = {
             headers, params: {path: {team_id: teamId, token_id: tokenId}},
         })),
 
+    /** A new key string for one of the Team's keys; answers it once. */
+    regenerateTeamKey: async (teamId: string, tokenId: string): Promise<any> =>
+        tokenWrap((client, headers) => client.POST('/api/v2/teams/{team_id}/keys/{token_id}/regenerate', {
+            headers, params: {path: {team_id: teamId, token_id: tokenId}},
+        })),
+
     moveTeamKey: async (teamId: string, tokenId: string, targetTeamId: string): Promise<any> =>
         teamApiCall((client, headers) => client.PUT('/api/v2/teams/{team_id}/keys/{token_id}/move', {
             headers, params: {path: {team_id: teamId, token_id: tokenId}}, body: {team_id: targetTeamId},
