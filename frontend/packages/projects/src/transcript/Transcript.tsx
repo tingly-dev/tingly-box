@@ -1184,12 +1184,12 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                                 {task?.subagentType || input.subagent_type}
                             </Typography>
                         )}
-                        {task?.background && (
+                        {detail === 'detailed' && task?.background && (
                             <Chip size="small" variant="outlined" label={t('projects.transcript.background', {defaultValue: 'background'})} sx={{height: 18, '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}/>
                         )}
                         <Box sx={{flex: 1}}/>
-                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={statusLabel(t, status)}>
-                            {statusIcon}
+                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={detail === 'detailed' || status === 'failed' ? statusLabel(t, status) : undefined}>
+                            {(detail === 'detailed' || status === 'failed') && statusIcon}
                         </Stack>
                         {subagents?.focus && (
                             <Tooltip title={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}>
@@ -1205,7 +1205,7 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                         )}
                         <DisclosureChevron open={expanded}/>
                     </Stack>
-                    {(running && task?.activity) || meta ? (
+                    {detail === 'detailed' && ((running && task?.activity) || meta) ? (
                         <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3.25, mt: 0.25}}>
                             {[running ? task?.activity : statusLabel(t, status), meta].filter(Boolean).join(' · ')}
                         </Typography>
@@ -1266,6 +1266,7 @@ const AgentBody = ({block, running, report, steps, expandAll, pendingRequestId, 
     showEarlier?: boolean;
 }) => {
     const {t} = useTranslation();
+    const {detail} = useTranscriptHost();
     const input = (block.call.input ?? {}) as {prompt?: string};
     return (
         <>
@@ -1300,7 +1301,7 @@ const AgentBody = ({block, running, report, steps, expandAll, pendingRequestId, 
                     <Markdown content={report}/>
                 </Box>
             )}
-            {running && block.children.length === 0 && (
+            {detail === 'detailed' && running && block.children.length === 0 && (
                 <Typography variant="body2" sx={{color: 'text.secondary'}}>{t('projects.transcript.working', {defaultValue: 'Working…'})}</Typography>
             )}
         </>
@@ -1488,12 +1489,13 @@ const FocusBody = ({block, working, expandAll, onRespond, pendingRequestId}: {
     onRespond: Respond;
     pendingRequestId?: string;
 }) => {
+    const {detail} = useTranscriptHost();
     const steps = useSubagentSteps(block.call.id, true);
     const running = agentStatus(block, working) === 'running';
     return (
         <Stack spacing={messageSpacing}>
             <AgentBody block={block} running={running} report={agentReport(block)} steps={steps} expandAll={expandAll} pendingRequestId={pendingRequestId} onRespond={onRespond} showEarlier={false}/>
-            {running && block.children.length > 0 && <WorkingLine blocks={block.children}/>}
+            {detail === 'detailed' && running && block.children.length > 0 && <WorkingLine blocks={block.children}/>}
         </Stack>
     );
 };
@@ -1506,15 +1508,10 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
 };
 
 const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
-    // While a request waits, its card is the live part; otherwise the turn
-    // gets a line saying what it does and for how long. Background work
-    // outlives the turn: with the turn over, a line still says it runs. The
-    // concise view hides calls and results, so while a request waits it also
-    // keeps a line naming the wait.
-    const showWorking = working && !pendingRequestId;
+    // Concise keeps the conversation and actionable requests without lifecycle lines.
+    const showWorking = detail === 'detailed' && working && !pendingRequestId;
     const running = backgroundCount(blocks, working, backgroundTasks);
-    const showBackground = !working && running > 0;
-    const showWaiting = detail === 'concise' && working && !!pendingRequestId;
+    const showBackground = detail === 'detailed' && !working && running > 0;
     const groups = useMemo(() => todoGroups(blocks), [blocks]);
     const currentGroup = groups.at(-1);
     // The user's messages on the page, for a call's cited ids to read.
@@ -1532,7 +1529,6 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
                     <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
                 </LoadedMessagesProvider>
                 {showWorking && <WorkingLine blocks={blocks}/>}
-                {showWaiting && <WorkingLine blocks={blocks} state="waiting"/>}
                 {showBackground && <WorkingLine blocks={blocks} state="background" count={running}/>}
             </Stack>
         </TranscriptHostProvider>
