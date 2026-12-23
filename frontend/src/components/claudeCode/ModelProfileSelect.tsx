@@ -38,16 +38,24 @@ function useTiers(profile: string | undefined, host: string | undefined) {
     return profile !== undefined && result?.key === key ? result : undefined;
 }
 
+// The last list each machine answered, so a picker mounted later (another
+// thread, the settings dialog) names the saved profile at once, and a failed
+// read keeps the names it had.
+const knownProfiles = new Map<string, LaunchProfile[]>();
+
 function useLaunchProfiles(host: string | undefined) {
-    const [result, setResult] = useState<{host?: string; profiles: LaunchProfile[]}>();
+    const key = host ?? '';
+    const [, setVersion] = useState(0);
     useEffect(() => {
         let live = true;
-        projectsProfileApi.listProfiles(host).catch(() => []).then(profiles => {
-            if (live) setResult({host, profiles});
+        projectsProfileApi.listProfiles(host).catch(() => undefined).then(profiles => {
+            if (!profiles) return;
+            knownProfiles.set(key, profiles);
+            if (live) setVersion(v => v + 1);
         });
         return () => { live = false; };
-    }, [host]);
-    return result && result.host === host ? result.profiles : [];
+    }, [key, host]);
+    return knownProfiles.get(key) ?? [];
 }
 
 const visibleTiers = (data?: ModelChoice) => data?.unified ? data.tiers.slice(0, 1) : data?.tiers ?? [];

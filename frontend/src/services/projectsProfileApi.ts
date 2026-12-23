@@ -18,14 +18,15 @@ const routeRequests = new Map<string, Promise<ClaudeCodeRoute | undefined>>();
 const on = (host: string | undefined) => (host ? {host} : {});
 
 export const projectsProfileApi = {
-    // The Claude Code profiles a launch can use. Every picker on a page asks
-    // at once, so the list is reused for a few seconds (readCache).
-    listProfiles: async (host?: string): Promise<LaunchProfile[]> => {
+    // The Claude Code profiles a launch can use; undefined on failure. Every
+    // picker on a page asks at once, so the list is reused for a few seconds
+    // (readCache).
+    listProfiles: async (host?: string): Promise<LaunchProfile[] | undefined> => {
         const res = await readCached(`projects-profiles:${host ?? ''}`, () => controlApi((client, headers) => client.GET('/api/v1/projects/profiles', {
             headers,
             params: {query: on(host)},
         })));
-        return res?.success && Array.isArray(res.data) ? res.data : [];
+        return res?.success && Array.isArray(res.data) ? res.data : undefined;
     },
 
     // The model tiers Claude Code can be asked for under the main routing
