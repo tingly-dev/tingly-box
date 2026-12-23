@@ -31,7 +31,6 @@ import { Close, Pause, Settings } from '../components/icons';
 import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
 import { usePaneRoute } from '../components/workspace/paneScope';
-import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -567,10 +566,9 @@ function ProjectPaneBody() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
-    // The project's Files (top bar): every file its threads sent. "Show in
+    // The project's Files (a settings page): every file its threads sent. "Show in
     // conversation" opens the message that carried one: the coordinator's in
     // the conversation, a thread's in that thread.
-    const [filesOpen, setFilesOpen] = useState(false);
     const [mainReveal, setMainReveal] = useState<string | null>(null);
     const [threadReveal, setThreadReveal] = useState<{ threadId: string; path: string } | null>(null);
     const showSentFile = (f: PublishedFile) => {
@@ -783,11 +781,10 @@ function ProjectPaneBody() {
                     <>
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setSettingsTab('files')} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
                         {/* Two projects show: this one can go, the other stays, alone. */}
                         {scope?.onClose && (
                             <Tooltip title={t('split.close')}>
@@ -879,7 +876,7 @@ function ProjectPaneBody() {
                         )}
                         strip={project ? (trailing) => (
                             <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued} trailing={trailing}
-                                onFiles={() => setFilesOpen(true)} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
+                                onFiles={() => setSettingsTab('files')} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
                         ) : undefined}
                         onOpenThread={openThread}
                         onOpenTasks={openTasksList}
@@ -1017,6 +1014,7 @@ function ProjectPaneBody() {
                         if (!p.archived_at && project.archived_at && !scope?.prefix) navigate(routes.project(p.id));
                     }}
                     memoryKey={memoryKey}
+                    onShowFile={showSentFile}
                 />
             )}
         </ReferenceProvider></ThreadRequestsProvider>
