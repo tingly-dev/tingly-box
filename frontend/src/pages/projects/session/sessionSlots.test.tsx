@@ -15,10 +15,10 @@ vi.mock('../../../../packages/projects/src/hooks/useModels', () => ({ useModels:
 vi.mock('../../../../packages/projects/src/hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
 vi.mock('../../../../packages/projects/src/hooks/useProjectList', () => ({ useProjectList: () => ({ all: [] }) }));
 vi.mock('../../../../packages/projects/src/hooks/useTranscript', () => ({ useTranscript: () => ({ events: [], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(async () => undefined), subagents: {} }) }));
-// The coordinator's message box, reduced to the two places a picker sits.
+// The coordinator's message box, reduced to where its picker sits.
 vi.mock('../../../../packages/projects/src/components/project/ConversationPane', () => ({
-    ConversationPane: ({ modelControl, composerContext }: { modelControl: React.ReactNode; composerContext: React.ReactNode }) => (
-        <><div data-testid="coordinator">{modelControl}</div><div data-testid="defaults">{composerContext}</div></>
+    ConversationPane: ({ modelControl }: { modelControl: React.ReactNode }) => (
+        <div data-testid="coordinator">{modelControl}</div>
     ),
 }));
 vi.mock('../../../../packages/projects/src/components/project/OverviewPane', () => ({ OverviewPane: () => null }));
@@ -59,7 +59,6 @@ async function pickOpusOfProfileOne(trigger: HTMLElement) {
 
 it.each([
     ['coordinator composer', 'coordinator', { coordinator_profile: 'p1', coordinator_model: 'opus' }],
-    ['thread defaults above the composer', 'defaults', { thread_profile: 'p1', thread_model: 'opus' }],
 ])('switches profile and model in one menu: %s', async (_, place, body) => {
     respond();
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
