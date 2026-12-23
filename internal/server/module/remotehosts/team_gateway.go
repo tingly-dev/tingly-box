@@ -28,11 +28,16 @@ var (
 	teamsTooOldMsg = "this host's tingly-box has no Team API (/api/v2/teams); update it to manage its Teams here"
 )
 
+// keyStringFields are where an older host answers key strings; this box never
+// passes them on (.design/team.md §14).
+var keyStringFields = map[string]bool{"token_id": true}
+
 // teamsAPI is the Team policy.
 func (h *Handler) teamsAPI() *gatewayAPI {
 	return &gatewayAPI{
 		routes: teamRoutes,
 		prefix: func(c *gin.Context, host string, body []byte) []byte {
+			body = remotehost.DropFields(body, keyStringFields)
 			if teamObjectRoutes[c.FullPath()] {
 				return remotehost.PrefixFields(host, body, teamObjFields)
 			}
@@ -308,6 +313,7 @@ func (h *Handler) mergeTeamKeys(c *gin.Context) {
 			}
 			k["team_id"] = remotehost.RemoteID(st.ID, team)
 			k["origin"] = origin
+			delete(k, "token_id") // an older host lists key strings there
 			b, _ := json.Marshal(k)
 			out = append(out, b)
 		}

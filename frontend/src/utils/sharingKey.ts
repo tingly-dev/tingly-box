@@ -1,6 +1,4 @@
-/** How a Team Key is shown until the user reveals it: prefix … last four. */
-export const maskToken = (token: string): string => {
-    if (!token) return '';
-    if (token.length <= 16) return `${token.slice(0, 8)}...${token.slice(-4)}`;
-    return `${token.slice(0, 12)}...${token.slice(-4)}`;
-};
+/** A Sharing Key's name across machines: key ids are row ids per machine, so
+ * a remote host's repeat this box's; the Team id carries the host
+ * (.design/team.md §14). */
+export const keyRef = (key: { team_id: string; key_id: string }): string => `${key.team_id}/${key.key_id}`;

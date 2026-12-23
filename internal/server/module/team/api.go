@@ -115,6 +115,8 @@ type APIDeps struct {
 	Config *config.Config
 	// Router finds the borrowed handlers (the gin engine).
 	Router Router
+	// Audit records a key reveal in the action log; nil records nothing.
+	Audit func(action string, details map[string]any, success bool, message string)
 	// Models of the request-log routes, which live in the server package
 	// (it cannot be imported from here); used only for the spec.
 	RequestListModel   any
@@ -291,13 +293,14 @@ func (a *API) ownRule(c *gin.Context, scenario string) bool {
 	return true
 }
 
-// ownKey checks that :token_id is one of the Team's Sharing Keys.
+// ownKey checks that :key_id is one of the Team's Sharing Keys. Keys are named
+// by key_id, never by their string (.design/team.md §14).
 func (a *API) ownKey(c *gin.Context, teamID string) (*db.APITokenRecord, bool) {
 	if a.tokens == nil {
 		apierr.Message(c, http.StatusServiceUnavailable, "sharing keys unavailable")
 		return nil, false
 	}
-	record, err := a.tokens.GetToken(c.Param("token_id"))
+	record, err := a.tokens.GetTokenByKeyID(c.Param("key_id"))
 	if err != nil || record.TeamID != teamID {
 		apierr.Message(c, http.StatusNotFound, "key not found in this team")
 		return nil, false
@@ -405,6 +408,36 @@ func (a *API) onKey(tg target) func(*gin.Context) {
 			a.run(c, tg)
 		}
 	}
+}
+
+// KeyRevealResponse carries one key string.
+type KeyRevealResponse struct {
+	Token string `json:"token"`
+}
+
+// revealKey answers one of the Team's key strings and records that it did
+// (the action log holds the Team and key, never the value).
+func (a *API) revealKey(c *gin.Context) {
+	team, key, ok := a.teamKey(c)
+	if !ok {
+		return
+	}
+	if key.RevokedAt != nil {
+		a.audit(c, team.ID, false, "revoked")
+		apierr.Message(c, http.StatusBadRequest, "a revoked key cannot be revealed")
+		return
+	}
+	a.audit(c, team.ID, true, "")
+	c.JSON(http.StatusOK, KeyRevealResponse{Token: key.TokenID})
+}
+
+func (a *API) audit(c *gin.Context, teamID string, success bool, message string) {
+	if a.models.Audit == nil {
+		return
+	}
+	a.models.Audit("sharing_key_reveal", map[string]any{
+		"team_id": teamID, "key_id": c.Param("key_id"), "client_ip": c.ClientIP(), "user_agent": c.Request.UserAgent(),
+	}, success, message)
 }
 
 // --- limits ----------------------------------------------------------------------

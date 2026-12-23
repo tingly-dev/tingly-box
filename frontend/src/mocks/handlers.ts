@@ -2125,9 +2125,21 @@ let mockLimitPolicies: Array<{ kind: string; ref: string; limits: Record<string,
     { kind: 'user', ref: 'user-design', limits: { max_concurrent: 1, max_requests: 200, window_seconds: 3600 }, overflow: 'reject' },
 ]
 let mockSharingKeys = [
-    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z', permissions: [] as string[] },
-    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z', permissions: ['quota.read'] as string[] },
+    { id: 1, token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z', permissions: [] as string[] },
+    { id: 2, token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z', permissions: ['quota.read'] as string[] },
 ]
+
+// Keys answer key_id and a hint, never their string (.design/team.md §14); the
+// mock's own routes find a key by either.
+type MockSharingKey = (typeof mockSharingKeys)[number]
+const keyHint = (v: string) => {
+    const head = v.slice(0, Math.min(v.length - 8, 10))
+    const dash = head.lastIndexOf('-')
+    return `${dash > 0 ? v.slice(0, dash + 1) : v.slice(0, 3)}…${v.slice(-4)}`
+}
+const keyInfo = ({ token_id, id, ...key }: MockSharingKey) => ({ ...key, key_id: String(id), hint: keyHint(token_id) })
+const isKey = (key: MockSharingKey, ref: unknown) => key.token_id === ref || String(key.id) === ref
+let nextMockKeyId = 100
 
 // A fresh install has the default team only, and no keys or limits.
 if (isNewcomer) {
@@ -3685,55 +3697,64 @@ export const handlers: RequestHandler[] = [
         const teamID = new URL(request.url).searchParams.get('team_id')
         const tokens = teamID ? mockSharingKeys.filter((token) => token.team_id === teamID) : mockSharingKeys
         return HttpResponse.json({
-            tokens,
+            tokens: tokens.map(keyInfo),
             total: tokens.length,
         })
     }),
 
     http.post('/api/v1/tokens', async ({request}) => {
         const body = await request.json() as any
-        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString(), permissions: [] as string[]}
+        const token = {id: nextMockKeyId++, token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString(), permissions: [] as string[]}
         mockSharingKeys = [token, ...mockSharingKeys]
-        return HttpResponse.json({...token, token: token.token_id}, {status: 201})
+        return HttpResponse.json({...keyInfo(token), token: token.token_id}, {status: 201})
     }),
 
     http.post('/api/v1/tokens/:tokenId/regenerate', ({params}) => {
-        const key = mockSharingKeys.find((token) => token.token_id === params.tokenId)
+        const key = mockSharingKeys.find((token) => isKey(token, params.tokenId))
         if (!key) return HttpResponse.json({error: 'token not found'}, {status: 404})
         const next = `tb-share-${crypto.randomUUID().replaceAll('-', '')}`
         mockSharingKeys = mockSharingKeys.map((token) => (token === key ? {...token, token_id: next} : token))
-        return HttpResponse.json({...key, token_id: next, token: next})
+        return HttpResponse.json({...keyInfo(key), token: next})
+    }),
+
+    // Team's reveal (T6, team.md §14): the one place the mock answers a key string.
+    http.post('/api/v2/teams/:teamId/keys/:keyId/reveal', ({params}) => {
+        const key = mockSharingKeys.find((token) => isKey(token, params.keyId) && token.team_id === params.teamId)
+        return key ? HttpResponse.json({token: key.token_id}) : HttpResponse.json({error: 'key not found in this team'}, {status: 404})
     }),
 
     http.put('/api/v1/tokens/:tokenId/team', async ({params, request}) => {
         const body = await request.json() as any
-        mockSharingKeys = mockSharingKeys.map((token) => token.token_id === params.tokenId ? {...token, team_id: body.team_id} : token)
-        return HttpResponse.json(mockSharingKeys.find((token) => token.token_id === params.tokenId))
+        mockSharingKeys = mockSharingKeys.map((token) => isKey(token, params.tokenId) ? {...token, team_id: body.team_id} : token)
+        const found = mockSharingKeys.find((token) => isKey(token, params.tokenId))
+        return found ? HttpResponse.json(keyInfo(found)) : HttpResponse.json({error: 'token not found'}, {status: 404})
     }),
 
     http.put('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
         const permission = params.permission as string
-        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+        mockSharingKeys = mockSharingKeys.map((key) => isKey(key, params.tokenId)
             ? {...key, permissions: Array.from(new Set([...(key.permissions ?? []), permission]))}
             : key)
-        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
+        const found = mockSharingKeys.find((key) => isKey(key, params.tokenId))
+        return found ? HttpResponse.json(keyInfo(found)) : HttpResponse.json({error: 'token not found'}, {status: 404})
     }),
 
     http.delete('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
-        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+        mockSharingKeys = mockSharingKeys.map((key) => isKey(key, params.tokenId)
             ? {...key, permissions: (key.permissions ?? []).filter((value) => value !== params.permission)}
             : key)
-        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
+        const found = mockSharingKeys.find((key) => isKey(key, params.tokenId))
+        return found ? HttpResponse.json(keyInfo(found)) : HttpResponse.json({error: 'token not found'}, {status: 404})
     }),
 
     http.put('/api/v1/tokens/:tokenId/:action', ({params}) => {
         const enabled = params.action === 'enable'
-        mockSharingKeys = mockSharingKeys.map((token) => token.token_id === params.tokenId ? {...token, enabled} : token)
+        mockSharingKeys = mockSharingKeys.map((token) => isKey(token, params.tokenId) ? {...token, enabled} : token)
         return new HttpResponse(null, {status: 204})
     }),
 
     http.delete('/api/v1/tokens/:tokenId', ({params}) => {
-        mockSharingKeys = mockSharingKeys.filter((token) => token.token_id !== params.tokenId)
+        mockSharingKeys = mockSharingKeys.filter((token) => !isKey(token, params.tokenId))
         return new HttpResponse(null, {status: 204})
     }),
 

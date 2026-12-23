@@ -114,51 +114,57 @@ export const tokenApi = {
             headers, params: {path: {team_id: teamId}}, body: {display_name: displayName, team_id: teamId} as any,
         })),
 
-    deleteTeamKey: async (teamId: string, tokenId: string): Promise<any> =>
-        tokenWrap((client, headers) => client.DELETE('/api/v2/teams/{team_id}/keys/{token_id}', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId}},
+    deleteTeamKey: async (teamId: string, keyId: string): Promise<any> =>
+        tokenWrap((client, headers) => client.DELETE('/api/v2/teams/{team_id}/keys/{key_id}', {
+            headers, params: {path: {team_id: teamId, key_id: keyId}},
         })),
 
-    setTeamKeyEnabled: async (teamId: string, tokenId: string, enabled: boolean): Promise<any> =>
+    setTeamKeyEnabled: async (teamId: string, keyId: string, enabled: boolean): Promise<any> =>
         tokenWrap((client, headers) => client.PUT(enabled
-            ? '/api/v2/teams/{team_id}/keys/{token_id}/enable'
-            : '/api/v2/teams/{team_id}/keys/{token_id}/disable', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId}},
+            ? '/api/v2/teams/{team_id}/keys/{key_id}/enable'
+            : '/api/v2/teams/{team_id}/keys/{key_id}/disable', {
+            headers, params: {path: {team_id: teamId, key_id: keyId}},
+        })),
+
+    /** One key's string; the server records the reveal (.design/team.md §14). */
+    revealTeamKey: async (teamId: string, keyId: string): Promise<any> =>
+        tokenWrap((client, headers) => client.POST('/api/v2/teams/{team_id}/keys/{key_id}/reveal', {
+            headers, params: {path: {team_id: teamId, key_id: keyId}},
         })),
 
     /** A new key string for one of the Team's keys; answers it once. */
-    regenerateTeamKey: async (teamId: string, tokenId: string): Promise<any> =>
-        tokenWrap((client, headers) => client.POST('/api/v2/teams/{team_id}/keys/{token_id}/regenerate', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId}},
+    regenerateTeamKey: async (teamId: string, keyId: string): Promise<any> =>
+        tokenWrap((client, headers) => client.POST('/api/v2/teams/{team_id}/keys/{key_id}/regenerate', {
+            headers, params: {path: {team_id: teamId, key_id: keyId}},
         })),
 
-    moveTeamKey: async (teamId: string, tokenId: string, targetTeamId: string): Promise<any> =>
-        teamApiCall((client, headers) => client.PUT('/api/v2/teams/{team_id}/keys/{token_id}/move', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId}}, body: {team_id: targetTeamId},
+    moveTeamKey: async (teamId: string, keyId: string, targetTeamId: string): Promise<any> =>
+        teamApiCall((client, headers) => client.PUT('/api/v2/teams/{team_id}/keys/{key_id}/move', {
+            headers, params: {path: {team_id: teamId, key_id: keyId}}, body: {team_id: targetTeamId},
         })),
 
-    grantTeamKeyPermission: async (teamId: string, tokenId: string, permission: string): Promise<any> =>
-        teamApiCall((client, headers) => client.PUT('/api/v2/teams/{team_id}/keys/{token_id}/permissions/{permission}', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId, permission}},
+    grantTeamKeyPermission: async (teamId: string, keyId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.PUT('/api/v2/teams/{team_id}/keys/{key_id}/permissions/{permission}', {
+            headers, params: {path: {team_id: teamId, key_id: keyId, permission}},
         })),
 
-    revokeTeamKeyPermission: async (teamId: string, tokenId: string, permission: string): Promise<any> =>
-        teamApiCall((client, headers) => client.DELETE('/api/v2/teams/{team_id}/keys/{token_id}/permissions/{permission}', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId, permission}},
+    revokeTeamKeyPermission: async (teamId: string, keyId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.DELETE('/api/v2/teams/{team_id}/keys/{key_id}/permissions/{permission}', {
+            headers, params: {path: {team_id: teamId, key_id: keyId, permission}},
         })),
 
     /** Per-key limit policies of every Sharing Key (the "limited" badges). */
     getKeyLimitPolicies: async (host?: string): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v2/teams/keys/limits', {headers, params: {query: (host ? {host} : undefined) as any}})),
 
-    getTeamKeyLimit: async (teamId: string, tokenId: string): Promise<any> =>
-        controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/keys/{token_id}/limits', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId}},
+    getTeamKeyLimit: async (teamId: string, keyId: string): Promise<any> =>
+        controlApi((client, headers) => client.GET('/api/v2/teams/{team_id}/keys/{key_id}/limits', {
+            headers, params: {path: {team_id: teamId, key_id: keyId}},
         })),
 
-    putTeamKeyLimit: async (teamId: string, tokenId: string, body: LimitPolicyBody): Promise<any> =>
-        controlApi((client, headers) => client.PUT('/api/v2/teams/{team_id}/keys/{token_id}/limits', {
-            headers, params: {path: {team_id: teamId, token_id: tokenId}}, body: body as any,
+    putTeamKeyLimit: async (teamId: string, keyId: string, body: LimitPolicyBody): Promise<any> =>
+        controlApi((client, headers) => client.PUT('/api/v2/teams/{team_id}/keys/{key_id}/limits', {
+            headers, params: {path: {team_id: teamId, key_id: keyId}}, body: body as any,
         })),
 
     getTeamLimit: async (teamId: string, kind: 'team' | 'team_member'): Promise<any> =>
@@ -174,19 +180,4 @@ export const tokenApi = {
     /** Polled while a limits dialog is open: passive on a remote host (G5). */
     getTeamLimitsStatus: async (host?: string): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v2/teams/limits/status', {headers, params: {query: (host ? {host, _background: '1'} : undefined) as any}})),
-
-    // Account permissions. A sharing key is one account; keys are stable
-    // strings and unknown ones are preserved server-side, so only the UI's
-    // known set is toggled here.
-    grantAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
-        teamApiCall((client, headers) => client.PUT('/api/v1/tokens/{token_id}/permissions/{permission}', {
-            headers,
-            params: {path: {token_id: tokenId, permission}},
-        })),
-
-    revokeAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
-        teamApiCall((client, headers) => client.DELETE('/api/v1/tokens/{token_id}/permissions/{permission}', {
-            headers,
-            params: {path: {token_id: tokenId, permission}},
-        })),
 };

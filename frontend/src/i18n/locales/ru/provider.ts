@@ -322,6 +322,7 @@ export default {
     "deleteFailed": "Не удалось удалить токен",
     "copiedToClipboard": "Токен скопирован в буфер обмена",
     "copyFailed": "Не удалось скопировать ключ",
+    "revealFailed": "Не удалось прочитать ключ",
     "disabled": "Токен отключён",
     "enabled": "Токен включён",
     "updateFailed": "Не удалось обновить токен",

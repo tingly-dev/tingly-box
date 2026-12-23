@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen, within } from '@testing-lib
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SharingKey } from '@/components/SharingKeysTable';
 import type { Team } from '@/types/team';
+import { keyRef } from '@/utils/sharingKey';
 import TeamKeysOverview, { useTeamKeysOverviewExpanded } from './TeamKeysOverview';
 
 // t() echoes the key, plus the count so the folded line's number is checkable.
@@ -17,7 +18,8 @@ const team: Team = {
 };
 
 const makeKey = (i: number, enabled = true): SharingKey => ({
-    token_id: `tb-share-${String(i).padStart(4, '0')}abcdefghijklmnopqrstuvwxyz`,
+    key_id: String(i),
+    hint: `tb-share-…${String(i).padStart(4, '0')}`,
     user_id: `user-${i}`,
     team_id: 'team-1',
     display_name: `Person ${i}`,
@@ -26,7 +28,7 @@ const makeKey = (i: number, enabled = true): SharingKey => ({
 });
 
 const makeActions = () => ({
-    visibleTokens: {} as Record<string, boolean>,
+    visibleTokens: {} as Record<string, string>,
     onToggleVisibility: vi.fn(),
     onCopy: vi.fn(),
     onToggleEnabled: vi.fn(),
@@ -83,9 +85,8 @@ describe('TeamKeysOverview', () => {
         const rows = within(list).getAllByRole('listitem');
         expect(rows).toHaveLength(12);
         keys.forEach((key) => expect(within(list).getByText(key.display_name)).toBeInTheDocument());
-        // masked like the Team Keys table: prefix … last four, never the full key
-        expect(within(rows[0]).getByText('tb-share-000...wxyz')).toBeInTheDocument();
-        expect(screen.queryByText(keys[0].token_id)).toBeNull();
+        // the server's hint until revealed: lists never carry the key (.design/team.md §14)
+        expect(within(rows[0]).getByText(keys[0].hint)).toBeInTheDocument();
     });
 
     it('open: the chevron folds it, Create creates', () => {
@@ -114,8 +115,8 @@ describe('TeamKeysOverview', () => {
 
     it('reveals a key the user asked to see', () => {
         const key = makeKey(1);
-        renderOverview([key], true, { actions: { ...makeActions(), visibleTokens: { [key.token_id]: true } } });
-        expect(screen.getByText(key.token_id)).toBeInTheDocument();
+        renderOverview([key], true, { actions: { ...makeActions(), visibleTokens: { [keyRef(key)]: 'tb-share-revealed-0001' } } });
+        expect(screen.getByText('tb-share-revealed-0001')).toBeInTheDocument();
     });
 
     it('shows a quiet empty state for a Team without keys', () => {

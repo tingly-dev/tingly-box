@@ -18,8 +18,8 @@ beforeEach(() => {
     vi.clearAllMocks();
     state.teams = [{id: 'a', name: 'Project A'}, {id: 'b', name: 'Project B'}];
     vi.mocked(api.listTeamKeys).mockResolvedValue({success: true, data: {tokens: [
-        {token_id: 'key-a', user_id: 'user-a', display_name: 'alex', team_id: 'a', enabled: true},
-        {token_id: 'key-b', user_id: 'user-b', display_name: 'alex', team_id: 'b', enabled: true},
+        {key_id: '1', user_id: 'user-a', display_name: 'alex', team_id: 'a', enabled: true},
+        {key_id: '2', user_id: 'user-b', display_name: 'alex', team_id: 'b', enabled: true},
     ]}});
     vi.mocked(api.getUsageStats).mockImplementation(async (params) => ({data: params?.group_by === 'team_user' ? [
         {key: 'a', user_id: 'user-a', request_count: 11},
@@ -51,7 +51,7 @@ describe('Team-qualified usage accounts', () => {
 });
 
 it('keeps a moved key in each recorded team once, including later pages and the unassigned primary', async () => {
-    const token = { token_id: 'key', user_id: 'same', display_name: 'alex', team_id: 'b', enabled: true };
+    const token = { key_id: '3', user_id: 'same', display_name: 'alex', team_id: 'b', enabled: true };
     vi.mocked(api.listTeamKeys).mockImplementation(async ({ offset } = {}) => ({ success: true, data: {
         tokens: offset ? [token] : [{ ...token, user_id: 'idle' }], total: 2,
     }}));

@@ -248,13 +248,13 @@ Sharing Key 就是这里的 **account**：一个 `api_tokens` 行、一把 `tb-s
 管理 API（控制面，按 account）：
 
 ```text
-PUT    /api/v1/tokens/:token_id/permissions/:permission   # grant
+PUT    /api/v2/teams/:team_id/keys/:key_id/permissions/:permission   # grant
 #   (permission = quota.read)
-DELETE /api/v1/tokens/:token_id/permissions/:permission   # revoke
+DELETE /api/v2/teams/:team_id/keys/:key_id/permissions/:permission   # revoke
 ```
 
-两者都返回更新后的 `APITokenInfo`（含 `permissions` 数组）；`GET /api/v1/tokens` 也逐
-account 返回。未知权限名返回 400；不存在的 Key 返回 404。
+两者都返回更新后的 `APITokenInfo`（含 `permissions` 数组）；Key 列表也逐 account 返回。
+v1 的同名路由只读（[team-remote-hosts.md](./team-remote-hosts.md) T6）。未知权限名返回 400；不存在的 Key 返回 404。
 
 UI 位于每一条 Team Key 行右侧的 action 区：一个盾牌按钮（该账号有任一权限时使用主色，
 与 limits 图标相同的约定）打开 Permission 浮层，里面按 catalog 为每个权限渲染一个
@@ -273,3 +273,36 @@ check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`�
 `internal/protocolserver/quota_test.go`、`internal/server/module/sharing/team_handler_test.go`、
 `frontend/src/components/AccountPermissionChips.test.tsx`、
 `frontend/src/components/AccountPermissionsButton.test.tsx`。
+
+## 14. Key 明文不进列表
+
+决定（用户同意处理）：Sharing Key 的明文只在三处离开服务端：创建时返回一次、重新生成时返回
+一次、显式 reveal。列表和路径里都不再出现明文。
+
+**原因。** `api_tokens.token_id` 就是 Key 字符串（鉴权直接按它查）。此前 Key 列表把它原样
+返回，路由也用它寻址，所以每次打开 Team Keys、Dashboard、Team 用量或凭证页，所有 Key 的明文
+都会传到浏览器；合并远程主机的列表后，远程主机的 Key 也一样。这违背了
+[credentials-section.md](./credentials-section.md) 的原则：列表只给元数据，取值必须走 reveal
+并记审计。
+
+**做法。**
+- **寻址用 `key_id`**：`api_tokens` 的行 id（十进制字符串），不是机密。Team 路由的
+  `{token_id}` 全部换成 `{key_id}`：`/api/v2/teams/{team_id}/keys/{key_id}[/enable|disable|move|
+  permissions/{p}|limits|regenerate|reveal]`。远程 Team 的 Key 同样按路径里的 Team 路由，
+  `key_id` 不加主机前缀。
+- **列表**（`GET /api/v2/teams/keys`、`/teams/{team_id}/keys`，以及只读的
+  `GET /api/v1/tokens[/{token_id}]`）每个 Key 返回 `key_id` 和 `hint`（前缀 + `…` + 末四位，
+  与凭证页同一格式），不再返回 `token_id`。
+- **创建、重新生成**返回 `token`（明文，仅此一次）和 `key_id`。
+- **Reveal**：`POST /api/v2/teams/{team_id}/keys/{key_id}/reveal` 返回 `{token}`，写入
+  action log（`sharing_key_reveal`，记 Team、`key_id` 和结果，不记值）。已吊销的 Key 不可
+  reveal。
+- **界面**：Key 行仍显示掩码；"显示"和"复制"各发一次 reveal 再显示或复制，不加确认框
+  （Team Keys 的使用频率高，审计已经记下每次取值）。凭证页的 Team Key 行同样走这个 reveal。
+- **网关**：转发到远程主机的 Team 应答里如果仍有 `token_id`（旧版主机），网关会删掉它，
+  明文不会因为合并列表而传到本机浏览器。这样的旧版主机缺少 `key_id`，它的 Key 在本机只能看，
+  不能操作，升级后恢复。
+
+**API 变更。** 列表的 `token_id` 字段删除，换成 `key_id` + `hint`；`/api/v2/teams` 的 Key
+路由参数从 `{token_id}` 改为 `{key_id}`。v1 的 Key 写路由本来就已拒绝（T6）。
+
