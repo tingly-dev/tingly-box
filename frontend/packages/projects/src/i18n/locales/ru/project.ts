@@ -221,6 +221,7 @@ export const project: PluralDict<typeof en> = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues и PR',
+        threadModel: 'Новые потоки используют {{model}}.', threadProfile: 'Профиль: {{profile}}', threadDefaultsOpen: 'Открывает настройки потоков по умолчанию.', threadModelAuto: 'по умолч.', threads: 'Потоки',
     },
     autoAnswer: {
         title: 'Автоответ', menuTitle: 'Если у вопроса есть предложенный ответ', menuHint: 'После включения действует только для новых вопросов; уже ожидающие остаются вам.',
