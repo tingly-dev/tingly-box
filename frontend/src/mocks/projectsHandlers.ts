@@ -1336,7 +1336,7 @@ export const projectsHandlers = [
         const emptyZip = Uint8Array.from([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)])
         return new HttpResponse(emptyZip, { headers: { 'Content-Type': 'application/zip' } })
     }),
-    http.get('/api/v1/projects/:id/memory', ({ params }) => HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/memory`, files: [] })),
+    http.get('/api/v1/projects/:id/memory', ({ params }) => HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/memory`, files: mockMemoryFiles })),
     http.get('/api/v1/projects/:id/thread-model-reset', ({ params }) => {
         const p = find(String(params.id))
         if (!p) return notFound()
@@ -1353,7 +1353,8 @@ export const projectsHandlers = [
         for (const t of resetWorkers(p)) Object.assign(t, { profile_override: null, model_override: '' })
         return HttpResponse.json(preview)
     }),
-    http.get('/api/v1/projects/:id/usage', () => HttpResponse.json({ by_model: [], by_thread: [] })),
+    http.get('/api/v1/projects/:id/usage', () => HttpResponse.json(mockUsage)),
+    http.get('/api/v1/projects/:id/schedules', ({ params }) => HttpResponse.json({ schedules: mockSchedules(String(params.id)) })),
     http.get('/api/v1/projects/defaults/output-style', () => HttpResponse.json(outputStyleView('defaults'))),
     http.put('/api/v1/projects/defaults/output-style', async ({ request }) => {
         const body = await request.json() as { style: string; text: string; scope: string }
@@ -1442,3 +1443,28 @@ Keep the messages before it brief.` },
 ]
 const outputStyles = new Map<string, { style: string; text: string; scope: string }>()
 const outputStyleView = (id: string) => ({ ...(outputStyles.get(id) ?? { style: '', text: '', scope: '' }), presets: OUTPUT_STYLE_PRESETS, max_length: OUTPUT_STYLE_MAX })
+
+
+// Settings fixtures: memory files, usage and schedules, so those tabs show real rows in mock mode.
+const mockMemoryFiles = [
+    { name: 'MEMORY.md', size: 612, updated_at: new Date(Date.now() - 3_600_000).toISOString() },
+    { name: 'pitfalls-redis-cache-invalidation-after-failover-and-the-retry-budget-for-charge-endpoint.md', size: 2048, updated_at: new Date(Date.now() - 86_400_000).toISOString() },
+    { name: 'how-to-run-the-benchmark.md', size: 1310, updated_at: new Date(Date.now() - 5 * 86_400_000).toISOString() },
+]
+const mockUsage = {
+    by_model: [
+        { model: 'claude-sonnet-4-5', threads: 5, input_tokens: 812_000, output_tokens: 96_000 },
+        { model: 'claude-haiku-4-5', threads: 3, input_tokens: 240_000, output_tokens: 31_000 },
+    ],
+    by_thread: [
+        { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', model: 'claude-sonnet-4-5', turns: 23, input_tokens: 512_000, output_tokens: 61_000 },
+        { thread_id: 't-bench', title: 'Run the pool benchmark against staging', model: 'claude-haiku-4-5', turns: 9, input_tokens: 240_000, output_tokens: 31_000 },
+    ],
+}
+function mockSchedules(projectId: string) {
+    const now = Date.now()
+    return [
+        { id: 'sc-1', project_id: projectId, cron: '0 9 * * 1-5', timezone: 'Asia/Shanghai', enabled: true, prompt: 'Summarise overnight p99 regressions and open threads for anything above 300 ms.', last_status: 'ok', last_skipped: 0, last_run_at: new Date(now - 20 * 3_600_000).toISOString(), next_run_at: new Date(now + 4 * 3_600_000).toISOString(), created_at: new Date(now - 9 * 86_400_000).toISOString(), updated_at: new Date(now - 86_400_000).toISOString(), version: 2 },
+        { id: 'sc-2', project_id: projectId, cron: '*/30 * * * *', timezone: 'UTC', enabled: false, prompt: 'Check the staging dashboard.', last_status: 'error', last_error: 'coordinator was busy', last_skipped: 3, created_at: new Date(now - 3 * 86_400_000).toISOString(), updated_at: new Date(now - 86_400_000).toISOString(), version: 1 },
+    ]
+}

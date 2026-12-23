@@ -512,6 +512,7 @@ export const project = {
             models: 'Models', model: 'Model', thread: 'Thread', turns: 'Turns', share: 'Share', in: 'In', out: 'Out',
             emptyTitle: 'No token use yet', emptyBody: 'Tokens reported by the threads appear here once they run.',
             loading: 'Loading usage',
+            loadFailed: 'Could not load the usage.',
         },
     },
     deletion: {

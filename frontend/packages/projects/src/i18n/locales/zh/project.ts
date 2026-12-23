@@ -515,6 +515,7 @@ export const project: Dict<typeof projectEn> = {
             models: '模型', model: '模型', thread: '线程', turns: '轮次', share: '占比', in: '输入', out: '输出',
             emptyTitle: '还没有 token 用量', emptyBody: '线程运行后，这里会显示它们上报的 token 用量。',
             loading: '正在加载用量',
+            loadFailed: '无法读取用量。',
         },
     },
     deletion: {

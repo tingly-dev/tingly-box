@@ -1092,7 +1092,8 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                         <Box sx={{ mt: 1 }}>
                             {files.map((f) => (
                                 <Box key={f.name} role="button" tabIndex={0} onClick={() => void open(f.name)}
-                                    sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1, borderRadius: radius.card, '&:hover': { bgcolor: 'action.hover' } }}>
+                                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); void open(f.name); } }}
+                                    sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1, borderRadius: radius.card, cursor: 'pointer', '&:hover, &:focus-visible': { bgcolor: 'action.hover' } }}>
                                     <Description sx={{ fontSize: 18, color: 'text.secondary' }} />
                                     <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, overflowWrap: 'anywhere', color: 'text.primary' }}>{f.name}</Typography>
                                     <Typography variant="caption" color="text.secondary">{formatBytes(f.size)} · {timeAgo(f.updated_at, i18n.language)}</Typography>
@@ -1520,10 +1521,13 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
 function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
     const { t } = useTranslation('projects');
     const [usage, setUsage] = useState<Usage | null>(null);
+    const [failed, setFailed] = useState(false);
     useEffect(() => onDirtyChange(false), [onDirtyChange]);
     useEffect(() => {
-        unwrap(api.GET('/api/v1/projects/{id}/usage', { params: { path: { id: projectId } } })).then(setUsage).catch(() => {});
+        setFailed(false);
+        unwrap(api.GET('/api/v1/projects/{id}/usage', { params: { path: { id: projectId } } })).then(setUsage).catch(() => setFailed(true));
     }, [projectId]);
+    if (failed) return <Box sx={{ flex: 1, pt: 2 }}><Alert severity="error">{t('projectSettings.usage.loadFailed')}</Alert></Box>;
     if (!usage) {
         return (
             <Box sx={{ display: 'grid', placeItems: 'center', py: 6, flex: 1 }}>

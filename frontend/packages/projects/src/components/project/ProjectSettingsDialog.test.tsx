@@ -97,6 +97,31 @@ it('renders usage as a stat strip over ranked tables with shares', async () => {
     expect(screen.getByText('305M')).toBeTruthy();
 });
 
+it('says so when the usage cannot be read, rather than spinning forever', async () => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/usage')
+            ? { data: undefined, error: { error: 'boom' }, response: new Response('{}', { status: 500 }) }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    openUsage();
+    expect(await screen.findByText('projectSettings.usage.loadFailed')).toBeTruthy();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+});
+
+it('opens a memory file from the keyboard, not only by click', async () => {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/memory')
+            ? { data: { dir: '/m', files: [{ name: 'notes.md', size: 10, updated_at: new Date().toISOString() }] }, response: new Response() }
+            : path.endsWith('/memory/{name}')
+                ? { data: { name: 'notes.md', content: 'hello' }, response: new Response() }
+                : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="memory" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    const row = await screen.findByRole('button', { name: /notes\.md/ });
+    fireEvent.keyDown(row, { key: 'Enter' });
+    await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/memory/{name}', expect.anything()));
+});
+
 it('reads a project without usage as empty, not as empty tables', async () => {
     usageOf([], []);
     openUsage();

@@ -516,6 +516,7 @@ export const project: PluralDict<typeof en> = {
             models: 'Модели', model: 'Модель', thread: 'Поток', turns: 'Ходы', share: 'Доля', in: 'Вх.', out: 'Вых.',
             emptyTitle: 'Токены пока не расходовались', emptyBody: 'Токены, о которых сообщают потоки, появятся здесь, когда они начнут работать.',
             loading: 'Загрузка расхода',
+            loadFailed: 'Не удалось загрузить расход.',
         },
     },
     deletion: {
