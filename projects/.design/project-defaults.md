@@ -41,11 +41,12 @@ gives a new project (`service_ops.go`; empty strings follow something else, see
 | Automation | `decision_expiry_hours` | 0 = never | – | yes | **yes** |
 | Automation | `auto_start_requests` | false | – | **no**, on purpose ("granted per project") | **yes**, see open question Q2 |
 | Automation | `prompt_suggestions` | false | – | yes | **yes** |
-| Skills | `skills_repo_off`, `skills_home_off` | false (both read) | the skills themselves are global: `~/.claude/skills`, `~/.agents/skills` | **no** (looks like an omission) | **yes** |
+| Skills | `skills_repo_off`, `skills_home_off` | false (both read) | the skills themselves are global: `~/.claude/skills`, `~/.agents/skills` | yes (the field is a `FieldSetting`; this table said no before it was corrected, 2026-12-23) | **yes** |
 | Skills | the project's own skills (`<project>/.agents/skills/…`) | none | `custom_commands` in Tingly Box `config.json` is the global fallback, followed live | **no** (`CopyAssets` copies memory and library only) | no: already global via `custom_commands`; project files are project content |
 | GitHub | `github_auto` | `[]` (ask for everything) | – | **no**, on purpose | **yes**, see Q2 |
-| GitHub | `notify_pr_conflicts` | false | – | **no** (looks like an omission) | **yes** |
-| Automation | `config` (notification preferences, sparse JSON) | all on | – | yes | **yes** |
+| GitHub | `notify_pr_conflicts` | false | – | yes (`FieldSetting`, corrected 2026-12-23) | **yes** |
+| Automation | `config.notifications` (sparse JSON) | all on | – | yes | **yes** |
+| Directories | `config.project_files` (reads the directories from the web) | off | – | **no**, a grant per project (`db.ConfigWithoutGrants`) | **no**: `PATCH /projects/defaults` answers 400, and a project made from the defaults drops it |
 | GitHub | `thread_github_access` | legacy, read once to migrate | – | – | no |
 | Sandbox | `thread_sandbox` | "" = host | sandbox registry is per machine | yes | **yes** (checked at create) |
 | Sandbox | `thread_memory_bytes`, `thread_tasks`, `thread_cpu` | 0 = unlimited | – | yes | **yes** |

@@ -82,6 +82,9 @@ func TestNotificationSettingsAreProjectDefaults(t *testing.T) {
 	assert.True(t, got.Defaults.Config.Notifications.Enabled(db.NotifyCoordinator, db.ChannelIM))
 	assert.True(t, got.Builtin.Config.Notifications.Enabled(db.NotifyCoordinator, db.ChannelBrowser), "the built-in values do not move")
 
+	// project_files reads one project's directories: it is granted per project, never a default.
+	assert.Equal(t, 400, c.do("PATCH", "/projects/defaults", map[string]any{"config": map[string]any{"project_files": true}}, nil))
+
 	// A key this version does not know is still a 400.
 	assert.Equal(t, 400, c.do("PATCH", "/projects/defaults", map[string]any{"config": map[string]any{"notifcations": map[string]any{}}}, nil))
 

@@ -173,6 +173,26 @@ func TestForkCopiesEverySetting(t *testing.T) {
 	}
 }
 
+// A fork keeps the notification switches but starts without the grant to read
+// the directories from the web.
+func TestForkKeepsNotificationsButNotProjectFiles(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	src := filledProject(t)
+	repo := newRepo(t)
+	src.Repos = []db.Repo{{Path: repo, BaseBranch: "main"}}
+	src.PrimaryRepoPath = repo
+	src.ConfigJSON = `{"v":1,"notifications":{"failures":{"im":false}},"project_files":true}`
+	mkProject(t, store, src)
+	require.NoError(t, layout.Ensure(src.ID))
+	fork, err := svc.Fork(src.ID, ForkOptions{})
+	require.NoError(t, err)
+	stored, err := store.GetProject(fork.ID)
+	require.NoError(t, err)
+	cfg := db.ParseProjectConfig(stored.ConfigJSON)
+	require.False(t, cfg.ProjectFiles)
+	require.False(t, cfg.Notifications.Enabled(db.NotifyFailures, db.ChannelIM))
+}
+
 // TestForkNamesExplicit forks under the name the caller gave.
 func TestForkNamesExplicit(t *testing.T) {
 	svc, store, layout := forkFixture(t)

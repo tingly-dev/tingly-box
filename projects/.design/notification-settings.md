@@ -109,3 +109,5 @@ GitHub 通知措辞、每项目的静音时段等。判断标准仍是 `config-s
 
 **已决定**：Fork 复制通知设置，项目默认值携带通知设置（`ConfigJSON` 为 `FieldSetting`）；
 新项目建立时按默认值复制一次，之后互不影响。
+`config` 里的另一项 `project_files`（允许从网页读取项目目录）是按项目授予的权限，不随 Fork、不进默认值：
+Fork 和按默认值新建的项目由 `db.ConfigWithoutGrants` 把它关掉，`PATCH /projects/defaults` 提交它会 400。

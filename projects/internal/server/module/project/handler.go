@@ -811,6 +811,10 @@ func (h *Handler) updateDefaults(c *gin.Context) {
 		apierr.BadRequest(c, "only settings that carry over to new projects can be defaults")
 		return
 	}
+	if req.Config != nil && req.Config.ProjectFiles != nil {
+		apierr.BadRequest(c, "project_files is granted per project (it reads this project's directories) and cannot be a default")
+		return
+	}
 	h.updateMu.Lock()
 	defer h.updateMu.Unlock()
 	d, err := h.svc.Defaults()
