@@ -218,7 +218,7 @@ export const project = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues & PRs',
-        threadModel: 'New threads use {{model}}. Opens the thread defaults.', threadModelAuto: 'default',
+        threadModel: 'New threads use {{model}}. Opens the thread defaults.', threadModelAuto: 'default', threads: 'Threads',
     },
     autoAnswer: {
         title: 'Auto-answer', menuTitle: 'When a question has a suggested answer', menuHint: 'Turning it on applies to new questions from now on; ones already waiting stay for you.',

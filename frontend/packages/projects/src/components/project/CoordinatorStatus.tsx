@@ -37,11 +37,12 @@ const pillSx = { font: 'inherit', bgcolor: 'transparent', ...pill } as const;
  * The coordinator's row above its message box, in the shape a thread's is
  * (`.design/coordinator-composer-status.md`): text pills at the left (the
  * coordinator with how full its context is, opening its status and usage;
- * its files; its schedules), the gear with the model new threads use (to the
- * project settings' Basic page, where the thread defaults are), and the font and
- * Detailed | Concise controls at the right. What does not fit (on a phone,
- * the controls) folds into the row's ⋯ pill after the others. Its model, effort and run state are in the
- * control bar under the box.
+ * "Threads · <model>", the model new threads start with; its files; its
+ * schedules), a gear to the project settings (the thread pill opens the same
+ * Basic page, where the thread defaults are), and the font and Detailed |
+ * Concise controls at the right. What does not fit (on a phone, the controls)
+ * folds into the row's ⋯ pill after the others. Its own model, effort and run
+ * state are in the control bar under the box.
  */
 export function CoordinatorStatus({ project, coordinator, queued, trailing, onFiles, onSchedules, onSettings }: Props) {
     const { t } = useTranslation('projects');
@@ -65,13 +66,18 @@ export function CoordinatorStatus({ project, coordinator, queued, trailing, onFi
                 </Box>
             </Tooltip>
         )] : []),
+        // Which model new threads start with, named as the threads': it opens the thread defaults it shows. Second, so it is the last pill to fold.
+        <Tooltip key="threads" title={threadModelTitle}>
+            <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={threadModelTitle} sx={pillSx}>
+                {t('strip.threads')} ·
+                <Box component="span" sx={{ color: 'text.primary', maxWidth: '9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortModel(project.thread_model) || t('strip.threadModelAuto')}</Box>
+            </Box>
+        </Tooltip>,
         <Box key="files" component="button" type="button" onClick={onFiles} aria-haspopup="dialog" sx={pillSx}>{t('sentFiles.title')}</Box>,
         <Box key="schedules" component="button" type="button" onClick={onSchedules} aria-haspopup="dialog" sx={pillSx}>{t('projectSettings.scheduleTitle')}</Box>,
-        // The gear says which model new threads get: it opens the thread defaults it shows.
-        <Tooltip key="settings" title={threadModelTitle}>
-            <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={threadModelTitle} sx={pillSx}>
+        <Tooltip key="settings" title={t('projectSettings.title')}>
+            <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={t('projectSettings.title')} sx={pillSx}>
                 <Settings />
-                <Box component="span" sx={{ maxWidth: '9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortModel(project.thread_model) || t('strip.threadModelAuto')}</Box>
             </Box>
         </Tooltip>,
     ];

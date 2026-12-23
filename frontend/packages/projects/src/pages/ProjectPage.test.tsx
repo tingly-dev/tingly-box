@@ -143,7 +143,7 @@ it('shows the coordinator status from its pill above the message box, not in the
     expect(screen.queryByText('57.5k / 200k · 29%')).not.toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'rail.coordinatorStatus' }), { key: 'Escape' });
     // The gear goes to the project settings, where the thread defaults are kept.
-    fireEvent.click(within(conversation).getByRole('button', { name: 'strip.threadModel' }));
+    fireEvent.click(within(conversation).getByRole('button', { name: 'projectSettings.title' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
 });
 
