@@ -494,6 +494,8 @@ const session = (o: Partial<Record<string, unknown>> & { id: string; title: stri
 const sessionWithUsage = (o: Parameters<typeof session>[0]) => { const t = session(o); return { ...t, ...usageOf(t), ...o } }
 
 const sessions = [
+    sessionWithUsage({ id: 's-detail', title: '深色模式 · 展示对比', status: 'waiting', cwd: '/Users/me/code/notes-app', head_branch: 'main', task: '添加深色模式开关，并记住用户的选择。', wait_reason: '等待批准运行测试', input_tokens: 18_200, output_tokens: 1_240, updated_at: ago(0.1) }),
+    sessionWithUsage({ id: 's-question', title: '深色模式 · 等待回答', status: 'waiting', cwd: '/Users/me/code/notes-app', head_branch: 'main', task: '确认深色模式的默认行为。', wait_reason: '请选择默认主题', input_tokens: 8_100, output_tokens: 630, updated_at: ago(0.2) }),
     sessionWithUsage({ id: 's-dark', title: 'Add a dark mode toggle', status: 'waiting', cwd: '/Users/me/code/notes-app', head_branch: 'main', task: 'Add a dark mode toggle to the settings page and remember it.', wait_reason: 'Approve: Run `npm test`', input_tokens: 48_000, output_tokens: 2_900, updated_at: ago(2) }),
     sessionWithUsage({ id: 's-links', title: 'Fix the broken links check', status: 'working', cwd: '/Users/me/code/website', head_branch: 'fix/link-anchors', task: 'The link checker fails on anchors. Fix it.', updated_at: ago(1) }),
     sessionWithUsage({ id: 's-readme', title: 'Rewrite the README intro', status: 'idle', cwd: '/Users/me/code/website', head_branch: 'main', task: 'Rewrite the README intro in plain language.', permission_mode: 'bypassPermissions', input_tokens: 21_000, output_tokens: 1_500, updated_at: ago(50) }),
@@ -527,8 +529,9 @@ const answeredRequests = new Set<string>()
 
 // A thread's transcript entries that still wait on an answer.
 function pendingRequestsOf(th: { id: string; status: string }) {
-    if (th.status !== 'waiting' || !th.id.startsWith('t-')) return []
-    return threadEvents(th as (typeof threads)[number]).filter((e) => {
+    if (th.status !== 'waiting') return []
+    const events = th.id.startsWith('t-') ? threadEvents(th as (typeof threads)[number]) : sessionEvents(th as (typeof sessions)[number])
+    return events.filter((e) => {
         if (e.kind !== 'approval' && e.kind !== 'ask') return false
         const pl = JSON.parse((e as unknown as { payload: string }).payload) as { request_id: string; state: string }
         return pl.state === 'pending' && !answeredRequests.has(pl.request_id)
@@ -544,6 +547,35 @@ const sessionEvents = (s: (typeof sessions)[number]) => {
         ev('tool_result', out, min, { request_id: id, payload: '{"is_error":false}', ...extra }),
     ]
     const first = ev('user', s.task, 30)
+    // The same transcript under both detail levels: normal dialogue, lifecycle
+    // notes, a background agent/command, settled questions, an error and a live request.
+    if (s.id === 's-detail' || s.id === 's-question') {
+        const question = s.id === 's-question'
+        const requestId = question ? 'req-theme-choice' : 'req-theme-tests'
+        const answered = answeredRequests.has(requestId)
+        return [
+            first,
+            ev('assistant', '主题开关已完成，刷新页面后会保留你的选择。', 12),
+            ev('system', '会话已启动。', 11),
+            ev('system', '上一轮已停止。', 10),
+            ev('command', '', 9, { payload: JSON.stringify({ name: 'compact', state: 'ok', tokens_before: 42000, tokens_after: 18200, duration_ms: 1200 }) }),
+            ev('tool_use', 'Agent', 8, { request_id: 'theme-agent', payload: JSON.stringify({ description: '检查主题设置', subagent_type: 'Explore' }) }),
+            ev('task', '', 8, { request_id: 'theme-agent', payload: JSON.stringify({ event: 'task_started', task_id: 'theme-agent-task', task_type: 'local_agent', background: true, subagent_type: 'Explore' }) }),
+            ev('assistant', '主题偏好已统一从 localStorage 读取。', 7, { parent: 'theme-agent' }),
+            ev('tool_result', '主题偏好已统一从 localStorage 读取。', 7, { request_id: 'theme-agent', payload: '{"is_error":false}' }),
+            ev('task', '', 7, { request_id: 'theme-agent', payload: JSON.stringify({ event: 'task_notification', task_id: 'theme-agent-task', status: 'completed', summary: '主题偏好已统一从 localStorage 读取。', usage: { tool_uses: 2, total_tokens: 1600, duration_ms: 3200 } }) }),
+            ...call('Bash', { command: 'npm run dev', run_in_background: true }, 'Command running in background with ID: theme-dev', 6, 'theme-dev-call'),
+            ev('task', '', 6, { request_id: 'theme-dev-call', payload: JSON.stringify({ event: 'task_started', task_id: 'theme-dev', task_type: 'local_bash', background: true, description: '本地预览服务' }) }),
+            ev('ask', '主题选择要保存在什么位置？', 5, { payload: JSON.stringify({ request_id: 'req-theme-storage', state: 'answered', answer: '仅保存在当前浏览器', input: { questions: [{ question: '主题选择要保存在什么位置？', options: [{ label: '仅保存在当前浏览器' }, { label: '同步到账户' }] }] } }) }),
+            ev('error', '预览检查连接超时，请确认本地服务可用后重试。', 4),
+            ev('assistant', question ? '还需要确认：首次打开时，默认使用哪种主题？' : '实现已完成。接下来运行测试，检查主题切换与刷新后的持久化行为。', 3),
+            ...(question ? [] : [ev('tool_use', 'Bash', 2, { request_id: 'theme-tests-call', payload: JSON.stringify({ command: 'npm test -- --run theme' }) })]),
+            ev(question ? 'ask' : 'approval', question ? '首次打开时使用哪种主题？' : '运行主题测试', 1, { payload: JSON.stringify({
+                request_id: requestId, state: answered ? (question ? 'answered' : 'approved') : 'pending',
+                ...(question ? { answer: answered ? '跟随系统' : undefined, input: { questions: [{ question: '首次打开时使用哪种主题？', options: [{ label: '跟随系统', description: '随系统的浅色／深色设置切换' }, { label: '浅色', description: '始终以浅色主题打开' }] }] } } : { tool: 'Bash', input: { command: 'npm test -- --run theme' } }),
+            }) }),
+        ]
+    }
     if (s.id === 's-dark') {
         return [
             first,
@@ -836,17 +868,28 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/threads/:tid', ({ params }) => {
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
-        const background_tasks = th.id === 's-dark' && !stoppedTasks.has('bash-1') ? [{ task_id: 'bash-1', task_type: 'local_bash', description: 'Start the dev server' }] : []
+        const background_tasks = (th.id === 's-detail' || th.id === 's-question') && !stoppedTasks.has('theme-dev') ? [{ task_id: 'theme-dev', task_type: 'local_bash', description: '本地预览服务' }] : th.id === 's-dark' && !stoppedTasks.has('bash-1') ? [{ task_id: 'bash-1', task_type: 'local_bash', description: 'Start the dev server' }] : []
         // A thread waiting on an approval is mid-turn.
         return HttpResponse.json({ thread: th, running: th.status === 'working' || th.status === 'waiting', background_tasks })
     }),
-    http.get('/api/v1/projects/threads/:tid/events', ({ params }) => {
+    http.get('/api/v1/projects/threads/:tid/subagents', ({ params }) => {
+        const demo = params.tid === 's-detail' || params.tid === 's-question'
+        return HttpResponse.json({ subagents: demo ? [{ call: 'theme-agent', event_id: `${params.tid}-e6`, description: '检查主题设置', subagent_type: 'Explore', status: 'completed', background: true, steps: 1, created_at: ago(8) }] : [] })
+    }),
+    http.get('/api/v1/projects/threads/:tid/events', ({ params, request }) => {
         const id = params.tid as string
         const main = projects.find((p) => p.main_thread_id === id)
         if (main) return HttpResponse.json({ events: main.id === 'p-latency' ? messages : main.id === 'p-docs' ? docsMessages : [] })
         const th = findThread(id)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
-        return HttpResponse.json({ events: th.id.startsWith('t-') ? threadEvents(th as (typeof threads)[number]) : sessionEvents(th as (typeof sessions)[number]) })
+        const events = th.id.startsWith('t-') ? threadEvents(th as (typeof threads)[number]) : sessionEvents(th as (typeof sessions)[number])
+        const query = new URL(request.url).searchParams
+        const parent = query.get('parent')
+        const call = query.get('call')
+        return HttpResponse.json({ events: events.filter((event) => {
+            const e = event as { parent?: string; request_id?: string }
+            return call ? e.request_id === call : parent ? e.parent === parent : !e.parent
+        }), more: false })
     }),
     // A held message joined to the running turn: the demo's chip becomes an
     // injected user event on the next read (the page reloads after the call).

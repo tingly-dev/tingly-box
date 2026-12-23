@@ -216,6 +216,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
         writeLocal('thread.view', next);
     };
     const [detail, setDetail] = useMessageDetail('thread');
+    const showLifecycle = phone || detail === 'detailed';
     // The phone has no size control (its browser zooms), so it keeps the normal size.
     const [fontScale] = useTranscriptScale();
     // A GitHub event the coordinator was told of says so under its note; the
@@ -707,6 +708,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
     const railNode = (
         <ThreadInfoRail
             sheet
+            showLifecycle={showLifecycle}
             thread={thread}
             folder={session}
             tasks={tasks}
@@ -791,8 +793,8 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                         {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}><ListItemIcon>{view === 'chat' ? <ViewTree fontSize="small" /> : <ChatBubble fontSize="small" />}</ListItemIcon><ListItemText>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</ListItemText></MenuItem>}
                         {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}><ListItemIcon>{expandAll ? <CollapseAll fontSize="small" /> : <ExpandAll fontSize="small" />}</ListItemIcon><ListItemText>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</ListItemText></MenuItem>}
                         {/* The panel opens where the menu was, under the More button. */}
-                        {hasTasks && !rail && <MenuItem onClick={() => { setTasksAnchor(menu); setMenu(null); }}><ListItemIcon><Stream fontSize="small" /></ListItemIcon><ListItemText>{t('session.backgroundTasks')}</ListItemText></MenuItem>}
-                        {subagents && <MenuItem onClick={() => { setAgentsAnchor(menu); setMenu(null); }}><ListItemIcon><Robot fontSize="small" /></ListItemIcon><ListItemText>{t('subagents.title')}</ListItemText></MenuItem>}
+                        {showLifecycle && hasTasks && !rail && <MenuItem onClick={() => { setTasksAnchor(menu); setMenu(null); }}><ListItemIcon><Stream fontSize="small" /></ListItemIcon><ListItemText>{t('session.backgroundTasks')}</ListItemText></MenuItem>}
+                        {showLifecycle && subagents && <MenuItem onClick={() => { setAgentsAnchor(menu); setMenu(null); }}><ListItemIcon><Robot fontSize="small" /></ListItemIcon><ListItemText>{t('subagents.title')}</ListItemText></MenuItem>}
                         <Divider />
                         {canRestart && <MenuItem disabled={acting} onClick={offerRestart}><ListItemIcon><Refresh fontSize="small" /></ListItemIcon><ListItemText>{t('session.restart')}</ListItemText></MenuItem>}
                         {onForked && !thread.archived_at && thread.turns > 0 && (
@@ -1054,7 +1056,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
                     <BackgroundTasksPanel sessionId={threadId} tasks={tasks} initialOpenId={initialTask} onChanged={() => onRefresh?.()} onReveal={(call) => void openInChat({ call })} />
                 </Popover>
             )}
-            {subagents && (
+            {showLifecycle && subagents && (
                 <Popover open={!!agentsAnchor} anchorEl={agentsAnchor} onClose={() => setAgentsAnchor(null)}
                     anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
                     <SubagentsPanel load={subagents.list} turnLive={running} onOpen={openAgent} onShow={(agent) => void openInChat({ call: agent.call }, agent.event_id)} />
@@ -1098,6 +1100,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
         </Box>
         {rail && (
             <ThreadInfoRail
+                showLifecycle={showLifecycle}
                 thread={thread}
                 folder={session}
                 tasks={tasks}

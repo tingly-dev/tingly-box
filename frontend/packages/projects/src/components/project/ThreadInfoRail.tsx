@@ -113,6 +113,8 @@ function SubagentsCard({ subagents, onOpenAgent, onShowAgent }: { subagents: { l
 }
 
 interface Props {
+    /** Concise leaves out status and background activity; failures remain visible. */
+    showLifecycle?: boolean;
     thread: Thread;
     /** A working folder's session: no worktree branch to review; its background tasks always have a card (a project thread gets one while it has some). */
     folder: boolean;
@@ -146,7 +148,7 @@ interface Props {
  * answers one question and folds; the numbers are the ones the thread
  * already carries.
  */
-export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, permission, configuredModel, extra, subagents, onOpenAgent, onShowAgent, sheet, files, onShowFile }: Props) {
+export function ThreadInfoRail({ showLifecycle = true, thread, folder, tasks, onChanged, onReveal, permission, configuredModel, extra, subagents, onOpenAgent, onShowAgent, sheet, files, onShowFile }: Props) {
     const { t } = useTranslation('projects');
     const [showFinished, setShowFinished] = useState(false);
     const running = tasks.filter(isRunning);
@@ -157,7 +159,7 @@ export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, per
     return (
         <InfoRailFrame label={t('rail.title')} sheet={sheet}>
             {/* Status, Environment and Usage start folded, each saying its gist in the header. List cards show their latest five and "show all"; every open card scrolls past a height cap. */}
-            <StatusCard thread={thread} defaultOpen={false} />
+            {(showLifecycle || thread.status === 'failed') && <StatusCard thread={thread} defaultOpen={false} />}
             <RailCard id="env" title={t('rail.environment')} aside={envSummary} defaultOpen={false}>
                 <Fact label={t('rail.folder')} labelWidth={64}><CopyValue value={thread.cwd} /></Fact>
                 {branch && <Fact label={t('rail.branch')} labelWidth={64}><CopyValue value={branch} /></Fact>}
@@ -176,7 +178,7 @@ export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, per
                     <PublishedFilesList files={files} compact onJump={onShowFile} />
                 </RailCard>
             )}
-            {tasks.length > 0 && (
+            {showLifecycle && tasks.length > 0 && (
                 <RailCard id="tasks" title={t('session.backgroundTasks')} aside={running.length > 0 ? t('session.tasksRunning', { count: running.length }) : undefined}>
                     {running.map((x) => <TaskLine key={x.taskId} threadId={thread.id} task={x} onChanged={onChanged} onReveal={onReveal} />)}
                     {finished.length > 0 && (
@@ -191,7 +193,7 @@ export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, per
                     )}
                 </RailCard>
             )}
-            {subagents && onOpenAgent && onShowAgent && (
+            {showLifecycle && subagents && onOpenAgent && onShowAgent && (
                 <SubagentsCard subagents={subagents} onOpenAgent={onOpenAgent} onShowAgent={onShowAgent} />
             )}
         </InfoRailFrame>

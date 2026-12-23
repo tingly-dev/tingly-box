@@ -60,7 +60,8 @@ describe('RequestJourney diagnostics', () => {
         render(<RequestJourney events={[logEvent]} traceId="trace" getTrace={vi.fn().mockResolvedValue({ trace_id: 'trace', spans: [span('s1', 'routing')] })} />);
         expect(await screen.findByText('attr_s1=v')).toBeInTheDocument();
         expect(screen.queryByText('path=/p')).not.toBeInTheDocument();
-        const [stageToggle, logToggle] = screen.getAllByRole('button');
+        const stageToggle = screen.getByRole('button', { name: 'routing' });
+        const logToggle = screen.getByRole('button', { name: 'http' });
         expect(stageToggle).toHaveAttribute('aria-expanded', 'true');
         expect(logToggle).toHaveAttribute('aria-expanded', 'false');
     });
