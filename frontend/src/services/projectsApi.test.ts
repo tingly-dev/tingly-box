@@ -168,6 +168,29 @@ describe('projectsFetch cross-origin body', () => {
 });
 
 describe('projectsFetch shared reads', () => {
+    it('marks hidden remote reads as passive without changing local requests', async () => {
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        const spy = respond([]);
+        for (const path of ['/projects?host=dev', '/projects/dev%7Ep1', '/projects/local']) {
+            await projectsFetch(new Request('/api/v1' + path));
+        }
+        expect(spy.mock.calls.map(([target]) => new URL(String(target)).searchParams.get('_background')))
+            .toEqual(['1', '1', null]);
+    });
+
+    it('keeps sidebar refreshes separate from a foreground remote visit', async () => {
+        const spy = respond([]);
+        const url = '/api/v1/projects/dev~p1/threads';
+        await Promise.all([
+            projectsFetch(new Request(url, { headers: { 'X-Projects-Background': '1' } })),
+            projectsFetch(new Request(url)),
+        ]);
+        expect(spy.mock.calls.map(([target]) => String(target))).toEqual([
+            window.location.origin + url + '?_background=1',
+            window.location.origin + url,
+        ]);
+    });
+
     // A response the test releases, so reads overlap while it is in flight.
     const held = () => {
         const pending: Array<() => void> = [];

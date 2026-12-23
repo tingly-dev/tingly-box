@@ -276,5 +276,8 @@ describe('WorkdirPage for a remote host (?host=, D14)', () => {
         // Its permission modes are that host's (the call carries ?host=).
         const modes = m.get.mock.calls.find(([url]) => url === '/api/v1/projects/threads/permission-modes');
         expect(modes?.[1]?.fetch).toBeTypeOf('function');
+        m.get.mockClear();
+        await act(async () => { fireEvent(document, new Event('visibilitychange')); });
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/threads', { params: { path: { id: 'dev~f1' } } });
     });
 });

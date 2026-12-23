@@ -18,7 +18,7 @@ import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { useMachine } from '../../host/machine';
-import { hostOf } from '../../utils/hosts';
+import { backgroundHeaders, hostOf } from '../../utils/hosts';
 import { useChannelBindings } from '../im/useImBindings';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
 import { estimateTokens } from '../../utils/tokens';
@@ -1164,9 +1164,12 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
 
     useEffect(() => onDirtyChange(false), [onDirtyChange]);
 
-    const load = useCallback(() => {
+    const load = useCallback((background = false) => {
         const seq = ++loadSeq.current;
-        unwrap(api.GET('/api/v1/projects/{id}/schedules', { params: { path: { id: project.id } } }))
+        unwrap(api.GET('/api/v1/projects/{id}/schedules', {
+            params: { path: { id: project.id } },
+            headers: background ? backgroundHeaders(project.id) : undefined,
+        }))
             .then((res) => {
                 if (seq !== loadSeq.current) return;
                 setItems(res.schedules);
@@ -1183,11 +1186,11 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
     // Only while the tab is visible and no edit is in flight.
     const refresh = useCallback(() => {
         if (document.visibilityState === 'hidden' || mutating.current) return;
-        load();
+        load(true);
     }, [load]);
 
     useEffect(() => {
-        refresh();
+        if (!document.hidden) load();
         // The page's shared all-projects stream (the sidebar's); a reconnect
         // may have dropped an event, so it reads again then too. The slow
         // poll only catches what the stream may have dropped.
@@ -1196,7 +1199,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
         }, refresh);
         const timer = window.setInterval(refresh, SCHEDULES_SAFETY_MS);
         const onVisible = () => {
-            if (document.visibilityState === 'visible') refresh();
+            if (document.visibilityState === 'visible' && !mutating.current) load();
         };
         document.addEventListener('visibilitychange', onVisible);
         return () => {
@@ -1204,7 +1207,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisible);
         };
-    }, [refresh, project.id]);
+    }, [load, refresh, project.id]);
 
     const beginMutation = () => {
         mutating.current = true;

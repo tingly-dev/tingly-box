@@ -11,6 +11,11 @@ export function hostOf(id: string | null | undefined): string | undefined {
     return id ? HOST_ID.exec(id)?.[1] : undefined;
 }
 
+/** Automatic reads may use an open tunnel without starting or renewing it. */
+export function backgroundHeaders(id: string) {
+    return hostOf(id) ? { 'X-Projects-Background': '1' } : undefined;
+}
+
 /** Where a merged list's entry comes from; absent for this machine's. */
 export interface Origin {
     host_id: string;

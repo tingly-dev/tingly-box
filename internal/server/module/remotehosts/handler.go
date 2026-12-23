@@ -97,7 +97,7 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	group.POST("/remote-hosts", h.create,
 		swagger.WithTags("remote-hosts"),
 		swagger.WithRequestModel(HostRequest{}),
-		swagger.WithDescription("Add a remote host and start connecting"),
+		swagger.WithDescription("Save a remote host for on-demand access"),
 		swagger.WithResponseModel(RemoteHostStatusResponse{}))
 	group.POST("/remote-hosts/test", h.testNew,
 		swagger.WithTags("remote-hosts"),
@@ -107,7 +107,7 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	group.PATCH("/remote-hosts/:id", h.update,
 		swagger.WithTags("remote-hosts"),
 		swagger.WithRequestModel(HostRequest{}),
-		swagger.WithDescription("Update a remote host and reconnect; empty secret fields keep the stored values"),
+		swagger.WithDescription("Update a remote host and disconnect it. Empty secret fields keep the stored values"),
 		swagger.WithResponseModel(RemoteHostStatusResponse{}))
 	group.DELETE("/remote-hosts/:id", h.remove,
 		swagger.WithTags("remote-hosts"),
@@ -151,7 +151,6 @@ func (h *Handler) gate(c *gin.Context) {
 		c.Abort()
 		return
 	}
-	h.mgr.StartEnabled()
 	c.Next()
 }
 

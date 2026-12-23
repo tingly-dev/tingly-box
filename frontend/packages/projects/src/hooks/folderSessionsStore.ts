@@ -1,4 +1,5 @@
 import { api, unwrap, type Thread } from '../client';
+import { backgroundHeaders } from '../utils/hosts';
 import { subscribeProjectList } from './projectListStore';
 import type { ProjectEvent } from './useProjectEvents';
 
@@ -39,7 +40,11 @@ function read(folderId: string) {
     if (!e) return;
     const request = ++e.latest;
     e.sinceRead = [];
-    unwrap(api.GET('/api/v1/projects/{id}/threads', { params: { path: { id: folderId } } }))
+    unwrap(api.GET('/api/v1/projects/{id}/threads', {
+        params: { path: { id: folderId } },
+        // Restoring expanded rows and catching up after stream loss are passive.
+        headers: backgroundHeaders(folderId),
+    }))
         .then((r) => {
             if (entries.get(folderId) !== e || request !== e.latest) return;
             let list = r.threads ?? [];

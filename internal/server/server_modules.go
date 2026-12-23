@@ -226,9 +226,6 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 			if projectsHandler != nil {
 				projectsHandler.SetGateway(rh.Gateway)
 			}
-			if s.remoteHostsEnabled() {
-				mgr.StartEnabled()
-			}
 		}
 	}
 	return mods
