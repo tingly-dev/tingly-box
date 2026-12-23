@@ -253,7 +253,9 @@ Reuses existing pieces; no new components.
   Projects block **Remote · Projects** and the Teams block **Remote · Team**.
   It is the one host page whichever switch is on, under Workspace in the
   nav; with only Team's switch on it opens even while the Projects power-up
-  is off. The Teams block has
+  is off. The Workspace sidebar's Remote section still shows only with
+  **Remote · Projects** on (decided by the user: a side that is off shows
+  nothing). The Teams block has
   **Add/Manage teams** (the chosen-projects dialog, given `kind="teams"`) and
   **New team** (the name dialog of Duplicate; `POST /api/v2/teams?host=`,
   which the gateway adds to the chosen Teams). The host dialog has an
