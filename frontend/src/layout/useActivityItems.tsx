@@ -73,7 +73,7 @@ const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[] {
     const { t, i18n } = useTranslation();
     const locale = i18n?.language;
-    const { skillIde, enableGuardrails, enableProjects, enableDesign, enableRemoteHosts, enableTeamRemoteHosts } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const designProjects = useDesignProjects();
@@ -115,9 +115,6 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
     }, []);
     const vmodelOff = hiddenScenarios.has('vmodel');
 
-    // A remote host's page sits under Team, not Workspace, when only Team's
-    // remote switch is on (.design/team-remote-hosts.md G9).
-    const teamHostsOnly = enableTeamRemoteHosts && !enableRemoteHosts;
     return useMemo(() => {
         const claudeCodeProfiles = profiles['claude_code'] || [];
         const profileNavItems: NavItemBase[] = claudeCodeProfiles.map(p => ({
@@ -285,8 +282,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 sections: [
                     { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconAiAgents sx={{ fontSize: 22 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
                     { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'],
-                        // A remote host's page is Team's when only Team's remote switch is on.
-                        claims: p => /^\/agent\/team(?:\/|$)/.test(p) || (teamHostsOnly && p.startsWith('/remote-hosts/')),
+                        claims: p => /^\/agent\/team(?:\/|$)/.test(p),
                         footer: enableTeamRemoteHosts ? (onNavigate: () => void) => (
                             <Suspense fallback={null}>
                                 <TeamRemoteNav onNavigate={onNavigate} />
@@ -360,7 +356,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     </Suspense>
                 ) : undefined,
                 children: [
-                    { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || (!teamHostsOnly && p.startsWith('/remote-hosts/')) || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
+                    { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || p.startsWith('/remote-hosts/') || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
                 ],
             }] as ActivityItem[]),
             // ── Configuration: set once, rarely revisited ──
@@ -418,5 +414,5 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts, teamHostsOnly, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
+    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
 }

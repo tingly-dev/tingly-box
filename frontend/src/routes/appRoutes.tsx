@@ -229,8 +229,8 @@ export const appRoutes = (
             {/* Remote hosts: a remote tingly-box reached over SSH. Its projects
                 open in the ordinary /projects/<host>~<id> pages
                 (.design/remote-hosts.md D14); this is the host's own page.
-                Part of Workspace, gated with it, and of Team when its own
-                remote switch is on (.design/team-remote-hosts.md G9). */}
+                Part of Workspace; it also opens with only Team's remote
+                switch on (.design/team-remote-hosts.md G9). */}
             <Route path="/remote-hosts/:hostId" element={<RemoteHostGate><RemoteHostPage /></RemoteHostGate>} />
             {/* Legacy Remote Control URL. */}
             <Route path="/remote-agent" element={<LegacyBotsRedirect />} />

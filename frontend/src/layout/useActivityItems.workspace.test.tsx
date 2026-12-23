@@ -28,28 +28,23 @@ describe('Team remote tree (.design/team-remote-hosts.md §4, G9)', () => {
         return (item.children!.find((c) => c.type !== 'divider') as { match: (p: string) => boolean }).match;
     };
 
-    it('draws no Remote tree under Team while its switch is off', () => {
-        remote = { enableRemoteHosts: true, enableTeamRemoteHosts: false };
-        expect(teamSection().footer).toBeUndefined();
-        expect(teamSection().claims!('/remote-hosts/h1')).toBe(false);
-        expect(workspaceMatch()('/remote-hosts/h1')).toBe(true);
-    });
-
-    it('adds the tree with Team remote on; a host page stays Workspace’s while Projects remote is on too', () => {
-        remote = { enableRemoteHosts: true, enableTeamRemoteHosts: true };
-        expect(teamSection().footer).toBeTypeOf('function');
-        expect(teamSection().claims!('/remote-hosts/h1')).toBe(false);
-        expect(workspaceMatch()('/remote-hosts/h1')).toBe(true);
-    });
-
-    it('puts a host page under Team when only Team remote is on', () => {
-        remote = { enableRemoteHosts: false, enableTeamRemoteHosts: true };
-        expect(teamSection().claims!('/remote-hosts/h1')).toBe(true);
-        expect(workspaceMatch()('/remote-hosts/h1')).toBe(false);
-        const items = renderHook(() => useActivityItems()).result.current;
-        expect(resolveActiveActivity(items, '/remote-hosts/h1', 'projects')).toBe('scenario');
-        remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
-    });
+    // The switches turn features on; the hosts are managed in one place, so
+    // a host's page stays Workspace's whichever switch is on.
+    for (const flags of [
+        { enableRemoteHosts: true, enableTeamRemoteHosts: false },
+        { enableRemoteHosts: true, enableTeamRemoteHosts: true },
+        { enableRemoteHosts: false, enableTeamRemoteHosts: true },
+    ]) {
+        it(`tree only with Team remote on, host page under Workspace (${JSON.stringify(flags)})`, () => {
+            remote = flags;
+            expect(typeof teamSection().footer).toBe(flags.enableTeamRemoteHosts ? 'function' : 'undefined');
+            expect(teamSection().claims!('/remote-hosts/h1')).toBe(false);
+            expect(workspaceMatch()('/remote-hosts/h1')).toBe(true);
+            const items = renderHook(() => useActivityItems()).result.current;
+            expect(resolveActiveActivity(items, '/remote-hosts/h1', null)).toBe('projects');
+            remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
+        });
+    }
 });
 
 describe('Workspace rail item', () => {
