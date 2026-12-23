@@ -11,7 +11,10 @@ export const session: Dict<typeof sessionEn> = {
         threadProfileUnavailable: '此线程使用的 profile 在此不可用。切换到当前连接后即可继续。',
         settings: '线程设置',
         worktreeMode: '线程工作目录',
-        workspace: { worktree: '独立 worktree', shared: '共享目录' },
+        workspaceHelp: {
+            worktree: '每个新线程使用独立的 worktree 和分支，修改在合并前不会出现在原始目录中。',
+            shared: '新线程直接在此目录中工作；Git 仓库使用当前分支，修改会立即体现在共享目录中。',
+        },
         model: '模型', permissions: '权限', projectDefault: '项目默认', defaultModel: '默认模型', defaultPermissions: '默认权限',
         defaults: '项目线程默认设置', defaultsHelp: '新线程创建时复制这些默认值，已有线程保持各自的设置不受影响。单个线程的选择也不会修改这里。',
         nextTurn: '启动设置在下一次开启轮次时应用。插入会加入当前轮；需要新设置时请选择“本轮结束后发送”或先停止当前轮次。',

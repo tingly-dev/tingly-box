@@ -3,7 +3,7 @@
 > 状态：第 2 节**已定并实现**；第 3 节没有采纳；第 4 节待定。
 > 现状和证据：[`.research/thread-page-audit.md`](../.research/thread-page-audit.md)。
 > 前提（另有决定，本文不改）：
-> - [projects-main-layout.md](./projects-main-layout.md)：“等你处理”Tab 的内容；输入框上方那几行（`线程默认`、`详细 | 简洁`、字号）不动。
+> - [projects-main-layout.md](./projects-main-layout.md)：“等你处理”Tab 的内容；输入框上方那一行见 [coordinator-composer-status.md](./coordinator-composer-status.md)。
 > - [projects-message-detail.md](./projects-message-detail.md)：`详细 | 简洁` 的含义和位置。
 > - [projects-thread-rail.md](./projects-thread-rail.md)：详情栏的卡片；`Issue 与 PR` 条默认展开；diff 跟着 PR 走。
 > - 不加强调色；复用现有组件，新组件先问。

@@ -218,7 +218,6 @@ export const project = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues & PRs',
-        openPrs_one: '{{count}} open PR', openPrs_other: '{{count}} open PRs', needsLook: 'Failing checks or conflicts',
     },
     autoAnswer: {
         title: 'Auto-answer', menuTitle: 'When a question has a suggested answer', menuHint: 'Turning it on applies to new questions from now on; ones already waiting stay for you.',
@@ -492,7 +491,7 @@ export const project = {
         projectFiles: "Show these directories' files in Overview",
         projectFilesHelp: "Adds a Project files tab to Overview that lets this app read and preview the files in the project's directories, read-only. App data and likely secrets (.env, keys, .git) stay closed. Off by default.",
         refreshRemotes: 'Read the repository links again',
-        reposHelp: 'New threads work in these. Existing threads keep their working directories.',
+        reposHelp: 'New threads work in these directories; existing threads keep theirs. git worktree gives each thread a separate worktree and branch. shared dir uses the directory directly, with the current branch for Git repositories.',
         runtimeDiagnostics: 'Runtime diagnostics (read-only)',
         runtimeDiagnosticsHelp: 'Rarely changes; for troubleshooting only.',
         runtimeLoading: 'Loading runtime information…',

@@ -221,7 +221,6 @@ export const project: Dict<typeof projectEn> = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issue 与 PR',
-        openPrs_one: '{{count}} 个 open PR', openPrs_other: '{{count}} 个 open PR', needsLook: '有失败的检查或冲突',
     },
     autoAnswer: {
         title: '自动回答', menuTitle: '问题带有推荐答案时', menuHint: '开启后只对之后的新问题生效，已在等待的仍由你回答。',
@@ -495,7 +494,7 @@ export const project: Dict<typeof projectEn> = {
         projectFiles: '在概览中显示这些目录的文件',
         projectFilesHelp: '在概览中增加「项目库」标签页，让本应用以只读方式读取并预览项目目录中的文件。应用数据和可能含密钥的文件（.env、密钥、.git）始终不打开。默认关闭。',
         refreshRemotes: '重新读取仓库链接',
-        reposHelp: '新线程会在这些仓库里工作。已有线程保留原工作目录。',
+        reposHelp: '新线程在这些目录中工作，已有线程保留原工作目录。git worktree 为每个线程创建独立的 worktree 和分支；shared dir 直接使用此目录，Git 仓库使用当前分支。',
         runtimeDiagnostics: '运行时诊断（只读）',
         runtimeDiagnosticsHelp: '很少变化，仅供排查。',
         runtimeLoading: '正在加载运行时信息…',

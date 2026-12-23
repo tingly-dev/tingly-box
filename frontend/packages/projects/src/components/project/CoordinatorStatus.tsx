@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Box, Collapse, Drawer, Typography } from '@mui/material';
+import { useState } from 'react';
+import { Box, Drawer, Popover, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import { api, unwrap, type Project, type Thread } from '../../client';
+import type { Project, Thread } from '../../client';
 import { DisclosureRow } from '../common/Disclosure';
+import { Settings } from '../icons';
 import { formatTokens } from '../../utils/format';
-import { contextFill, contextGlance } from '../../utils/usage';
-import { readLocal, writeLocal } from '../../utils/storage';
+import { contextFill } from '../../utils/usage';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
-import { usePublishedFiles } from './PublishedFiles';
+import { ComposerStrip } from './ComposerStrip';
+import { MoreControls } from './MoreControls';
+import { pill } from './LinkItem';
 import { Fact, StatusCard, UsageCard, shortSession } from './infoRail';
 
 interface Props {
@@ -19,117 +21,98 @@ interface Props {
     coordinator?: Thread;
     /** Inputs waiting behind the running turn. */
     queued: number;
-    filesVersion?: number;
-    schedulesVersion?: number;
+    /** The row's controls (font size, Detailed | Concise): at its right end, or behind a ⋯ pill on a phone. */
+    trailing?: React.ReactNode;
     onFiles: () => void;
     onSchedules: () => void;
+    /** Opens the project settings' Basic page (models, thread defaults). */
+    onSettings: () => void;
 }
 
-const KEY = 'coordinator.status';
+const pillSx = { font: 'inherit', bgcolor: 'transparent', ...pill } as const;
 
 /**
- * The coordinator's status, at the top of the coordinator's conversation: one
- * line while folded (how full its context is, its turns, model, session and
- * usage; its run state is already in the composer and thread list), the cards
- * that are not already in the composer or the line once open. Its decision
- * cards waiting on the user are in the Overview's Needs you tab, with the
- * threads that wait (`.design/projects-main-layout.md`). It sits with the
- * conversation it describes, not in the Overview, which lists what the project
- * holds (threads, files).
+ * The coordinator's row above its message box, in the shape a thread's is
+ * (`.design/coordinator-composer-status.md`): text pills at the left (the
+ * coordinator with how full its context is, opening its status and usage;
+ * its files; its schedules), a gear to the project settings, and the font and
+ * Detailed | Concise controls at the right. On a phone those controls fold
+ * into a ⋯ pill after the others. Its model, effort and run state are in the
+ * control bar under the box.
  */
-export function CoordinatorStatus({ project, coordinator, queued, filesVersion, schedulesVersion, onFiles, onSchedules }: Props) {
+export function CoordinatorStatus({ project, coordinator, queued, trailing, onFiles, onSchedules, onSettings }: Props) {
     const { t } = useTranslation('projects');
     const phone = usePhoneShell();
-    const [open, setOpen] = useState(() => !phone && readLocal(KEY) === '1');
-    const [detail, setDetail] = useState(() => readLocal('coordinator.detail'));
-    const active = open && !!coordinator;
-    const { files, failed } = usePublishedFiles(active ? { projectId: project.id } : null, filesVersion);
-    const [scheduleCount, setScheduleCount] = useState<number>();
-    useEffect(() => {
-        if (!active) return;
-        let live = true;
-        unwrap(api.GET('/api/v1/projects/{id}/schedules', { params: { path: { id: project.id } } }))
-            .then((res) => { if (live) setScheduleCount(res.schedules?.length); }, () => { if (live) setScheduleCount(undefined); });
-        return () => { live = false; };
-    }, [active, project.id, schedulesVersion]);
-    const toggle = () => {
-        if (!phone) writeLocal(KEY, open ? '0' : '1');
-        setOpen(!open);
-    };
-    if (!coordinator) return null;
-    const fill = contextFill(coordinator);
-    const total = coordinator.input_tokens + coordinator.output_tokens;
-    const model = project.coordinator_model || coordinator.reported_model;
-    const fact = (label: string, value: string, title?: string) => (
-        <Typography component="span" noWrap title={title} sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, flexShrink: 1 }}>
-            {label} <Box component="span" sx={{ color: 'text.primary' }}>{value}</Box>
-        </Typography>
-    );
-    const entries = [
-        { id: 'status', title: t('rail.status'), summary: contextGlance(coordinator).join(' · ') },
-        { id: 'usage', title: t('rail.usage'), summary: formatTokens(total) },
-        { id: 'files', title: t('sentFiles.sentTitle'), summary: files && !failed ? t('sentFiles.count', { count: files.length }) : undefined, action: onFiles },
-        { id: 'schedules', title: t('projectSettings.scheduleTitle'), summary: scheduleCount != null ? t('projectSettings.scheduleCount', { count: scheduleCount }) : undefined, action: onSchedules },
-    ];
-    // Keep the four entry points in place. A detail spans the entire width,
-    // even when the phone sheet has only two columns.
-    const cards = (
-        <Box sx={{ p: 1.25, containerType: 'inline-size', bgcolor: 'background.default', borderTop: 1, borderColor: 'divider', maxHeight: phone ? '75dvh' : '55dvh', overflowY: 'auto' }}>
-            <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', '@container (min-width: 640px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' } }}>
-                {entries.map(({ id, title, summary, action }) => (
-                    <DisclosureRow key={id} open={!action && detail === id} aria-haspopup={action ? 'dialog' : undefined}
-                        onToggle={() => {
-                            if (action) {
-                                if (phone) setOpen(false);
-                                action();
-                                return;
-                            }
-                            const next = detail === id ? '' : id;
-                            setDetail(next);
-                            writeLocal('coordinator.detail', next);
-                        }}
-                        sx={{ py: 1, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
-                        <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                            <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary' }}>{title}</Typography>
-                            <Typography sx={{ fontSize: fontSizes.sm }}>{summary || '—'}</Typography>
-                        </Box>
-                    </DisclosureRow>
-                ))}
-            </Box>
-            {(detail === 'status' || detail === 'usage') && (
-                <Box component="section" aria-label={t(detail === 'status' ? 'rail.status' : 'rail.usage')}
-                    sx={{ mt: 1, p: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
-                    {detail === 'usage' ? <UsageCard thread={coordinator} detailsOnly /> : (
-                        <StatusCard thread={coordinator} showState={false} detailsOnly>
-                            {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
-                            {coordinator.reported_model && coordinator.reported_model !== model && (
-                                <Fact label={t('rail.lastModel')}>{coordinator.reported_model}</Fact>
-                            )}
-                        </StatusCard>
-                    )}
-                </Box>
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const close = () => setAnchor(null);
+    const fill = coordinator && contextFill(coordinator);
+    const total = coordinator ? coordinator.input_tokens + coordinator.output_tokens : 0;
+    const model = project.coordinator_model || coordinator?.reported_model;
+    const label = [t('thread.backCoordinator'), fill?.pct != null ? `${fill.pct}%` : ''].filter(Boolean).join(' ');
+    const leading = (
+        <>
+            {coordinator && (
+                <Tooltip title={t('rail.contextTitle')}>
+                    <Box component="button" type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={!!anchor}
+                        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+                        sx={{ ...pillSx, ...(anchor ? { borderColor: 'text.disabled', color: 'text.primary' } : {}) }}>
+                        {t('thread.backCoordinator')}
+                        {fill?.pct != null && <Box component="span" sx={{ color: 'text.primary' }}>{fill.pct}%</Box>}
+                    </Box>
+                </Tooltip>
             )}
+            <Box component="button" type="button" onClick={onFiles} aria-haspopup="dialog" sx={pillSx}>{t('sentFiles.title')}</Box>
+            <Box component="button" type="button" onClick={onSchedules} aria-haspopup="dialog" sx={pillSx}>{t('projectSettings.scheduleTitle')}</Box>
+            <Tooltip title={t('projectSettings.title')}>
+                <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={t('projectSettings.title')} sx={pillSx}>
+                    <Settings />
+                </Box>
+            </Tooltip>
+            {phone && trailing && <MoreControls dots>{trailing}</MoreControls>}
+        </>
+    );
+    const section = (id: 'status' | 'usage', body: React.ReactNode, aside?: string) => (
+        <Box component="section" aria-label={t(`rail.${id}`)} sx={{ minWidth: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 0.5, fontSize: fontSizes.sm }}>
+                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary' }}>{t(`rail.${id}`)}</Typography>
+                {aside && <Box component="span" sx={{ color: 'text.secondary' }}>{aside}</Box>}
+            </Box>
+            {body}
+        </Box>
+    );
+    // What the coordinator pill opens: how the coordinator stands, then what it has spent.
+    const details = coordinator && (
+        <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5, maxHeight: phone ? '75dvh' : '60dvh', overflowY: 'auto' }}>
+            {section('status', (
+                <StatusCard thread={coordinator} showState={false} detailsOnly>
+                    {model && <Fact label={t('rail.model')}>{model}</Fact>}
+                    {coordinator.reported_model && coordinator.reported_model !== model && (
+                        <Fact label={t('rail.lastModel')}>{coordinator.reported_model}</Fact>
+                    )}
+                    {coordinator.session_id && <Fact label={t('rail.session')} title={coordinator.session_id}>{shortSession(coordinator.session_id)}</Fact>}
+                    {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
+                </StatusCard>
+            ))}
+            {total > 0 && section('usage', <UsageCard thread={coordinator} detailsOnly />, formatTokens(total))}
         </Box>
     );
     return (
-        <Box component="section" aria-label={t('rail.coordinatorStatus')} sx={{ mx: 2, mt: 1.25, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden', containerType: 'inline-size' }}>
-            <DisclosureRow open={open} onToggle={toggle} aria-label={t(open ? 'rail.coordinatorStatusHide' : 'rail.coordinatorStatusShow')} sx={{ gap: 1.5 }}>
-                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 1.5, overflow: 'hidden' }}>
-                    {fill?.pct != null && fact(t('rail.context'), `${fill.pct}%`)}
-                    {coordinator.turns > 0 && fact(t('rail.turns'), String(coordinator.turns))}
-                    {model && fact(t('rail.model'), model)}
-                    {coordinator.session_id && fact(t('rail.session'), shortSession(coordinator.session_id), coordinator.session_id)}
-                    {total > 0 && fact(t('rail.usage'), formatTokens(total))}
-                </Box>
-            </DisclosureRow>
-            {phone ? (
-                <Drawer anchor="bottom" open={open} onClose={toggle} slotProps={{ paper: { role: 'dialog', 'aria-label': t('rail.coordinatorStatus'), sx: {
+        <>
+            <ComposerStrip leading={leading} trailing={phone ? undefined : trailing} />
+            {details && (phone ? (
+                <Drawer anchor="bottom" open={!!anchor} onClose={close} slotProps={{ paper: { role: 'dialog', 'aria-label': t('rail.coordinatorStatus'), sx: {
                     borderTopLeftRadius: (theme) => theme.spacing(mobile.sheetRadius), borderTopRightRadius: (theme) => theme.spacing(mobile.sheetRadius), pb: safeAreaBottom,
                 } } }}>
-                    <DisclosureRow open onToggle={toggle} aria-label={t('rail.coordinatorStatusHide')}>{t('rail.coordinatorStatus')}</DisclosureRow>
-                    {cards}
+                    <DisclosureRow open onToggle={close} aria-label={t('rail.coordinatorStatusHide')}>{t('rail.coordinatorStatus')}</DisclosureRow>
+                    {details}
                 </Drawer>
-            ) : <Collapse in={open} unmountOnExit>{cards}</Collapse>}
-        </Box>
+            ) : (
+                <Popover open={!!anchor} anchorEl={anchor} onClose={close}
+                    anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                    slotProps={{ paper: { role: 'dialog', 'aria-label': t('rail.coordinatorStatus'), sx: { mt: -0.75, width: 340, maxWidth: 'calc(100vw - 32px)', borderRadius: radius.card } } }}>
+                    {details}
+                </Popover>
+            ))}
+        </>
     );
 }
