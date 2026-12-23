@@ -21,7 +21,7 @@ func (s *Server) credentialsModule(schema bool) *credentialsmodule.Handler {
 		Config: s.config,
 		// s.remoteHosts is set further down apiModules, so read it per request.
 		RemoteHosts: func() *remotehost.Manager {
-			if !s.remoteHostsEnabled() {
+			if !s.anyRemoteHostsEnabled() {
 				return nil
 			}
 			return s.remoteHosts

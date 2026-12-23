@@ -147,7 +147,7 @@ Route classes as in D14: `routeRewrite`, `routePlain`, `routeLocal`
 reads the root `openapi.json`, takes every `/api/v2/teams…` route and fails
 on a route missing from the table or listed but gone.
 
-### G2 — Only Team ids carry the host prefix (proposed)
+### G2 — Only Team ids carry the host prefix (decided)
 
 Dispatch is D14's: a path segment `<host>~<team_id>` sends the request to that
 host; `?host=` sends a route without a Team (`GET/POST /teams`,
@@ -168,7 +168,7 @@ simpler and auditable.
 Slugs (`t1`, `default`) are unique only per machine. A remote Team's page is
 `/agent/team/<host>~<slug>`; the frontend builds it from the row's `origin`.
 
-### G3 — Merged lists: Teams and Team Keys (proposed)
+### G3 — Merged lists: Teams and Team Keys (decided)
 
 `GET /api/v1/teams` and `GET /api/v1/teams/keys` answer this box's list plus,
 per host, the **chosen** Teams (G4) with `origin: {host_id, host_name,
@@ -177,7 +177,7 @@ row with its state. ETag/304 do not apply to the merged answer. A Team created
 through `POST /teams?host=` is added to the host's chosen Teams. Nothing else
 is merged: usage, logs and limits are per Team and so per host.
 
-### G4 — Chosen Teams: a per-host subscription list, like chosen projects (proposed)
+### G4 — Chosen Teams: a per-host subscription list, like chosen projects (decided)
 
 `remote_hosts[].teams` in `config.json`: `{id, name, slug}` refs, set by
 `PUT /api/v1/remote-hosts/{id}/teams`, picked on the host page with the same
@@ -195,7 +195,7 @@ idle-disconnect change): they use an open connection but neither open one
 nor extend the 15-minute idle timer. Opening the page, and any write, is a
 foreground access.
 
-### G6 — What is per host and what is local (proposed)
+### G6 — What is per host and what is local (decided)
 
 | Per host (forwarded) | Local only |
 |---|---|
@@ -205,15 +205,33 @@ foreground access.
 | Usage, request logs, traces of the Team | Provider catalog data and icons (bundled) |
 | That host's providers and models (read-only, T4) | Provider writes, OAuth, probes, onboarding |
 
-### G7 — Version skew: a host without `/api/v2/teams` is "too old", no translation (proposed)
+### G7 — Version skew: a host without `/api/v2/teams` is "too old", no translation (decided)
 
-A remote whose tingly-box predates T1 answers `404` on `/api/v2/teams`. The
-gateway probes once per host per minute (as `legacy.go` does) and answers the
-page with a clear `409`-style state "Team needs tingly-box ≥ <version> on this
-host". It does **not** translate Team routes back to the old ones: that would put
-the composite scenario back on the wire and lose the ownership checks of T2.
-A newer remote with extra routes is fine: this box forwards only what its own
-table lists.
+A remote whose tingly-box predates T1 answers a Team route with its catch-all
+`404` ("API endpoint not found"), which no Team route of its own returns. The
+gateway turns that answer into `501` "this host's tingly-box has no Team
+API; update it", so the page can say so instead of "not found". No probe is
+needed: the answer itself tells. It does **not** translate Team routes back to
+the old ones: that would put the composite scenario back on the wire and lose
+the ownership checks of T2. A newer remote with extra routes is fine: this box
+forwards only what its own table lists.
+
+### G8 — A host with Projects off is still usable for its Teams (decided)
+
+On connect, a `404` from the remote's Projects used to put the host in an
+error state ("Projects is off"). It now connects when the remote answers
+`GET /api/v2/teams`, so someone using a host only for Teams need not switch
+its Projects on. A host with neither stays in the error state.
+
+### G9 — Team remote has its own switch (decided)
+
+Two power-ups, not one: `remote_hosts` (**Remote · Projects**) keeps the
+Workspace side, and `team_remote_hosts` (**Remote · Team**) switches the Team
+side on: the Team gateway, the remote tree in the Team sidebar and the Teams
+block of the host page. The hosts themselves (their API, secrets, connections)
+serve both, so they are on while either switch is. Decided by the user; it
+also lets each trust path (running threads on a host, editing its routing and
+keys) be turned on alone.
 
 ## 4. UI
 

@@ -2942,7 +2942,7 @@ export const handlers: RequestHandler[] = [
         return HttpResponse.json({
             success: true,
             valid: true,
-            flags: { skill_ide: true, guardrails: true, projects: true, design: true, remote_hosts: true },
+            flags: { skill_ide: true, guardrails: true, projects: true, design: true, remote_hosts: true, team_remote_hosts: true },
         })
     }),
 

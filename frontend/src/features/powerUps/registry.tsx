@@ -9,6 +9,7 @@ import type { ComponentType } from 'react';
 import {
     Bolt as IconBolt,
     Computer as IconComputer,
+    Users as IconUsers,
     Folder as IconFolder,
     Palette,
     Shield as IconShield,
@@ -56,6 +57,16 @@ export const POWER_UPS: readonly PowerUpDef[] = [
         nameKey: 'system.experimentalFeatures.remoteHosts',
         descriptionKey: 'system.experimentalFeatures.enableRemoteHosts',
         path: '/workspace',
+        stage: 'exp',
+    },
+    {
+        // A remote host's Teams in the Team section (.design/team-remote-hosts.md G9);
+        // its own switch, apart from the Projects side above.
+        key: 'team_remote_hosts',
+        icon: IconUsers,
+        nameKey: 'system.experimentalFeatures.teamRemoteHosts',
+        descriptionKey: 'system.experimentalFeatures.enableTeamRemoteHosts',
+        path: '/agent/team',
         stage: 'exp',
     },
     {

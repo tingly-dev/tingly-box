@@ -73,6 +73,9 @@ func (a *API) RegisterRoutes(rt *module.Routes) {
 	if rt.UserAuth != nil {
 		g.Router.Use(rt.UserAuth)
 	}
+	if a.gateway != nil {
+		g.Router.Use(a.gateway)
+	}
 	tags := swagger.WithTags("teams")
 
 	// Teams.

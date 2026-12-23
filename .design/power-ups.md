@@ -56,8 +56,9 @@ forgotten for Remote. With one list there is nothing to forget.
   caption descriptions and shows `warning` notices below the list; inline is
   full width and shows every notice (as info) under its row. The Projects
   row carries the bot count in both.
-- Order (both places): VModel, Projects, Remote, Tingly-Design, Guardrails,
-  Skills — Remote right after Projects, whose sidebar it lives in.
+- Order (both places): VModel, Projects, Remote · Projects, Remote · Team,
+  Tingly-Design, Guardrails, Skills — the two Remote rows right after Projects
+  ([team-remote-hosts.md](./team-remote-hosts.md) G9).
 
 **Not the rail's Tools section.** The gear's Power-ups (zh 「扩展」) holds
 switches only. The pages of the switchable tools (Guardrails, Skills) and

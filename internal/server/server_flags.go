@@ -43,6 +43,22 @@ func (s *Server) remoteHostsEnabled() bool {
 	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts)
 }
 
+// teamRemoteHostsEnabled reports whether the Team section shows and manages
+// remote hosts' Teams (.design/team-remote-hosts.md G9). Off by default, and
+// apart from remoteHostsEnabled (the Projects side).
+func (s *Server) teamRemoteHostsEnabled() bool {
+	if s.config == nil {
+		return false
+	}
+	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionTeamRemoteHosts)
+}
+
+// anyRemoteHostsEnabled: the hosts themselves (their API, secrets and
+// connections) serve both sides, so they are on while either switch is.
+func (s *Server) anyRemoteHostsEnabled() bool {
+	return s.remoteHostsEnabled() || s.teamRemoteHostsEnabled()
+}
+
 // adoptProjectsForRemote turns Projects on, once, for an install that was
 // already chatting through Remote: since Projects' switch also gates chat
 // control (.design/remote-into-projects.md), leaving it off would cut those

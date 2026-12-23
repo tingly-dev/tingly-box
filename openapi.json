@@ -11080,6 +11080,50 @@
         }
       }
     },
+    "/api/v1/remote-hosts/{id}/teams": {
+      "put": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Set which of the host's Teams appear in this box's Team section (local list; the remote is not written)",
+        "description": "Set which of the host's Teams appear in this box's Team section (local list; the remote is not written)",
+        "operationId": "apiV1Remote-hostsIdTeamsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/remote-hosts/{id}/test": {
       "post": {
         "tags": [
@@ -17610,6 +17654,10 @@
           "skill_ide": {
             "type": "boolean",
             "description": "Field skill_ide"
+          },
+          "team_remote_hosts": {
+            "type": "boolean",
+            "description": "Field team_remote_hosts"
           }
         },
         "required": [
@@ -17617,7 +17665,8 @@
           "guardrails",
           "projects",
           "design",
-          "remote_hosts"
+          "remote_hosts",
+          "team_remote_hosts"
         ]
       },
       "AuthValidateResponse": {
@@ -21781,6 +21830,10 @@
           "ssh": {
             "$ref": "#/components/schemas/SSHAuth"
           },
+          "team_base_url": {
+            "type": "string",
+            "description": "Field team_base_url"
+          },
           "token": {
             "type": "string",
             "description": "Field token"
@@ -21793,7 +21846,8 @@
           "remote",
           "token",
           "key_passphrase",
-          "password"
+          "password",
+          "team_base_url"
         ]
       },
       "ImBotSettingsCreateRequest": {
@@ -27708,6 +27762,17 @@
             "type": "string",
             "description": "Field state"
           },
+          "team_base_url": {
+            "type": "string",
+            "description": "Field team_base_url"
+          },
+          "teams": {
+            "type": "array",
+            "description": "Field teams",
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
+            }
+          },
           "trusted_fingerprint": {
             "type": "string",
             "description": "Field trusted_fingerprint"
@@ -27732,7 +27797,8 @@
           "has_token",
           "has_password",
           "has_passphrase",
-          "projects"
+          "projects",
+          "teams"
         ]
       },
       "RemoteHostStatusResponse": {
@@ -30271,6 +30337,47 @@
             "description": "Field teams",
             "items": {
               "$ref": "#/components/schemas/TeamInfo"
+            }
+          }
+        },
+        "required": [
+          "teams"
+        ]
+      },
+      "TeamRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Field is_default"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Field slug"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ]
+      },
+      "TeamsRequest": {
+        "type": "object",
+        "properties": {
+          "teams": {
+            "type": "array",
+            "description": "Field teams",
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
             }
           }
         },

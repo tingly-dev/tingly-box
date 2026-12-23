@@ -12,6 +12,7 @@ interface FeatureFlagsContextType {
     enableProjects: boolean;
     enableDesign: boolean;
     enableRemoteHosts: boolean;
+    enableTeamRemoteHosts: boolean;
     loading: boolean;
     refresh: () => Promise<void>;
     /**
@@ -93,6 +94,7 @@ export const FeatureFlagsProvider: React.FC<FeatureFlagsProviderProps> = ({ chil
         enableProjects: flags.projects,
         enableDesign: flags.design,
         enableRemoteHosts: flags.remote_hosts,
+        enableTeamRemoteHosts: flags.team_remote_hosts,
         loading,
         refresh,
         setFlag,
