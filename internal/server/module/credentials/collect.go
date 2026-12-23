@@ -1,13 +1,9 @@
 package credentials
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/imbot"
@@ -17,7 +13,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/webtools"
-	"gorm.io/gorm"
 )
 
 // envRef is a ${VAR} reference: the value lives in the process environment,
@@ -79,24 +74,7 @@ func (h *Handler) systemRows() []Credential {
 			})
 		}
 	}
-	if store := h.deps.APITokens; store != nil {
-		records, _, err := store.ListTokens("", nil, allRows, 0)
-		if err == nil {
-			for _, r := range records {
-				st := StatusSet
-				if !r.Enabled || r.RevokedAt != nil {
-					st = StatusInvalid
-				}
-				// A revoked key stays dead whatever its string is.
-				live := r.RevokedAt == nil
-				rows = append(rows, Credential{
-					ID: "sharing:" + strconv.FormatUint(uint64(r.ID), 10), Group: "sharing", Key: "sharing_key",
-					Label: r.DisplayName, Ref: r.TeamID, Storage: "tingly.db · api_tokens",
-					Status: st, Hint: hint(r.TokenID), LastUsedAt: r.LastUsedAt, Revealable: live, Rotatable: live,
-				})
-			}
-		}
-	}
+	// Team keys are listed and rotated by Team's API (.design/team-remote-hosts.md T6).
 	if m := h.remoteHosts(); m != nil {
 		for _, hst := range m.List() {
 			var flags []string
@@ -336,15 +314,6 @@ func (h *Handler) reveal(id string) (string, error) {
 			return "", errNotFound
 		}
 		return v, nil
-	case "sharing":
-		r, err := h.sharingRecord(rest)
-		if err != nil {
-			return "", err
-		}
-		if r.RevokedAt != nil {
-			return "", errNotRevealable
-		}
-		return r.TokenID, nil
 	case "webtool", "mcp", "bot":
 		row, ok := h.toolRow(id)
 		if !ok {
@@ -416,25 +385,6 @@ func (h *Handler) toolValue(row Credential) (string, error) {
 	return "", errNotFound
 }
 
-func (h *Handler) sharingRecord(rawID string) (*db.APITokenRecord, error) {
-	store := h.deps.APITokens
-	if store == nil {
-		return nil, errUnavailable
-	}
-	id, err := strconv.ParseUint(rawID, 10, 64)
-	if err != nil {
-		return nil, errNotFound
-	}
-	var rec db.APITokenRecord
-	if err := store.GetDB().First(&rec, id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errNotFound
-		}
-		return nil, err
-	}
-	return &rec, nil
-}
-
 func (h *Handler) rotate(id string) (string, error) {
 	kind, rest, _ := strings.Cut(id, ":")
 	switch kind {
@@ -463,23 +413,6 @@ func (h *Handler) rotate(id string) (string, error) {
 		}
 		if err := set(v); err != nil {
 			return "", fmt.Errorf("save token: %w", err)
-		}
-		return v, nil
-	case "sharing":
-		r, err := h.sharingRecord(rest)
-		if err != nil {
-			return "", err
-		}
-		if r.RevokedAt != nil {
-			return "", errNotRotatable
-		}
-		b := make([]byte, 24)
-		if _, err := rand.Read(b); err != nil {
-			return "", err
-		}
-		v := "tb-share-" + hex.EncodeToString(b)
-		if err := h.deps.APITokens.UpdateTokenString(r.TokenID, v); err != nil {
-			return "", err
 		}
 		return v, nil
 	}

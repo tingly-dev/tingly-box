@@ -29,7 +29,6 @@ func (s *Server) credentialsModule(schema bool) *credentialsmodule.Handler {
 		GitHubSignedIn: ghSignedIn(),
 	}
 	if sm := s.config.StoreManager(); sm != nil {
-		deps.APITokens = sm.APIToken()
 		deps.BotSettings = sm.ImBotSettings()
 	}
 	if s.multiLogger != nil {

@@ -60,51 +60,8 @@ export const tokenApi = {
     // API Token Management (Multi-Tenant)
     // ============================================
 
-    // List all API tokens
-    listAPITokens: async (params?: {
-        user_id?: string;
-        team_id?: string;
-        enabled?: boolean;
-        limit?: number;
-        offset?: number;
-    }): Promise<any> =>
-        tokenWrap((client, headers) => client.GET('/api/v1/tokens', {
-            headers,
-            params: {query: params as any}
-        })),
-
-    // Create a new API token
-    createAPIToken: async (data: {
-        display_name: string;
-        team_id?: string;
-    }): Promise<any> =>
-        tokenWrap((client, headers) => client.POST('/api/v1/tokens', {
-            headers,
-            body: data as any
-        })),
-
-    // Delete an API token
-    deleteAPIToken: async (tokenId: string): Promise<any> =>
-        tokenWrap((client, headers) => client.DELETE('/api/v1/tokens/{token_id}', {
-            headers,
-            params: {path: {token_id: tokenId}}
-        })),
-
-    // Enable an API token
-    setAPITokenEnabled: async (tokenId: string, enabled: boolean): Promise<any> =>
-        tokenWrap((client, headers) => client.PUT(enabled
-            ? '/api/v1/tokens/{token_id}/enable'
-            : '/api/v1/tokens/{token_id}/disable', {
-            headers,
-            params: {path: {token_id: tokenId}}
-        })),
-
-    moveAPITokenToTeam: async (tokenId: string, teamId: string): Promise<any> =>
-        teamApiCall((client, headers) => client.PUT('/api/v1/tokens/{token_id}/team', {
-            headers,
-            params: {path: {token_id: tokenId}},
-            body: {team_id: teamId},
-        })),
+    // Sharing Keys are Team's (.design/team-remote-hosts.md T6): the key
+    // calls are the Team ones below; /api/v1/tokens no longer changes keys.
 
     /** This box's Teams merged with the remote hosts' chosen ones; `host`: that host's whole list. */
     listTeams: async (host?: string): Promise<any> =>

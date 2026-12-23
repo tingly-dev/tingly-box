@@ -57,7 +57,7 @@ export const listCredentials = async (kind: CredentialKind): Promise<Result<Cred
     ]);
     if (!res?.success) return res;
     if (!keys.success) return keys;
-    return {...res, data: [...(res.data ?? []).filter(r => r.group !== 'sharing'), ...(keys.data ?? [])]};
+    return {...res, data: [...(res.data ?? []), ...(keys.data ?? [])]};
 };
 
 export const revealCredential = async (id: string): Promise<SecretResult> => {
