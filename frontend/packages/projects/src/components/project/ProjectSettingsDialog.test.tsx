@@ -574,6 +574,11 @@ describe('defaults mode', () => {
         expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('6');
     });
 
+    it('the defaults carry the notification switches, both channels, on the Automation tab', async () => {
+        openDefaults('automation');
+        expect((await screen.findAllByRole('switch', { name: 'projectSettings.notifications.toggle' })).length).toBe(10);
+    });
+
     it('saves to the defaults, without a name or directories', async () => {
         const onChanged = openDefaults();
         fireEvent.change(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' }), { target: { value: '8' } });
@@ -621,11 +626,6 @@ describe('reset to and save as the project defaults, per tab', () => {
         openWith({ ...defaults, id: 'p', name: 'P' }, 'notifications');
         expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabAutomation');
         expect(autoStart()).toBeInTheDocument();
-    });
-
-    it('the defaults carry the notification switches, both channels, on the Automation tab', async () => {
-        openDefaults('automation');
-        expect((await screen.findAllByRole('switch', { name: 'projectSettings.notifications.toggle' })).length).toBe(10);
     });
 
     it('says so when a tab matches the defaults, and offers nothing to do', async () => {
