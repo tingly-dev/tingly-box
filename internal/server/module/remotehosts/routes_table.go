@@ -155,3 +155,27 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/settings/models":                                      routeLocal,
 	"POST /api/v1/settings/test":                                        routeLocal,
 }
+
+// hostProjectsRoutes are the routes Tingly Box itself adds to Projects' group
+// (internal/server/module/projects), so they are in the root openapi.json but
+// not in Projects' own. TestHostRouteTableMatchesRootSpec fails when the host
+// adds one that is not classified here.
+var hostProjectsRoutes = map[string]routeClass{
+	// A signed link is good on the box that signed it only.
+	"POST /api/v1/projects/download-links": routeLocal,
+	// The profile aliases (.design/remote-hosts.md D15): a remote project's
+	// launch picker and quota ring read that host's profiles. Profile ids
+	// are names on that machine, not entity ids, so the answer passes as is.
+	"GET /api/v1/projects/profiles":        routePlain,
+	"GET /api/v1/projects/profiles/models": routePlain,
+	"GET /api/v1/projects/profiles/route":  routePlain,
+}
+
+// classOf is how the gateway treats a route ("METHOD /path/{param}") for a
+// remote host; 0 for one in neither table.
+func classOf(key string) routeClass {
+	if c, ok := projectsRoutes[key]; ok {
+		return c
+	}
+	return hostProjectsRoutes[key]
+}

@@ -186,6 +186,9 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		}
 		chatBridge.Bind(app, s.channelRegistry, s.projectsEnabled, start, chatDisabled)
 		projectsHandler = projectsmodule.NewHandler(app, s.projectsEnabled, start)
+		// The profile aliases under /api/v1/projects run the scenario
+		// routes' handlers, found in the engine on first use.
+		projectsHandler.SetRouter(s.engine)
 		mods = append(mods, projectsHandler)
 		// Schema generation never starts it, but keeps it so GenerateOpenAPI
 		// can close its in-memory database and background loops.

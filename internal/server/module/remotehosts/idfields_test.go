@@ -193,3 +193,47 @@ func TestRouteTableMatchesProjects(t *testing.T) {
 		}
 	}
 }
+
+// TestHostRouteTableMatchesRootSpec: the routes Tingly Box adds to Projects'
+// group (the root openapi.json's /api/v1/projects… minus Projects' own) are
+// exactly hostProjectsRoutes, so a host route under the Projects prefix is
+// classified for remote hosts before it ships, and none is in both tables.
+func TestHostRouteTableMatchesRootSpec(t *testing.T) {
+	paths := func(file string) map[string]bool {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var spec struct {
+			Paths map[string]map[string]json.RawMessage `json:"paths"`
+		}
+		if err := json.Unmarshal(raw, &spec); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for path, ops := range spec.Paths {
+			for method := range ops {
+				out[strings.ToUpper(method)+" "+path] = true
+			}
+		}
+		return out
+	}
+	own := paths("../../../../projects/openapi.json")
+	root := paths("../../../../openapi.json")
+	for key := range root {
+		if !strings.Contains(key, " /api/v1/projects") || own[key] {
+			continue
+		}
+		if hostProjectsRoutes[key] == 0 {
+			t.Errorf("%s is under the Projects prefix but not classified in hostProjectsRoutes", key)
+		}
+	}
+	for key := range hostProjectsRoutes {
+		if !root[key] {
+			t.Errorf("%s is in hostProjectsRoutes but not in the root openapi.json", key)
+		}
+		if own[key] {
+			t.Errorf("%s is Projects' own route; classify it in projectsRoutes only", key)
+		}
+	}
+}

@@ -4966,6 +4966,17 @@ export const handlers = [
     }),
     // Before Projects': a remote host's ids and the merged lists (D14).
     ...remoteGatewayHandlers,
+    // The Projects profile aliases (.design/remote-hosts.md D15) answer as
+    // the claude_code scenario routes they stand for, as the server's do.
+    ...(['profiles', 'models', 'route'] as const).map((route) => http.get(
+        route === 'profiles' ? '/api/v1/projects/profiles' : `/api/v1/projects/profiles/${route}`,
+        ({ request }) => {
+            const url = new URL(request.url)
+            url.pathname = `/api/v1/scenario/claude_code/${route}`
+            url.searchParams.delete('host')
+            return fetch(url, { headers: request.headers })
+        },
+    )),
     ...projectsHandlers,
     ...remoteHostsHandlers,
 ]

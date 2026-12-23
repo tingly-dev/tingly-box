@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 const getClaudeCodeRoute = vi.hoisted(() => vi.fn());
-vi.mock('@/services/profileApi', () => ({profileApi: {getClaudeCodeRoute}}));
+vi.mock('@/services/projectsProfileApi', () => ({projectsProfileApi: {getRoute: getClaudeCodeRoute}}));
 
 afterEach(() => {
     cleanup();
@@ -36,7 +36,7 @@ describe('QuotaCard', () => {
         expect(screen.getByText('glm-4.6 @ zai')).toBeTruthy();
         // The bar shrinks as the window is spent.
         expect(screen.getByRole('progressbar', {name: 'session'}).getAttribute('aria-valuenow')).toBe('14');
-        expect(getClaudeCodeRoute).toHaveBeenCalledWith({profile: 'work', tier: 'sonnet', model: 'sonnet'});
+        expect(getClaudeCodeRoute).toHaveBeenCalledWith({profile: 'work', tier: 'sonnet', model: 'sonnet'}, undefined);
     });
 
     it('dims a last-known window and says it is not current', async () => {

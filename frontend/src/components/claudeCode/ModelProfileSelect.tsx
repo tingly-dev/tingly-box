@@ -3,9 +3,8 @@ import {Box, Button, Divider, Menu, MenuList, Typography, useMediaQuery, useThem
 import {useTranslation} from 'react-i18next';
 import {MenuChoiceItem} from '@tingly/ui';
 import {ArrowBack, AutoAwesome, ChevronRight, ExpandMore, Route} from '@/components/icons';
-import {profileApi, type ClaudeCodeModels as ModelChoice, type ClaudeCodeModelTier as ModelTier} from '@/services/profileApi';
-import {useProfileContext} from '@/contexts/ProfileContext';
-import {composerPickerMenuProps, TailText} from '@tingly/projects';
+import {projectsProfileApi, type ClaudeCodeModels as ModelChoice, type ClaudeCodeModelTier as ModelTier, type LaunchProfile} from '@/services/projectsProfileApi';
+import {composerPickerMenuProps, TailText, useMachine} from '@tingly/projects';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import {radius} from '@tingly/ui/theme/radius';
 
@@ -23,17 +22,32 @@ interface Props {
 
 const concrete = (tier: ModelTier) => tier.provider_model || tier.model;
 
-function useTiers(profile: string | undefined) {
-    const [result, setResult] = useState<{profile: string; data?: ModelChoice}>();
+// Profiles and tiers are the page's machine's: a remote project's picker reads
+// that host's through the Projects aliases (.design/remote-hosts.md D15).
+function useTiers(profile: string | undefined, host: string | undefined) {
+    const [result, setResult] = useState<{key: string; data?: ModelChoice}>();
+    const key = `${host ?? ''}|${profile}`;
     useEffect(() => {
         if (profile === undefined) return;
         let live = true;
-        profileApi.getClaudeCodeModels(profile).catch(() => undefined).then(data => {
-            if (live) setResult({profile, data});
+        projectsProfileApi.getModels(profile, host).catch(() => undefined).then(data => {
+            if (live) setResult({key, data});
         });
         return () => { live = false; };
-    }, [profile]);
-    return result?.profile === profile ? result : undefined;
+    }, [key, profile, host]);
+    return profile !== undefined && result?.key === key ? result : undefined;
+}
+
+function useLaunchProfiles(host: string | undefined) {
+    const [result, setResult] = useState<{host?: string; profiles: LaunchProfile[]}>();
+    useEffect(() => {
+        let live = true;
+        projectsProfileApi.listProfiles(host).catch(() => []).then(profiles => {
+            if (live) setResult({host, profiles});
+        });
+        return () => { live = false; };
+    }, [host]);
+    return result && result.host === host ? result.profiles : [];
 }
 
 const visibleTiers = (data?: ModelChoice) => data?.unified ? data.tiers.slice(0, 1) : data?.tiers ?? [];
@@ -41,13 +55,14 @@ const visibleTiers = (data?: ModelChoice) => data?.unified ? data.tiers.slice(0,
 // Only a leaf commits; the trigger and checks always reflect saved props.
 const ModelProfileSelect = ({profile, model, disabled, outlined, onProfileChange, onModelChange}: Props) => {
     const {t} = useTranslation();
-    const profiles = useProfileContext().getProfiles('claude_code');
+    const host = useMachine();
+    const profiles = useLaunchProfiles(host);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [expanded, setExpanded] = useState(false);
     const [preview, setPreview] = useState<string>();
     const compact = useMediaQuery(useTheme().breakpoints.down('md'));
-    const current = useTiers(profile);
-    const other = useTiers(anchor && preview !== profile ? preview : undefined);
+    const current = useTiers(profile, host);
+    const other = useTiers(anchor && preview !== profile ? preview : undefined, host);
     const data = current?.data;
     const tiers = visibleTiers(data);
     const defaultLabel = t('claudeSession.profileDefault', {defaultValue: 'Default configuration profile'});

@@ -56,9 +56,10 @@ func (h *Handler) Gateway(c *gin.Context) {
 		return
 	}
 	if host != "" {
-		// Only Projects' own routes reach here (the gateway sits on their
-		// group); each must be classified, and only forwardable ones go out.
-		class := projectsRoutes[c.Request.Method+" "+routePattern(c.FullPath())]
+		// Only the routes of Projects' group reach here (the gateway sits on
+		// it), Projects' own and the host's; each must be classified, and
+		// only forwardable ones go out.
+		class := classOf(c.Request.Method + " " + routePattern(c.FullPath()))
 		if class != routeRewrite && class != routePlain {
 			apierr.Message(c, http.StatusForbidden, "this route is not open to remote hosts")
 			c.Abort()

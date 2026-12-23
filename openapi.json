@@ -6101,6 +6101,141 @@
         }
       }
     },
+    "/api/v1/projects/profiles": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The Claude Code profiles a project, thread or folder session can launch with (alias of GET /scenario/claude_code/profiles)",
+        "description": "The Claude Code profiles a project, thread or folder session can launch with (alias of GET /scenario/claude_code/profiles)",
+        "operationId": "apiV1ProjectsProfilesGet",
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Remote host id: the remote-hosts gateway answers from that machine (.design/remote-hosts.md D14); absent for this one",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchProfilesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/models": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The model tiers Claude Code can be asked for under the main routing or a profile, each with its current route (alias of GET /scenario/claude_code/models)",
+        "description": "The model tiers Claude Code can be asked for under the main routing or a profile, each with its current route (alias of GET /scenario/claude_code/models)",
+        "operationId": "apiV1ProjectsProfilesModelsGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Claude Code profile id; empty is the main claude_code routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Remote host id: the remote-hosts gateway answers from that machine (.design/remote-hosts.md D14); absent for this one",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/profiles/route": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Where a session's next request is routed under a profile and tier, and the quota it draws on (alias of GET /scenario/claude_code/route)",
+        "description": "Where a session's next request is routed under a profile and tier, and the quota it draws on (alias of GET /scenario/claude_code/route)",
+        "operationId": "apiV1ProjectsProfilesRouteGet",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Claude Code profile id; empty is the main claude_code routing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "Model tier alias the session asks for; empty is the default tier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Model the latest turn asked for, used when the tier cannot be read",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Remote host id: the remote-hosts gateway answers from that machine (.design/remote-hosts.md D14); absent for this one",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/repos/inspect": {
       "post": {
         "tags": [
@@ -16929,6 +17064,29 @@
           }
         }
       },
+      "ClaudeCodeProfileConfig": {
+        "type": "object",
+        "properties": {
+          "default_mode": {
+            "type": "string",
+            "description": "Field default_mode"
+          },
+          "env": {
+            "type": "object",
+            "description": "Field env",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "unset_env": {
+            "type": "array",
+            "description": "Field unset_env",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ClaudeCodeRouteResponse": {
         "type": "object",
         "properties": {
@@ -20519,6 +20677,26 @@
           "success"
         ]
       },
+      "LaunchProfilesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "Field data",
+            "items": {
+              "$ref": "#/components/schemas/ProfileMeta"
+            }
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success",
+          "data"
+        ]
+      },
       "LibraryCopyStatus": {
         "type": "object",
         "properties": {
@@ -23956,6 +24134,35 @@
             "example": "work-copy"
           }
         }
+      },
+      "ProfileMeta": {
+        "type": "object",
+        "properties": {
+          "claude_code": {
+            "$ref": "#/components/schemas/ClaudeCodeProfileConfig"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "mcp_profile": {
+            "type": "string",
+            "description": "Field mcp_profile"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "unified": {
+            "type": "boolean",
+            "description": "Field unified"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "unified"
+        ]
       },
       "ProfileRequest": {
         "type": "object",
