@@ -215,7 +215,8 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	if !schema && sm != nil {
 		teamDeps.Teams, teamDeps.Tokens = sm.Team(), sm.APIToken()
 	}
-	mods = append(mods, team.NewAPI(teamDeps))
+	teamAPI := team.NewAPI(teamDeps)
+	mods = append(mods, teamAPI)
 
 	// Credentials → System / Tools (.design/credentials-section.md): reads
 	// every secret's metadata; values only through the audited reveal.
@@ -241,6 +242,9 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 			if projectsHandler != nil {
 				projectsHandler.SetGateway(rh.Gateway)
 			}
+			// Team too: a remote host's Team is `<host>~<team_id>`
+			// (.design/team-remote-hosts.md §3).
+			teamAPI.SetGateway(rh.TeamGateway)
 		}
 	}
 	return mods

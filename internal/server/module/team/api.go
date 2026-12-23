@@ -126,7 +126,15 @@ type API struct {
 	config  *config.Config
 	targets *targets
 	models  APIDeps
+	// gateway, when set, runs before the Team routes: Remote's, which sends a
+	// request naming a remote host's Team to that host
+	// (.design/team-remote-hosts.md G1).
+	gateway gin.HandlerFunc
 }
+
+// SetGateway puts a handler in front of the Team routes. Call it before the
+// routes are registered.
+func (a *API) SetGateway(g gin.HandlerFunc) { a.gateway = g }
 
 // NewAPI builds the Team API. Stores may be nil for schema generation.
 func NewAPI(deps APIDeps) *API {
