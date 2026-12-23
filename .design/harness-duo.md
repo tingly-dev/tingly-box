@@ -37,6 +37,11 @@ completion and usage checks still apply. Wrong but nonempty output now fails.
 All nonstream text blocks and stream block-start text participate in comparison.
 SSE validation rejects error events and invalid block/message termination, while
 accepting multi-line data and large frames without the former 64 KiB cutoff.
+Named `event:` headers are required rather than inferred from JSON. Messages start
+with empty content and block starts use consecutive indices from zero; text is reconstructed in block-index
+order even when deltas interleave. Regression tests compare the functional,
+memory and load decisions with both v1 and beta Anthropic SDK accumulators.
+
 
 The Web Tool streaming contract includes the explanation before the owned tool
 call followed by the continuation's final text. Nonstream exposes only the final

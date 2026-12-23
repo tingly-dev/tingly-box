@@ -27,6 +27,9 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 			}
 			return nil
 		}
+		if event == "" {
+			return fmt.Errorf("SSE data frame missing event name")
+		}
 		var payload map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(strings.Join(data, "\n")), &payload); err != nil {
 			return fmt.Errorf("invalid SSE JSON: %w", err)
@@ -38,14 +41,14 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 		if kind == "error" {
 			return fmt.Errorf("upstream stream error payload")
 		}
-		if event != "" && event != kind {
+		if event != kind {
 			return fmt.Errorf("SSE event %q does not match payload type %q", event, kind)
 		}
 		var compact bytes.Buffer
 		if err := json.Compact(&compact, []byte(strings.Join(data, "\n"))); err != nil {
 			return err
 		}
-		events = append(events, "event: "+kind, "data: "+compact.String())
+		events = append(events, "event: "+event, "data: "+compact.String())
 		if kind == "ping" {
 			return nil
 		}
@@ -55,6 +58,12 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 		if kind == "message_start" {
 			if started {
 				return fmt.Errorf("duplicate message_start")
+			}
+			var message struct {
+				Content []json.RawMessage `json:"content"`
+			}
+			if err := json.Unmarshal(payload["message"], &message); err != nil || len(message.Content) != 0 {
+				return fmt.Errorf("message_start must contain a message with empty content")
 			}
 			started = true
 			return nil
@@ -75,6 +84,9 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 			case "content_block_start":
 				if seen[index] {
 					return fmt.Errorf("duplicate content block %d", index)
+				}
+				if index != len(seen) {
+					return fmt.Errorf("content block start index %d, expected %d", index, len(seen))
 				}
 				var block struct {
 					Type string `json:"type"`

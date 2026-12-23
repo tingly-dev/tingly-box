@@ -68,6 +68,11 @@ stream block-start frames. Streaming verification parses SSE frame boundaries,
 rejects explicit errors, malformed JSON, invalid block lifecycles and premature
 or duplicate message termination. Multi-line data payloads and large text frames
 are supported without Scanner's implicit 64 KiB cutoff; read failures propagate.
+Named `event:` headers are required rather than inferred from JSON. Messages start
+with empty content and block starts use consecutive indices from zero; text is reconstructed in block-index
+order even when deltas interleave. Regression tests compare the functional,
+memory and load decisions with both v1 and beta Anthropic SDK accumulators.
+
 
 Duo uses the same checks, including its memory/burst workload and Web Tool routes.
 For the Web Tool fixture, streaming intentionally forwards the first model round's
