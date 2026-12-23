@@ -44,7 +44,7 @@ import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
 import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
-import { localTeams, orderTeams, remoteTeams, teamPath } from '@/utils/team';
+import { localTeams, orderTeams, teamPath } from '@/utils/team';
 import type { ActivityItem, GatewayGroup, NavItem, NavItemBase } from './types';
 import { useProjectsWaiting } from './useProjectsWaiting';
 import ThumbImage from '@/features/image/ThumbImage';
@@ -52,10 +52,15 @@ import { THUMB_EDGE_BADGE } from '@/features/image/imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 
 // The Projects sidebar body carries @tingly/projects; lazy so the package stays
-// out of the eager bundle until the Projects item is open. The one place the
-// nav reaches into pages/, as a lazy widget rather than shared state.
+// out of the eager bundle until the Projects item is open. With TeamRemoteNav
+// below, the only places the nav reaches into pages/, as lazy widgets rather
+// than shared state.
 // oxlint-disable-next-line no-restricted-imports
 const ProjectsNav = lazy(() => import('@/pages/projects/ProjectsNav'));
+// Team's Remote tree, under its own rows (.design/team-remote-hosts.md §4):
+// the same Projects sidebar section, so lazy for the same reason.
+// oxlint-disable-next-line no-restricted-imports
+const TeamRemoteNav = lazy(() => import('@/pages/remoteHosts/TeamRemoteNav'));
 
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
 const IconWriting = tablerMui(TablerWriting);
@@ -68,7 +73,7 @@ const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[] {
     const { t, i18n } = useTranslation();
     const locale = i18n?.language;
-    const { skillIde, enableGuardrails, enableProjects, enableDesign } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects, enableDesign, enableRemoteHosts, enableTeamRemoteHosts } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const designProjects = useDesignProjects();
@@ -110,6 +115,9 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
     }, []);
     const vmodelOff = hiddenScenarios.has('vmodel');
 
+    // A remote host's page sits under Team, not Workspace, when only Team's
+    // remote switch is on (.design/team-remote-hosts.md G9).
+    const teamHostsOnly = enableTeamRemoteHosts && !enableRemoteHosts;
     return useMemo(() => {
         const claudeCodeProfiles = profiles['claude_code'] || [];
         const profileNavItems: NavItemBase[] = claudeCodeProfiles.map(p => ({
@@ -139,17 +147,6 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 path: teamPath(team),
                 label: team.name || team.slug,
                 subtitle: team.slug,
-                icon: <IconUsers sx={{fontSize: 20}} />,
-            })),
-            // A remote host's chosen Teams (.design/team-remote-hosts.md §4):
-            // after this box's, the host named under each.
-            ...remoteTeams(orderedTeams).map(team => ({
-                path: teamPath(team),
-                label: team.name || team.slug,
-                subtitle: `${team.origin!.host_name} · ${team.slug}`,
-                hint: team.origin!.state === 'online'
-                    ? undefined
-                    : t('teams.remote.hostState', {host: team.origin!.host_name, state: t(`remoteHosts.state.${team.origin!.state}`, {defaultValue: team.origin!.state})}),
                 icon: <IconUsers sx={{fontSize: 20}} />,
             })),
             {path: '#add-team', label: t('layout.addTeam'), icon: <IconPlus sx={{fontSize: 20}} />},
@@ -287,7 +284,15 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 // sidebar slice (.design/ui-redesign.md, 智能网关导航).
                 sections: [
                     { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconAiAgents sx={{ fontSize: 22 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
-                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
+                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'],
+                        // A remote host's page is Team's when only Team's remote switch is on.
+                        claims: p => /^\/agent\/team(?:\/|$)/.test(p) || (teamHostsOnly && p.startsWith('/remote-hosts/')),
+                        footer: enableTeamRemoteHosts ? (onNavigate: () => void) => (
+                            <Suspense fallback={null}>
+                                <TeamRemoteNav onNavigate={onNavigate} />
+                            </Suspense>
+                        ) : undefined,
+                    },
                     // Tools: MCP first, then (after the group divider) Bench, Guardrails, Skills.
                     { key: 'tools', label: t('layout.tools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
                 ],
@@ -355,7 +360,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     </Suspense>
                 ) : undefined,
                 children: [
-                    { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || p.startsWith('/remote-hosts/') || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
+                    { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || (!teamHostsOnly && p.startsWith('/remote-hosts/')) || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
                 ],
             }] as ActivityItem[]),
             // ── Configuration: set once, rarely revisited ──
@@ -413,5 +418,5 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
+    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts, teamHostsOnly, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
 }

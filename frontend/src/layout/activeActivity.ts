@@ -18,6 +18,9 @@ export function resolveActiveActivity(items: ActivityItem[], pathname: string, s
         if (item.path && isActive(item.path)) return item.key;
         if (item.children && isChildActive(item.children)) return item.key;
     }
+    // A page no row lists, claimed by a rail section (a remote host's page under Team).
+    const claimed = items.find(item => item.sections?.some(section => section.claims?.(pathname)));
+    if (claimed) return claimed.key;
     if (saved && items.some(item => item.key === saved)) return saved;
     return 'scenario';
 }

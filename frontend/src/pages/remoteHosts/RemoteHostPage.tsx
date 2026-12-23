@@ -23,6 +23,7 @@ import { fontMono } from '@tingly/ui/theme/fonts';
 import { Add, ArrowBack, Delete, Edit, Folder, FolderOpen, PlayArrow, Refresh, Users } from '@/components/icons';
 import { remoteHostsApi } from '@/features/remoteHosts/api';
 import { useRemoteHosts } from '@/features/remoteHosts/useRemoteHosts';
+import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { RemoteStateLabel } from '@/features/remoteHosts/RemoteStateLabel';
 import type { RemoteProject } from '@/features/remoteHosts/types';
 import RemoteHostDialog from './RemoteHostDialog';
@@ -36,6 +37,9 @@ const isOnline = (state?: string) => state === 'online';
 export default function RemoteHostPage() {
     const { hostId = '' } = useParams();
     const navigate = useNavigate();
+    const { enableRemoteHosts: showProjects, enableTeamRemoteHosts: showTeams } = useFeatureFlags();
+    // Where "back" and a removed host lead: the section this page was reached from.
+    const home = showProjects ? '/workspace' : '/agent/team';
     const { t } = useTranslation();
     const { hosts, error: hostsError, reload: reloadHosts } = useRemoteHosts(true);
     const host = useMemo(() => hosts?.find((h) => h.id === hostId), [hosts, hostId]);
@@ -63,8 +67,8 @@ export default function RemoteHostPage() {
     }, [hostId]);
 
     useEffect(() => {
-        if (isOnline(host?.state)) void loadProjects();
-    }, [host?.state, loadProjects]);
+        if (showProjects && isOnline(host?.state)) void loadProjects();
+    }, [showProjects, host?.state, loadProjects]);
 
     const act = async (fn: () => Promise<unknown>) => {
         setBusy(true);
@@ -85,7 +89,7 @@ export default function RemoteHostPage() {
                     <EmptyState
                         title={t('remoteHosts.notFound')}
                         description={t('remoteHosts.notFoundText')}
-                        primaryAction={{ label: t('common.back'), onClick: () => navigate('/workspace') }}
+                        primaryAction={{ label: t('common.back'), onClick: () => navigate(home) }}
                     />
                 )}
             </Box>
@@ -139,7 +143,7 @@ export default function RemoteHostPage() {
 
             <Stack spacing={2} sx={{ mt: 2.5 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <Button size="small" startIcon={<ArrowBack />} onClick={() => navigate('/workspace')}>{t('remoteHosts.backToWorkspace')}</Button>
+                    <Button size="small" startIcon={<ArrowBack />} onClick={() => navigate(home)}>{showProjects ? t('remoteHosts.backToWorkspace') : t('layout.team')}</Button>
                 </Stack>
 
                 {host.state === 'needs_trust' && host.fingerprint && (
@@ -163,6 +167,8 @@ export default function RemoteHostPage() {
 
                 {loadError && <Alert severity="error">{loadError}</Alert>}
 
+                {/* Each block follows its own switch (G9): a Team-only box sees no projects here. */}
+                {showProjects && (<>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{t('remoteHosts.chosenProjects')}</Typography>
                     {/* New on this host: the ordinary dialogs, sent there (?host=, D14). */}
@@ -230,7 +236,10 @@ export default function RemoteHostPage() {
                     </Surface>
                 )}
 
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pt: 1 }}>
+                </>)}
+
+                {showTeams && (<>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pt: showProjects ? 1 : 0 }}>
                     <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>{t('remoteHosts.chosenTeams')}</Typography>
                     {/* A Team made here lives on the host and joins its chosen Teams (G4). */}
                     <Button size="small" startIcon={<Add />} disabled={!isOnline(host.state)} onClick={() => setNewTeamOpen(true)}>
@@ -294,6 +303,7 @@ export default function RemoteHostPage() {
                         </List>
                     </Surface>
                 )}
+                </>)}
             </Stack>
 
             <RemoteHostDialog
@@ -360,7 +370,7 @@ export default function RemoteHostPage() {
                     setConfirmRemove(false);
                     void act(async () => {
                         await remoteHostsApi.remove(host.id);
-                        navigate('/workspace');
+                        navigate(home);
                     });
                 }}
             />

@@ -10,14 +10,47 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _key }),
 }));
 let enableDesign = false;
+let remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
 vi.mock('../contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true, enableDesign }),
+    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true, enableDesign, ...remote }),
 }));
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: {} }) }));
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [] }));
 vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => ['old', 'newer'].map((id, index) => ({ id, name: id, updatedAt: 10 - index, refs: [] })) }));
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [] }) }));
+
+describe('Team remote tree (.design/team-remote-hosts.md §4, G9)', () => {
+    const teamSection = () => renderHook(() => useActivityItems()).result.current
+        .find((i) => i.key === 'scenario')!.sections!.find((s) => s.key === 'team')!;
+    const workspaceMatch = () => {
+        const item = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'projects')!;
+        return (item.children!.find((c) => c.type !== 'divider') as { match: (p: string) => boolean }).match;
+    };
+
+    it('draws no Remote tree under Team while its switch is off', () => {
+        remote = { enableRemoteHosts: true, enableTeamRemoteHosts: false };
+        expect(teamSection().footer).toBeUndefined();
+        expect(teamSection().claims!('/remote-hosts/h1')).toBe(false);
+        expect(workspaceMatch()('/remote-hosts/h1')).toBe(true);
+    });
+
+    it('adds the tree with Team remote on; a host page stays Workspace’s while Projects remote is on too', () => {
+        remote = { enableRemoteHosts: true, enableTeamRemoteHosts: true };
+        expect(teamSection().footer).toBeTypeOf('function');
+        expect(teamSection().claims!('/remote-hosts/h1')).toBe(false);
+        expect(workspaceMatch()('/remote-hosts/h1')).toBe(true);
+    });
+
+    it('puts a host page under Team when only Team remote is on', () => {
+        remote = { enableRemoteHosts: false, enableTeamRemoteHosts: true };
+        expect(teamSection().claims!('/remote-hosts/h1')).toBe(true);
+        expect(workspaceMatch()('/remote-hosts/h1')).toBe(false);
+        const items = renderHook(() => useActivityItems()).result.current;
+        expect(resolveActiveActivity(items, '/remote-hosts/h1', 'projects')).toBe('scenario');
+        remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
+    });
+});
 
 describe('Workspace rail item', () => {
     const workspace = () => renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'projects')!;

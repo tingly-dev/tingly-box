@@ -237,14 +237,20 @@ keys) be turned on alone.
 
 Reuses existing pieces; no new components.
 
-- **Team sidebar**: this box's Team rows as before, then each host's chosen
-  Teams as ordinary rows whose caption is `<host> · <slug>`; a row of a host
-  that is not connected says the host's state on hover. Grouped headers per
-  host were not used: they would switch the whole Team sidebar to the grouped
-  layout and drop its slug captions and the Add Team popover. Add Team adds a
-  Team to this box. Dashboard, usage and identity filters list this box's
-  Teams only (Q4).
-- **Host page** (`/remote-hosts/{id}`): a Teams block under Projects, with
+- **Team sidebar**: this box's Team rows stay exactly as they are (flat,
+  slug captions, Add Team adds a Team to this box). With **Remote · Team** on,
+  a **Remote** tree follows them in the same scroll: the Workspace sidebar's
+  Remote section (status dot, host name linking to the host page, fold, an
+  **Add remote** "+"), with each host's chosen Teams under its header and
+  **Add teams** (to the host page) when none are chosen. Decided by the user:
+  remote Teams get a tree like Projects', the local list is not changed. The
+  tree is a section footer of the rail's Team section, drawn by the Projects
+  sidebar component, lazy like the Workspace sidebar. Dashboard, usage and
+  identity filters list this box's Teams only (Q4).
+- **Host page** (`/remote-hosts/{id}`): each block follows its switch, the
+  Projects block **Remote · Projects** and the Teams block **Remote · Team**.
+  With only Team's switch on, the page opens without the Projects power-up
+  and sits under Team in the nav (back leads to Team). The Teams block has
   **Add/Manage teams** (the chosen-projects dialog, given `kind="teams"`) and
   **New team** (the name dialog of Duplicate; `POST /api/v2/teams?host=`,
   which the gateway adds to the chosen Teams). The host dialog has an

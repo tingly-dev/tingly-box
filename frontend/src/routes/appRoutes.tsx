@@ -6,7 +6,7 @@ import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, type ComponentType } from 'react';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
+import ExperimentalFeatureGate, { RemoteHostGate } from '@/components/ExperimentalFeatureGate';
 import Layout from '@/layout/Layout';
 // Login is the only pre-auth screen — it's reachable before ProtectedRoute
 // can even evaluate, so it stays eager. Everything else, HelpPage included,
@@ -229,8 +229,9 @@ export const appRoutes = (
             {/* Remote hosts: a remote tingly-box reached over SSH. Its projects
                 open in the ordinary /projects/<host>~<id> pages
                 (.design/remote-hosts.md D14); this is the host's own page.
-                Part of Workspace, gated with it. */}
-            <Route path="/remote-hosts/:hostId" element={<ExperimentalFeatureGate feature="projects"><RemoteHostPage /></ExperimentalFeatureGate>} />
+                Part of Workspace, gated with it, and of Team when its own
+                remote switch is on (.design/team-remote-hosts.md G9). */}
+            <Route path="/remote-hosts/:hostId" element={<RemoteHostGate><RemoteHostPage /></RemoteHostGate>} />
             {/* Legacy Remote Control URL. */}
             <Route path="/remote-agent" element={<LegacyBotsRedirect />} />
             {/* Back-compat: per-platform pages and the pre-split /remote-control/* */}
