@@ -6,6 +6,7 @@
 //   - agent: Real agent CLI runs against mock or real upstreams
 //   - lb: Load-balancing scenario simulator (tier/failover/breaker/affinity)
 //   - duo: Two-instance e2e verification (tb2 gateway → tb1 vmodel), function + memory
+//   - trio: Three-instance e2e (client TB → mid TB → upstream TB), function + load + memory
 //   - catalog: Offline validity check of providers.json / claude.models.json
 package main
 
@@ -32,6 +33,7 @@ type CLI struct {
 	Agent      AgentCmd      `kong:"cmd,help='Run agent e2e tests (use --mock or --providers <file>)'"`
 	Replay     ReplayCmd     `kong:"cmd,help='Replay a captured agent request fixture through the gateway'"`
 	Lb         LbCmd         `kong:"cmd,help='Simulate load-balancing (tier/failover/breaker/affinity) over a request sequence'"`
+	Trio       TrioCmd       `kong:"cmd,help='Three-instance e2e: client TB → mid TB → upstream TB (function, load and memory)'"`
 	Duo        DuoCmd        `kong:"cmd,help='Two-instance e2e verification: tb2 gateway routed to tb1 vmodel (function + memory)'"`
 	Routing    RoutingCmd    `kong:"cmd,help='Smart-routing e2e scenarios on the duo topology (rules via API, wire + trace assertions)'"`
 	Catalog    CatalogCmd    `kong:"cmd,help='Check the validity of the provider / model catalogs'"`
