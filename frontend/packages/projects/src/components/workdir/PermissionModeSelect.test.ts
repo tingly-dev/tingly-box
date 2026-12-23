@@ -11,22 +11,22 @@ afterEach(() => {
 });
 
 describe('loadPermissionModes', () => {
-    it('reads the fixed list once for every page that offers the picker', async () => {
-        m.get.mockResolvedValue({ data: { modes: ['auto', 'plan'] }, response: new Response() });
+    it('reads the fixed list once for every page that offers the picker, narrowed to ask, auto and never ask', async () => {
+        m.get.mockResolvedValue({ data: { modes: ['bypassPermissions', 'acceptEdits', 'auto', 'plan', 'default'] }, response: new Response() });
         const a = await loadPermissionModes();
         const b = await loadPermissionModes();
-        expect(a).toEqual(['auto', 'plan']);
-        expect(b).toEqual(['auto', 'plan']);
+        expect(a).toEqual(['default', 'auto', 'bypassPermissions']);
+        expect(b).toEqual(['default', 'auto', 'bypassPermissions']);
         // Each caller has its own copy.
         expect(a).not.toBe(b);
         expect(m.get).toHaveBeenCalledTimes(1);
     });
 
     it('reads a remote host\'s list apart from this machine\'s (?host=, D14)', async () => {
-        m.get.mockImplementation((_path: string, options?: { fetch?: unknown }) => Promise.resolve({ data: { modes: options?.fetch ? ['plan'] : ['auto', 'plan'] }, response: new Response() }));
-        expect(await loadPermissionModes('dev')).toEqual(['plan']);
-        expect(await loadPermissionModes()).toEqual(['auto', 'plan']);
-        expect(await loadPermissionModes('dev')).toEqual(['plan']);
+        m.get.mockImplementation((_path: string, options?: { fetch?: unknown }) => Promise.resolve({ data: { modes: options?.fetch ? ['default', 'plan'] : ['auto', 'plan'] }, response: new Response() }));
+        expect(await loadPermissionModes('dev')).toEqual(['default']);
+        expect(await loadPermissionModes()).toEqual(['auto']);
+        expect(await loadPermissionModes('dev')).toEqual(['default']);
         expect(m.get).toHaveBeenCalledTimes(2);
     });
 
