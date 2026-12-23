@@ -98,3 +98,14 @@ describe('OverviewBand resizing', () => {
         expect(onNeedsYou).toHaveBeenCalled();
     });
 });
+
+describe('OverviewBand column order', () => {
+    it('puts the most recently updated thread first in each column', () => {
+        const list = [
+            { id: 'o', title: 'Old run', status: 'working', updated_at: '2026-10-20T00:00:00Z' },
+            { id: 'n', title: 'New run', status: 'working', updated_at: '2026-10-22T00:00:00Z' },
+        ] as Thread[];
+        render(<OverviewBand threads={list} open onToggle={() => {}} onOpen={() => {}} onLibrary={() => {}} onLinks={() => {}} />);
+        expect(screen.getAllByText(/ run$/).map((n) => n.textContent)).toEqual(['New run', 'Old run']);
+    });
+});
