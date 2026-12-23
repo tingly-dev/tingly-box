@@ -20,9 +20,12 @@ import (
 
 // Handler serves the Remote host API.
 type Handler struct {
-	cfg     *config.Config
-	mgr     *remotehost.Manager
-	enabled func() bool
+	cfg *config.Config
+	mgr *remotehost.Manager
+	// enabled is the Projects side's switch (remote_hosts), teamsEnabled the
+	// Team side's (team_remote_hosts); the host API is on while either is.
+	enabled      func() bool
+	teamsEnabled func() bool
 	// legacy remembers which hosts serve threads at the old paths.
 	legacy legacyHosts
 	// projects and teams are the gateway policies of Projects' and Team's routes (engine.go).
@@ -38,6 +41,12 @@ func NewHandler(cfg *config.Config, mgr *remotehost.Manager, enabled func() bool
 	h.teams = h.teamsAPI()
 	return h
 }
+
+// SetTeamsEnabled sets the Team side's switch (TeamGateway).
+func (h *Handler) SetTeamsEnabled(f func() bool) { h.teamsEnabled = f }
+
+func (h *Handler) projectsOn() bool { return h.enabled != nil && h.enabled() }
+func (h *Handler) teamsOn() bool    { return h.teamsEnabled != nil && h.teamsEnabled() }
 
 // HostListResponse is every configured host with its status.
 type HostListResponse struct {
@@ -167,7 +176,7 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 }
 
 func (h *Handler) gate(c *gin.Context) {
-	if h.enabled == nil || !h.enabled() || h.mgr == nil {
+	if !(h.projectsOn() || h.teamsOn()) || h.mgr == nil {
 		apierr.Message(c, http.StatusNotFound, "remote hosts is disabled")
 		c.Abort()
 		return

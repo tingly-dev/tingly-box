@@ -236,6 +236,7 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 		} else {
 			s.remoteHosts = mgr
 			rh := remotehostsmodule.NewHandler(s.config, mgr, s.remoteHostsEnabled)
+			rh.SetTeamsEnabled(s.teamRemoteHostsEnabled)
 			mods = append(mods, rh)
 			// One Projects API for every machine: a remote host's ids reach it
 			// through the gateway (D14).

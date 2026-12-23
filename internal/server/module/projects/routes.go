@@ -7,8 +7,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
-	"github.com/tingly-dev/tingly-box/swagger"
 	projectsapp "github.com/tingly-dev/tingly-box/projects"
+	"github.com/tingly-dev/tingly-box/swagger"
 )
 
 // Handler mounts Projects' routes (all under /api/v1/projects) behind user

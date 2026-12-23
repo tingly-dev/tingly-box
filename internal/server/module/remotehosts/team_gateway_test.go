@@ -111,7 +111,9 @@ func teamGatewayEnv(t *testing.T) (*httptest.Server, *fakeTeamRemote, *remotehos
 		t.Fatal(err)
 	}
 
-	h := NewHandler(nil, mgr, func() bool { return true })
+	// Only the Team side is on: the Team gateway runs on its own switch.
+	h := NewHandler(nil, mgr, func() bool { return false })
+	h.SetTeamsEnabled(func() bool { return true })
 	r := gin.New()
 	g := r.Group("/api/v2", h.TeamGateway)
 	g.GET("/teams", func(c *gin.Context) {
@@ -342,4 +344,37 @@ func collectFields(spec map[string]any, v any, seenRef map[string]bool) map[stri
 	}
 	walk(v)
 	return out
+}
+
+// TestTeamGatewayFollowsItsOwnSwitch: with only the Projects side on, a
+// remote Team id is not forwarded (the Team side has its own switch), and
+// the host API itself stays on.
+func TestTeamGatewayFollowsItsOwnSwitch(t *testing.T) {
+	_, fake, mgr := teamGatewayEnv(t)
+	h := NewHandler(nil, mgr, func() bool { return true })
+	if h.teamsOn() || !h.projectsOn() {
+		t.Fatal("switches")
+	}
+	r := gin.New()
+	r.Group("/api/v2", h.TeamGateway).GET("/teams/:team_id/rules", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) })
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	before := fake.last()
+	if _, body := send(t, "GET", srv.URL+"/api/v2/teams/dev~T1/rules", ""); !strings.Contains(body, `"local":"dev~T1"`) || fake.last() != before {
+		t.Fatalf("team side off must not forward: %s", body)
+	}
+	h.SetTeamsEnabled(func() bool { return true })
+	g := gin.New()
+	g.Use(h.gate)
+	g.GET("/x", func(c *gin.Context) { c.Status(204) })
+	h2 := NewHandler(nil, mgr, func() bool { return false })
+	h2.SetTeamsEnabled(func() bool { return true })
+	g2 := gin.New()
+	g2.Use(h2.gate)
+	g2.GET("/x", func(c *gin.Context) { c.Status(204) })
+	rec := httptest.NewRecorder()
+	g2.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
+	if rec.Code != 204 {
+		t.Fatalf("host API with only the Team side on = %d", rec.Code)
+	}
 }

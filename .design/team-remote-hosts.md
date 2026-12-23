@@ -223,6 +223,16 @@ error state ("Projects is off"). It now connects when the remote answers
 `GET /api/v2/teams`, so someone using a host only for Teams need not switch
 its Projects on. A host with neither stays in the error state.
 
+### G9 — Team remote has its own switch (decided)
+
+Two power-ups, not one: `remote_hosts` (**Remote · Projects**) keeps the
+Workspace side, and `team_remote_hosts` (**Remote · Team**) switches the Team
+side on: the Team gateway, the remote tree in the Team sidebar and the Teams
+block of the host page. The hosts themselves (their API, secrets, connections)
+serve both, so they are on while either switch is. Decided by the user; it
+also lets each trust path (running threads on a host, editing its routing and
+keys) be turned on alone.
+
 ## 4. UI
 
 Reuses the Projects remote patterns; no new components.

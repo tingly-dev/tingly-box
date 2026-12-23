@@ -44,7 +44,7 @@ var paramSeg = regexp.MustCompile(`:([A-Za-z0-9_]+)`)
 
 // Gateway is the middleware Projects' routes run after user auth.
 func (h *Handler) Gateway(c *gin.Context) {
-	if h.enabled == nil || !h.enabled() || h.mgr == nil {
+	if !h.projectsOn() || h.mgr == nil {
 		c.Next()
 		return
 	}

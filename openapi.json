@@ -17654,6 +17654,10 @@
           "skill_ide": {
             "type": "boolean",
             "description": "Field skill_ide"
+          },
+          "team_remote_hosts": {
+            "type": "boolean",
+            "description": "Field team_remote_hosts"
           }
         },
         "required": [
@@ -17661,7 +17665,8 @@
           "guardrails",
           "projects",
           "design",
-          "remote_hosts"
+          "remote_hosts",
+          "team_remote_hosts"
         ]
       },
       "AuthValidateResponse": {

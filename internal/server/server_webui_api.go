@@ -338,20 +338,22 @@ type AuthValidateResponse struct {
 // One field per constant.KnownExtensionBoolFlags key (the power-up switches;
 // TestAuthBootFlagsCoverEveryExtensionFlag fails when one is missing).
 type AuthBootFlags struct {
-	SkillIDE    bool `json:"skill_ide"`
-	Guardrails  bool `json:"guardrails"`
-	Projects    bool `json:"projects"`
-	Design      bool `json:"design"`
-	RemoteHosts bool `json:"remote_hosts"`
+	SkillIDE        bool `json:"skill_ide"`
+	Guardrails      bool `json:"guardrails"`
+	Projects        bool `json:"projects"`
+	Design          bool `json:"design"`
+	RemoteHosts     bool `json:"remote_hosts"`
+	TeamRemoteHosts bool `json:"team_remote_hosts"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
 	return &AuthBootFlags{
-		SkillIDE:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
-		Guardrails:  cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
-		Projects:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
-		Design:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
-		RemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		SkillIDE:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:          cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		RemoteHosts:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		TeamRemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionTeamRemoteHosts),
 	}
 }
 

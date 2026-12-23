@@ -85,7 +85,7 @@ func isCatchAll404(raw []byte) bool {
 
 // TeamGateway is the middleware Team's routes run after user auth.
 func (h *Handler) TeamGateway(c *gin.Context) {
-	if h.enabled == nil || !h.enabled() || h.mgr == nil {
+	if !h.teamsOn() || h.mgr == nil {
 		c.Next()
 		return
 	}
