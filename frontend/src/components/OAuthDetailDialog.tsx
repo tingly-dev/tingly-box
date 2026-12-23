@@ -45,11 +45,13 @@ export default function OAuthDetailDialog({open, provider, onClose, onSubmit, on
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [globalProxyUrl, setGlobalProxyUrl] = useState('');
 
+    // Read when opened: the edit dialog is mounted closed under every rule card.
     useEffect(() => {
+        if (!open) return;
         api.getConfig().then(result => setGlobalProxyUrl(result?.data?.http_transport?.global_proxy_url ?? '')).catch(() => {
             // Quick proxy lookup is optional.
         });
-    }, []);
+    }, [open]);
     useEffect(() => {
         if (!open || !provider) return;
         setFormData({

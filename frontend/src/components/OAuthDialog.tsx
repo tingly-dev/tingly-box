@@ -63,8 +63,11 @@ const OAuthDialog = ({open, onClose, onSuccess, autoStartProviderId, reauthProvi
     // providers (Claude Code, Codex) is only useful for remote deployments.
     const [showPortForwardHelp, setShowPortForwardHelp] = useState(false);
 
-    // Load saved proxy URL and global proxy setting from localStorage/config on mount
+    // Load saved proxy URL and global proxy setting from localStorage/config when
+    // first opened: the dialog is mounted closed on every page that can add a
+    // provider, and a read there would be wasted.
     useEffect(() => {
+        if (!open) return;
         const savedProxy = localStorage.getItem('oauth_proxy_url');
         if (savedProxy) {
             setProxyUrl(savedProxy);
@@ -82,7 +85,7 @@ const OAuthDialog = ({open, onClose, onSuccess, autoStartProviderId, reauthProvi
                 setProxyUrl(gp);
             }
         });
-    }, []);
+    }, [open]);
 
     // Save proxy URL to localStorage when it changes
     const handleProxyUrlChange = (value: string) => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isEmptyLimits, type Limits } from './limits/LimitsEditor';
-import { api } from '@/services/api';
+import { useScopeApi, type ScopeApi } from '@/features/scenario/scopeApi';
 import type { Provider, ProviderModelsDataByUuid, ProviderModelData } from '@/types/provider';
 import type { ConfigRecord, FlagSpec, Rule, RuleFlags } from '@/components/RoutingGraphTypes';
 import {
@@ -23,28 +23,32 @@ import { flagDefault, isFlagActive, setFlagValue } from '@/components/rule-card/
 import { formatModelNameWithContext1M } from '@/components/rule-card/modelNameUtils';
 import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
 
-// Module-level cache so we only fetch the flag catalog once per session.
-// `undefined` = never fetched; `[]` = fetched but empty (don't re-fetch).
-let flagRegistryCache: FlagSpec[] | undefined = undefined;
-let flagRegistryPromise: Promise<FlagSpec[]> | null = null;
+// Flag catalog, fetched once per session for each scope (the scenario routes,
+// or a Team's catalog: its machine may not be this one).
+// No entry = never fetched; `[]` = fetched but empty (don't re-fetch).
+const flagRegistryCache = new Map<string, FlagSpec[]>();
+const flagRegistryPromise = new Map<string, Promise<FlagSpec[]>>();
 
-async function loadFlagRegistry(): Promise<FlagSpec[]> {
-    if (flagRegistryCache !== undefined) return flagRegistryCache;
-    if (flagRegistryPromise) return flagRegistryPromise;
-    flagRegistryPromise = (async () => {
+async function loadFlagRegistry(scope: ScopeApi): Promise<FlagSpec[]> {
+    const hit = flagRegistryCache.get(scope.key);
+    if (hit !== undefined) return hit;
+    const pending = flagRegistryPromise.get(scope.key);
+    if (pending) return pending;
+    const promise = (async () => {
         try {
-            const result = await api.getRuleFlagRegistry();
+            const result = await scope.getRuleFlagRegistry();
             const data: FlagSpec[] = Array.isArray(result?.data) ? result.data : [];
-            flagRegistryCache = data;
+            flagRegistryCache.set(scope.key, data);
             return data;
         } catch {
             // Don't cache failures — allow retry on next mount.
             return [];
         } finally {
-            flagRegistryPromise = null;
+            flagRegistryPromise.delete(scope.key);
         }
     })();
-    return flagRegistryPromise;
+    flagRegistryPromise.set(scope.key, promise);
+    return promise;
 }
 
 export interface RuleCardProps {
@@ -148,15 +152,16 @@ export const RuleCard: React.FC<RuleCardProps> = ({
     const [catalogFocusKey, setCatalogFocusKey] = useState<string | undefined>();
     // The "Plugins N" tag in the header opens the list as a popover.
     const [pluginsAnchor, setPluginsAnchor] = useState<HTMLElement | null>(null);
-    const [flagRegistry, setFlagRegistry] = useState<FlagSpec[]>(flagRegistryCache ?? []);
-    const [registryLoaded, setRegistryLoaded] = useState(flagRegistryCache !== undefined);
+    const scope = useScopeApi();
+    const [flagRegistry, setFlagRegistry] = useState<FlagSpec[]>(flagRegistryCache.get(scope.key) ?? []);
+    const [registryLoaded, setRegistryLoaded] = useState(flagRegistryCache.has(scope.key));
     const [registryLoading, setRegistryLoading] = useState(false);
 
     useEffect(() => {
         if (registryLoaded) return;
         let cancelled = false;
         setRegistryLoading(true);
-        loadFlagRegistry()
+        loadFlagRegistry(scope)
             .then((data) => {
                 if (!cancelled) {
                     setFlagRegistry(data);
@@ -169,7 +174,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
         return () => {
             cancelled = true;
         };
-    }, [registryLoaded]);
+    }, [registryLoaded, scope]);
 
     // Handler: Switch routing mode (simple toggle, preserves data)
     const handleRoutingModeSwitch = useCallback(async () => {
@@ -261,7 +266,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
         }
 
         try {
-            const result = await api.deleteRule(rule.uuid);
+            const result = await scope.deleteRule(rule.uuid);
             if (result.success) {
                 showNotification('Rule deleted successfully!', 'success');
                 onRuleDelete(rule.uuid);
@@ -274,7 +279,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
         } finally {
             setDeleteAnchor(null);
         }
-    }, [rule.uuid, onRuleDelete, showNotification]);
+    }, [rule.uuid, onRuleDelete, showNotification, scope]);
 
     const handleOpenFlagEditor = useCallback(() => {
         if (!configRecord) return;

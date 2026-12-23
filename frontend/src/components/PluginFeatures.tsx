@@ -2,10 +2,10 @@ import { Box, Chip, CircularProgress, Popover, Stack, ToggleButton, ToggleButton
 import { alpha, type Theme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
 import { VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing, MCP_PROFILE_FLAG, supportsMCPProfile } from './flags';
-import { useMCPProfiles } from '@/features/mcp/profileStore';
+import { useScopedMCPProfiles } from '@/features/mcp/profileStore';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 import PluginButton from './flags/PluginButton';
 import WebToolDialog from '@/features/webtool/WebToolDialog';
 import { useWebToolSetup } from '@/features/webtool/useWebToolSetup';
@@ -67,7 +67,8 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const baseScenario = scenario.includes(':') ? scenario.split(':')[0] : scenario;
     const isChatShaped = !NON_CHAT_SCENARIOS.has(baseScenario);
     const hasMCP = supportsMCPProfile(scenario);
-    const mcpProfiles = useMCPProfiles();
+    const scope = useScopeApi();
+    const mcpProfiles = useScopedMCPProfiles(scope);
 
     const [effort, setEffort] = useState<string>('');
     const [recordV2Mode, setRecordV2Mode] = useState<string>('');
@@ -91,9 +92,9 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             // (the vision-proxy extension) and the provider list.
             const [flagsResult, cfgResult, providersResult] =
                 await Promise.all([
-                    api.getScenarioFlags(scenario),
-                    api.getScenarioConfig(scenario),
-                    api.getProviders(),
+                    scope.getScenarioFlags(scenario),
+                    scope.getScenarioConfig(scenario),
+                    scope.getProviders(),
                 ]);
 
             const stringFlags: Record<string, string> = flagsResult?.data?.string_flags ?? {};
@@ -125,7 +126,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     ) => (next: string) => {
         if (updating[flagKey] || next === current) return;
         setUpdating(prev => ({ ...prev, [flagKey]: true }));
-        api.setScenarioStringFlag(scenario, flagKey, next)
+        scope.setScenarioStringFlag(scenario, flagKey, next)
             .then(result => (result.success ? setLocal(next) : loadData()))
             .catch(() => loadData())
             .finally(() => setUpdating(prev => ({ ...prev, [flagKey]: false })));
@@ -140,7 +141,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const webToolOn = webTool !== '';
     const saveWebTool = async (on: boolean) => {
         const next = on ? WEB_TOOL_ALL : '';
-        const result = await api.setScenarioStringFlag(scenario, WEB_TOOL_FLAG, next);
+        const result = await scope.setScenarioStringFlag(scenario, WEB_TOOL_FLAG, next);
         if (!result?.success) throw new Error(result?.error || 'Request failed');
         setWebTool(next);
     };
@@ -158,7 +159,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const openWebTool = () => {
         setPanelAnchor(null);
         setWebToolOpen(true);
-        void api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((result) => {
+        void scope.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((result) => {
             if (result?.success && result.data?.value !== undefined) setWebTool(result.data.value);
         }).catch(() => {});
     };
@@ -181,7 +182,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const handleVisionChange = async (next: VisionService | null) => {
         setUpdating(prev => ({ ...prev, vision_proxy_service: true }));
         try {
-            const cfgResult = await api.getScenarioConfig(scenario);
+            const cfgResult = await scope.getScenarioConfig(scenario);
             const cfg = cfgResult?.data || {};
             const extensions = { ...(cfg.extensions || cfg.Extensions || {}) };
             if (next) {
@@ -189,7 +190,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             } else {
                 delete extensions[VISION_PROXY_SERVICE_KEY];
             }
-            const result = await api.setScenarioConfig(scenario, { ...cfg, scenario, extensions });
+            const result = await scope.setScenarioConfig(scenario, { ...cfg, scenario, extensions });
             if (result?.success) {
                 setVisionService(next);
             } else {
@@ -204,7 +205,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
 
     useEffect(() => {
         loadData();
-    }, [scenario]);
+    }, [scenario, scope]);
 
     // One strip summarizing every scenario plugin; clicking it opens a panel
     // to change them. Thinking and Vision Proxy — the ones people actually use —

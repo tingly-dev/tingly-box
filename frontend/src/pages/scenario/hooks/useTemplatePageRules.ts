@@ -1,8 +1,8 @@
 import type { Rule } from '@/components/RoutingGraphTypes.ts';
-import { api } from '@/services/api.ts';
 import type { ProviderModelsDataByUuid } from '@/types/provider.ts';
 import { useCallback, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 export interface UseTemplatePageRulesParams {
     rules: Rule[];
@@ -38,6 +38,7 @@ export const useTemplatePageRules = ({
     scenario,
     loadRules,
 }: UseTemplatePageRulesParams): UseTemplatePageRulesReturn => {
+    const scope = useScopeApi();
     const [providerModelsByUuid, setProviderModelsByUuid] = useState<ProviderModelsDataByUuid>({});
     const [refreshingProviders, setRefreshingProviders] = useState<string[]>([]);
 
@@ -62,7 +63,7 @@ export const useTemplatePageRules = ({
 
         try {
             setRefreshingProviders(prev => [...prev, providerUuid]);
-            const result = await api.updateProviderModelsByUUID(providerUuid);
+            const result = await scope.updateProviderModelsByUUID(providerUuid);
             if (result.success && result.data) {
                 setProviderModelsByUuid((prev: any) => ({
                     ...prev,
@@ -78,7 +79,7 @@ export const useTemplatePageRules = ({
         } finally {
             setRefreshingProviders(prev => prev.filter(p => p !== providerUuid));
         }
-    }, [showNotification]);
+    }, [showNotification, scope]);
 
     // Creates one rule per model, in order, so names stay unique within the
     // batch (a single pick is a batch of one); the list reloads once at the
@@ -103,12 +104,12 @@ export const useTemplatePageRules = ({
                 };
 
                 // Create rule via API (empty string for UUID signals backend to generate new UUID)
-                let result = await api.createRule('', newRuleData);
+                let result = await scope.createRule('', newRuleData);
 
                 // If backend reports name conflict, retry once with a random suffix
                 if (!result?.success && result?.error?.includes('already exists')) {
                     newRuleData.request_model = `${newRuleData.request_model}-${uuidv4().slice(0, 6)}`;
-                    result = await api.createRule('', newRuleData);
+                    result = await scope.createRule('', newRuleData);
                 }
 
                 if (!result?.success) {
@@ -147,7 +148,7 @@ export const useTemplatePageRules = ({
             );
         }
         return created.map(r => r.uuid);
-    }, [scenario, rules, onRulesChange, showNotification, loadRules]);
+    }, [scenario, rules, onRulesChange, showNotification, loadRules, scope]);
 
     return {
         providerModelsByUuid,

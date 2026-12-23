@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '@/services/api';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 import type { ConfigRecord, Rule, SmartRouting } from '@/components/RoutingGraphTypes';
 import {
     ruleToConfigRecord,
@@ -100,6 +100,7 @@ export function useRuleCardData({ rule, providers }: UseRuleCardDataProps) {
  */
 export function useRuleAutoSave({ rule, onRuleChange, showNotification }: UseRuleAutoSaveProps) {
     const { t } = useTranslation();
+    const scope = useScopeApi();
     const autoSave = useCallback(
         async (newConfigRecord: ConfigRecord): Promise<boolean> => {
             if (!isConfigRecordReadyForSave(newConfigRecord)) {
@@ -113,7 +114,7 @@ export function useRuleAutoSave({ rule, onRuleChange, showNotification }: UseRul
                     ruleData.lb_tactic = lbTactic;
                 }
 
-                const result = await api.updateRule(rule.uuid, ruleData);
+                const result = await scope.updateRule(rule.uuid, ruleData);
                 if (result.success) {
                     // Prefer the persisted values echoed by the server — it may
                     // normalize the rule (e.g. Claude Desktop request models get
@@ -144,7 +145,7 @@ export function useRuleAutoSave({ rule, onRuleChange, showNotification }: UseRul
                 return false;
             }
         },
-        [rule, onRuleChange, showNotification, t]
+        [rule, onRuleChange, showNotification, t, scope]
     );
 
     // Both commit paths normalize tiers (contiguous from 0, per pool) before

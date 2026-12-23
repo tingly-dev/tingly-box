@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
-import { api } from '@/services/api.ts';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 /**
  * Hook for managing rules in scenario pages
  * Handles rule loading, changes, and deletion with proper state tracking
  */
 export const useRuleManagement = () => {
+    const scope = useScopeApi();
     const [rules, setRules] = useState<any[]>([]);
     const [loadingRule, setLoadingRule] = useState(true);
     const [newlyCreatedRuleUuids, setNewlyCreatedRuleUuids] = useState<Set<string>>(new Set());
@@ -30,7 +31,7 @@ export const useRuleManagement = () => {
             return;
         }
 
-        const result = await api.getRules(scenario);
+        const result = await scope.getRules(scenario);
         if (result && result.success) {
             // Ensure data is an array to prevent crashes
             const ruleData = Array.isArray(result.data) ? result.data : [];
@@ -40,7 +41,7 @@ export const useRuleManagement = () => {
             setRules([]);
         }
         setLoadingRule(false);
-    }, []);
+    }, [scope]);
 
     return {
         rules,

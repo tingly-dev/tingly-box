@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
-import api from '../services/api';
 import type { ProviderModelData, ProviderModelsDataByUuid } from '../types/provider';
 import { useNewModels } from './useNewModels';
 import { createEventSystem } from '../utils/eventSystem';
 import { usePageVisibility } from './usePageVisibility';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 // Event types for cross-tab model cache synchronization
 type ModelCacheEvent =
@@ -17,6 +17,7 @@ const modelCacheEvent = createEventSystem<ModelCacheEvent>('tingly_model_cache',
 
 // Custom hook to manage provider models
 export const useProviderModels = () => {
+    const scope = useScopeApi();
     const [providerModels, setProviderModels] = useState<ProviderModelsDataByUuid>({});
     const [cacheMeta, setCacheMeta] = useState<{ [providerUuid: string]: { expiresAt: string; source: string } }>({});
     const [refreshingProviders, setRefreshingProviders] = useState<Set<string>>(new Set());
@@ -44,7 +45,7 @@ export const useProviderModels = () => {
         setRefreshingProviders(prev => new Set(prev).add(providerUuid));
 
         try {
-            const result = await api.getProviderModelsByUUID(providerUuid);
+            const result = await scope.getProviderModelsByUUID(providerUuid);
 
             if (result.success && result.data) {
                 const data = result.data;
@@ -82,7 +83,7 @@ export const useProviderModels = () => {
         }
 
         return null;
-    }, [providerModels, cacheMeta, refreshingProviders, isCacheValid]);
+    }, [providerModels, cacheMeta, refreshingProviders, isCacheValid, scope]);
 
     // Refresh models for a provider (POST - force fetch from provider API)
     const refreshModels = useCallback(async (providerUuid: string): Promise<ProviderModelData | null> => {
@@ -104,7 +105,7 @@ export const useProviderModels = () => {
             const oldModels = providerModels[providerUuid]?.models || [];
 
             // Force refresh from provider API
-            const result = await api.updateProviderModelsByUUID(providerUuid);
+            const result = await scope.updateProviderModelsByUUID(providerUuid);
 
             if (result.success && result.data) {
                 // Detect and store new models
@@ -149,7 +150,7 @@ export const useProviderModels = () => {
         }
 
         return null;
-    }, [refreshingProviders, providerModels, detectAndStoreNewModels]);
+    }, [refreshingProviders, providerModels, detectAndStoreNewModels, scope]);
 
     // Update models for a provider (manual set, e.g., from websocket or external source)
     const setModels = useCallback((providerUuid: string, models: ProviderModelData) => {

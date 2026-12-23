@@ -6,9 +6,9 @@ import ModelSelectDialog, { type ProviderSelectTabOption } from '@/components/Mo
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
 import type { ConfigRecord, Rule } from '@/components/RoutingGraphTypes.ts';
 import { v4 as uuidv4 } from 'uuid';
-import api from "@/services/api.ts";
 import { useStableComponent } from '@/hooks/useStableComponent';
 import { buildRuleUpdatePayload } from '@/components/rule-card/ruleUpdatePayload';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 export interface ModelSelectOptions {
     ruleUuid: string;
@@ -38,6 +38,7 @@ interface ModelSelectDialogProps {
 }
 
 export const useModelSelectDialog = (options: UseModelSelectDialogOptions) => {
+    const scope = useScopeApi();
     const {
         providers,
         rules,
@@ -231,7 +232,7 @@ export const useModelSelectDialog = (options: UseModelSelectDialogOptions) => {
         if (rule && updated) {
             const ruleData = buildRuleUpdatePayload(rule, updated);
 
-            api.updateRule(rule.uuid, ruleData).then((result) => {
+            scope.updateRule(rule.uuid, ruleData).then((result) => {
                 if (result.success) {
                     showNotification(`Configuration saved successfully`, 'success');
                     if (onRuleChange) {
@@ -262,7 +263,7 @@ export const useModelSelectDialog = (options: UseModelSelectDialogOptions) => {
         setCurrentAddTier(undefined);
         currentSmartRuleIndexRef.current = null;
         editingServiceContextRef.current = null;
-    }, [currentConfigRecord, currentAddTier, currentRuleUuid, mode, editingServiceUuid, rules, onRuleChange, showNotification, multiSelect, onCreateFromModels]);
+    }, [currentConfigRecord, currentAddTier, currentRuleUuid, mode, editingServiceUuid, rules, onRuleChange, showNotification, multiSelect, onCreateFromModels, scope]);
 
     // Get selected provider and model for pre-selection
     const getSelectedProvider = useCallback(() => {

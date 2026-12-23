@@ -3,8 +3,10 @@ import { api } from '../../services/api';
 import type { Provider } from '../../types/provider';
 import { notify } from '@/utils/notify';
 import { writeToClipboard } from '@tingly/ui/utils/clipboard';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 export const useFunctionPanelData = () => {
+    const scope = useScopeApi();
     const [showTokenModal, setShowTokenModal] = useState(false);
     const [generatedToken, setGeneratedToken] = useState<string>('');
     const [apiKey, setApiKey] = useState<string>('');
@@ -28,20 +30,22 @@ export const useFunctionPanelData = () => {
         }
     }, [showNotification]);
 
+    // The instance's own model token; a Team page never shows it (members use Team Keys).
     const loadToken = useCallback(async () => {
+        if (!scope.instanceWide) return;
         const result = await api.getToken();
         if (result.token) {
             setApiKey(result.token);
         }
-    }, []);
+    }, [scope]);
 
     const loadProviders = useCallback(async () => {
-        const result = await api.getProviders();
+        const result = await scope.getProviders();
         if (result.success) {
             setProviders(result.data);
         }
         setLoading(false);
-    }, []);
+    }, [scope]);
 
     const loadData = useCallback(async () => {
         await Promise.all([loadToken(), loadProviders()]);
