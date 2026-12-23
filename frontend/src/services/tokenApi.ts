@@ -23,7 +23,8 @@ async function teamApiCall<T>(
         const client = await getClient();
         const headers = await getAuthHeaders();
         const {data, error, response} = await call(client, headers);
-        if (data === undefined || error !== undefined) {
+        // Successful mutations can return 204 No Content with no data.
+        if (!response.ok || error !== undefined) {
             return {success: false, error: {message: errorMessage(error) || `request failed (${response.status})`}};
         }
         return {success: true, data};
