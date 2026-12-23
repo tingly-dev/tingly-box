@@ -3630,9 +3630,9 @@ export const handlers = [
     // ============================================
     // Usage Stats API (v1)
     // ============================================
-    http.get('/api/v1/teams', () => HttpResponse.json({teams: mockTeams})),
+    http.get('/api/v2/teams', () => HttpResponse.json({teams: mockTeams})),
 
-    http.post('/api/v1/teams', async ({request}) => {
+    http.post('/api/v2/teams', async ({request}) => {
         const body = await request.json() as any
         const used = new Set(mockTeams.map((team) => /^t(\d+)$/.exec(team.slug)?.[1]).filter(Boolean).map(Number))
         let number = 1
@@ -3642,7 +3642,7 @@ export const handlers = [
         return HttpResponse.json(team, {status: 201})
     }),
 
-    http.post('/api/v1/teams/:teamId/duplicate', async ({params, request}) => {
+    http.post('/api/v2/teams/:teamId/duplicate', async ({params, request}) => {
         const body = await request.json().catch(() => ({})) as any
         const source = mockTeams.find((team) => team.id === params.teamId)
         if (!source) return HttpResponse.json({error: {message: `team '${params.teamId}' not found`, type: 'invalid_request_error'}}, {status: 404})
@@ -3658,19 +3658,19 @@ export const handlers = [
         return HttpResponse.json(team, {status: 201})
     }),
 
-    http.put('/api/v1/teams/:teamId', async ({params, request}) => {
+    http.put('/api/v2/teams/:teamId', async ({params, request}) => {
         const body = await request.json() as any
         mockTeams = mockTeams.map((team) => team.id === params.teamId ? {...team, ...body, updated_at: new Date().toISOString()} : team)
         return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
     }),
 
-    http.put('/api/v1/teams/:teamId/:action', ({params}) => {
+    http.put('/api/v2/teams/:teamId/:action', ({params}) => {
         const enabled = params.action === 'enable'
         mockTeams = mockTeams.map((team) => team.id === params.teamId ? {...team, enabled} : team)
         return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
     }),
 
-    http.delete('/api/v1/teams/:teamId', ({params}) => {
+    http.delete('/api/v2/teams/:teamId', ({params}) => {
         mockTeams = mockTeams.filter((team) => team.id !== params.teamId)
         return new HttpResponse(null, {status: 204})
     }),

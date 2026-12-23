@@ -1,6 +1,8 @@
 # Team on remote hosts
 
-> Status: **proposed** — nothing here is decided until the user reviews it.
+> Status: **T1–T5 decided and built** (user: no compatibility layer, the
+> Team API moves to `/api/v2/teams`); the gateway (§3) and UI (§4) are
+> still proposed.
 > Builds on [remote-hosts.md](./remote-hosts.md) (D14 gateway) and
 > [team.md](./team.md) (Team, Sharing Keys). Endpoint audit:
 > [.research/team-endpoints-inventory.md](../.research/team-endpoints-inventory.md).
@@ -30,29 +32,32 @@ through the tunnel.
 
 ## 2. Decisions: the Team API
 
-### T1 — Every call the Team pages make lives under `/api/v1/teams` (proposed)
+### T1 — Every call the Team pages make lives under `/api/v2/teams` (decided)
 
 The Team pages (Team page, Team Keys, the Team limits and log dialogs) call
-only `/api/v1/teams…`. A frontend test lists the `api.*` methods the Team page
+only `/api/v2/teams…`. A new version, not `/api/v1/teams`: the API change is
+allowed, so Team gets a clean surface instead of v1 routes plus aliases.
+A frontend test lists the `api.*` methods the Team page
 tree may use, so a borrowed route cannot slip back in.
 
 Why: the gateway works by route group and route table (D14). One prefix means
 one group to mount it on and one table that names every forwardable route, the
 way `/api/v1/projects` does for Projects.
 
-### T2 — Team-rooted addressing: the Team id is in the path of every Team-scoped route (proposed)
+### T2 — Team-rooted addressing: the Team id is in the path of every Team-scoped route (decided)
 
-Each alias names its Team in the path, and the server derives everything else
+Each Team route names its Team in the path, and the server derives everything else
 from it:
 
 | Alias | Replaces |
 |---|---|
 | `GET/POST /teams/{team_id}/rules`, `PUT/DELETE /teams/{team_id}/rules/{rule_id}`, `POST /teams/{team_id}/rules/reorder` | `/rules?scenario=`, `/rule`, `/rule/:uuid`, `/rules/reorder` |
-| `GET/POST /teams/{team_id}/scenario`, `GET /teams/{team_id}/flags`, `GET/PUT /teams/{team_id}/string-flags/{flag}` | `/scenario/:scenario…` |
+| `GET/PUT /teams/{team_id}/scenario`, `GET /teams/{team_id}/flags`, `GET/PUT /teams/{team_id}/string-flags/{flag}` | `/scenario/:scenario…` |
 | `GET /teams/keys` (all Teams), `GET/POST /teams/{team_id}/keys`, `DELETE /teams/{team_id}/keys/{token_id}`, `PUT …/enable·disable`, `PUT …/move` `{team_id}`, `PUT/DELETE …/permissions/{p}` | `/tokens…` |
-| `GET /teams/{team_id}/limits`, `PUT /teams/{team_id}/limits/{team\|team_member}`, `GET/PUT /teams/{team_id}/keys/{token_id}/limits`, `GET /teams/{team_id}/limits/status` | `/limit-policies…`, `/limits/status` |
-| `GET /teams/{team_id}/usage/records·stats`, `GET /teams/{team_id}/usage/members` | `/usage/records·stats?scenario=` and `?team_id=` |
-| `GET /teams/{team_id}/requests`, `…/requests/{id}`, `…/traces/{trace_id}` | `/requests?scenario=`, `/requests/:id`, `/traces/:id` |
+| `GET /teams/{team_id}/limits?kind=team\|team_member`, `PUT /teams/{team_id}/limits/{team\|team_member}`, `GET/PUT /teams/{team_id}/keys/{token_id}/limits`, `GET /teams/keys/limits`, `GET /teams/limits/status` | `/limit-policies…`, `/limits/status` |
+| `GET /teams/{team_id}/usage/records·stats` | `/usage/records·stats?scenario=` |
+| `GET /teams/{team_id}/requests`, `…/requests/{request_id}`, `…/requests/{request_id}/trace` | `/requests?scenario=`, `/requests/:id`, `/traces/:id` |
+| `GET/POST /teams`, `PUT/DELETE /teams/{team_id}`, `…/enable·disable`, `…/duplicate` | `/api/v1/teams…` (removed) |
 
 The scenario (`team` for the default Team, `team:<uuid>` otherwise, team.md
 §5) is computed by the server from `team_id`; the client never sends it.
@@ -60,38 +65,44 @@ The scenario (`team` for the default Team, `team:<uuid>` otherwise, team.md
 Why: (1) the host is decided by one path segment, `<host>~<team_id>`, so rule,
 token and request ids inside a Team route can stay the host's own (§3 G2);
 (2) it removes the composite `team:<uuid>` string, which the gateway's
-whole-value id strip cannot see into; (3) it lets each alias check ownership
+whole-value id strip cannot see into; (3) it lets each route check ownership
 (the rule is in this Team's scenario, the key belongs to this Team, the
 request record was this Team's), which the borrowed routes never did because
 they take any uuid.
 
-### T3 — Aliases are thin wrappers over the existing services, not moved handlers (proposed)
+### T3 — Team routes delegate to the borrowed routes' handlers; no compatibility layer (decided)
 
-The new handlers live in `internal/server/module/team`, take narrow
-interfaces to the services the old handlers use (rule config, token store,
-limit policies, usage store, request log) and add only: resolve the Team,
-derive the scenario, check ownership, then call the same code. The old routes
-stay exactly as they are: the Agent pages, Credentials, Dashboard and CLI use
-them for every other scenario.
+`internal/server/module/team` (`api.go`) adds only what is Team's: resolve the
+Team, derive the scenario, check ownership, overwrite the scope in the
+path parameters, query or JSON body (a client-sent `scenario`, `team_id` or
+limit `ref` is replaced, never trusted), and then run the handler of the
+borrowed route, found in the engine's route list by method and path on first
+use. A request-log record is read through its handler and refused unless its
+scenario is the Team's; its trace is reached only through such a record.
+`TestAliasTargetsExist` fails when a borrowed route leaves the root spec.
 
-Rejected: registering the same handler on a second path (keeps the scenario a
-client parameter and skips the ownership checks); moving the handlers into
-Team (the other pages still need them, so they would be duplicated or
-re-exported back).
+The borrowed routes stay as they are for every other page (Agent pages,
+Credentials, Dashboard, CLI). Only `/api/v1/teams…` is removed, with no
+alias: it was Team's alone.
 
-### T4 — A small read-only "machine catalog" under `/teams/catalog` (proposed)
+Rejected: injecting each borrowed handler into Team (a dozen constructor
+arguments from modules built in different places, for the same behaviour);
+moving the handlers into Team (the other pages still need them); registering
+the same handler on a second path (keeps the scenario a client parameter and
+skips the ownership checks).
+
+### T4 — A small read-only "machine catalog" under `/teams/catalog` (decided)
 
 A Team rule points at the providers of the machine the Team lives on, so the
 rule cards need that machine's provider list and models. Team gets read
-aliases for exactly that:
-`GET /teams/catalog/providers[/{uuid}]`, `GET /teams/catalog/providers/{uuid}/models`,
-`POST /teams/catalog/providers/{uuid}/models/refresh`,
-`POST /teams/catalog/provider-quota[/{uuid}/refresh]`,
-`GET /teams/catalog/rule-flags`, `GET /teams/catalog/mcp-profiles`,
+routes for exactly that:
+`GET /teams/catalog/providers[/{uuid}]`, `GET/POST /teams/catalog/providers/{uuid}/models`
+(POST refetches from upstream), `POST /teams/catalog/provider-quota[/{uuid}/refresh]`,
+`GET /teams/catalog/rule-flags`, `GET /teams/catalog/mcp`,
 `GET /teams/catalog/webtool`.
 
-Provider **writes** (add, edit, import, OAuth, probe, onboarding paste) are
-not aliased. On a local Team they keep using today's routes (the shortcut to
+Provider **writes** (add, edit, import, OAuth, probe, onboarding paste) get
+no Team route. On a local Team they keep using today's routes (the shortcut to
 add a provider from a rule card stays); on a remote Team those shortcuts are
 hidden and the page says providers are managed on that host. The bundled
 provider catalog and icons stay local (shipped data, not machine state); the
@@ -103,11 +114,13 @@ machine that handles it; forwarding them widens the trust boundary far beyond
 "manage Teams" (risk R1) and remote-hosts.md §10 keeps provider
 configuration out of scope.
 
-### T5 — Spec and codegen (proposed)
+### T5 — Spec and codegen (decided)
 
-The aliases are ordinary swagger routes (tag `teams`) in the root
-`openapi.json`; the frontend client is regenerated (`task codegen`). Nothing
-changes in `projects/openapi.json`. Old routes keep their spec entries.
+The Team routes are ordinary swagger routes (tag `teams`) on a `/api/v2`
+group of Team's own (so a gateway middleware can sit on Team alone) in the
+root `openapi.json`; the frontend client is regenerated. Nothing changes in
+`projects/openapi.json`. The Team list model is `TeamListResponse`: a bare
+`ListResponse` collided with the credentials module's in the spec.
 
 ## 3. Decisions: the Team gateway
 
@@ -182,12 +195,12 @@ foreground access.
 | Usage, request logs, traces of the Team | Provider catalog data and icons (bundled) |
 | That host's providers and models (read-only, T4) | Provider writes, OAuth, probes, onboarding |
 
-### G7 — Version skew: a host without the aliases is "too old", no translation (proposed)
+### G7 — Version skew: a host without `/api/v2/teams` is "too old", no translation (proposed)
 
-A remote whose tingly-box predates T1 answers `404` on the aliases. The
+A remote whose tingly-box predates T1 answers `404` on `/api/v2/teams`. The
 gateway probes once per host per minute (as `legacy.go` does) and answers the
 page with a clear `409`-style state "Team needs tingly-box ≥ <version> on this
-host". It does **not** translate aliases back to the old routes: that would put
+host". It does **not** translate Team routes back to the old ones: that would put
 the composite scenario back on the wire and lose the ownership checks of T2.
 A newer remote with extra routes is fine: this box forwards only what its own
 table lists.
@@ -226,8 +239,8 @@ Reuses the Projects remote patterns; no new components.
   for remote Teams rather than forwarded. Provider-model refresh and quota
   refresh do run on the remote (outbound calls from the remote, using its
   keys); that is intended.
-- **R3 — Ownership checks are new behaviour.** The aliases refuse a rule or
-  key of another Team (`404`). The old routes keep accepting any uuid, so the
+- **R3 — Ownership checks are new behaviour.** The Team routes refuse a rule,
+  key or request record of another Team (`404`). The old routes keep accepting any uuid, so the
   other pages are unchanged; only the Team pages get stricter.
 - **R4 — Version skew.** Both ends must have T1 (G7). Mixed versions show a
   clear state, not broken pages.
@@ -252,9 +265,6 @@ Reuses the Projects remote patterns; no new components.
 - **Q4** `/dashboard/users` (member usage): leave it local in this work, or
   merge hosts later? (Recommended: local now; a remote Team's member usage is
   reachable from its page via `/teams/{id}/usage/members`.)
-- **Q5** Should the old borrowed routes reject Team scenarios once the Team
-  pages have moved (one way in)? (Recommended: no; CLI and Agent tooling use
-  them, and T3 keeps them unchanged.)
 
 ## 7. Rejected options
 
@@ -263,5 +273,5 @@ Reuses the Projects remote patterns; no new components.
 | Forward the borrowed routes as they are | Their scope is a scenario string or a bare uuid; the gateway cannot route them by host, and the table would open half the control plane. |
 | A generic `/remote-hosts/{id}/proxy/*` for Team | Removed for Projects for the same reason: an open relay, not auditable. |
 | Prefix every `id`/`*_id` as Projects does | Needs strip rules for provider uuids and limit refs; Team-rooted paths make it unnecessary (G2). |
-| Translate aliases to old routes for old hosts | Reintroduces the composite scenario and skips ownership checks (G7). |
+| Translate Team routes to old routes for old hosts | Reintroduces the composite scenario and skips ownership checks (G7). |
 | Forward provider writes and OAuth | Widens the boundary to API keys and a remote callback server (T4, R1). |
