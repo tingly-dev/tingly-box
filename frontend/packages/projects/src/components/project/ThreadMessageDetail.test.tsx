@@ -39,6 +39,41 @@ describe('thread message detail integration', () => {
         expect(screen.getByText('Hello from IM').closest('[data-block]')?.querySelector('.message-footer')).toHaveTextContent('im.source');
         expect(screen.getByText('Hello from web').closest('[data-block]')).not.toHaveTextContent('im.source');
     });
+    it('preserves header status while hiding lifecycle content in concise mode', async () => {
+        render(<ThreadPanel {...props} folder thread={{ ...thread, cwd: '/repo' }} events={[
+            event('u', 'user', 'Normal message'),
+            event('s', 'system', 'Stopped.'),
+            event('e', 'error', 'Visible error'),
+        ]} liveTasks={[{task_id: 'bg', task_type: 'local_bash', description: 'Background command'}]} />);
+        expect(screen.getByText('Stopped.')).toBeInTheDocument();
+        expect(screen.getByText('session.tasksRunning')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', {name: 'messageDetail.concise'}));
+        expect(screen.queryByText('Stopped.')).toBeNull();
+        expect(screen.getByText('Normal message')).toBeInTheDocument();
+        expect(screen.getByText('Visible error')).toBeInTheDocument();
+        expect(screen.getByText('session.tasksRunning')).toBeInTheDocument();
+        expect(screen.getByText('thread.status.waiting')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', {name: 'common.more'}));
+        expect(screen.queryByRole('menuitem', {name: 'session.backgroundTasks'})).toBeNull();
+        fireEvent.keyDown(screen.getByRole('menu'), {key: 'Escape'});
+        fireEvent.click(screen.getByRole('button', {name: 'rail.title'}));
+        expect(screen.queryByText('session.backgroundTasks')).toBeNull();
+        expect(screen.queryByText('rail.status')).toBeNull();
+        await act(async () => fireEvent.click(screen.getByRole('button', {name: 'rail.close'})));
+        await act(async () => fireEvent.click(screen.getByRole('button', {name: 'messageDetail.detailed'})));
+        await act(async () => fireEvent.click(screen.getByRole('button', {name: 'rail.title'})));
+        expect(screen.getByText('Stopped.')).toBeInTheDocument();
+        expect(screen.getByText('session.backgroundTasks')).toBeInTheDocument();
+    });
+
+    it('keeps the header background task button operable in concise mode', async () => {
+        localStorage.setItem('tingly-project.thread.messageDetail', 'concise');
+        render(<ThreadPanel {...props} folder thread={{ ...thread, cwd: '/repo' }} liveTasks={[{task_id: 'bg', task_type: 'local_bash', description: 'Background command'}]} />);
+        await act(async () => fireEvent.click(screen.getByText('session.tasksRunning')));
+        expect(screen.getByText('Background command')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'tasks.stopTask'})).toBeVisible();
+    });
+
     it.each([false, true])('filters paired calls but retains the actual response path (folder=%s)', async (folder) => {
         const requestId = `permission-${folder}`;
         const currentEvents = events.map((e) => e.kind === 'approval' ? { ...e, payload: e.payload!.replace('permission', requestId) } : e);
