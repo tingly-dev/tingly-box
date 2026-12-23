@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { projectDirectories, primaryPath, RepoField, type RepoEntry } from './RepoField';
 import { NewProjectDialog } from './NewProjectDialog';
@@ -16,6 +16,30 @@ vi.mock('../common/DirectoryPicker', () => ({
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const inspectOk = () => m.post.mockResolvedValue({ data: { ok: true, root: '/picked/repo', kind: 'git', branch: 'main', dirty: false }, response: new Response() });
+
+it('switches a directory mode in one click, preserves other directories, and keeps a selection', () => {
+    const entries: RepoEntry[] = [
+        { root: '/repo', branch: 'main', kind: 'git', workspace_mode: 'worktree' },
+        { root: '/docs', branch: '', kind: 'directory', workspace_mode: 'shared' },
+    ];
+    const change = vi.fn();
+    const { rerender } = render(<RepoField value={entries} onChange={change} />);
+    const mode = screen.getByRole('group', { name: 'repo.mode /repo' });
+    const shared = within(mode).getByRole('button', { name: 'shared dir' });
+    const worktree = within(mode).getByRole('button', { name: 'git worktree' });
+    expect(worktree).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(worktree);
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.click(shared);
+    expect(change).toHaveBeenCalledWith([{ ...entries[0], workspace_mode: 'shared' }, entries[1]]);
+    rerender(<RepoField value={change.mock.calls[0][0]} onChange={change} />);
+    expect(shared).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(worktree);
+    expect(change).toHaveBeenLastCalledWith(entries);
+    const folder = screen.getByRole('group', { name: 'repo.mode /docs' });
+    expect(within(folder).getByRole('button', { name: 'shared dir' })).toHaveAttribute('aria-pressed', 'true');
+    for (const button of within(folder).getAllByRole('button')) expect(button).toBeDisabled();
+});
 
 const renderField = (value: RepoEntry[] = []) => {
     const change = vi.fn();

@@ -182,7 +182,7 @@ it('saves a newly selected primary without changing other modes', async () => {
     m.get.mockResolvedValue({ data: {}, response: new Response() });
     m.patch.mockResolvedValue({ data: p, response: new Response() });
     render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="directories" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
-    expect(screen.getByRole('combobox', { name: 'repo.mode /docs' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(screen.getByRole('group', { name: 'repo.mode /docs' })).getByRole('button', { name: 'git worktree' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'repo.makePrimary' }));
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.objectContaining({ params: { path: { id: 'p' } }, body: expect.objectContaining({ directories: [{ path: '/git', workspace_mode: 'worktree' }, { path: '/docs', workspace_mode: 'shared' }], primary_repo_path: '/docs' }) })));
