@@ -33,6 +33,7 @@ import { radius } from '@tingly/ui/theme/radius';
 // same order, omitting tabs whose contents belong to a single project.
 const SETTINGS_TABS = [
     { id: 'basic', label: 'tabBasic', defaults: true },
+    { id: 'directories', label: 'tabDirectories', defaults: false },
     { id: 'automation', label: 'tabAutomation', defaults: true },
     { id: 'prompt', label: 'tabPrompt', defaults: true },
     { id: 'memory', label: 'tabMemory', defaults: false },
@@ -394,9 +395,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const { session } = useProjectsHost();
     const notify = useNotify();
     const defaults = useContext(DefaultsMode);
-    // Its directories are on the machine it is on (D14).
-    const machineScope = useMachine();
-    const machine = machineScope ?? (defaults ? undefined : hostOf(project.id));
     const [name, setName] = useState(project.name);
     const [goal, setGoal] = useState(project.goal);
     const [coord, setCoord] = useState(project.coordinator_model);
@@ -439,13 +437,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
-    const initialRepos = projectDirectories(project);
-    const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
-    const [primary, setPrimary] = useState(primaryPath(project));
-    // The Project files tab reads these directories; off until turned on here.
-    const savedFiles = !!project.config?.project_files;
-    const [filesOn, setFilesOn] = useState(savedFiles);
-    const filesDirty = !defaults && filesOn !== savedFiles;
 
     useEffect(() => setName(project.name), [project.name]);
     useEffect(() => setGoal(project.goal), [project.goal]);
@@ -457,28 +448,13 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setThreadEffort((project.thread_effort || '') as Effort), [project.thread_effort]);
     useEffect(() => setMode((project.thread_permission_mode || 'auto') as Mode), [project.thread_permission_mode]);
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
-    useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
-    useEffect(() => setFilesOn(savedFiles), [savedFiles]);
-    // A directory's remote page is recorded when it is added; a remote changed
-    // later (or a directory added before pages were recorded) is caught up here,
-    // by hand. The rows keep any edit begun meanwhile.
-    const [readingRemotes, setReadingRemotes] = useState(false);
-    const readRemotes = () => {
-        setReadingRemotes(true);
-        unwrap(api.POST('/api/v1/projects/{id}/directories/remotes', { params: { path: { id: project.id } } })).then((p) => {
-            const pages = new Map((p.repos ?? []).map((r) => [r.path, r.remote_url]));
-            setRepos((rows) => rows.map((r) => pages.has(r.root) ? { ...r, remote_url: pages.get(r.root) } : r));
-        }).catch((e: Error) => notify(e.message, 'error')).finally(() => setReadingRemotes(false));
-    };
 
     const runningValue = /^\d+$/.test(maxRunning.trim()) ? Number(maxRunning) : NaN;
     const runningInvalid = !(runningValue >= 1 && runningValue <= maxLimit);
-    const dirPayload = directoryPayload(repos, primary);
-    const dirDirty = JSON.stringify(dirPayload) !== JSON.stringify(directoryPayload(projectDirectories(project), primaryPath(project)));
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || dirDirty || filesDirty
+        || runningValue !== project.max_running_threads
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
     const canSave = (defaults || !!name.trim()) && !runningInvalid;
 
@@ -501,20 +477,15 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const tabDefaults = useTabDefaults(project, basicDefaultsOf, fillDefaults);
     const discard = () => {
         setName(project.name); setGoal(project.goal); fillDefaults(project);
-        setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); setFilesOn(savedFiles);
     };
 
     const save = () => {
         const body: Patch = {
-            // The defaults hold no name, goal or directories.
+            // The defaults hold no name or goal.
             ...(defaults ? {} : { name, goal }),
             coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
             thread_permission_mode: mode, max_running_threads: runningValue,
-            // The directory list goes only when it changed: the server checks
-            // the directories a save names, so a rename need not wait on them.
-            ...(dirDirty && !defaults ? dirPayload : {}),
-            ...(filesDirty ? { config: { project_files: filesOn } } : {}),
         };
         if (session?.launchPickers) {
             body.coordinator_profile = coordProfile;
@@ -579,23 +550,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                     </Stack>}
                 </Card>
 
-                {!defaults && <><Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
-                    action={repos.some((r) => r.kind === 'git') && (
-                        <Tooltip title={t('projectSettings.refreshRemotes')}>
-                            <span>
-                                <IconButton size="small" onClick={readRemotes} disabled={readingRemotes} aria-label={t('projectSettings.refreshRemotes')}>
-                                    {readingRemotes ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
-                                </IconButton>
-                            </span>
-                        </Tooltip>
-                    )}>
-                    <RepoField host={machine} value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
-                    <Divider />
-                    <SwitchRow label={t('projectSettings.projectFiles')} hint={t('projectSettings.projectFilesHelp')}
-                        checked={filesOn} onChange={setFilesOn} />
-                </Card>
-
-                <Card title={t('projectSettings.runtimeDiagnostics')} hint={t('projectSettings.runtimeDiagnosticsHelp')}>
+                {!defaults && <><Card title={t('projectSettings.runtimeDiagnostics')} hint={t('projectSettings.runtimeDiagnosticsHelp')}>
                     {runtime ? runtime.cli_path ? (
                         <Typography variant="body2" color="text.secondary">
                             {t('projectSettings.runtimeCli')} <Box component="span" sx={{ ...mono, color: 'text.primary' }}>{runtime.cli_path}</Box>
@@ -635,6 +590,70 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         )}
                     </Stack>
                 </DangerZone></>}
+            </Stack>
+        </TabPage>
+    );
+}
+
+// The Directories tab: the project's working directories and whether the
+// Project files tab reads them. One save bar; a rename on Basic does not wait
+// on the server's directory checks. Not a defaults tab: paths are on disk.
+function DirectoriesTab({ project, patch, onDirtyChange }: {
+    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
+}) {
+    const { t } = useTranslation('projects');
+    const notify = useNotify();
+    // Its directories are on the machine it is on (D14).
+    const machineScope = useMachine();
+    const machine = machineScope ?? hostOf(project.id);
+    const [repos, setRepos] = useState<RepoEntry[]>(projectDirectories(project));
+    const [primary, setPrimary] = useState(primaryPath(project));
+    // The Project files tab reads these directories; off until turned on here.
+    const savedFiles = !!project.config?.project_files;
+    const [filesOn, setFilesOn] = useState(savedFiles);
+    const filesDirty = filesOn !== savedFiles;
+    useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
+    useEffect(() => setFilesOn(savedFiles), [savedFiles]);
+    // A directory's remote page is recorded when it is added; a remote changed
+    // later (or a directory added before pages were recorded) is caught up here,
+    // by hand. The rows keep any edit begun meanwhile.
+    const [readingRemotes, setReadingRemotes] = useState(false);
+    const readRemotes = () => {
+        setReadingRemotes(true);
+        unwrap(api.POST('/api/v1/projects/{id}/directories/remotes', { params: { path: { id: project.id } } })).then((p) => {
+            const pages = new Map((p.repos ?? []).map((r) => [r.path, r.remote_url]));
+            setRepos((rows) => rows.map((r) => pages.has(r.root) ? { ...r, remote_url: pages.get(r.root) } : r));
+        }).catch((e: Error) => notify(e.message, 'error')).finally(() => setReadingRemotes(false));
+    };
+    const dirPayload = directoryPayload(repos, primary);
+    const dirDirty = JSON.stringify(dirPayload) !== JSON.stringify(directoryPayload(projectDirectories(project), primaryPath(project)));
+    const dirty = dirDirty || filesDirty;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+    const discard = () => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); setFilesOn(savedFiles); };
+    const save = () => void patch({
+        // The directory list goes only when it changed: the server checks the
+        // directories a save names.
+        ...(dirDirty ? dirPayload : {}),
+        ...(filesDirty ? { config: { project_files: filesOn } } : {}),
+    });
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={save} onDiscard={discard} />}>
+            <Stack spacing={2}>
+                <Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
+                    action={repos.some((r) => r.kind === 'git') && (
+                        <Tooltip title={t('projectSettings.refreshRemotes')}>
+                            <span>
+                                <IconButton size="small" onClick={readRemotes} disabled={readingRemotes} aria-label={t('projectSettings.refreshRemotes')}>
+                                    {readingRemotes ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
+                                </IconButton>
+                            </span>
+                        </Tooltip>
+                    )}>
+                    <RepoField host={machine} value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
+                    <Divider />
+                    <SwitchRow label={t('projectSettings.projectFiles')} hint={t('projectSettings.projectFilesHelp')}
+                        checked={filesOn} onChange={setFilesOn} />
+                </Card>
             </Stack>
         </TabPage>
     );
@@ -928,8 +947,8 @@ function SkillsTab({ project, patch, onDirtyChange }: {
 // GitHub approval on its own tab: the directories it applies to, the three
 // presets and the five write groups. Without a working directory there is
 // nothing for threads to push to, so it says that instead of dead toggles.
-function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
-    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void; onOpenBasic: () => void;
+function GithubTab({ project, patch, onDirtyChange, onOpenDirectories }: {
+    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void; onOpenDirectories: () => void;
 }) {
     const { t } = useTranslation('projects');
     const savedGithub = GITHUB_GROUPS.filter((g) => (project.github_auto ?? []).includes(g));
@@ -958,7 +977,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
                     action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
                     {!applies ? (
                         <EmptyState compact title={t('projectSettings.githubNoReposTitle')} description={t('projectSettings.githubNoReposBody')}
-                            primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenBasic }} />
+                            primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenDirectories }} />
                     ) : (
                         <>
                             {defaults ? <Typography variant="body2" color="text.secondary">{t('projectDefaults.githubAppliesTo')}</Typography> : <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
@@ -967,7 +986,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
                                     sx={{ ...mono, color: 'text.primary', minWidth: 0, overflowWrap: 'anywhere' }}>
                                     {roots.join(', ')}
                                 </Typography>
-                                <Button size="small" onClick={onOpenBasic}>{t('projectSettings.githubChangeDir')}</Button>
+                                <Button size="small" onClick={onOpenDirectories}>{t('projectSettings.githubChangeDir')}</Button>
                             </Box>}
                             <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
                                 {GITHUB_PRESETS.map((p) => {
@@ -1741,9 +1760,10 @@ export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab,
             <TabDefaultsContext.Provider value={tabDefaultsValue}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
+                {!defaults && tab === 'directories' && <DirectoriesTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
-                {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
+                {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenDirectories={() => requestTab('directories')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}

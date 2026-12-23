@@ -36,6 +36,11 @@ function openTab(tab: 'github' | 'runtime', p: Record<string, unknown> = project
     render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
 }
 const withRepos = { ...project, repos };
+function openDirectories(p: Record<string, unknown> = project) {
+    m.get.mockResolvedValue({ data: { max_running_threads_limit: 100 }, response: new Response() });
+    m.patch.mockResolvedValue({ data: { ...p }, response: new Response() });
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="directories" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+}
 const save = () => screen.getByRole('button', { name: 'common.save' });
 
 it('shows the stored limit as a plain number, 4 for a new project', () => {
@@ -176,7 +181,7 @@ it('saves a newly selected primary without changing other modes', async () => {
     ] };
     m.get.mockResolvedValue({ data: {}, response: new Response() });
     m.patch.mockResolvedValue({ data: p, response: new Response() });
-    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="basic" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="directories" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
     expect(screen.getByRole('combobox', { name: 'repo.mode /docs' })).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'repo.makePrimary' }));
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
@@ -198,7 +203,7 @@ it('leaves the directories out of a save that did not change them', async () => 
 });
 
 it('has Project files off by default and saves turning it on as config.project_files only', async () => {
-    open();
+    openDirectories();
     const files = screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement;
     expect(files.checked).toBe(false);
     fireEvent.click(files);
@@ -209,9 +214,9 @@ it('has Project files off by default and saves turning it on as config.project_f
     expect(sent).not.toHaveProperty('directories');
 });
 
-it('leaves config out of a save that did not touch Project files', async () => {
+it('leaves config out of a Basic save, and Basic has no Project files switch', async () => {
     const field = open({ ...project, config: { project_files: true } });
-    expect((screen.getByRole('switch', { name: 'projectSettings.projectFiles' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('switch', { name: 'projectSettings.projectFiles' })).not.toBeInTheDocument();
     fireEvent.change(field, { target: { value: '2' } });
     fireEvent.click(save());
     await waitFor(() => expect(m.patch).toHaveBeenCalled());
@@ -270,7 +275,7 @@ it('opens on Basic and keeps context, automation and resource settings together'
     open();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
+        'projectSettings.tabBasic', 'projectSettings.tabDirectories', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
     ]);
 });
 
@@ -278,11 +283,17 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
     open();
     expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual([
         'projectSettings.threadDefaults',
-                'projectSettings.workingDir',
         'projectSettings.runtimeDiagnostics',
         'projectSettings.projectManagement',
         'deletion.dangerZone',
     ]);
+});
+
+it('puts the working directories on their own tab, with the Project files switch', () => {
+    openDirectories();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabDirectories');
+    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.workingDir']);
+    expect(screen.getByRole('switch', { name: 'projectSettings.projectFiles' })).toBeTruthy();
 });
 
 it('keeps archive and delete in the danger zone, last on Basic', () => {
@@ -512,7 +523,7 @@ it('runs a schedule now, disabled while it runs, and shows its result as the las
 it('reads the repository links again only when asked, without marking the form changed', async () => {
     const linked = { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] };
     m.post.mockResolvedValue({ data: { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/new' }] }, response: new Response() });
-    open(linked);
+    openDirectories(linked);
     expect(m.post).not.toHaveBeenCalledWith('/api/v1/projects/{id}/directories/remotes', expect.anything());
     fireEvent.click(screen.getByRole('button', { name: 'projectSettings.refreshRemotes' }));
     await waitFor(() => expect(screen.getByRole('link', { name: 'repo.openRemote' })).toHaveAttribute('href', 'https://github.com/acme/new'));
@@ -522,13 +533,13 @@ it('reads the repository links again only when asked, without marking the form c
 
 it('drops a link whose remote is gone after a refresh', async () => {
     m.post.mockResolvedValue({ data: withRepos, response: new Response() });
-    open({ ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] });
+    openDirectories({ ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] });
     fireEvent.click(screen.getByRole('button', { name: 'projectSettings.refreshRemotes' }));
     await waitFor(() => expect(screen.queryByRole('link', { name: 'repo.openRemote' })).not.toBeInTheDocument());
 });
 
 it('has no refresh button without a Git directory', () => {
-    open();
+    openDirectories();
     expect(screen.queryByRole('button', { name: 'projectSettings.refreshRemotes' })).not.toBeInTheDocument();
 });
 
