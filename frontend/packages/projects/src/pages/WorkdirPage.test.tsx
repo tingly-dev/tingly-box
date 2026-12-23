@@ -163,18 +163,21 @@ describe('WorkdirPage live transcript', () => {
         m.post.mockResolvedValue({ data: thread, response: new Response() });
         const oldGet = m.get.getMockImplementation()!;
         m.get.mockImplementation((url: string, options: unknown) => url.endsWith('permission-modes')
-            ? Promise.resolve({ data: { modes: ['plan'] }, response: new Response() }) : oldGet(url, options));
+            ? Promise.resolve({ data: { modes: ['plan', 'bypassPermissions'] }, response: new Response() }) : oldGet(url, options));
         show('/?path=%2Fhome%2Fme%2Fapp&session=t1');
         const permissions = await screen.findByRole('combobox', { name: 'threadSettings.permissions' });
         const input = screen.getByPlaceholderText('session.queuePlaceholder');
         fireEvent.change(input, { target: { value: 'continue' } });
         fireEvent.mouseDown(permissions);
-        fireEvent.click(await screen.findByRole('option', { name: /session.mode.plan/ }));
-        expect(m.put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/permission-mode', { params: { path: { id: 't1' } }, body: { permission_mode: 'plan' } });
+        const never = await screen.findByRole('option', { name: /session.mode.bypassPermissions/ });
+        // Plan stays the server's: a thread is offered ask, auto and never ask.
+        expect(screen.queryByRole('option', { name: /session.mode.plan/ })).not.toBeInTheDocument();
+        fireEvent.click(never);
+        expect(m.put).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/permission-mode', { params: { path: { id: 't1' } }, body: { permission_mode: 'bypassPermissions' } });
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(m.post).not.toHaveBeenCalled();
         expect(input).toHaveValue('continue');
-        await act(async () => finish({ data: { ...thread, permission_mode: 'plan' }, response: new Response() }));
+        await act(async () => finish({ data: { ...thread, permission_mode: 'bypassPermissions' }, response: new Response() }));
         fireEvent.keyDown(input, { key: 'Enter', altKey: true });
         await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/messages', { params: { path: { id: 't1' } }, body: { content: 'continue', attachments: [], mode: 'next_turn' } }));
     });

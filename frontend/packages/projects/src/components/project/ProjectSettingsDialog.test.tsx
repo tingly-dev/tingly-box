@@ -367,6 +367,12 @@ it('puts each thread-default detail behind a labelled info icon', () => {
     expect(screen.queryByText('projectSettings.threadDefaultsHelp')).not.toBeInTheDocument();
 });
 
+it('offers threads three permission levels: ask for everything, auto, never ask', () => {
+    open();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'projectSettings.permissionMode' }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.getAttribute('data-value'))).toEqual(['default', 'auto', 'bypassPermissions']);
+});
+
 it('exposes a thread-default detail on a focusable, labelled info icon', async () => {
     open();
     const hint = screen.getByRole('button', { name: 'projectSettings.maxRunningHelp' });
