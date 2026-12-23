@@ -248,6 +248,8 @@ func (d *Driver) buildArgs(
 		MaxTurns:             opts.MaxTurns,
 		CustomSystemPrompt:   opts.CustomSystemPrompt,
 		AppendSystemPrompt:   opts.AppendSystemPrompt,
+		Tools:                opts.Tools,
+		SettingSources:       opts.SettingSources,
 		AllowedTools:         allowedTools(opts),
 		DisallowedTools:      disallowedTools(opts),
 		MCPServers:           opts.MCPServers,

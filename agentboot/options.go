@@ -107,6 +107,16 @@ type ExecutionOptions struct {
 	AllowedTools    []string
 	DisallowedTools []string
 
+	// Tools, when not empty, names the only built-in tools that exist in the
+	// run (Claude Code's --tools). AllowedTools only skips the prompt for
+	// what it names; it takes nothing away.
+	Tools []string
+	// SettingSources, when not nil, names the settings files to load (Claude
+	// Code's --setting-sources). Empty loads none, so no user or project
+	// permission rule or hook applies; SettingsPath still does, and the host
+	// supplies what else it needs (Env, Model). Nil keeps the CLI's default.
+	SettingSources *string
+
 	// ToolsOff turns groups of the agent's own tools off, in order (after
 	// DisallowedTools, which names the agent's tools directly).
 	ToolsOff []ToolGroup
