@@ -63,6 +63,12 @@ before measured load, and memory-only runs fetch them during warmup. A baseline
 fetch failure fails verification rather than disabling the check. Diagnostics
 report the first differing byte and lengths instead of dumping large replies.
 
+The shared parser concatenates all nonstream text blocks and includes text from
+stream block-start frames. Streaming verification parses SSE frame boundaries,
+rejects explicit errors, malformed JSON, invalid block lifecycles and premature
+or duplicate message termination. Multi-line data payloads and large text frames
+are supported without Scanner's implicit 64 KiB cutoff; read failures propagate.
+
 Duo uses the same checks, including its memory/burst workload and Web Tool routes.
 For the Web Tool fixture, streaming intentionally forwards the first model round's
 explanation followed by the final reply, whereas nonstream returns only the final

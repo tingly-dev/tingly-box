@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
-	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 )
 
 // DuoCheck is one functional verification result.
@@ -99,8 +98,11 @@ func (env *DuoEnv) functionalPass(route DuoRoute, bodyBytes int, streaming bool,
 		return
 	}
 	if streaming {
-		result.StreamEvents, result.RawBody = sse.ReadSSELines(bytes.NewReader(raw))
-		fillFromParsedResult(result, assembleFromEvents(result.StreamEvents, protocol.APIStyleAnthropic))
+		result, _, err = readDuoStream(bytes.NewReader(raw))
+		if err != nil {
+			add(prefix+"/body", false, err.Error())
+			return
+		}
 	} else {
 		result.RawBody = raw
 		fillFromParsedResult(result, parseFromJSON(raw, protocol.APIStyleAnthropic))

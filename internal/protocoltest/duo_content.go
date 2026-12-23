@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
-	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 )
 
 // expectedDuoContent reads the deterministic upstream independently of either
@@ -112,7 +111,12 @@ func readDuoStream(reader io.Reader) (*RoundTripResult, int, error) {
 		return nil, 0, err
 	}
 	result := &RoundTripResult{IsStreaming: true, HTTPStatus: http.StatusOK}
-	result.StreamEvents, result.RawBody = sse.ReadSSELines(bytes.NewReader(raw))
+	result.RawBody = raw
+	result.StreamEvents, err = parseDuoFrames(raw)
+	if err != nil {
+		return nil, 0, err
+	}
+	result.StreamCompleted = true
 	fillFromParsedResult(result, assembleFromEvents(result.StreamEvents, protocol.APIStyleAnthropic))
 	events := 0
 	for _, line := range result.StreamEvents {
