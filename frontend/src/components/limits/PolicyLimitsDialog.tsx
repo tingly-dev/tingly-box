@@ -7,7 +7,8 @@ import {isEmptyLimits} from './LimitsEditor';
 import LimitsLiveStatus from './LimitsLiveStatus';
 import PolicyLimitsFields, {EMPTY_POLICY_DRAFT} from './PolicyLimitsFields';
 import {useLimitsStatus} from './useLimitsStatus';
-import {usePolicyDraft, type PolicyKind} from './usePolicyDraft';
+import {usePolicyDraft, type PolicyKind, type PolicyStore} from './usePolicyDraft';
+import {api} from '@/services/api';
 
 interface PolicyLimitsDialogProps {
     open: boolean;
@@ -18,6 +19,8 @@ interface PolicyLimitsDialogProps {
     hint?: string;
     /** Called after a successful save/clear so callers can refresh badges. */
     onSaved?: () => void;
+    /** Where the policy lives; set for a Sharing Key (the Team API). */
+    store?: PolicyStore;
 }
 
 /** Edit the limits of one person (a sharing key's user) or one model. */
@@ -32,12 +35,12 @@ export default function PolicyLimitsDialog(props: PolicyLimitsDialogProps) {
     );
 }
 
-function PolicyLimitsDialogBody({open, onClose, kind, refId, hint, onSaved}: PolicyLimitsDialogProps) {
+function PolicyLimitsDialogBody({open, onClose, kind, refId, hint, onSaved, store}: PolicyLimitsDialogProps) {
     const {t} = useTranslation();
     const notify = useNotify();
-    const {draft, setDraft, loading, save} = usePolicyDraft(kind, refId, open);
+    const {draft, setDraft, loading, save} = usePolicyDraft(kind, refId, open, store);
     const [saving, setSaving] = useState(false);
-    const status = useLimitsStatus(open && !!refId);
+    const status = useLimitsStatus(open && !!refId, store ? api.getTeamLimitsStatus : api.getLimitsStatus);
     const entry = status.find((s) => s.key === `${kind}:${refId}`);
     const inherited = entry?.inherited_from === 'team_member' && isEmptyLimits(draft.limits);
 

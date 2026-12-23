@@ -1,12 +1,13 @@
 import {Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, Divider, Stack} from '@mui/material';
-import {useId, useState} from 'react';
+import {useId, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
 import {useNotify} from '@/hooks/useNotify';
 import LimitsLiveStatus from './LimitsLiveStatus';
 import PolicyLimitsFields from './PolicyLimitsFields';
 import {useLimitsStatus} from './useLimitsStatus';
-import {usePolicyDraft} from './usePolicyDraft';
+import {teamLimitStore, usePolicyDraft} from './usePolicyDraft';
+import {api} from '@/services/api';
 
 interface TeamLimitsDialogProps {
     open: boolean;
@@ -34,10 +35,12 @@ export default function TeamLimitsDialog(props: TeamLimitsDialogProps) {
 function TeamLimitsBody({open, onClose, teamId}: TeamLimitsDialogProps) {
     const {t} = useTranslation();
     const notify = useNotify();
-    const whole = usePolicyDraft('team', teamId, open);
-    const member = usePolicyDraft('team_member', teamId, open);
+    const wholeStore = useMemo(() => teamLimitStore(teamId, 'team'), [teamId]);
+    const memberStore = useMemo(() => teamLimitStore(teamId, 'team_member'), [teamId]);
+    const whole = usePolicyDraft('team', teamId, open, wholeStore);
+    const member = usePolicyDraft('team_member', teamId, open, memberStore);
     const [saving, setSaving] = useState(false);
-    const status = useLimitsStatus(open);
+    const status = useLimitsStatus(open, api.getTeamLimitsStatus);
     const wholeEntry = status.find((s) => s.key === `team:${teamId}`);
     const loading = whole.loading || member.loading;
 

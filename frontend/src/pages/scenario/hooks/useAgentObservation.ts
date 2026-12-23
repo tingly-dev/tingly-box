@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '@/services/api';
 import { getLocalMidnight, toLocalISOString } from '@/utils/datetime';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 /** What the status row says about one agent: when it last called, and today's numbers. */
 export interface AgentObservation {
@@ -22,6 +22,7 @@ const REFRESH_MS = 30_000;
  * nothing earlier to show.
  */
 export function useAgentObservation(scenario: string): { data: AgentObservation | null; refresh: () => Promise<void> } {
+    const scope = useScopeApi();
     const [data, setData] = useState<AgentObservation | null>(null);
     const seq = useRef(0);
 
@@ -30,8 +31,8 @@ export function useAgentObservation(scenario: string): { data: AgentObservation 
         try {
             const now = new Date();
             const [records, stats] = await Promise.all([
-                api.getUsageRecords({ scenario, limit: 1 }),
-                api.getUsageStats({
+                scope.getUsageRecords({ scenario, limit: 1 }),
+                scope.getUsageStats({
                     scenario,
                     group_by: 'scenario',
                     start_time: toLocalISOString(getLocalMidnight(now)),
@@ -50,7 +51,7 @@ export function useAgentObservation(scenario: string): { data: AgentObservation 
         } catch {
             // Keep what was last known; with nothing, the row simply shows no numbers.
         }
-    }, [scenario]);
+    }, [scenario, scope]);
 
     useEffect(() => {
         setData(null);

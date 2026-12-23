@@ -37,8 +37,12 @@ through the tunnel.
 The Team pages (Team page, Team Keys, the Team limits and log dialogs) call
 only `/api/v2/teams…`. A new version, not `/api/v1/teams`: the API change is
 allowed, so Team gets a clean surface instead of v1 routes plus aliases.
-A frontend test lists the `api.*` methods the Team page
-tree may use, so a borrowed route cannot slip back in.
+Shared components (rule cards, plugin row, model picker, log dialog, quota
+rings) take their calls from a scope (`features/scenario/scopeApi.tsx`): a
+Team page provides the Team's, every other page keeps the scenario routes.
+`UseTeamPage.requests.test.tsx` renders the Team and Team Keys pages on the
+mock server and fails on any `/api` request outside `/api/v2/teams` (bundled
+provider-catalog data aside), so a borrowed route cannot slip back in.
 
 Why: the gateway works by route group and route table (D14). One prefix means
 one group to mount it on and one table that names every forwardable route, the

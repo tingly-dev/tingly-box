@@ -31,7 +31,7 @@ const TeamKeysPage = () => {
     const [keysLoading, setKeysLoading] = useState(true);
 
     const loadKeys = useCallback(async () => {
-        const result = await api.listAPITokens({ limit: 500 });
+        const result = await api.listTeamKeys(undefined, { limit: 500 });
         if (result.success && result.data) {
             setKeys(result.data.tokens || []);
             setTotalKeys(result.data.total ?? result.data.tokens?.length ?? 0);

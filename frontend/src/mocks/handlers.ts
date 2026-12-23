@@ -1,4 +1,5 @@
-import { http, HttpResponse } from 'msw'
+import { http, HttpResponse, type RequestHandler } from 'msw'
+import { createTeamApiHandlers } from './teamApiHandlers'
 import { mockClaudeCodeModels } from './claudeCodeModels'
 import { projectsHandlers } from './projectsHandlers'
 import { remoteGatewayHandlers, remoteHostsHandlers } from './remoteHostsHandlers'
@@ -2206,8 +2207,11 @@ const makeMockInvite = (bot: string, group: string) => {
 }
 mockGroupInvites.set(mockInviteKey('mock-bot-001', 'group-1'), makeMockInvite('mock-bot-001', 'group-1'))
 
-export const handlers = [
+export const handlers: RequestHandler[] = [
     ...newcomerHandlers,
+    // The Team API's scoped routes, before the Team CRUD mocks below
+    // (`PUT /teams/:teamId/:action` would take `/teams/:id/scenario`).
+    ...createTeamApiHandlers(() => handlers),
     ...systemHandlers,
     ...credentialsHandlers,
     ...createSkillHandlers(),

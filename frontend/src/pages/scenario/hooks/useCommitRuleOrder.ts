@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Rule } from '@/components/RoutingGraphTypes.ts';
-import { api } from '@/services/api';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 interface Options {
     scenario?: string;
@@ -18,6 +18,7 @@ interface Options {
  */
 export function useCommitRuleOrder({ scenario, rules, onRulesChange, loadRules, showNotification }: Options) {
     const { t } = useTranslation();
+    const scope = useScopeApi();
 
     return useCallback(async (orderedUuids: string[], movedUuid?: string) => {
         if (!scenario) return;
@@ -28,7 +29,7 @@ export function useCommitRuleOrder({ scenario, rules, onRulesChange, loadRules, 
 
         onRulesChange(next);
         try {
-            const result = await api.reorderRules(scenario, orderedUuids);
+            const result = await scope.reorderRules(scenario, orderedUuids);
             if (!result?.success) {
                 throw new Error(result?.error || 'Unknown error');
             }
@@ -49,5 +50,5 @@ export function useCommitRuleOrder({ scenario, rules, onRulesChange, loadRules, 
             showNotification(t('templatePage.reorder.saveFailed', { message: (error as Error).message }), 'error');
             await loadRules?.(scenario);
         }
-    }, [rules, scenario, onRulesChange, loadRules, showNotification, t]);
+    }, [rules, scenario, onRulesChange, loadRules, showNotification, t, scope]);
 }

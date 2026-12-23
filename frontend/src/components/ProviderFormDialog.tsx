@@ -120,12 +120,13 @@ const ProviderFormDialog = ({
     const onChangeRef = useRef(onChange);
     useEffect(() => { onChangeRef.current = onChange; });
 
-    // ── Fetch global proxy on mount ───────────────────────────────
+    // ── Fetch global proxy when first opened (mounted closed on the rule pages) ──
     useEffect(() => {
+        if (!open) return;
         api.getConfig().then((result) => {
             setGlobalProxyUrl(result?.data?.http_transport?.global_proxy_url ?? '');
         }).catch(() => { /* Quick proxy lookup is optional. */ });
-    }, []);
+    }, [open]);
 
     // ── URL → provider suggestions ──────────────────────────────────
     const urlCandidates = useMemo(() => {

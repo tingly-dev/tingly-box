@@ -10,7 +10,7 @@ import {
     Stack,
     TextField,
 } from '@mui/material';
-import { useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
@@ -21,6 +21,7 @@ import type { Team } from '@/types/team';
 import TeamKeyScopeAlert from '@/components/TeamKeyScopeAlert';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import PolicyLimitsDialog from '@/components/limits/PolicyLimitsDialog';
+import { keyLimitStore } from '@/components/limits/usePolicyDraft';
 
 export type SharingKeyTableActions = Pick<
     ComponentProps<typeof SharingKeysTable>,
@@ -59,12 +60,16 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
     const [limitedUserIds, setLimitedUserIds] = useState<ReadonlySet<string>>(new Set());
     const [keyForLimits, setKeyForLimits] = useState<SharingKey | null>(null);
     const [limitsOpen, setLimitsOpen] = useState(false);
+    const keyStore = useMemo(
+        () => (keyForLimits ? keyLimitStore(keyForLimits.team_id, keyForLimits.token_id) : undefined),
+        [keyForLimits],
+    );
     // Accounts whose permission toggle is in flight (all their chips disable).
     const [permissionBusy, setPermissionBusy] = useState<ReadonlySet<string>>(new Set());
 
     const loadLimitedUsers = useCallback(async () => {
         try {
-            const res = await api.getLimitPolicies({ kind: 'user' });
+            const res = await api.getKeyLimitPolicies();
             if (res?.success) setLimitedUserIds(new Set((res.data ?? []).map((p: { ref: string }) => p.ref)));
         } catch {
             // the badge is a nicety; the table works without it
@@ -86,7 +91,7 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
             return;
         }
         setCreatingToken(true);
-        const result = await api.createAPIToken({ display_name: newTokenName.trim(), team_id: createTeam.id });
+        const result = await api.createTeamKey(createTeam.id, newTokenName.trim());
         setCreatingToken(false);
         if (result.success) {
             notify.success(t('sharingKeys.createSuccess'));
@@ -105,7 +110,7 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
     const handleMoveToken = async () => {
         if (!tokenToMove || !moveTargetTeamID) return;
         setMovingToken(true);
-        const result = await api.moveAPITokenToTeam(tokenToMove.token_id, moveTargetTeamID);
+        const result = await api.moveTeamKey(tokenToMove.team_id, tokenToMove.token_id, moveTargetTeamID);
         setMovingToken(false);
         if (result.success) {
             notify.success(t('sharingKeys.moveSuccess'));
@@ -120,7 +125,7 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
     const handleDeleteToken = async () => {
         if (!tokenToDelete) return;
         setDeletingToken(true);
-        const result = await api.deleteAPIToken(tokenToDelete.token_id);
+        const result = await api.deleteTeamKey(tokenToDelete.team_id, tokenToDelete.token_id);
         setDeletingToken(false);
         if (result.success) {
             notify.success(t('sharingKeys.deleteSuccess'));
@@ -143,7 +148,7 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
             }
         },
         onToggleEnabled: async (key) => {
-            const result = await api.setAPITokenEnabled(key.token_id, !key.enabled);
+            const result = await api.setTeamKeyEnabled(key.team_id, key.token_id, !key.enabled);
             if (result.success) {
                 notify.success(key.enabled ? t('sharingKeys.disabled') : t('sharingKeys.enabled'));
                 onChanged();
@@ -167,8 +172,8 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
             const granted = key.permissions?.includes(permission) ?? false;
             setPermissionBusy((prev) => new Set(prev).add(key.token_id));
             const result = granted
-                ? await api.revokeAPITokenPermission(key.token_id, permission)
-                : await api.grantAPITokenPermission(key.token_id, permission);
+                ? await api.revokeTeamKeyPermission(key.team_id, key.token_id, permission)
+                : await api.grantTeamKeyPermission(key.team_id, key.token_id, permission);
             setPermissionBusy((prev) => {
                 const next = new Set(prev);
                 next.delete(key.token_id);
@@ -266,6 +271,7 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
                 onClose={() => setLimitsOpen(false)}
                 kind="user"
                 refId={keyForLimits?.user_id}
+                store={keyStore}
                 title={t('limits.person.title', { name: keyForLimits?.display_name })}
                 hint={t('limits.person.hint')}
                 onSaved={() => void loadLimitedUsers()}

@@ -45,10 +45,10 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
-import { api } from '@/services/api';
 import WebToolRows from '@/features/webtool/WebToolRows';
 import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtool/webToolUtils';
 import { saveWebToolSetup } from '@/features/webtool/useWebToolSetup';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 export interface FlagCatalogDialogProps {
     open: boolean;
@@ -97,6 +97,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     onSave,
 }) => {
     const [draft, setDraft] = useState<RuleFlags>(flags || {});
+    const scope = useScopeApi();
     const [activeCategory, setActiveCategory] = useState<string | undefined>();
     const [pulseKey, setPulseKey] = useState<string | undefined>();
     // Key of the service_ref flag whose model picker is open (null = closed).
@@ -123,17 +124,17 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
         setAgentWebTool('');
         if (!hasWebTool) return;
         let live = true;
-        void api.getWebToolSetup().then((res: { success?: boolean; setup?: WebToolSetup }) => {
+        void scope.getWebToolSetup().then((res: { success?: boolean; setup?: WebToolSetup }) => {
             // Without the setup API the flag falls back to plain checkboxes.
             if (live) setWebSetup(res?.success && res.setup ? res.setup : null);
         });
         if (scenario) {
-            void api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((res: { success?: boolean; data?: { value?: string } }) => {
+            void scope.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((res: { success?: boolean; data?: { value?: string } }) => {
                 if (live) setAgentWebTool(res?.success ? res.data?.value ?? '' : '');
             });
         }
         return () => { live = false; };
-    }, [open, hasWebTool, scenario]);
+    }, [open, hasWebTool, scenario, scope]);
 
     // What a rule without its own web_tool gets: its agent's Web Tool toggle.
     const inherited: Inherited = { tools: parseWebTool(agentWebTool) };

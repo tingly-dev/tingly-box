@@ -29,6 +29,7 @@ import {useTeamSharingKeys} from '@/pages/scenario/hooks/useTeamSharingKeys';
 import TeamGuideDialog from '@/components/TeamGuideDialog';
 import {useScenarioPageInternal} from '@/pages/scenario/hooks/useScenarioPageInternal.ts';
 import {ScenarioPageModalProvider} from '@/features/scenario/ScenarioPageContext';
+import {TeamScopeProvider, teamScenarioOf} from '@/features/scenario/scopeApi';
 import {api} from '@/services/api';
 import {useNotify} from '@/hooks/useNotify';
 import {useTeamContext} from '@/contexts/TeamContext';
@@ -64,12 +65,6 @@ const UseTeamPageContent: React.FC = () => {
     const [teamName, setTeamName] = useState('');
     const [saving, setSaving] = useState(false);
     const [toggling, setToggling] = useState(false);
-
-    useEffect(() => {
-        if (teamsLoading || currentTeam) return;
-        // A missing default team must not leave a direct link on the loading skeleton.
-        navigate(teamSlug && teams.some(team => team.is_default) ? '/agent/team' : '/agent/team/keys', {replace: true});
-    }, [teamsLoading, teamSlug, teams, currentTeam, navigate]);
 
     const openEditor = () => {
         if (!currentTeam) return;
@@ -344,8 +339,29 @@ const UseTeamPageContent: React.FC = () => {
     );
 };
 
-const UseTeamPage: React.FC = () => (
-    <ScenarioPageModalProvider><UseTeamPageContent /></ScenarioPageModalProvider>
-);
+// Everything the page reads and writes goes to the Team API by the Team's id
+// (.design/team-remote-hosts.md T1): the scope wraps the modal provider too,
+// which reads the provider list.
+// The page itself mounts only once the Team is known, so no read goes out
+// before it can name the Team.
+const UseTeamPage: React.FC = () => {
+    const navigate = useNavigate();
+    const {teamSlug} = useParams<{teamSlug: string}>();
+    const {teams, loading} = useTeamContext();
+    const team = teamSlug ? teams.find(t => t.slug === teamSlug) : teams.find(t => t.is_default);
+
+    useEffect(() => {
+        if (loading || team) return;
+        // A missing default team must not leave a direct link on the loading skeleton.
+        navigate(teamSlug && teams.some(t => t.is_default) ? '/agent/team' : '/agent/team/keys', {replace: true});
+    }, [loading, teamSlug, teams, team, navigate]);
+
+    if (!team) return <PageLayout loading loadingContent={<ScenarioPageSkeleton />}>{null}</PageLayout>;
+    return (
+        <TeamScopeProvider teamId={team.id} scenario={teamScenarioOf(team.id, team.is_default)}>
+            <ScenarioPageModalProvider><UseTeamPageContent /></ScenarioPageModalProvider>
+        </TeamScopeProvider>
+    );
+};
 
 export default UseTeamPage;

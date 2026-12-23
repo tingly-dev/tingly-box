@@ -22,7 +22,7 @@ export function useTeamSharingKeys(teamId: string | undefined) {
     const reload = useCallback(async () => {
         if (!teamId) return;
         requestedTeamIdRef.current = teamId;
-        const result = await api.listAPITokens({ team_id: teamId });
+        const result = await api.listTeamKeys(teamId);
         if (requestedTeamIdRef.current !== teamId) return;
         setLoaded((prev) => ({
             teamId,
