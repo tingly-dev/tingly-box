@@ -275,7 +275,7 @@ it('opens on Basic and keeps context, automation and resource settings together'
     open();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabDirectories', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabUsage', 'projectSettings.sandbox',
+        'projectSettings.tabBasic', 'projectSettings.tabDirectories', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.sandbox', 'projectSettings.tabUsage',
     ]);
 });
 
@@ -650,13 +650,13 @@ describe('reset to and save as the project defaults, per tab', () => {
     it('says so when a tab matches the defaults, and offers nothing to do', async () => {
         openWith({ ...defaults, id: 'p', name: 'P' });
         expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'projectDefaults.resetTab' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'projectDefaults.resetCard' })).not.toBeInTheDocument();
     });
 
-    it('fills the tab from the defaults; nothing changes until Save', async () => {
+    it('fills the card from the defaults; nothing changes until Save', async () => {
         openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true }, 'automation');
         expect(autoStart()).toBeChecked();
-        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetCard' }));
         expect(autoStart()).not.toBeChecked();
         expect(m.patch).not.toHaveBeenCalled();
         fireEvent.click(save());
@@ -675,9 +675,34 @@ describe('reset to and save as the project defaults, per tab', () => {
         expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
     });
 
+    it('resets only the card whose button is pressed: an unsaved edit in the other card stays', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true }, 'automation');
+        const first = () => screen.getAllByRole('switch', { name: 'projectSettings.notifications.toggle' })[0] as HTMLInputElement;
+        expect(first().checked).toBe(true);
+        fireEvent.click(first());
+        expect(first().checked).toBe(false);
+        // Only the Automation card differs from the defaults, so it alone has a reset.
+        const resets = await screen.findAllByRole('button', { name: 'projectDefaults.resetCard' });
+        expect(resets).toHaveLength(1);
+        expect(within(screen.getByRole('region', { name: 'projectSettings.automation.title' })).getByRole('button', { name: 'projectDefaults.resetCard' })).toBe(resets[0]);
+        fireEvent.click(resets[0]);
+        expect(autoStart()).not.toBeChecked();
+        expect(first().checked).toBe(false);
+    });
+
+    it('a notifications card that differs from the defaults has its own reset, which leaves Automation alone', async () => {
+        const off = { coordinator: { browser: false, im: true } };
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, config: { notifications: off } }, 'automation');
+        const resets = await screen.findAllByRole('button', { name: 'projectDefaults.resetCard' });
+        expect(resets).toHaveLength(2);
+        fireEvent.click(within(screen.getByRole('region', { name: 'projectSettings.notifications.title' })).getByRole('button', { name: 'projectDefaults.resetCard' }));
+        expect(autoStart()).toBeChecked();
+        expect(screen.getAllByRole('switch', { name: 'projectSettings.notifications.toggle' })[0]).toBeChecked();
+    });
+
     it('resets the thread defaults on Basic, never the name or directories', async () => {
         openWith({ ...defaults, id: 'p', name: 'Mine', max_running_threads: 9 }, 'basic');
-        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetCard' }));
         expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('4');
         expect(screen.getByRole('textbox', { name: 'project.name' })).toHaveValue('Mine');
     });
@@ -819,4 +844,84 @@ it('discards a preview if a model was edited while loading', async () => {
     finish({ data: { affected: 2, profile: '', model: '' }, response: new Response() });
     await waitFor(() => expect(screen.getByText('projectSettings.resetSave')).toBeTruthy());
     expect(screen.queryByText('projectSettings.resetConfirm')).toBeNull();
+});
+
+
+describe('the page list', () => {
+    const base = (tab: string, props: Record<string, unknown> = {}) => {
+        m.get.mockImplementation((path: string) => Promise.resolve(
+            path.endsWith('/skill-sources') ? { data: { sources: [] }, response: new Response() } : { data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() },
+        ));
+        const onTab = vi.fn();
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab={tab as never} onTab={onTab} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} {...props} /></MemoryRouter></ProjectsHostProvider>);
+        return onTab;
+    };
+    const narrowScreen = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('lists the pages in four groups beside the page on a wide screen, and opens one on a click', () => {
+        const onTab = base('basic');
+        expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical');
+        for (const g of ['project', 'agents', 'work', 'runtime']) expect(screen.getByText(`projectSettings.groups.${g}`)).toBeTruthy();
+        fireEvent.click(screen.getByRole('tab', { name: 'projectSettings.tabGithub' }));
+        expect(onTab).toHaveBeenCalledWith('github');
+    });
+
+    it('moves between the pages with the arrow keys, and opens the one in focus with Enter', () => {
+        base('basic');
+        const first = screen.getByRole('tab', { name: 'projectSettings.tabBasic' });
+        first.focus();
+        fireEvent.keyDown(first, { key: 'ArrowDown' });
+        expect(screen.getByRole('tab', { name: 'projectSettings.tabDirectories' })).toHaveFocus();
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' });
+        expect(screen.getByRole('tab', { name: 'projectSettings.tabUsage' })).toHaveFocus();
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' });
+        expect(screen.getByRole('tab', { name: 'projectSettings.tabBasic' })).toHaveFocus();
+    });
+
+    it('shows only the pages that carry over in the project defaults', () => {
+        base('basic', { defaults: true });
+        expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
+            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.sandbox',
+        ]);
+        expect(screen.queryByText('projectSettings.groups.work')).toBeTruthy();
+    });
+
+    it('on a narrow screen opens on the list when the gear opened Basic, and on the page for a link', () => {
+        narrowScreen();
+        base('basic');
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'projectSettings.tabGithub' })).toBeTruthy();
+        expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
+        cleanup();
+        base('memory');
+        expect(screen.getByRole('button', { name: 'projectSettings.back' })).toBeTruthy();
+        expect(screen.getByText('projectSettings.instructions')).toBeTruthy();
+    });
+
+    it('on a narrow screen a pick from the list asks for that page', () => {
+        narrowScreen();
+        const onTab = base('basic');
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.tabGithub' }));
+        expect(onTab).toHaveBeenCalledWith('github');
+    });
+
+    it('back returns to the list; with unsaved edits it asks first and keeps them on Cancel', async () => {
+        narrowScreen();
+        base('automation');
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.back' }));
+        expect(screen.getByRole('button', { name: 'projectSettings.tabGithub' })).toBeTruthy();
+        cleanup();
+
+        base('automation');
+        fireEvent.click(screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.back' }));
+        expect(screen.getByText('projectSettings.discardTitle')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+        await waitFor(() => expect(screen.queryByText('projectSettings.discardTitle')).not.toBeInTheDocument());
+        expect(screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' })).toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.back' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectSettings.discardConfirm' }));
+        expect(await screen.findByRole('button', { name: 'projectSettings.tabGithub' })).toBeTruthy();
+    });
 });

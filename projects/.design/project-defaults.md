@@ -117,8 +117,8 @@ and about 40 changed lines in `ProjectSettingsDialog.tsx`.
   is when they create projects (ux §11, §12), and it works the same embedded in
   Tingly Box and in the standalone app. Tingly Box's System settings could link
   to it later; it should not be a second copy.
-- **(b)** inside each project's settings, per tab: "Reset tab to defaults" (fills
-  the form from the defaults; nothing changes until Save, so it is reversible)
+- **(b)** inside each project's settings: "Reset to defaults" on each card that has
+  defaults (2026-12-23; was one per tab; fills that card's form from the defaults; nothing changes until Save, so it is reversible)
   and "Save tab as defaults" (writes this tab's values into the defaults, with a
   confirm naming the fields). Per tab, not per project: the tabs already have
   one Save each, and a whole-project reset would surprise on tabs the user is
@@ -158,12 +158,12 @@ prompt. Leaving those empty in the defaults keeps that behaviour.
 ### What existing projects see when defaults change
 
 Nothing. The defaults dialog says so ("Projects you already have keep theirs").
-To pick up new defaults a user opens the project and uses "Reset tab to
-defaults" on the tabs they want.
+To pick up new defaults a user opens the project and uses "Reset to defaults"
+on the cards they want.
 
 **How a project shows it differs.** Each copyable tab's footer, when saved, says
-"Same as your project defaults", or offers "Reset tab to defaults" and "Save tab
-as defaults". It is computed in the browser from the project and the defaults
+"Same as your project defaults", or offers "Save tab as defaults"; each card
+that differs shows its own "Reset to defaults" in its header. It is computed in the browser from the project and the defaults
 (read when the dialog opens), so it needs no storage. It informs; it does not
 suggest that differing is wrong. (Proposed first as a dot per field; the footer
 line was built instead, see §6.)
@@ -229,7 +229,7 @@ effect in one click.
 |---|---|---|
 | 1. Backend | Field classification + reflection test; fork reads it (fixes the three missing fields); `project_defaults` row; `GET/PATCH/DELETE /api/v1/projects/defaults` with shared validation; `Create` applies defaults with the fallback; codegen | ~1 day |
 | 2. Defaults UI | Defaults mode of `ProjectSettingsDialog`; "Project defaults" on the Projects page; summary + "Edit defaults" in New project; en/zh/ru strings; mock handlers; tests | ~1.5–2 days |
-| 3. Per-project actions | "Reset tab to defaults", "Save tab as defaults" (with confirm), "same as defaults" in the footer | ~1 day |
+| 3. Per-project actions | "Reset to defaults" per card, "Save tab as defaults" (with confirm), "same as defaults" in the footer | ~1 day |
 | later | Named templates (c), only if asked for | ~2–3 days |
 
 Phases 1 and 2 ship together (a backend without the UI helps nobody). The
@@ -283,9 +283,9 @@ left out, Q6 one set of defaults now, templates later.
   falls back to the built-in value and is logged; the project does not yet show
   a notice about it. Folders do not read the defaults.
 - **Per-tab actions**: instead of per-field dots, a saved tab says "Same as your
-  project defaults" in its footer, or offers "Reset tab to defaults" (fills the
-  form, saved only with Save) and "Save tab as defaults" (the tab's saved
-  values, after a confirm). On Basic only the thread-defaults card is reset or
+  project defaults" in its footer, or offers "Save tab as defaults" (the tab's saved
+  values, after a confirm); a card that differs has "Reset to defaults" in its
+  header (fills only that card's form, saved only with Save). On Basic only the thread-defaults card is reset or
   saved, never the name or directories.
 - **Entry points**: the "Project defaults" button on the Projects page, the
   link in New project, and a gear before the "+" in the sidebar's Projects

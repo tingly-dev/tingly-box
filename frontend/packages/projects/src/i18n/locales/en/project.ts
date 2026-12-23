@@ -271,7 +271,7 @@ export const project = {
         blockedAppData: 'This is Tingly Box’s own data (config, credentials, database), so it isn’t opened or downloaded here.',
     },
     projectDefaults: {
-        resetTab: 'Reset tab to defaults', saveTabAs: 'Save tab as defaults', sameAsDefaults: 'Same as your project defaults',
+        resetCard: 'Reset to defaults', saveTabAs: 'Save tab as defaults', sameAsDefaults: 'Same as your project defaults',
         saveAsTitle: 'Make this tab the project defaults?', saveAsBody: 'New projects will start with this tab’s saved settings. Other projects keep theirs.', saveAsConfirm: 'Save as defaults',
         startsWith: 'Starts with your project defaults:', connectionModel: 'the connection’s model',
         threadsAtOnce_one: '{{count}} thread at once', threadsAtOnce_other: '{{count}} threads at once',
@@ -309,7 +309,7 @@ export const project = {
         hoursUnit: 'h',
         worktree: 'Use a worktree for each thread',
         worktreeHelp: 'When off, new threads share the repository directory and current branch. Their changes are visible to each other. Existing threads keep their working directories.',
-        title: 'Project settings', tabBasic: 'Basic', tabDirectories: 'Directories', tabAutomation: 'Automation', tabSkills: 'Skills', skills: { loadFailed: 'Could not read the skill locations.', title: 'Skills in the composer', help: 'The composer lists the skills it finds. The project’s own skills are always on; the other two places can be switched off here.', repo: 'Read the repository’s skills', repoHelp: 'The .agents/skills and .claude/skills of the thread’s working directory.', home: 'Read my global skills', homeHelp: 'The .agents/skills and .claude/skills of your home folder (~/.claude/skills).', sources: 'Where skills are read from', none: 'No places to read.', off: 'off', count_one: '{{count}} skill', count_other: '{{count}} skills', scope: { project: 'project', repo: 'repository', user: 'global' } }, tabGithub: 'GitHub', tabMemory: 'Memory', tabUsage: 'Usage', tabSchedule: 'Schedule',
+        title: 'Project settings', tabBasic: 'Basic', back: 'Back', groups: { project: 'Project', agents: 'Agents', work: 'Work', runtime: 'Runtime' }, tabDirectories: 'Directories', tabAutomation: 'Automation', tabSkills: 'Skills', skills: { loadFailed: 'Could not read the skill locations.', title: 'Skills in the composer', help: 'The composer lists the skills it finds. The project’s own skills are always on; the other two places can be switched off here.', repo: 'Read the repository’s skills', repoHelp: 'The .agents/skills and .claude/skills of the thread’s working directory.', home: 'Read my global skills', homeHelp: 'The .agents/skills and .claude/skills of your home folder (~/.claude/skills).', sources: 'Where skills are read from', none: 'No places to read.', off: 'off', count_one: '{{count}} skill', count_other: '{{count}} skills', scope: { project: 'project', repo: 'repository', user: 'global' } }, tabGithub: 'GitHub', tabMemory: 'Memory', tabUsage: 'Usage', tabSchedule: 'Schedule',
         tabPrompt: 'Prompt',
         coordinatorPrompt: 'Coordinator system prompt',
         coordinatorPromptHelp: "Replaces Claude Code's system prompt for this project's coordinator. Threads are not affected. A saved change applies from the coordinator's next turn: it restarts and continues the same conversation. While it matches the built-in prompt, the project follows updates to it.",

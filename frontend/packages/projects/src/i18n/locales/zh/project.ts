@@ -274,7 +274,7 @@ export const project: Dict<typeof projectEn> = {
         blockedAppData: '这是 Tingly Box 自身的数据（配置、凭据、数据库），因此不在此处打开或下载。',
     },
     projectDefaults: {
-        resetTab: '本页恢复为默认设置', saveTabAs: '本页存为默认设置', sameAsDefaults: '与项目默认设置相同',
+        resetCard: '恢复为默认', saveTabAs: '本页存为默认设置', sameAsDefaults: '与项目默认设置相同',
         saveAsTitle: '把本页设为项目默认设置？', saveAsBody: '新项目将以本页已保存的设置开始。其他项目保持各自的设置。', saveAsConfirm: '存为默认设置',
         startsWith: '将以项目默认设置开始：', connectionModel: '连接的默认模型',
         threadsAtOnce_one: '同时 {{count}} 个线程', threadsAtOnce_other: '同时 {{count}} 个线程',
@@ -312,7 +312,7 @@ export const project: Dict<typeof projectEn> = {
         hoursUnit: '小时',
         worktree: '为每个线程使用 worktree',
         worktreeHelp: '关闭后，新线程共享仓库目录和当前分支，彼此可以看到对方的更改。已有线程保留原工作目录。',
-        title: '项目设置', tabBasic: '基本', tabDirectories: '工作目录', tabAutomation: '自动化', tabSkills: '技能', skills: { loadFailed: '无法读取技能目录。', title: '输入框里的技能', help: '输入框会列出找到的技能。项目自己的技能始终读取；另外两处可以在这里关掉。', repo: '读取仓库里的技能', repoHelp: '线程工作目录里的 .agents/skills 和 .claude/skills。', home: '读取我的全局技能', homeHelp: '你主目录里的 .agents/skills 和 .claude/skills（~/.claude/skills）。', sources: '技能从哪里读取', none: '没有可读取的位置。', off: '已关闭', count_one: '{{count}} 个技能', count_other: '{{count}} 个技能', scope: { project: '项目', repo: '仓库', user: '全局' } }, tabGithub: 'GitHub', tabMemory: '记忆', tabUsage: '用量', tabSchedule: '计划',
+        title: '项目设置', tabBasic: '基本', back: '返回', groups: { project: '项目', agents: '智能体', work: '工作', runtime: '运行' }, tabDirectories: '工作目录', tabAutomation: '自动化', tabSkills: '技能', skills: { loadFailed: '无法读取技能目录。', title: '输入框里的技能', help: '输入框会列出找到的技能。项目自己的技能始终读取；另外两处可以在这里关掉。', repo: '读取仓库里的技能', repoHelp: '线程工作目录里的 .agents/skills 和 .claude/skills。', home: '读取我的全局技能', homeHelp: '你主目录里的 .agents/skills 和 .claude/skills（~/.claude/skills）。', sources: '技能从哪里读取', none: '没有可读取的位置。', off: '已关闭', count_one: '{{count}} 个技能', count_other: '{{count}} 个技能', scope: { project: '项目', repo: '仓库', user: '全局' } }, tabGithub: 'GitHub', tabMemory: '记忆', tabUsage: '用量', tabSchedule: '计划',
         tabPrompt: '提示词',
         coordinatorPrompt: '协调者 system prompt',
         coordinatorPromptHelp: '替换本项目协调者的 Claude Code system prompt，不影响线程。保存后从协调者的下一个回合生效：它会重启，并继续原来的对话。内容与内置版本相同时，项目会跟随内置版本的更新。',
