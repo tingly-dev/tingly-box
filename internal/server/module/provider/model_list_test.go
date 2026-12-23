@@ -198,3 +198,16 @@ func TestGetProviderModelsByUUID_ClaudeCode_FullCache_NoMergeNeeded(t *testing.T
 	assert.Equal(t, ModelCacheSourceDB, resp.Data.Source)
 	assert.ElementsMatch(t, templateModels, resp.Data.Models)
 }
+
+func TestProviderResponseEndpointDeclarations(t *testing.T) {
+	h := NewHandler(newTestConfigWithTemplates(t), nil)
+	p := newCodexOAuthProvider()
+	p.OpenAIEndpointMode = ai.OpenAIEndpointModeForIssuer(p.OAuthDetail.Issuer)
+	data, err := json.Marshal(h.maskForResponse(p))
+	require.NoError(t, err)
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(data, &fields))
+	assert.Equal(t, "responses", fields["openai_endpoint_mode"])
+	require.Contains(t, fields, "model_endpoint_modes")
+	assert.Equal(t, "responses", fields["model_endpoint_modes"].(map[string]any)["gpt-6-astra"])
+}

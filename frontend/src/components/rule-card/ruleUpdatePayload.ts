@@ -1,3 +1,5 @@
+import type { Provider } from '@/types/provider';
+import { endpointFlags } from './upstreamEndpoint';
 import type { ConfigRecord, Rule, RuleFlagsApi, SmartRouting } from '@/components/RoutingGraphTypes';
 import type { Limits } from '@/components/limits/LimitsEditor';
 import { flagsToApi } from './flagHelpers';
@@ -39,6 +41,7 @@ export interface RuleUpdatePayload {
 export function buildRuleUpdatePayload(
     rule: Pick<Rule, 'uuid' | 'scenario'>,
     config: ConfigRecord,
+    providers: Provider[] = [],
 ): RuleUpdatePayload {
     // The commit paths already normalize tiers; normalizing again here (after
     // the incomplete-row filter, which can itself vacate a tier) guarantees
@@ -52,7 +55,7 @@ export function buildRuleUpdatePayload(
         response_model: config.responseModel,
         active: config.active,
         description: config.description,
-        flags: flagsToApi(config.flags),
+        flags: flagsToApi(endpointFlags(normalized, providers)),
         services: normalizeProviderTiers(normalized.providers.filter((p) => p.provider && p.model))
             .map((provider) => ({
                 provider: provider.provider,

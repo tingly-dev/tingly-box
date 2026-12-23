@@ -229,7 +229,7 @@ export const useModelSelectDialog = (options: UseModelSelectDialogOptions) => {
         // Save to backend
         const rule = rules.find(r => r.uuid === currentRuleUuid);
         if (rule && updated) {
-            const ruleData = buildRuleUpdatePayload(rule, updated);
+            const ruleData = buildRuleUpdatePayload(rule, updated, providers);
 
             api.updateRule(rule.uuid, ruleData).then((result) => {
                 if (result.success) {
@@ -262,7 +262,7 @@ export const useModelSelectDialog = (options: UseModelSelectDialogOptions) => {
         setCurrentAddTier(undefined);
         currentSmartRuleIndexRef.current = null;
         editingServiceContextRef.current = null;
-    }, [currentConfigRecord, currentAddTier, currentRuleUuid, mode, editingServiceUuid, rules, onRuleChange, showNotification, multiSelect, onCreateFromModels]);
+    }, [currentConfigRecord, currentAddTier, currentRuleUuid, mode, editingServiceUuid, rules, onRuleChange, showNotification, multiSelect, onCreateFromModels, providers]);
 
     // Get selected provider and model for pre-selection
     const getSelectedProvider = useCallback(() => {

@@ -17,6 +17,13 @@ describe('rule header plugins', () => {
         expect(onPluginsClick).toHaveBeenCalledOnce();
     });
 
+    it('identifies the upstream endpoint and explains its scope on hover', async () => {
+        render(<ModelRequestHeader modelName="m" endpointSelection="responses" onEndpointSelect={vi.fn()} />);
+        const chip = screen.getByText('Upstream Endpoint: Responses');
+        fireEvent.mouseOver(chip);
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('Downstream clients keep using their own protocol.');
+    });
+
     it('keeps the Endpoint chip (and its menu) even without an OpenAI-compatible upstream', () => {
         const onEndpointSelect = vi.fn();
         render(<ModelRequestHeader modelName="m" onEndpointSelect={onEndpointSelect} endpointApplicable={false} />);

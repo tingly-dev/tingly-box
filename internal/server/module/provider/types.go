@@ -10,6 +10,9 @@ import (
 
 // ProviderResponse represents a provider configuration with masked token.
 type ProviderResponse struct {
+	OpenAIEndpointMode ai.OpenAIEndpointMode            `json:"openai_endpoint_mode,omitempty"`
+	ModelEndpointModes map[string]ai.OpenAIEndpointMode `json:"model_endpoint_modes,omitempty"`
+
 	UUID             string            `json:"uuid" example:"0123456789ABCDEF"`
 	Name             string            `json:"name" example:"openai"`
 	APIBase          string            `json:"api_base" example:"https://api.openai.com/v1"`

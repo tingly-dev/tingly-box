@@ -308,19 +308,14 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
         return [...list].sort((a, b) => (a.tier ?? 0) - (b.tier ?? 0));
     }, [record.providers]);
 
-    // The rule override is separate from catalog and provider defaults. Auto
-    // lets the resolver consult those declarations; forcing Responses is
-    // checked against the current upstream before saving.
     const primaryService = sortedDefaultProviders.find((p) => p.active !== false) || sortedDefaultProviders[0];
-    // The Endpoint chip is always shown; it only has an effect when some service
-    // of the rule (default tiers or a smart rule's) is an OpenAI-compatible upstream.
     const endpointApplicable = [...record.providers, ...(record.smartRouting || []).flatMap((r) => r.services || [])]
-        .some((p) => getApiStyle(p.provider) === 'openai');
+        .some((p) => ['openai', 'anthropic'].includes(getApiStyle(p.provider)));
     const {
         selection: endpointSelection,
         probing: responsesProbing,
         onSelect: handleEndpointSelect,
-    } = useResponsesToggle({record, primaryService, onUpdateRecord});
+    } = useResponsesToggle({record, providers, primaryService, onUpdateRecord});
 
     // Group already-sorted providers into tiers (single pass — order preserved from sortedDefaultProviders)
     const tierGroups = React.useMemo(() => {

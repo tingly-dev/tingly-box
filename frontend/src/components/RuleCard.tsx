@@ -109,6 +109,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
 
     // Auto-save functionality
     const { autoSave, updateField } = useRuleAutoSave({
+        providers,
         rule,
         onRuleChange,
         showNotification,

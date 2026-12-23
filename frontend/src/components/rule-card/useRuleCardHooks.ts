@@ -1,3 +1,4 @@
+import type { Provider } from '@/types/provider';
 import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
@@ -12,6 +13,7 @@ import {
     normalizeConfigRecordTiers,
     pickLbTactic,
 } from './utils';
+import { editableFlags } from './upstreamEndpoint';
 import { buildRuleUpdatePayload } from './ruleUpdatePayload';
 
 // ============================================================================
@@ -26,10 +28,11 @@ export interface RuleCardStateProps {
 
 export interface UseRuleCardDataProps {
     rule: Rule;
-    providers: any[];
+    providers: Provider[];
 }
 
 export interface UseRuleAutoSaveProps {
+    providers?: Provider[];
     rule: Rule;
     onRuleChange?: (updatedRule: Rule) => void;
     showNotification: (message: string, severity: 'success' | 'info' | 'warning' | 'error') => void;
@@ -88,7 +91,8 @@ export function useRuleCardData({ rule, providers }: UseRuleCardDataProps) {
 
     useEffect(() => {
         if (rule && providers.length > 0) {
-            setConfigRecord(ruleToConfigRecord(rule));
+            const record = ruleToConfigRecord(rule);
+            setConfigRecord({...record, flags: editableFlags(record, providers)});
         }
     }, [rule, providers]);
 
@@ -98,7 +102,7 @@ export function useRuleCardData({ rule, providers }: UseRuleCardDataProps) {
 /**
  * Handles auto-save logic with rollback on error
  */
-export function useRuleAutoSave({ rule, onRuleChange, showNotification }: UseRuleAutoSaveProps) {
+export function useRuleAutoSave({ rule, providers, onRuleChange, showNotification }: UseRuleAutoSaveProps) {
     const { t } = useTranslation();
     const autoSave = useCallback(
         async (newConfigRecord: ConfigRecord): Promise<boolean> => {
@@ -108,7 +112,7 @@ export function useRuleAutoSave({ rule, onRuleChange, showNotification }: UseRul
 
             try {
                 const lbTactic = pickLbTactic(newConfigRecord);
-                const ruleData: Record<string, any> = buildRuleUpdatePayload(rule, newConfigRecord);
+                const ruleData: Record<string, any> = buildRuleUpdatePayload(rule, newConfigRecord, providers);
                 if (lbTactic) {
                     ruleData.lb_tactic = lbTactic;
                 }
@@ -144,7 +148,7 @@ export function useRuleAutoSave({ rule, onRuleChange, showNotification }: UseRul
                 return false;
             }
         },
-        [rule, onRuleChange, showNotification, t]
+        [rule, providers, onRuleChange, showNotification, t]
     );
 
     // Both commit paths normalize tiers (contiguous from 0, per pool) before

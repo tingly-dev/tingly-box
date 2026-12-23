@@ -25,6 +25,10 @@ describe('useTemplatePageRules.handleCreateRules', () => {
 
         const { result } = renderHook(() => useTemplatePageRules({
             rules, showNotification, scenario: 'claude_code', loadRules,
+            providers: [{
+                uuid: 'p1', api_style: 'openai', openai_endpoint_mode: 'responses',
+                api_base: '', name: 'Codex', enabled: true, token: '', no_key_required: false,
+            }],
         }));
 
         let uuids: string[] = [];
@@ -39,6 +43,8 @@ describe('useTemplatePageRules.handleCreateRules', () => {
         expect(uuids).toEqual(['r1', 'r2', 'r3']);
         const names = createRule.mock.calls.map(([, body]) => body.request_model);
         expect(names[0]).toMatch(/^gpt-5-[0-9a-f]{6}$/);
+        expect(createRule.mock.calls[0][1].flags).toEqual({openai_endpoint_override: 'responses'});
+        expect(createRule.mock.calls[2][1].flags).toEqual({});
         expect(names[1]).toBe('gpt-5-mini');
         expect(names[2]).toMatch(/^gpt-5-mini-[0-9a-f]{6}$/);
         expect(createRule.mock.calls[2][1].services[0]).toMatchObject({ provider: 'p2', model: 'gpt-5-mini' });

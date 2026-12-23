@@ -180,3 +180,77 @@ describe('useResponsesToggle', () => {
         expect(onUpdateRecord).not.toHaveBeenCalled();
     });
 });
+
+describe('declared upstream endpoints', () => {
+    const provider = {
+        uuid: 'prov-1', name: 'renamed', api_style: 'openai', enabled: true,
+        api_base: '', token: '', no_key_required: false, openai_endpoint_mode: 'responses',
+        model_endpoint_modes: {dual: 'both', legacy: 'chat'},
+    };
+    const service = makeService();
+    const record = {...makeRecord(), providers: [service]};
+
+    it('shows the declared preset without writing on mount, and respects explicit Auto', async () => {
+        const onUpdateRecord = vi.fn();
+        const {result, rerender} = renderHook(
+            (flags: ConfigRecord['flags']) => useResponsesToggle({
+                record: {...record, flags}, primaryService: service, providers: [provider], onUpdateRecord,
+            }), {initialProps: {}},
+        );
+        expect(result.current.selection).toBe('responses');
+        expect(onUpdateRecord).not.toHaveBeenCalled();
+        rerender({openaiEndpointOverride: 'auto'});
+        expect(result.current.selection).toBe('auto');
+        await act(() => result.current.onSelect('responses'));
+        expect(mockRunProbe).not.toHaveBeenCalled();
+        expect(onUpdateRecord).toHaveBeenCalledWith('flags', {
+            openaiEndpointOverride: 'responses', anthropicEndpointOverride: 'auto',
+        });
+    });
+
+    it('uses model declarations ahead of the provider and skips rechecks on known targets', async () => {
+        const {result, rerender} = renderHook((model: string) => useResponsesToggle({
+            record: {...record, flags: {openaiEndpointOverride: 'responses'}},
+            primaryService: makeService({model}), providers: [provider],
+        }), {initialProps: 'legacy'});
+        rerender('dual');
+        rerender('other');
+        expect(mockRunProbe).not.toHaveBeenCalled();
+        mockRunProbe.mockResolvedValue({success: true});
+        rerender('legacy');
+        await waitFor(() => expect(result.current.probing).toBe(false));
+        expect(mockRunProbe).toHaveBeenCalledTimes(1);
+    });
+
+    it('merges a successful probe into the latest flags and save callback', async () => {
+        let resolve!: (r: {success: boolean}) => void;
+        mockRunProbe.mockReturnValue(new Promise(done => { resolve = done; }));
+        const before = vi.fn();
+        const after = vi.fn();
+        const {result, rerender} = renderHook((edited: boolean) => useResponsesToggle({
+            record: makeRecord({skipUsage: edited}), primaryService: service,
+            onUpdateRecord: edited ? after : before,
+        }), {initialProps: false});
+        act(() => { void result.current.onSelect('responses'); });
+        rerender(true);
+        await act(async () => resolve({success: true}));
+        expect(before).not.toHaveBeenCalled();
+        expect(after).toHaveBeenCalledWith('flags', expect.objectContaining({
+            openaiEndpointOverride: 'responses', skipUsage: true,
+        }));
+    });
+
+    it('ignores a late probe after switching to a declared upstream', async () => {
+        let resolve!: (r: {success: boolean}) => void;
+        mockRunProbe.mockReturnValue(new Promise(done => { resolve = done; }));
+        const onUpdateRecord = vi.fn();
+        const {result, rerender} = renderHook((model: string) => useResponsesToggle({
+            record: makeRecord(), primaryService: makeService({model}), providers: [provider], onUpdateRecord,
+        }), {initialProps: 'legacy'});
+        act(() => { void result.current.onSelect('responses'); });
+        rerender('other');
+        await act(async () => resolve({success: true}));
+        expect(result.current.probing).toBe(false);
+        expect(onUpdateRecord).not.toHaveBeenCalled();
+    });
+});
