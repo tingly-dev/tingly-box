@@ -1,0 +1,59 @@
+# Three-instance harness
+
+## Goal and topology
+
+Validate the common client TB → mid TB server → upstream TB server deployment
+in `harness trio`. Preserve `duo` and reuse its child boot contract, production
+`server.Start`, HTTP authentication, functional assertions, slow vmodels and
+memory measurement engine. All phases share three child processes and real TCP.
+
+The request driver is a fourth, unmeasured process. Upstream serves deterministic
+vmodels through production `/virtual` endpoints, mid routes to those endpoints,
+and client TB routes to mid's production `/tingly` endpoints. Each child owns its
+configuration, tokens, SQLite store, Go runtime and debug endpoints. Processes
+boot upstream first and close through the existing lifecycle, including partial
+boot failure cleanup. No external model credentials are required.
+
+## Route space
+
+Anthropic {v1,beta} client × {Chat,Responses,Anthropic} first link ×
+{Chat,Responses,Anthropic} upstream link = 18 routes. Their names follow the
+existing usage-chain convention, e.g. `beta-to-chat-to-responses`. The same model
+name survives the first hop; mid maps it to the appropriate upstream vmodel.
+Each route has a `-slow` version. Fast and slow rules are distinct, so pressure
+traffic cannot silently select the fast response.
+
+This extends the existing multi-hop *usage* checks, which exercise three real
+forwarding gateways plus a parent mock; it does not change their contract.
+Trio's upstream is itself the deterministic model server, as in duo.
+
+## Verification and reporting
+
+1. Function: shared duo streaming and nonstream assertions across all 18 routes.
+2. Load: warmup per route, then a closed workload with configurable workers,
+   requests per worker and rounds on the same running instances. Validate every
+   complete response; record failures and successful latency percentiles, wire
+   TTFB and successful throughput per round. Fail on any invalid request; optional
+   p95 latency budget. Driver does not retry. Production gateway policies remain.
+3. Memory: observe all three runtimes concurrently, reusing post-GC settled
+   samples and batch-to-batch slope. Include all instances in the failure gate,
+   profiles, RSS/heap timeline, allocation churn and burst/goroutine report.
+
+JSON carries role-named URLs; numeric memory slots retain compatibility with duo
+(TB1 upstream, TB2 mid, TB3 client). A missing TB3 leaves duo's JSON and CSV
+unchanged. The instance field is the human-readable role. HTTP/client timeouts
+continue to cap individual requests. Large soak runs can select only load routes
+and disable functional/memory phases; rounds remain individually inspectable.
+
+CI runs deterministic function/load coverage with no latency threshold. Local Go
+regressions cover the full route matrix (including slow routes), repeated load,
+failed-request accounting and three-instance memory sampling. Shared-runner
+memory/performance budgets are intentionally excluded, as with duo.
+
+## Limits
+
+Initial coverage is Anthropic clients with text and usage. Existing matrix,
+replay and usage commands retain tool, cache-accounting and broader client
+coverage. This mode does not claim real-provider performance, fault-injection,
+restart recovery, cancellation or an automated long-duration soak. Soaks use
+configurable rounds and must be run for the desired duration on a stable runner.

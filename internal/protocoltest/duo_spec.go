@@ -43,6 +43,9 @@ const (
 // instead of a stringly env map. The parent fills it in NewDuoEnv /
 // startInstance; the child decodes and validates it once in MaybeRunDuoServe.
 type duoInstanceSpec struct {
+	// Trio selects the three-instance route catalog; ClientHop points at mid TB.
+	Trio      bool    `json:"trio,omitempty"`
+	ClientHop bool    `json:"client_hop,omitempty"`
 	Name      string  `json:"name"`
 	Role      duoRole `json:"role"`
 	ConfigDir string  `json:"config_dir"`
@@ -82,6 +85,12 @@ type DuoStreamShape struct {
 // validate rejects a spec that cannot boot, with the field name in the
 // error — the earlier env-map contract silently defaulted malformed values.
 func (s *duoInstanceSpec) validate() error {
+	if s.ClientHop && (!s.Trio || s.Role != duoRoleGateway) {
+		return fmt.Errorf("client_hop requires a trio gateway")
+	}
+	if s.Trio && s.Role != duoRoleGateway {
+		return fmt.Errorf("trio route catalog requires a gateway")
+	}
 	var missing []string
 	if s.Name == "" {
 		missing = append(missing, "name")

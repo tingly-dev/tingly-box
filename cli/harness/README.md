@@ -136,8 +136,9 @@ Every hermetic mode runs in
 claude_passthrough / vendor / servertool / webtools / thinking_limits /
 flag_paths), one
 matrix leg per client driver (gosdk / python / node / aisdk), `replay batch`
-on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory` (functional + multi-hop usage), and
-`routing` — gated by a single required `Harness result` status check.
+on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory`
+(functional + multi-hop usage), `trio --skip-memory` (all functional/load
+routes), and `routing` — gated by a single required `Harness result` status check.
 
 Deliberate carve-outs:
 
@@ -800,6 +801,68 @@ where does the request go and why" — machine-checked, over the full
 pipeline (rule API → extraction → smart stage → affinity → LB → conversion
 → upstream).
 
+## Three-instance deployment — `trio`
+
+`trio` runs the common deployment as **three independent full server processes**:
+
+```text
+request driver → client TB → mid TB → upstream TB /virtual (deterministic vmodel)
+                 TB3         TB2      TB1
+```
+
+Both forwarding TBs run the real routing, authentication and conversion pipeline.
+The upstream TB serves the same production virtual-model endpoints as `duo`.
+The driver is outside all measured heaps. This topology is distinct from the
+existing `duo --hops=3` usage-only chain: functional, load and memory phases
+here all use the same three running instances.
+
+Routes are `<v1|beta>-to-<link>-to-<upstream>`: the Anthropic client surface,
+client-TB→mid-TB protocol, and mid-TB→upstream-TB protocol. Both links independently
+select `chat`, `responses` or `anthropic`, giving **18 fast paths** and 18
+`-slow` backpressure variants. `all` selects the fast paths. For example,
+`beta-to-chat-to-responses` exercises Anthropic beta → Chat → Responses →
+the upstream vmodel, with the response converted back through both gateways.
+
+```bash
+go build -o harness ./cli/harness
+./harness trio                              # function + load + memory
+./harness trio --skip-memory --json          # CI-safe function + load
+./harness trio --skip-memory --load-routes=all
+./harness trio --skip-func --skip-memory --rounds=100 --workers=8 --per-worker=20
+./harness trio --skip-func --skip-load \
+  --mem-routes=beta-to-chat-to-responses-slow \
+  --profile-dir=artifacts/heap --timeline-dir=artifacts/timeline
+```
+
+- **Function:** stream frame shape, assembled content, finish reason and usage,
+  plus nonstream content and usage, using the existing shared assertions.
+- **Performance/stability:** a warmup followed by repeated concurrent rounds on
+  the same processes. Each request must fully drain and pass the stream
+  assertions; HTTP errors, truncated/invalid streams and read failures count as
+  failures, with no driver retry. Report each round's success count, successful
+  requests/sec, end-to-end p50/p95/p99 and wire TTFB p95. TTFB can precede the first
+  content token. Worker concurrency defaults to 4, 5 requests each, over 3 rounds;
+  use `--load-routes`, `--workers`, `--per-worker`, `--rounds` to extend a soak.
+  Any failure fails the command. `--max-p95-ms` optionally adds a latency gate;
+  default 0 reports timing without enforcing a machine-dependent budget.
+- **Memory:** warmup, two sequential batches and a concurrent burst. Each TB has
+  its own post-GC retention slope, allocation churn, heap/RSS peak, goroutine
+  counts, heap profiles and timeline. Any TB exceeding `--max-slope-kb` (default
+  32 KB/request) fails. Slow routes use `--stream-kb`, `--stream-ms` and
+  `--read-delay-ms` to apply upstream delay and downstream read pressure.
+
+JSON names the role URLs explicitly; memory retains the duo schema with
+`tb1.instance=upstream`, `tb2.instance=mid`, `tb3.instance=client`. CSV adds
+`tb3_heap_mb,tb3_rss_mb`. Profile files use `duo-<route>-<role>-*.pb.gz` through
+the shared memory engine. Output directories are created automatically.
+
+CI includes `trio-functional-load` with all 18 functional/load routes and two
+short load rounds, no timing budget and no memory slope gate. Memory thresholds
+remain a local/dedicated-runner check (`TestTrioMemoryRegression`); shared-runner
+noise should not gate latency or retention. The hermetic vmodel measures gateway
+overhead and resource retention; live-provider behavior, tool rounds, multimodal
+payloads, process restart recovery and cancellation are separate coverage axes.
+
 ## Agent reference
 
 | agent      | API style          | gateway endpoint                  | built-in rule UUID  | RequestModel       |
@@ -815,13 +878,14 @@ pipeline (rule API → extraction → smart stage → affinity → LB → conver
 ```
 cli/harness/
   main.go            Kong CLI root: version / matrix / agent / replay / lb /
-                     duo / routing / provider / init-config
+                     duo / trio / routing / provider / init-config
   matrix.go          Tier A command — wraps protocoltest.Matrix
   matrix_definitions.go  --config: definition files → matrix scenarios
   replay.go          Tier B command — fixture replay, upstream selection
   duo.go             Tier Duo command — wraps protocoltest.DuoEnv (function +
                      per-instance memory) and protocoltest.DuoChain (multi-hop
                      usage); child mode via MaybeRunDuoServe in main.go
+  trio.go            Three-instance function, load/stability and memory command
   routing.go         Tier Routing command — smart-routing scenarios on the duo
                      topology (built-ins, --file YAML, wire + trace assertions)
   duo_report.go      shared duo-topology CLI scaffolding (boot line, check
@@ -862,6 +926,8 @@ internal/protocoltest/   shared engine used by all tiers
   real_model.go      providers.yaml parsing for --upstream=real / --providers
   duo.go             Tier Duo parent: routes, child spawning, request driving
   duo_serve.go       Tier Duo child: full server boot + gateway/vmodel seeding
+  trio.go            Three-instance boot and 18 × fast/slow route wiring
+  trio_load.go       Validated concurrent streams, latency/TTFB and throughput
   duo_checks.go      Tier Duo functional phase
   duo_memory.go      Tier Duo memory phase (per-instance sampling over HTTP)
   duo_routing.go     Tier Routing engine: scenario model, rule-via-API seeding,
@@ -887,7 +953,7 @@ which itself consumes the shared check/scenario foundation:
      Matrix engine + known-defect registry   ◀── matrix (test + CLI, one path)
      gatewayCore → TestEnv / AgentTestEnv    ◀── matrix / replay / agent
      ReplayFixture / Setup* / stream shapes  ◀── replay
-     DuoEnv (two processes) + DuoCheck       ◀── duo / routing
+     DuoEnv (two or three processes) + DuoCheck ◀── duo / trio / routing
      RealModelEntry / providers.yaml         ◀── replay / agent
 ```
 

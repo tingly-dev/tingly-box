@@ -67,6 +67,8 @@ type DuoRoute struct {
 	// Target is the provider protocol tb2 converts to: "chat", "responses",
 	// or "anthropic" (passthrough).
 	Target string
+	// Link is the client TB → mid TB protocol in trio routes.
+	Link string
 	// Slow selects the backpressure variant: tb1 answers with the slow/large
 	// duo stream vmodel instead of the tiny instant builtin.
 	Slow bool
@@ -85,7 +87,7 @@ func (r DuoRoute) SlowVariant() DuoRoute {
 	if r.Slow || r.Web {
 		return r
 	}
-	return DuoRoute{Name: r.Name + "-slow", Beta: r.Beta, Target: r.Target, Slow: true}
+	return DuoRoute{Name: r.Name + "-slow", Beta: r.Beta, Target: r.Target, Link: r.Link, Slow: true}
 }
 
 // AllDuoRoutes lists every fast anthropic-source route the production vmodel
@@ -327,6 +329,7 @@ func (c *DuoEnvConfig) withDefaults() {
 type DuoEnv struct {
 	TB1 *DuoInstance // upstream: serves /virtual vmodel endpoints
 	TB2 *DuoInstance // gateway under test: converts + proxies to tb1
+	TB3 *DuoInstance // optional client gateway in a trio: TB3 → TB2 → TB1
 
 	client    *http.Client
 	dirs      []string
@@ -608,12 +611,16 @@ func (env *DuoEnv) post(route DuoRoute, body []byte) (*http.Response, error) {
 	if route.Beta {
 		path += "?beta=true"
 	}
-	req, err := http.NewRequest(http.MethodPost, env.TB2.BaseURL+path, bytes.NewReader(body))
+	gateway := env.TB2
+	if env.TB3 != nil {
+		gateway = env.TB3
+	}
+	req, err := http.NewRequest(http.MethodPost, gateway.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+env.TB2.ModelToken)
+	req.Header.Set("Authorization", "Bearer "+gateway.ModelToken)
 	return env.client.Do(req)
 }
 
