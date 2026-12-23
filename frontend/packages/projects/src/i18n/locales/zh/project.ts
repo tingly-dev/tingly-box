@@ -421,7 +421,6 @@ export const project: Dict<typeof projectEn> = {
         scheduleLoading: '正在加载计划…',
         schedulePaused: '已暂停',
         scheduleNext: '下次运行：{{when}}',
-        scheduleNotScheduled: '已暂停，不会运行',
         scheduleNeverRun: '尚未运行',
         scheduleStatus: { ok: '已发送', skipped: '已跳过', failed: '失败' },
         scheduleLastRun: '上次 {{when}} · {{status}}',

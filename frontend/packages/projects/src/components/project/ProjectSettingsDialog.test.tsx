@@ -430,6 +430,14 @@ it('lists a schedule with its expression, next run, last result and an enable sw
     }));
 });
 
+it('says a paused schedule is paused once, by its chip, not again in the next-run line', async () => {
+    openSchedule([{ ...scheduleItem, enabled: false, next_run_at: undefined }]);
+    expect(await screen.findByText('Daily brief')).toBeTruthy();
+    expect(screen.getAllByText('projectSettings.schedulePaused')).toHaveLength(1);
+    expect(screen.queryByText('projectSettings.scheduleNotScheduled')).not.toBeInTheDocument();
+    expect(screen.queryByText('projectSettings.scheduleNext')).not.toBeInTheDocument();
+});
+
 it('deletes a schedule after asking', async () => {
     openSchedule([scheduleItem]);
     expect(await screen.findByText('Daily brief')).toBeTruthy();

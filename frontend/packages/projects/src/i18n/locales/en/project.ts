@@ -418,7 +418,6 @@ export const project = {
         scheduleLoading: 'Loading schedules…',
         schedulePaused: 'Paused',
         scheduleNext: 'Next run: {{when}}',
-        scheduleNotScheduled: 'Paused, will not run',
         scheduleNeverRun: 'Has not run yet',
         scheduleStatus: { ok: 'sent', skipped: 'skipped', failed: 'failed' },
         scheduleLastRun: 'Last run {{when}} · {{status}}',

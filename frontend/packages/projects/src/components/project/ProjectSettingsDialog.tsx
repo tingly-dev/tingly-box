@@ -1363,11 +1363,11 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                                                 sx={{ color: 'text.primary', mt: 0.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                                                 {sc.prompt}
                                             </Typography>
-                                            <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: sc.enabled ? 'text.secondary' : 'text.disabled' }}>
-                                                {sc.enabled && sc.next_run_at
-                                                    ? t('projectSettings.scheduleNext', { when: scheduleTime(sc.next_run_at, sc.timezone, i18n.language) })
-                                                    : t('projectSettings.scheduleNotScheduled')}
-                                            </Typography>
+                                            {sc.enabled && sc.next_run_at && (
+                                                <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: 'text.secondary' }}>
+                                                    {t('projectSettings.scheduleNext', { when: scheduleTime(sc.next_run_at, sc.timezone, i18n.language) })}
+                                                </Typography>
+                                            )}
                                             <Typography variant="caption" sx={{ display: 'block', mt: 0.25, color: sc.last_status === 'failed' ? 'error.main' : 'text.disabled' }}>
                                                 {lastLine(sc)}
                                             </Typography>

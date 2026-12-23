@@ -422,7 +422,6 @@ export const project: PluralDict<typeof en> = {
         scheduleLoading: 'Загрузка расписаний…',
         schedulePaused: 'Приостановлено',
         scheduleNext: 'Следующий запуск: {{when}}',
-        scheduleNotScheduled: 'Приостановлено, не запускается',
         scheduleNeverRun: 'Ещё не запускалось',
         scheduleStatus: { ok: 'отправлено', skipped: 'пропущено', failed: 'ошибка' },
         scheduleLastRun: 'Последний запуск {{when}} · {{status}}',
