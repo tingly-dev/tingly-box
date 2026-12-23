@@ -3,8 +3,8 @@
 > Status: **T1–T5 decided and built** (user: no compatibility layer, the
 > Team API moves to `/api/v2/teams`). **Decided (user):** this box may manage
 > a remote host's Team rules and Sharing Keys; that host's providers stay
-> read-only (T4). The gateway (§3) and UI (§4) are built on that basis, with
-> the recommended answers to Q2–Q4 as defaults until the user rules on them.
+> read-only (T4). The gateway (§3) and UI (§4) are built on that basis; Q2–Q4
+> are decided with the recommended answers (§6).
 > Builds on [remote-hosts.md](./remote-hosts.md) (D14 gateway) and
 > [team.md](./team.md) (Team, Sharing Keys). Endpoint audit:
 > [.research/team-endpoints-inventory.md](../.research/team-endpoints-inventory.md).
@@ -185,7 +185,7 @@ dialog as chosen projects. Local state only; choosing never writes the remote.
 
 Why: same model as D12 (offline rows render from the last known name; nothing
 of the remote is mirrored). The alternative, "every Team of every connected
-host", is open question Q2.
+host", was rejected in Q2.
 
 ### G5 — Polls do not hold a tunnel open (decided)
 
@@ -293,21 +293,21 @@ Reuses existing pieces; no new components.
   `/openai/v1/models` and `/anthropic/v1/models`, which appear unregistered;
   check before T1 whether it is dead code or a bug.
 
-## 6. Open questions
+## 6. Questions put to the user (decided)
 
-Q1 (managing a remote host's Team rules and keys) is decided: yes, with that
-host's providers read-only. Q2–Q4 are open; the implementation uses the
-recommended answer of each until the user decides.
+All four are decided by the user: Q1 as asked, Q2–Q4 with the recommended
+answer.
 
-- **Q2** Chosen Teams (G4) or every Team of a connected host? (Recommended,
-  used: chosen, for parity with projects and offline rows.)
+- **Q1** May this box manage a remote host's Team rules and keys? Yes; that
+  host's providers stay read-only.
+- **Q2** Chosen Teams (G4) or every Team of a connected host? Chosen, for
+  parity with projects and offline rows.
 - **Q3** The member Base URL on a remote Team page: this box only knows the
-  remote's loopback endpoint. Add an optional per-host `team_base_url`, or
-  show a hint to use the host's own URL? (Recommended, used: optional field,
-  hint when empty.)
-- **Q4** `/dashboard/users` (member usage): leave it local in this work, or
-  merge hosts later? (Recommended, used: local now; a remote Team's usage
-  shows on its own page, in the log dialog's Usage tab.)
+  remote's loopback endpoint. An optional per-host `team_base_url`, with a
+  hint to set it when empty.
+- **Q4** `/dashboard/users` (member usage): local in this work; a remote
+  Team's usage shows on its own page, in the log dialog's Usage tab. Merging
+  hosts there can come later.
 
 ## 7. Rejected options
 
