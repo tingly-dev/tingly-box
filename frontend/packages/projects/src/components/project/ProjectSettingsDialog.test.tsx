@@ -275,7 +275,7 @@ it('opens on Basic and keeps context, automation and resource settings together'
     open();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabBasic');
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabDirectories', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.sandbox', 'projectSettings.tabUsage',
+        'projectSettings.tabBasic', 'projectSettings.tabDirectories', 'projectSettings.tabAutomation', 'projectSettings.tabPrompt', 'projectSettings.tabMemory', 'projectSettings.tabSkills', 'projectSettings.tabSchedule', 'projectSettings.tabGithub', 'projectSettings.tabFiles', 'projectSettings.sandbox', 'projectSettings.tabUsage',
     ]);
 });
 
@@ -924,6 +924,13 @@ describe('the page list', () => {
         expect(onTab).toHaveBeenCalledWith('github');
     });
 
+    it('on a narrow screen lists Files under Work and opens it', () => {
+        narrowScreen();
+        const onTab = base('basic');
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.tabFiles' }));
+        expect(onTab).toHaveBeenCalledWith('files');
+    });
+
     it('back returns to the list; with unsaved edits it asks first and keeps them on Cancel', async () => {
         narrowScreen();
         base('automation');
@@ -941,5 +948,45 @@ describe('the page list', () => {
         fireEvent.click(screen.getByRole('button', { name: 'projectSettings.back' }));
         fireEvent.click(await screen.findByRole('button', { name: 'projectSettings.discardConfirm' }));
         expect(await screen.findByRole('button', { name: 'projectSettings.tabGithub' })).toBeTruthy();
+    });
+});
+
+describe('the Files page', () => {
+    const file = { thread_id: 't1', thread_seq: 3, thread_title: 'Draft', path: 'out/report.md', name: 'report.md', size: 10, created_at: new Date().toISOString() };
+    const openFiles = (files: unknown[], props: Record<string, unknown> = {}) => {
+        m.get.mockImplementation((path: string) => Promise.resolve(
+            path === '/api/v1/projects/{id}/files' ? { data: { files }, response: new Response() } : { data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() },
+        ));
+        const onClose = vi.fn();
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="files" onTab={vi.fn()} onClose={onClose} onChanged={vi.fn()} memoryKey={0} {...props} /></MemoryRouter></ProjectsHostProvider>);
+        return onClose;
+    };
+
+    it('lists the files the project sent, read from the project route', async () => {
+        openFiles([file]);
+        expect(await screen.findByText('report.md')).toBeTruthy();
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}/files', { params: { path: { id: 'p' } } });
+        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.tabFiles');
+        expect(screen.queryByRole('button', { name: 'common.save' })).not.toBeInTheDocument();
+    });
+
+    it('closes the settings and shows the message that carried a file', async () => {
+        const onShowFile = vi.fn();
+        const onClose = openFiles([file], { onShowFile });
+        fireEvent.click(await screen.findByRole('button', { name: 'sentFiles.jump' }));
+        expect(onClose).toHaveBeenCalled();
+        expect(onShowFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'out/report.md' }));
+    });
+
+    it('says so when nothing was sent', async () => {
+        openFiles([]);
+        expect(await screen.findByText('sentFiles.empty')).toBeTruthy();
+    });
+
+    it('is not a page of the project defaults', () => {
+        m.get.mockResolvedValue({ data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() });
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog defaults project={project as never} open tab="files" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+        expect(screen.queryByRole('tab', { name: 'projectSettings.tabFiles' })).not.toBeInTheDocument();
+        expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/files', expect.anything());
     });
 });
