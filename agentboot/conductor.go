@@ -141,6 +141,8 @@ func (c *Conductor) RunTurn(ctx context.Context, prompt string, prompter Prompte
 	}
 	t := &conductedTurn{ctx: ctx, prompter: prompter, outcome: make(chan turnOutcome, 1)}
 	c.mu.Lock()
+	// From the first host turn on, an outcome with no turn is no first turn's.
+	c.awaited = true
 	if c.turn != nil || c.lagging() {
 		c.mu.Unlock()
 		return nil, ErrTurnInFlight
@@ -173,7 +175,9 @@ func (c *Conductor) lagging() bool {
 	if st := c.session.Status(); st == SessionStateClosing || st == SessionStateTerminated {
 		return false
 	}
-	return n.agentTurnsStarted() != c.agentTurns
+	// Every start the session counts reaches this Conductor (it is the only
+	// reader of the events), so the Conductor can trail but never lead.
+	return n.agentTurnsStarted() > c.agentTurns
 }
 
 // InTurn reports whether a turn is in flight, whoever started it. A turn the
