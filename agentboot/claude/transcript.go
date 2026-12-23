@@ -99,6 +99,16 @@ func (c *entryConverter) messages(raw any) []transcript.Entry {
 			entries = append(entries, c.msg("task", "", m.ToolUseID, ev))
 		}
 		return entries
+	case *UserMessage:
+		// The CLI's echo of a user message as it takes it up: where an
+		// inserted message was actually read. Its own messages (tool results,
+		// the interrupt note) are not echoes and stay out, as before.
+		// A local command's output comes back as a replay too; it is no
+		// message.
+		if !m.IsReplay || m.Message == "" || strings.HasPrefix(m.Message, "<local-command-") || (m.ParentToolUseID != nil && *m.ParentToolUseID != "") {
+			return nil
+		}
+		return []transcript.Entry{c.msg(transcript.KindInputRead, m.Message, "", nil)}
 	case agentboot.CompactEvent:
 		return []transcript.Entry{agentboot.CompactEntry(m)}
 	case *PromptSuggestionMessage:

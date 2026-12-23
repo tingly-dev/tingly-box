@@ -126,6 +126,17 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 		}
 	case e.Kind == engine.KindCompact:
 		s.m.noteCompact(t, e)
+	case e.Kind == engine.KindInputRead:
+		// Claude took up a message inserted into a running turn: it moves
+		// to here, where it was read (message_order.go).
+		if eventID, ok := s.m.unread.read(sid, e.Content); ok {
+			s.m.moveEvent(t, eventID)
+		}
+	case e.Kind == engine.KindSystem && e.Content == engine.NotSentNote:
+		// Claude took the session first; the message waits in the queue and
+		// runs after that turn by itself, so there is nothing to send again.
+	case e.Kind == engine.KindSystem && e.Content == engine.UnsolicitedTurnNote && s.m.unread.pending(sid):
+		ev = &db.ThreadEvent{Kind: db.EvSystem, Content: insertedFollowUpNote}
 	case e.Kind == engine.KindPromptSuggestion:
 		// Shown in the composer, never kept in the transcript.
 		if s.m.suggestionsOn(t) {

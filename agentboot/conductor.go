@@ -51,6 +51,15 @@ type Conductor struct {
 
 	mu   sync.Mutex
 	turn *conductedTurn // the turn in flight, whoever started it
+	// agentTurns counts the TurnStartEvents of the agent's own turns handled
+	// so far (see agentTurnCounter).
+	agentTurns uint64
+	// awaited: Await has claimed Open's first turn. Until then an outcome
+	// with no turn to report to is that turn's, read before Await ran (a
+	// turn stopped at once, a process that died at start), and early keeps
+	// it for Await instead of dropping it.
+	awaited bool
+	early   *turnOutcome
 
 	done chan struct{}
 }
@@ -103,6 +112,12 @@ func (c *Conductor) Done() <-chan struct{} { return c.done }
 func (c *Conductor) Await(ctx context.Context, prompter Prompter) (*Result, error) {
 	t := &conductedTurn{ctx: ctx, prompter: prompter, outcome: make(chan turnOutcome, 1)}
 	c.mu.Lock()
+	c.awaited = true
+	if o := c.early; o != nil {
+		c.early = nil
+		c.mu.Unlock()
+		return o.res, o.err
+	}
 	if c.turn != nil {
 		c.mu.Unlock()
 		return nil, ErrTurnInFlight
@@ -118,9 +133,17 @@ func (c *Conductor) Await(ctx context.Context, prompter Prompter) (*Result, erro
 // its background work survive) rather than closing the session; only an
 // agent without interrupt support, or one that ignores it, is closed.
 func (c *Conductor) RunTurn(ctx context.Context, prompt string, prompter Prompter) (*Result, error) {
+	// After a turn that had messages written into it, the agent may go on
+	// with them by itself: wait until it says whether it does (settle.go),
+	// so this message is refused rather than taken for that turn's.
+	if st, ok := c.session.(settler); ok {
+		st.awaitSettled(ctx)
+	}
 	t := &conductedTurn{ctx: ctx, prompter: prompter, outcome: make(chan turnOutcome, 1)}
 	c.mu.Lock()
-	if c.turn != nil {
+	// From the first host turn on, an outcome with no turn is no first turn's.
+	c.awaited = true
+	if c.turn != nil || c.lagging() {
 		c.mu.Unlock()
 		return nil, ErrTurnInFlight
 	}
@@ -137,6 +160,24 @@ func (c *Conductor) RunTurn(ctx context.Context, prompt string, prompter Prompte
 		return nil, err
 	}
 	return c.wait(ctx, t)
+}
+
+// lagging reports whether the session has read a turn the agent opened by
+// itself whose TurnStartEvent this Conductor has not handled yet: that turn
+// would take the place of one sent now (its start overwrites c.turn). The
+// caller holds c.mu.
+func (c *Conductor) lagging() bool {
+	n, ok := c.session.(agentTurnCounter)
+	if !ok {
+		return false
+	}
+	// A closed session's last events may never be handled; Send says closed.
+	if st := c.session.Status(); st == SessionStateClosing || st == SessionStateTerminated {
+		return false
+	}
+	// Every start the session counts reaches this Conductor (it is the only
+	// reader of the events), so the Conductor can trail but never lead.
+	return n.agentTurnsStarted() > c.agentTurns
 }
 
 // InTurn reports whether a turn is in flight, whoever started it. A turn the
@@ -289,6 +330,7 @@ func (c *Conductor) read() {
 			}
 			c.mu.Lock()
 			c.turn = &conductedTurn{ctx: ctx, prompter: prompter, unsolicited: true}
+			c.agentTurns++
 			c.mu.Unlock()
 
 		case TurnCompleteEvent:
@@ -328,6 +370,9 @@ func (c *Conductor) finish(res *Result, err error) {
 	c.mu.Lock()
 	t := c.turn
 	c.turn = nil
+	if t == nil && !c.awaited && c.early == nil {
+		c.early = &turnOutcome{res: res, err: err}
+	}
 	c.mu.Unlock()
 	switch {
 	case t == nil:

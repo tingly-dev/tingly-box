@@ -65,6 +65,9 @@ agentboot 让宿主（今天是 Projects，IM 经 Projects 线程接入）用七
 | "写进去"不等于"读到了"：CLI 在下一次请求模型时才读，也就是当前工具调用返回之后；轮在那之前结束，CLI 把它当成下一轮自己跑 | 实测见 `.research/mid-turn-injection.md`（CLI 2.1.259） |
 | agent 能不能插入由适配层声明（`MidTurnInputEncoder`）；不能时返回 `ErrInjectUnsupported`，宿主退回到下一轮再发 | 插入是可选能力 |
 | 宿主的消息与 agent 自己开的轮撞上时，消息不送出，回执 `TurnEnd.NotSent`，时间线说明原因 | 结果未知的输入绝不静默重放 |
+| 一轮里写进过插入消息时，它的结果之后会话"未定"：`Conductor.RunTurn` 先等 agent 报 idle 或自开一轮（最多 3 秒，`settle.go`），自开了就回 `ErrTurnInFlight` | 实测 2.1.337：轮在读到插入消息前结束（停止）时，CLI 在结果后不报 idle、直接自开一轮处理它；宿主在这个空隙发的消息会被当成那一轮的，回复错位、自己的回复成了无人认领的轮。只在有插入的轮之后等，不改变 R8 |
+| `Conductor.RunTurn` 在会话已读到 agent 自开的一轮、而 `Conductor` 还没处理它的开始时回 `ErrTurnInFlight`；Open 的第一轮在 `Await` 之前就结束时，结果留给 `Await` | 两处原来都会让一轮永远等不到结果（前者是 agent 那一轮的开始顶掉了宿主回合，后者是结果没人收） |
+| 常驻进程带 `--replay-user-messages`：CLI 接手每条用户消息时回放它，适配层记为 `KindInputRead`（不是新消息） | 唯一能知道插入的消息何时被读到的信号；宿主据此把消息放到实际被处理的位置（`projects/.design/message-order.md`） |
 | 进程注册好、开始能接插入的那一刻调 `Config.OnLive` | 页面不必等下一次轮询才知道能插入 |
 | 排队、撤回、"插入还是下一轮"由宿主决定（Projects 的 worker inputs 账本） | 存储和调度属于宿主 |
 
@@ -141,7 +144,6 @@ agentboot 让宿主（今天是 Projects，IM 经 Projects 线程接入）用七
 - 每轮起一个 CLI：后台任务和 agent 自开的轮收不到，每轮都付启动和全价首轮的代价。
 - CLI 的 `--bg` / `agents` / `attach` 作为传输：它们只给了生命周期的词汇，不给宿主能驱动的接口。
 - Claude Code 的 remote-control、bridge、云端会话：绑定 Anthropic 账号和云端，不中立。
-- `--replay-user-messages`：插入的消息由宿主自己记，回放只会重复。
 - `end_session` 控制请求：关 stdin 在各版本都可用，效果相同（它还会让进程以 1 退出）。
 - 每个会话一个系统级守护进程：进程本来就由宿主持有，宿主重启后靠续接恢复。
 - 以提示的形式发 `/btw`：CLI 在 print 模式里拒绝它；控制请求共享缓存且不进对话。

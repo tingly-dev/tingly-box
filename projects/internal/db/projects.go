@@ -637,6 +637,18 @@ func (s *Store) UpdateThreadEvent(e *ThreadEvent) error {
 		UpdateColumns(map[string]any{"kind": e.Kind, "content": e.Content, "payload": e.Payload, "updated_at": e.UpdatedAt}).Error
 }
 
+// MoveThreadEventToNow moves event id to the end of its transcript, as if it
+// were written now, and returns it as stored: a user message shown where it
+// was sent is moved to where the agent actually took it up.
+func (s *Store) MoveThreadEventToNow(id string) (*ThreadEvent, error) {
+	now := time.Now()
+	if err := s.db.Model(&ThreadEvent{}).Where("id = ?", id).
+		UpdateColumns(map[string]any{"created_at": now, "updated_at": now.UTC()}).Error; err != nil {
+		return nil, err
+	}
+	return s.GetThreadEvent(id)
+}
+
 // StopRunningCompactions settles the compaction cards still running, which
 // only a turn of a process that is gone could have ended (the app stopped
 // mid-compaction, or an older build left them open): they read stopped.

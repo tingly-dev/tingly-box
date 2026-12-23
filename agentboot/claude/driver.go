@@ -319,7 +319,10 @@ func (d *Driver) buildArgs(
 			args = append(args, "--print", prompt)
 		} else {
 			args = append(args, "--print", "")
-			args = append(args, "--input-format", "stream-json")
+			// The CLI echoes each user message as it takes it up: the only
+			// sign of when a message written into a running turn was read
+			// (KindInputRead).
+			args = append(args, "--input-format", "stream-json", "--replay-user-messages")
 		}
 	case agentboot.OutputFormatText:
 		args = append(args, "--print", "--output-format", "text")

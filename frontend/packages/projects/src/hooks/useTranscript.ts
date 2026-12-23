@@ -66,7 +66,8 @@ const windowFirst = (list: ThreadEvent[]) => list.find((e) => !e.parent && e.kin
 /**
  * Adds or replaces events by id, in created order. An event older than the
  * loaded window (an old approval answered) is only replaced, never added: it
- * would sit at the top with a gap above it.
+ * would sit at the top with a gap above it. A replaced event whose time
+ * changed (a message moved to where it was answered) takes its new place.
  */
 export function mergeEvents(list: ThreadEvent[], incoming: ThreadEvent[]): ThreadEvent[] {
     if (incoming.length === 0) return list;
@@ -79,8 +80,11 @@ export function mergeEvents(list: ThreadEvent[], incoming: ThreadEvent[]): Threa
         const i = index.get(e.id);
         // A clipped copy of an event read whole, unchanged since, keeps the whole one.
         if (i !== undefined && e.clipped && !next[i].clipped && e.updated_at === next[i].updated_at) continue;
-        if (i !== undefined) next[i] = e;
-        else if (time(e.created_at) >= start) {
+        if (i !== undefined) {
+            // A message moved to where it was answered comes back with a later time.
+            if (e.created_at !== next[i].created_at) added = true;
+            next[i] = e;
+        } else if (time(e.created_at) >= start) {
             index.set(e.id, next.length);
             next.push(e);
             added = true;

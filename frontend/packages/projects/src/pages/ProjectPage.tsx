@@ -240,6 +240,14 @@ function ProjectPaneBody() {
             return m && m.kind === 'user' ? [m] : [];
         });
     }, [messages, queuedIds]);
+    // A message waiting behind the running turn shows as a chip above the box
+    // only; it joins the conversation where its own turn starts, after the
+    // replies it waited for (the server moves it there).
+    const shownMessages = useMemo(() => {
+        if (!messages || queuedIds.length === 0) return messages;
+        const waiting = new Set(queuedIds);
+        return messages.filter((m) => !waiting.has(m.id));
+    }, [messages, queuedIds]);
     const openFeed = useRef<OpenThreadFeed | null>(null);
     // The coordinator's cards still waiting, read whole rather than from the
     // transcript window (a card can scroll past it).
@@ -817,7 +825,7 @@ function ProjectPaneBody() {
                         locateMessage={conversation.locateMessage}
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
-                        messages={messages}
+                        messages={shownMessages ?? []}
                         more={conversation.more}
                         loading={conversation.loading}
                         onLoadEarlier={conversation.loadEarlier}

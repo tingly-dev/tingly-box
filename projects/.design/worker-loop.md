@@ -265,7 +265,7 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 
 行为变化（真实 CLI 验证见下）：
 - **Stop**：线程、文件夹会话与协调者一致，只结束当前轮（已产出的保留），排队的消息留在“待发”里，当前轮结束后接着运行。`Threads.Stop` 只标记当前消息（`activeThread.cancelCurrent`）；丢弃排队改由新的 `activeThread.cleared` 表示，只有 `StopAndClear`（暂停 / 归档 / 关闭 / IM `/clear`）会设置它。
-- **清空排队**：`DELETE /threads/{id}/queue` 对任何 Worker 都可用，主线程即协调者。线程把所有 held 芯片设为 `removed`；协调者把用户本人仍在排队的消息记为 done，并把事件改成 `removed` 芯片，使对话记录和以后的会话都不把它当作已发送；线程汇报和系统通知不收回。返回被收回的文本（从早到晚），页面把它放回输入框。“待发”标题右侧加了 **清空 / Clear** 按钮，线程页和协调者对话共用 `HeldMessages`。
+- **清空排队**：`DELETE /threads/{id}/queue` 对任何 Worker 都可用，主线程即协调者。线程把所有 held 芯片设为 `removed`；协调者把用户本人仍在排队的消息记为 done，并把事件改成 `removed` 芯片，使对话记录和以后的会话都不把它当作已发送；线程汇报和系统通知不收回。返回被收回的文本（从早到晚），页面把它放回输入框。线程页和协调者对话共用 `HeldMessages`：每条待发消息一行（时钟标记、可截断的预览、操作图标：插入当前轮、编辑回输入框、移除），没有单独的标题行；**清空 / Clear**（撤回图标）放在最后一行末尾，只有一条且该行已能编辑时不显示。
 - **为排队消息打断**：被点的消息排到其他待发消息之前，其余消息不再被丢弃。`InterruptQueuedError` 及 409 响应里的 `held` 字段删除，因为已经没有被丢弃的消息需要交还。
 - **重启**：线程重启也保留排队，与协调者一致。重启期间 `next()` 不取队列（`Threads.restarting`），等进程拆完、状态改完、说明写完以后，`Restart` 再调用 `next`，让排着的消息进入新进程（同一会话 resume）。说明文字随之改为“Session restarted. The messages that were waiting go to the new process.”。
 
