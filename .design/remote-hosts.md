@@ -948,7 +948,10 @@ The earlier project and thread shots above show V1's read-only view.
   orchestration).
 - Copying or syncing repositories/worktrees between machines.
 - Merging remote projects into the local Projects database.
-- Configuring the remote gateway, providers, models or rules from here.
+- Configuring the remote gateway, providers, models or rules from here. The
+  one exception is a remote host's Team rules and Sharing Keys, managed
+  through the Team gateway ([team-remote-hosts.md](./team-remote-hosts.md));
+  its providers stay read-only.
 - Exposing the remote tb to the LAN, or acting as a general SSH client/terminal.
 - Non-tingly-box SSH targets.
 - Remote IM bot bindings shown in the local Workspace.

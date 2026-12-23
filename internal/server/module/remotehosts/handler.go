@@ -24,12 +24,16 @@ type Handler struct {
 	enabled func() bool
 	// legacy remembers which hosts serve threads at the old paths.
 	legacy legacyHosts
+	// projects is the gateway policy of Projects' routes (engine.go).
+	projects *gatewayAPI
 }
 
 // NewHandler builds the handler. mgr is nil during schema generation; enabled
 // is then false, so no handler runs.
 func NewHandler(cfg *config.Config, mgr *remotehost.Manager, enabled func() bool) *Handler {
-	return &Handler{cfg: cfg, mgr: mgr, enabled: enabled}
+	h := &Handler{cfg: cfg, mgr: mgr, enabled: enabled}
+	h.projects = h.projectsAPI()
+	return h
 }
 
 // HostListResponse is every configured host with its status.
