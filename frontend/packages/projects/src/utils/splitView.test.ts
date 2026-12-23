@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeSlot, dropGrid, edgesFor, gridLocation, paneLocation, paneParams, parseGrid, restoreGrid, routeIntoSplit, serializeGrid, setSplitShown, splitIds, withPaneParams, type Grid } from './splitView';
+import { OPEN_EXACT, closeSlot, opensExact, dropGrid, edgesFor, gridLocation, paneLocation, paneParams, parseGrid, restoreGrid, routeIntoSplit, serializeGrid, setSplitShown, splitIds, withPaneParams, type Grid } from './splitView';
 
 const path = (id: string) => `/project/${id}`;
 const grid = (url: string): Grid => {
@@ -108,6 +108,15 @@ describe('split grid memory', () => {
     it('brings the grid back for any of its projects, as it was', () => {
         expect(at(restoreGrid(saved, 'C', new URLSearchParams()))).toBe('/project/A?thread=t1&tr=B&bl=C&bl.thread=t2');
         expect(at(restoreGrid(saved, 'A', new URLSearchParams()))).toBe('/project/A?thread=t1&tr=B&bl=C&bl.thread=t2');
+    });
+
+    it('keeps an exact link\'s own place, even the conversation (no thread)', () => {
+        // A notification for the coordinator names the conversation, not the pane's last thread.
+        expect(at(restoreGrid(saved, 'A', new URLSearchParams(), undefined, true))).toBe('/project/A?tr=B&bl=C&bl.thread=t2');
+        expect(at(restoreGrid(saved, 'C', new URLSearchParams(), undefined, true))).toBe('/project/A?thread=t1&tr=B&bl=C');
+        expect(opensExact(OPEN_EXACT)).toBe(true);
+        expect(opensExact(null)).toBe(false);
+        expect(opensExact({ other: 1 })).toBe(false);
     });
 
     it('opens the link\'s thread in that project\'s pane', () => {
