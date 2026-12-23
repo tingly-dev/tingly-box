@@ -783,6 +783,9 @@ func defaultsView(p *db.Project) db.Project {
 	if v.GitHubAuto == nil {
 		v.GitHubAuto = []string{}
 	}
+	// Like a project, the defaults answer the effective config.
+	cfg := db.ParseProjectConfig(v.ConfigJSON)
+	v.Config = &cfg
 	return v
 }
 
@@ -804,8 +807,12 @@ func (h *Handler) updateDefaults(c *gin.Context) {
 	}
 	if req.Name != nil || req.Goal != nil || req.Instructions != nil || req.Repos != nil || req.Directories != nil ||
 		req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.DisableWorktree != nil ||
-		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil || req.Config != nil {
+		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil {
 		apierr.BadRequest(c, "only settings that carry over to new projects can be defaults")
+		return
+	}
+	if req.Config != nil && req.Config.ProjectFiles != nil {
+		apierr.BadRequest(c, "project_files is granted per project (it reads this project's directories) and cannot be a default")
 		return
 	}
 	h.updateMu.Lock()

@@ -183,3 +183,17 @@ func TestDefaultsSkipFolders(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, f.AutoStartRequests)
 }
+
+// The defaults carry the notification switches but never the one grant in the
+// config: a new project reads its directories from the web only if asked to.
+func TestCreateFromDefaultsDropsTheProjectFilesGrant(t *testing.T) {
+	svc, _ := defaultsService(t)
+	d := BuiltinDefaults()
+	d.ConfigJSON = `{"v":1,"notifications":{"coordinator":{"browser":false}},"project_files":true}`
+	require.NoError(t, svc.SaveDefaults(d))
+	p, err := svc.Create(context.Background(), NewProjectSpec{Name: "P"})
+	require.NoError(t, err)
+	cfg := db.ParseProjectConfig(p.ConfigJSON)
+	require.False(t, cfg.ProjectFiles)
+	require.False(t, cfg.Notifications.Enabled(db.NotifyCoordinator, db.ChannelBrowser), "the notification switch came along")
+}

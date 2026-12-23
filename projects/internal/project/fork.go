@@ -112,6 +112,9 @@ func (s *Service) Fork(sourceID string, opt ForkOptions) (*db.Project, error) {
 	// is granted per project and does not.
 	fork := &db.Project{Name: name}
 	copyFields(fork, src, FieldSetting, FieldContent)
+	// Reading the directories from the web is granted per project, like the
+	// grants above: the fork starts without it.
+	fork.ConfigJSON = db.ConfigWithoutGrants(fork.ConfigJSON)
 	// A row from before the default existed forks like a new project starts;
 	// max_running_threads needs no such fill (migrate backfills rows to >= 1
 	// at every open, and Create stamps new ones).

@@ -65,9 +65,34 @@ func TestNotificationSettingsOverTheAPI(t *testing.T) {
 	} {
 		assert.Equal(t, 400, c.do("PATCH", "/projects/"+p.ID, body, nil), "%v", body)
 	}
+}
 
-	// The config is per project: the defaults never carry it.
-	assert.Equal(t, 400, c.do("PATCH", "/projects/defaults", map[string]any{"config": map[string]any{
+// The notification switches are project defaults too: they are set through
+// PATCH /projects/defaults, a project made afterwards starts from them, and the
+// built-in answer (everything on) is untouched.
+func TestNotificationSettingsAreProjectDefaults(t *testing.T) {
+	_, c, _ := newServerWithService(t, nil)
+
+	var got defaultsBody
+	require.Equal(t, 200, c.do("PATCH", "/projects/defaults", map[string]any{"config": map[string]any{
 		"notifications": map[string]any{"coordinator": map[string]any{"browser": false}},
-	}}, nil))
+	}}, &got))
+	require.NotNil(t, got.Defaults.Config)
+	assert.False(t, got.Defaults.Config.Notifications.Enabled(db.NotifyCoordinator, db.ChannelBrowser))
+	assert.True(t, got.Defaults.Config.Notifications.Enabled(db.NotifyCoordinator, db.ChannelIM))
+	assert.True(t, got.Builtin.Config.Notifications.Enabled(db.NotifyCoordinator, db.ChannelBrowser), "the built-in values do not move")
+
+	// project_files reads one project's directories: it is granted per project, never a default.
+	assert.Equal(t, 400, c.do("PATCH", "/projects/defaults", map[string]any{"config": map[string]any{"project_files": true}}, nil))
+
+	// A key this version does not know is still a 400.
+	assert.Equal(t, 400, c.do("PATCH", "/projects/defaults", map[string]any{"config": map[string]any{"notifcations": map[string]any{}}}, nil))
+
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "From defaults"}, &p))
+	require.NotNil(t, p.Config)
+	assert.False(t, p.Config.Notifications.Enabled(db.NotifyCoordinator, db.ChannelBrowser), "a new project starts from the defaults")
+
+	require.Equal(t, 200, c.do("DELETE", "/projects/defaults", nil, &got))
+	assert.True(t, got.Defaults.Config.Notifications.Enabled(db.NotifyCoordinator, db.ChannelBrowser))
 }

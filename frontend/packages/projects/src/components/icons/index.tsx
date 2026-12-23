@@ -11,6 +11,8 @@ import {
     IconFileOff,
     IconFiles,
     IconArrowUp,
+    IconArrowLeft,
+    IconChevronRight,
     IconBellOff,
     IconArrowsMoveVertical,
     IconFold,
@@ -84,6 +86,8 @@ export const FileUnknown = tablerMui(IconFileUnknown);
 export const ChatBubble = tablerMui(IconMessage);
 export const Forum = tablerMui(IconMessages);
 export const ArrowUpward = tablerMui(IconArrowUp);
+export const ArrowBack = tablerMui(IconArrowLeft);
+export const ChevronRight = tablerMui(IconChevronRight);
 export const Stop = tablerMuiFilled(IconPlayerStopFilled);
 export const UploadFile = tablerMui(IconFileUpload);
 export const PostAdd = tablerMui(IconTextPlus);
