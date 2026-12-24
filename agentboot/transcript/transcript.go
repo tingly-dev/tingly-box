@@ -12,6 +12,7 @@ package transcript
 import (
 	"encoding/base64"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -44,6 +45,9 @@ type Image struct {
 	// MediaType is the MIME type the agent reported ("image/png").
 	MediaType string
 	Data      []byte
+	// Name is the base name of the file the tool read, when the call named
+	// one (Read's file_path); "" for a screenshot and the like.
+	Name string
 }
 
 // MaxImageBytes caps one image an adapter decodes into an entry; a larger
@@ -140,7 +144,7 @@ type TaskRef struct {
 // AddImage decodes a base64 image onto e.Images, within MaxImages and
 // MaxImageBytes; it reports whether the image was kept. Only image/* types
 // are kept.
-func AddImage(e *Entry, mediaType, data string) bool {
+func AddImage(e *Entry, mediaType, data, name string) bool {
 	if len(e.Images) >= MaxImages || !strings.HasPrefix(mediaType, "image/") || base64.StdEncoding.DecodedLen(len(data)) > MaxImageBytes+2 {
 		return false
 	}
@@ -148,6 +152,19 @@ func AddImage(e *Entry, mediaType, data string) bool {
 	if err != nil || len(b) == 0 || len(b) > MaxImageBytes {
 		return false
 	}
-	e.Images = append(e.Images, Image{MediaType: mediaType, Data: b})
+	e.Images = append(e.Images, Image{MediaType: mediaType, Data: b, Name: name})
 	return true
+}
+
+// ReadName is the base name of the file a tool call's input names
+// (file_path, as Claude Code's Read takes it), "" when it names none.
+func ReadName(input json.RawMessage) string {
+	var in struct {
+		FilePath string `json:"file_path"`
+	}
+	if json.Unmarshal(input, &in) != nil || in.FilePath == "" {
+		return ""
+	}
+	p := in.FilePath
+	return filepath.Base(filepath.FromSlash(p))
 }

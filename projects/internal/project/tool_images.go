@@ -6,158 +6,119 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"image"
-	_ "image/gif" // DecodeConfig of the formats agents are shown
-	_ "image/jpeg"
-	_ "image/png"
+	"fmt"
+	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
-	"regexp"
+	"strings"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 )
 
-// ToolImagesDir holds the images tool results showed a project's agents
-// (Claude Code's Read on an image file, a screenshot an MCP tool returned),
-// one file per image named by its content's hash: the same picture read twice
-// is stored once, and a stored file never changes. It sits beside the
-// library, not in it, so the Library and the Files page stay the person's
-// and send_file's (.design/tool-images.md).
-func (l Layout) ToolImagesDir(projectID string) string {
-	return filepath.Join(l.Dir(projectID), "tool-images")
-}
+// toolImageExt is the extension of each image type Claude is shown; other
+// types are not stored.
+var toolImageExt = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 
-// ToolImage is one image of a tool result, as its event's payload names it
-// (`images`). The bytes are read through GET /projects/{id}/tool-images/{name}.
-type ToolImage struct {
-	// Name is the stored file: `<sha256 hex>.<ext>`.
-	Name string `json:"name"`
-	// Type is the MIME type.
-	Type   string `json:"type"`
-	Size   int64  `json:"size"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
-}
-
-// toolImageExt is the extension of each image type Claude accepts; others
-// are not stored.
-var toolImageExt = map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
-
-var toolImageNameRe = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|gif|webp)$`)
-
-// toolImageType is the MIME type a stored name says, "" for a name that is
-// not one of ours.
-func toolImageType(name string) string {
-	if !toolImageNameRe.MatchString(name) {
-		return ""
-	}
-	ext := filepath.Ext(name)[1:]
-	for t, e := range toolImageExt {
-		if e == ext {
-			return t
-		}
-	}
-	return ""
-}
-
-// SaveToolImages stores imgs for the project and returns what the event
-// records of them. An image that cannot be stored is left out (logged): the
-// call's row then shows it as it did before, an "[image]" mark in the output.
-func (l Layout) SaveToolImages(projectID string, imgs []engine.Image) []ToolImage {
+// saveToolImages stores the images a tool result showed the agent (Claude
+// Code's Read on an image file, a screenshot an MCP tool returned) as uploads
+// of the project, and returns them as the result's attachments
+// (.design/tool-images.md). Each is `uploads/<first 12 hex of its sha256>-<name>`:
+// the upload id is the content's hash, so the same picture read again under
+// the same name is the file already there, not a copy. An image that cannot be
+// stored is left out (logged); its "[image]" mark stays in the output.
+func (l Layout) saveToolImages(projectID string, imgs []engine.Image) []Attachment {
 	if len(imgs) == 0 || projectID == "" {
 		return nil
 	}
-	dir := l.ToolImagesDir(projectID)
-	out := make([]ToolImage, 0, len(imgs))
-	for _, img := range imgs {
+	out := make([]Attachment, 0, len(imgs))
+	for i, img := range imgs {
 		ext, ok := toolImageExt[img.MediaType]
 		if !ok || len(img.Data) == 0 {
 			continue
 		}
-		sum := sha256.Sum256(img.Data)
-		name := hex.EncodeToString(sum[:]) + "." + ext
-		if err := writeOnce(dir, name, img.Data); err != nil {
+		a, err := l.saveToolImage(projectID, toolImageName(img.Name, ext, i, len(imgs)), img)
+		if err != nil {
 			logrus.WithError(err).WithField("project_id", projectID).Warn("projects: cannot store a tool result's image")
 			continue
 		}
-		ti := ToolImage{Name: name, Type: img.MediaType, Size: int64(len(img.Data))}
-		if cfg, _, err := image.DecodeConfig(bytes.NewReader(img.Data)); err == nil {
-			ti.Width, ti.Height = cfg.Width, cfg.Height
-		}
-		out = append(out, ti)
+		out = append(out, a)
 	}
 	return out
 }
 
-// writeOnce writes data to dir/name unless it is there already, through a
-// temporary file so a reader never sees half of it.
-func writeOnce(dir, name string, data []byte) error {
-	path := filepath.Join(dir, name)
-	if _, err := os.Stat(path); err == nil {
-		return nil
+// toolImageName is the name an image is stored under: the file the tool read,
+// or image.png (image-1.png, image-2.png… when the result has several). A
+// read name whose extension is not the image's own keeps its stem.
+func toolImageName(read, ext string, i, n int) string {
+	stem := "image"
+	if n > 1 {
+		stem = fmt.Sprintf("image-%d", i+1)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+	if read != "" {
+		e := strings.ToLower(filepath.Ext(read))
+		if e == ext || (ext == ".jpg" && e == ".jpeg") {
+			return read
+		}
+		if s := strings.TrimSuffix(read, filepath.Ext(read)); s != "" && n == 1 {
+			stem = s
+		}
 	}
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
-		return err
-	}
-	_, werr := tmp.Write(data)
-	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	return nil
+	return stem + ext
 }
 
-// ErrNoToolImage is a tool image name that is not one, or not stored.
-var ErrNoToolImage = errors.New("no such image")
-
-// OpenToolImage opens a stored tool image of the project. Only names
-// SaveToolImages makes are accepted, so a request cannot reach anything else.
-// A project deleted, or an image from before images were stored, is
-// ErrNoToolImage.
-func (l Layout) OpenToolImage(projectID, name string) (*os.File, fs.FileInfo, string, error) {
-	typ := toolImageType(name)
-	if typ == "" {
-		return nil, nil, "", ErrNoToolImage
+func (l Layout) saveToolImage(projectID, name string, img engine.Image) (Attachment, error) {
+	name = cleanUploadName(name)
+	sum := sha256.Sum256(img.Data)
+	rel := UploadsDir + "/" + hex.EncodeToString(sum[:idLen/2]) + "-" + name
+	_, err := l.WriteLibraryFile(projectID, rel, bytes.NewReader(img.Data), true)
+	if errors.Is(err, fs.ErrExist) {
+		// Most likely the same picture read before. The id is 48 bits of the
+		// hash, so check the bytes; anything else there gets a random id.
+		if l.sameLibraryFile(projectID, rel, img.Data) {
+			err = nil
+		} else {
+			return l.SaveAttachment(projectID, name, bytes.NewReader(img.Data), 0)
+		}
 	}
-	f, err := os.Open(filepath.Join(l.ToolImagesDir(projectID), name))
 	if err != nil {
-		return nil, nil, "", ErrNoToolImage
+		_ = l.RemoveLibraryFile(projectID, rel)
+		return Attachment{}, err
 	}
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		f.Close()
-		return nil, nil, "", ErrNoToolImage
-	}
-	return f, info, typ, nil
+	return Attachment{Name: name, Path: rel, Type: img.MediaType, Size: int64(len(img.Data))}, nil
 }
 
-// withToolImages adds the stored images to a tool result's payload.
-func withToolImages(payload string, imgs []ToolImage) string {
-	if len(imgs) == 0 {
+// sameLibraryFile reports whether the library file at rel holds exactly data.
+func (l Layout) sameLibraryFile(projectID, rel string, data []byte) bool {
+	f, info, err := l.OpenLibraryFile(projectID, rel)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if info.Size() != int64(len(data)) {
+		return false
+	}
+	got, err := io.ReadAll(f)
+	return err == nil && bytes.Equal(got, data)
+}
+
+// withToolImages adds the stored images to a tool result's payload, as the
+// attachments a message carries.
+func withToolImages(payload string, atts []Attachment) string {
+	if len(atts) == 0 {
 		return payload
 	}
 	pl := map[string]any{}
 	if payload != "" {
 		_ = json.Unmarshal([]byte(payload), &pl)
 	}
-	pl["images"] = imgs
+	pl["attachments"] = atts
 	return jsonString(pl)
 }
 
 // imageSaver stores a tool result's images for one project; nil drops them.
-type imageSaver func([]engine.Image) []ToolImage
+type imageSaver func([]engine.Image) []Attachment
 
 func (l Layout) imagesOf(projectID string) imageSaver {
-	return func(imgs []engine.Image) []ToolImage { return l.SaveToolImages(projectID, imgs) }
+	return func(imgs []engine.Image) []Attachment { return l.saveToolImages(projectID, imgs) }
 }

@@ -53,7 +53,6 @@ model, scenario, rule, user — no project or thread id), global settings
 ### 2.2 Disk, inside the project directory `<projects>/<id>/` (all owned)
 
 - `memory/` (MEMORY.md and memory files)
-- `tool-images/` (images tool results showed the agents, by content hash; [tool-images.md](tool-images.md))
 - `library/`: uploads, `outputs/<thread>/`, `.tmp/<thread>/` (scratch), `.cache/` (tool caches, can be GBs, read-only files)
 - `threads/<thread>/` (working dir of a thread in a project without a repository), `threads/<thread>.settings.json`
 - `.agents/skills/`, `.claude/skills/`, `.claude/commands/` (composer skills / commands)

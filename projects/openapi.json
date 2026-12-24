@@ -5252,48 +5252,6 @@
         }
       }
     },
-    "/api/v1/projects/{id}/tool-images/{name}": {
-      "get": {
-        "tags": [
-          "projects"
-        ],
-        "summary": "An image a tool result showed one of the project's agents (Claude Code's Read on an image file, a screenshot an MCP tool returned), by the name its tool_result event's payload gives under `images`. Stored by content, so it never changes; 404 when it is not stored (an event from before images were kept, or the project is gone)",
-        "description": "An image a tool result showed one of the project's agents (Claude Code's Read on an image file, a screenshot an MCP tool returned), by the name its tool_result event's payload gives under `images`. Stored by content, so it never changes; 404 when it is not stored (an event from before images were kept, or the project is gone)",
-        "operationId": "apiV1ProjectsIdTool-imagesNameGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "description": "Resource name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/projects/{id}/usage": {
       "get": {
         "tags": [

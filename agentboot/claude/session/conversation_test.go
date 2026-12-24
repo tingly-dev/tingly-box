@@ -185,4 +185,5 @@ func TestReadConversationKeepsToolResultImages(t *testing.T) {
 	require.Len(t, res.Images, 1)
 	require.Equal(t, "image/png", res.Images[0].MediaType)
 	require.Equal(t, "PNG", string(res.Images[0].Data[1:4]))
+	require.Equal(t, "shot.png", res.Images[0].Name, "named by the file Read opened")
 }

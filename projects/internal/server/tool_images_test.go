@@ -3,10 +3,11 @@ package server
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -20,10 +21,10 @@ import (
 // A 1x1 PNG.
 const onePixelPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
 
-// An image a thread's Read returns is stored once, outside the event: the
-// tool_result event names it in its payload (with its size and dimensions)
-// and the project's tool-images route serves it. Reading it twice stores one
-// file; a name that is not a stored image's is a 404, never a path.
+// An image a thread's Read returns becomes an upload of the project, outside
+// the event: the tool_result event lists it as an attachment, named by the
+// file read, and the thread's attachments route serves it. It is not a sent
+// file.
 func TestToolResultImagesAreStoredAndServed(t *testing.T) {
 	agent := &enginetest.Agent{Script: func(turn *enginetest.Turn) error {
 		turn.Use("call-1", "Read", map[string]any{"file_path": "/w/shot.png"})
@@ -57,48 +58,36 @@ func TestToolResultImagesAreStoredAndServed(t *testing.T) {
 		return len(results) == 2
 	}, 5*time.Second, 10*time.Millisecond)
 
-	var pl struct {
-		IsError bool                `json:"is_error"`
-		Images  []project.ToolImage `json:"images"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(results[0].Payload), &pl))
-	require.Len(t, pl.Images, 1)
-	img := pl.Images[0]
+	atts := project.ParseAttachments(results[0].Payload)
+	require.Len(t, atts, 1)
+	img := atts[0]
 	raw, _ := base64.StdEncoding.DecodeString(onePixelPNG)
+	assert.Equal(t, "shot.png", img.Name, "named by the file Read opened")
 	assert.Equal(t, "image/png", img.Type)
 	assert.EqualValues(t, len(raw), img.Size)
-	assert.Equal(t, 1, img.Width)
-	assert.Equal(t, 1, img.Height)
-	assert.Regexp(t, `^[0-9a-f]{64}\.png$`, img.Name)
+	assert.Regexp(t, `^uploads/[0-9a-f]{12}-shot\.png$`, img.Path)
 	assert.Equal(t, "[image]", results[0].Content)
 	assert.NotContains(t, results[0].Payload, onePixelPNG[:20], "the bytes stay out of the event")
-	assert.Contains(t, results[1].Payload, img.Name, "the same picture is the same file")
+	again := project.ParseAttachments(results[1].Payload)
+	require.Len(t, again, 1)
+	assert.Equal(t, "again.png", again[0].Name)
+	assert.Equal(t, img.Path[:len("uploads/")+12], again[0].Path[:len("uploads/")+12], "the id is the picture's, whatever its name")
 
-	files, err := os.ReadDir(project.Layout{Root: root}.ToolImagesDir(p.ID))
-	require.NoError(t, err)
-	assert.Len(t, files, 1)
-
-	resp, err := http.Get(c.base + "/projects/" + p.ID + "/tool-images/" + img.Name)
+	// Served by the thread's attachments route, like any upload, and listed
+	// in the Library.
+	resp, err := http.Get(c.base + "/projects/threads/" + th.ID + "/attachments/file?path=" + url.QueryEscape(img.Path))
 	require.NoError(t, err)
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	require.Equal(t, 200, resp.StatusCode)
 	assert.Equal(t, raw, body)
-	assert.Equal(t, "image/png", resp.Header.Get("Content-Type"))
-	assert.Contains(t, resp.Header.Get("Cache-Control"), "immutable")
-
-	for _, name := range []string{
-		"0000000000000000000000000000000000000000000000000000000000000000.png", // not stored
-		"..%2F..%2Ftingly-project.db",
-		"shot.png",
-	} {
-		resp, err := http.Get(c.base + "/projects/" + p.ID + "/tool-images/" + name)
-		require.NoError(t, err)
-		resp.Body.Close()
-		assert.Equal(t, http.StatusNotFound, resp.StatusCode, name)
-	}
-	resp, err = http.Get(c.base + "/projects/no-such-project/tool-images/" + img.Name)
+	_, err = os.Stat(filepath.Join(project.Layout{Root: root}.LibraryDir(p.ID), filepath.FromSlash(img.Path)))
 	require.NoError(t, err)
-	resp.Body.Close()
-	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	// Not on the Files page: that lists what send_file sent.
+	var files struct {
+		Files []map[string]any `json:"files"`
+	}
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/files", nil, &files))
+	assert.Empty(t, files.Files)
 }

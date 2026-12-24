@@ -301,7 +301,7 @@ export function AttachmentGallery({ owner, files, actions, children }: { owner: 
  * the kinds the library previews (Markdown included), a plain open for the
  * rest; each has a ⋯ menu for its other actions.
  */
-export function AttachmentChips({ owner, items, align = 'flex-end', captions, events, src }: { owner: AttachOwner; items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string>; /** Sent files' events by path: each such chip can be bookmarked. */ events?: Record<string, string>; /** Where the files are read from, when not the owner's uploads. */ src?: (path: string) => string }) {
+export function AttachmentChips({ owner, items, align = 'flex-end', captions, events }: { owner: AttachOwner; items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string>; /** Sent files' events by path: each such chip can be bookmarked. */ events?: Record<string, string> }) {
     const gallery = useContext(GalleryContext);
     const actions = useContext(ActionsContext);
     const shared = useContext(CaptionsContext);
@@ -311,8 +311,7 @@ export function AttachmentChips({ owner, items, align = 'flex-end', captions, ev
     }, [shared, captions]);
     const [preview, setPreview] = useState<PreviewFile | null>(null);
     // Stable across renders, so a re-render of the chips does not refetch the open preview.
-    const ownerSrc = useSrcOf(owner);
-    const srcOf = src ?? ownerSrc;
+    const srcOf = useSrcOf(owner);
     if (items.length === 0) return null;
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: align, mb: 0.75 }}>
@@ -320,25 +319,5 @@ export function AttachmentChips({ owner, items, align = 'flex-end', captions, ev
             {items.map((a) => <AttachmentItem key={a.path} srcOf={srcOf} item={a} caption={captions?.[a.path]} onOpen={gallery ?? setPreview} actions={actions} event={events?.[a.path]} />)}
             {!gallery && <PreviewDialog srcOf={srcOf} files={items} file={preview} onOpen={setPreview} onClose={() => setPreview(null)} actions={actions} captions={captions} />}
         </Box>
-    );
-}
-
-/**
- * The images a tool result showed the agent (Claude Code's Read on an image
- * file, a screenshot tool), as the same tiles and preview as sent files. Each
- * item's path is the stored image's name, read through the project's
- * tool-images route. They are not uploads, so they preview on their own,
- * apart from the conversation's gallery, with no message actions.
- */
-export function ToolImageChips({ projectId, items, align = 'flex-start' }: { projectId: string; items: Attachment[]; align?: 'flex-start' | 'flex-end' }) {
-    const src = useCallback((name: string) => `/api/v1/projects/${projectId}/tool-images/${encodeURIComponent(name)}`, [projectId]);
-    return (
-        <GalleryContext.Provider value={null}>
-            <ActionsContext.Provider value={NO_ACTIONS}>
-                <CaptionsContext.Provider value={null}>
-                    <AttachmentChips owner={{ projectId }} src={src} items={items} align={align} />
-                </CaptionsContext.Provider>
-            </ActionsContext.Provider>
-        </GalleryContext.Provider>
     );
 }

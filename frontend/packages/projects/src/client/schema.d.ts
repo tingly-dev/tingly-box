@@ -2252,26 +2252,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{id}/tool-images/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * An image a tool result showed one of the project's agents (Claude Code's Read on an image file, a screenshot an MCP tool returned), by the name its tool_result event's payload gives under `images`. Stored by content, so it never changes; 404 when it is not stored (an event from before images were kept, or the project is gone)
-         * @description An image a tool result showed one of the project's agents (Claude Code's Read on an image file, a screenshot an MCP tool returned), by the name its tool_result event's payload gives under `images`. Stored by content, so it never changes; 404 when it is not stored (an event from before images were kept, or the project is gone)
-         */
-        get: operations["apiV1ProjectsIdTool-imagesNameGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{id}/usage": {
         parameters: {
             query?: never;
@@ -8135,31 +8115,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Thread"];
-                };
-            };
-        };
-    };
-    "apiV1ProjectsIdTool-imagesNameGet": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-                /** @description Resource name */
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
                 };
             };
         };

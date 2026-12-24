@@ -16,7 +16,7 @@ import {CitedQuotes, LoadedMessagesProvider} from './CitedQuotes';
 import {splitQuote} from './citedQuote';
 import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
-import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolImageFiles, toolSummary, workingState} from './model';
+import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolSummary, workingState} from './model';
 import ClampedText from './ClampedText';
 import Markdown from './Markdown';
 import QuestionCard from './QuestionCard';
@@ -267,9 +267,13 @@ const Section = ({label, children}: {label: string; children: string}) => (
 // open the host's preview; nothing without a host that can load them.
 const ToolImages = ({steps}: {steps: ActivityStep[]}) => {
     const {attachments: Attachments} = useTranscriptHost();
-    const items = useMemo(() => steps.flatMap((s) => (s.type === 'tool' ? toolImageFiles(s) : [])), [steps]);
+    // The same picture read twice is one upload: shown once.
+    const items = useMemo(() => {
+        const seen = new Set<string>();
+        return steps.flatMap((s) => (s.type === 'tool' ? s.images ?? [] : [])).filter((f) => !seen.has(f.path) && !!seen.add(f.path));
+    }, [steps]);
     if (!Attachments || items.length === 0) return null;
-    return <Box data-tool-images sx={{pl: 2.5, pt: 0.5}}><Attachments tool items={items} align="flex-start"/></Box>;
+    return <Box data-tool-images sx={{pl: 2.5, pt: 0.5}}><Attachments items={items} align="flex-start"/></Box>;
 };
 
 // ToolRow is one tool call on one line: the tool and the concrete thing it

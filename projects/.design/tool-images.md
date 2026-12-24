@@ -1,72 +1,83 @@
 # Images the agent reads
 
 > Status: built (2026-12-24). User's request: when a session's agent looks at
-> an image (Claude Code's Read on a `.png`, a screenshot tool), show the image;
-> the call row alone does not say what it saw. These are not sent files: they
-> stay off the Files page and out of the Library.
+> an image (Claude Code's Read on a `.png`, a screenshot tool), show the image.
+> The call row alone does not say what it saw. User's decision: reuse what
+> exists (uploads, the attachments route, the file tiles) rather than add a
+> store or an endpoint.
 
 ## What Claude Code sends (probed, CLI 2.1.337)
 
 Read on an image answers with a `tool_result` whose `content` is one image
-block holding the picture **inline as base64**, the copy the model was shown
-(already downscaled by Claude Code when large):
+block. It holds the picture **inline as base64**: the copy the model was shown,
+already downscaled by Claude Code when large.
 
 ```json
 {"type":"tool_result","tool_use_id":"toolu_…","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBOR…"}}]}
 ```
 
-The stream-json line also carries `tool_use_result.file` (the same base64,
-plus `originalSize` and `dimensions`). An MCP tool that returns image content
-(a browser screenshot) reaches the model the same way: image blocks in the
-tool result, and no file path at all. Before this change both were dropped
-and the result read as empty, or as `[image]` in an imported session.
+An MCP tool that returns image content (a browser screenshot) reaches the
+model the same way, and has no file path at all. Before this change both were
+dropped.
 
-## Decision: store the bytes from the result, not serve the path
+## Decision: keep the image from the result, as an upload
 
-| | Serve the file the call named | **Store the image from the result** (chosen) |
-|---|---|---|
-| Screenshot / MCP images | not covered (no path) | covered |
-| File changed or deleted since | shows the wrong image, or nothing | shows what the agent saw |
-| Security | needs the per-session allowed-dirs guard and `project_files` | serves only files Projects wrote, by hash name |
-| Cost | none | disk, bounded below |
+Serving the file the call named was rejected:
 
-- **Where:** `<projects>/<project id>/tool-images/<sha256>.<ext>` (`Layout.ToolImagesDir`).
-  Beside the library, not in it. Named by content: the same picture read
-  twice is one file, and a file never changes (served `immutable`). It goes
-  with the project's directory when the project is deleted.
-- **Event:** the `tool_result` event keeps its text (`[image]` marks) and its
-  payload gains `images: [{name, type, size, width, height}]`. The bytes
-  never enter `thread_events` or the timeline.
-- **Limits:** each image ≤ 10 MiB decoded, ≤ 8 per result
-  (`transcript.MaxImageBytes` / `MaxImages`). Only png, jpeg, gif and webp
-  are stored (the types Claude accepts). An image that cannot be stored is
-  left out and logged; the row shows as before.
-- **Route:** `GET /api/v1/projects/{id}/tool-images/{name}`. Only names of the
-  form `<64 hex>.<ext>` are opened, so a request cannot name any other file;
-  anything else is 404. It is a Projects route, so a remote host's gateway
-  forwards it (`routePlain`: a binary answer with no ids).
-- **Paths that record it:** a thread's live turn, the coordinator's turn, and
-  a terminal session import (`importedEvents`): all go through `entryEvent`.
-  agentboot decodes the blocks into `transcript.Entry.Images`; Projects stores
-  them and drops the bytes.
+- a screenshot has no path;
+- the file may have changed or gone since;
+- it needs the project files guard, and `project_files` is off by default.
+
+The image is kept from the result instead, and made an **upload of the
+project**, the same kind of file a person attaches:
+
+- **Parsing (agentboot).** The image blocks of a tool result become
+  `transcript.Entry.Images`, for the live stream and for an imported session.
+  Each carries the base name of the file the call named (`file_path`). Limits:
+  ≤ 10 MiB per image, ≤ 8 per result.
+- **Storing.** `entryEvent` stores each image with `WriteLibraryFile` as
+  `uploads/<id>-<name>`. The event's payload lists them under `attachments`,
+  as a message's are. The bytes never enter `thread_events` or the timeline.
+  - **Name:** the file Read opened (`p99-before-after.png`), else
+    `image.png` (`image-1.png`, `image-2.png`… for several).
+  - **Id:** the first 12 hex digits of the image's sha256. The upload naming
+    stays the same, so nothing that reads uploads changes. The same picture
+    read again under the same name is the file already there, not a copy. The
+    same picture under another name is a second file with the same id.
+  - **Clash:** the id is 48 bits, and a file can be put there by hand. When
+    the name is taken, the bytes are compared. If they differ, the existing
+    file is kept and the image is saved with a random id (`SaveAttachment`).
+  - Only png, jpeg, gif and webp are stored (what Claude is shown). An image
+    that cannot be stored is left out and logged; its `[image]` mark stays in
+    the output.
+- **Serving.** Through the existing routes:
+  - `threads/{id}/attachments/file` in a thread;
+  - `library/file` in the coordinator's conversation.
+
+  Remote hosts already forward both. There is no new route, and no change to
+  the OpenAPI spec or the gateway's route table.
+
+What comes with being an upload (accepted by the user):
+
+- The images are listed in the Library under `uploads/`. They can be deleted
+  there; the conversation then shows the tile as removed.
+- They can be attached to the next message.
+- They are not on the Files page, which lists what `send_file` sent.
+- They are removed with the project's library.
 
 ## UI
 
-- The call row shows the images under its line, open or not, as the same tiles
-  sent files use (`ToolImageChips` → `AttachmentChips`, thumbnail fetched with
-  auth). A folded run shows its calls' images under its summary line. Opening
-  the run moves each image under its call.
-- Click opens the existing preview (`LibraryPreview`), on its own. Images do
-  not join the conversation's gallery of sent files, and the ⋯ menu has no
-  attach, library or bookmark actions.
-- Name: the file Read opened (`p99-before-after.png`); otherwise `image-1.png`, `image-2.png`….
-- An image not stored (an event from before this change, a failed write) is
-  a 404 and shows as removed.
+- The call row shows its images under its line, open or not, with the host's
+  attachment tiles (`AttachmentChips`). A folded run shows its calls' images
+  under its summary, each picture once. Opening the run moves each image
+  under its call.
+- Click opens the conversation's preview. The images join its Left/Right with
+  the sent files (`blockAttachments`). The ⋯ menu is the upload's: attach,
+  show in Library, copy.
 
 ## Not done
 
-- No cap on a project's `tool-images/` total and no clean-up when one thread
-  is deleted (files are shared by hash across threads). Revisit if it grows.
-- Thumbnails load when their row (or folded run) renders. Pages of the
-  thread not loaded yet fetch nothing; within loaded pages there is no
+- No cap on how many images a project keeps. Revisit if the Library fills up.
+- Thumbnails load when their row (or folded run) renders. Thread pages that
+  are not loaded yet fetch nothing; within loaded pages there is no
   viewport-based lazy loading.

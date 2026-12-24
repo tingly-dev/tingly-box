@@ -15,12 +15,14 @@ const pngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AA
 // text.
 func TestToolResultImageBecomesAnEntryImage(t *testing.T) {
 	a := NewMessageAccumulator()
+	conv := newEntryConverter()
+	conv.messages(&ToolUseMessage{Type: "tool_use", Name: "Read", ToolUseID: "toolu_1", Input: map[string]any{"file_path": "/w/shots/home.png"}})
 	raw := `{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":[{"type":"image","source":{"type":"base64","data":"` + pngB64 + `","media_type":"image/png"}}]}]},"parent_tool_use_id":null,"session_id":"s1","tool_use_result":{"type":"image","file":{"base64":"` + pngB64 + `","type":"image/png"}}}`
 	msgs, _, _ := a.AddEvent(protocol.Event{Type: SDKUserMessage, Raw: raw})
 	if len(msgs) != 1 {
 		t.Fatalf("want 1 message, got %#v", msgs)
 	}
-	entries := newEntryConverter().messages(msgs[0])
+	entries := conv.messages(msgs[0])
 	if len(entries) != 1 {
 		t.Fatalf("want 1 entry, got %#v", entries)
 	}
@@ -28,7 +30,7 @@ func TestToolResultImageBecomesAnEntryImage(t *testing.T) {
 	if e.Kind != "tool_result" || e.Content != "[image]" || e.RequestID != "toolu_1" {
 		t.Fatalf("unexpected entry %#v", e)
 	}
-	if len(e.Images) != 1 || e.Images[0].MediaType != "image/png" || string(e.Images[0].Data[1:4]) != "PNG" {
+	if len(e.Images) != 1 || e.Images[0].MediaType != "image/png" || string(e.Images[0].Data[1:4]) != "PNG" || e.Images[0].Name != "home.png" {
 		t.Fatalf("unexpected images %#v", e.Images)
 	}
 
