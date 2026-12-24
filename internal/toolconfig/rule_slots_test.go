@@ -16,6 +16,7 @@ func newApplyTestConfig(t *testing.T) (*serverconfig.Config, string) {
 	t.Helper()
 	cfg, err := serverconfig.NewConfigWithDir(t.TempDir())
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = cfg.CloseStores() })
 	for _, name := range []string{"main", "cheap"} {
 		require.NoError(t, cfg.AddProvider(&typ.Provider{
 			UUID: name, Name: name, APIBase: "https://api.example.com",
@@ -33,7 +34,7 @@ func TestApplyClaudeCodeRules_UnifiedKeepsSlots(t *testing.T) {
 	sub.Services = []*loadbalance.Service{{Provider: "cheap", Model: "small", Active: true}}
 	require.NoError(t, cfg.UpdateRule(sub.UUID, *sub))
 
-	_, updated, err := createOrUpdateClaudeCodeRules(cfg, provider, "big")
+	_, updated, err := UpdateRoutingRules(cfg, AgentTypeClaudeCode, provider, "big")
 	require.NoError(t, err)
 	assert.Equal(t, 5, updated, "the main rule and every slot rule but the split subagent")
 
@@ -53,7 +54,7 @@ func TestApplyClaudeCodeRules_AllSlotsSplitKeepsEveryModel(t *testing.T) {
 		require.NoError(t, cfg.UpdateRule(r.UUID, *r))
 	}
 
-	_, _, err := createOrUpdateClaudeCodeRules(cfg, provider, "big")
+	_, _, err := UpdateRoutingRules(cfg, AgentTypeClaudeCode, provider, "big")
 	require.NoError(t, err)
 	assert.Equal(t, "big", cfg.GetRuleByUUID(serverconfig.RuleUUIDCC).Services[0].Model)
 	for _, slot := range serverconfig.CCSlots {
@@ -65,7 +66,7 @@ func TestApplyClaudeCodeRules_AllSlotsSplitKeepsEveryModel(t *testing.T) {
 
 func TestApplyClaudeCodeRules_ThenSplitStillRoutes(t *testing.T) {
 	cfg, provider := newApplyTestConfig(t)
-	_, _, err := createOrUpdateClaudeCodeRules(cfg, provider, "big")
+	_, _, err := UpdateRoutingRules(cfg, AgentTypeClaudeCode, provider, "big")
 	require.NoError(t, err)
 	assert.False(t, cfg.GetRuleByUUID(serverconfig.RuleUUIDCCHaiku).Active, "apply leaves slot rules off")
 
@@ -76,5 +77,23 @@ func TestApplyClaudeCodeRules_ThenSplitStillRoutes(t *testing.T) {
 		require.True(t, r.Active, uuid)
 		require.Len(t, r.Services, 1, uuid)
 		assert.Equal(t, "big", r.Services[0].Model, uuid)
+	}
+}
+
+func TestUpdateRoutingRulesUsesRegisteredDefault(t *testing.T) {
+	for _, info := range ListAgentInfo() {
+		t.Run(string(info.Type), func(t *testing.T) {
+			cfg, provider := newApplyTestConfig(t)
+			for _, model := range []string{"first", "replacement"} {
+				created, updated, err := UpdateRoutingRules(cfg, info.Type, provider, model)
+				require.NoError(t, err)
+				require.Positive(t, created+updated)
+				rule := cfg.GetRuleByRequestModelAndScenario(info.DefaultModel, info.Scenario)
+				require.NotNil(t, rule)
+				require.True(t, rule.Active)
+				require.Len(t, rule.Services, 1)
+				require.Equal(t, model, rule.Services[0].Model)
+			}
+		})
 	}
 }

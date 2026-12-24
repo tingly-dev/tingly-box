@@ -35,32 +35,13 @@ func (e ErrUnsupportedAgentType) Error() string {
 	return fmt.Sprintf("unsupported agent type: %s", e.AgentType)
 }
 
-// RoutingKey returns the canonical (RequestModel, Scenario) pair that
-// identifies the routing rule for an agent type. This is the single source
-// of truth for that mapping — it replaces two independent, hand-copied
-// tables that had already drifted:
-//   - internal/command/agent_command.go's agentRoutingKey (errored on an
-//     unsupported type)
-//   - internal/command/tui/agent_mode.go's agentRequestModel (silently fell
-//     back to string(t) instead of erroring)
-//
-// This version errors on an unsupported type (the CLI's stricter behavior),
-// since a silent fallback produces a routing key that matches no real rule
-// and fails confusingly downstream instead of failing here with a clear
-// cause.
-func (uc *AgentUseCase) RoutingKey(agentType toolconfig.AgentType) (requestModel string, scenario typ.RuleScenario, err error) {
-	switch agentType {
-	case toolconfig.AgentTypeClaudeCode:
-		return "cc", typ.ScenarioClaudeCode, nil
-	case toolconfig.AgentTypeOpenCode:
-		return "tingly-opencode", typ.ScenarioOpenCode, nil
-	case toolconfig.AgentTypeCodex:
-		return "tingly-codex", typ.ScenarioCodex, nil
-	case toolconfig.AgentTypeDsh:
-		return "tingly-dsh", typ.ScenarioDsh, nil
-	default:
+// RoutingKey returns the registered default model and scenario.
+func (uc *AgentUseCase) RoutingKey(agentType toolconfig.AgentType) (string, typ.RuleScenario, error) {
+	info, ok := toolconfig.GetAgentInfo(agentType)
+	if !ok {
 		return "", "", ErrUnsupportedAgentType{AgentType: agentType}
 	}
+	return info.DefaultModel, info.Scenario, nil
 }
 
 // RoutingRule returns the rule an agent type routes through now, or nil.
@@ -76,7 +57,7 @@ func (uc *AgentUseCase) RoutingRule(agentType toolconfig.AgentType) (*typ.Rule, 
 // rule is still the one; the others by their routing key.
 func (uc *AgentUseCase) routingRule(agentType toolconfig.AgentType, requestModel string, scenario typ.RuleScenario) *typ.Rule {
 	if agentType == toolconfig.AgentTypeClaudeCode {
-		if uuid := uc.cfg.ClaudeCodeRuleUUID(scenario, "cc"); uuid != "" {
+		if uuid := uc.cfg.ClaudeCodeRuleUUID(scenario, requestModel); uuid != "" {
 			return uc.cfg.GetRuleByUUID(uuid)
 		}
 	}

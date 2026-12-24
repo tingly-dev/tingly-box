@@ -34,7 +34,7 @@ func matchUUID(cfg *serverconfig.Config, model string, scenario typ.RuleScenario
 // an older "tingly/cc" file) keep reaching the renamed rule.
 func TestCCRename_StaleSettingsKeepRouting(t *testing.T) {
 	cfg, provider := newApplyTestConfig(t)
-	_, _, err := createOrUpdateClaudeCodeRules(cfg, provider, "big")
+	_, _, err := UpdateRoutingRules(cfg, AgentTypeClaudeCode, provider, "big")
 	require.NoError(t, err)
 	_, err = cfg.SetClaudeCodeSlot(typ.ScenarioClaudeCode, "opus", true)
 	require.NoError(t, err)
@@ -117,12 +117,12 @@ func TestCCRename_ProfileFixedNames(t *testing.T) {
 func TestCCRename_ApplyUpdatesRenamedRule(t *testing.T) {
 	cfg, provider := newApplyTestConfig(t)
 
-	_, _, err := createOrUpdateClaudeCodeRules(cfg, provider, "old-model")
+	_, _, err := UpdateRoutingRules(cfg, AgentTypeClaudeCode, provider, "old-model")
 	require.NoError(t, err)
 
 	require.NoError(t, renameRule(t, cfg, serverconfig.RuleUUIDCC, "glm"))
 
-	created, _, err := createOrUpdateClaudeCodeRules(cfg, provider, "new-model")
+	created, _, err := UpdateRoutingRules(cfg, AgentTypeClaudeCode, provider, "new-model")
 	require.NoError(t, err)
 	assert.Equal(t, 0, created)
 	assert.Nil(t, cfg.GetRuleByRequestModelAndScenario("cc", typ.ScenarioClaudeCode), "no duplicate cc rule")

@@ -1,5 +1,7 @@
 package toolconfig
 
+import "github.com/tingly-dev/tingly-box/internal/typ"
+
 // Display paths shared by apply reporting and backup restoration.
 const (
 	claudeSettingsDisplayPath   = "~/.claude/settings.json"
@@ -26,7 +28,10 @@ type AgentInfo struct {
 	ConfigFiles []string
 
 	// Scenario is the corresponding routing rule scenario
-	Scenario string
+	Scenario typ.RuleScenario
+
+	// DefaultModel seeds the routing rule when the CLI supplies a provider.
+	DefaultModel string `json:"-"`
 }
 
 // ListAgentInfo returns information about all supported agent types
@@ -40,7 +45,7 @@ func ListAgentInfo() []AgentInfo {
 				claudeSettingsDisplayPath,
 				claudeOnboardingDisplayPath,
 			},
-			Scenario: "claude_code",
+			Scenario: typ.ScenarioClaudeCode, DefaultModel: "cc",
 		},
 		{
 			Type:        AgentTypeOpenCode,
@@ -49,7 +54,7 @@ func ListAgentInfo() []AgentInfo {
 			ConfigFiles: []string{
 				openCodeConfigPath,
 			},
-			Scenario: "opencode",
+			Scenario: typ.ScenarioOpenCode, DefaultModel: "tingly-opencode",
 		},
 		{
 			Type:        AgentTypeCodex,
@@ -59,7 +64,7 @@ func ListAgentInfo() []AgentInfo {
 				codexConfigPath,
 				codexAuthPath,
 			},
-			Scenario: "codex",
+			Scenario: typ.ScenarioCodex, DefaultModel: "tingly-codex",
 		},
 		{
 			Type:        AgentTypeDsh,
@@ -69,7 +74,7 @@ func ListAgentInfo() []AgentInfo {
 				dshSettingsPath,
 				dshCredentialsPath,
 			},
-			Scenario: "dsh",
+			Scenario: typ.ScenarioDsh, DefaultModel: "tingly-dsh",
 		},
 	}
 }

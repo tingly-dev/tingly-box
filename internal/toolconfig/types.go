@@ -24,12 +24,8 @@ func (at AgentType) String() string {
 
 // IsValid checks if the AgentType is valid
 func (at AgentType) IsValid() bool {
-	switch at {
-	case AgentTypeClaudeCode, AgentTypeOpenCode, AgentTypeCodex, AgentTypeDsh:
-		return true
-	default:
-		return false
-	}
+	_, ok := GetAgentInfo(at)
+	return ok
 }
 
 // ApplyAgentRequest represents a request to apply agent configuration
