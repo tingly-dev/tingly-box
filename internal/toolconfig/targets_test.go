@@ -24,7 +24,7 @@ func TestApplyRestoreTargets(t *testing.T) {
 			require.True(t, result.Success, result.Message)
 			require.Equal(t, info.ConfigFiles, result.ConfigFiles)
 			for _, target := range info.ConfigFiles {
-				path, err := config.ExpandConfigPath(target)
+				path, err := ExpandConfigPath(target)
 				require.NoError(t, err)
 				require.FileExists(t, path)
 			}

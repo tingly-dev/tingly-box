@@ -11,9 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 )
 
 // Handler handles config apply HTTP requests
@@ -127,15 +127,15 @@ func (h *Handler) GetClaudeCodeEnv(c *gin.Context) {
 // ~/.codex/config.toml so reopening the editor restores durable state.
 // Routing/auth fields are not returned (see CodexConfigResponse).
 func (h *Handler) GetCodexConfig(c *gin.Context) {
-	prefs, writeCatalog, exists, err := config.ReadCodexConfig()
+	prefs, writeCatalog, exists, err := toolconfig.ReadCodexConfig()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if prefs == nil {
-		prefs = config.DefaultCodexPrefs()
+		prefs = toolconfig.DefaultCodexPrefs()
 	}
-	respectProxy, err := config.ReadCodexRespectSystemProxy()
+	respectProxy, err := toolconfig.ReadCodexRespectSystemProxy()
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
 		return
@@ -228,7 +228,7 @@ func (h *Handler) UpdateConfig(c *gin.Context) {
 func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -237,7 +237,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 
 	var req ApplyClaudeConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
+		c.JSON(http.StatusBadRequest, toolconfig.ApplyResult{
 			Success: false,
 			Message: "Invalid request body: " + err.Error(),
 		})
@@ -249,14 +249,14 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		// way the CLI re-applies it.
 		applied, _, err := toolconfig.AppliedMainClaudeCodeApply()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, config.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
+			c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
 			return
 		}
 		applied.InstallStatusLine = applied.InstallStatusLine || req.InstallStatusLine
 		applyReq = applied
 	} else {
 		if req.Preferences == nil {
-			c.JSON(http.StatusBadRequest, config.ApplyResult{
+			c.JSON(http.StatusBadRequest, toolconfig.ApplyResult{
 				Success: false,
 				Message: "preferences field is required",
 			})
@@ -264,7 +264,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		}
 		defaultMode, ok := toolconfig.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
 		if !ok {
-			c.JSON(http.StatusBadRequest, config.ApplyResult{
+			c.JSON(http.StatusBadRequest, toolconfig.ApplyResult{
 				Success: false,
 				Message: "Invalid defaultMode: " + req.DefaultMode,
 			})
@@ -284,7 +284,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	// server's listen address, merged into the user's settings.
 	result, err := toolconfig.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), applyReq)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
 			Success: false,
 			Message: "Internal error: " + err.Error(),
 		})
@@ -332,7 +332,7 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -342,7 +342,7 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 	// The same apply as the CLI's `agent apply opencode`.
 	result, err := toolconfig.ApplyOpenCode(cfg, cfg.LocalBaseURL())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
 			Success: false,
 			Message: "Internal error: " + err.Error(),
 		})
@@ -538,7 +538,7 @@ console.log("OpenCode config written to", configPath);`, modelsJSON, configBaseU
 func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	cfg := h.config
 	if cfg == nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
+		c.JSON(http.StatusInternalServerError, toolconfig.ApplyResult{
 			Success: false,
 			Message: "Global config not available",
 		})
@@ -549,13 +549,13 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	var req ApplyCodexConfigRequest
 	_ = c.ShouldBindJSON(&req)
 
-	authMode := config.CodexAuthMode(req.AuthMode)
+	authMode := toolconfig.CodexAuthMode(req.AuthMode)
 	// ChatGPT mode requires a stored Codex OAuth provider; hybrid mode can use
 	// one (materialized into auth.json) but also works without (auth.json left
 	// untouched so an existing `codex login` survives).
-	var chatgptTokens *config.CodexChatGPTTokens
-	needsTokens := authMode == config.CodexAuthChatGPT ||
-		(authMode == config.CodexAuthHybrid && req.OAuthProviderUUID != "")
+	var chatgptTokens *toolconfig.CodexChatGPTTokens
+	needsTokens := authMode == toolconfig.CodexAuthChatGPT ||
+		(authMode == toolconfig.CodexAuthHybrid && req.OAuthProviderUUID != "")
 	if needsTokens {
 		tokens, err := h.loadCodexChatGPTTokens(req.OAuthProviderUUID)
 		if err != nil {
@@ -598,7 +598,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 // auth.json writer. We rely on the provider record (not oauth.Manager) because
 // configapply already has the global config in hand and providers are the
 // canonical persistence target for OAuth tokens.
-func (h *Handler) loadCodexChatGPTTokens(uuid string) (*config.CodexChatGPTTokens, error) {
+func (h *Handler) loadCodexChatGPTTokens(uuid string) (*toolconfig.CodexChatGPTTokens, error) {
 	if uuid == "" {
 		return nil, fmt.Errorf("oauthProviderUuid is required for chatgpt auth mode")
 	}
@@ -609,7 +609,7 @@ func (h *Handler) loadCodexChatGPTTokens(uuid string) (*config.CodexChatGPTToken
 	if !provider.IsCodexProvider() || provider.OAuthDetail == nil {
 		return nil, fmt.Errorf("provider %q is not a Codex OAuth provider", provider.Name)
 	}
-	return &config.CodexChatGPTTokens{
+	return &toolconfig.CodexChatGPTTokens{
 		AccessToken:  provider.OAuthDetail.AccessToken,
 		RefreshToken: provider.OAuthDetail.RefreshToken,
 		IDToken:      provider.OAuthDetail.GetExtraFieldString("id_token"),
@@ -653,10 +653,10 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 	// Hybrid mode embeds the gateway token in the provider stanza; other modes
 	// keep it in auth.json, so config.toml carries no bearer token.
 	configBearerToken := ""
-	if config.CodexAuthMode(req.AuthMode) == config.CodexAuthHybrid {
+	if toolconfig.CodexAuthMode(req.AuthMode) == toolconfig.CodexAuthHybrid {
 		configBearerToken = apiKey
 	}
-	tomlBytes, err := config.RenderCodexConfigTOML(codexBaseURL, models, prefs, writeCatalog, configBearerToken, req.RespectSystemProxy != nil && *req.RespectSystemProxy)
+	tomlBytes, err := toolconfig.RenderCodexConfigTOML(codexBaseURL, models, prefs, writeCatalog, configBearerToken, req.RespectSystemProxy != nil && *req.RespectSystemProxy)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{
 			Success: false,
@@ -669,7 +669,7 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 	// untouched), so there is no OPENAI_API_KEY to preview here — the UI shows
 	// an explanatory note instead of a token.
 	authJSON := ""
-	if config.CodexAuthMode(req.AuthMode) != config.CodexAuthHybrid {
+	if toolconfig.CodexAuthMode(req.AuthMode) != toolconfig.CodexAuthHybrid {
 		authBytes, err := json.MarshalIndent(map[string]string{"OPENAI_API_KEY": apiKey}, "", "  ")
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{
@@ -688,7 +688,7 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 		Models:     models,
 	}
 	if writeCatalog && len(models) > 0 {
-		catalogBytes, err := config.RenderCodexModelCatalogWithPrefs(models, contextWindows, prefs)
+		catalogBytes, err := toolconfig.RenderCodexModelCatalogWithPrefs(models, contextWindows, prefs)
 		if err == nil {
 			resp.CatalogJson = string(catalogBytes)
 		}

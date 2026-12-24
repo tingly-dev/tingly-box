@@ -8,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/toolconfig"
-	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -125,7 +124,7 @@ func (h *Handler) GetClaudeConfigStatus(c *gin.Context) {
 	})
 }
 
-func toDifferences(diffs []config.ClientConfigDiff) []ClientConfigDifference {
+func toDifferences(diffs []toolconfig.ClientConfigDiff) []ClientConfigDifference {
 	out := make([]ClientConfigDifference, 0, len(diffs))
 	for _, d := range diffs {
 		out = append(out, ClientConfigDifference{Key: d.Key, Applied: d.Applied, Expected: d.Expected})
@@ -136,12 +135,12 @@ func toDifferences(diffs []config.ClientConfigDiff) []ClientConfigDifference {
 // GetCodexConfigStatus compares ~/.codex (config.toml + the tingly model
 // catalog) with the models and context windows the Codex rules produce now.
 func (h *Handler) GetCodexConfigStatus(c *gin.Context) {
-	applied, err := config.ReadCodexAppliedState()
+	applied, err := toolconfig.ReadCodexAppliedState()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareCodexConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioCodex), config.BuildContextWindowsFromRules(h.config))
+	state, diffs := toolconfig.CompareCodexConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioCodex), toolconfig.BuildContextWindowsFromRules(h.config))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,
@@ -153,12 +152,12 @@ func (h *Handler) GetCodexConfigStatus(c *gin.Context) {
 // GetDshConfigStatus compares $DSH_HOME/settings.yaml with the models the dsh
 // rules produce now.
 func (h *Handler) GetDshConfigStatus(c *gin.Context) {
-	applied, err := config.ReadDshAppliedState()
+	applied, err := toolconfig.ReadDshAppliedState()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareDshConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioDsh))
+	state, diffs := toolconfig.CompareDshConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioDsh))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,

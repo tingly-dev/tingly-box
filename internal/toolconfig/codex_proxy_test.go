@@ -35,7 +35,7 @@ func codexBackups(t *testing.T, home string) []string {
 // most one backup; nil leaves the flag alone.
 func TestApplyCodex_RespectSystemProxy(t *testing.T) {
 	on := true
-	for _, mode := range []serverconfig.CodexAuthMode{serverconfig.CodexAuthAPIKey, serverconfig.CodexAuthChatGPT} {
+	for _, mode := range []CodexAuthMode{CodexAuthAPIKey, CodexAuthChatGPT} {
 		t.Run(string(mode), func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
@@ -44,8 +44,8 @@ func TestApplyCodex_RespectSystemProxy(t *testing.T) {
 			require.NoError(t, err)
 			cfg.Rules = []typ.Rule{{UUID: "a", Scenario: typ.ScenarioCodex, RequestModel: "gpt-5.6-luna", Active: true}}
 			req := CodexApply{WriteCatalog: true, AuthMode: mode}
-			if mode == serverconfig.CodexAuthChatGPT {
-				req.ChatGPTTokens = &serverconfig.CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
+			if mode == CodexAuthChatGPT {
+				req.ChatGPTTokens = &CodexChatGPTTokens{AccessToken: "a", RefreshToken: "r", IDToken: "i", AccountID: "acct"}
 			}
 			dir := filepath.Join(home, ".codex")
 			require.NoError(t, os.MkdirAll(dir, 0o755))

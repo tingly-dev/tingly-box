@@ -39,12 +39,12 @@ func ScenarioRuleModels(cfg *serverconfig.Config, scenario typ.RuleScenario) []s
 // CodexApply is one apply of the Codex config (~/.codex).
 type CodexApply struct {
 	// Prefs nil means the defaults.
-	Prefs        *serverconfig.CodexPrefs
+	Prefs        *CodexPrefs
 	WriteCatalog bool
-	AuthMode     serverconfig.CodexAuthMode
+	AuthMode     CodexAuthMode
 	// ChatGPTTokens are the OAuth credentials written to auth.json: required
 	// in ChatGPT mode, optional in hybrid mode (none leaves auth.json alone).
-	ChatGPTTokens *serverconfig.CodexChatGPTTokens
+	ChatGPTTokens *CodexChatGPTTokens
 	// RespectSystemProxy sets or removes `[features] respect_system_proxy` in
 	// config.toml, in every auth mode; nil leaves it as it is.
 	RespectSystemProxy *bool
@@ -52,8 +52,8 @@ type CodexApply struct {
 
 // CodexApplyResult reports what a Codex apply wrote.
 type CodexApplyResult struct {
-	Config         serverconfig.ApplyResult
-	Auth           serverconfig.ApplyResult
+	Config         ApplyResult
+	Auth           ApplyResult
 	CatalogWritten bool
 	Models         []string
 }
@@ -61,16 +61,16 @@ type CodexApplyResult struct {
 // CodexRuleInputs are the model list and per-model context windows the Codex
 // rules give now, with prefs' per-rule compact percents and thinking levels
 // filled in. prefs nil means the defaults; the returned prefs is a copy.
-func CodexRuleInputs(cfg *serverconfig.Config, prefs *serverconfig.CodexPrefs) (models []string, contextWindows map[string]int, out *serverconfig.CodexPrefs) {
+func CodexRuleInputs(cfg *serverconfig.Config, prefs *CodexPrefs) (models []string, contextWindows map[string]int, out *CodexPrefs) {
 	if prefs == nil {
-		out = serverconfig.DefaultCodexPrefs()
+		out = DefaultCodexPrefs()
 	} else {
 		cp := *prefs
 		out = &cp
 	}
-	out.ModelAutoCompactPercent = serverconfig.BuildCompactPercentsFromRules(cfg)
-	out.ModelThinkingLevels = serverconfig.BuildThinkingLevelsFromRules(cfg)
-	return ScenarioRuleModels(cfg, typ.ScenarioCodex), serverconfig.BuildContextWindowsFromRules(cfg), out
+	out.ModelAutoCompactPercent = BuildCompactPercentsFromRules(cfg)
+	out.ModelThinkingLevels = BuildThinkingLevelsFromRules(cfg)
+	return ScenarioRuleModels(cfg, typ.ScenarioCodex), BuildContextWindowsFromRules(cfg), out
 }
 
 // AppliedCodexApply is the apply that reproduces what ~/.codex holds now: its
@@ -78,20 +78,20 @@ func CodexRuleInputs(cfg *serverconfig.Config, prefs *serverconfig.CodexPrefs) (
 // gateway token sits in config.toml. A config tb has not applied gets the
 // defaults (gateway auth, catalog written).
 func AppliedCodexApply() (CodexApply, error) {
-	prefs, writeCatalog, managed, err := serverconfig.ReadCodexConfig()
+	prefs, writeCatalog, managed, err := ReadCodexConfig()
 	if err != nil {
 		return CodexApply{}, err
 	}
 	if !managed {
-		return CodexApply{Prefs: serverconfig.DefaultCodexPrefs(), WriteCatalog: true, AuthMode: serverconfig.CodexAuthAPIKey}, nil
+		return CodexApply{Prefs: DefaultCodexPrefs(), WriteCatalog: true, AuthMode: CodexAuthAPIKey}, nil
 	}
-	state, err := serverconfig.ReadCodexAppliedState()
+	state, err := ReadCodexAppliedState()
 	if err != nil {
 		return CodexApply{}, err
 	}
-	mode := serverconfig.CodexAuthAPIKey
+	mode := CodexAuthAPIKey
 	if state.HybridAuth {
-		mode = serverconfig.CodexAuthHybrid
+		mode = CodexAuthHybrid
 	}
 	return CodexApply{Prefs: prefs, WriteCatalog: writeCatalog, AuthMode: mode}, nil
 }
@@ -106,16 +106,16 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 	apiKey := cfg.GetModelToken()
 
 	var (
-		configResult *serverconfig.ApplyResult
+		configResult *ApplyResult
 		err          error
 	)
 	switch req.AuthMode {
-	case serverconfig.CodexAuthChatGPT:
-		configResult, err = serverconfig.ClearCodexGatewayConfig()
-	case serverconfig.CodexAuthHybrid:
-		configResult, err = serverconfig.ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, req.WriteCatalog, contextWindows, apiKey)
+	case CodexAuthChatGPT:
+		configResult, err = ClearCodexGatewayConfig()
+	case CodexAuthHybrid:
+		configResult, err = ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, req.WriteCatalog, contextWindows, apiKey)
 	default:
-		configResult, err = serverconfig.ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, req.WriteCatalog, contextWindows, "")
+		configResult, err = ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, req.WriteCatalog, contextWindows, "")
 	}
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 		// step above did not write it (ChatGPT mode with nothing to clear), so
 		// `agent restore codex` still returns to the user's own file.
 		wrote := configResult.Created || configResult.Updated
-		proxyResult, err := serverconfig.ApplyCodexSystemProxy(*req.RespectSystemProxy, !wrote)
+		proxyResult, err := ApplyCodexSystemProxy(*req.RespectSystemProxy, !wrote)
 		if err != nil {
 			return nil, err
 		}
@@ -137,14 +137,14 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 			configResult = proxyResult
 		}
 	}
-	authResult, err := serverconfig.ApplyCodexAuth(req.AuthMode, apiKey, req.ChatGPTTokens)
+	authResult, err := ApplyCodexAuth(req.AuthMode, apiKey, req.ChatGPTTokens)
 	if err != nil {
 		return nil, err
 	}
 	return &CodexApplyResult{
 		Config:         *configResult,
 		Auth:           *authResult,
-		CatalogWritten: req.WriteCatalog && len(models) > 0 && req.AuthMode != serverconfig.CodexAuthChatGPT,
+		CatalogWritten: req.WriteCatalog && len(models) > 0 && req.AuthMode != CodexAuthChatGPT,
 		Models:         models,
 	}, nil
 }
@@ -159,45 +159,45 @@ func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload, models m
 }
 
 // ApplyOpenCode merges tb's provider into ~/.config/opencode/opencode.json.
-func ApplyOpenCode(cfg *serverconfig.Config, baseURL string) (*serverconfig.ApplyResult, error) {
+func ApplyOpenCode(cfg *serverconfig.Config, baseURL string) (*ApplyResult, error) {
 	payload, _ := OpenCodeConfig(cfg, baseURL)
-	return serverconfig.ApplyOpenCodeConfig(payload)
+	return ApplyOpenCodeConfig(payload)
 }
 
 // ---- dsh ----
 
 // DshApplyResult reports what a dsh apply wrote.
 type DshApplyResult struct {
-	Settings    serverconfig.ApplyResult
-	Credentials serverconfig.ApplyResult
+	Settings    ApplyResult
+	Credentials ApplyResult
 	Models      []string
 }
 
 // AppliedDshPrefs are the preferences $DSH_HOME/settings.yaml holds now, the
 // defaults when tb has not applied it.
-func AppliedDshPrefs() (*serverconfig.DshPrefs, error) {
-	prefs, exists, err := serverconfig.ReadDshSettings()
+func AppliedDshPrefs() (*DshPrefs, error) {
+	prefs, exists, err := ReadDshSettings()
 	if err != nil {
 		return nil, err
 	}
 	if !exists || prefs == nil {
-		return serverconfig.DefaultDshPrefs(), nil
+		return DefaultDshPrefs(), nil
 	}
 	return prefs, nil
 }
 
 // ApplyDsh writes dsh's settings.yaml stanza and credentials for baseURL.
 // prefs nil means the defaults.
-func ApplyDsh(cfg *serverconfig.Config, baseURL string, prefs *serverconfig.DshPrefs) (*DshApplyResult, error) {
+func ApplyDsh(cfg *serverconfig.Config, baseURL string, prefs *DshPrefs) (*DshApplyResult, error) {
 	if prefs == nil {
-		prefs = serverconfig.DefaultDshPrefs()
+		prefs = DefaultDshPrefs()
 	}
 	models := ScenarioRuleModels(cfg, typ.ScenarioDsh)
-	settings, err := serverconfig.ApplyDshSettings(strings.TrimRight(baseURL, "/")+"/tingly/dsh", models, prefs)
+	settings, err := ApplyDshSettings(strings.TrimRight(baseURL, "/")+"/tingly/dsh", models, prefs)
 	if err != nil {
 		return nil, err
 	}
-	creds, err := serverconfig.ApplyDshCredentials(cfg.GetModelToken())
+	creds, err := ApplyDshCredentials(cfg.GetModelToken())
 	if err != nil {
 		return nil, err
 	}

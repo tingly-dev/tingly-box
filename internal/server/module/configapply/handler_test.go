@@ -13,8 +13,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -418,14 +418,14 @@ func TestGetOpenCodeConfigPreview_SucceedsWithoutRules(t *testing.T) {
 }
 
 func TestApplyConfigResponseStructure(t *testing.T) {
-	settingsResult := config.ApplyResult{
+	settingsResult := toolconfig.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/settings.json.backup",
 		Message:    "Settings applied successfully",
 	}
 
-	onboardingResult := config.ApplyResult{
+	onboardingResult := toolconfig.ApplyResult{
 		Success:    true,
 		Created:    false,
 		BackupPath: "/backup/claude.json.backup",
@@ -467,7 +467,7 @@ func TestApplyConfigResponseStructure(t *testing.T) {
 }
 
 func TestApplyOpenCodeConfigResponseStructure(t *testing.T) {
-	applyResult := config.ApplyResult{
+	applyResult := toolconfig.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/opencode.json.backup",

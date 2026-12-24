@@ -13,9 +13,8 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
-	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/protocoltest"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 )
 
 // agentKillGrace is how long a timed-out run waits for the killed process's
@@ -216,14 +215,14 @@ func executeClaudeWithEnv(env *protocoltest.AgentTestEnv, prompt string, timeout
 
 // codexHomeFiles returns the config.toml and auth.json for an isolated
 // CODEX_HOME pointing codex at the gateway. config.toml is rendered by the same
-// function the GUI preview and `apply` use (config.RenderCodexConfigTOML, with
+// function the GUI preview and `apply` use (toolconfig.RenderCodexConfigTOML, with
 // the default prefs), so the harness exercises the configuration real users
 // get — including requires_openai_auth, without which codex sends no key. The
 // classic gateway path keeps the key in auth.json's OPENAI_API_KEY, the file
-// config.ApplyCodexAuth writes; that function targets the real ~/.codex, so
+// toolconfig.ApplyCodexAuth writes; that function targets the real ~/.codex, so
 // the payload is built here instead.
 func codexHomeFiles(gatewayURL, model, apiKey string) (configTOML, authJSON []byte, err error) {
-	configTOML, err = config.RenderCodexConfigTOML(gatewayURL, []string{model}, config.DefaultCodexPrefs(), false, "", false)
+	configTOML, err = toolconfig.RenderCodexConfigTOML(gatewayURL, []string{model}, toolconfig.DefaultCodexPrefs(), false, "", false)
 	if err != nil {
 		return nil, nil, fmt.Errorf("render codex config: %w", err)
 	}

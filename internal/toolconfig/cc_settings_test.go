@@ -493,7 +493,7 @@ func TestBuildCCProfileSettings_ReusesUnchangedAtomicArtifacts(t *testing.T) {
 	writeTestFile(t, filepath.Join(home, ".claude", "settings.json"), `{"theme":"dark"}`)
 	env := map[string]string{"TINGLY_TEST": "yes"}
 	settingsPath, err := BuildCCProfileSettings("p1", "claude_code:p1", "work", env,
-		serverconfig.WithDefaultMode("acceptEdits"))
+		WithDefaultMode("acceptEdits"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +519,7 @@ func TestBuildCCProfileSettings_ReusesUnchangedAtomicArtifacts(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			_, buildErr := BuildCCProfileSettings("p1", "claude_code:p1", "work", env,
-				serverconfig.WithDefaultMode("acceptEdits"))
+				WithDefaultMode("acceptEdits"))
 			errs <- buildErr
 		}()
 	}

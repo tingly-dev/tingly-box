@@ -1,9 +1,10 @@
-package config
+package toolconfig
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/tingly-dev/tingly-box/internal/config"
 	"maps"
 	"os"
 	"path/filepath"
@@ -703,7 +704,7 @@ func codexAutoCompactTokenLimit(contextWindow int) int {
 // context_1m flag to the 1M context window. Keys are the rules' request
 // models verbatim — exactly the names agent.ScenarioRuleModels feeds into the
 // catalog — so the override always lands on its catalog entry.
-func BuildContextWindowsFromRules(cfg *Config) map[string]int {
+func BuildContextWindowsFromRules(cfg *config.Config) map[string]int {
 	contextWindows := make(map[string]int)
 	for _, rule := range cfg.GetRequestConfigs() {
 		if rule.GetScenario() != typ.ScenarioCodex || !rule.Active || !rule.Flags.Context1M {
@@ -719,7 +720,7 @@ func BuildContextWindowsFromRules(cfg *Config) map[string]int {
 // BuildCompactPercentsFromRules maps each active Codex rule that sets its own
 // codex_compact_percent to that value, keyed like BuildContextWindowsFromRules.
 // Rules without the flag are absent: they follow the shared default.
-func BuildCompactPercentsFromRules(cfg *Config) map[string]int {
+func BuildCompactPercentsFromRules(cfg *config.Config) map[string]int {
 	percents := make(map[string]int)
 	for _, rule := range cfg.GetRequestConfigs() {
 		if rule.GetScenario() != typ.ScenarioCodex || !rule.Active || rule.Flags.CodexCompactPercent == 0 {
@@ -736,7 +737,7 @@ func BuildCompactPercentsFromRules(cfg *Config) map[string]int {
 // level set (rule thinking_levels flag, else the catalog entry of the model
 // its first active service sends to), keyed like BuildContextWindowsFromRules.
 // Rules with no known set are absent: they keep the default presets.
-func BuildThinkingLevelsFromRules(cfg *Config) map[string][]string {
+func BuildThinkingLevelsFromRules(cfg *config.Config) map[string][]string {
 	out := make(map[string][]string)
 	tm := cfg.GetTemplateManager()
 	for _, rule := range cfg.GetRequestConfigs() {

@@ -1,4 +1,4 @@
-package config
+package toolconfig
 
 import (
 	"encoding/json"

@@ -2,7 +2,6 @@ package configapply
 
 import (
 	"github.com/tingly-dev/tingly-box/internal/toolconfig"
-	"github.com/tingly-dev/tingly-box/internal/config"
 )
 
 // ApplyClaudeConfigRequest is the request body for ApplyClaudeConfig.
@@ -15,7 +14,7 @@ type ApplyClaudeConfigRequest struct {
 	InstallStatusLine bool `json:"installStatusLine,omitempty"`
 	// Preferences are required unless Reapply is set.
 	Preferences *toolconfig.ClaudeCodePrefs `json:"preferences,omitempty"`
-	DefaultMode string                 `json:"defaultMode,omitempty"`
+	DefaultMode string                      `json:"defaultMode,omitempty"`
 	// ShowThinkingSummaries controls the top-level showThinkingSummaries key in
 	// settings.json. nil falls back to toolconfig.DefaultClaudeCodeShowThinkingSummaries.
 	ShowThinkingSummaries *bool `json:"showThinkingSummaries,omitempty"`
@@ -47,21 +46,21 @@ type PreviewClaudeConfigRequest struct {
 // ClaudeConfigPreviewResponse is the dialog's preview: the preferences an
 // apply writes (the rules' model slots and window in them) and the env.
 type ClaudeConfigPreviewResponse struct {
-	Success     bool                  `json:"success"`
+	Success     bool                       `json:"success"`
 	Preferences toolconfig.ClaudeCodePrefs `json:"preferences"`
-	Env         map[string]string     `json:"env"`
+	Env         map[string]string          `json:"env"`
 }
 
 const DefaultClaudeCodeDefaultMode = toolconfig.DefaultClaudeCodeDefaultMode
 
 // ApplyConfigResponse is the response for ApplyClaudeConfig
 type ApplyConfigResponse struct {
-	Success          bool               `json:"success"`
-	SettingsResult   config.ApplyResult `json:"settingsResult"`
-	OnboardingResult config.ApplyResult `json:"onboardingResult"`
-	CreatedFiles     []string           `json:"createdFiles"`
-	UpdatedFiles     []string           `json:"updatedFiles"`
-	BackupPaths      []string           `json:"backupPaths"`
+	Success          bool                   `json:"success"`
+	SettingsResult   toolconfig.ApplyResult `json:"settingsResult"`
+	OnboardingResult toolconfig.ApplyResult `json:"onboardingResult"`
+	CreatedFiles     []string               `json:"createdFiles"`
+	UpdatedFiles     []string               `json:"updatedFiles"`
+	BackupPaths      []string               `json:"backupPaths"`
 }
 
 // ClaudeCodeEnvResponse returns the gateway-routing environment variables
@@ -75,14 +74,14 @@ type ClaudeCodeEnvResponse struct {
 // ClaudeConfigResponse returns the typed values currently persisted in the
 // user's main ~/.claude/settings.json so the frontend can restore Apply state.
 type ClaudeConfigResponse struct {
-	Success               bool                  `json:"success"`
-	Exists                bool                  `json:"exists"`
+	Success               bool                       `json:"success"`
+	Exists                bool                       `json:"exists"`
 	Preferences           toolconfig.ClaudeCodePrefs `json:"preferences"`
-	DefaultMode           string                `json:"defaultMode"`
-	InstallStatusLine     bool                  `json:"installStatusLine"`
-	ShowThinkingSummaries bool                  `json:"showThinkingSummaries"`
-	CoAuthoredBy          bool                  `json:"coAuthoredBy"`
-	SkipWebFetchPreflight *bool                 `json:"skipWebFetchPreflight,omitempty"`
+	DefaultMode           string                     `json:"defaultMode"`
+	InstallStatusLine     bool                       `json:"installStatusLine"`
+	ShowThinkingSummaries bool                       `json:"showThinkingSummaries"`
+	CoAuthoredBy          bool                       `json:"coAuthoredBy"`
+	SkipWebFetchPreflight *bool                      `json:"skipWebFetchPreflight,omitempty"`
 }
 
 // CodexConfigResponse returns the typed values currently persisted in the
@@ -91,10 +90,10 @@ type ClaudeConfigResponse struct {
 // returned — same safety stance as ClaudeConfigResponse. writeCatalog is inferred
 // from the presence of model_catalog_json in config.toml.
 type CodexConfigResponse struct {
-	Success      bool              `json:"success"`
-	Exists       bool              `json:"exists"`
-	Preferences  config.CodexPrefs `json:"preferences"`
-	WriteCatalog bool              `json:"writeCatalog"`
+	Success      bool                  `json:"success"`
+	Exists       bool                  `json:"exists"`
+	Preferences  toolconfig.CodexPrefs `json:"preferences"`
+	WriteCatalog bool                  `json:"writeCatalog"`
 	// RespectSystemProxy is `[features] respect_system_proxy` in config.toml,
 	// whoever wrote it (see .design/codex-system-proxy.md).
 	RespectSystemProxy bool `json:"respectSystemProxy"`
@@ -102,7 +101,7 @@ type CodexConfigResponse struct {
 
 // ApplyOpenCodeConfigResponse is the response for ApplyOpenCodeConfigFromState
 type ApplyOpenCodeConfigResponse struct {
-	config.ApplyResult
+	toolconfig.ApplyResult
 }
 
 // OpenCodeConfigPreviewResponse is the response for GetOpenCodeConfigPreview
@@ -116,12 +115,12 @@ type OpenCodeConfigPreviewResponse struct {
 
 // ApplyCodexConfigRequest is the request body for the Codex apply and preview
 // endpoints. `preferences` is the typed, whitelisted set of Codex config.toml
-// keys (see config.CodexPrefs). nil means "use built-in defaults".
+// keys (see toolconfig.CodexPrefs). nil means "use built-in defaults".
 // `writeCatalog` controls whether ~/.codex/tingly-model-catalog.json is written
 // and model_catalog_json is set in config.toml. nil defaults to true.
 type ApplyCodexConfigRequest struct {
-	Preferences  *config.CodexPrefs `json:"preferences"`
-	WriteCatalog *bool              `json:"writeCatalog"`
+	Preferences  *toolconfig.CodexPrefs `json:"preferences"`
+	WriteCatalog *bool                  `json:"writeCatalog"`
 
 	// RespectSystemProxy sets (true) or removes (false) `[features]
 	// respect_system_proxy` in config.toml, in every auth mode. nil leaves the
@@ -147,12 +146,12 @@ type ApplyCodexConfigRequest struct {
 
 // ApplyCodexConfigResponse is the response for ApplyCodexConfigFromState.
 type ApplyCodexConfigResponse struct {
-	Success        bool               `json:"success"`
-	ConfigResult   config.ApplyResult `json:"configResult"`
-	AuthResult     config.ApplyResult `json:"authResult"`
-	CatalogWritten bool               `json:"catalogWritten"`
-	Models         []string           `json:"models"`
-	Message        string             `json:"message,omitempty"`
+	Success        bool                   `json:"success"`
+	ConfigResult   toolconfig.ApplyResult `json:"configResult"`
+	AuthResult     toolconfig.ApplyResult `json:"authResult"`
+	CatalogWritten bool                   `json:"catalogWritten"`
+	Models         []string               `json:"models"`
+	Message        string                 `json:"message,omitempty"`
 }
 
 // CodexConfigPreviewResponse is the response for GetCodexConfigPreview.
@@ -177,10 +176,10 @@ type PreviewCodexConfigRequest struct {
 
 // ApplyDshConfigRequest is the request body for the DeepSeek Harness (dsh)
 // apply and preview endpoints. `preferences` is the typed, whitelisted set of
-// settings.yaml provider-stanza keys (see config.DshPrefs). nil means "use
+// settings.yaml provider-stanza keys (see toolconfig.DshPrefs). nil means "use
 // built-in defaults".
 type ApplyDshConfigRequest struct {
-	Preferences *config.DshPrefs `json:"preferences"`
+	Preferences *toolconfig.DshPrefs `json:"preferences"`
 }
 
 // PreviewDshConfigRequest is the body of the dsh preview: the apply body plus
@@ -192,11 +191,11 @@ type PreviewDshConfigRequest struct {
 
 // ApplyDshConfigResponse is the response for ApplyDshConfigFromState.
 type ApplyDshConfigResponse struct {
-	Success           bool               `json:"success"`
-	SettingsResult    config.ApplyResult `json:"settingsResult"`
-	CredentialsResult config.ApplyResult `json:"credentialsResult"`
-	Models            []string           `json:"models"`
-	Message           string             `json:"message,omitempty"`
+	Success           bool                   `json:"success"`
+	SettingsResult    toolconfig.ApplyResult `json:"settingsResult"`
+	CredentialsResult toolconfig.ApplyResult `json:"credentialsResult"`
+	Models            []string               `json:"models"`
+	Message           string                 `json:"message,omitempty"`
 }
 
 // DshConfigResponse returns the typed values currently persisted in the
@@ -204,9 +203,9 @@ type ApplyDshConfigResponse struct {
 // reopen. Routing/auth-owned fields (models, baseURL, the gateway token) are
 // NOT returned — same safety stance as CodexConfigResponse.
 type DshConfigResponse struct {
-	Success     bool            `json:"success"`
-	Exists      bool            `json:"exists"`
-	Preferences config.DshPrefs `json:"preferences"`
+	Success     bool                `json:"success"`
+	Exists      bool                `json:"exists"`
+	Preferences toolconfig.DshPrefs `json:"preferences"`
 }
 
 // DshConfigPreviewResponse is the response for GetDshConfigPreview.
@@ -220,7 +219,7 @@ type DshConfigPreviewResponse struct {
 
 // ApplyWorkBuddyConfigResponse is the response for ApplyWorkBuddyConfigFromState.
 type ApplyWorkBuddyConfigResponse struct {
-	config.WorkBuddyApplyResult
+	toolconfig.WorkBuddyApplyResult
 }
 
 // WorkBuddyConfigPreviewResponse is the response for GetWorkBuddyConfigPreview.

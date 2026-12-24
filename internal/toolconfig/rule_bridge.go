@@ -161,7 +161,7 @@ func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, err
 // fileWrite is one file an apply wrote.
 type fileWrite struct {
 	path   string
-	result serverconfig.ApplyResult
+	result ApplyResult
 }
 
 // fileAgentResult reports file writes as an agent result.
