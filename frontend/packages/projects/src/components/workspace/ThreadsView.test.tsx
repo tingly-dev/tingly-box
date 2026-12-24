@@ -3,10 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
 import { ThreadsView } from './ThreadsView';
 
+// Pins are saved on the backend now: the toggle POSTs, and the page shows the row at once.
+const m = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock('../../client', async (actual) => ({
+    ...(await actual<typeof import('../../client')>()),
+    api: { POST: m.post },
+    unwrap: (r: unknown) => Promise.resolve(r),
+}));
+
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
 afterEach(() => {
     cleanup();
     localStorage.clear();
+    m.post.mockClear();
 });
 
 const th = (id: string, title: string, status: string, over: Partial<Thread> = {}) => ({ id, title, status, updated_at: '2026-10-22T00:00:00Z', ...over }) as Thread;
@@ -46,7 +55,7 @@ describe('ThreadsView with a working directory\'s groups', () => {
         expect(screen.getByRole('group', { name: 'Waiting' })).toBeInTheDocument();
         expect(screen.getByRole('group', { name: 'Done' })).toBeInTheDocument();
         fireEvent.click(within(screen.getByRole('group', { name: 'Waiting' })).getByRole('button', { name: 'overview.pin' }));
-        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['a']);
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'a' } } });
         expect(screen.getByRole('group', { name: 'overview.pinned' })).toBeInTheDocument();
     });
 
@@ -57,7 +66,7 @@ describe('ThreadsView with a working directory\'s groups', () => {
         const star = within(screen.getByRole('region', { name: 'Done' })).getByRole('button', { name: 'overview.pin' });
         fireEvent.click(star);
         expect(onOpen).not.toHaveBeenCalled();
-        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['c']);
+        expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'c' } } });
         // The pinned row leaves its group for the section above every group, and keeps a lit star that unpins.
         const pinned = screen.getByRole('region', { name: 'overview.pinned' });
         expect(within(pinned).getByText('README intro')).toBeInTheDocument();
@@ -69,7 +78,31 @@ describe('ThreadsView with a working directory\'s groups', () => {
         expect(within(screen.getByRole('group', { name: 'overview.pinned' })).getByText('README intro')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'overview.view.list' }));
         fireEvent.click(within(screen.getByRole('region', { name: 'overview.pinned' })).getByRole('button', { name: 'overview.unpin' }));
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/unpin', { params: { path: { id: 'c' } } });
         expect(screen.queryByRole('region', { name: 'overview.pinned' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Done' })).getByText('README intro')).toBeInTheDocument();
+    });
+
+    it('reads its pins from the server, newest first, without saving anything', () => {
+        const pinned = sessions.map((s) => (s.id === 'c' ? { ...s, pinned_at: '2026-10-01T00:00:00Z' } : s.id === 'a' ? { ...s, pinned_at: '2026-10-02T00:00:00Z' } : s));
+        render(<ThreadsView scope="folder-2" threads={pinned} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" />);
+        const section = screen.getByRole('region', { name: 'overview.pinned' });
+        expect(within(section).getAllByText(/README intro|Dark mode/).map((e) => e.textContent)).toEqual([expect.stringContaining('Dark mode'), expect.stringContaining('README intro')]);
+        expect(m.post).not.toHaveBeenCalled();
+    });
+
+    it('sends a browser\'s old pins once, then drops the old key', async () => {
+        localStorage.setItem('tingly-project.overview.pinned.legacy-1', JSON.stringify(['c']));
+        render(<ThreadsView scope="legacy-1" threads={sessions} onOpen={vi.fn()} groups={groups} groupOf={groupOf} countLabel={(n) => `${n} sessions`} empty="none" />);
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 'c' } } }));
+        await waitFor(() => expect(localStorage.getItem('tingly-project.overview.pinned.legacy-1')).toBeNull());
+    });
+
+    it('puts a row back and says why when the save fails', async () => {
+        m.post.mockRejectedValueOnce(new Error('offline'));
+        show();
+        fireEvent.click(within(screen.getByRole('region', { name: 'Done' })).getByRole('button', { name: 'overview.pin' }));
+        await waitFor(() => expect(screen.queryByRole('region', { name: 'overview.pinned' })).not.toBeInTheDocument());
         expect(within(screen.getByRole('region', { name: 'Done' })).getByText('README intro')).toBeInTheDocument();
     });
 
@@ -222,23 +255,23 @@ describe('ThreadsView with the select mode', () => {
     it('shows a running pinned thread\'s spinner in its star\'s slot, in the list and on the board', () => {
         // The pinned section hides the status group, so the star's slot says the thread is running.
         const queued = th('q', 'Queued one', 'working', { queued: true });
-        localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
-        show({ threads: [...sessions, queued] });
+        const pinned = (list: Thread[]) => list.map((s) => (['b', 'c', 'q'].includes(s.id) ? { ...s, pinned_at: '2026-10-01T00:00:00Z' } : s));
+        show({ threads: pinned([...sessions, queued]) });
         const check = (scope: HTMLElement) => {
             const running = within(scope).getByRole('button', { name: 'overview.pinnedWorking' });
             // The spinner shows at rest; the star stays in the button for hover and focus, which reveal it to toggle.
             expect(running.querySelector('.pin-spin')).not.toBeNull();
             expect(running.querySelector('.pin-icon')).not.toBeNull();
             fireEvent.click(running);
-            expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['c', 'q']);
-            localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
+            expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/unpin', { params: { path: { id: 'b' } } });
             // A pinned thread at rest, or queued and not started, keeps the plain star.
             expect(within(scope).getAllByRole('button', { name: 'overview.unpin' })).toHaveLength(2);
             for (const b of within(scope).getAllByRole('button', { name: 'overview.unpin' })) expect(b.querySelector('.pin-spin')).toBeNull();
         };
         check(screen.getByRole('region', { name: 'overview.pinned' }));
         cleanup();
-        show({ threads: [...sessions, queued] });
+        // A fresh mount, as a reload: the server's pins are back.
+        show({ threads: pinned([...sessions, queued]) });
         fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
         check(screen.getByRole('group', { name: 'overview.pinned' }));
     });
@@ -336,8 +369,7 @@ describe('ThreadsView folding its groups', () => {
     });
 
     it('shows a folded group\'s waiting threads on its heading, in the list and on the board', () => {
-        const pinned = [th('a', 'Dark mode', 'waiting'), th('b', 'Needs a look', 'failed'), th('c', 'Fix links', 'working')];
-        localStorage.setItem('tingly-project.overview.pinned.p1', JSON.stringify(['a', 'b']));
+        const pinned = [th('a', 'Dark mode', 'waiting', { pinned_at: '2026-10-02T00:00:00Z' }), th('b', 'Needs a look', 'failed', { pinned_at: '2026-10-01T00:00:00Z' }), th('c', 'Fix links', 'working')];
         localStorage.setItem(FOLDS, JSON.stringify({ pinned: true }));
         render(view({ threads: pinned }));
         board();

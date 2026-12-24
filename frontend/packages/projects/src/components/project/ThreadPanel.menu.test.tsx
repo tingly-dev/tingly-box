@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { ThreadPanel } from './ThreadPanel';
-import { usePinnedThreads } from '../../hooks/usePinnedThreads';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 
 const host = { paths: { list: '/', project: () => '/', folder: () => '/' } };
@@ -12,8 +11,13 @@ const render = (ui: React.ReactElement) => renderWithHost(ui, {
 });
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
-const m = vi.hoisted(() => ({ ops: undefined as Record<string, ReturnType<typeof vi.fn>> | undefined }));
+const m = vi.hoisted(() => ({ ops: undefined as Record<string, ReturnType<typeof vi.fn>> | undefined, post: vi.fn() }));
 vi.mock('./threadOps', () => ({ threadOps: () => (m.ops!) }));
+// The header star is the thread's pin, saved on the backend; the toggle POSTs.
+vi.mock('../../client', async (actual) => {
+    const real = await actual<typeof import('../../client')>();
+    return { ...real, api: { ...real.api, POST: m.post } };
+});
 vi.mock('../ThreadComposer', () => ({ ThreadComposer: () => <div>Composer</div> }));
 vi.mock('./DiffDialog', () => ({ DiffDialog: () => null }));
 vi.mock('./ComposerStrip', () => ({ ComposerStrip: () => null }));
@@ -21,6 +25,7 @@ vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{
 
 beforeEach(() => {
     localStorage.clear();
+    m.post.mockReset().mockResolvedValue({ data: {}, response: new Response() });
     m.ops = {
         respond: vi.fn(), stop: vi.fn(), retry: vi.fn(), finish: vi.fn(), reopen: vi.fn(),
         archiveSession: vi.fn().mockResolvedValue({}), restoreSession: vi.fn().mockResolvedValue({}),
@@ -213,25 +218,18 @@ describe('popping the thread out', () => {
 });
 
 describe('the header star', () => {
-    const pins = (scope: string) => JSON.parse(localStorage.getItem(`tingly-project.overview.pinned.${scope}`) ?? '[]');
-
-    it('pins and unpins the thread the list pins', () => {
+    it('pins and unpins the thread on the backend', () => {
         render(<ThreadPanel {...props(th({}))} />);
         fireEvent.click(screen.getByRole('button', { name: 'overview.pin' }));
-        expect(pins('p')).toEqual(['t']);
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/pin', { params: { path: { id: 't' } } });
+        // The star lights at once, before the thread row comes back.
         fireEvent.click(screen.getByRole('button', { name: 'overview.unpin' }));
-        expect(pins('p')).toEqual([]);
+        expect(m.post).toHaveBeenLastCalledWith('/api/v1/projects/threads/{id}/unpin', { params: { path: { id: 't' } } });
     });
 
-    it('stays in step with a list on screen beside it', () => {
-        function Row() {
-            const [ids, toggle] = usePinnedThreads('folders');
-            return <button onClick={() => toggle('t')}>{ids.includes('t') ? 'row pinned' : 'row unpinned'}</button>;
-        }
-        render(<><Row /><ThreadPanel {...props(th({}), { pinScope: 'folders' })} /></>);
-        fireEvent.click(screen.getByRole('button', { name: 'overview.pin' }));
-        expect(screen.getByRole('button', { name: 'row pinned' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'row pinned' }));
-        expect(screen.getByRole('button', { name: 'overview.pin' })).toBeInTheDocument();
+    it('shows the pin the row carries, so a pin made in another browser or the list is lit here', () => {
+        render(<ThreadPanel {...props(th({ pinned_at: '2026-12-20T00:00:00Z' }))} />);
+        expect(screen.getByRole('button', { name: 'overview.unpin' })).toBeInTheDocument();
+        expect(m.post).not.toHaveBeenCalled();
     });
 });

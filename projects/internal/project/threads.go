@@ -2223,6 +2223,30 @@ func (m *Threads) RestoreSession(threadID string) (*db.Thread, error) {
 	return m.update(threadID, func(t *db.Thread) { t.ArchivedAt = nil })
 }
 
+// Pin pins the thread (at non-nil) to the top of its Overview, or unpins it
+// (nil), and tells open pages. The pin is a metadata edit: the thread's
+// UpdatedAt keeps its place in "recently updated", and SetThreadPinned writes
+// the read-only column on its own.
+func (m *Threads) Pin(threadID string, at *time.Time) (*db.Thread, error) {
+	l := m.rowLock(threadID)
+	l.Lock()
+	defer l.Unlock()
+	// As in updateWith: a model reset publishes before any snapshot read here,
+	// so a pin cannot put the retired profile back on the page.
+	m.launchMu.RLock()
+	defer m.launchMu.RUnlock()
+	t, err := m.store.GetThread(threadID)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.store.SetThreadPinned(threadID, at); err != nil {
+		return nil, err
+	}
+	t.PinnedAt = at
+	m.publish(t)
+	return t, nil
+}
+
 // releaseChats hands the chats focused on a finished thread back to its
 // parent, so they do not keep writing to something that is done. A folder
 // thread has no parent: its chat starts a new session instead (PostFromChannel).

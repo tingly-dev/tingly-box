@@ -409,6 +409,11 @@ type Thread struct {
 	// MergedAt is set when the branch was merged from the Overview.
 	MergedAt   *time.Time `json:"merged_at,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	// PinnedAt is when the user pinned the thread to the top of its Overview
+	// (newest pin first), or nil when it is not pinned. It is read-only to
+	// GORM (->): only SetThreadPinned writes it, so a status or settings save
+	// holding an older copy of the row can never move a pin.
+	PinnedAt *time.Time `gorm:"->;index" json:"pinned_at,omitempty"`
 	// ArchivedAt hides a folder session from active work without resolving it.
 	ArchivedAt *time.Time `gorm:"index" json:"archived_at,omitempty"`
 	// WorktreeFreedAt is when the thread's worktree was freed (archive). Cwd

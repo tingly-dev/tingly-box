@@ -9,7 +9,7 @@ import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, 
 import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, splitQuote, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
-import { usePinnedThreads } from '../../hooks/usePinnedThreads';
+import { useThreadPins } from '../../hooks/useThreadPins';
 import { useHandler } from '../../hooks/useHandler';
 import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { ControlTooltip } from '../ControlTooltip';
@@ -183,7 +183,10 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
-    const [pinnedIds, togglePin] = usePinnedThreads(pinScope);
+    // The header's star is the Overview board's pin: the thread's own `pinned_at`.
+    // The list page migrates old browser pins; this panel has one thread to show.
+    const pinThreads = useMemo(() => (thread ? [thread] : []), [thread]);
+    const [pinnedAt, togglePin] = useThreadPins(pinScope, pinThreads, { migrate: false });
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [checklistOpen, setChecklistOpen] = useState(false);
     const { copy: copyRef } = useCopyThreadRef(thread ?? { seq: 0, title: '' });
@@ -204,7 +207,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
     const rail = wide && railOn;
     const sheet = detailsOpen && !wide && !phone;
     const detailsVisible = phone ? detailsOpen : rail || sheet;
-    const pinned = pinnedIds.includes(threadId);
+    const pinned = thread != null && pinnedAt(thread) != null;
     const pinLabel = t(pinned ? 'overview.unpin' : 'overview.pin');
     const detailsLabel = wide && !phone ? t(railOn ? 'rail.hide' : 'rail.show') : t(detailsVisible ? 'rail.close' : 'rail.title');
     const moreLabel = t(folder ? 'common.more' : 'thread.actions');

@@ -1072,6 +1072,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/threads/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         * @description Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdPinPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/threads/{id}/profile": {
         parameters: {
             query?: never;
@@ -1466,6 +1486,26 @@ export interface paths {
          */
         put: operations["apiV1ProjectsThreadsIdTitlePut"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/threads/{id}/unpin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpin the thread; idempotent
+         * @description Unpin the thread; idempotent
+         */
+        post: operations["apiV1ProjectsThreadsIdUnpinPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4212,6 +4252,11 @@ export interface components {
             parent_id?: string;
             /** @description Field permission_mode */
             permission_mode?: string;
+            /**
+             * Format: date-time
+             * @description Field pinned_at
+             */
+            pinned_at?: string;
             /** @description Field profile */
             profile?: string;
             /** @description Field profile_override */
@@ -6254,6 +6299,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsThreadsIdPinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
     apiV1ProjectsThreadsIdProfilePut: {
         parameters: {
             query?: never;
@@ -6782,6 +6850,29 @@ export interface operations {
                 "application/json": components["schemas"]["TitleRequest"];
             };
         };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsThreadsIdUnpinPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful response */
             200: {
