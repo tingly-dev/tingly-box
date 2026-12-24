@@ -82,8 +82,19 @@ export interface ToolStep {
     timestamp?: string;
     // Its input or output was cut by the host (TranscriptEntry.clipped).
     clipped?: boolean;
+    // The images its result showed the agent (Read on an image file, a
+    // screenshot tool): the host stores each as an upload, listed in the
+    // tool_result's payload like a message's attachments.
+    images?: TranscriptAttachment[];
 }
 
+// toolImagesOf reads the images a tool_result's payload lists.
+const toolImagesOf = (payload: unknown): TranscriptAttachment[] | undefined => {
+    const atts = (payload as {attachments?: unknown} | undefined)?.attachments;
+    if (!Array.isArray(atts)) return undefined;
+    const out = atts.filter((a): a is TranscriptAttachment => !!a && typeof (a as TranscriptAttachment).path === 'string');
+    return out.length > 0 ? out : undefined;
+};
 // TaskEvent is the payload of a "task" transcript entry (agentboot/engine
 // TaskEvent): one lifecycle event of a subagent or background
 // command, keyed by the tool call that started it (the entry's request_id).
@@ -311,12 +322,14 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
             case 'tool_result': {
                 const tool = m.request_id ? tools.get(m.request_id) : undefined;
                 const isError = Boolean((m.payload as {is_error?: boolean} | undefined)?.is_error);
+                const images = toolImagesOf(m.payload);
                 if (tool) {
                     tool.result = m.content;
                     tool.isError = isError;
                     tool.clipped = tool.clipped || m.clipped;
+                    if (images) tool.images = images;
                 } else {
-                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp, clipped: m.clipped});
+                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp, clipped: m.clipped, images});
                 }
                 continue;
             }
@@ -414,15 +427,24 @@ export const blockTime = (block: TranscriptBlock): string | undefined => {
 export const hasFiles = (m: TranscriptEntry): boolean => (m.attachments?.length ?? 0) > 0;
 
 // uniqueFiles is the files of some entries in order, each path once.
-export const uniqueFiles = (messages: TranscriptEntry[]): TranscriptAttachment[] => {
+export const uniqueFiles = (messages: TranscriptEntry[]): TranscriptAttachment[] => uniqueByPath(messages.flatMap((m) => m.attachments ?? []));
+
+// uniqueByPath keeps the first of each file, in order.
+export const uniqueByPath = (files: TranscriptAttachment[]): TranscriptAttachment[] => {
     const seen = new Set<string>();
-    return messages.flatMap((m) => m.attachments ?? []).filter((f) => !seen.has(f.path) && !!seen.add(f.path));
+    return files.filter((f) => !seen.has(f.path) && !!seen.add(f.path));
 };
 
 // blockAttachments is every file the loaded conversation carries, in order:
 // what a preview steps through.
 export const blockAttachments = (blocks: TranscriptBlock[]): TranscriptAttachment[] =>
-    uniqueFiles(blocks.flatMap((b) => (b.type === 'user' || b.type === 'assistant' ? [b.message] : [])));
+    uniqueByPath(blocks.flatMap((b) => (b.type === 'user' || b.type === 'assistant'
+        ? b.message.attachments ?? []
+        // The images tool calls showed the agent join the preview's Left/Right too.
+        : b.type === 'activity' ? toolImages(b.steps) : [])));
+
+// toolImages are the images a run of steps' calls showed the agent.
+export const toolImages = (steps: ActivityStep[]): TranscriptAttachment[] => steps.flatMap((s) => (s.type === 'tool' ? s.images ?? [] : []));
 
 // firstNewBlock is the index of the first block that began after seenAt,
 // the place for a "New" divider; -1 when nothing is new or everything is

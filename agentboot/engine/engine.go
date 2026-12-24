@@ -43,6 +43,8 @@ type (
 	TaskEvent = transcript.TaskEvent
 	TaskUsage = transcript.TaskUsage
 	TaskRef   = transcript.TaskRef
+	// Image is a picture of a tool result; see [transcript.Image].
+	Image = transcript.Image
 )
 
 // Transcript entry kinds; see agentboot/transcript.

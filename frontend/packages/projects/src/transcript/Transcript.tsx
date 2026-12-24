@@ -16,7 +16,7 @@ import {CitedQuotes, LoadedMessagesProvider} from './CitedQuotes';
 import {splitQuote} from './citedQuote';
 import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
-import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolSummary, workingState} from './model';
+import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolImages, toolSummary, uniqueByPath, workingState} from './model';
 import ClampedText from './ClampedText';
 import Markdown from './Markdown';
 import QuestionCard from './QuestionCard';
@@ -263,9 +263,20 @@ const Section = ({label, children}: {label: string; children: string}) => (
     </Box>
 );
 
+// ToolImages shows the images tool calls showed the agent, as thumbnails that
+// open the host's preview; nothing without a host that can load them.
+const ToolImages = ({steps}: {steps: ActivityStep[]}) => {
+    const {attachments: Attachments} = useTranscriptHost();
+    // The same picture read twice is one upload: shown once.
+    const items = useMemo(() => uniqueByPath(toolImages(steps)), [steps]);
+    if (!Attachments || items.length === 0) return null;
+    return <Box data-tool-images sx={{pl: 2.5, pt: 0.5}}><Attachments items={items} align="flex-start"/></Box>;
+};
+
 // ToolRow is one tool call on one line: the tool and the concrete thing it
 // did (the command, the file), how its approval went when it needed one, and
-// whether it failed. Opened, it shows its input and its output.
+// whether it failed. Opened, it shows its input and its output. The images
+// its result showed the agent sit under the line, open or not.
 const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; live: boolean; expandAll: boolean; pendingRequestId?: string}) => {
     const {t} = useTranslation();
     const [open, toggle] = useExpanded(expandAll);
@@ -330,6 +341,7 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
                     )}
                 </RowLine>
             </HoverPreview>
+            {step.images && <ToolImages steps={[step]}/>}
             <Collapse in={open} unmountOnExit>
                 <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
@@ -439,6 +451,8 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
                     )}
                 </RowLine>
             </HoverPreview>
+            {/* Folded, the run still shows what images it looked at; opened, each sits under its call. */}
+            {!open && <ToolImages steps={steps}/>}
             <Collapse in={open} unmountOnExit>
                 <Box sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     <RunRows steps={steps} live={live} expandAll={expandAll} pendingRequestId={pendingRequestId}/>
