@@ -18,7 +18,7 @@ import { resolveActiveSection, sectionChildren } from './railSections';
 import { FloatingStatusIndicators } from '../components/FloatingStatusIndicators';
 import { syncUiPrefs } from '../services/uiPrefs';
 import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scenarioRegistry';
-import { rememberAgentPath } from '@/features/scenario/lastAgent';
+import { rememberPage } from '@/routes/lastPage';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import { AGENT_VISIBILITY_TIP_KEY } from '@/utils/onboardingFlags';
@@ -99,11 +99,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
         sessionStorage.setItem('layout.activeActivity', activeActivity);
         localStorage.setItem('layout.activeActivity', activeActivity);
     }, [activeActivity, location.pathname]);
-
-    // Agent pages are what /agent (the rail item and the landing) reopens.
-    useEffect(() => {
-        rememberAgentPath(location.pathname);
-    }, [location.pathname]);
 
     // Edit mode of the Agent sidebar: every agent, hidden ones included,
     // each with its visibility toggle. It replaced the /agent card page.
@@ -405,6 +400,7 @@ const Shell = ({ children }: LayoutProps) => {
 const Layout = ({ children }: LayoutProps) => {
     const { enableProjects } = useFeatureFlags();
     const { pathname } = useLocation();
+    useEffect(() => { rememberPage(pathname); }, [pathname]);
     return (
         <>
             <Shell>{children}</Shell>

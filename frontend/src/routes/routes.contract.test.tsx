@@ -46,6 +46,11 @@ function allNavigateTargets(rs: RouteObject[]): string[] {
 }
 
 describe('route contract', () => {
+    it('lets the frontend restore the page when opening the default desktop window', () => {
+        expect(routesGo.match(/RouteHome\s*=\s*"([^"]+)"/)?.[1]).toBe('/');
+        expect(windowGo).toMatch(/if target == ""\s*\{\s*target = RouteHome\b/);
+    });
+
     it('opens Logs directly under Dashboard from native menus and the tray hub, with no System alias', () => {
         expect(SHELL_ROUTES.logs).toBe('/dashboard/logs');
         expect(routesGo.match(/RouteLogs\s*=\s*"([^"]+)"/)?.[1]).toBe(SHELL_ROUTES.logs);

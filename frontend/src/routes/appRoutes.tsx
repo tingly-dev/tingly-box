@@ -110,6 +110,8 @@ export const appRoutes = (
         {/* Opened only by the server's headless Chrome to draw linked pages; its
             Design session cookie is its only credential (pages/design/RenderPage). */}
         <Route path="/design-render" element={<DesignRenderPage />} />
+        {/* Resolve the landing before mounting the sidebar for the first time. */}
+        <Route path="/" element={<ProtectedRoute><OnboardingGate /></ProtectedRoute>} />
         {/* Protected routes with Layout */}
         <Route
             element={
@@ -118,9 +120,6 @@ export const appRoutes = (
                 </ProtectedRoute>
             }
         >
-            {/* Default landing: everyone, first run included, opens the agent
-                page they were last on (OnboardingGate). */}
-            <Route index element={<OnboardingGate />} />
             <Route path="/help" element={<HelpPage />} />
             {/* The phone shell's management entry; the desktop shell sends it to /agent. */}
             <Route path="/more" element={<MorePage />} />

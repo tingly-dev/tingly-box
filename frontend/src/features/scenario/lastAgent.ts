@@ -1,7 +1,4 @@
-// The Gateway rail item and the app's landing both open the agent page the
-// user was last on, instead of a directory of agents that repeated the
-// sidebar. Kept per browser: it is a convenience, not state that must
-// follow the user around.
+// Gateway remembers its last configuration independently of the app's landing.
 import { SCENARIOS, getHiddenScenarios } from './scenarioRegistry';
 
 const STORAGE_KEY = 'agent.lastPath';
@@ -14,12 +11,13 @@ const agentScenarioOf = (path: string) =>
         ? SCENARIOS.find((s) => s.id === 'claude_code')
         : SCENARIOS.find((s) => s.path === path && s.path.startsWith('/agent/') && s.id !== 'team');
 
-export function rememberAgentPath(path: string): void {
-    if (!agentScenarioOf(path)) return;
+export function rememberAgentPath(path: string): boolean {
+    if (!agentScenarioOf(path)) return false;
     try {
         localStorage.setItem(STORAGE_KEY, path);
+        return true;
     } catch {
-        // Private mode or blocked storage: the landing falls back below.
+        return false;
     }
 }
 

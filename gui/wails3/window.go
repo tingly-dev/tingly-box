@@ -54,7 +54,7 @@ func showMainWindow(app *application.App, tinglyService *services.TinglyService,
 	if WindowMain == nil {
 		target := path
 		if target == "" {
-			target = RouteAgent
+			target = RouteHome // Let the frontend reopen the last page.
 		}
 
 		saved := loadWindowState(windowStatePath)

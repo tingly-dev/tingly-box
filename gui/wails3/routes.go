@@ -6,6 +6,7 @@ package main
 // them would fall through to the catch-all. Menu code must use these
 // constants, never a raw "/..." literal (the same test enforces that).
 const (
+	RouteHome        = "/"
 	RouteAgent       = "/agent"
 	RouteDashboard   = "/dashboard"
 	RouteCredentials = "/credentials"

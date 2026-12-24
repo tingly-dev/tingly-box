@@ -7,7 +7,6 @@ import { MoreHoriz } from '@/components/icons';
 import { resolveActiveActivity } from '@/layout/activeActivity';
 import { useActivityItems } from '@/layout/useActivityItems';
 import type { LayoutProps } from '@/layout/types';
-import { rememberAgentPath } from '@/features/scenario/lastAgent';
 import { syncUiPrefs } from '@/services/uiPrefs';
 import { PhoneShellContext } from '@tingly/ui/hooks/usePhoneShell';
 import { phoneShellStyles } from '@tingly/ui/theme/phone';
@@ -28,7 +27,6 @@ export default function MobileShell({ children }: LayoutProps) {
     const items = useActivityItems(pathname.startsWith('/dashboard/users') ? search : '', pathname);
 
     useEffect(() => { void syncUiPrefs(); }, []);
-    useEffect(() => { rememberAgentPath(pathname); }, [pathname]);
     usePhoneShellBody();
 
     const tabs = useMemo(
