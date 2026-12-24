@@ -18,6 +18,7 @@ on:
       - 'go.sum'
       - 'go.work*'
       - 'build/darwin/**'
+      - 'build/cli-go.sh'
       - 'Taskfile.wails.yml'
       - '.github/scripts/verify-macos-gui.sh'
       - '.github/workflows/verify-imbot-projects.yml'
@@ -58,7 +59,10 @@ jobs:
           echo '<html></html>' > projects/web/dist/index.html
       - name: Build CLI
         shell: bash
-        run: go build -o "$RUNNER_TEMP/tb-cli" ./cli/tingly-box
+        run: |
+          binary="$RUNNER_TEMP/tb-cli$(go env GOEXE)"
+          ./build/cli-go.sh build -o "$binary" ./cli/tingly-box
+          .github/scripts/smoke-cli.sh "$binary"
       - name: Build GUI with native dependencies
         if: runner.os == 'Windows'
         shell: bash
