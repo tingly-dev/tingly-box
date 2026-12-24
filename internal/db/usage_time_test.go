@@ -11,6 +11,7 @@ func TestUsageTimeLegacyOffsets(t *testing.T) {
 	dir := t.TempDir()
 	old, err := NewUsageStore(dir)
 	require.NoError(t, err)
+	require.NoError(t, old.db.Exec("DROP TABLE usage_migrations").Error)
 	require.NoError(t, old.db.Exec("DROP INDEX idx_timestamp_utc").Error)
 	require.NoError(t, old.db.Exec("CREATE INDEX idx_timestamp ON usage_records(timestamp)").Error)
 	// Old databases kept the writer's wall time. Seed the stored bytes directly
@@ -91,4 +92,97 @@ func TestUsageTimeRepeatedHour(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, mins, 1)
 	require.EqualValues(t, 2, mins[0].Tokens)
+}
+
+func TestUsageTimeMigrationWithoutLegacyIndex(t *testing.T) {
+	s := newUsageStoreForTest(t)
+	at := time.Date(2026, 1, 2, 10, 15, 0, 0, time.UTC)
+	s.clock = func() time.Time { return at.Add(72 * time.Hour) }
+	// Model an old empty rollup that missed a raw record, followed by a
+	// table rebuild that lost the old index before the upgrade.
+	_, err := s.AggregateToDaily(at)
+	require.NoError(t, err)
+	require.NoError(t, s.RecordUsage(&UsageRecord{Timestamp: at, InputTokens: 10}))
+	require.NoError(t, s.db.Exec("DROP TABLE usage_migrations").Error)
+	require.NoError(t, s.db.Exec("DROP INDEX idx_timestamp_utc").Error)
+	require.NoError(t, migrateUsageTables(s.db))
+	q := UsageStatsQuery{GroupBy: "model", StartTime: at.Add(-time.Hour), EndTime: at.Add(time.Hour)}
+	stats, err := s.GetAggregatedStats(q)
+	require.NoError(t, err)
+	require.Len(t, stats, 1)
+	require.EqualValues(t, 10, stats[0].TotalTokens)
+
+	// Repairing an index after the migration must leave valid rollups alone.
+	_, err = s.AggregateToDaily(at)
+	require.NoError(t, err)
+	require.NoError(t, s.db.Exec("DROP INDEX idx_timestamp_utc").Error)
+	require.NoError(t, migrateUsageTables(s.db))
+	require.True(t, s.db.Migrator().HasIndex(&UsageRecord{}, "idx_timestamp_utc"))
+	for _, table := range []string{"usage_hourly", "usage_hourly_scenario", "usage_daily", "usage_daily_scenario"} {
+		var total int64
+		require.NoError(t, s.db.Table(table).Select("COALESCE(SUM(total_tokens),0)").Scan(&total).Error)
+		require.EqualValues(t, 10, total, table)
+	}
+}
+
+func TestUsageTimeMigrationRollback(t *testing.T) {
+	s := newUsageStoreForTest(t)
+	at := time.Date(2026, 1, 2, 10, 15, 0, 0, time.UTC)
+	require.NoError(t, s.RecordUsage(&UsageRecord{Timestamp: at, InputTokens: 10}))
+	_, err := s.AggregateToDaily(at)
+	require.NoError(t, err)
+	for _, stmt := range []string{
+		"DELETE FROM usage_migrations",
+		"DROP INDEX idx_timestamp_utc",
+		"CREATE INDEX idx_timestamp ON usage_records(timestamp)",
+		"CREATE TRIGGER interrupt_upgrade BEFORE DELETE ON usage_daily BEGIN SELECT RAISE(ABORT,'interrupted'); END",
+	} {
+		require.NoError(t, s.db.Exec(stmt).Error)
+	}
+	require.ErrorContains(t, migrateUsageTables(s.db), "interrupted")
+	require.True(t, s.db.Migrator().HasIndex(&UsageRecord{}, "idx_timestamp"))
+	require.False(t, s.db.Migrator().HasIndex(&UsageRecord{}, "idx_timestamp_utc"))
+	var n int64
+	require.NoError(t, s.db.Table("usage_migrations").Count(&n).Error)
+	require.Zero(t, n)
+	require.NoError(t, s.db.Table("usage_hourly").Count(&n).Error)
+	require.NotZero(t, n)
+	require.NoError(t, s.db.Exec("DROP TRIGGER interrupt_upgrade").Error)
+	require.NoError(t, migrateUsageTables(s.db))
+	require.NoError(t, s.db.Table("usage_migrations").Where("version = ?", usageTimeVersion).Count(&n).Error)
+	require.EqualValues(t, 1, n)
+	require.NoError(t, s.db.Table("usage_hourly").Count(&n).Error)
+	require.Zero(t, n)
+}
+
+func TestUsageTimeInclusiveRollupEnd(t *testing.T) {
+	s := newUsageStoreForTest(t)
+	end := time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)
+	s.clock = func() time.Time { return end.Add(48 * time.Hour) }
+	for i, offset := range []time.Duration{-time.Nanosecond, 0, time.Nanosecond} {
+		require.NoError(t, s.RecordUsage(&UsageRecord{Model: "m", Timestamp: end.Add(offset), InputTokens: 1 << i}))
+	}
+	for _, interval := range []string{"hour", "day"} {
+		t.Run(interval, func(t *testing.T) {
+			start := end.Add(-time.Hour)
+			if interval == "day" {
+				start = end.Add(-48 * time.Hour)
+			}
+			stop := end.In(time.FixedZone("east", 8*3600))
+			records, total, err := s.GetRecords(start, stop, nil, 10, 0)
+			require.NoError(t, err)
+			require.EqualValues(t, 2, total)
+			require.True(t, records[0].Timestamp.Equal(end))
+			stats, err := s.GetAggregatedStats(UsageStatsQuery{GroupBy: "model", StartTime: start, EndTime: stop})
+			require.NoError(t, err)
+			require.Len(t, stats, 1)
+			require.EqualValues(t, 2, stats[0].RequestCount)
+			require.EqualValues(t, 3, stats[0].TotalTokens)
+			series, err := s.GetTimeSeries(interval, start, stop, nil)
+			require.NoError(t, err)
+			require.Len(t, series, 2)
+			require.EqualValues(t, 1, series[0].TotalTokens)
+			require.EqualValues(t, 2, series[1].TotalTokens)
+		})
+	}
 }

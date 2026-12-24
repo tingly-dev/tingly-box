@@ -116,8 +116,8 @@ func planRollupSegments(start, end, now time.Time, hourOnly bool) []rollupSegmen
 	} else {
 		segs = append(segs, rollupSegment{tier: hourTier, from: firstHour, to: lastHour})
 	}
-	if end.After(lastHour) {
-		segs = append(segs, rollupSegment{from: lastHour, to: end})
-	}
+	// Rollups exclude lastHour. The public range includes end, so even
+	// [lastHour, lastHour] must read events at that exact instant.
+	segs = append(segs, rollupSegment{from: lastHour, to: end})
 	return segs
 }

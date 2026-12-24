@@ -21,22 +21,37 @@ func usageTimeKey(t time.Time) string {
 	return t.UTC().Format("2006-01-02 15:04:05.999999999")
 }
 
-// Older versions indexed local wall time and could cache incomplete hours
-// when the writer and reader used different offsets. Replace only the index
-// and invalidate the derived buckets once. Never rewrite the source records.
-func ensureUsageTimeIndex(db *gorm.DB, legacy bool) error {
-	if !legacy && db.Migrator().HasIndex(&UsageRecord{}, "idx_timestamp_utc") {
-		return nil
+const usageTimeVersion = "utc-rollups-v1"
+
+// Older versions could cache incomplete hours when writers and readers used
+// different offsets. Indexes can disappear during a SQLite table rebuild, so
+// track the one-time invalidation independently from index maintenance.
+func migrateUsageTime(db *gorm.DB) error {
+	// Normal startup should not contend with usage writes for a writer lock.
+	m := db.Migrator()
+	if m.HasIndex(&UsageRecord{}, "idx_timestamp_utc") && m.HasTable("usage_migrations") {
+		var done bool
+		if err := db.Raw("SELECT EXISTS (SELECT 1 FROM usage_migrations WHERE version = ?)", usageTimeVersion).Scan(&done).Error; err != nil {
+			return err
+		}
+		if done {
+			return nil
+		}
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec("CREATE INDEX IF NOT EXISTS idx_timestamp_utc ON usage_records(" + usageTimeSQL + ")").Error; err != nil {
 			return err
 		}
-		if !legacy {
-			return nil
-		}
 		if err := tx.Exec("DROP INDEX IF EXISTS idx_timestamp").Error; err != nil {
 			return err
+		}
+		if err := tx.Exec("CREATE TABLE IF NOT EXISTS usage_migrations (version TEXT PRIMARY KEY NOT NULL)").Error; err != nil {
+			return err
+		}
+		// The marker rolls back with the index and all four deletes on failure.
+		mark := tx.Exec("INSERT INTO usage_migrations(version) VALUES (?) ON CONFLICT(version) DO NOTHING", usageTimeVersion)
+		if mark.Error != nil || mark.RowsAffected == 0 {
+			return mark.Error
 		}
 		for _, tier := range []*rollupTier{hourTier, dayTier} {
 			for _, table := range []string{tier.table, tier.scenarioTable} {

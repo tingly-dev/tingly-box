@@ -251,12 +251,10 @@ func migrateUsageTables(db *gorm.DB) error {
 	if err := dropUnusedUsageIndexes(db); err != nil {
 		return fmt.Errorf("failed to drop unused usage indexes: %w", err)
 	}
-	// SQLite table rebuilds during AutoMigrate can drop custom indexes.
-	legacyTimeIndex := db.Migrator().HasIndex(&UsageRecord{}, "idx_timestamp")
 	if err := db.AutoMigrate(&UsageRecord{}, &UsageHourlyRecord{}, &UsageHourlyScenarioRecord{}, &UsageDailyRecord{}, &UsageDailyScenarioRecord{}); err != nil {
 		return fmt.Errorf("failed to migrate usage database: %w", err)
 	}
-	return ensureUsageTimeIndex(db, legacyTimeIndex)
+	return migrateUsageTime(db)
 }
 
 // droppedUsageIndexes are usage_records indexes that earlier versions created
