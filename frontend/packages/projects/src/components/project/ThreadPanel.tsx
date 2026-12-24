@@ -280,7 +280,7 @@ export function ThreadPanel({ bookmark, locateMessage, projectId, folder = false
     // A folder thread has no branch to review or merge; its uploads are its own.
     const session = folder;
     const owner = useMemo<AttachOwner>(() => (session ? { threadId } : { projectId }), [session, projectId, threadId]);
-    const Attachments = useMemo(() => ({ items, align, captions }: { items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string> }) => <AttachmentChips owner={owner} items={items} align={align} captions={captions} />, [owner]);
+    const Attachments = useMemo(() => ({ items, align, captions, events }: { items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string>; events?: Record<string, string> }) => <AttachmentChips owner={owner} items={items} align={align} captions={captions} events={events} />, [owner]);
     const ops = useMemo(() => threadOps(threadId), [threadId]);
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);

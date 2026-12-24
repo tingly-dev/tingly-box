@@ -602,7 +602,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
     const { openFile } = useReferences();
     const fileActions = useMemo<AttachmentActions>(() => ({ attachToDraft: (a) => composer.current?.addAttachments([a]), showInLibrary: openFile }), [openFile]);
     // A user message's files, fetched against the project like a thread's.
-    const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
+    const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions, events }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} events={events} />, [projectId]);
 
     // A thread asked to show the coordinator's answer to one of its events:
     // the input it was told as comes into view, marked for a moment, with the

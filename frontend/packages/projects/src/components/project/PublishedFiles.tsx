@@ -6,6 +6,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type PublishedFile } from '../../client';
 import { formatSize, useStoredFile } from '../attachments';
+import { BookmarkButton, BookmarkScope } from '../MessageBookmarks';
 import { ArrowForward, Description, Download, FileMissing, Search } from '../icons';
 import { LibraryPreview, previewKind, type PreviewFile } from './LibraryPreview';
 import { saveFile } from '../../utils/download';
@@ -58,7 +59,8 @@ export function usePublishedFiles(scope: { threadId: string } | { projectId: str
 const PAGE = 50;
 const COMPACT = 5;
 
-function FileThumb({ file }: { file: PublishedFile }) {
+/** A file's 36px thumbnail (image) or icon; also a file bookmark's. */
+export function FileThumb({ file }: { file: Pick<PublishedFile, 'name' | 'path' | 'thread_id' | 'missing'> }) {
     const image = previewKind(file.name) === 'image';
     const srcOf = useCallback(() => fileSrc(file), [file]);
     const src = useStoredFile(srcOf, file.path, image && !file.missing);
@@ -78,6 +80,8 @@ export interface PublishedFilesListProps {
     compact?: boolean;
     /** Shows the message that carried the file. */
     onJump?: (file: PublishedFile) => void;
+    /** A star per file (its event's bookmark), inside a BookmarkScope (the Files page). */
+    bookmarks?: boolean;
 }
 
 /**
@@ -85,7 +89,7 @@ export interface PublishedFilesListProps {
  * image, the name, what it was sent with, when, and its size; a missing one
  * says so. A click opens the library preview for every file type.
  */
-export function PublishedFilesList({ files, showThread = false, searchable = false, compact = false, onJump }: PublishedFilesListProps) {
+export function PublishedFilesList({ files, showThread = false, searchable = false, compact = false, onJump, bookmarks = false }: PublishedFilesListProps) {
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
     const [query, setQuery] = useState('');
@@ -193,6 +197,7 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
                             </Box>
                         </Box>
                         <Box className="file-actions" sx={{ display: 'flex', flexShrink: 0, opacity: { xs: 1, md: 0.6 }, transition: 'opacity .15s', '@media (pointer: coarse)': { '& button': { minWidth: mobile.tapMin, minHeight: mobile.tapMin } } }}>
+                            {bookmarks && <BookmarkButton thread={f.thread_id} target={f.event_id} file />}
                             <Tooltip title={t('sentFiles.download')}>
                                 <span><IconButton size="small" aria-label={t('sentFiles.download')} disabled={f.missing} onClick={() => download(f)}><Download fontSize="small" /></IconButton></span>
                             </Tooltip>
@@ -233,7 +238,9 @@ export function ProjectFilesPanel({ projectId, onJump }: { projectId: string; on
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minHeight: 0 }}>
             {files.length > 0 && <Typography variant="body2" color="text.secondary">{t('sentFiles.count', { count: files.length })}</Typography>}
-            <PublishedFilesList files={files} showThread searchable onJump={onJump} />
+            <BookmarkScope project={projectId}>
+                <PublishedFilesList files={files} showThread searchable onJump={onJump} bookmarks />
+            </BookmarkScope>
         </Box>
     );
 }

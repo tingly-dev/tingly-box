@@ -13,7 +13,12 @@ type BookmarkSource struct {
 	ProjectName, ThreadTitle, Path string
 	Main, Folder                   bool
 	Kind, Text                     string
-	CreatedAt                      time.Time
+	// Payload carries the event's attachments (a sent file or a person's upload).
+	Payload string
+	// CopyID is set on a thread-scoped read when this bookmark is a file a
+	// thread sent and the read thread holds its copy (the coordinator's).
+	CopyID    string
+	CreatedAt time.Time
 }
 
 // Match the transcript reader: the thread and its non-deleted project must
@@ -59,14 +64,40 @@ func (s *Store) RecordSideExchange(question ThreadEvent, answer string, syntheti
 	return question.ID, reply.ID, nil
 }
 
-const bookmarkEvent = `e.parent = '' AND (e.kind IN ('assistant', 'report', 'btw_user', 'btw_assistant') OR
-    (e.kind = 'user' AND COALESCE(e.source, '') IN ('', 'im'))) AND trim(e.content) <> ''`
+// bookmarkEvent is what can be saved: a top-level message with text, a
+// person's message that carries only files, or a file a session sent itself
+// (send_file). A coordinator's copy of a thread's file is saved on the
+// thread's original (originalFile), so each file has one bookmark.
+const bookmarkEvent = `e.parent = '' AND (
+    ((e.kind IN ('assistant', 'report', 'btw_user', 'btw_assistant') OR
+      (e.kind = 'user' AND COALESCE(e.source, '') IN ('', 'im'))) AND trim(e.content) <> '') OR
+    (e.kind = 'user' AND COALESCE(e.source, '') IN ('', 'im') AND CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.attachments[0].path') END IS NOT NULL) OR
+    (e.kind = 'file' AND COALESCE(e.source, '') = ''))`
+
+// originalFile resolves a coordinator's copy of a thread's file (source
+// thread, same payload) to the sending thread's event. Anything else comes
+// back as it is.
+func (s *Store) originalFile(threadID, id string) (string, string, error) {
+	var o struct{ ID, ThreadID string }
+	err := s.db.Raw(`SELECT o.id, o.thread_id FROM thread_events c
+        JOIN thread_events o ON o.thread_id = c.source_ref AND o.kind = 'file' AND COALESCE(o.source, '') = '' AND o.payload = c.payload
+        WHERE c.id = ? AND c.thread_id = ? AND c.kind = 'file' AND c.source = ?
+        ORDER BY o.created_at DESC LIMIT 1`, id, threadID, SourceThread).Scan(&o).Error
+	if err != nil || o.ID == "" {
+		return threadID, id, err
+	}
+	return o.ThreadID, o.ID, nil
+}
 
 // Update only the star. A repeated PUT preserves the original save time;
 // neither operation advances the transcript's updated_at cursor.
 func (s *Store) SetMessageBookmark(projectID, threadID, id string, save bool) error {
 	if threadID == "" || id == "" {
 		return ErrNotFound
+	}
+	threadID, id, err := s.originalFile(threadID, id)
+	if err != nil {
+		return err
 	}
 	visible := bookmarkThreads(s.db, projectID, threadID).Select("t.id")
 	var value any
@@ -91,9 +122,27 @@ func (s *Store) ListMessageBookmarks(projectID, threadID string) ([]BookmarkSour
 	err := q.Select(`e.id, e.thread_id, e.starred_at AS created_at, t.project_id, t.title AS thread_title,
         p.name AS project_name, p.main_thread_id = t.id AS main, p.type = 'folder' AS folder,
         CASE WHEN p.type = 'folder' THEN p.path ELSE '' END AS path, e.kind,
-        CASE WHEN ? AND e.kind IN ('btw_user','btw_assistant') THEN e.content ELSE substr(e.content,1,512) END AS text`, threadID != "").
+        CASE WHEN ? AND e.kind IN ('btw_user','btw_assistant') THEN e.content ELSE substr(e.content,1,512) END AS text,
+        CASE WHEN e.kind IN ('user','file') THEN e.payload ELSE '' END AS payload`, threadID != "").
 		Order("e.starred_at DESC, e.id DESC").Scan(&rows).Error
-	return rows, err
+	if err != nil || threadID == "" {
+		return rows, err
+	}
+	// The thread's copies of files its threads sent: their bookmark is the
+	// original's, so the copy shows as saved where it is read.
+	var copies []BookmarkSource
+	err = bookmarkThreads(s.db, projectID, "").
+		Joins("JOIN thread_events e ON e.thread_id = t.id").
+		Joins("JOIN thread_events c ON c.thread_id = ? AND c.kind = 'file' AND c.source = ? AND c.source_ref = e.thread_id AND c.payload = e.payload", threadID, SourceThread).
+		Where("e.starred_at IS NOT NULL").Where(bookmarkEvent).Where("e.kind = 'file'").
+		Select(`e.id, e.thread_id, e.starred_at AS created_at, t.project_id, t.title AS thread_title,
+        p.name AS project_name, p.main_thread_id = t.id AS main, p.type = 'folder' AS folder, '' AS path, e.kind,
+        substr(e.content,1,512) AS text, e.payload, MAX(c.id) AS copy_id`).
+		Group("e.id").Order("e.starred_at DESC, e.id DESC").Scan(&copies).Error
+	if err != nil {
+		return nil, err
+	}
+	return append(rows, copies...), nil
 }
 
 // Import preview bookmarks once, retaining the legacy table as a backup.

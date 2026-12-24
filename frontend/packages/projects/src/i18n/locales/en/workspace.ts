@@ -2,6 +2,14 @@
 // shared labels.
 export const workspace = {
     bookmarks: {
+        addFile: 'Bookmark file',
+        fileSaved: 'Bookmarked',
+        kind: 'Bookmark kind',
+        kindAll: 'All',
+        kindMessages: 'Messages',
+        kindFiles: 'Files',
+        sentFile: 'Sent file',
+        emptyFiles: 'Bookmark a file from its ⋯ menu, or star a message that carries files, to find it here.',
         allWorkdirs: 'All workdirs',
         title: 'Bookmarks',
         project: 'Project bookmarks',

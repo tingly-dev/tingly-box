@@ -18595,6 +18595,10 @@
       "Bookmark": {
         "type": "object",
         "properties": {
+          "copy_id": {
+            "type": "string",
+            "description": "Field copy_id"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -18603,6 +18607,13 @@
           "excerpt": {
             "type": "string",
             "description": "Field excerpt"
+          },
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
           },
           "folder": {
             "type": "boolean",
@@ -18668,6 +18679,7 @@
           "path",
           "role",
           "excerpt",
+          "files",
           "created_at"
         ]
       },

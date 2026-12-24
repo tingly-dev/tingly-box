@@ -129,11 +129,17 @@ const sentCaptions = (messages: TranscriptEntry[]): Record<string, string> => Ob
     messages.flatMap((m) => (m.content.trim() ? (m.attachments ?? []).map((f) => [f.path, m.content.trim()]) : [])),
 );
 
+// A sent file's bookmark is its event's: the chip carries it (a row of files
+// has one footer for all of them).
+const sentEvents = (messages: TranscriptEntry[]): Record<string, string> => Object.fromEntries(
+    messages.flatMap((m) => (m.bookmarkable && m.id ? (m.attachments ?? []).map((f) => [f.path, m.id!]) : [])),
+);
+
 const AssistantText = ({message, phone = false}: {message: TranscriptEntry; phone?: boolean}) => {
     const {attachments: Attachments} = useTranscriptHost();
     if (hasFiles(message)) {
         const files = message.attachments ?? [];
-        return Attachments ? <Attachments items={files} align="flex-start" captions={sentCaptions([message])}/> : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>;
+        return Attachments ? <Attachments items={files} align="flex-start" captions={sentCaptions([message])} events={sentEvents([message])}/> : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>;
     }
     if (!message.content) return null;
     // A reply with a fenced code block is not outer-clamped: the phone code
@@ -154,7 +160,7 @@ const FilesGroup = ({messages}: {messages: TranscriptEntry[]}) => {
     return (
         <Box role="group" aria-label={t('projects.transcript.filesSent', {defaultValue: '{{count}} files sent', count: files.length})}>
             {Attachments
-                ? <Attachments items={files} align="flex-start" captions={sentCaptions(messages)}/>
+                ? <Attachments items={files} align="flex-start" captions={sentCaptions(messages)} events={sentEvents(messages)}/>
                 : <Typography variant="caption">{files.map((f) => f.name).join(', ')}</Typography>}
         </Box>
     );
@@ -755,7 +761,7 @@ const BlockRow = memo(({item: {block: b, index: i, files}, anchored, phone, live
             return (
                 <Box {...anchor} data-message-id={b.message.id} data-report-ids={b.message.reportIds?.join(' ')} sx={phone ? undefined : stampHost}>
                     <AssistantText message={b.message} phone={phone}/>
-                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable ? b.message.id : undefined} aliases={b.message.reportIds} text={messageCopyText(b)} user={false} phone={phone}/>
+                    <MessageFooter at={b.message.timestamp} target={b.message.bookmarkable && !hasFiles(b.message) ? b.message.id : undefined} aliases={b.message.reportIds} text={messageCopyText(b)} user={false} phone={phone}/>
                 </Box>
             );
         case 'activity':
@@ -963,7 +969,8 @@ const MessageFooter = ({target, aliases, at, text, source, user, phone = false}:
     const {i18n} = useTranslation();
     const hasSource = source != null && source !== false && source !== '';
     const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
-    const copy = text !== undefined && <><MessageCopyButton text={text}/>{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
+    // A person's message with only files has nothing to copy but can still be saved.
+    const copy = (text !== undefined || target) && <>{text !== undefined && <MessageCopyButton text={text}/>}{target && <BookmarkButton target={target} aliases={aliases}/>}</>;
     // The copy icon's own padding would inset it from the reply's text edge.
     const edge = user ? {} : {ml: -0.625};
     if (phone) {

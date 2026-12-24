@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublishedFile } from '../../client';
+import { BookmarkScope } from '../MessageBookmarks';
 import { PublishedFilesList, fileSrc, revealAttachment } from './PublishedFiles';
 
-const m = vi.hoisted(() => ({ fetch: vi.fn() }));
+const m = vi.hoisted(() => ({ fetch: vi.fn(), api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { count?: number }) => (o?.count != null ? `${key}:${o.count}` : key), i18n: { language: 'en' } }) }));
-vi.mock('../../client', async (orig) => ({ ...(await orig<typeof import('../../client')>()), apiFetch: m.fetch }));
+vi.mock('../../client', async (orig) => ({ ...(await orig<typeof import('../../client')>()), apiFetch: m.fetch, api: m.api }));
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 beforeEach(() => {
@@ -115,5 +116,23 @@ describe('revealAttachment', () => {
 
     it('builds the download address through the sending thread', () => {
         expect(fileSrc(file({ thread_id: 't-x', path: 'uploads/a b.png' }))).toBe('/api/v1/projects/threads/t-x/attachments/file?path=uploads%2Fa%20b.png');
+    });
+});
+
+describe('Files page bookmarks', () => {
+    it('stars each file by its event and shows the saved ones', async () => {
+        m.api.GET.mockResolvedValue({ data: { bookmarks: [{ id: 'saved-event', thread_id: 't-pool', files: [] }] }, response: new Response() });
+        m.api.PUT.mockResolvedValue({ data: { ok: true }, response: new Response() });
+        render(<BookmarkScope project="p"><PublishedFilesList bookmarks files={[file({ event_id: 'saved-event', name: 'a.txt' }), file({ event_id: 'new-event', name: 'b.txt' })]} /></BookmarkScope>);
+        const rows = screen.getAllByRole('listitem');
+        expect(await within(rows[0]).findByRole('button', { name: 'bookmarks.remove' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(within(rows[1]).getByRole('button', { name: 'bookmarks.addFile' }));
+        await waitFor(() => expect(m.api.PUT).toHaveBeenCalledTimes(1));
+        expect(m.api.PUT.mock.calls[0][1].params).toEqual({ path: { id: 't-pool', target: 'new-event' }, query: { project: 'p' } });
+    });
+
+    it('has no stars outside the Files page', () => {
+        render(<PublishedFilesList files={[file()]} />);
+        expect(screen.queryByRole('button', { name: 'bookmarks.addFile' })).toBeNull();
     });
 });

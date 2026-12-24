@@ -2388,6 +2388,8 @@ export interface components {
             bindings: components["schemas"]["ChannelBinding"][];
         };
         Bookmark: {
+            /** @description Field copy_id */
+            copy_id?: string;
             /**
              * Format: date-time
              * @description Field created_at
@@ -2395,6 +2397,8 @@ export interface components {
             created_at: string;
             /** @description Field excerpt */
             excerpt: string;
+            /** @description Field files */
+            files: components["schemas"]["Attachment"][];
             /** @description Field folder */
             folder: boolean;
             /** @description Field id */

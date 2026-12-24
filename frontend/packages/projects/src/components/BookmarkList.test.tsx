@@ -11,7 +11,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 const paths = { list: '/', project: (id: string) => `/project/${id}`, folder: (path?: string, host?: string) => `/folder?host=${host}&path=${path}` };
 const item: SavedMessage = {
     project_id: 'p', thread_id: 't', id: 'e', project_name: 'Payments', thread_title: 'Review', role: 'assistant',
-    folder: false, main: false, path: '', excerpt: 'Check the retry budget.', created_at: '2026-12-20T10:00:00Z',
+    folder: false, main: false, path: '', excerpt: 'Check the retry budget.', created_at: '2026-12-20T10:00:00Z', files: [],
 };
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
@@ -35,4 +35,29 @@ it('scopes reads and removals to a project and clears excerpts after access is r
     await waitFor(() => expect(screen.queryByText(item.excerpt)).toBeNull());
     expect(m.DELETE.mock.calls[0][1].params).toEqual({ path: { id: 't', target: 'e' }, query: { project: 'p' } });
     expect(screen.getByText('bookmarks.unavailable')).toBeVisible();
+});
+
+it('filters files and messages; a sent file shows its name and is removed as a file', async () => {
+    const sent: SavedMessage = { ...item, id: 'f', excerpt: 'Latency chart', files: [{ name: 'p99.md', path: 'uploads/aa-p99.md', type: 'text/markdown', size: 3 }] };
+    const upload: SavedMessage = { ...item, id: 'u', role: 'user', excerpt: '', files: [{ name: 'incident.pdf', path: 'uploads/bb-incident.pdf', type: 'application/pdf', size: 9 }] };
+    m.GET.mockResolvedValue({ data: { bookmarks: [item, sent, upload] }, response: new Response() });
+    render(<MemoryRouter>
+        <ProjectsHostProvider host={{ paths }}><BookmarkList project="p" /></ProjectsHostProvider>
+    </MemoryRouter>);
+    expect(await screen.findByText('p99.md')).toBeVisible();
+    expect(screen.getByText('bookmarks.sentFile')).toBeVisible();
+    expect(screen.getByText('incident.pdf')).toBeVisible();
+    const pick = (name: string) => {
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'bookmarks.kind' }));
+        fireEvent.click(screen.getByRole('option', { name }));
+    };
+    pick('bookmarks.kindFiles');
+    await waitFor(() => expect(screen.queryByText(item.excerpt)).toBeNull());
+    expect(screen.getByText('p99.md')).toBeVisible();
+    expect(screen.getByText('incident.pdf')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'bookmarks.remove' })).toHaveLength(2);
+    pick('bookmarks.kindMessages');
+    await waitFor(() => expect(screen.queryByText('p99.md')).toBeNull());
+    expect(screen.getByText(item.excerpt)).toBeVisible();
+    expect(screen.getByText('incident.pdf')).toBeVisible();
 });
