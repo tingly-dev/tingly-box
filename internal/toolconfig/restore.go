@@ -3,8 +3,6 @@ package toolconfig
 import (
 	"fmt"
 	"strings"
-
-	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 )
 
 // RestoreAgent restores all config files for the given agent type from their
@@ -19,7 +17,7 @@ func RestoreAgent(agentType AgentType) (*RestoreAgentResult, error) {
 		return nil, fmt.Errorf("unknown agent type: %s", agentType)
 	}
 
-	info, ok := aiagent.GetAgentInfo(agentType)
+	info, ok := GetAgentInfo(agentType)
 	if !ok {
 		return nil, fmt.Errorf("no info registered for agent type: %s", agentType)
 	}

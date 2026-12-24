@@ -1,4 +1,4 @@
-package agent
+package toolconfig
 
 // AgentInfo provides information about an agent type
 type AgentInfo struct {

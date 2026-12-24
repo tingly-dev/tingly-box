@@ -1,4 +1,4 @@
-package agent
+package toolconfig
 
 // AgentType represents the type of AI agent to configure
 type AgentType string

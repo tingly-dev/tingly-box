@@ -1,4 +1,4 @@
-package agent
+package toolconfig
 
 import (
 	"testing"
@@ -35,48 +35,7 @@ func TestAgentTypeString(t *testing.T) {
 	}
 }
 
-func TestAgentTypeIsValid(t *testing.T) {
-	tests := []struct {
-		name      string
-		agentType AgentType
-		want      bool
-	}{
-		{
-			name:      "ClaudeCode valid",
-			agentType: AgentTypeClaudeCode,
-			want:      true,
-		},
-		{
-			name:      "OpenCode valid",
-			agentType: AgentTypeOpenCode,
-			want:      true,
-		},
-		{
-			name:      "Codex valid",
-			agentType: AgentTypeCodex,
-			want:      true,
-		},
-		{
-			name:      "empty invalid",
-			agentType: AgentType(""),
-			want:      false,
-		},
-		{
-			name:      "random string invalid",
-			agentType: AgentType("random"),
-			want:      false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.agentType.IsValid(); got != tt.want {
-				t.Errorf("AgentType.IsValid() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestListAgentInfo(t *testing.T) {
+func TestGetAgentInfo(t *testing.T) {
 	infos := ListAgentInfo()
 
 	if len(infos) != 4 {
