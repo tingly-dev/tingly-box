@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Alert, Box, Button, Container, Paper, TextField, Typography } from '@mui/material';
-import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
+import { loginDestination, saveLoginReturn } from '../routes/returnLocation';
 import { getControlApiClient } from '../services/openapi';
 
 const Login: React.FC = () => {
     const { t } = useTranslation();
-    const navigate = useNavigate();
     const location = useLocation();
     const { token: tokenParam } = useParams<{ token: string }>();
     const [token, setToken] = useState('');
@@ -15,15 +15,7 @@ const Login: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();
 
-    // Get the redirect path: a `?next=` query param takes priority (used by
-    // the desktop shell's windows, whose /login/:token URL is built with it —
-    // see gui/wails3/systray.go and window.go — so the post-login hard reload
-    // below lands on /hub or the requested page), then router state,
-    // then sessionStorage, default to '/'.
-    // Avoid redirect loops by checking if the target is a login page
-    const nextParam = new URLSearchParams(location.search).get('next');
-    const fromPath = nextParam || (location.state as any)?.from?.pathname || sessionStorage.getItem('redirectAfterLogin') || '/';
-    const from = (fromPath.startsWith('/login') ? '/' : fromPath);
+    const from = loginDestination(location);
 
     const handleAutoLogin = useCallback(async (urlToken: string) => {
         setLoading(true);
@@ -39,7 +31,7 @@ const Login: React.FC = () => {
 
             if (result.response.ok) {
                 await login(urlToken);
-                sessionStorage.removeItem('redirectAfterLogin');
+                saveLoginReturn(null);
                 // Use window.location.href to trigger a full page reload
                 // This ensures all contexts and states are properly initialized
                 window.location.href = from;
@@ -51,7 +43,7 @@ const Login: React.FC = () => {
             setError(t('login.errors.validationFailed'));
             setLoading(false);
         }
-    }, [login, navigate, from, t]);
+    }, [login, from, t]);
 
     // Auto-login if token is in URL path
     useEffect(() => {
@@ -82,7 +74,7 @@ const Login: React.FC = () => {
             if (result.response.ok) {
                 await login(token);
                 // Clear the saved redirect path
-                sessionStorage.removeItem('redirectAfterLogin');
+                saveLoginReturn(null);
                 // Use window.location.href to trigger a full page reload
                 // This ensures all contexts and states are properly initialized
                 window.location.href = from;

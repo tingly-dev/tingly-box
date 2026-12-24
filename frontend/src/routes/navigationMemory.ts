@@ -2,6 +2,7 @@ import { isValidElement } from 'react';
 import { matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
 import { localStore } from '@/utils/browserStorage';
 import { lastAgentPath, rememberAgentPath } from '@/features/scenario/lastAgent';
+import { localUrl } from './returnLocation';
 
 const storageKey = 'layout.lastPage';
 
@@ -9,14 +10,8 @@ export function createNavigationMemory(routes: RouteObject[]) {
     // Validate stored URLs against the same routes used to render the app.
     // Only pages inside the signed-in layout participate.
     function destination(value: string) {
-        if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return;
-        let url: URL;
-        try {
-            url = new URL(value, window.location.href);
-        } catch {
-            return;
-        }
-        if (url.origin !== window.location.origin || url.pathname.startsWith('//')) return;
+        const url = localUrl(value);
+        if (!url) return;
         const matches = matchRoutes(routes, url.pathname);
         const route = matches?.at(-1)?.route;
         if (!matches?.some(m => m.route.handle?.remember) || !route || route.handle?.remember === false) return;

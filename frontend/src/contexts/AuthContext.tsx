@@ -1,3 +1,4 @@
+import { saveLoginReturn } from '../routes/returnLocation';
 import React, { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react';
 import { setDesignProjects } from '@/features/design/projects';
 import { api } from '../services/api';
@@ -137,8 +138,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const handleGoToLogin = () => {
         setAuthPromptOpen(false);
         // Save current location for redirect after login
-        const currentPath = window.location.pathname + window.location.search + window.location.hash;
-        sessionStorage.setItem('redirectAfterLogin', currentPath);
+        saveLoginReturn(window.location);
         window.location.href = '/login';
     };
 
