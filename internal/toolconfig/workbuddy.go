@@ -82,7 +82,6 @@ func RestoreWorkBuddy() (*RestoreAgentResult, error) {
 		return nil, err
 	}
 	if len(installed) == 0 {
-
 		msg := WorkBuddyNotInstalledMessage(all)
 		return &RestoreAgentResult{AgentType: agentType, Failures: []string{msg}, Message: "Restore failed for " + agentType + ": " + msg}, nil
 	}

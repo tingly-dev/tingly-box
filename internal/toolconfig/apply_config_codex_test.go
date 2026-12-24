@@ -3,7 +3,6 @@ package toolconfig
 import (
 	"context"
 	"encoding/json"
-	"github.com/tingly-dev/tingly-box/internal/config"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,8 +10,10 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
+	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )

@@ -14,7 +14,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/tingly-dev/tingly-box/internal/usecase"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +30,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/config"
 	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
 	"github.com/tingly-dev/tingly-box/internal/toolconfig"
+	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
 
 const (
