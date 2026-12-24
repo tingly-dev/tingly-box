@@ -5,12 +5,17 @@ import { ProjectIcon } from '@/features/design/ProjectIcon';
 import { ProjectPreview } from './ProjectPreview';
 import { projectActions, type BackendCapabilities } from '@tingly-dev/tingly-design/contract';
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
-import { ProjectList, ProjectTrash, NewProjectMenu, canCreateProject, createArchiveHelper, ArchiveError, type PortalError, type PortalExtraAction, type PortalTokens } from '@tingly-dev/tingly-design/react/portal';
+import { filterProjects, parseProjectSort, ProjectToolbar, ProjectList, ProjectTrash, NewProjectMenu, canCreateProject, createArchiveHelper, ArchiveError, type PortalError, type PortalExtraAction, type PortalTokens } from '@tingly-dev/tingly-design/react/portal';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Button, CircularProgress, Menu, Stack, Typography } from '@mui/material';
+import { Add, Delete, FileUpload } from '@/components/icons';
+import { PageLayout } from '@tingly/ui/components/PageLayout';
+import PageHeader from '@tingly/ui/components/PageHeader';
+import { useSearchParams } from 'react-router-dom';
+import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
-import { type Kind, type Project } from '@/features/design/projects';
+import { kinds, type Kind, type Project } from '@/features/design/projects';
 
 const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
 
@@ -40,13 +45,33 @@ interface Props {
 export function ProjectManager({ api, projects, capabilities, open, refresh, view = 'all', switchView }: Props) {
     const { t, i18n } = useTranslation();
     const theme = useTheme();
-    const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const notify = useNotify();
     const [creation, setCreation] = useState<{ kind: Kind; name: string }>();
     const [trash, setTrash] = useState<Deleted[] | null>(null);
+    const [newAnchor, setNewAnchor] = useState<HTMLElement | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [asking, setAsking] = useState<{ project: Project; answer: (yes: boolean) => void }>();
+    // Tab, search and sort live in the address (?tab=&q=&sort=), like Tingly Design's own launcher.
+    const [params, setParams] = useSearchParams();
+    const tab = (kinds as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') as Kind : 'all';
+    const query = params.get('q') ?? '';
+    const sort = parseProjectSort(params.get('sort') ?? 'modified');
+    const setView = (key: string, value: string, fallback: string) => setParams(prev => {
+        const next = new URLSearchParams(prev);
+        if (value === fallback) next.delete(key); else next.set(key, value);
+        return next;
+    }, { replace: true });
+    const kindName = (kind: Kind) => getProjectKindInfo(kind, { locale: i18n.language }).label;
+    const view_ = params.get('view') === 'grid' ? 'grid' : 'list';
+    const counts = useMemo(() => {
+        const next: Record<string, number> = { all: projects.length };
+        for (const p of projects) next[p.kind] = (next[p.kind] ?? 0) + 1;
+        return next;
+    }, [projects]);
+    const shown = useMemo(() => filterProjects(projects as unknown as Parameters<typeof filterProjects>[0], {
+        kind: tab as Kind | 'all', query, sort, kindName: kind => kindName(kind as Kind),
+    }) as unknown as Project[], [projects, tab, query, sort, i18n.language]);
     const active = useRef(true);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
     const label = (key: string) => t(`designWorkspace.${key}`);
@@ -58,10 +83,10 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const canCreate = canCreateProject(capabilities ?? {});
     const inTrash = !!listTrash && view === 'trash';
     const tokens = useMemo<PortalTokens>(() => ({
-        bg: theme.palette.background.default, paper: theme.palette.background.paper, hover: theme.palette.action.hover,
-        text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, line: theme.palette.divider,
+        bg: theme.palette.background.paper, paper: theme.palette.background.paper, hover: theme.palette.action.hover,
+        text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, 'text-3': theme.palette.text.disabled, line: theme.palette.divider,
         primary: theme.palette.primary.main, danger: theme.palette.error.main, focus: theme.palette.primary.main,
-        radius: `${theme.shape.borderRadius}px`, font: theme.typography.fontFamily, 'font-size': String(theme.typography.body2.fontSize),
+        radius: `${theme.shape.borderRadius}px`, font: theme.typography.fontFamily, mono: 'ui-monospace, SFMono-Regular, Menlo, monospace', 'font-size': String(theme.typography.body2.fontSize),
         z: String(theme.zIndex.modal),
     }), [theme]);
     const look = { locale, tokens, icon: projectIcon };
@@ -134,11 +159,14 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const confirm = ({ project }: { project: Project }) => new Promise<boolean>(answer => setAsking({ project, answer }));
     const answer = (yes: boolean) => { asking?.answer(yes); setAsking(undefined); };
 
-    return <Stack spacing={2} sx={{ maxWidth: 1120, mx: 'auto', py: { xs: 2, sm: 4 }, px: 2 }}>
-        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-            <Typography variant="h5">{label(inTrash ? 'trash' : view === 'new' ? 'new' : 'projects')}</Typography>
-            <Stack direction="row" spacing={1}>
-                {!inTrash && archive.can.import && <Button component="label" disabled={busy}>
+    const newButton = canCreate && view !== 'new' && !inTrash && <Button variant="contained" size="small" startIcon={<Add />} disabled={busy || !!creation}
+        aria-haspopup="menu" aria-expanded={!!newAnchor} onClick={event => setNewAnchor(event.currentTarget)}>{label('new')}</Button>;
+    return <PageLayout loading={false}><Stack spacing={2.5}>
+        <PageHeader
+            title={label(inTrash ? 'trash' : view === 'new' ? 'new' : 'title')}
+            subtitle={inTrash ? label('trashHint') : view === 'new' ? undefined : t('designWorkspace.subtitle', { count: projects.length })}
+            actions={<Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                {!inTrash && archive.can.import && <Button component="label" size="small" variant="outlined" startIcon={<FileUpload />} disabled={busy}>
                     {label('importArchive')}
                     <input hidden type="file" accept={archive.accept} disabled={busy} onChange={event => {
                         const file = event.target.files?.[0];
@@ -146,18 +174,27 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
                         if (file) void importFile(file);
                     }} />
                 </Button>}
-                {listTrash && switchView && <Button disabled={busy} onClick={() => switchView(!inTrash)}>{label(inTrash ? 'projects' : 'trash')}</Button>}
-            </Stack>
-        </Stack>
+                {listTrash && switchView && <Button size="small" variant="outlined" disabled={busy} startIcon={inTrash ? undefined : <Delete />}
+                    onClick={() => switchView(!inTrash)}>{label(inTrash ? 'projects' : 'trash')}</Button>}
+                {newButton}
+            </Stack>}
+        />
+        <Menu anchorEl={newAnchor} open={!!newAnchor} onClose={() => setNewAnchor(null)} slotProps={{ list: { sx: { p: 0 } } }}>
+            <NewProjectMenu {...look} variant="menu" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
+                setNewAnchor(null);
+                setError('');
+                setCreation({ kind, name: crypto.randomUUID() });
+            }} />
+        </Menu>
         {error && <Alert severity="error" action={error === 'refreshError' ? <Button onClick={() => void settle()}>{label('retry')}</Button> : undefined}>{label(error)}</Alert>}
         {((view === 'trash' && !listTrash) || (view === 'new' && !canCreate)) && <Alert severity="info">{label('unavailable')}</Alert>}
         {inTrash ? trash && <ProjectTrash {...look} items={trash} actions={{ restore }} busy={busy}
             onChanged={change => void settle(change.name)} onError={failed} />
         : <>
-            <NewProjectMenu {...look} variant="chips" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
+            {view === 'new' && <NewProjectMenu {...look} variant="cards" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
                 setError('');
                 setCreation({ kind, name: crypto.randomUUID() });
-            }} />
+            }} />}
             {creation && <Suspense fallback={<CircularProgress size={24} />}>
                 <CreateDialog client={api} initialKind={creation.kind} projectName={creation.name}
                     language={locale.split('-')[0] === 'zh' ? 'zh' : 'en'}
@@ -169,7 +206,11 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
                         void settle(name);
                     }} />
             </Suspense>}
-            {view !== 'new' && <ProjectList {...look} projects={projects} view={phone ? 'list' : 'grid'} previews="visible"
+            {view !== 'new' && projects.length > 0 && <ProjectToolbar {...look} tab={tab} onTab={next => setView('tab', next, 'all')} counts={counts}
+                query={query} onQuery={next => setView('q', next, '')} sort={sort} onSort={next => setView('sort', next, 'modified')}
+                view={view_} onView={next => setView('view', next, 'list')} shortcut={!creation && !asking} disabled={busy} />}
+            {view !== 'new' && projects.length > 0 && shown.length === 0 && <Typography color="text.secondary">{label('noMatch')}</Typography>}
+            {view !== 'new' && <ProjectList {...look} projects={shown} view={view_} previews="visible"
                 renderPreview={project => <ProjectPreview project={project} api={api} />}
                 onOpen={project => open(project.name)} actions={actions} extraActions={extraActions} busy={busy}
                 newName={() => crypto.randomUUID()} confirm={confirm}
@@ -178,5 +219,5 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         <ConfirmDialog open={!!asking} title={label('move')} description={asking?.project.title}
             confirmLabel={label('move')} cancelLabel={t('common.cancel')} confirmColor="error"
             onClose={() => answer(false)} onConfirm={() => answer(true)} />
-    </Stack>;
+    </Stack></PageLayout>;
 }

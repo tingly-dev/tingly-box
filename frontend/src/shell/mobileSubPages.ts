@@ -39,8 +39,11 @@ export function subPageGroups(item: ActivityItem | undefined, pathname: string, 
             subtitle: child.subtitle,
             sectionActionFor: child.sectionActionFor,
             icon: child.icon,
-            active: child.match ? child.match(pathname) : child.path === pathname,
+            active: child.match && !child.sectionTo ? child.match(pathname) : child.path === pathname,
         });
+        // A header's own links (Design's overview and Trash) are rows here: a phone has no header buttons.
+        const links = [child.sectionTo && { path: child.sectionTo, label: child.sectionToLabel ?? child.label, icon: undefined }, child.sectionExtra].filter(Boolean) as { path: string; label: string; icon?: ReactNode }[];
+        for (const link of links) groups[groups.length - 1].push({ path: link.path, label: link.label, icon: link.icon, active: pathname === link.path });
     }
     return groups.filter((g) => g.length > 0);
 }

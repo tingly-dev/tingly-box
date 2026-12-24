@@ -15,7 +15,7 @@ import (
 
 // UsageRecord is the GORM model for persisting individual usage records.
 //
-// Indexes: every aggregate read is a timestamp range (idx_timestamp) narrowed
+// Indexes: every aggregate read is a timestamp range (idx_timestamp_utc) narrowed
 // by filters that withPinnedRangeFilters keeps off the index, so scenario,
 // status and total_tokens carry none, and timestamp has no composite twin:
 // each extra index is paid on every proxied request's INSERT (see
@@ -30,7 +30,7 @@ type UsageRecord struct {
 	UserID       string    `gorm:"column:user_id;index:idx_user;not null;default:''"`
 	TeamID       string    `gorm:"column:team_id;index:idx_team;not null;default:''"`
 	RequestModel string    `gorm:"column:request_model"`
-	Timestamp    time.Time `gorm:"column:timestamp;index:idx_timestamp;not null"`
+	Timestamp    time.Time `gorm:"column:timestamp;not null"`
 	InputTokens  int       `gorm:"column:input_tokens;not null"`
 	OutputTokens int       `gorm:"column:output_tokens;not null"`
 	TotalTokens  int       `gorm:"column:total_tokens;not null"`
@@ -254,7 +254,7 @@ func migrateUsageTables(db *gorm.DB) error {
 	if err := db.AutoMigrate(&UsageRecord{}, &UsageHourlyRecord{}, &UsageHourlyScenarioRecord{}, &UsageDailyRecord{}, &UsageDailyScenarioRecord{}); err != nil {
 		return fmt.Errorf("failed to migrate usage database: %w", err)
 	}
-	return nil
+	return migrateUsageTime(db)
 }
 
 // droppedUsageIndexes are usage_records indexes that earlier versions created
@@ -262,9 +262,7 @@ func migrateUsageTables(db *gorm.DB) error {
 // from UsageRecord leaves the index on existing databases unless it is dropped
 // here.
 //
-//   - idx_timestamp_scenario: a composite whose leading column is already
-//     idx_timestamp's; the scenario half was never usable for the equality
-//     filter that follows a range scan.
+//   - idx_timestamp_scenario: a composite on the old wall-clock timestamp.
 //   - idx_scenario, idx_usage_records_status: single low-cardinality columns
 //     that the planner (no sqlite_stat1) wrongly preferred over the timestamp
 //     range -- see withPinnedRangeFilters.
@@ -336,6 +334,7 @@ func prepareUsageRecord(record *UsageRecord) {
 	if record.Timestamp.IsZero() {
 		record.Timestamp = time.Now()
 	}
+	record.Timestamp = record.Timestamp.UTC()
 	// Total tokens is the sum of all token types
 	record.TotalTokens = record.InputTokens + record.OutputTokens
 	if record.Status == "" {
@@ -409,10 +408,10 @@ type AggregatedStat struct {
 func withinTimeRange(start, end time.Time) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		if !start.IsZero() {
-			db = db.Where("timestamp >= ?", start)
+			db = db.Where(usageTimeSQL+" >= ?", usageTimeKey(start))
 		}
 		if !end.IsZero() {
-			db = db.Where("timestamp <= ?", end)
+			db = db.Where(usageTimeSQL+" <= ?", usageTimeKey(end))
 		}
 		return db
 	}
@@ -787,7 +786,7 @@ func (us *UsageStore) GetRecords(startTime, endTime time.Time, filters map[strin
 	// Get records with pagination
 	var records []UsageRecord
 	if err := base().
-		Order("timestamp DESC").
+		Order(usageTimeSQL + " DESC, id DESC").
 		Limit(limit).
 		Offset(offset).
 		Find(&records).Error; err != nil {
@@ -961,7 +960,7 @@ func (us *UsageStore) DeleteOlderThan(cutoffDate time.Time) (int64, error) {
 	// One transaction: every rollup table must lose the same buckets, or the
 	// one that kept them would never rebuild them.
 	err := us.db.Transaction(func(tx *gorm.DB) error {
-		res := tx.Where("timestamp < ?", cutoffDate).Delete(&UsageRecord{})
+		res := tx.Where(usageTimeSQL+" < ?", usageTimeKey(cutoffDate)).Delete(&UsageRecord{})
 		if res.Error != nil {
 			return res.Error
 		}

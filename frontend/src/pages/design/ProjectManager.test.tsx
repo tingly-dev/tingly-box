@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createDesignClient } from '@tingly-dev/tingly-design/client';
 import type { DesignCreateProjectDialogProps } from '@tingly-dev/tingly-design/react/create';
@@ -23,6 +24,7 @@ vi.mock('@tingly-dev/tingly-design/react/create', () => ({
 
 beforeEach(() => { language.current = 'en'; warning.mockClear(); saved.mockClear(); });
 
+const openNew = () => fireEvent.click(screen.getByRole('button', { name: 'new' }));
 const uuid = /^[a-f0-9-]{36}$/;
 const source: Project = { name: 'a', title: 'Same', kind: 'design', updatedAt: null, count: 1, preview: { kind: 'design', boards: [] } };
 const grants = { projects: true, write: true, createProject: true, duplicateProject: true, renameProject: true, trashProject: true, trash: true, restoreTrashed: true };
@@ -47,7 +49,7 @@ function setup(options: { caps?: Record<string, boolean>; linked?: boolean; view
     const api = setupApi();
     const open = vi.fn();
     const refresh = vi.fn().mockResolvedValue(undefined);
-    const utils = render(<ProjectManager api={api} view={view} projects={[{ ...source, path: linked ? '~/external' : undefined }]} capabilities={caps} open={open} refresh={refresh} />);
+    const utils = render(<MemoryRouter><ProjectManager api={api} view={view} projects={[{ ...source, path: linked ? '~/external' : undefined }]} capabilities={caps} open={open} refresh={refresh} /></MemoryRouter>);
     return { api, open, refresh, ...utils };
 }
 const row = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-project="a"] .tdp-open')!;
@@ -68,15 +70,15 @@ it('keeps project navigation without showing unsupported actions', () => {
 
 it('never shows a generated folder name as the title', () => {
     const name = '123e4567-e89b-42d3-a456-426614174000';
-    render(<ProjectManager api={setupApi()} projects={[{ ...source, name, title: name }]} capabilities={undefined} open={vi.fn()} refresh={vi.fn()} />);
+    render(<MemoryRouter><ProjectManager api={setupApi()} projects={[{ ...source, name, title: name }]} capabilities={undefined} open={vi.fn()} refresh={vi.fn()} /></MemoryRouter>);
     expect(screen.queryByText(name)).toBeNull();
     expect(screen.queryByText(`projects/${name}`)).toBeNull();
 });
 
 it('leaves creation to the dialog, renews the UUID on reopen and opens its result even if refresh fails', async () => {
-    const { api, open, refresh, container } = setup();
-    const card = container.querySelector<HTMLElement>('[data-new="motion"]')!;
-    fireEvent.click(card);
+    const { api, open, refresh } = setup();
+    openNew();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-new="motion"]')!);
     const first = await screen.findByRole('dialog', {}, { timeout: 5000 });
     expect(first).toHaveTextContent('motion:en');
     const name = first.dataset.name;
@@ -84,7 +86,8 @@ it('leaves creation to the dialog, renews the UUID on reopen and opens its resul
     fireEvent.click(screen.getByText('Cancel'));
     expect(open).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
-    fireEvent.click(card);
+    openNew();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-new="motion"]')!);
     expect((await screen.findByRole('dialog', {}, { timeout: 5000 })).dataset.name).not.toBe(name);
     refresh.mockRejectedValueOnce(new Error('offline'));
     fireEvent.click(screen.getByText('Done'));
@@ -152,7 +155,7 @@ it('fills a partial card from the files in an inert thumbnail without affecting 
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
     const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(180);
     const deck = { ...source, kind: 'slides', preview: { kind: 'slides', slides: [] } } as unknown as Project;
-    const { container } = render(<ProjectManager api={api} projects={[deck]} capabilities={undefined} open={open} refresh={vi.fn()} />);
+    const { container } = render(<MemoryRouter><ProjectManager api={api} projects={[deck]} capabilities={undefined} open={open} refresh={vi.fn()} /></MemoryRouter>);
     await waitFor(() => expect(container.querySelector('iframe')?.srcdoc).toContain('Real cover'));
     width.mockRestore();
     height.mockRestore();
@@ -166,7 +169,7 @@ it('fills a partial card from the files in an inert thumbnail without affecting 
 
 it('reads no files for a card that is already complete', async () => {
     const api = setupApi();
-    render(<ProjectManager api={api} projects={[{ ...source, kind: 'dashboard', preview: { kind: 'dashboard', datasets: ['Sales'] } } as unknown as Project]} capabilities={undefined} open={vi.fn()} refresh={vi.fn()} />);
+    render(<MemoryRouter><ProjectManager api={api} projects={[{ ...source, kind: 'dashboard', preview: { kind: 'dashboard', datasets: ['Sales'] } } as unknown as Project]} capabilities={undefined} open={vi.fn()} refresh={vi.fn()} /></MemoryRouter>);
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(api.files).not.toHaveBeenCalled();
 });
@@ -183,12 +186,12 @@ it('imports only with import, write and create grants, under a UUID, and says sk
     const api = setupApi();
     const open = vi.fn();
     const props = { api, projects: [source], open, refresh: vi.fn().mockResolvedValue(undefined) };
-    const { rerender } = render(<ProjectManager {...props} />);
+    const { rerender } = render(<MemoryRouter><ProjectManager {...props} /></MemoryRouter>);
     expect(screen.queryByText('importArchive')).toBeNull();
     const caps = { archive: true, importArchive: true, write: false, createProject: true };
-    rerender(<ProjectManager {...props} capabilities={caps} />);
+    rerender(<MemoryRouter><ProjectManager {...props} capabilities={caps} /></MemoryRouter>);
     expect(screen.queryByText('importArchive')).toBeNull();
-    rerender(<ProjectManager {...props} capabilities={{ ...caps, write: true }} />);
+    rerender(<MemoryRouter><ProjectManager {...props} capabilities={{ ...caps, write: true }} /></MemoryRouter>);
     const input = screen.getByText('importArchive').querySelector('input')!;
     expect(input.accept).toContain('.zip');
     fireEvent.change(input, { target: { files: [new File(['PK'], 'a.zip', { type: 'application/zip' })] } });
@@ -199,8 +202,9 @@ it('imports only with import, write and create grants, under a UUID, and says sk
 
 it('speaks the host language, Russian included', () => {
     language.current = 'ru';
-    const { container } = setup();
-    expect(container.querySelector('[data-new="design"]')).toHaveTextContent(/холст/i);
+    setup();
+    openNew();
+    expect(document.querySelector('[data-new="design"]')).toHaveTextContent(/холст/i);
 });
 
 it('puts Download ZIP in the row menu only with the archive grant and saves what the server sends', async () => {
@@ -262,9 +266,10 @@ it('says the file is not a project ZIP when the server answers 400', async () =>
     await screen.findByText('importInvalid');
 });
 
-it('offers compact kind chips, without the long descriptions', () => {
-    const { container } = setup();
-    const chip = container.querySelector<HTMLElement>('[data-new="design"]')!;
+it('lists the kinds in the header New menu, without the long descriptions', () => {
+    setup();
+    openNew();
+    const chip = document.querySelector<HTMLElement>('[data-new="design"]')!;
     expect(chip).toHaveTextContent(/canvas/i);
     expect(chip).not.toHaveTextContent(/artboards/i);
 });
@@ -276,4 +281,21 @@ it('keeps the row menu in one order: rename, duplicate, the host entry, then the
     const items = within(menu).getAllByRole('menuitem').map(item => item.textContent);
     expect(items).toEqual(['Rename', 'Duplicate', 'archive', 'Move to trash']);
     expect(items[3]).toBe(within(menu).getAllByRole('menuitem')[3].textContent);
+});
+
+it('filters the overview by kind and search, and sorts it', () => {
+    const projects = [
+        { ...source, name: 'a', title: 'Alpha', kind: 'design', updatedAt: '2026-12-01T00:00:00Z' },
+        { ...source, name: 'b', title: 'Beta', kind: 'slides', updatedAt: '2026-12-03T00:00:00Z' },
+        { ...source, name: 'c', title: 'Gamma', kind: 'slides', updatedAt: '2026-12-02T00:00:00Z' },
+    ] as Project[];
+    render(<MemoryRouter><ProjectManager api={setupApi() as never} projects={projects} capabilities={grants} open={vi.fn()} refresh={vi.fn()} /></MemoryRouter>);
+    const titles = () => screen.getAllByRole('listitem').map(li => li.textContent).filter(Boolean);
+    expect(document.querySelector('[data-tab="all"]')?.textContent).toMatch(/3/);
+    fireEvent.click(document.querySelector('[data-tab="slides"]')!);
+    expect(titles().join('|')).toMatch(/Beta.*Gamma/);
+    expect(titles().join('|')).not.toMatch(/Alpha/);
+    fireEvent.change(document.querySelector('.lsearch input')!, { target: { value: 'gam' } });
+    expect(titles().join('|')).not.toMatch(/Beta/);
+    expect(titles().join('|')).toMatch(/Gamma/);
 });

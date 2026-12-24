@@ -21,6 +21,8 @@ export interface SidebarGroupHeaderProps {
     end?: ReactNode;
     /** A "+" at the end of the line. */
     action?: { label: string; onClick: () => void };
+    /** A quiet icon button before the "+" (e.g. a Trash view). */
+    extra?: { label: string; icon: ReactNode; onClick: () => void };
     /** A gear before the "+". */
     settings?: { label: string; onClick: () => void };
     /** A caret before the title or after all actions that folds the rows below. */
@@ -33,7 +35,7 @@ export interface SidebarGroupHeaderProps {
  * headers, and Tingly Box's own grouped sidebars (Design), so a header looks
  * the same in each.
  */
-export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, start, end, action, settings, fold, onNavigate }: SidebarGroupHeaderProps) {
+export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, start, end, action, extra, settings, fold, onNavigate }: SidebarGroupHeaderProps) {
     const caret = fold && (
         <IconButton
             size="small"
@@ -67,6 +69,13 @@ export function SidebarGroupHeader({ title, hint, to, linkComponent, selected, s
                 </Box>
             ) : titleNode}
             {end != null && <Box className="group-end" sx={{ ml: 1, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 0.75 }}>{end}</Box>}
+            {extra && (
+                <Tooltip title={extra.label}>
+                    <IconButton size="small" aria-label={extra.label} onClick={extra.onClick} sx={HEADER_BUTTON_SX}>
+                        {extra.icon}
+                    </IconButton>
+                </Tooltip>
+            )}
             {settings && (
                 <Tooltip title={settings.label}>
                     <IconButton size="small" aria-label={settings.label} onClick={settings.onClick} sx={HEADER_BUTTON_SX}>
