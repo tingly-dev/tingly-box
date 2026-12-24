@@ -148,3 +148,12 @@ Remote 里能往 IM 发消息的代码只有两条源头，二者共用同一个
 
     Telegram、Feishu（连带继承的 Lark）、WeCom、Slack 四个平台测试一次性通过，是真的按文档说的那样在正确工作。
 - 是否值得把 Flow A（hook notify）和 Flow B（`@cc` 流式）在同一个 chat 里共存时做去重/合流——目前没有证据表明这是常见用法，暂不列入本轮范围，但架构上两条路径完全独立这一点值得记录以防未来踩坑。
+
+## 9. Permission requests are never shortened（2026-12-24）
+
+**决定**：发到 IM 的权限请求（approval）必须完整展示命令、工具和参数，我们的代码不得截断或折叠；其它消息（verbose 工具行、`oneLine` 摘要、折叠的完成消息）保持原样。
+
+- **原因**：之前 Projects 的 approval 只显示 `describeTool` 的摘要（命令第一行、最多 200 字符），notify 场景的 `BuildDefaultPrompt` 把每个参数截到 20 字节；多行命令 `set -e\n…\nrm -rf …` 在 IM 里只剩 `Run \`set -e\``，用户批准的不是他看到的东西。
+- **渲染**：`interaction.ToolInputText` 按参数名排序、逐个完整输出；多行、含反引号或超过 80 字符的值放进代码块，`interaction.CodeBlock` 的 fence 比内容里最长的反引号串更长。Projects（`approvalBody`）：Bash 单行且摘要已完整时保留 `Approve: Run \`cmd\`` 一行，否则 `Approve: Run this command` + 完整代码块；其它工具在摘要下列出全部参数。notify（`BuildDefaultPrompt`）列出全部参数，跳过 hook 附带的上下文（`_last_assistant_message`、`_notification_message`），它们不是参数。
+- **平台长度上限**：平台对超过 `TextLimit` 的消息整条拒发（`ValidateTextLength`），以前超长 approval 等于没发。现在 `imchannel` 的所有发送（`SendActions`、`Send`、`IMPrompter.Prompt`）按平台上限在换行处拆成多条、按顺序发送，按钮只挂在最后一条，所以用户先读完整命令再看到按钮；在代码块中间拆开时本条补上闭合 fence、下一条重新打开；单行超过一条上限时在满处硬拆。Restate 只替换带按钮的最后一条，前面几条保持原样。不用附件：拆条在所有平台都可用，命令仍直接在聊天里可读，不用再打开文件。
+- **各平台**（上限见 §6）：Telegram 4096、Discord 2000、DingTalk/WeCom 4000、WhatsApp 4096 —— 长命令会拆成多条；Feishu/Lark/Slack 40000、Tingly 65536 —— 几乎总是一条；Weixin 没有声明上限，不拆，整条发出。

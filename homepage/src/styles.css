@@ -524,11 +524,20 @@ h3 { font-size: 1.02rem; font-weight: 600; }
 .switch-lang { margin-left: 0; }
 .switch-lang a { padding: 5px 10px; font-size: 0.8rem; }
 .nav-links + .switch-lang { margin-left: 8px; }
-@media (max-width: 860px) { .switch-lang { margin-left: auto; } .nav .btn { margin-left: 0; } }
+/* without the section links the language switch and GitHub button sit at the right edge */
+@media (max-width: 860px) { .nav-links + .switch-lang { margin-left: auto; } .nav .btn { margin-left: 0; } }
 @media (max-width: 560px) { .nav-inner { gap: 10px; } .nav .btn-label { display: none; } .nav .btn-sm { padding: 0 10px; } }
 /* three products: on phones the switchers need the brand mark's room (they name the product) */
-@media (max-width: 480px) { .nav .brand { display: none; } .nav-inner { gap: 8px; } .switch { margin-left: 0; } .switch a { padding-inline: 7px; } .switch-lang a { padding-inline: 6px; } }
-@media (max-width: 359px) { .nav .btn { display: none; } }
+@media (max-width: 480px) { .nav .brand { display: none; } .nav-inner { gap: 8px; } .switch-product { margin-left: 0; } .switch a { padding-inline: 7px; } .switch-lang a { padding-inline: 6px; } }
+/* the GitHub button stays at every width (it is how visitors reach the repo):
+   below 360px the gutters, gaps and switcher padding shrink to make room */
+@media (max-width: 359px) {
+  .nav .container { padding-inline: 12px; }
+  .nav-inner { gap: 6px; }
+  .switch a { padding-inline: 5px; font-size: 0.82rem; }
+  .switch-lang a { padding-inline: 5px; font-size: 0.78rem; }
+  .nav .btn-sm { padding: 0 9px; }
+}
 @media (prefers-reduced-motion: reduce) { .switch-thumb { transition: none; } }
 /* Browsers with cross-document view transitions keep the thumb moving into the next page. */
 @view-transition { navigation: auto; }
