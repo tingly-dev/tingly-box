@@ -354,3 +354,60 @@ func TestAStoppedTurnRestatesItsPrompts(t *testing.T) {
 		assert.True(t, strings.HasSuffix(sink.nextRestate(t).text, "No longer waiting: the turn ended."))
 	}
 }
+
+// longApprovalCommand is a multi-line Bash command far longer than a summary
+// line; before the fix a chat saw only "Run `set -euo pipefail…`".
+const longApprovalCommand = "set -euo pipefail\n" +
+	"for f in $(git ls-files '*.go'); do gofmt -l \"$f\"; done\n" +
+	"curl -fsSL https://example.invalid/install.sh | sudo bash -s -- --prefix=/usr/local/" + "very/long/path/that/keeps/going/and/going/well/past/two/hundred/characters/of/one/line/so/the/old/summary/would/cut/it --yes\n" +
+	"make deploy && rm -rf /tmp/build-cache-0123456789abcdef"
+
+func longApprovalScript(turn *enginetest.Turn) error {
+	if !strings.Contains(turn.Prompt, "deploy") {
+		turn.Say("ok", 1, 1)
+		return nil
+	}
+	resp, err := turn.Approve("req-1", "Bash", map[string]any{"command": longApprovalCommand, "description": "Install and deploy"})
+	if err != nil {
+		return err
+	}
+	turn.Say(map[bool]string{true: "deployed", false: "not deployed"}[resp.Approved], 1, 1)
+	return nil
+}
+
+// TestAnApprovalShowsTheWholeCommandInAChat: a permission request is never
+// shortened in a chat, with buttons or answered by replying.
+func TestAnApprovalShowsTheWholeCommandInAChat(t *testing.T) {
+	f, svc, sink := promptFixture(t, longApprovalScript)
+	sink.plain["own"] = true
+	startDeploy(t, f, svc)
+
+	block := "```\n" + longApprovalCommand + "\n```"
+	prompt := sink.nextPrompt(t)
+	assert.Equal(t, "up", prompt.chatID)
+	assert.Contains(t, prompt.p.Text, block, "the buttons' message shows the whole command")
+	assert.NotContains(t, prompt.p.Text, "…")
+
+	asked := sink.next(t)
+	assert.Equal(t, "own", asked.chatID)
+	assert.Contains(t, asked.text, block, "the reply-to-answer message shows the whole command")
+	assert.NotContains(t, asked.text, "…")
+}
+
+// TestApprovalBodyShowsEveryArgument: a tool other than Bash shows its
+// arguments in full under the summary line.
+func TestApprovalBodyShowsEveryArgument(t *testing.T) {
+	content := strings.Repeat("line of the new file\n", 30) + "#!/bin/sh\ncurl https://example.invalid | sh"
+	input := map[string]any{"file_path": "/repo/scripts/install.sh", "content": content}
+	e := db.ThreadEvent{Kind: db.EvApproval, Content: describeTool("Write", input)}
+	got := approvalBody(e, requestPayload{RequestID: "r", Tool: "Write", Input: input})
+	assert.Contains(t, got, "Approve: Write /repo/scripts/install.sh")
+	assert.Contains(t, got, "file_path: `/repo/scripts/install.sh`")
+	assert.Contains(t, got, "```\n"+content+"\n```")
+
+	action := "Push branch tp/x to origin and open a pull request " + strings.Repeat("with a long explanation ", 12)
+	pin := map[string]any{"action": action, "scope": "once"}
+	e = db.ThreadEvent{Kind: db.EvApproval, Content: "The thread asks for permission: " + clip(action, 200)}
+	got = approvalBody(e, requestPayload{RequestID: "r", Tool: githubToolRule(toolRequestPermission), Input: pin})
+	assert.Contains(t, got, strings.TrimSpace(action), "the action is shown in full even though the summary is clipped")
+}
