@@ -792,7 +792,7 @@ function ProjectPaneBody() {
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} paused={!!project.paused} onFiles={() => setSettingsTab('files')} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onPause={() => void patch({ paused: !project.paused })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} paused={!!project.paused} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onPause={() => void patch({ paused: !project.paused })} onRestart={askRestart} restarting={restarting} />
                         {/* Two projects show: this one can go, the other stays, alone. */}
                         {scope?.onClose && (
                             <Tooltip title={t('split.close')}>

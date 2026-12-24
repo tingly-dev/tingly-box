@@ -3,14 +3,13 @@ import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Toolti
 import { useTranslation } from 'react-i18next';
 import type { usePlacement } from '../../hooks/usePlacement';
 import { PlacementMenu } from '../workspace/PlacementMenu';
-import { ChevronRight, LayoutIcon, MoreHoriz, Pause, PlayArrow, Refresh, SentFiles, Star, StarBorder, Terminal } from '../icons';
+import { ChevronRight, LayoutIcon, MoreHoriz, Pause, PlayArrow, Refresh, Star, StarBorder, Terminal } from '../icons';
 
 /** Layout replaces More at the same anchor; the pane toggle stays in the header. */
-export function ProjectMoreMenu({ placement, starred, paused, onFiles, onImport, onStar, onPause, onRestart, restarting }: {
+export function ProjectMoreMenu({ placement, starred, paused, onImport, onStar, onPause, onRestart, restarting }: {
     placement?: ReturnType<typeof usePlacement>;
     starred: boolean;
     paused: boolean;
-    onFiles: () => void;
     /** Opens the dialog that loads a local terminal session. */
     onImport: () => void;
     onStar: () => void;
@@ -42,10 +41,6 @@ export function ProjectMoreMenu({ placement, starred, paused, onFiles, onImport,
                         <ChevronRight fontSize="small" color="action" />
                     </MenuItem>
                 )}
-                <MenuItem onClick={run(onFiles)}>
-                    <ListItemIcon><SentFiles fontSize="small" /></ListItemIcon>
-                    <ListItemText>{t('sentFiles.open')}</ListItemText>
-                </MenuItem>
                 <MenuItem onClick={run(onImport)}>
                     <ListItemIcon><Terminal fontSize="small" /></ListItemIcon>
                     <ListItemText>{t('session.loadLocal')}</ListItemText>
