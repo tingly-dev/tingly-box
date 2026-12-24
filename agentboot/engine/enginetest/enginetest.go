@@ -174,6 +174,14 @@ func (t *Turn) Result(id, output string, isError bool) {
 	t.send(&claude.ToolResultMessage{Type: "tool_result", Output: output, ToolUseID: id, IsError: isError})
 }
 
+// ResultImage emits the result of tool call id as an image, the way Claude
+// Code answers Read on an image file: one base64 image block.
+func (t *Turn) ResultImage(id, mediaType, base64Data string) {
+	t.send(&claude.ToolResultMessage{Type: "tool_result", ToolUseID: id, Content: []claude.ContentBlock{
+		&claude.ImageBlock{Type: claude.ContentBlockTypeImage, Source: claude.ImageSource{Type: "base64", MediaType: mediaType, Data: base64Data}},
+	}})
+}
+
 // ErrNoAnswer is returned by Approve and Ask when the turn ended first.
 var ErrNoAnswer = errors.New("enginetest: the turn ended before an answer")
 

@@ -167,7 +167,7 @@ func (s coordinatorSessionStore) Append(id string, entry engine.Entry) {
 	if run == nil {
 		return
 	}
-	ev := entryEvent(entry)
+	ev := entryEvent(entry, s.sessions.c.layout.imagesOf(run.projectID))
 	if ev == nil {
 		return
 	}

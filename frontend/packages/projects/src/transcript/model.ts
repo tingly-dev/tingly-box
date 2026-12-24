@@ -82,7 +82,45 @@ export interface ToolStep {
     timestamp?: string;
     // Its input or output was cut by the host (TranscriptEntry.clipped).
     clipped?: boolean;
+    // The images its result showed the agent (Read on an image file, a
+    // screenshot tool), as the host stored them (tool_result payload.images).
+    images?: ToolImage[];
 }
+
+// ToolImage is one stored image of a tool result: name is the host's stored
+// file (its content's hash), not the file the agent read.
+export interface ToolImage {
+    name: string;
+    type: string;
+    size: number;
+    width?: number;
+    height?: number;
+}
+
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+
+// toolImageFiles names a call's images for showing: the file it read when it
+// read one image file (Read), else image-1.png, image-2.png… The path is the
+// stored name the host serves it by.
+export function toolImageFiles(step: Pick<ToolStep, 'input' | 'images'>): {name: string; path: string; type: string; size: number}[] {
+    const images = step.images ?? [];
+    const read = (step.input as {file_path?: unknown} | undefined)?.file_path;
+    const base = typeof read === 'string' ? read.split(/[\\/]/).pop() ?? '' : '';
+    return images.map((img, i) => ({
+        name: images.length === 1 && IMAGE_EXT.test(base) ? base : `image-${i + 1}.${img.name.split('.').pop() ?? 'png'}`,
+        path: img.name,
+        type: img.type,
+        size: img.size,
+    }));
+}
+
+// toolImagesOf reads the images a tool_result's payload names.
+const toolImagesOf = (payload: unknown): ToolImage[] | undefined => {
+    const images = (payload as {images?: unknown} | undefined)?.images;
+    if (!Array.isArray(images)) return undefined;
+    const out = images.filter((i): i is ToolImage => !!i && typeof (i as ToolImage).name === 'string');
+    return out.length > 0 ? out : undefined;
+};
 
 // TaskEvent is the payload of a "task" transcript entry (agentboot/engine
 // TaskEvent): one lifecycle event of a subagent or background
@@ -311,12 +349,14 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
             case 'tool_result': {
                 const tool = m.request_id ? tools.get(m.request_id) : undefined;
                 const isError = Boolean((m.payload as {is_error?: boolean} | undefined)?.is_error);
+                const images = toolImagesOf(m.payload);
                 if (tool) {
                     tool.result = m.content;
                     tool.isError = isError;
                     tool.clipped = tool.clipped || m.clipped;
+                    if (images) tool.images = images;
                 } else {
-                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp, clipped: m.clipped});
+                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp, clipped: m.clipped, images});
                 }
                 continue;
             }

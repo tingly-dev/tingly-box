@@ -356,10 +356,33 @@ func (c *converter) add(l line) {
 				out = out[:toolOutputMax] + "\n… (truncated)"
 			}
 			payload, _ := json.Marshal(map[string]bool{"is_error": b.IsError})
-			c.emit(transcript.Entry{Kind: transcript.KindToolResult, Content: out, Payload: payload, RequestID: b.ToolUseID, Timestamp: l.Timestamp})
+			e := transcript.Entry{Kind: transcript.KindToolResult, Content: out, Payload: payload, RequestID: b.ToolUseID, Timestamp: l.Timestamp}
+			addImages(&e, b.Content)
+			c.emit(e)
 		}
 	}
 	flush()
+}
+
+// addImages puts the images of a tool result's content on e: what the tool
+// showed the model.
+func addImages(e *transcript.Entry, raw json.RawMessage) {
+	var blocks []struct {
+		Type   string `json:"type"`
+		Source struct {
+			Type      string `json:"type"`
+			MediaType string `json:"media_type"`
+			Data      string `json:"data"`
+		} `json:"source"`
+	}
+	if json.Unmarshal(raw, &blocks) != nil {
+		return
+	}
+	for _, b := range blocks {
+		if b.Type == "image" && b.Source.Type == "base64" {
+			transcript.AddImage(e, b.Source.MediaType, b.Source.Data)
+		}
+	}
 }
 
 // contentText is a message content's text: the string, or its text blocks

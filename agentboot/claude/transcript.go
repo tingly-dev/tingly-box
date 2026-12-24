@@ -74,11 +74,20 @@ func (c *entryConverter) messages(raw any) []transcript.Entry {
 		return []transcript.Entry{c.msg("tool_use", m.Name, m.ToolUseID, payload)}
 	case *ToolResultMessage:
 		out := m.Output
+		var images []*ImageBlock
 		if out == "" && len(m.Content) > 0 {
 			var parts []string
 			for _, b := range m.Content {
-				if tb, ok := b.(*TextBlock); ok && tb.Text != "" {
-					parts = append(parts, tb.Text)
+				switch b := b.(type) {
+				case *TextBlock:
+					if b.Text != "" {
+						parts = append(parts, b.Text)
+					}
+				case *ImageBlock:
+					// What the tool showed the model: Read on an image file,
+					// a screenshot. Marked as the session import marks it.
+					parts = append(parts, "[image]")
+					images = append(images, b)
 				}
 			}
 			out = strings.Join(parts, "\n")
@@ -88,6 +97,11 @@ func (c *entryConverter) messages(raw any) []transcript.Entry {
 		}
 		payload, _ := json.Marshal(map[string]any{"is_error": m.IsError})
 		entry := c.msg("tool_result", out, m.ToolUseID, payload)
+		for _, img := range images {
+			if img.Source.Type == "base64" {
+				transcript.AddImage(&entry, img.Source.MediaType, img.Source.Data)
+			}
+		}
 		entry.Parent = c.toolParent[m.ToolUseID]
 		entries := []transcript.Entry{entry}
 		// A call that started a background task says where its output

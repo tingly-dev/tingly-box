@@ -526,6 +526,8 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/library/file", h.downloadLibrary, tag,
 		swagger.WithDescription("Download a library file"),
 		swagger.WithQuery("path", "string", "Library-relative path"))
+	api.GET("/projects/:id/tool-images/:name", h.toolImage, tag,
+		swagger.WithDescription("An image a tool result showed one of the project's agents (Claude Code's Read on an image file, a screenshot an MCP tool returned), by the name its tool_result event's payload gives under `images`. Stored by content, so it never changes; 404 when it is not stored (an event from before images were kept, or the project is gone)"))
 	api.DELETE("/projects/:id/library/file", h.deleteLibrary, tag,
 		swagger.WithDescription("Delete a library file"),
 		swagger.WithQuery("path", "string", "Library-relative path"),
@@ -1921,6 +1923,22 @@ func (h *Handler) downloadLibrary(c *gin.Context) {
 	}
 	defer f.Close()
 	module.ServeDownload(c, f, info, rt.DownloadName(c.Query("path")))
+}
+
+// toolImage serves a stored tool image (project.OpenToolImage). Its name is
+// its content's hash, so the browser may keep it.
+func (h *Handler) toolImage(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
+	f, info, _, err := h.svc.Layout.OpenToolImage(c.Param("id"), c.Param("name"))
+	if err != nil {
+		apierr.Message(c, http.StatusNotFound, "image not found")
+		return
+	}
+	defer f.Close()
+	c.Header("Cache-Control", "private, max-age=31536000, immutable")
+	module.ServeDownload(c, f, info, info.Name())
 }
 
 // dirsTree lists one level of the project's covered directories

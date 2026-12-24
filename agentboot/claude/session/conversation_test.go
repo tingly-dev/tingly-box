@@ -169,3 +169,20 @@ func contents(entries []transcript.Entry) []string {
 	}
 	return out
 }
+
+// A tool result's image (Read on a .png) comes back as the entry's image, as
+// it does from the live stream.
+func TestReadConversationKeepsToolResultImages(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+	c, err := ReadConversation(writeSession(t, `{"type":"user","uuid":"a","timestamp":"2026-01-01T00:00:00Z","message":{"content":"look"}}
+{"type":"assistant","uuid":"b","parentUuid":"a","message":{"content":[{"type":"tool_use","id":"call-1","name":"Read","input":{"file_path":"/w/shot.png"}}]}}
+{"type":"user","uuid":"c","parentUuid":"b","message":{"content":[{"type":"tool_result","tool_use_id":"call-1","content":[{"type":"image","source":{"type":"base64","data":"`+png+`","media_type":"image/png"}}]}]}}
+`), "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"user", transcript.KindToolUse, transcript.KindToolResult}, kinds(c.Entries))
+	res := c.Entries[2]
+	require.Equal(t, "[image]", res.Content)
+	require.Len(t, res.Images, 1)
+	require.Equal(t, "image/png", res.Images[0].MediaType)
+	require.Equal(t, "PNG", string(res.Images[0].Data[1:4]))
+}

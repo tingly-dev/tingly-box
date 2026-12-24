@@ -10,7 +10,9 @@
 package transcript
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -28,9 +30,28 @@ type Entry struct {
 	Payload json.RawMessage
 	// Parent is the Agent tool call whose subagent produced this entry, ""
 	// for the main conversation.
-	Parent    string
+	Parent string
+	// Images are the pictures a tool result showed the agent (Read on an
+	// image file, a screenshot tool), decoded; Content marks each with
+	// "[image]". A host that keeps them stores the bytes apart from the
+	// entry: they can be megabytes.
+	Images    []Image
 	Timestamp time.Time
 }
+
+// Image is one picture of a tool result.
+type Image struct {
+	// MediaType is the MIME type the agent reported ("image/png").
+	MediaType string
+	Data      []byte
+}
+
+// MaxImageBytes caps one image an adapter decodes into an entry; a larger
+// one is left out (its "[image]" mark stays in Content).
+const MaxImageBytes = 10 << 20
+
+// MaxImages caps the images one entry carries.
+const MaxImages = 8
 
 // Transcript entry kinds.
 const (
@@ -114,4 +135,19 @@ type TaskRef struct {
 	TaskID      string `json:"task_id"`
 	TaskType    string `json:"task_type,omitempty"`
 	Description string `json:"description,omitempty"`
+}
+
+// AddImage decodes a base64 image onto e.Images, within MaxImages and
+// MaxImageBytes; it reports whether the image was kept. Only image/* types
+// are kept.
+func AddImage(e *Entry, mediaType, data string) bool {
+	if len(e.Images) >= MaxImages || !strings.HasPrefix(mediaType, "image/") || base64.StdEncoding.DecodedLen(len(data)) > MaxImageBytes+2 {
+		return false
+	}
+	b, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || len(b) == 0 || len(b) > MaxImageBytes {
+		return false
+	}
+	e.Images = append(e.Images, Image{MediaType: mediaType, Data: b})
+	return true
 }

@@ -309,6 +309,9 @@ const threadEvents = (th: (typeof threads)[number]) => {
             brief,
             ...call('Grep', { pattern: 'idempotency_keys' }, 'store/idempotency.go:18', 40),
             ...call('Edit', { file_path: 'store/idempotency.go' }, 'ok', 35),
+            // Read on an image: the result names the image the server stored (tool-images).
+            ev('tool_use', 'Read', 32, { payload: JSON.stringify({ file_path: '/Users/me/code/payments-api/loadtest/p99-before-after.png' }) }),
+            ev('tool_result', '[image]', 32, { payload: JSON.stringify({ is_error: false, images: [{ name: `${'3f9a'.repeat(16)}.png`, type: 'image/png', size: 3_222, width: 480, height: 240 }] }) }),
             ev('tool_use', 'Bash', 30, { payload: JSON.stringify({ command: 'go test ./store/...' }) }),
             ev('approval', 'Run go test ./store/...', 30, { payload: JSON.stringify({ request_id: 'req-cache', tool: 'Bash', input: { command: 'go test ./store/...' }, state: 'allowed', scope: 'thread' }) }),
             ev('tool_result', 'ok  store 1.8s', 29, { payload: '{"is_error":false}' }),
@@ -1352,6 +1355,10 @@ export const projectsHandlers = [
         if (path.endsWith('.json')) return new HttpResponse(JSON.stringify({ span: path.split('/').pop(), duration_ms: 12.4 }, null, 2), { headers: { 'Content-Type': 'application/json' } })
         return new HttpResponse(libraryText(path), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
     }),
+    // Images tool results showed the agents, by their stored names (only one in the mock).
+    http.get('/api/v1/projects/:id/tool-images/:name', ({ params }) => (String(params.name).startsWith('3f9a')
+        ? new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })
+        : HttpResponse.json({ error: 'image not found' }, { status: 404 }))),
     http.get('/api/v1/projects/:id/library/file', ({ request }) => {
         const path = new URL(request.url).searchParams.get('path') ?? ''
         if (path.endsWith('.png')) return new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })

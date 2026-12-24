@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AttachmentChips, AttachmentGallery } from './attachments';
+import { AttachmentChips, AttachmentGallery, ToolImageChips } from './attachments';
 import { PREVIEW_LIMIT } from './project/LibraryPreview';
 
 const m = vi.hoisted(() => ({ fetch: vi.fn(), notify: vi.fn() }));
@@ -264,3 +264,30 @@ describe('conversation attachments', () => {
     });
 });
 
+
+describe('images a tool showed the agent', () => {
+    const HASH = 'f'.repeat(64);
+    it('loads them from the project\'s tool images, and previews them on their own, inside a conversation\'s gallery too', async () => {
+        render(
+            <AttachmentGallery owner={{ projectId: 'p1' }} files={[file('sent.png', 'image/png')]}>
+                <ToolImageChips projectId="p1" items={[{ name: 'shot.png', path: `${HASH}.png`, type: 'image/png', size: 12 }]} />
+            </AttachmentGallery>,
+        );
+        const button = await screen.findByRole('button', { name: 'shot.png' });
+        await waitFor(() => expect(within(button).getByRole('img')).toHaveAttribute('src', 'blob:1'));
+        expect(calls()).toEqual([`/api/v1/projects/p1/tool-images/${HASH}.png`]);
+        fireEvent.click(button);
+        const dialog = await screen.findByRole('dialog', { name: 'shot.png' });
+        expect(await within(dialog).findByRole('img', { name: 'shot.png' })).toBeInTheDocument();
+        // Not an upload: the ⋯ menu offers no attach or library.
+        fireEvent.click(screen.getAllByRole('button', { name: 'attachments.actionsFor' })[0]);
+        expect(screen.queryByRole('menuitem', { name: 'attachments.attachToDraft' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'attachments.showInLibrary' })).toBeNull();
+    });
+
+    it('marks an image no longer stored as gone', async () => {
+        m.fetch.mockImplementation(() => Promise.resolve(new Response('image not found', { status: 404 })));
+        render(<ToolImageChips projectId="p1" items={[{ name: 'shot.png', path: `${HASH}.png`, type: 'image/png', size: 12 }]} />);
+        expect(await screen.findByRole('button', { name: 'attachments.removed' })).toBeDisabled();
+    });
+});
