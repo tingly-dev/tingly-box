@@ -280,12 +280,11 @@ func (b *Bot) sendText(ctx context.Context, conversationID string, opts *core.Se
 		return nil, core.NewBotError(core.ErrPlatformError, "no webhook URL for conversation; must receive a message first", false)
 	}
 
-	// Validate and chunk text if needed
-	if err := b.ValidateTextLength(opts.Text); err != nil {
+	// A long reply goes out as several messages, each within the limit.
+	chunks, err := b.SplitText(opts.Text)
+	if err != nil {
 		return nil, err
 	}
-
-	chunks := b.ChunkText(opts.Text)
 
 	replier := chatbot.NewChatbotReplier()
 	var lastResult *core.SendResult
