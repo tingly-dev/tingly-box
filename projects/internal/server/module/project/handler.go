@@ -350,6 +350,7 @@ type OKResponse struct {
 type Handler struct {
 	svc      *rt.Service
 	updateMu sync.Mutex
+	streams  sync.Map // server-issued stream token -> *eventStream
 }
 
 // NewHandler builds the module.
@@ -472,7 +473,11 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("How far a fork's library copy is; an empty state when no copy runs or ran since the server started"),
 		swagger.WithResponseModel(rt.LibraryCopyStatus{}))
 
+	api.PUT("/projects/events", h.watchEvents, tag,
+		swagger.WithDescription("Subscribe or unsubscribe one project on a live multiplexed event stream. The stream token comes from the X-Projects-Stream response header."),
+		swagger.WithRequestModel(WatchEventsRequest{}))
 	api.GET("/projects/events", h.allEvents, tag,
+		swagger.WithQuery("mux", "boolean", "Allow dynamic project subscriptions. Named project frames carry clipped events in addition to the ordinary sidebar frames."),
 		swagger.WithDescription("Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those"),
 		swagger.WithResponseModel(rt.Event{}))
 	api.GET("/projects/:id/events", h.events, tag,
@@ -1479,6 +1484,14 @@ func (h *Handler) stream(c *gin.Context, key string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
+	var changes chan watchChange
+	var details chan detailFrame
+	var stream *eventStream
+	if key == rt.AllProjects && c.Query("mux") == "true" {
+		stream = h.openStream(c)
+		defer stream.close()
+		changes, details = stream.changes, stream.details
+	}
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, ": connected\n\n")
 	w.Flush()
@@ -1488,6 +1501,21 @@ func (h *Handler) stream(c *gin.Context, key string) {
 		select {
 		case <-c.Request.Context().Done():
 			return
+		case change := <-changes:
+			stream.apply(h, change)
+		case frame := <-details:
+			if stream.active[frame.project] != frame.source {
+				continue
+			}
+			if frame.ready {
+				fmt.Fprintf(w, "event: ready\ndata: %s\n\n", frame.project)
+			} else if frame.data == nil {
+				stream.stop(frame.project)
+				fmt.Fprintf(w, "event: detached\ndata: %s\n\n", frame.project)
+			} else {
+				fmt.Fprintf(w, "event: project\ndata: %s\n\n", frame.data)
+			}
+			w.Flush()
 		case b := <-ch:
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			w.Flush()

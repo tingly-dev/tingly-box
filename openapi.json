@@ -6065,6 +6065,17 @@
         "summary": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
         "description": "Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those",
         "operationId": "apiV1ProjectsEventsGet",
+        "parameters": [
+          {
+            "name": "mux",
+            "in": "query",
+            "description": "Allow dynamic project subscriptions. Named project frames carry clipped events in addition to the ordinary sidebar frames.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -6072,6 +6083,37 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Subscribe or unsubscribe one project on a live multiplexed event stream. The stream token comes from the X-Projects-Stream response header.",
+        "description": "Subscribe or unsubscribe one project on a live multiplexed event stream. The stream token comes from the X-Projects-Stream response header.",
+        "operationId": "apiV1ProjectsEventsPut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchEventsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -33734,6 +33776,28 @@
         "required": [
           "provider",
           "model"
+        ]
+      },
+      "WatchEventsRequest": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Field project"
+          },
+          "stream": {
+            "type": "string",
+            "description": "Field stream"
+          },
+          "watch": {
+            "type": "boolean",
+            "description": "Field watch"
+          }
+        },
+        "required": [
+          "stream",
+          "project",
+          "watch"
         ]
       },
       "WebToolKey": {

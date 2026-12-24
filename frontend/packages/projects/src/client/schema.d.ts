@@ -392,7 +392,11 @@ export interface paths {
          * @description Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
          */
         get: operations["apiV1ProjectsEventsGet"];
-        put?: never;
+        /**
+         * Subscribe or unsubscribe one project on a live multiplexed event stream. The stream token comes from the X-Projects-Stream response header.
+         * @description Subscribe or unsubscribe one project on a live multiplexed event stream. The stream token comes from the X-Projects-Stream response header.
+         */
+        put: operations["apiV1ProjectsEventsPut"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4641,6 +4645,14 @@ export interface components {
             /** @description Field by_thread */
             by_thread: components["schemas"]["ThreadUsage"][];
         };
+        WatchEventsRequest: {
+            /** @description Field project */
+            project: string;
+            /** @description Field stream */
+            stream: string;
+            /** @description Field watch */
+            watch: boolean;
+        };
         WriteMemoryRequest: {
             /** @description Field content */
             content: string;
@@ -5285,7 +5297,10 @@ export interface operations {
     };
     apiV1ProjectsEventsGet: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Allow dynamic project subscriptions. Named project frames carry clipped events in addition to the ordinary sidebar frames. */
+                mux?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5299,6 +5314,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Event"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsEventsPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchEventsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

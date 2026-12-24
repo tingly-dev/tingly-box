@@ -25,6 +25,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
+	"github.com/tingly-dev/tingly-box/projects"
 )
 
 // Origin is where a merged list's entry comes from; absent for this box's.
@@ -395,6 +396,7 @@ func (h *Handler) remoteItems(ctx context.Context, st remotehost.RemoteHostStatu
 // host's events about its chosen projects mixed in (ids prefixed). The
 // browser keeps one connection for every machine.
 func (h *Handler) mergeEvents(c *gin.Context) {
+	c.Set(projects.RemoteEventsKey, projects.RemoteEvents(h.relayProject))
 	fw := &frameWriter{ResponseWriter: c.Writer}
 	c.Writer = fw
 	ctx, cancel := context.WithCancel(c.Request.Context())
@@ -415,6 +417,41 @@ func (h *Handler) mergeEvents(c *gin.Context) {
 	cancel()
 	wg.Wait()
 	c.Writer = fw.ResponseWriter
+}
+
+var remoteProjectID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// relayProject uses the existing single-project endpoint, including on older
+// hosts. A subscription must never wake a sleeping machine or forward the
+// browser's credentials. Only matching data frames enter the local stream.
+func (h *Handler) relayProject(ctx context.Context, key string, ready func(), emit func([]byte) bool) {
+	host, id, ok := remotehost.SplitID(key)
+	if !ok || !remoteProjectID.MatchString(id) {
+		return
+	}
+	resp, err := h.mgr.RoundTrip(ctx, host, http.MethodGet, "/api/v1/projects/"+id+"/events", "clip=true", http.Header{"Accept": {"text/event-stream"}}, nil, 0)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return
+	}
+	ready()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64*1024), 16<<20)
+	for sc.Scan() {
+		data, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: "))
+		var event struct {
+			Project string `json:"project_id"`
+		}
+		if !ok || json.Unmarshal(data, &event) != nil || event.Project != id {
+			continue
+		}
+		if !emit(remotehost.PrefixIDs(host, data)) {
+			return
+		}
+	}
 }
 
 // relayHost follows one host's all-projects stream for as long as ctx lives,

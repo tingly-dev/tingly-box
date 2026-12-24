@@ -86,6 +86,9 @@ func (f *fakeRemote) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		j(`{"profiles":[{"id":"p1","name":"remote work"}]}`)
 	case r.URL.Path == "/api/v1/projects/profiles/models":
 		j(`{"unified":false,"tiers":[{"alias":"","model":"glm"}]}`)
+	case r.URL.Path == "/api/v1/projects/p1/events":
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"project_id\":\"p2\"}\n\ndata: {\"project_id\":\"p1\",\"data\":{\"thread_id\":\"t1\"}}\n\n")
 	case r.URL.Path == "/api/v1/projects/events":
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
@@ -440,5 +443,19 @@ func TestPassiveReadsLeaveDisconnectedHostIdle(t *testing.T) {
 	st, _ := mgr.Status("off")
 	if code != http.StatusServiceUnavailable || st.State == remotehost.StateIdle || st.State == remotehost.StateConnecting {
 		t.Fatalf("foreground read: HTTP %d host %+v", code, st)
+	}
+}
+
+func TestRelayOneMultiplexedProject(t *testing.T) {
+	_, remote, mgr := gatewayEnv(t)
+	h := NewHandler(nil, mgr, func() bool { return true })
+	var got []string
+	ready := false
+	h.relayProject(t.Context(), "dev~p1", func() { ready = true }, func(data []byte) bool { got = append(got, string(data)); return true })
+	if !ready || len(got) != 1 || !strings.Contains(got[0], "dev~p1") || !strings.Contains(got[0], "dev~t1") {
+		t.Fatalf("wrong project or missing host prefix: %v", got)
+	}
+	if !strings.Contains(remote.last(), "/projects/p1/events?clip=true") {
+		t.Fatal(remote.last())
 	}
 }

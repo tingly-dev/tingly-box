@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { build } from 'vite';
 
-test('session tabs share HTTP/1.1 streams and leave room for session reads', { timeout: 30000 }, async (t) => {
+test('session tabs share HTTP/1.1 streams and leave room for session reads', { timeout: 60000 }, async (t) => {
     const { output } = await build({
         configFile: false, logLevel: 'error',
         build: {
@@ -18,17 +18,33 @@ test('session tabs share HTTP/1.1 streams and leave room for session reads', { t
             },
         },
     });
-    const streams = new Set();
+    const streams = new Map();
+    let opened = 0;
+    const watches = new Set();
     const server = createServer((req, res) => {
         const file = output.find((item) => '/' + item.fileName === req.url);
         if (file) {
             res.setHeader('Content-Type', 'text/javascript');
             res.end(file.code ?? file.source);
-        } else if (req.url.endsWith('/events')) {
+        } else if (req.url === '/api/v1/projects/events' && req.method === 'PUT') {
+            let body = '';
+            req.on('data', chunk => { body += chunk; });
+            req.on('end', () => {
+                const { stream, project, watch } = JSON.parse(body);
+                assert.equal(streams.get(stream)?.token, req.headers.authorization);
+                if (watch && project.includes('~')) streams.get(stream).res.write('event: ready\ndata: ' + project + '\n\n');
+                if (watch) watches.add(project);
+                else watches.delete(project);
+                res.setHeader('Content-Type', 'application/json');
+                res.end('{"ok":true}');
+            });
+        } else if (req.url === '/api/v1/projects/events?mux=true') {
+            const id = String(++opened);
+            res.setHeader('X-Projects-Stream', id);
             res.setHeader('Content-Type', 'text/event-stream');
             res.write(': connected\n\n');
-            streams.add(res);
-            res.on('close', () => streams.delete(res));
+            streams.set(id, { res, token: req.headers.authorization });
+            res.on('close', () => streams.delete(id));
         } else {
             res.setHeader('Content-Type', 'text/html');
             res.end('ok');
@@ -40,13 +56,15 @@ test('session tabs share HTTP/1.1 streams and leave room for session reads', { t
     t.after(() => browser.close());
     const context = await browser.newContext();
     const pages = [];
-    for (let i = 0; i < 4; i++) {
+    const projects = ['p1', 'p1', 'p2', 'p3', 'p4', 'p5', 'dev~p1'];
+    for (const project of projects) {
         const page = await context.newPage();
         pages.push(page);
         await page.goto('http://127.0.0.1:' + server.address().port);
-        await page.evaluate(async () => {
+        await page.evaluate(async (id) => {
             const { apiFetch } = await import('/events.js');
             window.framesSeen = [];
+            window.ended = [];
             window.watch = async (url, token) => {
                 const controller = new AbortController();
                 window.stopWatching = () => controller.abort();
@@ -55,28 +73,49 @@ test('session tabs share HTTP/1.1 streams and leave room for session reads', { t
                 void (async () => {
                     for (;;) {
                         const { value, done } = await reader.read();
-                        if (done) break;
-                        window.framesSeen.push(value);
+                        if (done) { window.ended.push(url); break; }
+                        window.framesSeen.push({ url, value });
                     }
                 })().catch(error => {
                     if (!controller.signal.aborted) throw error;
                 });
             };
-            await Promise.all(['/api/v1/projects/events', '/api/v1/projects/p1/events'].map(url => window.watch(url, 'Bearer a')));
+            await Promise.all(['/api/v1/projects/events', '/api/v1/projects/' + id + '/events?clip=true'].map(url => window.watch(url, 'Bearer a')));
             await fetch('/session', { signal: AbortSignal.timeout(2500) });
-        });
+        }, project);
     }
-    assert.equal(streams.size, 2);
+    assert.equal(opened, 1);
+    assert.deepEqual(watches, new Set(projects));
     await pages[0].close();
-    for (const stream of streams) stream.write('data: hello\n\n');
-    for (const page of pages.slice(1)) {
-        await page.waitForFunction(() => window.framesSeen.filter(s => s.includes('hello')).length === 2);
+    const { res } = streams.get('1');
+    res.write('data: {"type":"project"}\n\n');
+    for (const id of new Set(projects)) {
+        res.write('event: project\ndata: {"type":"thread_event","project_id":"');
+        res.write(id + '"}\n\n');
     }
-    await pages[1].evaluate(() => window.watch('/api/v1/projects/events', 'Bearer b'));
-    assert.equal(streams.size, 3);
+    res.write('data: {"type":"done"}\n\n');
+    for (const [i, page] of pages.entries()) {
+        if (!i) continue;
+        await page.waitForFunction(() => window.framesSeen.some(f => f.value.includes('"done"')));
+        const seen = await page.evaluate(() => window.framesSeen.filter(f => f.value.startsWith('data: ')));
+        assert.deepEqual(seen.map(f => JSON.parse(f.value.slice(6)).type), ['project', 'thread_event', 'done']);
+        assert.equal(JSON.parse(seen[1].value.slice(6)).project_id, projects[i]);
+        assert.equal(seen[1].url, '/api/v1/projects/' + projects[i] + '/events?clip=true');
+    }
+    res.write('event: detached\ndata: dev~p1\n\n');
+    await pages.at(-1).waitForFunction(() => window.ended.includes('/api/v1/projects/dev~p1/events?clip=true'));
+    res.write('event: project\ndata: {"type":"message_delta","project_id":"p2"}\n\n');
+    await pages[2].waitForFunction(() => window.framesSeen.some(f => f.value.includes('message_delta')));
+    assert.equal(await pages[2].evaluate(() => window.ended.length), 0);
     await pages[1].evaluate(() => window.stopWatching());
-    for (let i = 0; streams.size !== 2 && i < 100; i++) await delay(20);
+    for (let i = 0; watches.has('p1') && i < 100; i++) await delay(20);
+    assert.deepEqual(watches, new Set(projects.slice(2)));
+    assert.equal(opened, 1);
+    await pages[1].evaluate(() => window.watch('/api/v1/projects/events', 'Bearer b'));
     assert.equal(streams.size, 2);
+    await pages[1].evaluate(() => window.stopWatching());
+    for (let i = 0; streams.size !== 1 && i < 100; i++) await delay(20);
+    assert.equal(streams.size, 1);
     await context.close();
     for (let i = 0; streams.size && i < 100; i++) await delay(20);
     assert.equal(streams.size, 0);

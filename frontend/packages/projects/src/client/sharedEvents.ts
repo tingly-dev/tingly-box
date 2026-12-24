@@ -1,25 +1,39 @@
 // Each session page watches both the workspace and its project. Three tabs
 // can occupy all six HTTP/1.1 sockets and block even the initial session GET.
 // Share only those long-lived GETs. Each caller still owns its abort signal.
-export type Subscription = { url: string; authorization: string | null };
-export type Update = { status: number } | { frame: Uint8Array } | { end: true };
+import { connect, type Subscription, type Update } from './eventMux';
 
 export function fetchEvents(req: Request): Promise<Response> {
-    if (typeof SharedWorker === 'undefined' || req.signal.aborted) return fetch(req);
-    let worker: SharedWorker;
+    const url = new URL(req.url);
+    const match = /^\/api\/v1\/projects\/(?:([^/]+)\/)?events$/.exec(url.pathname);
+    if (!match || url.origin !== location.origin || req.signal.aborted ||
+        (match[1] && url.searchParams.get('clip') !== 'true') || url.searchParams.has('host')) return fetch(req);
+    const project = decodeURIComponent(match[1] ?? '');
+    const endpoint = url.origin + '/api/v1/projects/events';
+    let worker: SharedWorker | undefined;
     try {
-        worker = new SharedWorker(new URL('./events.worker.ts', import.meta.url), { type: 'module' });
+        if (typeof SharedWorker !== 'undefined') {
+            worker = new SharedWorker(new URL('./events.worker.ts', import.meta.url), { type: 'module' });
+        }
     } catch {
-        return fetch(req);
+        // Restricted WebViews can still share a stream within the page.
     }
+    let port = worker?.port;
+    if (!port) {
+        const channel = new MessageChannel();
+        connect(channel.port1);
+        port = channel.port2;
+    }
+    return subscribe(port, worker, req, { endpoint, project, authorization: req.headers.get('Authorization') });
+}
 
+function subscribe(port: MessagePort, worker: SharedWorker | undefined, req: Request, subscription: Subscription): Promise<Response> {
     return new Promise((resolve, reject) => {
-        const { port } = worker;
         let body: ReadableStreamDefaultController<Uint8Array> | undefined;
         function leave() {
             req.signal.removeEventListener('abort', abort);
             window.removeEventListener('pagehide', abort);
-            worker.onerror = null;
+            if (worker) worker.onerror = null;
             port.onmessage = null;
             port.postMessage(null);
             port.close();
@@ -32,13 +46,16 @@ export function fetchEvents(req: Request): Promise<Response> {
         }
         req.signal.addEventListener('abort', abort);
         window.addEventListener('pagehide', abort);
-        worker.onerror = () => {
+        if (worker) worker.onerror = () => {
             leave();
             if (body) body.error(new Error('Projects worker stopped'));
             else resolve(fetch(req)); // Worker script blocked or unavailable.
         };
         port.onmessage = ({ data }: MessageEvent<Update>) => {
-            if ('status' in data) {
+            if ('legacy' in data) {
+                leave();
+                resolve(fetch(req));
+            } else if ('status' in data) {
                 if (data.status !== 200) {
                     leave();
                     resolve(new Response(null, { status: data.status }));
@@ -57,6 +74,6 @@ export function fetchEvents(req: Request): Promise<Response> {
                 else reject(new TypeError('Projects stream unavailable'));
             }
         };
-        port.postMessage({ url: req.url, authorization: req.headers.get('Authorization') } satisfies Subscription);
+        port.postMessage(subscription);
     });
 }
