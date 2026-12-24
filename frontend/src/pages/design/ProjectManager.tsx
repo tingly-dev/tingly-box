@@ -5,14 +5,14 @@ import { ProjectIcon } from '@/features/design/ProjectIcon';
 import { ProjectPreview } from './ProjectPreview';
 import { projectActions, type BackendCapabilities } from '@tingly-dev/tingly-design/contract';
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
-import { filterProjects, parseProjectSort, PROJECT_SORTS, ProjectList, ProjectTrash, NewProjectMenu, canCreateProject, createArchiveHelper, ArchiveError, type PortalError, type PortalExtraAction, type PortalTokens } from '@tingly-dev/tingly-design/react/portal';
+import { filterProjects, parseProjectSort, ProjectToolbar, ProjectList, ProjectTrash, NewProjectMenu, canCreateProject, createArchiveHelper, ArchiveError, type PortalError, type PortalExtraAction, type PortalTokens } from '@tingly-dev/tingly-design/react/portal';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, MenuItem, Stack, Tab, Tabs, TextField, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
-import { type Kind, type Project } from '@/features/design/projects';
+import { kinds, type Kind, type Project } from '@/features/design/projects';
 
 const projectIcon = (kind: Kind, size: number) => <ProjectIcon kind={kind} size={size} />;
 
@@ -51,7 +51,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const [asking, setAsking] = useState<{ project: Project; answer: (yes: boolean) => void }>();
     // Tab, search and sort live in the address (?tab=&q=&sort=), like Tingly Design's own launcher.
     const [params, setParams] = useSearchParams();
-    const tab = params.get('tab') ?? 'all';
+    const tab = (kinds as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') as Kind : 'all';
     const query = params.get('q') ?? '';
     const sort = parseProjectSort(params.get('sort') ?? 'modified');
     const setView = (key: string, value: string, fallback: string) => setParams(prev => {
@@ -60,10 +60,15 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         return next;
     }, { replace: true });
     const kindName = (kind: Kind) => getProjectKindInfo(kind, { locale: i18n.language }).label;
-    const present = useMemo(() => [...new Set(projects.map(p => p.kind))], [projects]);
+    const view_ = params.get('view') === 'list' ? 'list' : params.get('view') === 'grid' ? 'grid' : phone ? 'list' : 'grid';
+    const counts = useMemo(() => {
+        const next: Record<string, number> = { all: projects.length };
+        for (const p of projects) next[p.kind] = (next[p.kind] ?? 0) + 1;
+        return next;
+    }, [projects]);
     const shown = useMemo(() => filterProjects(projects as unknown as Parameters<typeof filterProjects>[0], {
-        kind: present.includes(tab as Kind) ? tab as Kind : 'all', query, sort, kindName: kind => kindName(kind as Kind),
-    }) as unknown as Project[], [projects, present, tab, query, sort, i18n.language]);
+        kind: tab as Kind | 'all', query, sort, kindName: kind => kindName(kind as Kind),
+    }) as unknown as Project[], [projects, tab, query, sort, i18n.language]);
     const active = useRef(true);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
     const label = (key: string) => t(`designWorkspace.${key}`);
@@ -76,9 +81,9 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const inTrash = !!listTrash && view === 'trash';
     const tokens = useMemo<PortalTokens>(() => ({
         bg: theme.palette.background.default, paper: theme.palette.background.paper, hover: theme.palette.action.hover,
-        text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, line: theme.palette.divider,
+        text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, 'text-3': theme.palette.text.disabled, line: theme.palette.divider,
         primary: theme.palette.primary.main, danger: theme.palette.error.main, focus: theme.palette.primary.main,
-        radius: `${theme.shape.borderRadius}px`, font: theme.typography.fontFamily, 'font-size': String(theme.typography.body2.fontSize),
+        radius: `${theme.shape.borderRadius}px`, font: theme.typography.fontFamily, mono: 'ui-monospace, SFMono-Regular, Menlo, monospace', 'font-size': String(theme.typography.body2.fontSize),
         z: String(theme.zIndex.modal),
     }), [theme]);
     const look = { locale, tokens, icon: projectIcon };
@@ -188,23 +193,11 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
                         void settle(name);
                     }} />
             </Suspense>}
-            {view !== 'new' && projects.length > 0 && <Stack spacing={1.5} sx={{ alignItems: 'center' }}>
-                <Tabs value={present.includes(tab as Kind) ? tab : 'all'} onChange={(_, v: string) => setView('tab', v, 'all')} variant="scrollable" scrollButtons="auto"
-                    aria-label={label('filterKind')} sx={{ maxWidth: '100%', minHeight: 36, '& .MuiTab-root': { minHeight: 36, py: 0 }, '& .MuiTabs-flexContainer': { justifyContent: 'center' } }}>
-                    <Tab value="all" label={`${label('allKinds')} ${projects.length}`} />
-                    {present.map(kind => <Tab key={kind} value={kind} label={`${kindName(kind)} ${projects.filter(p => p.kind === kind).length}`} />)}
-                </Tabs>
-                <Stack direction="row" spacing={1.5} sx={{ width: '100%', maxWidth: 520 }}>
-                    <TextField size="small" type="search" value={query} onChange={e => setView('q', e.target.value, '')} fullWidth
-                        placeholder={label('search')} slotProps={{ htmlInput: { 'aria-label': label('search') } }} />
-                    <TextField select size="small" value={sort} onChange={e => setView('sort', e.target.value, 'modified')}
-                        slotProps={{ htmlInput: { 'aria-label': label('sortLabel') } }} sx={{ minWidth: 150, flexShrink: 0 }}>
-                        {PROJECT_SORTS.map(key => <MenuItem key={key} value={key}>{label(`sort_${key}`)}</MenuItem>)}
-                    </TextField>
-                </Stack>
-            </Stack>}
+            {view !== 'new' && projects.length > 0 && <ProjectToolbar {...look} tab={tab} onTab={next => setView('tab', next, 'all')} counts={counts}
+                query={query} onQuery={next => setView('q', next, '')} sort={sort} onSort={next => setView('sort', next, 'modified')}
+                view={view_} onView={next => setView('view', next, phone ? 'list' : 'grid')} shortcut={!creation && !asking} disabled={busy} />}
             {view !== 'new' && projects.length > 0 && shown.length === 0 && <Typography color="text.secondary">{label('noMatch')}</Typography>}
-            {view !== 'new' && <ProjectList {...look} projects={shown} view={phone ? 'list' : 'grid'} previews="visible"
+            {view !== 'new' && <ProjectList {...look} projects={shown} view={view_} previews="visible"
                 renderPreview={project => <ProjectPreview project={project} api={api} />}
                 onOpen={project => open(project.name)} actions={actions} extraActions={extraActions} busy={busy}
                 newName={() => crypto.randomUUID()} confirm={confirm}

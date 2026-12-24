@@ -287,11 +287,11 @@ it('filters the overview by kind and search, and sorts it', () => {
     ] as Project[];
     render(<MemoryRouter><ProjectManager api={setupApi() as never} projects={projects} capabilities={grants} open={vi.fn()} refresh={vi.fn()} /></MemoryRouter>);
     const titles = () => screen.getAllByRole('listitem').map(li => li.textContent).filter(Boolean);
-    expect(screen.getByRole('tab', { name: /allKinds 3/ })).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('tab').find(tab => /slides/i.test(tab.textContent ?? ''))!);
+    expect(document.querySelector('[data-tab="all"]')?.textContent).toMatch(/3/);
+    fireEvent.click(document.querySelector('[data-tab="slides"]')!);
     expect(titles().join('|')).toMatch(/Beta.*Gamma/);
     expect(titles().join('|')).not.toMatch(/Alpha/);
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'gam' } });
+    fireEvent.change(document.querySelector('.lsearch input')!, { target: { value: 'gam' } });
     expect(titles().join('|')).not.toMatch(/Beta/);
     expect(titles().join('|')).toMatch(/Gamma/);
 });
