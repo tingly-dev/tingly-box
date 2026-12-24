@@ -14,12 +14,12 @@ vi.mock('react-i18next', async (importOriginal) => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-// token_id and user_id deliberately differ: the account axis keys by user_id,
-// so a table that emits token_id on click puts the selection outside the
+// key_id and user_id deliberately differ: the account axis keys by user_id,
+// so a table that emits key_id on click puts the selection outside the
 // axis' key space (the regression this file pins — the selection used to snap
 // straight back to the first row).
 const makeRow = (i: number): UserUsageRow => ({
-    token_id: `tb-share-000${i}abcdefghijklmnopqrstuvwxyz`,
+    key_id: `${i}`,
     user_id: `user-${i}`,
     display_name: `Person ${i}`,
     enabled: true,
@@ -110,7 +110,7 @@ describe('RosterTable selection', () => {
         // Click a non-first row — the reported bug was that it snapped back.
         fireEvent.click(within(rowByName('Person 2')).getByText('Person 2'));
 
-        // The click payload must be the axis' key space (user_id), not token_id.
+        // The click payload must be the axis' key space (user_id), not key_id.
         expect(onSelectRow).toHaveBeenCalledWith('user-2');
 
         // The clicked row is the selected one, and the previously implied

@@ -320,6 +320,8 @@ export default {
     "deleteFailed": "Failed to delete token",
     "copiedToClipboard": "Token copied to clipboard",
     "copyFailed": "Failed to copy token",
+    "revealFailed": "Could not read the key",
+    "hostTooOld": "This host's tingly-box is too old to manage its keys from here; update it.",
     "disabled": "Token disabled",
     "enabled": "Token enabled",
     "updateFailed": "Failed to update token",

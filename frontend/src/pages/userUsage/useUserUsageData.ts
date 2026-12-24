@@ -96,7 +96,7 @@ export function useUserUsageData(range: TimeRange, teamId?: string) {
                 .map((token: APITokenInfo) => ({ ...token, account_type: 'sharing' }));
             setTokens([
                 {
-                    token_id: 'primary-account',
+                    key_id: 'primary-account',
                     user_id: 'admin',
                     display_name: '',
                     enabled: true,

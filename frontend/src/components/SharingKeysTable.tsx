@@ -16,16 +16,19 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono } from '@tingly/ui/theme/fonts';
-import { maskToken } from '@/utils/sharingKey';
 import { radius } from '@tingly/ui/theme/radius';
 import { tableFrameSx } from '@tingly/ui/theme/table';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import SharingKeysList from './SharingKeysList';
+import { keyRef } from '@/utils/sharingKey';
 import AccountPermissionsButton from './AccountPermissionsButton';
 import AccountPermissionChips from './AccountPermissionChips';
 
 export interface SharingKey {
-    token_id: string;
+    /** Names the key in the API; never the key string (.design/team.md §14). */
+    key_id: string;
+    /** The key's start and end, what the row shows until revealed. */
+    hint: string;
     user_id: string;
     team_id: string;
     display_name: string;
@@ -45,9 +48,10 @@ const formatDate = (dateStr?: string) => {
 interface SharingKeysTableProps {
     tokens: SharingKey[];
     loading?: boolean;
-    visibleTokens: Record<string, boolean>;
-    onToggleVisibility: (tokenId: string) => void;
-    onCopy: (tokenId: string) => void;
+    /** Revealed key strings by keyRef. */
+    visibleTokens: Record<string, string>;
+    onToggleVisibility: (token: SharingKey) => void;
+    onCopy: (token: SharingKey) => void;
     onToggleEnabled: (token: SharingKey) => void;
     onDelete: (token: SharingKey) => void;
     onMove: (token: SharingKey) => void;
@@ -167,7 +171,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                     ) : (
                         tokens.map((key) => (
                             <TableRow
-                                key={key.token_id}
+                                key={keyRef(key)}
                                 sx={{
                                     '&:last-child td': { border: 0 },
                                     opacity: !key.enabled ? 0.55 : 1,
@@ -231,22 +235,22 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                                 color: 'text.secondary',
                                             }}
                                         >
-                                            {visibleTokens[key.token_id] ? key.token_id : maskToken(key.token_id)}
+                                            {visibleTokens[keyRef(key)] ?? key.hint}
                                         </Typography>
-                                        <Tooltip title={visibleTokens[key.token_id] ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
+                                        <Tooltip title={visibleTokens[keyRef(key)] ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
                                             <IconButton
                                                 size="small"
                                                 sx={{ p: 0.25, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
-                                                onClick={() => onToggleVisibility(key.token_id)}
+                                                onClick={() => onToggleVisibility(key)}
                                             >
-                                                {visibleTokens[key.token_id] ? <IconEyeOff sx={{ fontSize: 13 }} /> : <IconEye sx={{ fontSize: 13 }} />}
+                                                {visibleTokens[keyRef(key)] ? <IconEyeOff sx={{ fontSize: 13 }} /> : <IconEye sx={{ fontSize: 13 }} />}
                                             </IconButton>
                                         </Tooltip>
                                         <Tooltip title={t('sharingKeys.table.copy')}>
                                             <IconButton
                                                 size="small"
                                                 sx={{ p: 0.25, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
-                                                onClick={() => onCopy(key.token_id)}
+                                                onClick={() => onCopy(key)}
                                             >
                                                 <IconCopy sx={{ fontSize: 13 }} />
                                             </IconButton>
@@ -295,7 +299,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                                 accountName={key.display_name}
                                                 permissions={key.permissions}
                                                 onToggle={(permission) => onTogglePermission(key, permission)}
-                                                busy={permissionBusy?.has(key.token_id)}
+                                                busy={permissionBusy?.has(keyRef(key))}
                                             />
                                         )}
                                         {onLimits && (

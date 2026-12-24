@@ -126,7 +126,7 @@ func teamGatewayEnv(t *testing.T) (*httptest.Server, *fakeTeamRemote, *remotehos
 	})
 	g.GET("/teams/:team_id/rules", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("team_id")}) })
 	g.POST("/teams/:team_id/keys", func(c *gin.Context) { c.JSON(201, gin.H{"local": true}) })
-	g.PUT("/teams/:team_id/keys/:token_id/move", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
+	g.PUT("/teams/:team_id/keys/:key_id/move", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/teams/catalog/providers", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	local := httptest.NewServer(r)
 	t.Cleanup(local.Close)
@@ -167,9 +167,10 @@ func TestTeamGatewayDispatchesByTeamID(t *testing.T) {
 		t.Fatalf("team update: %s", body)
 	}
 
-	// A created key's team_id is prefixed; the token id is not.
+	// A created key's team_id is prefixed; the key string an older host still
+	// answers as token_id never passes (.design/team.md §14), `token` does, once.
 	_, body = send(t, "POST", local.URL+"/api/v2/teams/dev~T1/keys", `{"display_name":"bob","team_id":"dev~T1"}`)
-	if !strings.Contains(body, `"team_id":"dev~T1"`) || !strings.Contains(body, `"token_id":"k3"`) {
+	if !strings.Contains(body, `"team_id":"dev~T1"`) || strings.Contains(body, "token_id") || !strings.Contains(body, `"token":"tb-share-x"`) {
 		t.Fatalf("key create: %s", body)
 	}
 	if !strings.Contains(fake.last(), `"team_id":"T1"`) {
@@ -233,7 +234,8 @@ func TestTeamGatewayMergesTeamsAndKeys(t *testing.T) {
 	}
 
 	_, body = send(t, "GET", local.URL+"/api/v2/teams/keys", "")
-	if !strings.Contains(body, `"team_id":"dev~T1"`) || strings.Contains(body, `"token_id":"k2"`) || !strings.Contains(body, `"total":2`) {
+	// A remote key's string (an older host lists it as token_id) is dropped.
+	if !strings.Contains(body, `"team_id":"dev~T1"`) || strings.Contains(body, `"token_id":"k2"`) || strings.Contains(body, `"token_id":"k1"`) || !strings.Contains(body, `"total":2`) {
 		t.Fatalf("merged keys: %s", body)
 	}
 }
@@ -376,5 +378,18 @@ func TestTeamGatewayFollowsItsOwnSwitch(t *testing.T) {
 	g2.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
 	if rec.Code != 204 {
 		t.Fatalf("host API with only the Team side on = %d", rec.Code)
+	}
+}
+
+// An older host's key objects lose their string but keep a hint; an answer
+// with no key in it is untouched (.design/team.md §14).
+func TestHideKeyStrings(t *testing.T) {
+	out := string(hideKeyStrings([]byte(`{"tokens":[{"token_id":"tb-share-0123456789abcdef","team_id":"T1"}],"total":1}`)))
+	if strings.Contains(out, "0123456789abcdef") || strings.Contains(out, "token_id") || !strings.Contains(out, `"hint":"tb-share-…cdef"`) || !strings.Contains(out, `"total":1`) {
+		t.Fatalf("hideKeyStrings = %s", out)
+	}
+	same := []byte(`{"key_id":"7","hint":"tb-share-…cdef"}`)
+	if got := hideKeyStrings(same); string(got) != string(same) {
+		t.Fatalf("a current host's answer changed: %s", got)
 	}
 }

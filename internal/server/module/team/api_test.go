@@ -2,6 +2,7 @@ package team
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -39,6 +40,7 @@ type echoed struct {
 }
 
 type apiFixture struct {
+	api    *API
 	router *gin.Engine
 	cfg    *config.Config
 	tokens *db.APITokenStore
@@ -93,6 +95,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 		t.Fatalf("create team: %d %s", created.Code, created.Body.String())
 	}
 	f.team = info.ID
+	f.api = api
 	return f
 }
 
@@ -191,25 +194,25 @@ func TestAPI_KeysBelongToTheirTeam(t *testing.T) {
 
 	// The Team's list has its key only; the all-Teams list has both.
 	_, raw = f.do(t, http.MethodGet, base, "")
-	if !strings.Contains(string(raw), created.TokenID) || strings.Contains(string(raw), foreign.TokenID) {
+	if !strings.Contains(string(raw), `"key_id":"`+created.KeyID+`"`) || strings.Contains(string(raw), `"key_id":"`+sharing.KeyID(foreign)+`"`) || strings.Contains(string(raw), created.Token) {
 		t.Fatalf("team keys: %s", raw)
 	}
 	_, raw = f.do(t, http.MethodGet, "/api/v2/teams/keys?team_id="+f.team, "")
-	if !strings.Contains(string(raw), created.TokenID) || !strings.Contains(string(raw), foreign.TokenID) {
+	if !strings.Contains(string(raw), `"key_id":"`+created.KeyID+`"`) || !strings.Contains(string(raw), `"key_id":"`+sharing.KeyID(foreign)+`"`) || strings.Contains(string(raw), foreign.TokenID) {
 		t.Fatalf("all keys: %s", raw)
 	}
 
 	// Another Team's key is refused; its own key works.
-	if code, _ := f.do(t, http.MethodDelete, base+"/"+foreign.TokenID, ""); code != http.StatusNotFound {
+	if code, _ := f.do(t, http.MethodDelete, base+"/"+sharing.KeyID(foreign), ""); code != http.StatusNotFound {
 		t.Fatalf("delete foreign key = %d, want 404", code)
 	}
-	if code, raw := f.do(t, http.MethodPut, base+"/"+created.TokenID+"/enable", ""); code != http.StatusNoContent {
+	if code, raw := f.do(t, http.MethodPut, base+"/"+created.KeyID+"/enable", ""); code != http.StatusNoContent {
 		t.Fatalf("enable own key = %d: %s", code, raw)
 	}
-	if code, raw := f.do(t, http.MethodPut, base+"/"+created.TokenID+"/move", `{"team_id":"`+db.DefaultTeamID+`"}`); code != http.StatusOK {
+	if code, raw := f.do(t, http.MethodPut, base+"/"+created.KeyID+"/move", `{"team_id":"`+db.DefaultTeamID+`"}`); code != http.StatusOK {
 		t.Fatalf("move own key = %d: %s", code, raw)
 	}
-	if code, _ := f.do(t, http.MethodDelete, base+"/"+created.TokenID, ""); code != http.StatusNotFound {
+	if code, _ := f.do(t, http.MethodDelete, base+"/"+created.KeyID, ""); code != http.StatusNotFound {
 		t.Fatalf("a moved key is no longer this team's: %d", code)
 	}
 }
@@ -248,7 +251,7 @@ func TestAPI_ScopeComesFromThePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e = f.echo(t, http.MethodPut, team+"/keys/"+key.TokenID+"/limits", `{}`)
+	e = f.echo(t, http.MethodPut, team+"/keys/"+sharing.KeyID(key)+"/limits", `{}`)
 	if e.Params["kind"] != "user" || e.Params["ref"] != "u-carol" {
 		t.Fatalf("key limits: %+v", e.Params)
 	}
@@ -310,11 +313,53 @@ func TestAPI_RegenerateOnlyTheTeamsKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := f.echo(t, http.MethodPost, team+"/keys/"+own.TokenID+"/regenerate", ""); e.Params["token_id"] != own.TokenID {
+	if e := f.echo(t, http.MethodPost, team+"/keys/"+sharing.KeyID(own)+"/regenerate", ""); e.Params["token_id"] != own.TokenID {
 		t.Fatalf("regenerate: %+v", e.Params)
 	}
-	if code, _ := f.do(t, http.MethodPost, team+"/keys/"+foreign.TokenID+"/regenerate", ""); code != http.StatusNotFound {
+	if code, _ := f.do(t, http.MethodPost, team+"/keys/"+sharing.KeyID(foreign)+"/regenerate", ""); code != http.StatusNotFound {
 		t.Fatalf("regenerate another team's key = %d, want 404", code)
+	}
+}
+
+// A key string leaves only through reveal, for the Team's own live key, and
+// every reveal is recorded (.design/team.md §14).
+func TestAPI_RevealIsTheTeamsAndAudited(t *testing.T) {
+	f := newAPIFixture(t)
+	team := "/api/v2/teams/" + f.team
+	var audits []map[string]any
+	f.api.models.Audit = func(action string, details map[string]any, success bool, _ string) {
+		audits = append(audits, map[string]any{"action": action, "key_id": details["key_id"], "success": success})
+	}
+	own, err := f.tokens.CreateTokenForTeam("u-fay", "tb-share-fayfayfayfay", f.team, "fay", "admin", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := f.tokens.CreateTokenForTeam("u-gus", "tb-share-gusgusgusgus", db.DefaultTeamID, "gus", "admin", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, raw := f.do(t, http.MethodPost, team+"/keys/"+sharing.KeyID(own)+"/reveal", "")
+	if code != http.StatusOK || !strings.Contains(string(raw), `"token":"tb-share-fayfayfayfay"`) {
+		t.Fatalf("reveal own = %d: %s", code, raw)
+	}
+	if code, _ := f.do(t, http.MethodPost, team+"/keys/"+sharing.KeyID(foreign)+"/reveal", ""); code != http.StatusNotFound {
+		t.Fatalf("reveal another team's key = %d, want 404", code)
+	}
+	if code, _ := f.do(t, http.MethodPost, team+"/keys/tb-share-fayfayfayfay/reveal", ""); code != http.StatusNotFound {
+		t.Fatalf("a key string is not a key_id: %d", code)
+	}
+	if err := f.tokens.RevokeToken(own.TokenID, "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := f.do(t, http.MethodPost, team+"/keys/"+sharing.KeyID(own)+"/reveal", ""); code != http.StatusBadRequest {
+		t.Fatalf("reveal a revoked key = %d, want 400", code)
+	}
+	// One record per reveal of the Team's key, refused ones too; never the value.
+	if len(audits) != 2 || audits[0]["action"] != "sharing_key_reveal" || audits[0]["key_id"] != sharing.KeyID(own) || audits[0]["success"] != true || audits[1]["success"] != false {
+		t.Fatalf("audits = %+v", audits)
+	}
+	if strings.Contains(fmt.Sprint(audits), "tb-share-fayfayfayfay") {
+		t.Fatalf("an audit record holds the key: %+v", audits)
 	}
 }
 

@@ -15816,14 +15816,14 @@
         }
       }
     },
-    "/api/v2/teams/{team_id}/keys/{token_id}": {
+    "/api/v2/teams/{team_id}/keys/{key_id}": {
       "delete": {
         "tags": [
           "teams"
         ],
         "summary": "Delete one of the team's sharing keys",
         "description": "Delete one of the team's sharing keys",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idDelete",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idDelete",
         "parameters": [
           {
             "name": "team_id",
@@ -15835,7 +15835,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -15858,14 +15858,14 @@
         }
       }
     },
-    "/api/v2/teams/{team_id}/keys/{token_id}/disable": {
+    "/api/v2/teams/{team_id}/keys/{key_id}/disable": {
       "put": {
         "tags": [
           "teams"
         ],
         "summary": "Disable one of the team's sharing keys",
         "description": "Disable one of the team's sharing keys",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idDisablePut",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idDisablePut",
         "parameters": [
           {
             "name": "team_id",
@@ -15877,7 +15877,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -15900,14 +15900,14 @@
         }
       }
     },
-    "/api/v2/teams/{team_id}/keys/{token_id}/enable": {
+    "/api/v2/teams/{team_id}/keys/{key_id}/enable": {
       "put": {
         "tags": [
           "teams"
         ],
         "summary": "Enable one of the team's sharing keys",
         "description": "Enable one of the team's sharing keys",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idEnablePut",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idEnablePut",
         "parameters": [
           {
             "name": "team_id",
@@ -15919,7 +15919,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -15942,14 +15942,14 @@
         }
       }
     },
-    "/api/v2/teams/{team_id}/keys/{token_id}/limits": {
+    "/api/v2/teams/{team_id}/keys/{key_id}/limits": {
       "get": {
         "tags": [
           "teams"
         ],
         "summary": "The limit policy of one of the team's sharing keys",
         "description": "The limit policy of one of the team's sharing keys",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idLimitsGet",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idLimitsGet",
         "parameters": [
           {
             "name": "team_id",
@@ -15961,7 +15961,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -15989,7 +15989,7 @@
         ],
         "summary": "Set the limit policy of one of the team's sharing keys; empty limits delete it",
         "description": "Set the limit policy of one of the team's sharing keys; empty limits delete it",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idLimitsPut",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idLimitsPut",
         "parameters": [
           {
             "name": "team_id",
@@ -16001,7 +16001,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -16035,14 +16035,14 @@
         }
       }
     },
-    "/api/v2/teams/{team_id}/keys/{token_id}/move": {
+    "/api/v2/teams/{team_id}/keys/{key_id}/move": {
       "put": {
         "tags": [
           "teams"
         ],
         "summary": "Move one of the team's sharing keys to another enabled team",
         "description": "Move one of the team's sharing keys to another enabled team",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idMovePut",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idMovePut",
         "parameters": [
           {
             "name": "team_id",
@@ -16054,7 +16054,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -16088,14 +16088,14 @@
         }
       }
     },
-    "/api/v2/teams/{team_id}/keys/{token_id}/permissions/{permission}": {
+    "/api/v2/teams/{team_id}/keys/{key_id}/permissions/{permission}": {
       "put": {
         "tags": [
           "teams"
         ],
         "summary": "Grant a permission to one of the team's sharing keys",
         "description": "Grant a permission to one of the team's sharing keys",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idPermissionsPermissionPut",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idPermissionsPermissionPut",
         "parameters": [
           {
             "name": "team_id",
@@ -16107,7 +16107,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -16144,7 +16144,7 @@
         ],
         "summary": "Revoke a permission from one of the team's sharing keys",
         "description": "Revoke a permission from one of the team's sharing keys",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idPermissionsPermissionDelete",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idPermissionsPermissionDelete",
         "parameters": [
           {
             "name": "team_id",
@@ -16156,7 +16156,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -16188,14 +16188,14 @@
         }
       }
     },
-    "/api/v2/teams/{team_id}/keys/{token_id}/regenerate": {
+    "/api/v2/teams/{team_id}/keys/{key_id}/regenerate": {
       "post": {
         "tags": [
           "teams"
         ],
         "summary": "Give one of the team's sharing keys a new key string; the old one stops working",
         "description": "Give one of the team's sharing keys a new key string; the old one stops working",
-        "operationId": "apiV2TeamsTeam_idKeysToken_idRegeneratePost",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idRegeneratePost",
         "parameters": [
           {
             "name": "team_id",
@@ -16207,7 +16207,7 @@
             }
           },
           {
-            "name": "token_id",
+            "name": "key_id",
             "in": "path",
             "description": "Resource ID",
             "required": true,
@@ -16223,6 +16223,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TokenCreateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/reveal": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "One of the team's key strings; recorded in the action log",
+        "description": "One of the team's key strings; recorded in the action log",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idRevealPost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRevealResponse"
                 }
               }
             }
@@ -17574,6 +17616,14 @@
             "type": "boolean",
             "description": "Field enabled"
           },
+          "hint": {
+            "type": "string",
+            "description": "Field hint"
+          },
+          "key_id": {
+            "type": "string",
+            "description": "Field key_id"
+          },
           "last_used_at": {
             "type": "string",
             "format": "date-time",
@@ -17590,17 +17640,14 @@
             "type": "string",
             "description": "Field team_id"
           },
-          "token_id": {
-            "type": "string",
-            "description": "Field token_id"
-          },
           "user_id": {
             "type": "string",
             "description": "Field user_id"
           }
         },
         "required": [
-          "token_id",
+          "key_id",
+          "hint",
           "user_id",
           "team_id",
           "display_name",
@@ -23002,6 +23049,18 @@
         },
         "required": [
           "success"
+        ]
+      },
+      "KeyRevealResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Field token"
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "KeysQuery": {
@@ -32151,6 +32210,10 @@
             "type": "string",
             "description": "Field display_name"
           },
+          "key_id": {
+            "type": "string",
+            "description": "Field key_id"
+          },
           "team_id": {
             "type": "string",
             "description": "Field team_id"
@@ -32159,10 +32222,6 @@
             "type": "string",
             "description": "Field token"
           },
-          "token_id": {
-            "type": "string",
-            "description": "Field token_id"
-          },
           "user_id": {
             "type": "string",
             "description": "Field user_id"
@@ -32170,7 +32229,7 @@
         },
         "required": [
           "token",
-          "token_id",
+          "key_id",
           "user_id",
           "team_id",
           "display_name",

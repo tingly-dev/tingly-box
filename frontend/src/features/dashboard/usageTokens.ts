@@ -1,7 +1,8 @@
 import api from '@/services/api';
 
 export interface UsageToken {
-    token_id: string;
+    key_id: string;
+    hint?: string;
     user_id: string;
     display_name: string;
     team_id?: string;
