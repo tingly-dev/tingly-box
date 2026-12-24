@@ -56,6 +56,8 @@ export interface NavItemBase {
      * and the parent activity stays selected — across the whole sub-tree.
      */
     match?: (pathname: string) => boolean;
+    /** A row that acts in place instead of navigating (the Design list's "Show all"). */
+    onActivate?: () => void;
 }
 
 export interface NavDivider {

@@ -58,7 +58,9 @@ const writeFold = (key: string, folded: boolean) => {
 function Row({ item, active, onClose }: { item: NavItemBase; active: boolean; onClose: () => void }) {
     const row = (
         <Box component="li" sx={SIDEBAR_ROW_BOX_SX}>
-            <ListItemButton component={RouterLink} to={item.path} onClick={onClose} aria-current={active ? 'page' : undefined} sx={sidebarRowSx(active)}>
+            <ListItemButton {...(item.onActivate
+                ? { onClick: item.onActivate }
+                : { component: RouterLink, to: item.path, onClick: onClose, 'aria-current': active ? 'page' as const : undefined })} sx={sidebarRowSx(active)}>
                 <ListItemIcon sx={{ ...SIDEBAR_ICON_SLOT_SX, color: 'inherit' }}>
                     {/* An empty dot slot, as on a Projects row, so icons line up. */}
                     <StatusDots />

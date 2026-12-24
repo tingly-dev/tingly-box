@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { kinds, setDesignProjects, type Project } from '@/features/design/projects';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveActiveActivity } from './activeActivity';
 import { useActivityItems } from './useActivityItems';
@@ -139,4 +139,25 @@ it('uses a distinct sidebar icon for each project kind', () => {
         expect(icons[kinds.indexOf('design')]).toContain('canvas-easel');
         expect(icons[kinds.indexOf('docs')]).toContain('tabler-icon-file-text');
     } finally { enableDesign = false; setDesignProjects([]); }
+});
+
+it('lists every design, folds past eight behind a Show all row and remembers the choice', () => {
+    enableDesign = true;
+    window.localStorage.removeItem('nav.designs.expanded');
+    setDesignProjects(Array.from({ length: 12 }, (_, i) => ({ name: `p${i}`, title: `P${i}`, kind: 'design', updatedAt: `2026-12-${String(10 + i)}T00:00:00Z`, count: 0, preview: { kind: 'design' } }) as unknown as Project));
+    try {
+        const paths = (pathname: string) => {
+            const { result } = renderHook(() => useActivityItems('', pathname));
+            return { result, rows: () => result.current.find(i => i.key === 'design')!.children!.flatMap(i => i.type === 'divider' ? [] : [i]).filter(i => i.path.startsWith('/design/p') || i.path === '#designs-toggle') };
+        };
+        const folded = paths('/design');
+        expect(folded.rows()).toHaveLength(9);
+        expect(folded.rows().at(-1)!.path).toBe('#designs-toggle');
+        // An open design past the fold stays listed.
+        expect(paths('/design/p0').rows().some(row => row.path === '/design/p0')).toBe(true);
+        act(() => folded.rows().at(-1)!.onActivate!());
+        expect(folded.rows()).toHaveLength(13);
+        expect(window.localStorage.getItem('nav.designs.expanded')).toBe('true');
+        expect(paths('/design').rows()).toHaveLength(13);
+    } finally { enableDesign = false; window.localStorage.removeItem('nav.designs.expanded'); }
 });
