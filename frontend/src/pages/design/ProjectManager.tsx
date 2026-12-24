@@ -7,7 +7,10 @@ import { projectActions, type BackendCapabilities } from '@tingly-dev/tingly-des
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
 import { filterProjects, parseProjectSort, ProjectToolbar, ProjectList, ProjectTrash, NewProjectMenu, canCreateProject, createArchiveHelper, ArchiveError, type PortalError, type PortalExtraAction, type PortalTokens } from '@tingly-dev/tingly-design/react/portal';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Button, CircularProgress, Menu, Stack, Typography } from '@mui/material';
+import { Add, Delete, FileUpload } from '@/components/icons';
+import { PageLayout } from '@tingly/ui/components/PageLayout';
+import PageHeader from '@tingly/ui/components/PageHeader';
 import { useSearchParams } from 'react-router-dom';
 import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { useTheme } from '@mui/material/styles';
@@ -42,10 +45,10 @@ interface Props {
 export function ProjectManager({ api, projects, capabilities, open, refresh, view = 'all', switchView }: Props) {
     const { t, i18n } = useTranslation();
     const theme = useTheme();
-    const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const notify = useNotify();
     const [creation, setCreation] = useState<{ kind: Kind; name: string }>();
     const [trash, setTrash] = useState<Deleted[] | null>(null);
+    const [newAnchor, setNewAnchor] = useState<HTMLElement | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [asking, setAsking] = useState<{ project: Project; answer: (yes: boolean) => void }>();
@@ -60,7 +63,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         return next;
     }, { replace: true });
     const kindName = (kind: Kind) => getProjectKindInfo(kind, { locale: i18n.language }).label;
-    const view_ = params.get('view') === 'list' ? 'list' : params.get('view') === 'grid' ? 'grid' : phone ? 'list' : 'grid';
+    const view_ = params.get('view') === 'grid' ? 'grid' : 'list';
     const counts = useMemo(() => {
         const next: Record<string, number> = { all: projects.length };
         for (const p of projects) next[p.kind] = (next[p.kind] ?? 0) + 1;
@@ -156,11 +159,14 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const confirm = ({ project }: { project: Project }) => new Promise<boolean>(answer => setAsking({ project, answer }));
     const answer = (yes: boolean) => { asking?.answer(yes); setAsking(undefined); };
 
-    return <Stack spacing={2} sx={{ maxWidth: 1120, mx: 'auto', py: { xs: 2, sm: 4 }, px: 2 }}>
-        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-            <Typography variant="h5">{label(inTrash ? 'trash' : view === 'new' ? 'new' : 'projects')}</Typography>
-            <Stack direction="row" spacing={1}>
-                {!inTrash && archive.can.import && <Button component="label" disabled={busy}>
+    const newButton = canCreate && view !== 'new' && !inTrash && <Button variant="contained" size="small" startIcon={<Add />} disabled={busy || !!creation}
+        aria-haspopup="menu" aria-expanded={!!newAnchor} onClick={event => setNewAnchor(event.currentTarget)}>{label('new')}</Button>;
+    return <PageLayout loading={false}><Stack spacing={2.5}>
+        <PageHeader
+            title={label(inTrash ? 'trash' : view === 'new' ? 'new' : 'title')}
+            subtitle={inTrash ? label('trashHint') : view === 'new' ? undefined : t('designWorkspace.subtitle', { count: projects.length })}
+            actions={<Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                {!inTrash && archive.can.import && <Button component="label" size="small" variant="outlined" startIcon={<FileUpload />} disabled={busy}>
                     {label('importArchive')}
                     <input hidden type="file" accept={archive.accept} disabled={busy} onChange={event => {
                         const file = event.target.files?.[0];
@@ -168,20 +174,27 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
                         if (file) void importFile(file);
                     }} />
                 </Button>}
-                {listTrash && switchView && <Button disabled={busy} onClick={() => switchView(!inTrash)}>{label(inTrash ? 'projects' : 'trash')}</Button>}
-            </Stack>
-        </Stack>
+                {listTrash && switchView && <Button size="small" variant="outlined" disabled={busy} startIcon={inTrash ? undefined : <Delete />}
+                    onClick={() => switchView(!inTrash)}>{label(inTrash ? 'projects' : 'trash')}</Button>}
+                {newButton}
+            </Stack>}
+        />
+        <Menu anchorEl={newAnchor} open={!!newAnchor} onClose={() => setNewAnchor(null)} slotProps={{ list: { sx: { p: 0 } } }}>
+            <NewProjectMenu {...look} variant="menu" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
+                setNewAnchor(null);
+                setError('');
+                setCreation({ kind, name: crypto.randomUUID() });
+            }} />
+        </Menu>
         {error && <Alert severity="error" action={error === 'refreshError' ? <Button onClick={() => void settle()}>{label('retry')}</Button> : undefined}>{label(error)}</Alert>}
         {((view === 'trash' && !listTrash) || (view === 'new' && !canCreate)) && <Alert severity="info">{label('unavailable')}</Alert>}
         {inTrash ? trash && <ProjectTrash {...look} items={trash} actions={{ restore }} busy={busy}
             onChanged={change => void settle(change.name)} onError={failed} />
         : <>
-            <Box sx={{ '& .tdp-chips': { display: 'flex', flexWrap: 'wrap', justifyContent: 'center' }, '& .tdp-chip': { flex: '0 0 auto' } }}>
-                <NewProjectMenu {...look} variant="chips" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
-                    setError('');
-                    setCreation({ kind, name: crypto.randomUUID() });
-                }} />
-            </Box>
+            {view === 'new' && <NewProjectMenu {...look} variant="cards" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
+                setError('');
+                setCreation({ kind, name: crypto.randomUUID() });
+            }} />}
             {creation && <Suspense fallback={<CircularProgress size={24} />}>
                 <CreateDialog client={api} initialKind={creation.kind} projectName={creation.name}
                     language={locale.split('-')[0] === 'zh' ? 'zh' : 'en'}
@@ -195,7 +208,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
             </Suspense>}
             {view !== 'new' && projects.length > 0 && <ProjectToolbar {...look} tab={tab} onTab={next => setView('tab', next, 'all')} counts={counts}
                 query={query} onQuery={next => setView('q', next, '')} sort={sort} onSort={next => setView('sort', next, 'modified')}
-                view={view_} onView={next => setView('view', next, phone ? 'list' : 'grid')} shortcut={!creation && !asking} disabled={busy} />}
+                view={view_} onView={next => setView('view', next, 'list')} shortcut={!creation && !asking} disabled={busy} />}
             {view !== 'new' && projects.length > 0 && shown.length === 0 && <Typography color="text.secondary">{label('noMatch')}</Typography>}
             {view !== 'new' && <ProjectList {...look} projects={shown} view={view_} previews="visible"
                 renderPreview={project => <ProjectPreview project={project} api={api} />}
@@ -206,5 +219,5 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         <ConfirmDialog open={!!asking} title={label('move')} description={asking?.project.title}
             confirmLabel={label('move')} cancelLabel={t('common.cancel')} confirmColor="error"
             onClose={() => answer(false)} onConfirm={() => answer(true)} />
-    </Stack>;
+    </Stack></PageLayout>;
 }

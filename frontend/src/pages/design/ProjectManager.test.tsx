@@ -24,6 +24,7 @@ vi.mock('@tingly-dev/tingly-design/react/create', () => ({
 
 beforeEach(() => { language.current = 'en'; warning.mockClear(); saved.mockClear(); });
 
+const openNew = () => fireEvent.click(screen.getByRole('button', { name: 'new' }));
 const uuid = /^[a-f0-9-]{36}$/;
 const source: Project = { name: 'a', title: 'Same', kind: 'design', updatedAt: null, count: 1, preview: { kind: 'design', boards: [] } };
 const grants = { projects: true, write: true, createProject: true, duplicateProject: true, renameProject: true, trashProject: true, trash: true, restoreTrashed: true };
@@ -75,9 +76,9 @@ it('never shows a generated folder name as the title', () => {
 });
 
 it('leaves creation to the dialog, renews the UUID on reopen and opens its result even if refresh fails', async () => {
-    const { api, open, refresh, container } = setup();
-    const card = container.querySelector<HTMLElement>('[data-new="motion"]')!;
-    fireEvent.click(card);
+    const { api, open, refresh } = setup();
+    openNew();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-new="motion"]')!);
     const first = await screen.findByRole('dialog', {}, { timeout: 5000 });
     expect(first).toHaveTextContent('motion:en');
     const name = first.dataset.name;
@@ -85,7 +86,8 @@ it('leaves creation to the dialog, renews the UUID on reopen and opens its resul
     fireEvent.click(screen.getByText('Cancel'));
     expect(open).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
-    fireEvent.click(card);
+    openNew();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-new="motion"]')!);
     expect((await screen.findByRole('dialog', {}, { timeout: 5000 })).dataset.name).not.toBe(name);
     refresh.mockRejectedValueOnce(new Error('offline'));
     fireEvent.click(screen.getByText('Done'));
@@ -200,8 +202,9 @@ it('imports only with import, write and create grants, under a UUID, and says sk
 
 it('speaks the host language, Russian included', () => {
     language.current = 'ru';
-    const { container } = setup();
-    expect(container.querySelector('[data-new="design"]')).toHaveTextContent(/холст/i);
+    setup();
+    openNew();
+    expect(document.querySelector('[data-new="design"]')).toHaveTextContent(/холст/i);
 });
 
 it('puts Download ZIP in the row menu only with the archive grant and saves what the server sends', async () => {
@@ -263,9 +266,10 @@ it('says the file is not a project ZIP when the server answers 400', async () =>
     await screen.findByText('importInvalid');
 });
 
-it('offers compact kind chips, without the long descriptions', () => {
-    const { container } = setup();
-    const chip = container.querySelector<HTMLElement>('[data-new="design"]')!;
+it('lists the kinds in the header New menu, without the long descriptions', () => {
+    setup();
+    openNew();
+    const chip = document.querySelector<HTMLElement>('[data-new="design"]')!;
     expect(chip).toHaveTextContent(/canvas/i);
     expect(chip).not.toHaveTextContent(/artboards/i);
 });

@@ -140,6 +140,8 @@ export default {
     "enable": "启用",
     "enableOpen": "启用并打开",
     "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
+    "subtitle": "共 {{count}} 个设计",
+    "trashHint": "已删除的设计可以在这里恢复。",
     "title": "设计",
     "projects": "全部设计",
     "noMatch": "没有匹配的设计。",

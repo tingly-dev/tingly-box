@@ -144,6 +144,8 @@ export default {
     "enable": "Enable",
     "enableOpen": "Enable and open",
     "description": "Create and edit design projects. Drawings remain available when disabled.",
+    "subtitle": "{{count}} designs",
+    "trashHint": "Deleted designs can be restored from here.",
     "title": "Design",
     "projects": "All designs",
     "noMatch": "No designs match.",
