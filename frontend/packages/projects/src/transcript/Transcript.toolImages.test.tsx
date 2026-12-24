@@ -2,7 +2,7 @@ import {cleanup, fireEvent, render, screen, within} from '@testing-library/react
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {AttachmentsComponent} from './context';
 import Transcript from './Transcript';
-import type {TranscriptEntry} from './model';
+import type {ToolImage, TranscriptEntry} from './model';
 import {buildTranscript, toolImageFiles} from './model';
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({i18n: {language: 'en'}, t: (_key: string, opts: {defaultValue: string; count?: number}) => opts.defaultValue.replace('{{count}}', String(opts.count))})}));
@@ -13,7 +13,7 @@ const Files: AttachmentsComponent = ({items, tool}) => (
     <ul data-testid={tool ? 'tool-images' : 'files'}>{items.map((f) => <li key={f.path} data-path={f.path}>{f.name}</li>)}</ul>
 );
 const HASH = 'a'.repeat(64);
-const read = (id: string, path: string, images = [{name: `${HASH}.png`, type: 'image/png', size: 120, width: 40, height: 30}]): TranscriptEntry[] => [
+const read = (id: string, path: string, images: ToolImage[] = [{name: `${HASH}.png`, type: 'image/png', size: 120, width: 40, height: 30}]): TranscriptEntry[] => [
     {kind: 'tool_use', content: 'Read', request_id: id, payload: {file_path: path}, timestamp: ''},
     {kind: 'tool_result', content: '[image]', request_id: id, payload: {is_error: false, images}, timestamp: ''},
 ];
