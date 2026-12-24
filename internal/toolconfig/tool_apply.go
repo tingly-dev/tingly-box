@@ -102,7 +102,7 @@ func AppliedCodexApply() (CodexApply, error) {
 // stanza; gateway (apikey) mode puts it in auth.json.
 func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*CodexApplyResult, error) {
 	models, contextWindows, prefs := CodexRuleInputs(cfg, req.Prefs)
-	codexBaseURL := strings.TrimRight(baseURL, "/") + "/tingly/codex"
+	codexBaseURL := codexEndpoint(baseURL)
 	apiKey := cfg.GetModelToken()
 
 	var (
@@ -155,7 +155,7 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 // model entries in it.
 func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload, models map[string]interface{}) {
 	models = BuildOpenCodeModels(ScenarioRuleModels(cfg, typ.ScenarioOpenCode))
-	return BuildOpenCodeConfig(strings.TrimRight(baseURL, "/")+"/tingly/opencode", cfg.GetModelToken(), models), models
+	return BuildOpenCodeConfig(openCodeEndpoint(baseURL), cfg.GetModelToken(), models), models
 }
 
 // ApplyOpenCode merges tb's provider into ~/.config/opencode/opencode.json.
@@ -193,7 +193,7 @@ func ApplyDsh(cfg *serverconfig.Config, baseURL string, prefs *DshPrefs) (*DshAp
 		prefs = DefaultDshPrefs()
 	}
 	models := ScenarioRuleModels(cfg, typ.ScenarioDsh)
-	settings, err := ApplyDshSettings(strings.TrimRight(baseURL, "/")+"/tingly/dsh", models, prefs)
+	settings, err := ApplyDshSettings(dshEndpoint(baseURL), models, prefs)
 	if err != nil {
 		return nil, err
 	}
@@ -203,3 +203,11 @@ func ApplyDsh(cfg *serverconfig.Config, baseURL string, prefs *DshPrefs) (*DshAp
 	}
 	return &DshApplyResult{Settings: *settings, Credentials: *creds, Models: models}, nil
 }
+
+func openCodeEndpoint(baseURL string) string {
+	return strings.TrimRight(baseURL, "/") + "/tingly/opencode"
+}
+
+func codexEndpoint(baseURL string) string { return strings.TrimRight(baseURL, "/") + "/tingly/codex" }
+
+func dshEndpoint(baseURL string) string { return strings.TrimRight(baseURL, "/") + "/tingly/dsh" }

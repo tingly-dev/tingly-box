@@ -9,7 +9,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/toolconfig"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // GetDshConfig reads the values previously applied to the user's
@@ -91,40 +90,12 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, DshConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = toolconfig.DefaultDshPrefs()
-	}
-
-	models := toolconfig.ScenarioRuleModels(cfg, typ.ScenarioDsh)
-
-	dshBaseURL := baseURL + "/tingly/dsh"
-	apiKey := h.config.GetModelToken()
-
-	settingsYaml, err := toolconfig.RenderDshSettingsYAML(dshBaseURL, models, prefs)
+	preview, err := toolconfig.PreviewDsh(cfg, baseURL, req.Preferences)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to render settings: " + err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{Message: err.Error()})
 		return
 	}
-
-	credentialsYamlBytes, err := toolconfig.RenderDshCredentialsYAML(apiKey)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, DshConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to render credentials: " + err.Error(),
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, DshConfigPreviewResponse{
-		Success:         true,
-		SettingsYaml:    string(settingsYaml),
-		CredentialsYaml: string(credentialsYamlBytes),
-		Models:          models,
-	})
+	c.JSON(http.StatusOK, DshConfigPreviewResponse{Success: true, SettingsYaml: preview.SettingsYAML, CredentialsYaml: preview.CredentialsYAML, Models: preview.Models})
 }
 
 // RestoreDshConfig rolls back dsh config files to their most recent backup.

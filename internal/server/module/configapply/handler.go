@@ -1,12 +1,10 @@
 package configapply
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
@@ -422,102 +420,12 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, OpenCodeConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	configBaseURL := baseURL + "/tingly/opencode"
-
-	// Use the model token from config (tingly-box- prefixed JWT)
-	apiKey := h.config.GetModelToken()
-
-	// The config ApplyOpenCode writes, pointed at the manual address.
-	configPayload, models := toolconfig.OpenCodeConfig(cfg, baseURL)
-
-	configJSON, err := json.MarshalIndent(configPayload, "", "  ")
+	preview, err := toolconfig.PreviewOpenCode(cfg, baseURL)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, OpenCodeConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to generate config JSON: " + err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, OpenCodeConfigPreviewResponse{Message: err.Error()})
 		return
 	}
-
-	// Marshal models to JSON for the script
-	modelsJSON, err := json.Marshal(models)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, OpenCodeConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to marshal models: " + err.Error(),
-		})
-		return
-	}
-
-	// Generate Windows script
-	scriptWindows := generateOpenCodeScript(configBaseURL, apiKey, string(modelsJSON), "windows")
-
-	// Generate Unix script
-	scriptUnix := generateOpenCodeScript(configBaseURL, apiKey, string(modelsJSON), "unix")
-
-	c.JSON(http.StatusOK, OpenCodeConfigPreviewResponse{
-		Success:    true,
-		ConfigJSON: string(configJSON),
-		ScriptWin:  scriptWindows,
-		ScriptUnix: scriptUnix,
-	})
-}
-
-// generateOpenCodeScript generates a setup script for OpenCode configuration
-// modelsJSON is a JSON string of the models map
-func generateOpenCodeScript(configBaseURL, apiKey, modelsJSON, platform string) string {
-	nodeCode := fmt.Sprintf(`const fs = require("fs");
-const path = require("path");
-const os = require("os");
-
-const homeDir = os.homedir();
-const configDir = path.join(homeDir, ".config", "opencode");
-const configPath = path.join(configDir, "opencode.json");
-
-// Create config directory if it doesn't exist
-if (!fs.existsSync(configDir)) {
-    fs.mkdirSync(configDir, { recursive: true });
-}
-
-const models = %s;
-
-const newProvider = {
-    "tingly-box": {
-        "name": "tingly-box",
-        "npm": "@ai-sdk/anthropic",
-        "options": {
-            "baseURL": "%s",
-            "apiKey": "%s"
-        },
-        "models": models
-    }
-};
-
-let existingConfig = {};
-if (fs.existsSync(configPath)) {
-    const content = fs.readFileSync(configPath, "utf-8");
-    existingConfig = JSON.parse(content);
-}
-
-// Merge providers
-const newConfig = {
-    ...existingConfig,
-    "$schema": existingConfig["$schema"] || "https://opencode.ai/config.json",
-    "provider": {
-        ...(existingConfig.provider || {}),
-        ...newProvider
-    }
-};
-
-fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 2));
-console.log("OpenCode config written to", configPath);`, modelsJSON, configBaseURL, apiKey)
-
-	if platform == "windows" {
-		return "# PowerShell - Run in PowerShell\nnode -e @\"\n" + nodeCode + "\n\"@"
-	}
-	// Unix - escape single quotes
-	escapedCode := strings.ReplaceAll(nodeCode, "'", "'\\''")
-	return "# Bash - Run in terminal\nnode -e '" + escapedCode + "'"
+	c.JSON(http.StatusOK, OpenCodeConfigPreviewResponse{Success: true, ConfigJSON: preview.ConfigJSON, ScriptWin: preview.ScriptWin, ScriptUnix: preview.ScriptUnix})
 }
 
 // ApplyCodexConfigFromState applies the Codex CLI configuration derived from
@@ -630,58 +538,15 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	// The same inputs ApplyCodex writes.
-	models, contextWindows, prefs := toolconfig.CodexRuleInputs(cfg, req.Preferences)
-
-	codexBaseURL := baseURL + "/tingly/codex"
-	apiKey := h.config.GetModelToken()
-
-	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
-
-	// Hybrid mode embeds the gateway token in the provider stanza; other modes
-	// keep it in auth.json, so config.toml carries no bearer token.
-	configBearerToken := ""
-	if toolconfig.CodexAuthMode(req.AuthMode) == toolconfig.CodexAuthHybrid {
-		configBearerToken = apiKey
-	}
-	tomlBytes, err := toolconfig.RenderCodexConfigTOML(codexBaseURL, models, prefs, writeCatalog, configBearerToken, req.RespectSystemProxy != nil && *req.RespectSystemProxy)
+	preview, err := toolconfig.PreviewCodex(cfg, baseURL, toolconfig.CodexApply{
+		Prefs: req.Preferences, WriteCatalog: req.WriteCatalog == nil || *req.WriteCatalog,
+		AuthMode: toolconfig.CodexAuthMode(req.AuthMode), RespectSystemProxy: req.RespectSystemProxy,
+	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{
-			Success: false,
-			Message: "Failed to render config: " + err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{Message: err.Error()})
 		return
 	}
-
-	// In hybrid mode auth.json keeps the native ChatGPT login (or is left
-	// untouched), so there is no OPENAI_API_KEY to preview here — the UI shows
-	// an explanatory note instead of a token.
-	authJSON := ""
-	if toolconfig.CodexAuthMode(req.AuthMode) != toolconfig.CodexAuthHybrid {
-		authBytes, err := json.MarshalIndent(map[string]string{"OPENAI_API_KEY": apiKey}, "", "  ")
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, CodexConfigPreviewResponse{
-				Success: false,
-				Message: "Failed to render auth: " + err.Error(),
-			})
-			return
-		}
-		authJSON = string(authBytes)
-	}
-
-	resp := CodexConfigPreviewResponse{
-		Success:    true,
-		ConfigToml: string(tomlBytes),
-		AuthJson:   authJSON,
-		Models:     models,
-	}
-	if writeCatalog && len(models) > 0 {
-		catalogBytes, err := toolconfig.RenderCodexModelCatalogWithPrefs(models, contextWindows, prefs)
-		if err == nil {
-			resp.CatalogJson = string(catalogBytes)
-		}
-	}
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, CodexConfigPreviewResponse{Success: true, ConfigToml: preview.ConfigTOML, AuthJson: preview.AuthJSON, CatalogJson: preview.CatalogJSON, Models: preview.Models})
 }
 
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
