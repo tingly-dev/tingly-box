@@ -22,6 +22,9 @@ export interface NavItemBase {
      */
     sectionActionFor?: string;
     /** A second icon button on that header, next to the "+" (Design's Trash). */
+    /** Where the header's title links to (Design's overview). */
+    sectionTo?: string;
+    sectionToLabel?: string;
     sectionExtra?: { path: string; label: string; icon: ReactNode };
     /**
      * Optional short status count rendered right-aligned on the label's own

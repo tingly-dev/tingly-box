@@ -22,7 +22,7 @@ import MobileShell from './MobileShell';
 import { hasSubPages, subPageGroups } from './mobileSubPages';
 
 const pathsOf = (item: ActivityItem) =>
-    (item.children ?? []).filter((c): c is NavItemBase => c.type !== 'divider' && !c.path.startsWith('#') && !c.hidden).map((c) => c.path);
+    (item.children ?? []).filter((c): c is NavItemBase => c.type !== 'divider' && !c.path.startsWith('#') && !c.hidden).flatMap((c) => [c.path, ...(c.sectionTo ? [c.sectionTo] : []), ...(c.sectionExtra ? [c.sectionExtra.path] : [])]);
 
 const activities = () => renderHook(() => useActivityItems()).result.current.filter((i) => !i.sidebar && pathsOf(i).length > 1);
 const subPageActivities = ['dashboard', 'scenario', 'design', 'credential', 'system'];

@@ -109,7 +109,7 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         }
         expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
-            enabled === 'true' ? ['/design/new/blank', '/design'] : []);
+            enabled === 'true' ? ['/design/new/blank'] : []);
         // Image ends with the assistant and the library; Design (no recent designs, so no inner rule) with All designs; Trash is a header button.
         const blocks = groupBlocks(items.find(i => i.key === 'design')!.children!);
         const shape = blocks.map(b => b.kind === 'group'
@@ -117,7 +117,7 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
             : b.item.type === 'divider' ? 'divider' : b.item.path);
         expect(shape[0]).toEqual(['/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library']);
         expect(shape.slice(1)).toEqual(enabled === 'true'
-            ? ['divider', ['/design/new/blank', '/design']]
+            ? ['divider', ['/design/new/blank']]
             : ['divider', '#enable-design']);
     } finally { enableDesign = false; }
 });
@@ -129,9 +129,9 @@ it('uses a distinct sidebar icon for each project kind', () => {
         const { result, unmount } = renderHook(() => useActivityItems());
         const children = result.current.find(i => i.key === 'design')!.children!;
         const rows = children.filter(i => i.type !== 'divider');
-        // With recent designs, a rule sets All designs off from them.
+        // The overview and Trash are header links, not rows.
         const design = groupBlocks(children).find(b => b.kind === 'group' && b.header.path === '/design/new/blank');
-        expect(design?.kind === 'group' && design.items.map(i => i.type === 'divider' ? 'sub' : i.path).slice(-2)).toEqual(['sub', '/design']);
+        expect(design?.kind === 'group' && design.items.map(i => i.type === 'divider' ? 'sub' : i.path).slice(-2)).toEqual(['/design/docs', '/design/motion']);
         const icons = kinds.map(kind => renderToStaticMarkup(rows.find(row => row.path === `/design/${kind}`)!.icon));
         unmount();
         expect(new Set(icons).size).toBe(kinds.length);

@@ -330,7 +330,8 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                     ...(enableDesign ? ([
                         { type: 'divider' },
-                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), sectionExtra: { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash sx={{ fontSize: 18 }} /> }, icon: <IconPlus sx={{ fontSize: 18 }} /> },
+                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), sectionTo: '/design', sectionToLabel: t('designWorkspace.projects'),
+                            match: path => path === '/design' || path === '/design/trash/list' || path.startsWith('/design/new/'), sectionExtra: { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash sx={{ fontSize: 18 }} /> }, icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...(designsExpanded ? designProjects : designProjects.filter((p, i) => i < DESIGN_FOLDED_COUNT || pathname === `/design/${p.name}`)).map((p): NavItem => ({
                             path: `/design/${p.name}`, label: p.title || p.name,
                             hint: `${p.title || p.name} · ${getProjectKindInfo(p.kind, { locale }).label}`, icon: <ProjectIcon kind={p.kind} />,
@@ -339,9 +340,6 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                             path: '#designs-toggle', onActivate: toggleDesigns, icon: <IconMore />,
                             label: designsExpanded ? t('designWorkspace.showLess') : t('designWorkspace.showAll', { count: designProjects.length }),
                         } satisfies NavItem] : []),
-                        // The designs, then the page over all of them, the same rule as Image's.
-                        ...(designProjects.length > 0 ? [{ type: 'divider', sub: true } satisfies NavItem] : []),
-                        { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />, match: path => path === '/design' },
                     ] satisfies NavItem[]) : ([
                         { type: 'divider' },
                         { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },
