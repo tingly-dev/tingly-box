@@ -10,7 +10,7 @@ import { downloadAndExtractZip, extractZipFile } from "../shared/download.js";
 import { DEFAULT_ARGS, IS_NPX, downloadFailureHints, sourceArgs } from "../shared/entry.js";
 import { execBinary } from "../shared/exec.js";
 import { launchGui } from "../shared/gui.js";
-import { findPlatformPackage, platformPackageName } from "../shared/platform.js";
+import { findPlatformPackage, platformPackageName, usesMusl } from "../shared/platform.js";
 import { parseTransportVersion } from "../shared/transport.js";
 
 // Configuration for binary downloads
@@ -75,7 +75,7 @@ async function getPlatformArchAndBinary() {
 		if (arch === "arm64") archDir = "arm64";
 		else archDir = "amd64";
 	} else if (platform === "linux") {
-		platformDir = "linux";
+		platformDir = usesMusl() ? "linux-musl" : "linux";
 		if (arch === "x64") archDir = "amd64";
 		else if (arch === "ia32") archDir = "386";
 		else archDir = arch; // fallback
@@ -125,7 +125,7 @@ async function getPlatformArchAndBinary() {
 
 	// Use branch name for caching
 	const cacheRoot = join(cacheDir(), "tingly-box");
-	const tinglyBinDir = join(cacheRoot, branchName, "bin");
+	const tinglyBinDir = join(cacheRoot, branchName, platformDir === "linux-musl" ? "bin-musl" : "bin");
 
 	// Create the binary directory
 	try {
@@ -157,7 +157,12 @@ async function getPlatformArchAndBinary() {
 					console.log(`ℹ️  The npm platform package is unavailable; the binary must be downloaded from GitHub.`);
 				}
 			}
-			await downloadAndExtractZip(downloadUrl, tinglyBinDir, { hints: source.hints, quietExtraction: true });
+			await downloadAndExtractZip(downloadUrl, tinglyBinDir, {
+				hints: source.hints,
+				quietExtraction: true,
+				// Historical releases shipped a single static Linux binary.
+				fallbackUrl: platformDir === "linux-musl" ? downloadUrl.replace("tingly-box-linux-musl-", "tingly-box-linux-") : undefined,
+			});
 			if (!existsSync(binaryPath)) {
 				console.error(`❌ The release ZIP did not contain the expected binary: ${binaryPath}`);
 				process.exit(1);

@@ -16,5 +16,5 @@ xin frontend pnpm build
 x mkdir -p "$ROOT/internal/web/dist"
 x cp -R "$ROOT/frontend/dist/." "$ROOT/internal/web/dist/"
 bin_dir="$(mktemp -d "${TMPDIR:-/tmp}/tingly-box-e2e-bin.XXXXXX")"
-x go build -o "$bin_dir/tingly-box" ./cli/tingly-box
+x ./build/cli-go.sh build -o "$bin_dir/tingly-box" ./cli/tingly-box
 xin frontend env TB_BIN="$bin_dir/tingly-box" TMPDIR="${E2E_TMPDIR:-${TMPDIR:-/tmp}}" node --test e2e/config-apply.e2e.mjs

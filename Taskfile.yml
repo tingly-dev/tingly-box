@@ -113,11 +113,11 @@ tasks:
       # --no-daemon: start now backgrounds by default, but local dev wants the
       # server running in the foreground so `task start`/`task dev` keep
       # streaming logs to this terminal instead of forking and exiting.
-      - go run ./cli/tingly-box --verbose start --debug --port 12580 --browser=false --pprof --no-daemon
+      - ./build/cli-go.sh run ./cli/tingly-box --verbose start --debug --port 12580 --browser=false --pprof --no-daemon
 
   restart:
     cmds:
-      - go run ./cli/tingly-box --verbose restart --debug --port 12580 --browser=false --pprof --no-daemon
+      - ./build/cli-go.sh run ./cli/tingly-box --verbose restart --debug --port 12580 --browser=false --pprof --no-daemon
 
   swagger:
     aliases:
@@ -125,7 +125,7 @@ tasks:
     cmds:
       - |
         # Generate OpenAPI v3 schema directly without starting the server
-        go run ./cli/tingly-box swagger
+        ./build/cli-go.sh run ./cli/tingly-box swagger
 
   codegen:
     # openapi.json (Go) and node_modules (pnpm) don't depend on each other, so
@@ -206,13 +206,13 @@ tasks:
     desc: Run the Python SDK's end-to-end test against a freshly built tb
     cmds:
       - |
-        # Builds tb (plain `go build`, no web UI needed) into a temp dir and
+        # Builds tb (no web UI needed) into a temp dir and
         # runs sdk/python/tests/test_e2e_tb.py against it: a real tb between
         # a client and in-process plugins (see .design/python-sdk.md).
         # Stdlib only — no pip install needed.
         BIN_DIR="$(mktemp -d)"
         trap 'rm -rf "$BIN_DIR"' EXIT
-        go build -o "$BIN_DIR/tb" ./cli/tingly-box
+        ./build/cli-go.sh build -o "$BIN_DIR/tb" ./cli/tingly-box
         cd sdk/python && TINGLY_TB_BIN="$BIN_DIR/tb" python3 -m unittest discover tests -p test_e2e_tb.py -v
 
   go:build:
@@ -242,14 +242,10 @@ tasks:
           BINARY_EXT=".exe"
         fi
 
-        # Set CGO_ENABLED: 1 for all platform
-        CGO_ENABLED=1
-
-
         # Build with ldflags
         mkdir -p build
         LDFLAGS="-X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.buildTime=${BUILD_TIME} -X main.goVersion=${GO_VERSION} -X main.platform=${PLATFORM}"
-        CGO_ENABLED=${CGO_ENABLED} GOOS={{.OS}} GOARCH={{.ARCH}} go build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}}${BINARY_EXT} ./cli/tingly-box
+        GOOS={{.OS}} GOARCH={{.ARCH}} ./build/cli-go.sh build -ldflags="${LDFLAGS}" -o ./build/{{.CLI_BIN_NAME}}${BINARY_EXT} ./cli/tingly-box
 
   go:test:
     cmds:

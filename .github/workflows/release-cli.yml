@@ -1,6 +1,6 @@
 name: Release CLI
 
-# The CLI half of a release: build the six CLI binaries around the shared
+# The CLI half of a release: build the eight CLI binaries around the shared
 # frontend build, gate on the harness, publish the GitHub release (the zips +
 # checksums.txt), announce the CLI npm publish (npm.yml is run by hand, with
 # parameters of your choosing) and verify the result (verify-release-cli.yml). The
@@ -14,6 +14,10 @@ name: Release CLI
 on:
   workflow_call:
     inputs:
+      cli_cgo:
+        description: 'Use the legacy cgo SQLite driver for CLI binaries'
+        type: boolean
+        default: false
       release_tag:
         description: 'Release tag (e.g., v0.20250101.0)'
         required: true
@@ -25,6 +29,10 @@ on:
         default: false
   workflow_dispatch:
     inputs:
+      cli_cgo:
+        description: 'Use the legacy cgo SQLite driver for CLI binaries'
+        type: boolean
+        default: false
       release_tag:
         description: 'Release tag (e.g., v0.20250101.0)'
         required: true
@@ -49,6 +57,7 @@ jobs:
     if: ${{ !failure() && !cancelled() }}
     env:
       RELEASE_TAG: ${{ inputs.release_tag }}
+      CGO_ENABLED: ${{ inputs.cli_cgo && '1' || '0' }}
     runs-on: ${{ matrix.runs-on }}
     strategy:
       matrix:
@@ -60,8 +69,17 @@ jobs:
           - goos: linux
             goarch: arm64
             suffix: linux-arm64
+            runs-on: ubuntu-24.04-arm
+          - goos: linux
+            goarch: amd64
+            suffix: linux-musl-amd64
+            libc: musl
             runs-on: ubuntu-22.04
-            cross_compile: true
+          - goos: linux
+            goarch: arm64
+            suffix: linux-musl-arm64
+            libc: musl
+            runs-on: ubuntu-24.04-arm
           - goos: darwin
             goarch: amd64
             suffix: macos-amd64
@@ -79,8 +97,7 @@ jobs:
             goarch: arm64
             suffix: windows-arm64
             exe: .exe
-            runs-on: ubuntu-22.04
-            cross_compile: true
+            runs-on: ${{ inputs.cli_cgo && 'ubuntu-22.04' || 'windows-11-arm' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -108,7 +125,7 @@ jobs:
           path: |
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
-          key: go-${{ matrix.suffix }}-${{ hashFiles('**/go.sum') }}
+          key: go-${{ matrix.suffix }}-${{ hashFiles('**/go.sum', 'build/cli.sum') }}
           restore-keys: |
             go-${{ matrix.suffix }}-
 
@@ -118,99 +135,45 @@ jobs:
           name: frontend-dist
           path: internal/web/dist/
 
-      - name: Install musl toolchain (for amd64 static linking)
-        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
-        run: |
-          sudo apt-get update -qq || echo "done"
-          sudo apt-get install -y -qq musl-tools musl-dev  || echo "done"
+      - name: Install static Linux toolchain
+        if: inputs.cli_cgo && matrix.goos == 'linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
 
-      - name: Install zig (for arm64 cross-compilation)
-        if: matrix.cross_compile == true
+      - name: Install Zig for cgo Windows ARM64
+        if: inputs.cli_cgo && matrix.goos == 'windows' && matrix.goarch == 'arm64'
         run: |
           wget -q https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
           tar -xf zig-linux-x86_64-0.13.0.tar.xz
-          echo "$PWD/zig-linux-x86_64-0.13.0" >> $GITHUB_PATH
+          echo "$PWD/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
 
-      - name: Build Go binary (${{ matrix.suffix }})
+      - name: Build CLI
+        if: matrix.goos != 'darwin'
         shell: bash
-        run: |
-          # Create build directory
-          mkdir -p dist
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          SQLITE_LIBC: ${{ matrix.libc || 'glibc' }}
+        run: .github/scripts/build-cli.sh
 
-          # Get build info
-          VERSION="${{ env.RELEASE_TAG }}"
-          GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo 'unknown')"
-          BUILD_TIME="$(date -u '+%Y-%m-%d-%H-%M-%S' 2>/dev/null || echo 'unknown')"
-          GO_VERSION="$(go version | awk '{print $3}' | sed 's/go//' 2>/dev/null || echo 'unknown')"
-          PLATFORM="${{ matrix.goos }}/${{ matrix.goarch }}"
-
-          # Build with optimized ldflags
-          # -s: strip symbol table
-          # -w: strip DWARF debug info
-          # -X: for metadata
-          LDFLAGS="-s -w"
-          LDFLAGS+=" -X main.version=${VERSION}"
-          LDFLAGS+=" -X main.gitCommit=${GIT_COMMIT}"
-          LDFLAGS+=" -X main.buildTime=${BUILD_TIME}"
-          LDFLAGS+=" -X main.goVersion=${GO_VERSION}"
-          LDFLAGS+=" -X main.platform=${PLATFORM}"
-
-          # Configure build flags based on platform
-          # An empty value is a valid "no tags". Never quote inside the value:
-          # `-tags 'x'` hands go a tag literally named 'x' (with the quotes).
-          BUILD_TAGS="-tags="
-          LDFLAGS_EXT=""
-
-          if [ "${{ matrix.goos }}" == "linux" ]; then
-            if [ "${{ matrix.goarch }}" == "amd64" ]; then
-              # Static linking with musl for Linux amd64
-              BUILD_TAGS="-tags=sqlite_omit_load_extension"
-              LDFLAGS_EXT="-linkmode external -extldflags \"-static\""
-              CC=musl-gcc
-              export CC
-            elif [ "${{ matrix.goarch }}" == "arm64" ]; then
-              # Use zig for cross-compilation with musl (static)
-              CC="zig cc -target aarch64-linux-musl"
-              CXX="zig c++ -target aarch64-linux-musl"
-              export CC CXX
-              BUILD_TAGS="-tags=sqlite_omit_load_extension"
-              LDFLAGS_EXT="-linkmode external -extldflags \"-static\""
-            fi
-          elif [ "${{ matrix.goos }}" == "windows" ] && [ "${{ matrix.goarch }}" == "arm64" ]; then
-            # Cross-compile Windows on ARM (e.g. Snapdragon) via zig.
-            # Link statically so the bare .exe carries no mingw runtime DLL
-            # dependency (libwinpthread/libssp), matching the linux-arm64 leg.
-            CC="zig cc -target aarch64-windows-gnu"
-            CXX="zig c++ -target aarch64-windows-gnu"
-            export CC CXX
-            BUILD_TAGS="-tags=sqlite_omit_load_extension"
-            LDFLAGS_EXT="-linkmode external -extldflags \"-static\""
-          fi
-
-          # Build with optimizations
-          CGO_ENABLED=1 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
-            go build \
-            "${BUILD_TAGS}" \
-            -ldflags="${LDFLAGS} ${LDFLAGS_EXT}" \
-            -trimpath \
-            -o ./dist/tingly-box${{ matrix.exe }} \
-            ./cli/tingly-box
-
-          # Make binary executable for non-Windows
-          [ "${{ matrix.goos }}" != "windows" ] && chmod +x ./dist/tingly-box${{ matrix.exe }} || true
-
-      # macOS: Developer ID + notarization when the APPLE_* secrets are set,
-      # else ad hoc; both with the macvm entitlement (.design/macos-signing.md).
-      - name: Sign (macOS)
+      - name: Build and sign macOS CLI
         if: matrix.goos == 'darwin'
         shell: bash
         env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: build/darwin/sign.sh release dist/tingly-box dev.tingly.box.cli
+        run: build/darwin/sign.sh release-cli dist/tingly-box dev.tingly.box.cli
+
+      - name: Check SQLite persistence in release binary
+        if: ${{ !(inputs.cli_cgo && matrix.goos == 'windows' && matrix.goarch == 'arm64') }}
+        shell: bash
+        env:
+          SQLITE_LIBC: ${{ matrix.libc }}
+        run: .github/scripts/smoke-cli.sh ./dist/tingly-box${{ matrix.exe }}
 
       - name: Upload build artifact (${{ matrix.suffix }})
         uses: actions/upload-artifact@v7
