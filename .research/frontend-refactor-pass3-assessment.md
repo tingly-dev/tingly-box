@@ -58,7 +58,9 @@ In `src`, `components/` (241 files) is almost as big as `pages/` (259). `feature
 - **Four error contracts:** `{success,error}`, thrown `Error` with status/body, `ApiError`, and per-site handling.
 - **State:** the host uses 14 contexts plus `useEffect`/`useState` and `setInterval` polling (17 files, not all gated on visibility). Projects uses `useSyncExternalStore` stores plus SSE. There is no react-query. Two patterns can coexist by package; what matters is one client and one error contract per side.
 
-### 4. Very large files (beyond about 900 lines)
+### 4. Very large files (beyond about 900 lines): not a goal in itself
+
+User decision (2026-12-24): a big file is fine if its contents belong together. Splitting is not a workstream. Split only when a file holds unrelated things, as part of a placement move (workstream 1) or a dedup (workstream 4).
 - **Mock fixtures:**
   - `mocks/handlers.ts`: 5,021 lines, 170 routes.
   - `mocks/projectsHandlers.ts`: 1,543 lines.
@@ -119,10 +121,7 @@ Ranked by value and risk.
    - Host model-dialog glue to one hook.
    - Old D6/D7/D8/D9/D11/D15.
    - Some of these are visible: screenshots are required per PR, and pixel differences need the user's approval.
-5. **Large file splits**
-   - `ProjectSettingsDialog`, `Transcript`, `ThreadPanel`, `ProjectPage`, `ClaudeCodeQuickConfig`, the image dialogs.
-   - Pure extraction: sub-components and hooks in sibling files, no behaviour change, tests first where coverage is thin.
-   - Mind the transcript memo trap (memory `frontend-perf-measure`).
+5. ~~Large file splits~~: dropped, see §4.
 6. **Mocks and tests**
    - Split `mocks/handlers.ts` per domain.
    - Add a mock-versus-`openapi.json` route test.
