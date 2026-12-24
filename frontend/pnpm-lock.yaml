@@ -140,8 +140,8 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(jsdom@30.1.3)(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(typescript@5.9.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.27.4)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.27.4))
     optionalDependencies:
       '@wailsio/runtime':
-        specifier: 3.0.0
-        version: 3.0.0
+        specifier: 3.2.0
+        version: 3.2.0
 
   packages/mannequin:
     dependencies:
@@ -1339,8 +1339,8 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@wailsio/runtime@3.0.0':
-    resolution: {integrity: sha512-NkFJXYWD/4Y3TcHAqfIeST4oybtwv9dVWTmriZTMFbINYiQ2FB3Wr4MjsQ7o0BNynEj2GslmUisNejnixEmLVQ==, tarball: https://registry.npmjs.org/@wailsio/runtime/-/runtime-3.0.0.tgz}
+  '@wailsio/runtime@3.2.0':
+    resolution: {integrity: sha512-13shM2DTd25Bpdd2eYyipB/LaZirAboOc6fx2fUl0c8F4n0pVHvUplwyH9k7xLjxBsEhlaMh9RHnUKMR0H6IrA==, tarball: https://registry.npmjs.org/@wailsio/runtime/-/runtime-3.2.0.tgz}
 
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
@@ -3374,7 +3374,7 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@wailsio/runtime@3.0.0':
+  '@wailsio/runtime@3.2.0':
     optional: true
 
   agent-base@7.1.4: {}
