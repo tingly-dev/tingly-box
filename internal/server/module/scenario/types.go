@@ -1,7 +1,7 @@
 package scenario
 
 import (
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -48,14 +48,14 @@ type ProfileUpdateRequest struct {
 
 // ProfileClaudeConfigRequest updates the selected overrides for one Claude Code profile.
 type ProfileClaudeConfigRequest struct {
-	Preferences  *agent.ClaudeCodePrefs `json:"preferences" binding:"required"`
+	Preferences  *toolconfig.ClaudeCodePrefs `json:"preferences" binding:"required"`
 	DefaultMode  string                 `json:"defaultMode,omitempty"`
 	OverrideKeys *[]string              `json:"overrideKeys,omitempty" description:"Explicitly overridden fields. An empty list restores inheritance; omitting the list updates by comparing preferences with the base."`
 }
 
 type ProfileClaudeConfigData struct {
-	BasePreferences      agent.ClaudeCodePrefs `json:"basePreferences"`
-	Preferences          agent.ClaudeCodePrefs `json:"preferences"`
+	BasePreferences      toolconfig.ClaudeCodePrefs `json:"basePreferences"`
+	Preferences          toolconfig.ClaudeCodePrefs `json:"preferences"`
 	InheritedDefaultMode string                `json:"inheritedDefaultMode"`
 	DefaultMode          string                `json:"defaultMode"`
 	OverrideKeys         []string              `json:"overrideKeys"`

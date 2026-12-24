@@ -7,7 +7,7 @@ import (
 	"context"
 	"strings"
 
-	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
@@ -81,8 +81,8 @@ func (h *Host) Models(context.Context) ([]projectsapp.Model, error) {
 // ThreadEnv points the coordinator's and each thread's Claude Code at the
 // gateway the same way @cc does, through the shared agent config resolver.
 func (h *Host) ThreadEnv(ctx context.Context) ([]string, string) {
-	resolved, err := tbagent.ResolveAgentConfig(h.cfg, tbagent.AgentConfigRequest{
-		Preset:       tbagent.AgentConfigDefault,
+	resolved, err := toolconfig.ResolveAgentConfig(h.cfg, toolconfig.AgentConfigRequest{
+		Preset:       toolconfig.AgentConfigDefault,
 		ScenarioPath: string(typ.ScenarioClaudeCode),
 		BaseURL:      h.baseURL(),
 		APIKey:       h.cfg.GetModelToken(),

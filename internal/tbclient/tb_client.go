@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -62,8 +62,8 @@ func NewTBClient(cfg *serverconfig.Config) *TBClientImpl {
 func (c *TBClientImpl) GetClaudeCodeEnv(ctx context.Context) ([]string, error) {
 	baseURL := c.config.LocalBaseURL()
 
-	resolved, err := tbagent.ResolveAgentConfig(c.config, tbagent.AgentConfigRequest{
-		Preset:       tbagent.AgentConfigDefault,
+	resolved, err := toolconfig.ResolveAgentConfig(c.config, toolconfig.AgentConfigRequest{
+		Preset:       toolconfig.AgentConfigDefault,
 		ScenarioPath: string(typ.ScenarioClaudeCode),
 		BaseURL:      baseURL,
 		APIKey:       c.config.GetModelToken(),
@@ -97,8 +97,8 @@ func (c *TBClientImpl) GetClaudeCodeSettingsPathForProfile(ctx context.Context, 
 	apiKey := c.config.GetModelToken()
 	scenarioPath := string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, meta.ID))
 
-	_, settingsPath, err := tbagent.MaterializeAgentConfig(c.config, tbagent.AgentConfigRequest{
-		Preset:       tbagent.AgentConfigProfile,
+	_, settingsPath, err := toolconfig.MaterializeAgentConfig(c.config, toolconfig.AgentConfigRequest{
+		Preset:       toolconfig.AgentConfigProfile,
 		ScenarioPath: scenarioPath,
 		Profile:      &meta,
 		BaseURL:      baseURL,
@@ -149,7 +149,7 @@ type claudeCodeModels struct {
 // resolveClaudeCodeModels resolves the per-tier request models of the main
 // claude_code scenario through the same resolver as the settings file.
 func (c *TBClientImpl) resolveClaudeCodeModels() claudeCodeModels {
-	m, _ := tbagent.ClaudeCodeSlotModels(c.config, string(typ.ScenarioClaudeCode), false)
+	m, _ := toolconfig.ClaudeCodeSlotModels(c.config, string(typ.ScenarioClaudeCode), false)
 	return claudeCodeModels{
 		def:      m["ANTHROPIC_MODEL"],
 		haiku:    m["ANTHROPIC_DEFAULT_HAIKU_MODEL"],

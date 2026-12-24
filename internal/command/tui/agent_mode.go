@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -29,23 +29,23 @@ func RunAgentMode(cfg *serverconfig.Config) error {
 
 // pickAgent renders the list of all agents from ListAgentInfo, annotating
 // each with whether a routing rule is currently wired up for it.
-func pickAgent(cfg *serverconfig.Config) (*agent.AgentInfo, error) {
-	infos := agent.ListAgentInfo()
+func pickAgent(cfg *serverconfig.Config) (*toolconfig.AgentInfo, error) {
+	infos := toolconfig.ListAgentInfo()
 	if len(infos) == 0 {
 		fmt.Println(descStyle.Render("No agents registered."))
 		Pause("")
 		return nil, nil
 	}
 
-	items := make([]SelectItem[agent.AgentType], 0, len(infos)+1)
+	items := make([]SelectItem[toolconfig.AgentType], 0, len(infos)+1)
 	for _, info := range infos {
-		items = append(items, SelectItem[agent.AgentType]{
+		items = append(items, SelectItem[toolconfig.AgentType]{
 			Title:       info.Name,
 			Description: agentStatusLabel(cfg, info),
 			Value:       info.Type,
 		})
 	}
-	items = append(items, SelectItem[agent.AgentType]{Title: "Back", Value: ""})
+	items = append(items, SelectItem[toolconfig.AgentType]{Title: "Back", Value: ""})
 
 	r, err := Select("Agent:", items, SelectOptions{
 		Header:    titleStyle.Render("Tingly Box · TUI · Agent"),
@@ -58,13 +58,13 @@ func pickAgent(cfg *serverconfig.Config) (*agent.AgentInfo, error) {
 	if r.IsCancel() || r.IsBack() || r.Value == "" {
 		return nil, nil
 	}
-	if info, ok := agent.GetAgentInfo(r.Value); ok {
+	if info, ok := toolconfig.GetAgentInfo(r.Value); ok {
 		return &info, nil
 	}
 	return nil, nil
 }
 
-func agentStatusLabel(cfg *serverconfig.Config, info agent.AgentInfo) string {
+func agentStatusLabel(cfg *serverconfig.Config, info toolconfig.AgentInfo) string {
 	if cfg == nil {
 		return info.Description
 	}
@@ -87,7 +87,7 @@ func agentStatusLabel(cfg *serverconfig.Config, info agent.AgentInfo) string {
 	return "not configured"
 }
 
-func runAgentSubmenu(cfg *serverconfig.Config, info agent.AgentInfo) error {
+func runAgentSubmenu(cfg *serverconfig.Config, info toolconfig.AgentInfo) error {
 	for {
 		items := []SelectItem[string]{
 			{Title: "Apply", Description: "Pick provider + model and write config files", Value: "apply"},
@@ -122,14 +122,14 @@ func runAgentSubmenu(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	}
 }
 
-func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
+func agentApply(cfg *serverconfig.Config, info toolconfig.AgentInfo) error {
 	// Apply is fundamentally "point the agent CLI at tb" — it writes the
 	// agent's config files (e.g. ~/.claude/settings.json) so the agent
 	// talks to this box. Picking provider+model is a separate concern:
 	// it wires/updates the routing rule for the agent's scenario. The
 	// underlying ApplyAgent supports an empty provider/model ("config
 	// files only" mode), so we offer that here too.
-	req := &agent.ApplyAgentRequest{
+	req := &toolconfig.ApplyAgentRequest{
 		AgentType: info.Type,
 		Yes:       true,
 	}
@@ -157,7 +157,7 @@ func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
 		req.Model = model
 	}
 
-	if info.Type == agent.AgentTypeClaudeCode {
+	if info.Type == toolconfig.AgentTypeClaudeCode {
 		sl, err := Confirm("Install Claude Code status line script?", ConfirmOptions{DefaultYes: false, CanGoBack: true})
 		if err != nil || sl.IsCancel() {
 			return nil
@@ -168,7 +168,7 @@ func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
 		req.InstallStatusLine = sl.Value
 	}
 
-	res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", info.Name), func() (*agent.ApplyAgentResult, error) {
+	res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", info.Name), func() (*toolconfig.ApplyAgentResult, error) {
 		return usecase.NewAgentUseCase(cfg, "localhost").Apply(req)
 	})
 	if err != nil {
@@ -185,7 +185,7 @@ func agentApply(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	return nil
 }
 
-func agentShow(cfg *serverconfig.Config, info agent.AgentInfo) error {
+func agentShow(cfg *serverconfig.Config, info toolconfig.AgentInfo) error {
 	if cfg == nil {
 		return fmt.Errorf("global config not available")
 	}
@@ -214,7 +214,7 @@ func agentShow(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	return nil
 }
 
-func agentRestore(cfg *serverconfig.Config, info agent.AgentInfo) error {
+func agentRestore(cfg *serverconfig.Config, info toolconfig.AgentInfo) error {
 	fmt.Println(descStyle.Render("Files restored from their most recent backup:"))
 	for _, f := range info.ConfigFiles {
 		fmt.Println(descStyle.Render("  - " + f))
@@ -223,7 +223,7 @@ func agentRestore(cfg *serverconfig.Config, info agent.AgentInfo) error {
 	if err != nil || !cfm.IsConfirm() || !cfm.Value {
 		return nil
 	}
-	res, err := usecase.NewAgentUseCase(cfg, "localhost").Restore(&agent.RestoreAgentRequest{
+	res, err := usecase.NewAgentUseCase(cfg, "localhost").Restore(&toolconfig.RestoreAgentRequest{
 		AgentType: info.Type,
 		Yes:       true,
 	})

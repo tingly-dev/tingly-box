@@ -1,7 +1,7 @@
 package configapply
 
 import (
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 )
 
@@ -14,14 +14,14 @@ import (
 type ApplyClaudeConfigRequest struct {
 	InstallStatusLine bool `json:"installStatusLine,omitempty"`
 	// Preferences are required unless Reapply is set.
-	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
+	Preferences *toolconfig.ClaudeCodePrefs `json:"preferences,omitempty"`
 	DefaultMode string                 `json:"defaultMode,omitempty"`
 	// ShowThinkingSummaries controls the top-level showThinkingSummaries key in
-	// settings.json. nil falls back to agent.DefaultClaudeCodeShowThinkingSummaries.
+	// settings.json. nil falls back to toolconfig.DefaultClaudeCodeShowThinkingSummaries.
 	ShowThinkingSummaries *bool `json:"showThinkingSummaries,omitempty"`
 	// CoAuthoredBy controls both includeCoAuthoredBy and attribution in
 	// settings.json. nil, or the value the file already has, leaves them as
-	// written; a file that says nothing gets agent.DefaultClaudeCodeCoAuthoredBy
+	// written; a file that says nothing gets toolconfig.DefaultClaudeCodeCoAuthoredBy
 	// (off).
 	CoAuthoredBy *bool `json:"coAuthoredBy,omitempty"`
 	// Nil leaves the existing setting unchanged.
@@ -36,7 +36,7 @@ type ApplyClaudeConfigRequest struct {
 type PreviewClaudeConfigRequest struct {
 	// Preferences are the dialog's values; nil means what settings.json holds
 	// (tb's defaults for what a file tb has not applied leaves out).
-	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
+	Preferences *toolconfig.ClaudeCodePrefs `json:"preferences,omitempty"`
 	// Defaults previews tb's defaults instead (the dialog's reset).
 	Defaults bool `json:"defaults,omitempty"`
 	// BaseURL is the address the manual config points at (the one the
@@ -48,11 +48,11 @@ type PreviewClaudeConfigRequest struct {
 // apply writes (the rules' model slots and window in them) and the env.
 type ClaudeConfigPreviewResponse struct {
 	Success     bool                  `json:"success"`
-	Preferences agent.ClaudeCodePrefs `json:"preferences"`
+	Preferences toolconfig.ClaudeCodePrefs `json:"preferences"`
 	Env         map[string]string     `json:"env"`
 }
 
-const DefaultClaudeCodeDefaultMode = agent.DefaultClaudeCodeDefaultMode
+const DefaultClaudeCodeDefaultMode = toolconfig.DefaultClaudeCodeDefaultMode
 
 // ApplyConfigResponse is the response for ApplyClaudeConfig
 type ApplyConfigResponse struct {
@@ -77,7 +77,7 @@ type ClaudeCodeEnvResponse struct {
 type ClaudeConfigResponse struct {
 	Success               bool                  `json:"success"`
 	Exists                bool                  `json:"exists"`
-	Preferences           agent.ClaudeCodePrefs `json:"preferences"`
+	Preferences           toolconfig.ClaudeCodePrefs `json:"preferences"`
 	DefaultMode           string                `json:"defaultMode"`
 	InstallStatusLine     bool                  `json:"installStatusLine"`
 	ShowThinkingSummaries bool                  `json:"showThinkingSummaries"`
@@ -234,7 +234,7 @@ type WorkBuddyConfigPreviewResponse struct {
 }
 
 // RestoreConfigResponse is the response for the restore endpoints. It mirrors
-// the agent.RestoreAgentResult so callers can drive UI from the same data
+// the toolconfig.RestoreAgentResult so callers can drive UI from the same data
 // the CLI prints.
 type RestoreConfigResponse struct {
 	Success           bool     `json:"success"`

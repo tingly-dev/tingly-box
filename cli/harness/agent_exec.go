@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	internalagent "github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/protocoltest"
 )
@@ -159,7 +159,7 @@ func executeAgentCommand(agentType protocoltest.AgentType, prompt string, timeou
 
 // executeClaudeWithEnv writes settings.json and runs claude CLI against a pre-configured env.
 //
-// The settings env is built via internalagent.DefaultClaudeCodePrefs — the
+// The settings env is built via toolconfig.DefaultClaudeCodePrefs — the
 // same canonical defaults the GUI quick-config seeds from — so the harness
 // exercises the real Claude Code configuration shape (telemetry flags,
 // model routing vars) rather than a hand-rolled minimal subset.
@@ -179,7 +179,7 @@ func executeClaudeWithEnv(env *protocoltest.AgentTestEnv, prompt string, timeout
 	settingsPath := filepath.Join(settingsDir, "settings.json")
 	result.SettingsPath = settingsPath
 
-	claudeEnv, err := internalagent.DefaultClaudeCodePrefs().ToEnv(env.BaseURL(), env.ModelToken())
+	claudeEnv, err := toolconfig.DefaultClaudeCodePrefs().ToEnv(env.BaseURL(), env.ModelToken())
 	if err != nil {
 		return nil, fmt.Errorf("build claude env: %w", err)
 	}
@@ -286,7 +286,7 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 
 // executeOpenCodeWithEnv writes XDG config and runs opencode CLI against a pre-configured env.
 //
-// The opencode config is built via internalagent.BuildOpenCodeConfig — the
+// The opencode config is built via toolconfig.BuildOpenCodeConfig — the
 // same logic the production `agent apply` flow uses — so the harness exercises
 // the real provider layout (provider key "tingly-box", model map shape)
 // instead of a hand-rolled variant that could drift from production.
@@ -313,7 +313,7 @@ func executeOpenCodeWithEnv(env *protocoltest.AgentTestEnv, model string, prompt
 		return nil, fmt.Errorf("create opencode config dir: %w", err)
 	}
 
-	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]interface{}{
+	configContent := toolconfig.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]interface{}{
 		model: map[string]interface{}{"name": model},
 	})
 	configJSON, err := json.MarshalIndent(configContent, "", "  ")

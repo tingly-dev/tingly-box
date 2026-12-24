@@ -15,7 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -229,7 +229,7 @@ func TestProfileClaudeConfigLifecycle(t *testing.T) {
 	assert.Contains(t, initialResult.Body.String(), `"settingsExists":false`)
 
 	updateBody, err := json.Marshal(ProfileClaudeConfigRequest{
-		Preferences: &agent.ClaudeCodePrefs{
+		Preferences: &toolconfig.ClaudeCodePrefs{
 			ClaudeCodeMaxOutputTokens:        "64000",
 			ClaudeCodeMaxConcurrentSubagents: "4",
 		},
@@ -249,7 +249,7 @@ func TestProfileClaudeConfigLifecycle(t *testing.T) {
 	assert.Contains(t, updateResult.Body.String(), `"hasOverrides":true`)
 	assert.Contains(t, updateResult.Body.String(), `"settingsExists":true`)
 
-	settingsPath, _, err := agent.InspectCCProfileSettings(profile.ID, profile.Name)
+	settingsPath, _, err := toolconfig.InspectCCProfileSettings(profile.ID, profile.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func TestDuplicateProfileEndpoint(t *testing.T) {
 	assert.NotEmpty(t, cfg.ClaudeCodeRuleUUID(copyScenario, "cc"))
 
 	// The copy gets its generated settings file, like a created profile.
-	settingsPath, _, err := agent.InspectCCProfileSettings(resp.Data.ID, resp.Data.Name)
+	settingsPath, _, err := toolconfig.InspectCCProfileSettings(resp.Data.ID, resp.Data.Name)
 	assert.NoError(t, err)
 	_, statErr := os.Stat(settingsPath)
 	assert.NoError(t, statErr)

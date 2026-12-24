@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -95,22 +95,22 @@ func compareClaudeCodeEnv(exists bool, applied, expected map[string]string) (str
 }
 
 // GetClaudeConfigStatus compares ~/.claude/settings.json with what Auto
-// Config would write for the current rules (agent.BuildMainClaudeCodeEnv).
+// Config would write for the current rules (toolconfig.BuildMainClaudeCodeEnv).
 func (h *Handler) GetClaudeConfigStatus(c *gin.Context) {
-	snapshot, err := agent.ReadMainClaudeCodeSettings()
+	snapshot, err := toolconfig.ReadMainClaudeCodeSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
 	// Expected is exactly what an apply would write now: the same builder,
 	// fed the preferences the file holds.
-	prefs, err := agent.ClaudeCodePrefsFromEnv(snapshot.Env)
+	prefs, err := toolconfig.ClaudeCodePrefsFromEnv(snapshot.Env)
 	if err == nil && !snapshot.Exists {
-		prefs = agent.DefaultClaudeCodePrefs()
+		prefs = toolconfig.DefaultClaudeCodePrefs()
 	}
 	var expected map[string]string
 	if err == nil {
-		expected, err = agent.BuildMainClaudeCodeEnv(h.config, prefs, h.config.LocalBaseURL())
+		expected, err = toolconfig.BuildMainClaudeCodeEnv(h.config, prefs, h.config.LocalBaseURL())
 	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
@@ -141,7 +141,7 @@ func (h *Handler) GetCodexConfigStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareCodexConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioCodex), config.BuildContextWindowsFromRules(h.config))
+	state, diffs := config.CompareCodexConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioCodex), config.BuildContextWindowsFromRules(h.config))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,
@@ -158,7 +158,7 @@ func (h *Handler) GetDshConfigStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareDshConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioDsh))
+	state, diffs := config.CompareDshConfig(applied, toolconfig.ScenarioRuleModels(h.config, typ.ScenarioDsh))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,

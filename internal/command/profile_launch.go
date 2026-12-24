@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/app"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -66,14 +66,14 @@ func launchClaudeCode(appManager *app.AppManager, profileMeta *typ.ProfileMeta, 
 	// Both go through the one resolver/materializer.
 	var settingsPath string
 	var err error
-	agentReq := agent.AgentConfigRequest{ScenarioPath: scenarioPath, BaseURL: baseURL, APIKey: apiKey}
+	agentReq := toolconfig.AgentConfigRequest{ScenarioPath: scenarioPath, BaseURL: baseURL, APIKey: apiKey}
 	if profileMeta != nil {
-		agentReq.Preset = agent.AgentConfigProfile
+		agentReq.Preset = toolconfig.AgentConfigProfile
 		agentReq.Profile = profileMeta
 	} else {
-		agentReq.Preset = agent.AgentConfigDefault
+		agentReq.Preset = toolconfig.AgentConfigDefault
 	}
-	if _, settingsPath, err = agent.MaterializeAgentConfig(globalConfig, agentReq); err != nil {
+	if _, settingsPath, err = toolconfig.MaterializeAgentConfig(globalConfig, agentReq); err != nil {
 		return err
 	}
 
@@ -90,9 +90,9 @@ func launchClaudeCode(appManager *app.AppManager, profileMeta *typ.ProfileMeta, 
 	// which holds the MCP token.
 	var mcpConfigPath string
 	if profileMeta != nil {
-		mcpConfigPath, err = agent.MaterializeCCProfileMCPConfig(globalConfig, baseURL, *profileMeta)
+		mcpConfigPath, err = toolconfig.MaterializeCCProfileMCPConfig(globalConfig, baseURL, *profileMeta)
 	} else {
-		mcpConfigPath, err = agent.MaterializeCCDefaultMCPConfig(globalConfig, baseURL)
+		mcpConfigPath, err = toolconfig.MaterializeCCDefaultMCPConfig(globalConfig, baseURL)
 	}
 	if err != nil {
 		return err

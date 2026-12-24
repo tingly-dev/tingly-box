@@ -10,7 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -94,7 +94,7 @@ func TestGetClaudeCodeModels(t *testing.T) {
 	}
 
 	// Listing reads; it never materializes a profile's settings file.
-	path, exists, err := agent.InspectCCProfileSettings(separate.ID, separate.Name)
+	path, exists, err := toolconfig.InspectCCProfileSettings(separate.ID, separate.Name)
 	if err != nil {
 		t.Fatal(err)
 	}

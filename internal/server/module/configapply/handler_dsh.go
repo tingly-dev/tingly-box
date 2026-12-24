@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -50,7 +50,7 @@ func (h *Handler) ApplyDshConfigFromState(c *gin.Context) {
 	_ = c.ShouldBindJSON(&req)
 
 	// The same apply as the CLI's `agent apply dsh`.
-	result, err := agent.ApplyDsh(cfg, cfg.LocalBaseURL(), req.Preferences)
+	result, err := toolconfig.ApplyDsh(cfg, cfg.LocalBaseURL(), req.Preferences)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyDshConfigResponse{
 			Success: false,
@@ -97,7 +97,7 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 		prefs = config.DefaultDshPrefs()
 	}
 
-	models := agent.ScenarioRuleModels(cfg, typ.ScenarioDsh)
+	models := toolconfig.ScenarioRuleModels(cfg, typ.ScenarioDsh)
 
 	dshBaseURL := baseURL + "/tingly/dsh"
 	apiKey := h.config.GetModelToken()
@@ -130,5 +130,5 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 
 // RestoreDshConfig rolls back dsh config files to their most recent backup.
 func (h *Handler) RestoreDshConfig(c *gin.Context) {
-	h.restoreAgent(c, agent.AgentTypeDsh)
+	h.restoreAgent(c, toolconfig.AgentTypeDsh)
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/command/readiness"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
@@ -47,10 +47,10 @@ type quickstartState struct {
 	startServer      bool
 
 	// Apply-agent sub-flow
-	selectedAgents      []agent.AgentType
+	selectedAgents      []toolconfig.AgentType
 	ccSubagentModel     string // subagent model, "" = same as the default
 	ccInstallStatusLine bool
-	agentResults        []*agent.ApplyAgentResult
+	agentResults        []*toolconfig.ApplyAgentResult
 }
 
 // RunQuickstart runs the interactive Tingly Box quickstart wizard.
@@ -666,11 +666,11 @@ func qsShowToken(ctx StepContext, s quickstartState) (quickstartState, StepResul
 }
 
 func qsAgent(ctx StepContext, s quickstartState) (quickstartState, StepResult, error) {
-	infos := agent.ListAgentInfo()
+	infos := toolconfig.ListAgentInfo()
 
-	items := make([]MultiSelectItem[agent.AgentType], 0, len(infos))
+	items := make([]MultiSelectItem[toolconfig.AgentType], 0, len(infos))
 	for _, info := range infos {
-		items = append(items, MultiSelectItem[agent.AgentType]{
+		items = append(items, MultiSelectItem[toolconfig.AgentType]{
 			Title:       info.Name,
 			Description: agentItemDescription(info),
 			Value:       info.Type,
@@ -698,7 +698,7 @@ func qsAgent(ctx StepContext, s quickstartState) (quickstartState, StepResult, e
 		return s, StepContinue, nil
 	}
 
-	hasClaudeCode := slices.Contains(s.selectedAgents, agent.AgentTypeClaudeCode)
+	hasClaudeCode := slices.Contains(s.selectedAgents, toolconfig.AgentTypeClaudeCode)
 
 	if hasClaudeCode {
 		s.ccSubagentModel = ""
@@ -735,7 +735,7 @@ func qsAgent(ctx StepContext, s quickstartState) (quickstartState, StepResult, e
 
 	agentUC := usecase.NewAgentUseCase(s.mgr.GetGlobalConfig(), "localhost")
 	for _, t := range s.selectedAgents {
-		req := &agent.ApplyAgentRequest{
+		req := &toolconfig.ApplyAgentRequest{
 			AgentType:         t,
 			Provider:          s.provider.UUID,
 			Model:             s.model,
@@ -743,10 +743,10 @@ func qsAgent(ctx StepContext, s quickstartState) (quickstartState, StepResult, e
 			Yes:               true,
 		}
 		label := string(t)
-		if info, ok := agent.GetAgentInfo(t); ok {
+		if info, ok := toolconfig.GetAgentInfo(t); ok {
 			label = info.Name
 		}
-		res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", label), func() (*agent.ApplyAgentResult, error) {
+		res, err := WithSpinner(fmt.Sprintf("Applying %s configuration", label), func() (*toolconfig.ApplyAgentResult, error) {
 			return agentUC.Apply(req)
 		})
 		if err != nil {
@@ -834,7 +834,7 @@ func applyClaudeCodeChoice(cfg *serverconfig.Config, providerUUID, subagentModel
 
 // agentItemDescription returns a one-line summary of where the agent writes
 // its configuration (used by the MultiSelect description column).
-func agentItemDescription(info agent.AgentInfo) string {
+func agentItemDescription(info toolconfig.AgentInfo) string {
 	if len(info.ConfigFiles) == 0 {
 		return info.Description
 	}
@@ -870,7 +870,7 @@ func qsDone(ctx StepContext, s quickstartState) (quickstartState, StepResult, er
 				marker = errorStyle.Render("  ✗ ")
 			}
 			label := string(res.AgentType)
-			if info, ok := agent.GetAgentInfo(res.AgentType); ok {
+			if info, ok := toolconfig.GetAgentInfo(res.AgentType); ok {
 				label = info.Name
 			}
 			fmt.Println(marker + valueStyle.Render(label))

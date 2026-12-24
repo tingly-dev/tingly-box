@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -100,14 +100,14 @@ func (h *Handler) ClaudeCodeModels(ctx context.Context, profileID string) (Claud
 			return ClaudeCodeModelsData{}, ErrProfileNotFound
 		}
 		scenario = string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, profile.ID))
-		resolved, err := agent.ResolveCCProfileSettings(h.config, "", "", scenario, profile)
+		resolved, err := toolconfig.ResolveCCProfileSettings(h.config, "", "", scenario, profile)
 		if err != nil {
 			return ClaudeCodeModelsData{}, err
 		}
 		env = resolved.Env
 	}
 
-	tiers := agent.ClaudeCodeTiersFromEnv(env)
+	tiers := toolconfig.ClaudeCodeTiersFromEnv(env)
 	data := ClaudeCodeModelsData{Unified: tiers.Unified, Tiers: make([]ClaudeCodeModelTier, 0, len(tiers.Tiers))}
 	for _, t := range tiers.Tiers {
 		tier := ClaudeCodeModelTier{Alias: t.Alias, Model: t.Model}
@@ -185,14 +185,14 @@ func (h *Handler) ClaudeCodeRoute(ctx context.Context, profileID, tier, model st
 		}
 	} else if profile, ok := h.config.GetProfile(typ.ScenarioClaudeCode, profileID); ok {
 		resp.Scenario = string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, profile.ID))
-		if resolved, err := agent.ResolveCCProfileSettings(h.config, "", "", resp.Scenario, profile); err == nil {
+		if resolved, err := toolconfig.ResolveCCProfileSettings(h.config, "", "", resp.Scenario, profile); err == nil {
 			env = resolved.Env
 		}
 	} else {
 		return resp, ErrProfileNotFound
 	}
 	if env != nil {
-		tiers := agent.ClaudeCodeTiersFromEnv(env).Tiers
+		tiers := toolconfig.ClaudeCodeTiersFromEnv(env).Tiers
 		for _, t := range tiers {
 			if t.Alias == tier {
 				resp.RequestedModel = t.Model

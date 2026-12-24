@@ -1,4 +1,4 @@
-package agent
+package toolconfig
 
 // openCodeModelEntry builds a single OpenCode provider model entry.
 //

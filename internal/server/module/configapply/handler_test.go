@@ -13,7 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -171,7 +171,7 @@ func TestApplyClaudeConfig_SucceedsWithoutRules(t *testing.T) {
 	router.POST("/apply/claude", handler.ApplyClaudeConfig)
 
 	body, _ := json.Marshal(ApplyClaudeConfigRequest{
-		Preferences: &agent.ClaudeCodePrefs{
+		Preferences: &toolconfig.ClaudeCodePrefs{
 			AnthropicModel:   "tingly/cc",
 			APITimeoutMs:     "3000000",
 			DisableTelemetry: "1",

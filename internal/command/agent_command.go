@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/app"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -43,7 +43,7 @@ type AgentApplyFlagCmdKong struct {
 }
 
 func (a *AgentApplyFlagCmdKong) Run(appManager *app.AppManager) error {
-	var req agent.ApplyAgentRequest
+	var req toolconfig.ApplyAgentRequest
 	req.InstallStatusLine = a.StatusLine
 	req.Yes = a.Yes
 	req.Preview = a.Preview
@@ -55,7 +55,7 @@ func (a *AgentApplyFlagCmdKong) Run(appManager *app.AppManager) error {
 		return fmt.Errorf("agent type required: cc (claude-code), oc (opencode), or codex, e.g. 'tingly-box agent apply claude-code'; run 'tingly-box tui' to pick interactively")
 	}
 	// Parse agent type with alias support (cc, claude-code, etc.)
-	parsedType, err := agent.ParseAgentType(a.AgentType)
+	parsedType, err := toolconfig.ParseAgentType(a.AgentType)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Available agent types:")
 		fmt.Fprintln(os.Stderr, "  cc, claude-code - Claude Code CLI agent (@cc)")
@@ -113,7 +113,7 @@ func (a *AgentShowFlagCmdKong) Run(appManager *app.AppManager) error {
 	}
 
 	// Parse agent type with alias support (cc, claude-code, etc.)
-	agentType, err := agent.ParseAgentType(a.AgentType)
+	agentType, err := toolconfig.ParseAgentType(a.AgentType)
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ type AgentRestoreFlagCmdKong struct {
 }
 
 func (a *AgentRestoreFlagCmdKong) Run(appManager *app.AppManager) error {
-	var req agent.RestoreAgentRequest
+	var req toolconfig.RestoreAgentRequest
 	req.Yes = a.Yes
 
 	// Handle agent type: empty vs invalid vs valid (with alias support)
@@ -144,14 +144,14 @@ func (a *AgentRestoreFlagCmdKong) Run(appManager *app.AppManager) error {
 		req.AgentType = agentType
 	} else {
 		// Parse agent type with alias support (cc, claude-code, etc.)
-		parsedType, err := agent.ParseAgentType(a.AgentType)
+		parsedType, err := toolconfig.ParseAgentType(a.AgentType)
 		if err != nil {
 			return err
 		}
 		req.AgentType = parsedType
 	}
 
-	info, ok := agent.GetAgentInfo(req.AgentType)
+	info, ok := toolconfig.GetAgentInfo(req.AgentType)
 	if !ok {
 		return fmt.Errorf("no info registered for agent type: %s", req.AgentType)
 	}
@@ -181,7 +181,7 @@ func (a *AgentRestoreFlagCmdKong) Run(appManager *app.AppManager) error {
 // ============== Business Logic Functions ==============
 
 // executeAgentRestore performs the agent restore and prints the result.
-func executeAgentRestore(appManager *app.AppManager, req *agent.RestoreAgentRequest) error {
+func executeAgentRestore(appManager *app.AppManager, req *toolconfig.RestoreAgentRequest) error {
 	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Restore(req)
 	if err != nil {
 		return fmt.Errorf("failed to restore configuration: %w", err)
@@ -196,8 +196,8 @@ func executeAgentRestore(appManager *app.AppManager, req *agent.RestoreAgentRequ
 }
 
 // promptForAgentTypeChoice prompts user to select an agent type
-func promptForAgentTypeChoice(reader *bufio.Reader) (agent.AgentType, error) {
-	agents := agent.ListAgentInfo()
+func promptForAgentTypeChoice(reader *bufio.Reader) (toolconfig.AgentType, error) {
+	agents := toolconfig.ListAgentInfo()
 
 	fmt.Println("\nAvailable agent types:")
 	for i, a := range agents {
@@ -220,7 +220,7 @@ func promptForAgentTypeChoice(reader *bufio.Reader) (agent.AgentType, error) {
 		}
 
 		// Try as agent type string
-		agentType := agent.AgentType(input)
+		agentType := toolconfig.AgentType(input)
 		if agentType.IsValid() {
 			return agentType, nil
 		}
@@ -243,7 +243,7 @@ func promptForAgentTypeChoice(reader *bufio.Reader) (agent.AgentType, error) {
 // built around: whatever's already configured (via quickstart or the TUI),
 // applied as-is, no picker. Choosing a provider/model is TUI/Web UI work;
 // apply is a one-shot "apply the defaults" command, not a wizard.
-func resolveAgentConfigFromRules(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
+func resolveAgentConfigFromRules(appManager *app.AppManager, req *toolconfig.ApplyAgentRequest) error {
 	globalConfig := appManager.GetGlobalConfig()
 	agentUC := usecase.NewAgentUseCase(globalConfig, appManager.RuntimeBaseURL())
 
@@ -278,7 +278,7 @@ func resolveAgentConfigFromRules(appManager *app.AppManager, req *agent.ApplyAge
 }
 
 // confirmApply prompts user to confirm the configuration
-func confirmApply(reader *bufio.Reader, req *agent.ApplyAgentRequest) error {
+func confirmApply(reader *bufio.Reader, req *toolconfig.ApplyAgentRequest) error {
 	fmt.Println("\nConfiguration preview:")
 	fmt.Printf("  Agent:  %s\n", req.AgentType)
 	if req.Provider == "" && req.Model == "" {
@@ -301,8 +301,8 @@ func confirmApply(reader *bufio.Reader, req *agent.ApplyAgentRequest) error {
 }
 
 // showPreview shows a preview of what would be applied
-func showPreview(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
-	info, ok := agent.GetAgentInfo(req.AgentType)
+func showPreview(appManager *app.AppManager, req *toolconfig.ApplyAgentRequest) error {
+	info, ok := toolconfig.GetAgentInfo(req.AgentType)
 	if !ok {
 		return fmt.Errorf("unknown agent type: %s", req.AgentType)
 	}
@@ -339,7 +339,7 @@ func showPreview(appManager *app.AppManager, req *agent.ApplyAgentRequest) error
 }
 
 // executeAgentApply executes the agent configuration apply
-func executeAgentApply(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
+func executeAgentApply(appManager *app.AppManager, req *toolconfig.ApplyAgentRequest) error {
 	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Apply(req)
 	if err != nil {
 		return fmt.Errorf("failed to apply configuration: %w", err)
@@ -359,7 +359,7 @@ func executeAgentApply(appManager *app.AppManager, req *agent.ApplyAgentRequest)
 func listAgentTypes() error {
 	fmt.Println("Available agent types:")
 	fmt.Println()
-	for _, info := range agent.ListAgentInfo() {
+	for _, info := range toolconfig.ListAgentInfo() {
 		fmt.Printf("  %s\n", info.Type)
 		fmt.Printf("    Name:  %s\n", info.Name)
 		fmt.Printf("    Description:  %s\n", info.Description)
@@ -370,7 +370,7 @@ func listAgentTypes() error {
 }
 
 // showAgentConfig shows current configuration for an agent type
-func showAgentConfig(appManager *app.AppManager, agentType agent.AgentType) error {
+func showAgentConfig(appManager *app.AppManager, agentType toolconfig.AgentType) error {
 	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Show(usecase.ShowRequest{
 		AgentType: agentType,
 	})

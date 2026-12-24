@@ -1,4 +1,4 @@
-package agent
+package toolconfig
 
 // A Claude Code rule is locked by its UUID: renaming it (its request_model)
 // changes what fresh settings name, but settings written before the rename,

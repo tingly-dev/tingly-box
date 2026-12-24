@@ -1,4 +1,4 @@
-package agent
+package toolconfig
 
 import (
 	"encoding/json"

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -342,7 +342,7 @@ func TestResolveClaudeCodeModels_MatchesSettingsFile(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := tbagent.GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+			env := toolconfig.GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 			m := NewTBClient(cfg).resolveClaudeCodeModels()
 			// An unset ANTHROPIC_MODEL means the default is the sonnet slot.
 			wantDef := env["ANTHROPIC_MODEL"]

@@ -20,7 +20,7 @@ on:
       - 'internal/command/cc_command.go'
       - 'internal/server/configapply_harness_test.go'
       - 'internal/server/server.go'
-      - 'internal/agent/**'
+      - 'internal/toolconfig/**'
       - 'internal/config/apply_config*.go'
       - 'internal/config/server_settings.go'
       - 'internal/config/cc_slots.go'
