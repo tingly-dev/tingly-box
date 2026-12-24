@@ -7,7 +7,7 @@ import { projectActions, type BackendCapabilities } from '@tingly-dev/tingly-des
 import type { DesignClient } from '@tingly-dev/tingly-design/client';
 import { filterProjects, parseProjectSort, PROJECT_SORTS, ProjectList, ProjectTrash, NewProjectMenu, canCreateProject, createArchiveHelper, ArchiveError, type PortalError, type PortalExtraAction, type PortalTokens } from '@tingly-dev/tingly-design/react/portal';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, CircularProgress, MenuItem, Stack, Tab, Tabs, TextField, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, MenuItem, Stack, Tab, Tabs, TextField, Typography, useMediaQuery } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { getProjectKindInfo } from '@tingly-dev/tingly-design/kinds';
 import { useTheme } from '@mui/material/styles';
@@ -171,10 +171,12 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
         {inTrash ? trash && <ProjectTrash {...look} items={trash} actions={{ restore }} busy={busy}
             onChanged={change => void settle(change.name)} onError={failed} />
         : <>
-            <NewProjectMenu {...look} variant="chips" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
-                setError('');
-                setCreation({ kind, name: crypto.randomUUID() });
-            }} />
+            <Box sx={{ '& .tdp-chips': { display: 'flex', flexWrap: 'wrap', justifyContent: 'center' }, '& .tdp-chip': { flex: '0 0 auto' } }}>
+                <NewProjectMenu {...look} variant="chips" capabilities={capabilities ?? {}} disabled={busy || !!creation} onSelect={kind => {
+                    setError('');
+                    setCreation({ kind, name: crypto.randomUUID() });
+                }} />
+            </Box>
             {creation && <Suspense fallback={<CircularProgress size={24} />}>
                 <CreateDialog client={api} initialKind={creation.kind} projectName={creation.name}
                     language={locale.split('-')[0] === 'zh' ? 'zh' : 'en'}
@@ -186,18 +188,20 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
                         void settle(name);
                     }} />
             </Suspense>}
-            {view !== 'new' && projects.length > 0 && <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+            {view !== 'new' && projects.length > 0 && <Stack spacing={1.5} sx={{ alignItems: 'center' }}>
                 <Tabs value={present.includes(tab as Kind) ? tab : 'all'} onChange={(_, v: string) => setView('tab', v, 'all')} variant="scrollable" scrollButtons="auto"
-                    aria-label={label('filterKind')} sx={{ flex: 1, minWidth: 0, minHeight: 36, '& .MuiTab-root': { minHeight: 36, py: 0 } }}>
+                    aria-label={label('filterKind')} sx={{ maxWidth: '100%', minHeight: 36, '& .MuiTab-root': { minHeight: 36, py: 0 }, '& .MuiTabs-flexContainer': { justifyContent: 'center' } }}>
                     <Tab value="all" label={`${label('allKinds')} ${projects.length}`} />
                     {present.map(kind => <Tab key={kind} value={kind} label={`${kindName(kind)} ${projects.filter(p => p.kind === kind).length}`} />)}
                 </Tabs>
-                <TextField size="small" type="search" value={query} onChange={e => setView('q', e.target.value, '')}
-                    placeholder={label('search')} slotProps={{ htmlInput: { 'aria-label': label('search') } }} sx={{ width: { xs: '100%', sm: 220 } }} />
-                <TextField select size="small" value={sort} onChange={e => setView('sort', e.target.value, 'modified')}
-                    slotProps={{ htmlInput: { 'aria-label': label('sortLabel') } }} sx={{ minWidth: 130 }}>
-                    {PROJECT_SORTS.map(key => <MenuItem key={key} value={key}>{label(`sort_${key}`)}</MenuItem>)}
-                </TextField>
+                <Stack direction="row" spacing={1.5} sx={{ width: '100%', maxWidth: 520 }}>
+                    <TextField size="small" type="search" value={query} onChange={e => setView('q', e.target.value, '')} fullWidth
+                        placeholder={label('search')} slotProps={{ htmlInput: { 'aria-label': label('search') } }} />
+                    <TextField select size="small" value={sort} onChange={e => setView('sort', e.target.value, 'modified')}
+                        slotProps={{ htmlInput: { 'aria-label': label('sortLabel') } }} sx={{ minWidth: 150, flexShrink: 0 }}>
+                        {PROJECT_SORTS.map(key => <MenuItem key={key} value={key}>{label(`sort_${key}`)}</MenuItem>)}
+                    </TextField>
+                </Stack>
             </Stack>}
             {view !== 'new' && projects.length > 0 && shown.length === 0 && <Typography color="text.secondary">{label('noMatch')}</Typography>}
             {view !== 'new' && <ProjectList {...look} projects={shown} view={phone ? 'list' : 'grid'} previews="visible"
