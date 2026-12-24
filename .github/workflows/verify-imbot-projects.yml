@@ -19,7 +19,6 @@ on:
       - 'go.work*'
       - 'build/darwin/**'
       - 'build/cli-go.sh'
-      - 'build/cli.sum'
       - 'Taskfile.wails.yml'
       - '.github/scripts/verify-macos-gui.sh'
       - '.github/workflows/verify-imbot-projects.yml'

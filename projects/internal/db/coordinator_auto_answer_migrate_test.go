@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -22,7 +21,7 @@ func TestCoordinatorAutoAnswerColumnMigratesToOff(t *testing.T) {
 	require.NoError(t, store.CreateProject(p))
 	require.NoError(t, store.Close())
 
-	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN coordinator_auto_answer").Error)
 	sqlDB, err := g.DB()
@@ -53,7 +52,7 @@ func TestCoordinatorAutoAnswerSinceBackfilledForProjectsAlreadyOn(t *testing.T) 
 	}
 	require.NoError(t, store.Close())
 
-	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN coordinator_auto_answer_since").Error)
 	require.NoError(t, g.Exec("ALTER TABLE projects ADD COLUMN coordinator_auto_answer_since datetime").Error)

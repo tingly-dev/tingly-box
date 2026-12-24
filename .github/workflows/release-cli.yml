@@ -125,7 +125,7 @@ jobs:
           path: |
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
-          key: go-${{ matrix.suffix }}-${{ hashFiles('**/go.sum', 'build/cli.sum') }}
+          key: go-${{ matrix.suffix }}-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             go-${{ matrix.suffix }}-
 

@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -24,7 +23,7 @@ func TestNotifyPRConflictsOfOldAndNewProjects(t *testing.T) {
 	require.NoError(t, store.CreateProjectWithMain(on, &Thread{Origin: "user"}, ""))
 	require.NoError(t, store.Close())
 
-	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, g.Exec("UPDATE projects SET notify_pr_conflicts = NULL WHERE id = ?", old.ID).Error)
 	sqlDB, err := g.DB()

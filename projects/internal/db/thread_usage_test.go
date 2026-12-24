@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -46,7 +45,7 @@ func TestUsageColumnsMigrateOntoAnOlderDatabase(t *testing.T) {
 	require.NoError(t, store.CreateThread(th))
 	require.NoError(t, store.Close())
 
-	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
 	require.NoError(t, err)
 	for _, c := range []string{"cache_read_tokens", "cache_write_tokens", "context_tokens", "context_window", "last_turn_ms", "last_turn_at"} {
 		require.NoError(t, g.Exec("ALTER TABLE threads DROP COLUMN "+c).Error)

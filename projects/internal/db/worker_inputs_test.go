@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -149,7 +148,7 @@ func TestWorkerInputsFromBeforeThreadKeysMigrateToTheMainThread(t *testing.T) {
 	require.NoError(t, s.AddWorkerInput(&ThreadEvent{ThreadID: p.MainThreadID, Kind: EvUser, Content: "old"}))
 	require.NoError(t, s.Close())
 
-	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, g.Exec("DROP INDEX IF EXISTS idx_coordinator_inputs_thread_id").Error)
 	require.NoError(t, g.Exec("ALTER TABLE coordinator_inputs DROP COLUMN thread_id").Error)

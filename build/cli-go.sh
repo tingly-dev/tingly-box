@@ -1,5 +1,5 @@
 #!/bin/sh
-# CLI-only Go entry point. Keep the normal workspace (including Wails) on mattn.
+# CLI-only Go entry point. Go build tags select the SQLite driver.
 set -eu
 cd "$(dirname "$0")/.."
 export CGO_ENABLED=${CGO_ENABLED:-0}
@@ -12,23 +12,6 @@ case "$CGO_ENABLED" in
     *) echo "CGO_ENABLED must be 0 or 1" >&2; exit 2 ;;
 esac
 
-# Use the same directory as the active workspace to preserve relative paths.
-# The CI workspace can live outside the checkout when submodules are absent.
-base=$(go env GOWORK)
-case "$base" in ""|off) base="$PWD/go.work" ;; esac
-if command -v cygpath >/dev/null; then base=$(cygpath -u "$base"); fi
-work=$(mktemp "$(dirname "$base")/.nocgo.XXXXXXXX")
-trap 'rm -f "$work" "$work.sum"' EXIT
-cp "$base" "$work"
-cp build/cli.sum "$work.sum"
-GOWORK=$work
-if command -v cygpath >/dev/null; then GOWORK=$(cygpath -w "$work"); fi
-export GOWORK
-fork=github.com/tingly-dev/puresqlite
-version=$(awk -v fork="$fork" '$1==fork && $2 !~ /\/go.mod$/ {print $2}' build/cli.sum)
-driver=github.com/mattn/go-sqlite3
-go work edit -replace="$driver=$fork@$version"
-
 os=$(go env GOOS)
 arch=$(go env GOARCH)
 case "$os/$arch" in
@@ -38,17 +21,27 @@ esac
 # Hardened macOS validates the team of every loaded dylib. Sign a private
 # copy before embedding it. The verified Go module cache stays untouched.
 if [ "$os" = darwin ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+    driver=github.com/tingly-dev/puresqlite
     src=$(go list -f '{{.Dir}}' "$driver")
     signed=$(mktemp -d)
-    trap 'rm -f "$work" "$work.sum"; rm -rf "$signed"' EXIT
-    mkdir "$signed/native"
+    trap 'rm -rf "$signed"' EXIT
+    mkdir "$signed/native" "$signed/autodriver"
+    cp "$src/autodriver"/*.go "$signed/autodriver/"
     cp "$src"/*.go "$src/go.mod" "$signed/"
     lib="native/sqlite_darwin_$arch.dylib"
     cp "$src/$lib" "$signed/$lib"
     chmod u+w "$signed/$lib"
     codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$signed/$lib"
     codesign --verify --strict "$signed/$lib"
-    go work edit -replace="$driver=$signed"
+    # Go forbids overlays beneath GOMODCACHE. Redirect only this signed
+    # build to the private copy through a read-only overlay of go.mod.
+    cp go.mod "$signed/app.mod"
+    go mod edit -replace="$driver=$signed" "$signed/app.mod"
+    python3 -c 'import json,sys; print(json.dumps({"Replace": {"go.mod": sys.argv[1]}}))' \
+        "$signed/app.mod" > "$signed/overlay.json"
+    command=$1
+    shift
+    set -- "$command" "-overlay=$signed/overlay.json" "$@"
 fi
 if [ "$os" = linux ]; then
     libc=${SQLITE_LIBC:-}

@@ -1,28 +1,32 @@
 # CLI SQLite builds
 
 `task build`, `task go:build`, the source Docker image and CLI releases default
-to CGO_ENABLED=0. The CLI wrapper pins [puresqlite](https://github.com/tingly-dev/puresqlite)
-through the Go module version and checksums in `build/cli.sum`. Go fetches it
-through the normal module cache. No sibling checkout or Actions artifact is needed.
+to `CGO_ENABLED=0`. The root, ai and projects modules declare
+[puresqlite](https://github.com/tingly-dev/puresqlite) in go.mod and verify
+it through go.sum. No sibling checkout or Actions artifact is needed.
+
+The upstream `autodriver` package uses Go's built-in `cgo` and `!cgo` tags.
+With cgo enabled it selects mattn's `sqlite3` driver. Without cgo it selects
+`puresqlite`. Both GORM and database/sql use this explicit driver name because
+GORM imports mattn's stub even in nocgo builds. No workspace changes are needed.
 
 ```sh
 task build
 CGO_ENABLED=1 task build
-./build/cli-go.sh build -o ./build/tingly-box ./cli/tingly-box
+CGO_ENABLED=0 go build -o ./build/tingly-box ./cli/tingly-box
+CGO_ENABLED=1 go build -o ./build/tingly-box-cgo ./cli/tingly-box
 GOOS=windows GOARCH=arm64 ./build/cli-go.sh build -o box.exe ./cli/tingly-box
 GOOS=linux GOARCH=arm64 SQLITE_LIBC=musl ./build/cli-go.sh build -o box-alpine ./cli/tingly-box
 ```
 
-Use Git Bash on Windows. The wrapper copies the active Go workspace and
-replaces mattn/go-sqlite3 only for the command. Raw Go commands and Wails
-keep their usual dependency graph. Plain `CGO_ENABLED=0 go build` bypasses
-the replacement and leaves SQLite unusable. With CGO_ENABLED=1 the wrapper
-passes through to Go, so cross-compiling needs a matching C compiler.
+Plain Go commands follow the local Go toolchain's cgo default. Wails builds
+with cgo use mattn. Use Git Bash on Windows for the wrapper. Cross-compiling
+with cgo requires a matching C compiler.
 
 ## Release targets
 
-Linux, macOS and Windows support amd64 and arm64. Linux defaults to glibc
-except on Alpine. Set SQLITE_LIBC=glibc or SQLITE_LIBC=musl for a cross-build.
+Linux, macOS and Windows support amd64 and arm64. For Alpine, use the CLI wrapper.
+It defaults to glibc except on Alpine. Set SQLITE_LIBC=glibc or SQLITE_LIBC=musl for a cross-build.
 The wrapper selects both the embedded SQLite library and ELF interpreter.
 The prebuilt driver needs an OS loader and a writable cache allowing library
 execution. Unix can use a temporary directory when the cache is read-only.
@@ -45,6 +49,6 @@ build, pass `--build-arg CGO_ENABLED=1`.
 ```
 
 The smoke test builds both variants and checks database compatibility in
-both directions. It needs a C compiler. For a driver upgrade, resolve the
-reviewed commit with `GOWORK=off go mod download -json github.com/tingly-dev/puresqlite@<commit>`,
-update both version and checksum rows in `build/cli.sum`, and repeat the checks.
+both directions. It needs a C compiler.
+To upgrade the driver, update the puresqlite dependency and checksums in the
+root, ai, projects and gui/wails3 modules together and repeat the checks.
