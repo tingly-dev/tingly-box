@@ -8,6 +8,7 @@ import { coalescedFetch, forgetInflight, noteMutation } from './coalescedFetch';
 import { reportResponse } from './authState';
 import { getControlApiHeaders } from './openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
+import { fetchEvents } from '@projects/client/sharedEvents';
 import { host } from '@/host';
 
 /** Fired when a project is created, changed or deleted, so nav that shows project state refreshes. */
@@ -40,8 +41,8 @@ function explicitContentType(headers: HeadersInit | undefined): boolean {
  * Whether a request is a JSON read that may share one network request with
  * identical reads in flight (coalescedFetch): a GET from the typed client
  * (which always passes a Request) or one that asks for JSON. Event streams
- * never are (each needs its own connection and abort), nor downloads, whose
- * bodies would be buffered twice.
+ * use a separate transport with per-subscriber abort. Downloads bypass
+ * coalescing to avoid buffering their bodies twice.
  */
 function sharedRead(input: RequestInfo | URL, req: Request): boolean {
     // A caller that asks for a part, or to bypass the cache, wants its own answer.
@@ -114,7 +115,9 @@ async function sendProjectsRequest(req: Request, init: RequestInit | undefined, 
     // A 401 here may mean the stored user token went stale; authState checks.
     // (Shared reads go through coalescedFetch, which reports on its own.)
     const send = (target: RequestInfo | URL, sendInit?: RequestInit): Promise<Response> =>
-        fetch(target, sendInit).then((res) => {
+        (target instanceof Request && isEventStream(target) && new URL(target.url).origin === window.location.origin
+            ? fetchEvents(target)
+            : fetch(target, sendInit)).then((res) => {
             reportResponse(req.url, headers.get('Authorization'), res.status);
             return res;
         });
