@@ -390,14 +390,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType toolconfig.AgentType) {
 		return
 	}
 
-	resp := RestoreConfigResponse{
-		Success:           result.Success,
-		AgentType:         string(result.AgentType),
-		RestoredFiles:     result.RestoredFiles,
-		PreRestoreBackups: result.PreRestoreBackups,
-		Failures:          result.Failures,
-		Message:           result.Message,
-	}
+	resp := restoreResponse(result)
 	if !result.Success {
 		// Still return 200 so the structured payload reaches the client; the
 		// "success" field and Failures already convey the error state.
@@ -694,4 +687,15 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
 func (h *Handler) RestoreCodexConfig(c *gin.Context) {
 	h.restoreAgent(c, toolconfig.AgentTypeCodex)
+}
+
+func restoreResponse(result *toolconfig.RestoreAgentResult) RestoreConfigResponse {
+	return RestoreConfigResponse{
+		Success:           result.Success,
+		AgentType:         string(result.AgentType),
+		RestoredFiles:     result.RestoredFiles,
+		PreRestoreBackups: result.PreRestoreBackups,
+		Failures:          result.Failures,
+		Message:           result.Message,
+	}
 }
