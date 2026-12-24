@@ -165,6 +165,5 @@ func ReadName(input json.RawMessage) string {
 	if json.Unmarshal(input, &in) != nil || in.FilePath == "" {
 		return ""
 	}
-	p := in.FilePath
-	return filepath.Base(filepath.FromSlash(p))
+	return filepath.Base(filepath.FromSlash(in.FilePath))
 }

@@ -427,18 +427,24 @@ export const blockTime = (block: TranscriptBlock): string | undefined => {
 export const hasFiles = (m: TranscriptEntry): boolean => (m.attachments?.length ?? 0) > 0;
 
 // uniqueFiles is the files of some entries in order, each path once.
-export const uniqueFiles = (messages: TranscriptEntry[]): TranscriptAttachment[] => {
+export const uniqueFiles = (messages: TranscriptEntry[]): TranscriptAttachment[] => uniqueByPath(messages.flatMap((m) => m.attachments ?? []));
+
+// uniqueByPath keeps the first of each file, in order.
+export const uniqueByPath = (files: TranscriptAttachment[]): TranscriptAttachment[] => {
     const seen = new Set<string>();
-    return messages.flatMap((m) => m.attachments ?? []).filter((f) => !seen.has(f.path) && !!seen.add(f.path));
+    return files.filter((f) => !seen.has(f.path) && !!seen.add(f.path));
 };
 
 // blockAttachments is every file the loaded conversation carries, in order:
 // what a preview steps through.
 export const blockAttachments = (blocks: TranscriptBlock[]): TranscriptAttachment[] =>
-    uniqueFiles(blocks.flatMap((b) => (b.type === 'user' || b.type === 'assistant'
-        ? [b.message]
+    uniqueByPath(blocks.flatMap((b) => (b.type === 'user' || b.type === 'assistant'
+        ? b.message.attachments ?? []
         // The images tool calls showed the agent join the preview's Left/Right too.
-        : b.type === 'activity' ? b.steps.flatMap((s) => (s.type === 'tool' && s.images ? [{content: '', timestamp: '', attachments: s.images}] : [])) : [])));
+        : b.type === 'activity' ? toolImages(b.steps) : [])));
+
+// toolImages are the images a run of steps' calls showed the agent.
+export const toolImages = (steps: ActivityStep[]): TranscriptAttachment[] => steps.flatMap((s) => (s.type === 'tool' ? s.images ?? [] : []));
 
 // firstNewBlock is the index of the first block that began after seenAt,
 // the place for a "New" divider; -1 when nothing is new or everything is
