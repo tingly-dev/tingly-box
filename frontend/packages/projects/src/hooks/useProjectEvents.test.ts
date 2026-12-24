@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { readEventStream, useProjectEvents } from './useProjectEvents';
+import { readEventStream, RETRY_MS } from '../client/eventStream';
+import { openEventStream, useProjectEvents } from './useProjectEvents';
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), apiFetch }));
@@ -53,4 +54,18 @@ describe('useProjectEvents', () => {
         view.unmount();
         expect(signal.aborted).toBe(true);
     });
+});
+
+it('catches up after the first project connection failed before readiness', async () => {
+    vi.useFakeTimers();
+    apiFetch.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(new Response(new ReadableStream()));
+    const reopen = vi.fn();
+    const close = openEventStream('/events', vi.fn(), reopen);
+    try {
+        await vi.advanceTimersByTimeAsync(RETRY_MS);
+        expect(reopen).toHaveBeenCalledTimes(1);
+    } finally {
+        close();
+        vi.useRealTimers();
+    }
 });

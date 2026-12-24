@@ -21,6 +21,9 @@ test('session tabs share HTTP/1.1 streams and leave room for session reads', { t
     const streams = new Map();
     let opened = 0;
     const watches = new Set();
+    const started = Promise.withResolvers();
+    let releaseSlow;
+    const slow = new Promise(resolve => { releaseSlow = resolve; });
     const server = createServer((req, res) => {
         const file = output.find((item) => '/' + item.fileName === req.url);
         if (file) {
@@ -29,10 +32,13 @@ test('session tabs share HTTP/1.1 streams and leave room for session reads', { t
         } else if (req.url === '/api/v1/projects/events' && req.method === 'PUT') {
             let body = '';
             req.on('data', chunk => { body += chunk; });
-            req.on('end', () => {
+            req.on('end', async () => {
                 const { stream, project, watch } = JSON.parse(body);
+                // Closing the last tab can race a final unsubscribe.
+                if (!watch && !streams.has(stream)) return res.writeHead(410).end();
                 assert.equal(streams.get(stream)?.token, req.headers.authorization);
-                if (watch && project.includes('~')) streams.get(stream).res.write('event: ready\ndata: ' + project + '\n\n');
+                if (watch && project === 'slow') { started.resolve(); await slow; }
+                if (watch) streams.get(stream).res.write('event: ready\ndata: ' + project + '\n\n');
                 if (watch) watches.add(project);
                 else watches.delete(project);
                 res.setHeader('Content-Type', 'application/json');
@@ -110,6 +116,16 @@ test('session tabs share HTTP/1.1 streams and leave room for session reads', { t
     await pages[1].evaluate(() => window.stopWatching());
     for (let i = 0; watches.has('p1') && i < 100; i++) await delay(20);
     assert.deepEqual(watches, new Set(projects.slice(2)));
+    assert.equal(opened, 1);
+    // A slow PUT must not block other projects on the same connection.
+    await pages[1].evaluate(() => {
+        window.slow = window.watch('/api/v1/projects/slow/events?clip=true', 'Bearer a');
+    });
+    await started.promise;
+    await pages[2].evaluate(() => window.watch('/api/v1/projects/fast/events?clip=true', 'Bearer a'));
+    assert.ok(watches.has('fast') && !watches.has('slow'));
+    releaseSlow();
+    await pages[1].evaluate(() => window.slow);
     assert.equal(opened, 1);
     await pages[1].evaluate(() => window.watch('/api/v1/projects/events', 'Bearer b'));
     assert.equal(streams.size, 2);

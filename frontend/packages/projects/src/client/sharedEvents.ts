@@ -18,16 +18,17 @@ export function fetchEvents(req: Request): Promise<Response> {
     } catch {
         // Restricted WebViews can still share a stream within the page.
     }
-    let port = worker?.port;
-    if (!port) {
-        const channel = new MessageChannel();
-        connect(channel.port1);
-        port = channel.port2;
-    }
-    return subscribe(port, worker, req, { endpoint, project, authorization: req.headers.get('Authorization') });
+    return subscribe(req, { endpoint, project, authorization: req.headers.get('Authorization') }, worker);
 }
 
-function subscribe(port: MessagePort, worker: SharedWorker | undefined, req: Request, subscription: Subscription): Promise<Response> {
+function pagePort() {
+    const channel = new MessageChannel();
+    connect(channel.port1);
+    return channel.port2;
+}
+
+function subscribe(req: Request, subscription: Subscription, worker?: SharedWorker): Promise<Response> {
+    const port = worker?.port ?? pagePort();
     return new Promise((resolve, reject) => {
         let body: ReadableStreamDefaultController<Uint8Array> | undefined;
         function leave() {
@@ -49,7 +50,7 @@ function subscribe(port: MessagePort, worker: SharedWorker | undefined, req: Req
         if (worker) worker.onerror = () => {
             leave();
             if (body) body.error(new Error('Projects worker stopped'));
-            else resolve(fetch(req)); // Worker script blocked or unavailable.
+            else resolve(subscribe(req, subscription)); // Script blocked: share within this page.
         };
         port.onmessage = ({ data }: MessageEvent<Update>) => {
             if ('legacy' in data) {

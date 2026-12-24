@@ -51,10 +51,18 @@ func TestMultiplexedProjectEvents(t *testing.T) {
 	require.Equal(t, 410, change("Bearer b", p.ID, true))
 	require.Equal(t, 400, change("Bearer a", "*", true))
 	require.Equal(t, 404, change("Bearer a", "missing", true))
-	for _, id := range []string{p.ID, p.ID, q.ID} {
-		require.Equal(t, 200, change("Bearer a", id, true))
-	}
 	sc := bufio.NewScanner(resp.Body)
+	require.True(t, sc.Scan())
+	require.Equal(t, ": connected", sc.Text())
+	require.True(t, sc.Scan())
+	for _, id := range []string{p.ID, q.ID} {
+		require.Equal(t, 200, change("Bearer a", id, true))
+		for _, want := range []string{"event: ready", "data: " + id, ""} {
+			require.True(t, sc.Scan())
+			require.Equal(t, want, sc.Text())
+		}
+	}
+	require.Equal(t, 200, change("Bearer a", p.ID, true)) // no second ready
 	read := func(kind, id string) {
 		t.Helper()
 		named := false

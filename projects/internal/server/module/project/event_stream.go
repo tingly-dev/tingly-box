@@ -32,7 +32,7 @@ type detailFrame struct {
 	project string
 	source  *watch
 	data    []byte
-	ready   bool
+	kind    string
 }
 
 type watch struct{ cancel context.CancelFunc }
@@ -89,25 +89,30 @@ func (h *Handler) watchEvents(c *gin.Context) {
 			return
 		}
 	}
+	status := s.update(c.Request.Context(), req)
+	if status != http.StatusOK {
+		apierr.Message(c, status, "project subscription unavailable")
+		return
+	}
+	c.JSON(status, gin.H{"ok": true})
+}
+
+func (s *eventStream) update(ctx context.Context, req WatchEventsRequest) int {
 	change := watchChange{req, make(chan int, 1)}
 	select {
 	case s.changes <- change:
 	case <-s.ctx.Done():
-		apierr.Message(c, http.StatusGone, "event stream unavailable")
-		return
-	case <-c.Request.Context().Done():
-		return
+		return http.StatusGone
+	case <-ctx.Done():
+		return http.StatusRequestTimeout
 	}
 	select {
 	case status := <-change.result:
-		if status == http.StatusOK {
-			c.JSON(status, gin.H{"ok": true})
-		} else {
-			apierr.Message(c, status, "project unavailable")
-		}
+		return status
 	case <-s.ctx.Done():
-		apierr.Message(c, http.StatusGone, "event stream unavailable")
-	case <-c.Request.Context().Done():
+		return http.StatusGone
+	case <-ctx.Done():
+		return http.StatusRequestTimeout
 	}
 }
 
@@ -118,25 +123,22 @@ func (s *eventStream) stop(id string) {
 	}
 }
 
-func (s *eventStream) apply(h *Handler, change watchChange) {
+func (s *eventStream) apply(h *Handler, change WatchEventsRequest) int {
 	id := change.Project
 	if !change.Watch {
 		s.stop(id)
 	}
 	if !change.Watch || s.active[id] != nil {
-		change.result <- http.StatusOK
-		return
+		return http.StatusOK
 	}
 	if len(s.active) >= 256 {
-		change.result <- http.StatusTooManyRequests
-		return
+		return http.StatusTooManyRequests
 	}
 	var events <-chan []byte
 	var unsubscribe func()
 	if strings.Contains(id, "~") {
 		if s.remote == nil {
-			change.result <- http.StatusNotFound
-			return
+			return http.StatusNotFound
 		}
 	} else {
 		events, unsubscribe = h.svc.Hub.SubscribeClipped(id)
@@ -144,23 +146,24 @@ func (s *eventStream) apply(h *Handler, change watchChange) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	sub := &watch{cancel}
 	s.active[id] = sub
-	change.result <- http.StatusOK
 	go func() {
-		send := func(data []byte, ready bool) bool {
+		send := func(kind string, data []byte) bool {
 			select {
-			case s.details <- detailFrame{id, sub, data, ready}:
+			case s.details <- detailFrame{id, sub, data, kind}:
 				return true
 			case <-ctx.Done():
 				return false
 			}
 		}
-		emit := func(data []byte) bool { return send(data, false) }
+		ready := func() { send("ready", []byte(id)) }
+		emit := func(data []byte) bool { return send("project", data) }
 		if events == nil {
-			s.remote(ctx, id, func() { send(nil, true) }, emit)
-			emit(nil) // Only the disconnected project needs to reconnect and catch up.
+			s.remote(ctx, id, ready, emit)
+			send("detached", []byte(id)) // Only the disconnected project needs to reconnect and catch up.
 			return
 		}
 		defer unsubscribe()
+		ready()
 		for {
 			select {
 			case <-ctx.Done():
@@ -172,4 +175,5 @@ func (s *eventStream) apply(h *Handler, change watchChange) {
 			}
 		}
 	}()
+	return http.StatusOK
 }

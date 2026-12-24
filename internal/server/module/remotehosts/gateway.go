@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -162,7 +163,7 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 	case class == routePlain:
 		_ = remotehost.CopyResponse(c.Writer, resp)
 	case strings.HasPrefix(ctype, "text/event-stream"):
-		copyEvents(c.Writer, resp, host, nil)
+		copyEvents(c.Writer, resp, host)
 	case strings.HasPrefix(ctype, "application/json"):
 		raw, err := io.ReadAll(resp.Body)
 		if err != nil {
@@ -213,58 +214,48 @@ func (h *Handler) chooseCreated(host string, raw []byte) {
 	}
 }
 
-// copyEvents relays an event stream, prefixing each frame's ids. keep, when
-// set, drops frames about a project it does not hold (the remote's own id).
-func copyEvents(w gin.ResponseWriter, resp *http.Response, host string, keep func(projectID string) bool) {
+// copyEvents preserves comments and frame boundaries on a direct proxy request.
+func copyEvents(w gin.ResponseWriter, resp *http.Response, host string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(resp.StatusCode)
-	readEvents(resp.Body, host, keep, func(frame []byte) bool {
-		if _, err := w.Write(frame); err != nil {
-			return false
-		}
-		w.Flush()
-		return true
-	})
-}
-
-// readEvents reads SSE frames from body and hands each one, ids prefixed, to
-// emit; it stops when emit returns false or the body ends.
-func readEvents(body io.Reader, host string, keep func(string) bool, emit func([]byte) bool) {
-	sc := bufio.NewScanner(body)
-	sc.Buffer(make([]byte, 64*1024), 16<<20)
-	var frame bytes.Buffer
-	drop := false
+	sc := eventScanner(resp.Body)
 	for sc.Scan() {
 		line := sc.Bytes()
-		if len(line) == 0 {
-			if frame.Len() > 0 && !drop {
-				frame.WriteString("\n")
-				if !emit(frame.Bytes()) {
-					return
-				}
-			}
-			frame.Reset()
-			drop = false
-			continue
-		}
 		if data, ok := bytes.CutPrefix(line, []byte("data: ")); ok {
-			if keep != nil {
-				var ev struct {
-					ProjectID string `json:"project_id"`
-				}
-				if json.Unmarshal(data, &ev) == nil && !keep(ev.ProjectID) {
-					drop = true
-				}
-			}
-			frame.WriteString("data: ")
-			frame.Write(remotehost.PrefixIDs(host, data))
-			frame.WriteString("\n")
+			line = append([]byte("data: "), remotehost.PrefixIDs(host, data)...)
+		}
+		if _, err := fmt.Fprintf(w, "%s\n", line); err != nil {
+			return
+		}
+		if len(line) == 0 {
+			w.Flush()
+		}
+	}
+}
+
+func eventScanner(body io.Reader) *bufio.Scanner {
+	sc := bufio.NewScanner(body)
+	sc.Buffer(make([]byte, 64*1024), 16<<20)
+	return sc
+}
+
+// Projects emits one JSON data line per event. Only relay matching payloads.
+// Named control frames (ready, detached) belong to the local gateway.
+func readProjectEvents(body io.Reader, host string, keep func(string) bool, emit func([]byte) bool) {
+	sc := eventScanner(body)
+	for sc.Scan() {
+		data, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: "))
+		var ev struct {
+			ProjectID string `json:"project_id"`
+		}
+		if !ok || json.Unmarshal(data, &ev) != nil || !keep(ev.ProjectID) {
 			continue
 		}
-		frame.Write(line)
-		frame.WriteString("\n")
+		if !emit(remotehost.PrefixIDs(host, data)) {
+			return
+		}
 	}
 }
 
@@ -438,20 +429,7 @@ func (h *Handler) relayProject(ctx context.Context, key string, ready func(), em
 		return
 	}
 	ready()
-	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 64*1024), 16<<20)
-	for sc.Scan() {
-		data, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: "))
-		var event struct {
-			Project string `json:"project_id"`
-		}
-		if !ok || json.Unmarshal(data, &event) != nil || event.Project != id {
-			continue
-		}
-		if !emit(remotehost.PrefixIDs(host, data)) {
-			return
-		}
-	}
+	readProjectEvents(resp.Body, host, func(pid string) bool { return pid == id }, emit)
 }
 
 // relayHost follows one host's all-projects stream for as long as ctx lives,
@@ -467,7 +445,9 @@ func (h *Handler) relayHost(ctx context.Context, id string, fw *frameWriter) {
 			resp, err := h.mgr.RoundTrip(ctx, id, http.MethodGet, "/api/v1/projects/events", "", http.Header{"Accept": {"text/event-stream"}}, nil, 0)
 			if err == nil {
 				if resp.StatusCode == http.StatusOK {
-					readEvents(resp.Body, id, func(pid string) bool { _, ok := refs[pid]; return ok }, fw.writeFrame)
+					readProjectEvents(resp.Body, id, func(pid string) bool { _, ok := refs[pid]; return ok }, func(data []byte) bool {
+						return fw.writeFrame(fmt.Appendf(nil, "data: %s\n\n", data))
+					})
 				}
 				resp.Body.Close()
 			}
@@ -518,6 +498,9 @@ type frameWriter struct {
 	closed  bool
 	queued  [][]byte
 }
+
+// Let ResponseController clear the server write deadline for long-lived SSE.
+func (w *frameWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *frameWriter) close() {
 	w.mu.Lock()

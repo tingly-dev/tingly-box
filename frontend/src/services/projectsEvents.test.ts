@@ -64,6 +64,16 @@ describe('the shared all-projects stream', () => {
         leave();
     });
 
+    it('catches up when the initial connection failed before headers', async () => {
+        vi.useFakeTimers();
+        m.fetch.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(liveStream().res);
+        const reopen = vi.fn();
+        const leave = subscribeProjectsEvents(vi.fn(), reopen);
+        await vi.advanceTimersByTimeAsync(RETRY_MS);
+        leave();
+        expect(reopen).toHaveBeenCalledTimes(1);
+    });
+
     it('backs off while the stream is refused', async () => {
         vi.useFakeTimers();
         m.fetch.mockResolvedValue(new Response('', { status: 401 }));

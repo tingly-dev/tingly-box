@@ -1502,19 +1502,15 @@ func (h *Handler) stream(c *gin.Context, key string) {
 		case <-c.Request.Context().Done():
 			return
 		case change := <-changes:
-			stream.apply(h, change)
+			change.result <- stream.apply(h, change.WatchEventsRequest)
 		case frame := <-details:
 			if stream.active[frame.project] != frame.source {
 				continue
 			}
-			if frame.ready {
-				fmt.Fprintf(w, "event: ready\ndata: %s\n\n", frame.project)
-			} else if frame.data == nil {
+			if frame.kind == "detached" {
 				stream.stop(frame.project)
-				fmt.Fprintf(w, "event: detached\ndata: %s\n\n", frame.project)
-			} else {
-				fmt.Fprintf(w, "event: project\ndata: %s\n\n", frame.data)
 			}
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", frame.kind, frame.data)
 			w.Flush()
 		case b := <-ch:
 			fmt.Fprintf(w, "data: %s\n\n", b)

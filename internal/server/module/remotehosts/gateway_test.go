@@ -459,3 +459,20 @@ func TestRelayOneMultiplexedProject(t *testing.T) {
 		t.Fatal(remote.last())
 	}
 }
+
+func TestFrameWriterAllowsStreamDeadlineOverride(t *testing.T) {
+	r := gin.New()
+	r.GET("/", func(c *gin.Context) {
+		w := &frameWriter{ResponseWriter: c.Writer}
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
+			t.Errorf("clear SSE deadline: %v", err)
+		}
+	})
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	res, err := srv.Client().Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+}
