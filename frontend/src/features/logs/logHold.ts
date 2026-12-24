@@ -1,4 +1,4 @@
-import type { ModelRequestSummary } from '@/components/AILogViewer';
+import type { ModelRequestSummary } from './AILogViewer';
 
 export const sameRow = (a: ModelRequestSummary, b: ModelRequestSummary): boolean => {
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof ModelRequestSummary>;

@@ -1,14 +1,14 @@
 import { Box, Stack, Tab, Tabs } from '@mui/material';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import SystemLogViewer from '@/components/SystemLogViewer';
+import SystemLogViewer from './SystemLogViewer';
 import AgentUsagePanel from '@/components/dashboard/AgentUsagePanel';
 import AILogViewer, {
     type ModelRequestDetail,
     type ModelRequestSummary,
     type RequestFilters,
-} from '@/components/AILogViewer.tsx';
-import { type TraceDetail } from '@/components/RequestJourney';
+} from './AILogViewer.tsx';
+import { type TraceDetail } from './RequestJourney';
 import { getControlApiClient, getControlApiHeaders } from '@/services/openapi';
 import { useScopeApi } from '@/features/scenario/scopeApi';
 

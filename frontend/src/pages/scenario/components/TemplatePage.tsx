@@ -1,5 +1,5 @@
 import ApiKeyModal from '@/pages/scenario/components/ApiKeyModal';
-import ScenarioLogDialog from '@/components/RuleLogDialog';
+import ScenarioLogDialog from '@/features/logs/ScenarioLogDialog';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Box, Fab} from '@mui/material';

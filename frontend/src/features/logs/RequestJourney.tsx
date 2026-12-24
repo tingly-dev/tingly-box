@@ -2,7 +2,7 @@ import { Box, Chip, Collapse, Stack, Typography } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import CopyIconButton from '@tingly/ui/components/CopyIconButton';
-import type { ModelRequestDetail, ModelRequestEvent } from '@/components/AILogViewer';
+import type { ModelRequestDetail, ModelRequestEvent } from './AILogViewer';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';

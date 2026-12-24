@@ -4,7 +4,7 @@ import AILogViewer from './AILogViewer';
 
 const autoRefresh = vi.hoisted(() => ({ tick: undefined as undefined | (() => void) }));
 vi.mock('@/hooks/useAutoRefresh', () => ({ useAutoRefresh: (_enabled: boolean, refresh: () => void) => { autoRefresh.tick = refresh; } }));
-vi.mock('@/components/RequestJourney', () => ({ default: ({ events }: { events: { message: string }[] }) => <div>{events.map(e => e.message).join(' | ')}</div> }));
+vi.mock('./RequestJourney', () => ({ default: ({ events }: { events: { message: string }[] }) => <div>{events.map(e => e.message).join(' | ')}</div> }));
 
 const request = { request_id: 'r1', time: '2026-10-21T00:00:00Z', request_model: 'test-model', has_error: false, event_count: 1 };
 

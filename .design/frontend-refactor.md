@@ -155,10 +155,48 @@ Stack (each PR is based on the previous one): #2644 → #2651 → #2654 → #265
 | 3b | #2658 | Colocate loose single-page files, page shells into folders (domain folders deliberately kept) | done |
 | 3c | #2659 | `src/features/{scenario,mcp,image}` + lint ban | done; `pages/image|mcp` → `pages/scenario/{components,hooks}` still open |
 | 3d | #2658 (part) | Page folders: Credential, Help, VirtualModels, UserUsage, Guardrails | done; `DashboardPage`, `HubPage`, `Login`, `ModelTestPage`, `QuotaHistoryPage`, `RetiredRecordingsPage` have no sibling folder, left |
-| 4 | — | Unused i18n keys | not done: needs a scanner that understands dynamic keys (`t(`foo.${x}`)`); parity across en/zh/ru must hold |
+| 4 | #3180 | Unused i18n keys | done: 164 retired key families removed with a usage audit; parity and t-key coverage tests guard it |
 | 5 | — | Package boundaries (§3.5) | **decided against for now**: `embed.ts` exports (`WorkspaceLayout`, `Composer`, `StatusGroups`, `timeAgo`, sidebar prop types) have no host consumer today but are the documented host surface (`.design/projects-panel.md`, `projects-desk-absorption.md`, `workspace-home.md`); the `@tingly/ui` palette constants are an intentional palette API. Trimming either is an owner call, not a refactor |
 
-## 5. Notes for whoever continues
+## 5. Pass 3 (2026-12): directory layout
+
+Goal (user, 2026-12-24): a rational architecture, a clear organisation, every module in the folder it belongs to, no duplication, accurate names and comments. Large files are fine when their contents belong together, so splitting is not a goal. The first assessment is in `.research/frontend-refactor-pass3-assessment.md`. This section records the layout decision, and the status table below tracks the moves.
+
+### 5.1 Decision: where code lives in `src/`
+
+| Folder | Holds | Not |
+|---|---|---|
+| `components/` | Domain-agnostic UI that several areas reuse: cards, code block, toggles, time range, error boundary, icons and brand logos. | Anything named after a product concept (provider, rule, bot, log, quota…). |
+| `features/<domain>/` | What a domain owns and more than one page, or the shell, uses: its UI, hooks, state and small API wrappers. It is page-free (lint bans `@/pages/*`). | Code that only one page uses: that goes to the page. |
+| `pages/<page>/` | Page-only code, colocated with the page shell. | Code imported by another page: move it to `features/`. |
+| `layout/`, `shell/`, `routes/` | The app frame: desktop nav, mobile shell, route table and guards. | |
+| `hooks/`, `utils/`, `services/`, `contexts/`, `types/`, `constants/` | Domain-agnostic infrastructure. Domain-specific entries move to their `features/<domain>/` as each domain moves. | |
+
+Imports use `./` inside a folder and the `@/` alias across folders, never `../` chains. `scripts/move-modules.mjs` performs a move: `git mv` plus rewriting every specifier that points at a moved file, including `vi.mock` paths. A move PR changes no behaviour. It passes typecheck, lint and test, and leaves the `dist/index.html` modulepreload list unchanged. Names and header comments that a move shows to be wrong are fixed in the same PR (for example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name).
+
+### 5.2 Domain map for `components/` (proposed; each row is one PR)
+
+| Target | From `src/components/` | Status |
+|---|---|---|
+| `features/logs` | `AILogViewer`, `SystemLogViewer`, `LogExplorer`, `LogSplitView`, `LogLimitSelect`, `RequestJourney`, `logHold`, `RuleLogDialog` (→ `ScenarioLogDialog`) | done (this PR) |
+| `features/provider` | `ConnectAIDialogs`, `ConnectProviderDialog`, `RegionBadge`, `ProviderFormDialog`, `provider-form-dialog/`, `ProviderExportButton`, `OAuthDialog`, `OAuthDetailDialog`, `oauth/`, `cloud/`, `paste-detect/`, `ImportModal` | proposed |
+| `features/credential` | `credential/`, `ProviderQuotaPanel`, `ModelListDialog` | proposed |
+| `features/routing` | `RuleCard`, `rule-card/`, `UnifiedRoutingGraph`, `RoutingGraphTypes`, `nodes/`, `tier/`, `limits/`, `flags/`, `GraphSettingsMenu`, `ModelRequestHeader`, `PluginFeatures` | proposed |
+| `features/model-select` | `model-select/`, `ModelSelectDialog`, `AuthTypeBadge` | proposed |
+| `features/probe` | `probe/` | proposed |
+| `features/bot` | `bot/`, `notify/`, `entity/`, `GuideAction`, `GuideDrawer` | proposed |
+| `features/dashboard` | `dashboard/` (joins the existing scope helpers) | proposed |
+| `features/team` | `SharingKeysList`, `SharingKeysTable`, `AccountPermissionChips`, `AccountPermissionsButton`, `TeamGuideDialog`, `TeamKeyScopeAlert` | proposed |
+| `features/scenario` | `ConfigRow`, `CompactConfigCard`, `ProviderConfigCard`, `EnvironmentModeSwitcher`, `AdvancedSection` | proposed; `ConfigRow` is also used by `pages/mcp` |
+| `pages/projects/session` | `claudeCode/` (the launch pickers; only `pages/projects` uses them) | proposed |
+| `layout/` | `VersionDisplay`, `FloatingStatusIndicators` (only the layout uses them) | proposed |
+| `routes/` | `ProtectedRoute` | proposed |
+| delete | `SearchField` (a re-export of `@tingly/ui`); importers switch to `@tingly/ui/components/SearchField` | proposed |
+| stay | `AppErrorBoundary`, `CardGrid`, `ChoiceToggle`, `CodeBlock` + `prism*`, `CollapsibleCard`, `UnifiedCard`, `TimeRangeControl`, `ExperimentalFeatureGate`, `UpdatePanelDialog`, `ApiStyleBadge`, `BrandIcons`, `ProviderIcon`, `ProviderLogo`, `icons/` | |
+
+After `components/`: `pages/scenario/{components,hooks}` (the library used by `pages/image` and `pages/mcp`, §3.3) and the domain-specific entries in `hooks/` and `services/`.
+
+## 6. Notes for whoever continues
 
 - `pnpm typecheck` is only clean after `pnpm gen:api`; `tsconfig.json` includes `packages/*/src`, but running `tsc` *inside* `packages/projects` reports unrelated `process` type errors in `*.test.ts` (missing `@types/node` there) — not part of the repo's check.
 - Do the work in an isolated checkout with real per-entry `node_modules` symlinks (project memory `ui-preview-env`); the 16 "Denied ID" test files are environmental there.

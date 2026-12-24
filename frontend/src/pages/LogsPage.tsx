@@ -1,7 +1,7 @@
 import { Stack, Switch, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import LogExplorer from '@/components/LogExplorer';
+import LogExplorer from '@/features/logs/LogExplorer';
 import UnifiedCard from '@/components/UnifiedCard';
 import { controlApi } from '@/services/openapi';
 

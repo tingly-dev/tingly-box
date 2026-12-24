@@ -15,7 +15,7 @@ import {useTranslation} from 'react-i18next';
 import {useNavigate, useParams} from 'react-router-dom';
 import PageLayout from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
-import ScenarioLogDialog from '@/components/RuleLogDialog';
+import ScenarioLogDialog from '@/features/logs/ScenarioLogDialog';
 import AgentAccessSection, {useAccessExpanded} from './components/AgentAccessSection';
 import AgentStatusRow, {AgentLogButton} from './components/AgentStatusRow';
 import {useAgentObservation} from '@/pages/scenario/hooks/useAgentObservation';

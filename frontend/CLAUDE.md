@@ -8,6 +8,10 @@ Supplements the root `CLAUDE.md`. Covers frontend-specific build/bundle conventi
 - The theme, icons and page primitives (`PageLayout`, `PageHeader`, `Surface`, `EmptyState`, `DialogHeader`, `ConfirmDialog`, `CopyIconButton`) live in `packages/ui` (`@tingly/ui`), shared with the embedded Projects pages. Import them from `@tingly/ui` (`@tingly/ui/components/PageLayout`, `@tingly/ui/theme/fonts`, …) and change them there; `@/components/icons` is the one host path that stays as a re-export.
 - General UI icons come from `@/components/icons` (Tabler icons adapted to MUI via `tablerMui()`); don't import `@mui/icons-material`. Prefer the predefined MUI-named ones (`import { Close, Add } from '@/components/icons'`, same `fontSize` / `color` API); otherwise `const Foo = tablerMui(IconFoo)` from `@tabler/icons-react`, added to `index.tsx` if worth reusing. Brand / provider logos go through `BrandIcons.tsx` / `ProviderIcon.tsx`. Details: `.design/icon-hierarchy.md`.
 
+## Where code lives
+
+`components/` holds domain-agnostic UI only. Code a domain owns and several pages or the shell use goes in `features/<domain>/` (for example `features/logs`); page-only code goes next to its page in `pages/<page>/`. Use `./` inside a folder and `@/` across folders. Move files with `node scripts/move-modules.mjs <from>:<to> …`, which also rewrites imports and `vi.mock` paths. The rules and the domain map are in `.design/frontend-refactor.md` §5.
+
 ## Code-splitting
 
 Every route element in `src/routes/appRoutes.tsx` (the route table `App.tsx` renders) must be `React.lazy(() => import('./pages/...'))`, not a static import — except `Login`, the only screen reachable before auth. Even `Onboarding` is a normal post-auth route (picked at runtime by `OnboardingGate`), so it's lazy too. Adding a new page means adding a new `lazy()` entry, not a static `import`.

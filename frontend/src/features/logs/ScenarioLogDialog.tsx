@@ -1,7 +1,7 @@
 import { Dialog, DialogContent } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import DialogHeader from '@tingly/ui/components/DialogHeader';
-import LogExplorer from '@/components/LogExplorer';
+import LogExplorer from './LogExplorer';
 
 interface ScenarioLogDialogProps {
     open: boolean;
