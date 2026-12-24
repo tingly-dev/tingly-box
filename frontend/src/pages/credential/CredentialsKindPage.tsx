@@ -53,6 +53,7 @@ const WEBTOOL: Record<string, { name: string; tool: string; backend: string }> =
     SERPER_API_KEY: { name: 'Serper', tool: 'mcp_web_search', backend: 'serper' },
     KEENABLE_API_KEY: { name: 'Keenable', tool: 'mcp_web_search', backend: 'keenable' },
     JINA_API_KEY: { name: 'Jina', tool: 'mcp_web_fetch', backend: 'jina' },
+    FIRECRAWL_API_KEY: { name: 'Firecrawl', tool: 'mcp_web_search', backend: 'firecrawl' },
 };
 
 type TestState = { ok: boolean; message: string };

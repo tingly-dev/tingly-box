@@ -56,6 +56,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
         if (keyEnv === 'SERPER_API_KEY') return t('mcp.workspace.serperAPIKey');
         if (keyEnv === 'KEENABLE_API_KEY') return t('mcp.workspace.keenableAPIKey');
         if (keyEnv === 'JINA_API_KEY') return t('webToolRows.jinaKeyOptional');
+        if (keyEnv === 'FIRECRAWL_API_KEY') return t('webToolRows.firecrawlKeyOptional');
         return t('mcp.workspace.deepseekAPIKey');
     };
 

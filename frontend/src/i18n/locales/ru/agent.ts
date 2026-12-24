@@ -501,6 +501,7 @@ export default {
     "keyFree": "Без ключа",
     "keyOptional": "Ключ по желанию",
     "jinaKeyOptional": "API-ключ Jina (необязательно)",
+    "firecrawlKeyOptional": "API-ключ Firecrawl (необязательно)",
     "saved": "Сохранён",
     "savedHint": "{{hint}} · сохранён",
     "remove": "Удалить сохранённый ключ",
