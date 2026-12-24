@@ -3,16 +3,19 @@ import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Toolti
 import { useTranslation } from 'react-i18next';
 import type { usePlacement } from '../../hooks/usePlacement';
 import { PlacementMenu } from '../workspace/PlacementMenu';
-import { ChevronRight, LayoutIcon, MoreHoriz, Refresh, SentFiles, Star, StarBorder, Terminal } from '../icons';
+import { ChevronRight, LayoutIcon, MoreHoriz, Pause, PlayArrow, Refresh, SentFiles, Star, StarBorder, Terminal } from '../icons';
 
 /** Layout replaces More at the same anchor; the pane toggle stays in the header. */
-export function ProjectMoreMenu({ placement, starred, onFiles, onImport, onStar, onRestart, restarting }: {
+export function ProjectMoreMenu({ placement, starred, paused, onFiles, onImport, onStar, onPause, onRestart, restarting }: {
     placement?: ReturnType<typeof usePlacement>;
     starred: boolean;
+    paused: boolean;
     onFiles: () => void;
     /** Opens the dialog that loads a local terminal session. */
     onImport: () => void;
     onStar: () => void;
+    /** Pauses or resumes the project, the same switch as in settings. */
+    onPause: () => void;
     onRestart: () => void;
     restarting: boolean;
 }) {
@@ -52,6 +55,10 @@ export function ProjectMoreMenu({ placement, starred, onFiles, onImport, onStar,
                     <ListItemText>{starred ? t('common.unstar') : t('common.star')}</ListItemText>
                 </MenuItem>
                 <Divider />
+                <MenuItem onClick={run(onPause)}>
+                    <ListItemIcon>{paused ? <PlayArrow fontSize="small" /> : <Pause fontSize="small" />}</ListItemIcon>
+                    <ListItemText>{paused ? t('projectSettings.resume') : t('projectSettings.pause')}</ListItemText>
+                </MenuItem>
                 <MenuItem onClick={run(onRestart)} disabled={restarting}>
                     <ListItemIcon><Refresh fontSize="small" /></ListItemIcon>
                     <ListItemText>{t('conversation.restart')}</ListItemText>
