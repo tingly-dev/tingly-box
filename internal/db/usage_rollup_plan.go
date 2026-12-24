@@ -36,10 +36,6 @@ const (
 	// minDailySpan is the minimum number of complete days a query must cover
 	// before the day tier is worth taking over the hour tier.
 	minDailySpan = 2 * 24 * time.Hour
-	// dstScanPad widens the raw scan window of an aggregation so rows whose
-	// stored wall-clock offset differs from the current one (DST shifts) are
-	// still found; the exact strftime guard filters out the excess.
-	dstScanPad = 2 * time.Hour
 )
 
 // rollupTier describes one rollup granularity: where it lives and how its
@@ -120,8 +116,8 @@ func planRollupSegments(start, end, now time.Time, hourOnly bool) []rollupSegmen
 	} else {
 		segs = append(segs, rollupSegment{tier: hourTier, from: firstHour, to: lastHour})
 	}
-	if end.After(lastHour) {
-		segs = append(segs, rollupSegment{from: lastHour, to: end})
-	}
+	// Rollups exclude lastHour. The public range includes end, so even
+	// [lastHour, lastHour] must read events at that exact instant.
+	segs = append(segs, rollupSegment{from: lastHour, to: end})
 	return segs
 }
