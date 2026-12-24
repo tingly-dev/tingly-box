@@ -7,7 +7,8 @@ import (
 	"strings"
 )
 
-// parseDuoFrames validates actual SSE frames, not marker substrings that
+// parseDuoFrames validates the normalized Anthropic client response, never raw
+// provider input. It validates actual SSE frames, not marker substrings that
 // could occur inside ordinary text. Error events fail regardless of position.
 // Pings/comments may occur between frames; blank lines delimit each event and
 // multiple data lines form one JSON payload as required by SSE.
@@ -15,6 +16,7 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 	started, terminal, stopped := false, false, false
 	active := map[int]string{}
 	seen := map[int]bool{}
+	initial := map[int]string{}
 	event := ""
 	var data []string
 	dispatch := func() error {
@@ -60,10 +62,18 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 				return fmt.Errorf("duplicate message_start")
 			}
 			var message struct {
-				Content []json.RawMessage `json:"content"`
+				Content []struct {
+					Type string `json:"type"`
+				} `json:"content"`
 			}
-			if err := json.Unmarshal(payload["message"], &message); err != nil || len(message.Content) != 0 {
-				return fmt.Errorf("message_start must contain a message with empty content")
+			if err := json.Unmarshal(payload["message"], &message); err != nil {
+				return fmt.Errorf("invalid message_start message: %w", err)
+			}
+			// SDKs seed their accumulator from the initial message. Existing
+			// blocks count towards the next index and may receive later deltas.
+			for index, block := range message.Content {
+				seen[index] = true
+				initial[index] = block.Type
 			}
 			started = true
 			return nil
@@ -99,7 +109,12 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 			case "content_block_delta":
 				block, ok := active[index]
 				if !ok {
-					return fmt.Errorf("delta for unopened block %d", index)
+					block, ok = initial[index]
+					if !ok {
+						return fmt.Errorf("delta for unopened block %d", index)
+					}
+					active[index] = block
+					delete(initial, index)
 				}
 				var delta struct {
 					Type string `json:"type"`
@@ -112,9 +127,12 @@ func parseDuoFrames(raw []byte) (events []string, err error) {
 				}
 			case "content_block_stop":
 				if _, ok := active[index]; !ok {
-					return fmt.Errorf("stop for unopened block %d", index)
+					if _, ok := initial[index]; !ok {
+						return fmt.Errorf("stop for unopened block %d", index)
+					}
 				}
 				delete(active, index)
+				delete(initial, index)
 			}
 		case "message_delta":
 			if len(active) != 0 {

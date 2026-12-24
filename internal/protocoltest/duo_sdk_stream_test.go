@@ -84,6 +84,64 @@ func interleavedSDKFixture(raw []byte, firstIndex, secondIndex int) []byte {
 	return append(out, raw[end:]...)
 }
 
+// SDKs can initialize content from message_start, then extend that block or
+// append a new one. These shapes are accepted without forcing an empty start.
+func prefilledSDKFixture(raw []byte, mode string) []byte {
+	if json.Valid(raw) {
+		return raw
+	}
+	var output strings.Builder
+	for _, frame := range strings.Split(string(raw), "\n\n") {
+		if frame == "" {
+			continue
+		}
+		lines := strings.Split(frame, "\n")
+		var payload map[string]any
+		for _, line := range lines {
+			if data, ok := strings.CutPrefix(line, "data: "); ok {
+				if err := json.Unmarshal([]byte(data), &payload); err != nil {
+					panic(err)
+				}
+			}
+		}
+		kind, _ := payload["type"].(string)
+		switch kind {
+		case "message_start":
+			text := duoUsageMockText[:5]
+			if mode == "initial-only" {
+				text = duoUsageMockText
+			}
+			payload["message"].(map[string]any)["content"] = []any{map[string]any{"type": "text", "text": text}}
+		case "content_block_start":
+			if mode != "next-block" {
+				continue
+			}
+			payload["index"] = 1
+		case "content_block_delta":
+			if mode == "initial-only" {
+				continue
+			}
+			payload["delta"].(map[string]any)["text"] = duoUsageMockText[5:]
+			if mode == "next-block" {
+				payload["index"] = 1
+			}
+		case "content_block_stop":
+			if mode == "initial-only" {
+				continue
+			}
+			if mode == "next-block" {
+				payload["index"] = 1
+			}
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			panic(err)
+		}
+		fmt.Fprintf(&output, "event: %s\ndata: %s\n\n", kind, encoded)
+	}
+	return []byte(output.String())
+}
+
 func TestDuoSDKStreamCompatibility(t *testing.T) {
 	mock := newDuoUsageMock()
 	defer mock.Close()
@@ -96,6 +154,13 @@ func TestDuoSDKStreamCompatibility(t *testing.T) {
 		valid     bool
 	}{
 		{"named-events", func(raw []byte) []byte { return raw }, true},
+		{"initial-text-only", func(raw []byte) []byte { return prefilledSDKFixture(raw, "initial-only") }, true},
+		{"extend-initial-text", func(raw []byte) []byte { return prefilledSDKFixture(raw, "extend-initial") }, true},
+		{"append-after-initial-text", func(raw []byte) []byte { return prefilledSDKFixture(raw, "next-block") }, true},
+		{"vendor-extra-fields", func(raw []byte) []byte {
+			// Unknown fields must not turn content preservation into schema equality.
+			return bytes.ReplaceAll(raw, []byte(`"type":`), []byte(`"provider_metadata":{"vendor":"example","revision":42},"type":`))
+		}, true},
 		{"interleaved-blocks", func(raw []byte) []byte { return interleavedSDKFixture(raw, 0, 1) }, true},
 		{"arrival-order-hides-corruption", func(raw []byte) []byte {
 			// Arrival text is the baseline, but the SDK's indexed text differs.
@@ -124,7 +189,7 @@ func TestDuoSDKStreamCompatibility(t *testing.T) {
 			return bytes.ReplaceAll(raw, []byte("event: content_block_delta\n"), []byte("event:\n"))
 		}, false},
 		{"missing-one-event-name", func(raw []byte) []byte { return bytes.ReplaceAll(raw, []byte("event: content_block_delta\n"), nil) }, false},
-		{"prepopulated-message-content", func(raw []byte) []byte {
+		{"initial-content-index-overlap", func(raw []byte) []byte {
 			if json.Valid(raw) {
 				return raw
 			}

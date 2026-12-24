@@ -62,3 +62,14 @@ func TestAnthropicInterleavedTextBlocks(t *testing.T) {
 		t.Fatalf("block order: got %q, want %q", result.Content, expected)
 	}
 }
+
+func TestAnthropicInitialMessageText(t *testing.T) {
+	result := AssembleAnthropicStream([]string{
+		`data: {"type":"message_start","message":{"content":[{"type":"text","text":"中"}],"usage":{"input_tokens":1}}}`,
+		`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"文"}}`,
+		`data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":" café"}}`,
+	})
+	if result.Content != "中文 café" {
+		t.Fatalf("initial message text lost: %q", result.Content)
+	}
+}

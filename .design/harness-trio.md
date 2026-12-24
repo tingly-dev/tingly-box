@@ -68,10 +68,14 @@ stream block-start frames. Streaming verification parses SSE frame boundaries,
 rejects explicit errors, malformed JSON, invalid block lifecycles and premature
 or duplicate message termination. Multi-line data payloads and large text frames
 are supported without Scanner's implicit 64 KiB cutoff; read failures propagate.
-Named `event:` headers are required rather than inferred from JSON. Messages start
-with empty content and block starts use consecutive indices from zero; text is reconstructed in block-index
-order even when deltas interleave. Regression tests compare the functional,
-memory and load decisions with both v1 and beta Anthropic SDK accumulators.
+These checks apply only to the normalized Anthropic client response read by the
+harness, never to raw provider input (e.g. OpenAI data-only SSE). Client events
+need real names because Anthropic SDKs ignore unnamed events. New block indices
+continue after any blocks already present in the initial message. Initial text,
+interleaved deltas and unknown extra JSON fields are accepted when SDKs preserve
+the same content; no empty-start or fixed content-frame shape is required.
+Regression tests compare functional, memory and load decisions with both v1 and
+beta SDK accumulators, including these tolerated variations.
 
 
 Duo uses the same checks, including its memory/burst workload and Web Tool routes.

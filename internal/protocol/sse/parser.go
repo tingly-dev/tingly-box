@@ -344,6 +344,13 @@ func AssembleAnthropicStream(events []string) *ParsedResult {
 			if msg != nil {
 				r.Model, _ = msg["model"].(string)
 				mergeAnthropicUsage(r, msg["usage"])
+				blocks, _ := msg["content"].([]interface{})
+				for index, value := range blocks {
+					if initial, ok := value.(map[string]interface{}); ok && initial["type"] == "text" {
+						text, _ := initial["text"].(string)
+						appendText(index, text)
+					}
+				}
 			}
 		case "content_block_start":
 			cb, _ := m["content_block"].(map[string]interface{})
