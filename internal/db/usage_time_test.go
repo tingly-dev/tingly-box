@@ -1,0 +1,94 @@
+package db
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestUsageTimeLegacyOffsets(t *testing.T) {
+	dir := t.TempDir()
+	old, err := NewUsageStore(dir)
+	require.NoError(t, err)
+	require.NoError(t, old.db.Exec("DROP INDEX idx_timestamp_utc").Error)
+	require.NoError(t, old.db.Exec("CREATE INDEX idx_timestamp ON usage_records(timestamp)").Error)
+	// Old databases kept the writer's wall time. Seed the stored bytes directly
+	// so this fixture cannot silently start using the new writer.
+	stamps := []string{
+		"2026-01-02 07:59:59.999999999+08:00",
+		"2026-01-01 16:00:00-08:00",
+		"2026-01-02T00:00:00.1200Z",
+		"2026-01-02 00:00:00.120000001",
+		"2026-01-02 05:45:00.120000002+05:45",
+	}
+	for i, ts := range stamps {
+		r := UsageRecord{ProviderUUID: "p", UserID: "alice", TeamID: "team", InputTokens: i + 1}
+		require.NoError(t, old.RecordUsage(&r))
+		require.NoError(t, old.db.Exec("UPDATE usage_records SET timestamp=? WHERE id=?", ts, r.ID).Error)
+	}
+	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	_, err = old.AggregateToDaily(start)
+	require.NoError(t, err)
+	require.NoError(t, old.Close())
+
+	store, err := NewUsageStore(dir)
+	require.NoError(t, err)
+	defer store.Close()
+	var stored []string
+	require.NoError(t, store.db.Raw("SELECT CAST(timestamp AS TEXT) FROM usage_records ORDER BY id").Scan(&stored).Error)
+	require.Equal(t, stamps, stored)
+	var days int64
+	require.NoError(t, store.db.Model(&UsageDailyRecord{}).Count(&days).Error)
+	require.Zero(t, days)
+	west := time.FixedZone("west", -7*3600)
+	east := time.FixedZone("east", 8*3600)
+	end := start.Add(120000001 * time.Nanosecond)
+	rows, total, err := store.GetRecords(start.In(east), end.In(west), nil, 3, 0)
+	require.NoError(t, err)
+	require.Equal(t, int64(3), total)
+	require.Len(t, rows, 3)
+	require.Equal(t, []int{4, 3, 2}, []int{rows[0].InputTokens, rows[1].InputTokens, rows[2].InputTokens})
+	for _, loc := range []*time.Location{west, east, time.UTC, time.Local} {
+		mins, err := store.UsageMinutesByUser("team", start.In(loc))
+		require.NoError(t, err)
+		require.Len(t, mins["alice"], 1)
+		require.EqualValues(t, 14, mins["alice"][0].Tokens)
+	}
+	_, err = store.AggregateToDaily(start.In(west))
+	require.NoError(t, err)
+	var tokens int64
+	require.NoError(t, store.db.Raw("SELECT SUM(total_tokens) FROM usage_daily").Scan(&tokens).Error)
+	require.EqualValues(t, 14, tokens)
+	deleted, err := store.DeleteOlderThan(end.In(west))
+	require.NoError(t, err)
+	require.EqualValues(t, 3, deleted)
+	rows, _, err = store.GetRecords(time.Time{}, time.Time{}, nil, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.True(t, rows[1].Timestamp.Equal(end))
+}
+
+func TestUsageTimeUTCWrite(t *testing.T) {
+	store := newUsageStoreForTest(t)
+	at := time.Date(2026, 1, 1, 8, 0, 0, 0, time.FixedZone("east", 8*3600))
+	require.NoError(t, store.RecordUsage(&UsageRecord{Timestamp: at}))
+	var stamp string
+	require.NoError(t, store.db.Raw("SELECT CAST(timestamp AS TEXT) FROM usage_records").Scan(&stamp).Error)
+	require.Equal(t, "2026-01-01 00:00:00+00:00", stamp)
+}
+
+// The same wall-clock time occurs twice when daylight saving ends.
+func TestUsageTimeRepeatedHour(t *testing.T) {
+	store := newUsageStoreForTest(t)
+	for i, offset := range []int{-4, -5} {
+		at := time.Date(2026, 11, 1, 1, 30, 0, 0, time.FixedZone("local", offset*3600))
+		r := UsageRecord{Timestamp: at, TotalTokens: i + 1}
+		require.NoError(t, store.db.Create(&r).Error)
+	}
+	since := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
+	mins, err := store.UsageMinutesWhere(nil, since)
+	require.NoError(t, err)
+	require.Len(t, mins, 1)
+	require.EqualValues(t, 2, mins[0].Tokens)
+}

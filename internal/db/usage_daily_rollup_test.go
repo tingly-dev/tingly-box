@@ -393,14 +393,14 @@ func TestUnusedUsageIndexesDropped(t *testing.T) {
 			t.Errorf("index %s survived migration", name)
 		}
 	}
-	if !m.HasIndex(&UsageRecord{}, "idx_timestamp") {
-		t.Error("idx_timestamp must remain")
+	if !m.HasIndex(&UsageRecord{}, "idx_timestamp_utc") {
+		t.Error("idx_timestamp_utc must remain")
 	}
 }
 
 // TestRangeQueriesUseTimestampIndex pins the planner choice that makes the
 // raw edge scans and GetRecords/GetPerformanceSummary cost O(window) rather
-// than O(history): with filters present, SQLite must still walk idx_timestamp.
+// than O(history): with filters present, SQLite must still walk idx_timestamp_utc.
 func TestRangeQueriesUseTimestampIndex(t *testing.T) {
 	store := seededUsageStore(t, 2000)
 	start, end := dayRangeAt(store.now(), 30)
@@ -422,7 +422,7 @@ func TestRangeQueriesUseTimestampIndex(t *testing.T) {
 		}
 		plan = append(plan, detail)
 	}
-	if len(plan) != 1 || !strings.Contains(plan[0], "USING INDEX idx_timestamp") {
-		t.Fatalf("plan = %v, want a search on idx_timestamp", plan)
+	if len(plan) != 1 || !strings.Contains(plan[0], "USING INDEX idx_timestamp_utc") {
+		t.Fatalf("plan = %v, want a search on idx_timestamp_utc", plan)
 	}
 }
