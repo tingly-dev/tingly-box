@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lastAgentPath } from '@/features/scenario/lastAgent';
-import { rememberPage, restoreLastPage } from './appRoutes';
+import { navigationMemory } from './appRoutes';
 
 function visit(pathname: string, search = '') {
-    rememberPage({ pathname, search });
+    navigationMemory.save({ pathname, search });
 }
 
 beforeEach(() => {
@@ -21,7 +21,7 @@ describe('startup location', () => {
         'restores %s without adding history or losing browser state', path => {
             const length = history.length;
             visit(path);
-            restoreLastPage();
+            navigationMemory.restore();
             expect(location.pathname).toBe(path);
             expect(history.length).toBe(length);
             expect(history.state).toEqual({ idx: 3 });
@@ -30,13 +30,13 @@ describe('startup location', () => {
     it('retains project context and drops one-shot actions and credentials', () => {
         visit('/projects/p1', '?thread=t1&token=secret&new=1');
         expect(localStorage.getItem('layout.lastPage')).toBe('/projects/p1?thread=t1');
-        restoreLastPage();
+        navigationMemory.restore();
         expect(location.pathname + location.search).toBe('/projects/p1?thread=t1');
     });
 
     it('keeps the folder and session without replaying creation', () => {
         visit('/projects/folder', '?path=%2Frepo&group=g&session=s&new=1');
-        restoreLastPage();
+        navigationMemory.restore();
         expect(location.pathname + location.search).toBe('/projects/folder?path=%2Frepo&group=g&session=s');
     });
 
@@ -44,7 +44,7 @@ describe('startup location', () => {
         visit('/system');
         for (const path of ['/hub', '/login/token', '/design-render', '/design/new/blank', '/mcp/profile/new',
             '/more', '/dashboard', '/projects/folder', '/projects/im', '/unknown']) visit(path);
-        restoreLastPage();
+        navigationMemory.restore();
         expect(location.pathname).toBe('/system');
     });
 
@@ -52,7 +52,7 @@ describe('startup location', () => {
         'leaves explicit links untouched at %s', link => {
             visit('/system');
             history.replaceState(null, '', link);
-            restoreLastPage();
+            navigationMemory.restore();
             expect(location.pathname + location.search + location.hash).toBe(link);
         });
 
@@ -61,26 +61,26 @@ describe('startup location', () => {
         visit('/system');
         expect(lastAgentPath()).toBe('/agent/codex');
         visit('/agent/openai');
-        restoreLastPage();
+        navigationMemory.restore();
         expect(location.pathname).toBe('/agent/openai');
     });
 
     it.each(['', '//example.org', '/login/token', '/unknown', '/hub', '/design/new/blank'])(
         'falls back to Quick Start for an absent or invalid record %s', saved => {
             if (saved) localStorage.setItem('layout.lastPage', saved);
-            restoreLastPage();
+            navigationMemory.restore();
             expect(location.pathname).toBe('/agent/claude_code');
         });
 
     it('respects hidden agents', () => {
         visit('/agent/cursor');
-        restoreLastPage();
+        navigationMemory.restore();
         expect(location.pathname).toBe('/agent/claude_code');
     });
 
     it('allows normal routing when storage is blocked', () => {
         vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
-        restoreLastPage();
+        navigationMemory.restore();
         expect(location.pathname).toBe('/');
     });
 });

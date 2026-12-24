@@ -5,7 +5,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveLanguage } from '@/i18n';
-import { BrowserRouter, Routes } from 'react-router-dom';
+import { BrowserRouter, useRoutes } from 'react-router-dom';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { AuthProvider } from './contexts/AuthContext';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
@@ -79,15 +79,17 @@ const AppDialogs = () => {
     );
 };
 
+function AppRoutes() {
+    return useRoutes(appRoutes);
+}
+
 function AppContent() {
     return (
         // A chunk that fails to load (a tab older than the running build)
         // reloads the page instead of leaving it blank (AppErrorBoundary).
         <AppErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
-                <Routes>
-                    {appRoutes}
-                </Routes>
+                <AppRoutes />
             </Suspense>
         </AppErrorBoundary>
     )

@@ -1,15 +1,21 @@
 import { isValidElement } from 'react';
 import { matchRoutes, Navigate, type RouteObject } from 'react-router-dom';
+import { localStore } from '@/utils/browserStorage';
 import { lastAgentPath, rememberAgentPath } from '@/features/scenario/lastAgent';
 
 const storageKey = 'layout.lastPage';
 
-export function createPageMemory(routes: RouteObject[]) {
+export function createNavigationMemory(routes: RouteObject[]) {
     // Validate stored URLs against the same routes used to render the app.
     // Only pages inside the signed-in layout participate.
     function destination(value: string) {
         if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return;
-        const url = new URL(value, window.location.href);
+        let url: URL;
+        try {
+            url = new URL(value, window.location.href);
+        } catch {
+            return;
+        }
         if (url.origin !== window.location.origin || url.pathname.startsWith('//')) return;
         const matches = matchRoutes(routes, url.pathname);
         const route = matches?.at(-1)?.route;
@@ -27,31 +33,26 @@ export function createPageMemory(routes: RouteObject[]) {
         return url.pathname + (search.size ? '?' + search.toString() : '');
     }
 
-    function rememberPage({ pathname, search }: LocationParts) {
-        try {
-            const page = destination(pathname + search);
-            if (!page) return;
-            // Gateway already tracks its last visible configuration.
-            if (rememberAgentPath(pathname)) localStorage.removeItem(storageKey);
-            else localStorage.setItem(storageKey, page);
-        } catch {
-            // Storage can be unavailable.
-        }
+    function save({ pathname, search }: Pick<Location, 'pathname' | 'search'>) {
+        const page = destination(pathname + search);
+        if (!page) return;
+        // No separate copy of the Agent URL: Gateway owns its visibility fallback.
+        localStore.set(storageKey, rememberAgentPath(pathname) ? null : page);
     }
 
-    function restoreLastPage() {
+    function restore() {
         const { pathname, search, hash } = window.location;
         if (pathname !== '/' || search || hash) return;
+        const saved = localStore.get(storageKey);
+        if (saved === undefined) return;
+        const page = (saved && destination(saved)) || destination(lastAgentPath());
+        if (!page) return;
         try {
-            const saved = localStorage.getItem(storageKey);
-            const page = (saved && destination(saved)) || destination(lastAgentPath());
-            if (page) window.history.replaceState(window.history.state, '', page);
+            window.history.replaceState(window.history.state, '', page);
         } catch {
-            // Leave the normal root route in charge if storage or history is unavailable.
+            // Let the root route handle browsers that restrict history changes.
         }
     }
 
-    return { rememberPage, restoreLastPage };
+    return { save, restore };
 }
-
-type LocationParts = Pick<Location, 'pathname' | 'search'>;

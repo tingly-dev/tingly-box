@@ -3,8 +3,8 @@
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
-import { useEffect, lazy, type ComponentType } from 'react';
-import { createRoutesFromElements, Navigate, Route, useLocation } from 'react-router-dom';
+import { lazy, type ComponentType } from 'react';
+import { createRoutesFromElements, Navigate, Route, useLocation, type RouteObject } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ExperimentalFeatureGate, { RemoteHostGate } from '@/components/ExperimentalFeatureGate';
 import Layout from '@/layout/Layout';
@@ -12,7 +12,7 @@ import Layout from '@/layout/Layout';
 // can even evaluate, so it stays eager. Everything else, HelpPage included,
 // is a normal post-auth route and is lazy-loaded below.
 import Login from '@/pages/Login';
-import { createPageMemory } from './lastPage';
+import { createNavigationMemory } from './navigationMemory';
 import { dashboardPage, projectsPages, projectsShell } from './routeChunks';
 
 // Every route below this point is reached only after auth + navigation, so it
@@ -103,13 +103,7 @@ const LegacyBotsRedirect = () => {
     return <Navigate to={`/bots/overview${location.search}`} replace />;
 };
 
-function AppLayout() {
-    const { pathname, search } = useLocation();
-    useEffect(() => { rememberPage({ pathname, search }); }, [pathname, search]);
-    return <Layout />;
-}
-
-export const appRoutes = (
+export const appRoutes: RouteObject[] = createRoutesFromElements(
     <>
         <Route path="/login" element={<Login />} />
         <Route path="/login/:token" element={<Login />} />
@@ -123,7 +117,7 @@ export const appRoutes = (
             handle={{ remember: true }}
             element={
                 <ProtectedRoute>
-                    <AppLayout />
+                    <Layout onLocationChange={location => navigationMemory.save(location)} />
                 </ProtectedRoute>
             }
         >
@@ -265,4 +259,4 @@ export const appRoutes = (
     </>
 );
 
-export const { rememberPage, restoreLastPage } = createPageMemory(createRoutesFromElements(appRoutes));
+export const navigationMemory = createNavigationMemory(appRoutes);

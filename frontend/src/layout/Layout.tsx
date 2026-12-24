@@ -11,6 +11,7 @@ import { mobileContentSx, mobileMenuButtonSx, mobileNavigationBarSx } from './st
 import { ActivityBar } from './ActivityBar.tsx';
 import { Sidebar } from './Sidebar';
 import { useActivityItems } from './useActivityItems.tsx';
+import { menuMemory } from '@/layout/menuMemory';
 import { resolveActiveActivity } from './activeActivity';
 import { SidebarCollapsedProvider, useSidebarCollapsed } from './useSidebarCollapsed';
 import type { ActivityItem, LayoutProps, RailSection } from './types';
@@ -88,16 +89,13 @@ const LayoutInner = ({ children }: LayoutProps) => {
 
     // Determine active activity from current path, falling back to localStorage
     const activeActivity = useMemo(
-        () => resolveActiveActivity(activityItems, location.pathname, sessionStorage.getItem('layout.activeActivity') || localStorage.getItem('layout.activeActivity')),
+        () => resolveActiveActivity(activityItems, location.pathname, menuMemory.activity()),
         [activityItems, location.pathname],
     );
 
-    // Persist the active activity for cross-session boot. Each activity
-    // re-opens at its defaultPath (the scenario activity opens its overview).
     useEffect(() => {
-        sessionStorage.setItem('layout.activeActivity', activeActivity);
-        localStorage.setItem('layout.activeActivity', activeActivity);
-    }, [activeActivity, location.pathname]);
+        menuMemory.saveActivity(activeActivity);
+    }, [activeActivity]);
 
     // Edit mode of the Agent sidebar: every agent, hidden ones included,
     // each with its visibility toggle. It replaced the /agent card page.
@@ -129,11 +127,11 @@ const LayoutInner = ({ children }: LayoutProps) => {
     // the section the URL belongs to (railSections.ts).
     const activeItem = activityItems.find(item => item.key === activeActivity);
     const activeSection = useMemo(
-        () => resolveActiveSection(activeItem, location.pathname, sessionStorage.getItem('layout.railSection')),
+        () => resolveActiveSection(activeItem, location.pathname, menuMemory.section()),
         [activeItem, location.pathname],
     );
     useEffect(() => {
-        if (activeSection) sessionStorage.setItem('layout.railSection', activeSection.key);
+        if (activeSection) menuMemory.selectSection(activeSection.key);
     }, [activeSection]);
     // Agent visibility editing lives in the Agent section only.
     const canEditAgents = activeActivity === 'scenario' && (!activeSection || activeSection.key === 'agent');
@@ -166,15 +164,15 @@ const LayoutInner = ({ children }: LayoutProps) => {
         }
         setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
 
-        sessionStorage.setItem('layout.activeActivity', item.key);
+        menuMemory.selectActivity(item.key);
     };
 
     const handleSectionClick = (item: ActivityItem, section: RailSection) => {
         const hasSidebarItems = sectionChildren(item, section).filter(child => child.type !== 'divider').length > 1;
         if (!hasSidebarItems) setMobileOpen(false);
         setFlyoutOpen(sidebarCollapsed && hasSidebarItems);
-        sessionStorage.setItem('layout.activeActivity', item.key);
-        sessionStorage.setItem('layout.railSection', section.key);
+        menuMemory.selectActivity(item.key);
+        menuMemory.selectSection(section.key);
     };
 
     // Sidebar header actions: the collapse toggle always sits in the header
@@ -398,9 +396,14 @@ const Shell = ({ children }: LayoutProps) => {
     );
 };
 
-const Layout = ({ children }: LayoutProps) => {
+type LocationChange = (location: Pick<Location, 'pathname' | 'search'>) => void;
+
+const Layout = ({ children, onLocationChange }: LayoutProps & { onLocationChange?: LocationChange }) => {
     const { enableProjects } = useFeatureFlags();
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
+    useEffect(() => {
+        onLocationChange?.({ pathname, search });
+    }, [onLocationChange, pathname, search]);
     return (
         <>
             <Shell>{children}</Shell>
