@@ -28,8 +28,6 @@ replace github.com/tingly-dev/tingly-box/projects => ../../projects
 
 replace github.com/tingly-dev/tingly-box/remote => ../../remote
 
-replace github.com/tingly-dev/tingly-box/internal/sqlite => ../../internal/sqlite
-
 require (
 	github.com/alecthomas/kong v1.15.0
 	github.com/gin-gonic/gin v1.12.0
@@ -185,7 +183,6 @@ require (
 	github.com/tingly-dev/tingly-box/agentskills v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/imbot v0.1.0 // indirect
-	github.com/tingly-dev/tingly-box/internal/sqlite v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/projects v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect

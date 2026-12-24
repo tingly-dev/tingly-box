@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tingly-dev/tingly-box/internal/sqlite"
+	"github.com/tingly-dev/tingly-box/projects/internal/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )

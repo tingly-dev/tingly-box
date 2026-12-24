@@ -7,8 +7,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Open has the same signature as gorm.io/driver/sqlite.Open.
+// Open overrides GORM's default sqlite3 driver, which is a stub without cgo.
 func Open(dsn string) gorm.Dialector {
-	// GORM defaults to sqlite3, which is a stub when cgo is disabled.
 	return sqlite.New(sqlite.Config{DriverName: autodriver.Name, DSN: dsn})
 }
