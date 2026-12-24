@@ -89,6 +89,7 @@ function Group({ header, items, current, onClose }: { header: NavItemBase; items
         <Box component="section" aria-label={title}>
             <SidebarGroupHeader
                 title={title}
+                extra={header.sectionExtra && { label: header.sectionExtra.label, icon: header.sectionExtra.icon, onClick: () => { navigate(header.sectionExtra!.path); onClose(); } }}
                 action={{ label: header.label, onClick: () => { navigate(header.path); onClose(); } }}
                 fold={{ folded, toggle, label: t(folded ? 'layout.sidebar.unfold' : 'layout.sidebar.fold', { name: title }) }}
             />

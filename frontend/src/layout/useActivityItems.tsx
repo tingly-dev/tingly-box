@@ -321,16 +321,15 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                     ...(enableDesign ? ([
                         { type: 'divider' },
-                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
+                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), sectionExtra: { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash sx={{ fontSize: 18 }} /> }, icon: <IconPlus sx={{ fontSize: 18 }} /> },
                         ...designProjects.slice(0, 8).map((p): NavItem => ({
                             path: `/design/${p.name}`, label: p.title || p.name,
                             hint: `${p.title || p.name} · ${getProjectKindInfo(p.kind, { locale }).label}`, icon: <ProjectIcon kind={p.kind} />,
                         })),
                         // The recent designs, then the pages over all of them, the same rule as Image's.
                         ...(designProjects.length > 0 ? [{ type: 'divider', sub: true } satisfies NavItem] : []),
-                        { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
+                        { path: '/design', label: designProjects.length > 8 ? t('designWorkspace.projectsMore', { count: designProjects.length }) : t('designWorkspace.projects'), icon: <IconFolder />,
                             match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },
-                        { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash /> },
                     ] satisfies NavItem[]) : ([
                         { type: 'divider' },
                         { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },

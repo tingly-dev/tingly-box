@@ -142,6 +142,7 @@ export default {
     "description": "创建和编辑设计项目。关闭后仍可使用绘画，已有项目会保留。",
     "title": "设计",
     "projects": "全部设计",
+    "projectsMore": "全部设计（{{count}}）",
     "error": "无法打开 Tingly-Design，请检查连接后重试。",
     "retry": "重试",
     "move": "移入回收站",

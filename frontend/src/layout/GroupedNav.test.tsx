@@ -22,9 +22,8 @@ const items: NavItem[] = [
     { path: '/image/idea-to-prompt', label: 'Prompt assistant', match: (p) => p === '/image/idea-to-prompt' || p === '/image/to-prompt' },
     { path: '/image/library', label: 'Library' },
     { type: 'divider' },
-    { path: '/design/new/blank', label: 'New design', sectionActionFor: 'Design' },
+    { path: '/design/new/blank', label: 'New design', sectionActionFor: 'Design', sectionExtra: { path: '/design/trash/list', label: 'Trash', icon: null } },
     { path: '/design', label: 'All designs' },
-    { path: '/design/trash/list', label: 'Trash' },
 ];
 
 function Where() {
@@ -49,7 +48,7 @@ describe('GroupedNav', () => {
     it('puts each header over its rows, with a rule between kinds of rows inside a group', () => {
         show('/image/library');
         expect(rowNames('Image')).toEqual(['Poster', 'Prompt assistant', 'Library']);
-        expect(rowNames('Design')).toEqual(['All designs', 'Trash']);
+        expect(rowNames('Design')).toEqual(['All designs']);
         // The inner rule sits between the drawings and the assistant; Design has none.
         const rule = group('Image').querySelector('li.MuiDivider-root')!;
         expect(rule.previousElementSibling?.textContent).toBe('Poster');
@@ -61,8 +60,14 @@ describe('GroupedNav', () => {
         show('/image/to-prompt');
         expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Prompt assistant');
         cleanup();
-        show('/design/trash/list');
-        expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Trash');
+        show('/design');
+        expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('All designs');
+    });
+
+    it('opens Trash from a button on the Design header', () => {
+        show('/design');
+        fireEvent.click(within(group('Design')).getByRole('button', { name: 'Trash' }));
+        expect(screen.getByTestId('where')).toHaveTextContent('/design/trash/list');
     });
 
     it('folds a group from its caret and remembers it per group', () => {
@@ -70,7 +75,7 @@ describe('GroupedNav', () => {
         fireEvent.click(within(group('Image')).getByRole('button', { name: 'layout.sidebar.fold Image' }));
         expect(rowNames('Image')).toEqual([]);
         expect(group('Image').querySelector('.MuiDivider-root')).toBeNull();
-        expect(rowNames('Design')).toEqual(['All designs', 'Trash']);
+        expect(rowNames('Design')).toEqual(['All designs']);
         cleanup();
         show('/image/library');
         const caret = within(group('Image')).getByRole('button', { name: 'layout.sidebar.unfold Image' });

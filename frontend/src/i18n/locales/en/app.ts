@@ -146,6 +146,7 @@ export default {
     "description": "Create and edit design projects. Drawings remain available when disabled.",
     "title": "Design",
     "projects": "All designs",
+    "projectsMore": "All designs ({{count}})",
     "error": "Could not open Tingly-Design. Check the connection and try again.",
     "retry": "Retry",
     "move": "Move to trash",
