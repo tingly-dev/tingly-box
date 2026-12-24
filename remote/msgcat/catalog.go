@@ -763,6 +763,11 @@ var catalog = map[Key]translation{
 		zh: "%s：`%s`\n",
 		ru: "%s: `%s`\n",
 	},
+	KeyPromptArgBlock: {
+		en: "%s:\n%s\n",
+		zh: "%s：\n%s\n",
+		ru: "%s:\n%s\n",
+	},
 	KeyPromptReasonLine: {
 		en: "\nReason: %s\n",
 		zh: "\n原因：%s\n",
@@ -1086,6 +1091,11 @@ var catalog = map[Key]translation{
 		en: "Approve: %s",
 		zh: "批准：%s",
 		ru: "Одобрить: %s",
+	},
+	KeyRelayApproveCommand: {
+		en: "Approve: Run this command\n%s",
+		zh: "批准：运行以下命令\n%s",
+		ru: "Одобрить: запустить эту команду\n%s",
 	},
 	KeyRelayAskQuestionN: {
 		en: "%d) %s",
