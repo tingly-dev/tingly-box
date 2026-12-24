@@ -238,7 +238,7 @@ export const project = {
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
     sentFiles: {
         sentTitle: 'Sent files',
-        title: 'Files', open: 'Files sent in this project', dialogTitle: 'Files', count_one: '{{count}} file', count_other: '{{count}} files',
+        title: 'Files', dialogTitle: 'Files', count_one: '{{count}} file', count_other: '{{count}} files',
         empty: 'No files sent yet.', emptyHint: 'Files a thread sends with send_file show here.', noMatch: 'No file matches.',
         search: 'Search files', allThreads: 'All threads', coordinator: 'Coordinator',
         download: 'Download', jump: 'Show in conversation', notLoaded: 'That message could not be found in the conversation.',

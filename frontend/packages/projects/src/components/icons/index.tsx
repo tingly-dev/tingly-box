@@ -9,7 +9,6 @@ import {
     IconBook,
     IconBookmark,
     IconFileOff,
-    IconFiles,
     IconArrowUp,
     IconArrowLeft,
     IconChevronRight,
@@ -131,6 +130,5 @@ export const FileModified = tablerMui(IconFilePencil);
 export const FileDeleted = tablerMui(IconFileMinus);
 export const FileRenamed = tablerMui(IconFileArrowRight);
 /** The files threads sent (send_file): the project's and a thread's Files lists. */
-export const SentFiles = tablerMui(IconFiles);
 /** A sent file no longer in the library. */
 export const FileMissing = tablerMui(IconFileOff);

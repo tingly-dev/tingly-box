@@ -309,6 +309,9 @@ const threadEvents = (th: (typeof threads)[number]) => {
             brief,
             ...call('Grep', { pattern: 'idempotency_keys' }, 'store/idempotency.go:18', 40),
             ...call('Edit', { file_path: 'store/idempotency.go' }, 'ok', 35),
+            // Read on an image: the server stored it as an upload, listed on the result.
+            ev('tool_use', 'Read', 32, { payload: JSON.stringify({ file_path: '/Users/me/code/payments-api/loadtest/p99-before-after.png' }) }),
+            ev('tool_result', '[image]', 32, { payload: JSON.stringify({ is_error: false, attachments: [{ name: 'p99-before-after.png', path: 'uploads/3f9a3f9a3f9a-p99-before-after.png', type: 'image/png', size: 3_222 }] }) }),
             ev('tool_use', 'Bash', 30, { payload: JSON.stringify({ command: 'go test ./store/...' }) }),
             ev('approval', 'Run go test ./store/...', 30, { payload: JSON.stringify({ request_id: 'req-cache', tool: 'Bash', input: { command: 'go test ./store/...' }, state: 'allowed', scope: 'thread' }) }),
             ev('tool_result', 'ok  store 1.8s', 29, { payload: '{"is_error":false}' }),

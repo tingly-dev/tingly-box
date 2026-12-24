@@ -41,6 +41,9 @@ type entryConverter struct {
 	taskTool map[string]string
 	// taskType remembers each task's type for its later events.
 	taskType map[string]string
+	// readName holds the file each tool call in flight names (Read's
+	// file_path), so the images of its result carry the file's name.
+	readName map[string]string
 
 	// seenAssistant holds the uuids of the latest assistant messages recorded
 	// (seenOrder, oldest first, bounds it): after a compaction the CLI emits
@@ -58,7 +61,7 @@ type entryConverter struct {
 }
 
 func newEntryConverter() *entryConverter {
-	return &entryConverter{seenTools: map[string]bool{}, toolParent: map[string]string{}, taskTool: map[string]string{}, taskType: map[string]string{}, calls: map[string]anthropic.Usage{}, seenAssistant: map[string]bool{}}
+	return &entryConverter{seenTools: map[string]bool{}, toolParent: map[string]string{}, taskTool: map[string]string{}, taskType: map[string]string{}, readName: map[string]string{}, calls: map[string]anthropic.Usage{}, seenAssistant: map[string]bool{}}
 }
 
 func (c *entryConverter) messages(raw any) []transcript.Entry {
@@ -71,16 +74,29 @@ func (c *entryConverter) messages(raw any) []transcript.Entry {
 		}
 		c.seenTools[m.ToolUseID] = true
 		payload, _ := json.Marshal(m.Input)
+		if name := transcript.ReadName(payload); name != "" {
+			c.readName[m.ToolUseID] = name
+		}
 		return []transcript.Entry{c.msg("tool_use", m.Name, m.ToolUseID, payload)}
 	case *ToolResultMessage:
-		out := m.Output
-		if out == "" && len(m.Content) > 0 {
-			var parts []string
-			for _, b := range m.Content {
-				if tb, ok := b.(*TextBlock); ok && tb.Text != "" {
-					parts = append(parts, tb.Text)
+		// The images are what the tool showed the model (Read on an image
+		// file, a screenshot), kept whether or not a flat Output came too;
+		// the text marks each as the session import does.
+		var parts []string
+		var images []*ImageBlock
+		for _, b := range m.Content {
+			switch b := b.(type) {
+			case *TextBlock:
+				if b.Text != "" {
+					parts = append(parts, b.Text)
 				}
+			case *ImageBlock:
+				parts = append(parts, "[image]")
+				images = append(images, b)
 			}
+		}
+		out := m.Output
+		if out == "" {
 			out = strings.Join(parts, "\n")
 		}
 		if len(out) > maxToolOutput {
@@ -88,6 +104,13 @@ func (c *entryConverter) messages(raw any) []transcript.Entry {
 		}
 		payload, _ := json.Marshal(map[string]any{"is_error": m.IsError})
 		entry := c.msg("tool_result", out, m.ToolUseID, payload)
+		name := c.readName[m.ToolUseID]
+		delete(c.readName, m.ToolUseID)
+		for _, img := range images {
+			if img.Source.Type == "base64" {
+				transcript.AddImage(&entry, img.Source.MediaType, img.Source.Data, name)
+			}
+		}
 		entry.Parent = c.toolParent[m.ToolUseID]
 		entries := []transcript.Entry{entry}
 		// A call that started a background task says where its output
@@ -263,6 +286,9 @@ func (c *entryConverter) assistant(m *AssistantMessage) []transcript.Entry {
 			}
 			c.seenTools[block.ID] = true
 			c.toolParent[block.ID] = parent
+			if name := transcript.ReadName(json.RawMessage(block.Input)); name != "" {
+				c.readName[block.ID] = name
+			}
 			entry := c.msg("tool_use", block.Name, block.ID, json.RawMessage(block.Input))
 			entry.Parent = parent
 			out = append(out, entry)

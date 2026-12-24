@@ -241,7 +241,7 @@ export const project: Dict<typeof projectEn> = {
     tree: { loading: '加载中…', emptyFolder: '空文件夹', retry: '重试', failed: '无法加载此文件夹。' },
     sentFiles: {
         sentTitle: '发送的文件',
-        title: '文件', open: '本项目发送的文件', dialogTitle: '文件', count_one: '{{count}} 个文件', count_other: '{{count}} 个文件',
+        title: '文件', dialogTitle: '文件', count_one: '{{count}} 个文件', count_other: '{{count}} 个文件',
         empty: '还没有发送过文件。', emptyHint: '线程用 send_file 发送的文件会显示在这里。', noMatch: '没有匹配的文件。',
         search: '搜索文件', allThreads: '全部线程', coordinator: '协调者',
         download: '下载', jump: '在对话中查看', notLoaded: '在对话中找不到这条消息。',

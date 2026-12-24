@@ -4,8 +4,8 @@ The files threads publish with `send_file` are listed in two places:
 
 - **Thread:** a Files card in the thread's details rail.
 - **Project:** the Files page of the project settings (Work group, after
-  GitHub), with every file in the project. The coordinator's `Files` pill and
-  the project's "⋯" menu item open the settings on it, like `Schedules`; it is
+  GitHub), with every file in the project. The coordinator's `Files` pill opens
+  the settings on it, like `Schedules` (the "⋯" menu has no copy of it); it is
   also reachable as `?settings=files` and from the phone's page list. It is
   not a page of the project defaults (the files belong to one project).
   Until 2026-12-23 this was a separate dialog; it moved so every project-level

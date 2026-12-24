@@ -68,7 +68,7 @@ jobs:
         if: matrix.os == 'macos-latest'
         run: |
           go install github.com/go-task/task/v3/cmd/task@latest
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
       - name: Verify macOS release build and package
         if: matrix.os == 'macos-latest'
         run: bash .github/scripts/verify-macos-gui.sh

@@ -377,107 +377,18 @@ func (b *BaseBot) ChunkText(text string) []string {
 	return ChunkTextForPlatform(b.config.Platform, text)
 }
 
-// findBreakPoint returns a rune index at which to split runes so the first
-// chunk stays within limit (in runes). It tries, in order:
-//  1. not to land inside a fenced (```) or inline (`) code span — extend past
-//     the span's end when the limit falls inside one;
-//  2. to break at a newline, then at a space, within the trailing 30% of the
-//     limit, so words are not cut when there is room to avoid it;
-//  3. a hard break at limit otherwise.
-//
-// It operates on runes so a chunk boundary can never split a multi-byte
-// character (CJK, emoji). limit is a rune count.
-func findBreakPoint(runes []rune, limit int) int {
-	if limit >= len(runes) {
-		return len(runes)
-	}
-
-	// Track fenced/inline code span state up to the limit. A backtick is ASCII,
-	// so indexing runes here is unambiguous.
-	inCode := false
-	fenced := false
-	for i := 0; i < limit; i++ {
-		if runes[i] != '`' {
-			continue
-		}
-		if i+2 < limit && runes[i+1] == '`' && runes[i+2] == '`' {
-			if !inCode {
-				inCode, fenced = true, true
-			} else if fenced {
-				inCode, fenced = false, false
-			}
-			// advance past the fence; loop's i++ handles the rest imperfectly but
-			// state only flips on the matched triple, so re-scanning is harmless.
-			continue
-		}
-		if !fenced {
-			inCode = !inCode
+// SplitText is the send-side entry for text: it chunks text to the platform
+// limit, then validates each chunk. A long reply becomes several messages; it
+// is never refused for its total length. Validate chunks, not the whole text:
+// validating first refuses exactly the messages chunking exists for.
+func (b *BaseBot) SplitText(text string) ([]string, error) {
+	chunks := b.ChunkText(text)
+	for _, chunk := range chunks {
+		if err := b.ValidateTextLength(chunk); err != nil {
+			return nil, err
 		}
 	}
-
-	// If the limit lands inside a code span, extend to just past its end (up to
-	// 50% beyond limit) so the chunk does not break the span open.
-	if inCode {
-		extend := limit * 3 / 2
-		if extend > len(runes) {
-			extend = len(runes)
-		}
-		for i := limit; i < extend; i++ {
-			if runes[i] != '`' {
-				continue
-			}
-			if fenced && i+2 < len(runes) && runes[i+1] == '`' && runes[i+2] == '`' {
-				return i + 3
-			}
-			if !fenced {
-				return i + 1
-			}
-		}
-	}
-
-	// Prefer a newline, then a space, within the trailing 30% of the chunk.
-	lower := limit * 7 / 10
-	for i := limit - 1; i >= lower; i-- {
-		if runes[i] == '\n' {
-			return i + 1
-		}
-	}
-	for i := limit - 1; i >= lower; i-- {
-		if runes[i] == ' ' {
-			return i + 1
-		}
-	}
-	return limit
-}
-
-// ChunkTextForPlatform splits text into chunks within the platform's message
-// size limit, using rune-aware break points that never split a multi-byte
-// character. It is the single chunking implementation; BaseBot.ChunkText is a
-// thin wrapper over it.
-func ChunkTextForPlatform(platform Platform, text string) []string {
-	caps := GetPlatformCapabilities(platform)
-	if caps == nil || caps.TextLimit <= 0 {
-		return []string{text}
-	}
-	runes := []rune(text)
-	limit := caps.TextLimit
-	if len(runes) <= limit {
-		return []string{text}
-	}
-
-	var chunks []string
-	for len(runes) > limit {
-		breakPoint := findBreakPoint(runes, limit)
-		if breakPoint <= 0 {
-			breakPoint = limit
-		}
-		chunks = append(chunks, string(runes[:breakPoint]))
-		runes = runes[breakPoint:]
-	}
-	if len(runes) > 0 {
-		chunks = append(chunks, string(runes))
-	}
-	return chunks
+	return chunks, nil
 }
 
 // Close closes the base bot resources
