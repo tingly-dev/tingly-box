@@ -3,8 +3,8 @@
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
 import { SHELL_ROUTES } from '@/routes/shellRoutes';
-import { lazy, type ComponentType } from 'react';
-import { Navigate, Route, useLocation } from 'react-router-dom';
+import { useEffect, lazy, type ComponentType } from 'react';
+import { createRoutesFromElements, Navigate, Route, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
 import Layout from '@/layout/Layout';
@@ -12,7 +12,7 @@ import Layout from '@/layout/Layout';
 // can even evaluate, so it stays eager. Everything else, HelpPage included,
 // is a normal post-auth route and is lazy-loaded below.
 import Login from '@/pages/Login';
-import OnboardingGate from './OnboardingGate';
+import { createPageMemory } from './lastPage';
 import { dashboardPage, projectsPages, projectsShell } from './routeChunks';
 
 // Every route below this point is reached only after auth + navigation, so it
@@ -103,6 +103,12 @@ const LegacyBotsRedirect = () => {
     return <Navigate to={`/bots/overview${location.search}`} replace />;
 };
 
+function AppLayout() {
+    const { pathname, search } = useLocation();
+    useEffect(() => { rememberPage({ pathname, search }); }, [pathname, search]);
+    return <Layout />;
+}
+
 export const appRoutes = (
     <>
         <Route path="/login" element={<Login />} />
@@ -111,26 +117,27 @@ export const appRoutes = (
             Design session cookie is its only credential (pages/design/RenderPage). */}
         <Route path="/design-render" element={<DesignRenderPage />} />
         {/* Resolve the landing before mounting the sidebar for the first time. */}
-        <Route path="/" element={<ProtectedRoute><OnboardingGate /></ProtectedRoute>} />
+        <Route path="/" element={<ProtectedRoute><AgentLanding /></ProtectedRoute>} />
         {/* Protected routes with Layout */}
         <Route
+            handle={{ remember: true }}
             element={
                 <ProtectedRoute>
-                    <Layout />
+                    <AppLayout />
                 </ProtectedRoute>
             }
         >
             <Route path="/help" element={<HelpPage />} />
             {/* The phone shell's management entry; the desktop shell sends it to /agent. */}
-            <Route path="/more" element={<MorePage />} />
+            <Route path="/more" handle={{ remember: false }} element={<MorePage />} />
             <Route path="/bench" element={<BenchPage />} />
             {/* Back-compat: the old standalone Onboarding page was folded into
                 Help — keep old bookmarks/links working. */}
             <Route path="/onboarding" element={<Navigate to="/help" replace />} />
             {/* Tray hub: compact landing page shown by the tray-mode window */}
-            <Route path="/hub" element={<HubPage />} />
+            <Route path="/hub" handle={{ remember: false }} element={<HubPage />} />
             {/* Function panel routes */}
-            <Route path="/agent" element={<AgentLanding />} />
+            <Route path="/agent" handle={{ remember: false }} element={<AgentLanding />} />
             <Route path="/agent/openai" element={<UseOpenAIPage />} />
             <Route path="/agent/anthropic" element={<UseAnthropicPage />} />
             <Route path="/agent/codex" element={<UseCodexPage />} />
@@ -155,7 +162,7 @@ export const appRoutes = (
             <Route path="/agent/cursor" element={<UseCursorPage />} />
             <Route path="/agent/embed" element={<UseEmbedPage />} />
             <Route path="/agent/decisions" element={<UseDecisionsPage />} />
-            <Route path="/design/new/blank" element={<ExperimentalFeatureGate feature="design"><DesignPage view="new" /></ExperimentalFeatureGate>} />
+            <Route path="/design/new/blank" handle={{ remember: false }} element={<ExperimentalFeatureGate feature="design"><DesignPage view="new" /></ExperimentalFeatureGate>} />
             <Route path="/design/trash/list" element={<ExperimentalFeatureGate feature="design"><DesignPage view="trash" /></ExperimentalFeatureGate>} />
             <Route path="/design/:project?" element={<ExperimentalFeatureGate feature="design"><DesignPage /></ExperimentalFeatureGate>} />
             {/* Design keeps the drawing URLs; Gateway owns /image/api. Keep old /agent/* links. */}
@@ -196,12 +203,12 @@ export const appRoutes = (
             <Route path="/overview/:timeRange" element={<Navigate to="/dashboard/7d" replace />} />
             <Route path="/model-test/:providerUuid" element={<ModelTestPage />} />
             {/* Prompt routes */}
-            <Route path="/prompt/user" element={<RetiredRecordingsPage />} />
+            <Route path="/prompt/user" handle={{ remember: false }} element={<RetiredRecordingsPage />} />
             <Route path="/prompt/skill" element={<ExperimentalFeatureGate feature="skill_ide"><SkillPage /></ExperimentalFeatureGate>} />
             <Route path="/prompt/command" element={<Navigate to="/prompt/skill" replace />} />
             {/* Retired Remote Coder bookmarks now enter Remote Control. */}
-            <Route path="/remote-coder" element={<LegacyBotsRedirect />} />
-            <Route path="/remote-coder/*" element={<LegacyBotsRedirect />} />
+            <Route path="/remote-coder" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
+            <Route path="/remote-coder/*" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
             {/* Bots — Overview is the front door: every connected bot, across every
                 platform, one list. The old per-platform pages stay live (not
                 removed) as deep-link targets — /bots/:platform?add=1 links and any
@@ -221,20 +228,20 @@ export const appRoutes = (
                 rail item (useActivityItems). */}
             <Route path="/workspace" element={<ExperimentalFeatureGate feature="projects"><WorkspaceHome /></ExperimentalFeatureGate>} />
             <Route path="/projects" element={<ExperimentalFeatureGate feature="projects"><ProjectsList /></ExperimentalFeatureGate>} />
-            <Route path="/projects/folder" element={<ExperimentalFeatureGate feature="projects"><ProjectsFolder /></ExperimentalFeatureGate>} />
+            <Route path="/projects/folder" handle={{ restoreParams: ['path', 'group', 'session'], requiredParam: 'path' }} element={<ExperimentalFeatureGate feature="projects"><ProjectsFolder /></ExperimentalFeatureGate>} />
             {/* Bind moved onto the bot page: each bot lists its chats and binds them there. */}
-            <Route path="/projects/im" element={<LegacyBotsRedirect />} />
-            <Route path="/projects/:id" element={<ExperimentalFeatureGate feature="projects"><ProjectsProject /></ExperimentalFeatureGate>} />
+            <Route path="/projects/im" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
+            <Route path="/projects/:id" handle={{ restoreParams: ['thread'] }} element={<ExperimentalFeatureGate feature="projects"><ProjectsProject /></ExperimentalFeatureGate>} />
             {/* Remote hosts: a remote tingly-box reached over SSH. Its projects
                 open in the ordinary /projects/<host>~<id> pages
                 (.design/remote-hosts.md D14); this is the host's own page.
                 Part of Workspace, gated with it. */}
             <Route path="/remote-hosts/:hostId" element={<ExperimentalFeatureGate feature="projects"><RemoteHostPage /></ExperimentalFeatureGate>} />
             {/* Legacy Remote Control URL. */}
-            <Route path="/remote-agent" element={<LegacyBotsRedirect />} />
+            <Route path="/remote-agent" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
             {/* Back-compat: per-platform pages and the pre-split /remote-control/* */}
-            <Route path="/remote-agent/:platform" element={<LegacyBotsRedirect />} />
-            <Route path="/remote-control/*" element={<LegacyBotsRedirect />} />
+            <Route path="/remote-agent/:platform" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
+            <Route path="/remote-control/*" handle={{ remember: false }} element={<LegacyBotsRedirect />} />
             {/* Guardrails */}
             <Route path="/guardrails" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/groups" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsGroupsPage /></ExperimentalFeatureGate>} />
@@ -256,3 +263,5 @@ export const appRoutes = (
         </Route>
     </>
 );
+
+export const { rememberPage, restoreLastPage } = createPageMemory(createRoutesFromElements(appRoutes));

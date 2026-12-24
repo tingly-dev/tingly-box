@@ -6,6 +6,10 @@ import './index.css'
 import App from './App.tsx'
 import { i18nReady } from './i18n' // Initialize i18n
 import { preloadRoute } from './routes/routeChunks'
+import { restoreLastPage } from './routes/appRoutes'
+
+// Preload and render the same destination on the very first visit.
+restoreLastPage()
 
 // A signed-in visit: start on the page's own code now, next to auth, flags
 // and strings, rather than when the route first renders after them.

@@ -18,7 +18,6 @@ import { resolveActiveSection, sectionChildren } from './railSections';
 import { FloatingStatusIndicators } from '../components/FloatingStatusIndicators';
 import { syncUiPrefs } from '../services/uiPrefs';
 import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scenarioRegistry';
-import { rememberPage } from '@/routes/lastPage';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import { AGENT_VISIBILITY_TIP_KEY } from '@/utils/onboardingFlags';
@@ -400,7 +399,6 @@ const Shell = ({ children }: LayoutProps) => {
 const Layout = ({ children }: LayoutProps) => {
     const { enableProjects } = useFeatureFlags();
     const { pathname } = useLocation();
-    useEffect(() => { rememberPage(pathname); }, [pathname]);
     return (
         <>
             <Shell>{children}</Shell>

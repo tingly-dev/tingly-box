@@ -243,9 +243,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         }
         pushGroup('Power-ups', powerUps);
 
-        // Dashboard leads, but it is not the landing page — OnboardingGate still
-        // opens /agent, and Layout falls back to the 'scenario' activity,
-        // independent of this order.
+        // The startup destination is independent of menu order.
         const workspaceGroup = { key: 'workspace', label: t('layout.nav.workspaceGroup', { defaultValue: 'Workspace' }) };
         const items: ActivityItem[] = [
             {
