@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { kinds, setDesignProjects, type Project } from '@/features/design/projects';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveActiveActivity } from './activeActivity';
 import { useActivityItems } from './useActivityItems';
@@ -109,15 +109,15 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         }
         expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
-            enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
-        // Image ends with the assistant and the library; Design (no recent designs, so no inner rule) with All designs and Trash.
+            enabled === 'true' ? ['/design/new/blank'] : []);
+        // Image ends with the assistant and the library; Design (no recent designs, so no inner rule) with All designs; Trash is a header button.
         const blocks = groupBlocks(items.find(i => i.key === 'design')!.children!);
         const shape = blocks.map(b => b.kind === 'group'
             ? [b.header.path, ...b.items.map(i => i.type === 'divider' ? 'sub' : i.path)]
             : b.item.type === 'divider' ? 'divider' : b.item.path);
         expect(shape[0]).toEqual(['/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library']);
         expect(shape.slice(1)).toEqual(enabled === 'true'
-            ? ['divider', ['/design/new/blank', '/design', '/design/trash/list']]
+            ? ['divider', ['/design/new/blank']]
             : ['divider', '#enable-design']);
     } finally { enableDesign = false; }
 });
@@ -129,9 +129,9 @@ it('uses a distinct sidebar icon for each project kind', () => {
         const { result, unmount } = renderHook(() => useActivityItems());
         const children = result.current.find(i => i.key === 'design')!.children!;
         const rows = children.filter(i => i.type !== 'divider');
-        // With recent designs, a rule sets All designs and Trash off from them.
+        // The overview and Trash are header links, not rows.
         const design = groupBlocks(children).find(b => b.kind === 'group' && b.header.path === '/design/new/blank');
-        expect(design?.kind === 'group' && design.items.map(i => i.type === 'divider' ? 'sub' : i.path).slice(-3)).toEqual(['sub', '/design', '/design/trash/list']);
+        expect(design?.kind === 'group' && design.items.map(i => i.type === 'divider' ? 'sub' : i.path).slice(-2)).toEqual(['/design/docs', '/design/motion']);
         const icons = kinds.map(kind => renderToStaticMarkup(rows.find(row => row.path === `/design/${kind}`)!.icon));
         unmount();
         expect(new Set(icons).size).toBe(kinds.length);
@@ -139,4 +139,25 @@ it('uses a distinct sidebar icon for each project kind', () => {
         expect(icons[kinds.indexOf('design')]).toContain('canvas-easel');
         expect(icons[kinds.indexOf('docs')]).toContain('tabler-icon-file-text');
     } finally { enableDesign = false; setDesignProjects([]); }
+});
+
+it('lists every design, folds past eight behind a Show all row and remembers the choice', () => {
+    enableDesign = true;
+    window.localStorage.removeItem('nav.designs.expanded');
+    setDesignProjects(Array.from({ length: 12 }, (_, i) => ({ name: `p${i}`, title: `P${i}`, kind: 'design', updatedAt: `2026-12-${String(10 + i)}T00:00:00Z`, count: 0, preview: { kind: 'design' } }) as unknown as Project));
+    try {
+        const paths = (pathname: string) => {
+            const { result } = renderHook(() => useActivityItems('', pathname));
+            return { result, rows: () => result.current.find(i => i.key === 'design')!.children!.flatMap(i => i.type === 'divider' ? [] : [i]).filter(i => i.path.startsWith('/design/p') || i.path === '#designs-toggle') };
+        };
+        const folded = paths('/design');
+        expect(folded.rows()).toHaveLength(9);
+        expect(folded.rows().at(-1)!.path).toBe('#designs-toggle');
+        // An open design past the fold stays listed.
+        expect(paths('/design/p0').rows().some(row => row.path === '/design/p0')).toBe(true);
+        act(() => folded.rows().at(-1)!.onActivate!());
+        expect(folded.rows()).toHaveLength(13);
+        expect(window.localStorage.getItem('nav.designs.expanded')).toBe('true');
+        expect(paths('/design').rows()).toHaveLength(13);
+    } finally { enableDesign = false; window.localStorage.removeItem('nav.designs.expanded'); }
 });

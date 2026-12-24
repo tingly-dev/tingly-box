@@ -32,6 +32,7 @@ import {
     Code as IconCode,
     TestPipe as IconTestPipe,
     Folder as IconFolder,
+    MoreHoriz as IconMore,
     Router as IconRouter,
     tablerMui,
 } from '@/components/icons';
@@ -65,6 +66,8 @@ const TeamRemoteNav = lazy(() => import('@/pages/remoteHosts/TeamRemoteNav'));
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
 const IconWriting = tablerMui(TablerWriting);
 
+/** The designs the sidebar lists before folding the rest behind "Show all". */
+const DESIGN_FOLDED_COUNT = 8;
 const VMODEL_PATH = '/credentials/virtual-models';
 
 // The usage charts' URLs, one per time range (/dashboard/today, /dashboard/7d, …).
@@ -77,6 +80,12 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const designProjects = useDesignProjects();
+    // Past this many designs the list folds behind a "Show all" row; the choice is remembered.
+    const [designsExpanded, setDesignsExpanded] = useState(() => { try { return window.localStorage.getItem('nav.designs.expanded') === 'true'; } catch { return false; } });
+    const toggleDesigns = () => setDesignsExpanded(open => {
+        try { window.localStorage.setItem('nav.designs.expanded', String(!open)); } catch { /* the fold still works for this visit */ }
+        return !open;
+    });
     const drawing = pathname.startsWith('/image/') && pathname !== '/image/api';
     useEffect(() => {
         if (!enableDesign || !drawing) return;
@@ -321,16 +330,16 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                     ...(enableDesign ? ([
                         { type: 'divider' },
-                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
-                        ...designProjects.slice(0, 8).map((p): NavItem => ({
+                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), sectionTo: '/design', sectionToLabel: t('designWorkspace.projects'),
+                            match: path => path === '/design' || path === '/design/trash/list' || path.startsWith('/design/new/'), sectionExtra: { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash sx={{ fontSize: 18 }} /> }, icon: <IconPlus sx={{ fontSize: 18 }} /> },
+                        ...(designsExpanded ? designProjects : designProjects.filter((p, i) => i < DESIGN_FOLDED_COUNT || pathname === `/design/${p.name}`)).map((p): NavItem => ({
                             path: `/design/${p.name}`, label: p.title || p.name,
                             hint: `${p.title || p.name} · ${getProjectKindInfo(p.kind, { locale }).label}`, icon: <ProjectIcon kind={p.kind} />,
                         })),
-                        // The recent designs, then the pages over all of them, the same rule as Image's.
-                        ...(designProjects.length > 0 ? [{ type: 'divider', sub: true } satisfies NavItem] : []),
-                        { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
-                            match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },
-                        { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash /> },
+                        ...(designProjects.length > DESIGN_FOLDED_COUNT ? [{
+                            path: '#designs-toggle', onActivate: toggleDesigns, icon: <IconMore />,
+                            label: designsExpanded ? t('designWorkspace.showLess') : t('designWorkspace.showAll', { count: designProjects.length }),
+                        } satisfies NavItem] : []),
                     ] satisfies NavItem[]) : ([
                         { type: 'divider' },
                         { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },
@@ -414,5 +423,5 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
+    }, [designsExpanded, pathname, t, skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
 }

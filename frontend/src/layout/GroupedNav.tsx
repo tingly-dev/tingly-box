@@ -2,7 +2,7 @@
 // sidebar: the same header line, row, icon slot and rule, from @tingly/ui.
 import { useState } from 'react';
 import { Box, Divider, List, ListItemButton, ListItemIcon, ListItemText, Tooltip } from '@mui/material';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SidebarGroupHeader } from '@tingly/ui/components/SidebarGroupHeader';
 import { StatusDots } from '@tingly/ui/components/StatusDots';
@@ -58,7 +58,9 @@ const writeFold = (key: string, folded: boolean) => {
 function Row({ item, active, onClose }: { item: NavItemBase; active: boolean; onClose: () => void }) {
     const row = (
         <Box component="li" sx={SIDEBAR_ROW_BOX_SX}>
-            <ListItemButton component={RouterLink} to={item.path} onClick={onClose} aria-current={active ? 'page' : undefined} sx={sidebarRowSx(active)}>
+            <ListItemButton {...(item.onActivate
+                ? { onClick: item.onActivate }
+                : { component: RouterLink, to: item.path, onClick: onClose, 'aria-current': active ? 'page' as const : undefined })} sx={sidebarRowSx(active)}>
                 <ListItemIcon sx={{ ...SIDEBAR_ICON_SLOT_SX, color: 'inherit' }}>
                     {/* An empty dot slot, as on a Projects row, so icons line up. */}
                     <StatusDots />
@@ -78,6 +80,7 @@ function Row({ item, active, onClose }: { item: NavItemBase; active: boolean; on
 function Group({ header, items, current, onClose }: { header: NavItemBase; items: NavItem[]; current?: NavItem; onClose: () => void }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const title = header.sectionActionFor!;
     // Remembered per browser, like a Projects group; open until folded.
     const [folded, setFolded] = useState(() => readFold(header.path));
@@ -89,6 +92,8 @@ function Group({ header, items, current, onClose }: { header: NavItemBase; items
         <Box component="section" aria-label={title}>
             <SidebarGroupHeader
                 title={title}
+                {...(header.sectionTo ? { to: header.sectionTo, linkComponent: RouterLink, selected: pathname === header.sectionTo, hint: header.sectionToLabel, onNavigate: onClose } : {})}
+                extra={header.sectionExtra && { label: header.sectionExtra.label, icon: header.sectionExtra.icon, onClick: () => { navigate(header.sectionExtra!.path); onClose(); } }}
                 action={{ label: header.label, onClick: () => { navigate(header.path); onClose(); } }}
                 fold={{ folded, toggle, label: t(folded ? 'layout.sidebar.unfold' : 'layout.sidebar.fold', { name: title }) }}
             />

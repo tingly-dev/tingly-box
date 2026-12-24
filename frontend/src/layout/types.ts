@@ -21,6 +21,11 @@ export interface NavItemBase {
      * and the rows up to the next plain divider are the group's (GroupedNav).
      */
     sectionActionFor?: string;
+    /** A second icon button on that header, next to the "+" (Design's Trash). */
+    /** Where the header's title links to (Design's overview). */
+    sectionTo?: string;
+    sectionToLabel?: string;
+    sectionExtra?: { path: string; label: string; icon: ReactNode };
     /**
      * Optional short status count rendered right-aligned on the label's own
      * line (e.g. "2/3"), with `tooltip`-style hover text spelling it out.
@@ -54,6 +59,8 @@ export interface NavItemBase {
      * and the parent activity stays selected — across the whole sub-tree.
      */
     match?: (pathname: string) => boolean;
+    /** A row that acts in place instead of navigating (the Design list's "Show all"). */
+    onActivate?: () => void;
 }
 
 export interface NavDivider {
