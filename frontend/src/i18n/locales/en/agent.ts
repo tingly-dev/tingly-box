@@ -495,6 +495,7 @@ export default {
     "keyFree": "No key",
     "keyOptional": "Key optional",
     "jinaKeyOptional": "Jina API key (optional)",
+    "firecrawlKeyOptional": "Firecrawl API key (optional)",
     "saved": "Saved",
     "savedHint": "{{hint}} · saved",
     "remove": "Remove the saved key",

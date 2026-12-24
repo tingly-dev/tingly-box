@@ -53,8 +53,8 @@ func TestWebToolSetupReportsRowsWithoutRevealingKeys(t *testing.T) {
 	w := managementRequest(t, r, "GET", "/setup", "", 200)
 	require.NotContains(t, w.Body.String(), testDeepSeekKey)
 	setup := decodeSetup(t, w.Body.Bytes())
-	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper", "keenable", "duckduckgo"}, State: "ready"}, setup.Tools[0])
-	require.Equal(t, WebToolStatus{Name: "mcp_web_fetch", Backend: "jina", Backends: []string{"deepseek", "jina"}, State: "ready"}, setup.Tools[1])
+	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper", "keenable", "duckduckgo", "firecrawl"}, State: "ready"}, setup.Tools[0])
+	require.Equal(t, WebToolStatus{Name: "mcp_web_fetch", Backend: "jina", Backends: []string{"deepseek", "jina", "firecrawl"}, State: "ready"}, setup.Tools[1])
 	require.Equal(t, WebToolKey{Set: true, Hint: "sk-…1234"}, setup.Keys["DEEPSEEK_API_KEY"])
 	require.Equal(t, WebToolKey{}, setup.Keys["SERPER_API_KEY"])
 }
@@ -239,4 +239,35 @@ func TestWebToolSetupJinaKeyIsOptional(t *testing.T) {
 	require.Equal(t, WebToolKey{Set: true, Hint: "jin…1234"}, setup.Keys["JINA_API_KEY"])
 	require.Equal(t, "ready", setup.Tools[1].State)
 	require.Equal(t, "jina_abcdefghijkl1234", storedWebtoolsEnv(t, cfg)["JINA_API_KEY"])
+}
+
+func TestWebToolSetupFirecrawlKeyIsOptional(t *testing.T) {
+	r, cfg := webToolSetupFixture(t, map[string]string{"DEEPSEEK_API_KEY": testDeepSeekKey})
+	var seen map[string]string
+	webToolTestCall = func(_ context.Context, env map[string]string, _ string, _ map[string]any) (string, error) {
+		seen = env
+		return "result text", nil
+	}
+	t.Cleanup(func() { webToolTestCall = webtools.Call })
+
+	// Without a key Firecrawl is ready for both Search and Fetch (keyless).
+	setup := decodeSetup(t, managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_search":"firecrawl","mcp_web_fetch":"firecrawl"}}`, 200).Body.Bytes())
+	require.Equal(t, "firecrawl", setup.Tools[0].Backend)
+	require.Equal(t, "ready", setup.Tools[0].State)
+	require.Equal(t, "firecrawl", setup.Tools[1].Backend)
+	require.Equal(t, "ready", setup.Tools[1].State)
+	require.Equal(t, WebToolKey{}, setup.Keys["FIRECRAWL_API_KEY"])
+
+	// A Test with a candidate key uses it without saving it.
+	managementRequest(t, r, "POST", "/test", `{"tool":"mcp_web_search","backend":"firecrawl","key":"fc-candidate-key"}`, 200)
+	require.Equal(t, "fc-candidate-key", seen["FIRECRAWL_API_KEY"])
+	require.NotContains(t, storedWebtoolsEnv(t, cfg), "FIRECRAWL_API_KEY")
+
+	// A saved key is write-only like the others.
+	w := managementRequest(t, r, "PUT", "/setup", `{"keys":{"FIRECRAWL_API_KEY":"fc-abcdefghijkl1234"}}`, 200)
+	require.NotContains(t, w.Body.String(), "fc-abcdefghijkl1234")
+	setup = decodeSetup(t, w.Body.Bytes())
+	require.Equal(t, WebToolKey{Set: true, Hint: "fc-…1234"}, setup.Keys["FIRECRAWL_API_KEY"])
+	require.Equal(t, "ready", setup.Tools[0].State)
+	require.Equal(t, "fc-abcdefghijkl1234", storedWebtoolsEnv(t, cfg)["FIRECRAWL_API_KEY"])
 }
