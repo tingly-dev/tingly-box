@@ -41,4 +41,11 @@ func TestToolResultImageBecomesAnEntryImage(t *testing.T) {
 	if e.Content != "shot\n[image]\n[image]" || len(e.Images) != 0 {
 		t.Fatalf("unexpected entry %#v", e)
 	}
+
+	// A result that also carries a flat Output keeps its images.
+	e = conv.messages(&ToolResultMessage{Type: "tool_result", ToolUseID: "toolu_3", Output: "shot saved",
+		Content: []ContentBlock{&ImageBlock{Type: "image", Source: ImageSource{Type: "base64", MediaType: "image/png", Data: pngB64}}}})[0]
+	if e.Content != "shot saved" || len(e.Images) != 1 {
+		t.Fatalf("unexpected entry %#v", e)
+	}
 }

@@ -79,23 +79,24 @@ func (c *entryConverter) messages(raw any) []transcript.Entry {
 		}
 		return []transcript.Entry{c.msg("tool_use", m.Name, m.ToolUseID, payload)}
 	case *ToolResultMessage:
-		out := m.Output
+		// The images are what the tool showed the model (Read on an image
+		// file, a screenshot), kept whether or not a flat Output came too;
+		// the text marks each as the session import does.
+		var parts []string
 		var images []*ImageBlock
-		if out == "" && len(m.Content) > 0 {
-			var parts []string
-			for _, b := range m.Content {
-				switch b := b.(type) {
-				case *TextBlock:
-					if b.Text != "" {
-						parts = append(parts, b.Text)
-					}
-				case *ImageBlock:
-					// What the tool showed the model: Read on an image file,
-					// a screenshot. Marked as the session import marks it.
-					parts = append(parts, "[image]")
-					images = append(images, b)
+		for _, b := range m.Content {
+			switch b := b.(type) {
+			case *TextBlock:
+				if b.Text != "" {
+					parts = append(parts, b.Text)
 				}
+			case *ImageBlock:
+				parts = append(parts, "[image]")
+				images = append(images, b)
 			}
+		}
+		out := m.Output
+		if out == "" {
 			out = strings.Join(parts, "\n")
 		}
 		if len(out) > maxToolOutput {
