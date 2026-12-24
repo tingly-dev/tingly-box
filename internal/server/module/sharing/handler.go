@@ -55,7 +55,7 @@ func KeyID(r *db.APITokenRecord) string { return strconv.FormatUint(uint64(r.ID)
 // to the last dash in its first ten characters (or three), "…", the last four.
 func KeyHint(v string) string {
 	if len(v) < 12 {
-		return ""
+		return "…" // too short to show any of it
 	}
 	prefix := v[:3]
 	if i := strings.LastIndex(v[:min(len(v)-8, 10)], "-"); i > 0 {

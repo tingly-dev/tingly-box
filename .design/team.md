@@ -300,8 +300,8 @@ check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`�
 - **界面**：Key 行仍显示掩码；"显示"和"复制"各发一次 reveal 再显示或复制，不加确认框
   （Team Keys 的使用频率高，审计已经记下每次取值）。凭证页的 Team Key 行同样走这个 reveal。
 - **网关**：转发到远程主机的 Team 应答里如果仍有 `token_id`（旧版主机），网关会删掉它，
-  明文不会因为合并列表而传到本机浏览器。这样的旧版主机缺少 `key_id`，它的 Key 在本机只能看，
-  不能操作，升级后恢复。
+  并补上 `hint`，明文不会因为合并列表而传到本机浏览器。只在 Key 路由上这样做，其他应答不动。
+  这样的旧版主机缺少 `key_id`，它的 Key 在本机只能看；点任何操作都会提示先升级该主机。
 
 **API 变更。** 列表的 `token_id` 字段删除，换成 `key_id` + `hint`；`/api/v2/teams` 的 Key
 路由参数从 `{token_id}` 改为 `{key_id}`。v1 的 Key 写路由本来就已拒绝（T6）。

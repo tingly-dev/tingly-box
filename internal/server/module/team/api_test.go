@@ -2,6 +2,7 @@ package team
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -350,11 +351,15 @@ func TestAPI_RevealIsTheTeamsAndAudited(t *testing.T) {
 	if err := f.tokens.RevokeToken(own.TokenID, "gone"); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := f.do(t, http.MethodPost, team+"/keys/"+sharing.KeyID(own)+"/reveal", ""); code != http.StatusBadRequest && code != http.StatusNotFound {
-		t.Fatalf("reveal a revoked key = %d", code)
+	if code, _ := f.do(t, http.MethodPost, team+"/keys/"+sharing.KeyID(own)+"/reveal", ""); code != http.StatusBadRequest {
+		t.Fatalf("reveal a revoked key = %d, want 400", code)
 	}
-	if len(audits) < 1 || audits[0]["action"] != "sharing_key_reveal" || audits[0]["key_id"] != sharing.KeyID(own) || audits[0]["success"] != true {
+	// One record per reveal of the Team's key, refused ones too; never the value.
+	if len(audits) != 2 || audits[0]["action"] != "sharing_key_reveal" || audits[0]["key_id"] != sharing.KeyID(own) || audits[0]["success"] != true || audits[1]["success"] != false {
 		t.Fatalf("audits = %+v", audits)
+	}
+	if strings.Contains(fmt.Sprint(audits), "tb-share-fayfayfayfay") {
+		t.Fatalf("an audit record holds the key: %+v", audits)
 	}
 }
 

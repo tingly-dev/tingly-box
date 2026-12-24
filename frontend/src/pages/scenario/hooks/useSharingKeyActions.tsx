@@ -10,14 +10,14 @@ import {
     Stack,
     TextField,
 } from '@mui/material';
-import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { writeToClipboard } from '@tingly/ui/utils/clipboard';
 import type SharingKeysTable from '@/components/SharingKeysTable';
 import type { SharingKey } from '@/components/SharingKeysTable';
-import { keyRef } from '@/utils/sharingKey';
+import { actionable, keyRef } from '@/utils/sharingKey';
 import type { Team } from '@/types/team';
 import TeamKeyScopeAlert from '@/components/TeamKeyScopeAlert';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
@@ -141,13 +141,35 @@ export function useSharingKeyActions({ teams, onChanged, host }: UseSharingKeyAc
         }
     };
 
-    // One audited read of a key's string (show and copy both go through it).
+    // One audited read of a key's string (show and copy both go through it);
+    // a second click while one is out is ignored.
+    const revealing = useRef(new Set<string>());
     const reveal = async (key: SharingKey): Promise<string | undefined> => {
-        const result = await api.revealTeamKey(key.team_id, key.key_id);
-        if (result.success && result.data?.token) return result.data.token as string;
-        notify.error(result.error?.message || t('sharingKeys.revealFailed'));
-        return undefined;
+        if (!actionable(key)) {
+            notify.error(t('sharingKeys.hostTooOld'));
+            return undefined;
+        }
+        const ref = keyRef(key);
+        if (revealing.current.has(ref)) return undefined;
+        revealing.current.add(ref);
+        try {
+            const result = await api.revealTeamKey(key.team_id, key.key_id);
+            if (result.success && result.data?.token) return result.data.token as string;
+            notify.error(result.error?.message || t('sharingKeys.revealFailed'));
+            return undefined;
+        } finally {
+            revealing.current.delete(ref);
+        }
     };
+    // Acting on a key needs its key_id; an older remote host gives none.
+    const guard = <A extends unknown[]>(fn: (key: SharingKey, ...rest: A) => unknown) =>
+        (key: SharingKey, ...rest: A) => {
+            if (!actionable(key)) {
+                notify.error(t('sharingKeys.hostTooOld'));
+                return;
+            }
+            return fn(key, ...rest);
+        };
 
     const tableProps: SharingKeyTableActions = {
         visibleTokens,
@@ -159,8 +181,9 @@ export function useSharingKeyActions({ teams, onChanged, host }: UseSharingKeyAc
             const value = await reveal(key);
             if (value) setVisibleTokens((prev) => ({ ...prev, [keyRef(key)]: value }));
         },
+        // Copy always reads the key afresh: a shown one may have been rotated since.
         onCopy: async (key) => {
-            const value = visibleTokens[keyRef(key)] ?? await reveal(key);
+            const value = await reveal(key);
             if (!value) return;
             try {
                 await writeToClipboard(value);
@@ -169,7 +192,7 @@ export function useSharingKeyActions({ teams, onChanged, host }: UseSharingKeyAc
                 notify.error(t('sharingKeys.copyFailed'));
             }
         },
-        onToggleEnabled: async (key) => {
+        onToggleEnabled: guard(async (key) => {
             const result = await api.setTeamKeyEnabled(key.team_id, key.key_id, !key.enabled);
             if (result.success) {
                 notify.success(key.enabled ? t('sharingKeys.disabled') : t('sharingKeys.enabled'));
@@ -177,20 +200,20 @@ export function useSharingKeyActions({ teams, onChanged, host }: UseSharingKeyAc
             } else {
                 notify.error(result.error?.message || t('sharingKeys.updateFailed'));
             }
-        },
-        onDelete: (key) => {
+        }),
+        onDelete: guard((key) => {
             setTokenToDelete(key);
             setDeleteOpen(true);
-        },
-        onMove: (key) => {
+        }),
+        onMove: guard((key) => {
             setTokenToMove(key);
             setMoveTargetTeamID('');
-        },
-        onLimits: (key) => {
+        }),
+        onLimits: guard((key) => {
             setKeyForLimits(key);
             setLimitsOpen(true);
-        },
-        onTogglePermission: async (key, permission) => {
+        }),
+        onTogglePermission: guard(async (key: SharingKey, permission: string) => {
             const granted = key.permissions?.includes(permission) ?? false;
             setPermissionBusy((prev) => new Set(prev).add(keyRef(key)));
             const result = granted
@@ -207,7 +230,7 @@ export function useSharingKeyActions({ teams, onChanged, host }: UseSharingKeyAc
             } else {
                 notify.error(result.error?.message || t('sharingKeys.permission.updateFailed'));
             }
-        },
+        }),
         permissionBusy,
         limitedUserIds,
     };

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
+	"github.com/tingly-dev/tingly-box/internal/server/module/sharing"
 )
 
 var (
@@ -28,16 +30,61 @@ var (
 	teamsTooOldMsg = "this host's tingly-box has no Team API (/api/v2/teams); update it to manage its Teams here"
 )
 
-// keyStringFields are where an older host answers key strings; this box never
-// passes them on (.design/team.md §14).
-var keyStringFields = map[string]bool{"token_id": true}
+// hideKeyString turns an older host's key object (its string as token_id, no
+// key_id) into what this box answers: a hint, no string (.design/team.md §14).
+// Such a key has no key_id, so it can be listed but not acted on.
+func hideKeyString(k map[string]any) {
+	s, ok := k["token_id"].(string)
+	if !ok {
+		return
+	}
+	if _, has := k["hint"]; !has {
+		k["hint"] = sharing.KeyHint(s)
+	}
+	delete(k, "token_id")
+}
+
+// hideKeyStrings applies hideKeyString to every object of a key route's answer.
+func hideKeyStrings(body []byte) []byte {
+	if !bytes.Contains(body, []byte(`"token_id"`)) {
+		return body
+	}
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
+		return body
+	}
+	var walk func(any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			hideKeyString(t)
+			for _, child := range t {
+				walk(child)
+			}
+		case []any:
+			for _, child := range t {
+				walk(child)
+			}
+		}
+	}
+	walk(v)
+	out, err := json.Marshal(v)
+	if err != nil {
+		return body
+	}
+	return out
+}
 
 // teamsAPI is the Team policy.
 func (h *Handler) teamsAPI() *gatewayAPI {
 	return &gatewayAPI{
 		routes: teamRoutes,
 		prefix: func(c *gin.Context, host string, body []byte) []byte {
-			body = remotehost.DropFields(body, keyStringFields)
+			if strings.Contains(c.FullPath(), "/keys") {
+				body = hideKeyStrings(body)
+			}
 			if teamObjectRoutes[c.FullPath()] {
 				return remotehost.PrefixFields(host, body, teamObjFields)
 			}
@@ -313,7 +360,7 @@ func (h *Handler) mergeTeamKeys(c *gin.Context) {
 			}
 			k["team_id"] = remotehost.RemoteID(st.ID, team)
 			k["origin"] = origin
-			delete(k, "token_id") // an older host lists key strings there
+			hideKeyString(k)
 			b, _ := json.Marshal(k)
 			out = append(out, b)
 		}
