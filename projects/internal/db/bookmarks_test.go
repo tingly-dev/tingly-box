@@ -181,3 +181,27 @@ func TestFileBookmarks(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, upload.ID, rows[0].ID)
 }
+
+// Two copies of one original (never made today, but nothing forbids it) still
+// list the saved file once.
+func TestFileBookmarkTwoCopiesListOnce(t *testing.T) {
+	s, err := Open(":memory:")
+	require.NoError(t, err)
+	defer s.Close()
+	var p Project
+	require.NoError(t, s.CreateProjectWithMain(&p, &Thread{}, ""))
+	th := Thread{ProjectID: p.ID}
+	require.NoError(t, s.CreateThread(&th))
+	file := `{"attachments":[{"name":"a.md","path":"uploads/aa-a.md","type":"text/markdown","size":1}]}`
+	orig := ThreadEvent{ThreadID: th.ID, Kind: EvFile, Payload: file}
+	require.NoError(t, s.AddThreadEvent(&orig))
+	for range 2 {
+		c := ThreadEvent{ThreadID: p.MainThreadID, Kind: EvFile, Payload: file, Source: SourceThread, SourceRef: th.ID}
+		require.NoError(t, s.AddThreadEvent(&c))
+	}
+	require.NoError(t, s.SetMessageBookmark(p.ID, th.ID, orig.ID, true))
+	rows, err := s.ListMessageBookmarks(p.ID, p.MainThreadID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.NotEmpty(t, rows[0].CopyID)
+}

@@ -71,7 +71,7 @@ func (s *Store) RecordSideExchange(question ThreadEvent, answer string, syntheti
 const bookmarkEvent = `e.parent = '' AND (
     ((e.kind IN ('assistant', 'report', 'btw_user', 'btw_assistant') OR
       (e.kind = 'user' AND COALESCE(e.source, '') IN ('', 'im'))) AND trim(e.content) <> '') OR
-    (e.kind = 'user' AND COALESCE(e.source, '') IN ('', 'im') AND e.payload LIKE '%"attachments":[{%') OR
+    (e.kind = 'user' AND COALESCE(e.source, '') IN ('', 'im') AND CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.attachments[0].path') END IS NOT NULL) OR
     (e.kind = 'file' AND COALESCE(e.source, '') = ''))`
 
 // originalFile resolves a coordinator's copy of a thread's file (source
@@ -137,8 +137,8 @@ func (s *Store) ListMessageBookmarks(projectID, threadID string) ([]BookmarkSour
 		Where("e.starred_at IS NOT NULL").Where(bookmarkEvent).Where("e.kind = 'file'").
 		Select(`e.id, e.thread_id, e.starred_at AS created_at, t.project_id, t.title AS thread_title,
         p.name AS project_name, p.main_thread_id = t.id AS main, p.type = 'folder' AS folder, '' AS path, e.kind,
-        substr(e.content,1,512) AS text, e.payload, c.id AS copy_id`).
-		Order("e.starred_at DESC, e.id DESC").Scan(&copies).Error
+        substr(e.content,1,512) AS text, e.payload, MAX(c.id) AS copy_id`).
+		Group("e.id").Order("e.starred_at DESC, e.id DESC").Scan(&copies).Error
 	if err != nil {
 		return nil, err
 	}
