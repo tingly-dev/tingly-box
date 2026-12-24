@@ -132,7 +132,6 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		return
 	}
 
-	h.reactReceived(hCtx)
 	h.routeToProject(hCtx, text)
 }
 

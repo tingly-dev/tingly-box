@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/internal/obs"
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/codeximport"
@@ -214,6 +215,12 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	}
 	if !schema && sm != nil {
 		teamDeps.Teams, teamDeps.Tokens = sm.Team(), sm.APIToken()
+	}
+	if s.multiLogger != nil {
+		action := s.multiLogger.WithSource(obs.LogSourceAction)
+		teamDeps.Audit = func(name string, details map[string]any, success bool, message string) {
+			action.LogAction(name, details, success, message)
+		}
 	}
 	teamAPI := team.NewAPI(teamDeps)
 	mods = append(mods, teamAPI)

@@ -199,29 +199,32 @@ func (a *API) RegisterRoutes(rt *module.Routes) {
 		swagger.WithDescription("Create a sharing key in the team; the plaintext key is returned once"),
 		swagger.WithRequestModel(sharing.TokenCreateRequest{}),
 		swagger.WithResponseModel(sharing.TokenCreateResponse{}))
-	g.DELETE("/teams/:team_id/keys/:token_id", a.onKey(tgKeyDelete), tags,
+	g.DELETE("/teams/:team_id/keys/:key_id", a.onKey(tgKeyDelete), tags,
 		swagger.WithDescription("Delete one of the team's sharing keys"))
-	g.PUT("/teams/:team_id/keys/:token_id/enable", a.onKey(tgKeyEnable), tags,
+	g.PUT("/teams/:team_id/keys/:key_id/enable", a.onKey(tgKeyEnable), tags,
 		swagger.WithDescription("Enable one of the team's sharing keys"))
-	g.PUT("/teams/:team_id/keys/:token_id/disable", a.onKey(tgKeyDisable), tags,
+	g.PUT("/teams/:team_id/keys/:key_id/disable", a.onKey(tgKeyDisable), tags,
 		swagger.WithDescription("Disable one of the team's sharing keys"))
-	g.PUT("/teams/:team_id/keys/:token_id/move", a.onKey(tgKeyMove), tags,
+	g.PUT("/teams/:team_id/keys/:key_id/move", a.onKey(tgKeyMove), tags,
 		swagger.WithDescription("Move one of the team's sharing keys to another enabled team"),
 		swagger.WithRequestModel(sharing.TokenMoveRequest{}),
 		swagger.WithResponseModel(sharing.APITokenInfo{}))
-	g.PUT("/teams/:team_id/keys/:token_id/permissions/:permission", a.onKey(tgKeyGrant), tags,
+	g.PUT("/teams/:team_id/keys/:key_id/permissions/:permission", a.onKey(tgKeyGrant), tags,
 		swagger.WithDescription("Grant a permission to one of the team's sharing keys"),
 		swagger.WithResponseModel(sharing.APITokenInfo{}))
-	g.DELETE("/teams/:team_id/keys/:token_id/permissions/:permission", a.onKey(tgKeyRevoke), tags,
+	g.DELETE("/teams/:team_id/keys/:key_id/permissions/:permission", a.onKey(tgKeyRevoke), tags,
 		swagger.WithDescription("Revoke a permission from one of the team's sharing keys"),
 		swagger.WithResponseModel(sharing.APITokenInfo{}))
-	g.POST("/teams/:team_id/keys/:token_id/regenerate", a.onKey(tgKeyRegen), tags,
+	g.POST("/teams/:team_id/keys/:key_id/reveal", a.revealKey, tags,
+		swagger.WithDescription("One of the team's key strings; recorded in the action log"),
+		swagger.WithResponseModel(KeyRevealResponse{}))
+	g.POST("/teams/:team_id/keys/:key_id/regenerate", a.onKey(tgKeyRegen), tags,
 		swagger.WithDescription("Give one of the team's sharing keys a new key string; the old one stops working"),
 		swagger.WithResponseModel(sharing.TokenCreateResponse{}))
-	g.GET("/teams/:team_id/keys/:token_id/limits", a.getKeyLimit, tags,
+	g.GET("/teams/:team_id/keys/:key_id/limits", a.getKeyLimit, tags,
 		swagger.WithDescription("The limit policy of one of the team's sharing keys"),
 		swagger.WithResponseModel(limits.LimitPoliciesResponse{}))
-	g.PUT("/teams/:team_id/keys/:token_id/limits", a.setKeyLimit, tags,
+	g.PUT("/teams/:team_id/keys/:key_id/limits", a.setKeyLimit, tags,
 		swagger.WithDescription("Set the limit policy of one of the team's sharing keys; empty limits delete it"),
 		swagger.WithRequestModel(limits.LimitPolicyUpsertRequest{}),
 		swagger.WithResponseModel(limits.LimitPolicyResponse{}))

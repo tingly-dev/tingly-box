@@ -61,8 +61,8 @@ from it:
 |---|---|
 | `GET/POST /teams/{team_id}/rules`, `PUT/DELETE /teams/{team_id}/rules/{rule_id}`, `POST /teams/{team_id}/rules/reorder` | `/rules?scenario=`, `/rule`, `/rule/:uuid`, `/rules/reorder` |
 | `GET/PUT /teams/{team_id}/scenario`, `GET /teams/{team_id}/flags`, `GET/PUT /teams/{team_id}/string-flags/{flag}` | `/scenario/:scenario…` |
-| `GET /teams/keys` (all Teams), `GET/POST /teams/{team_id}/keys`, `DELETE /teams/{team_id}/keys/{token_id}`, `PUT …/enable·disable`, `PUT …/move` `{team_id}`, `PUT/DELETE …/permissions/{p}` | `/tokens…` |
-| `GET /teams/{team_id}/limits?kind=team\|team_member`, `PUT /teams/{team_id}/limits/{team\|team_member}`, `GET/PUT /teams/{team_id}/keys/{token_id}/limits`, `GET /teams/keys/limits`, `GET /teams/limits/status` | `/limit-policies…`, `/limits/status` |
+| `GET /teams/keys` (all Teams), `GET/POST /teams/{team_id}/keys`, `DELETE /teams/{team_id}/keys/{key_id}`, `PUT …/enable·disable`, `PUT …/move` `{team_id}`, `PUT/DELETE …/permissions/{p}` | `/tokens…` |
+| `GET /teams/{team_id}/limits?kind=team\|team_member`, `PUT /teams/{team_id}/limits/{team\|team_member}`, `GET/PUT /teams/{team_id}/keys/{key_id}/limits`, `GET /teams/keys/limits`, `GET /teams/limits/status` | `/limit-policies…`, `/limits/status` |
 | `GET /teams/{team_id}/usage/records·stats` | `/usage/records·stats?scenario=` |
 | `GET /teams/{team_id}/requests`, `…/requests/{request_id}`, `…/requests/{request_id}/trace` | `/requests?scenario=`, `/requests/:id`, `/traces/:id` |
 | `GET/POST /teams`, `PUT/DELETE /teams/{team_id}`, `…/enable·disable`, `…/duplicate` | `/api/v1/teams…` (removed) |
@@ -149,13 +149,13 @@ Team page's own `/usage/*` routes keep.
 | `GET /api/v2/teams/{team_id}/members/usage/timeseries` | Dashboard chart and heatmap scoped to a Team | `GET /api/v1/usage/timeseries?team_id=` |
 | `GET /api/v2/teams/{team_id}/members/usage/performance` | Dashboard performance summary scoped to a Team | `GET /api/v1/usage/performance?team_id=` |
 | `GET /api/v2/teams/{team_id}/members/usage/records` | Dashboard requests list scoped to a Team | `GET /api/v1/usage/records?team_id=` |
-| `POST /api/v2/teams/{team_id}/keys/{token_id}/regenerate` | Credentials: rotate a Team key | `POST /api/v1/tokens/{token_id}/regenerate` |
+| `POST /api/v2/teams/{team_id}/keys/{key_id}/regenerate` | Credentials: rotate a Team key | `POST /api/v1/tokens/{token_id}/regenerate` |
 
 `group_by` on the member routes is `team_user`, `user`, `model` or
 `provider`; `user_id` narrows to one member. The Dashboard's and Team
 usage's key roster is `GET /api/v2/teams/keys` (this box's keys only).
 Credentials lists Team keys from the same list and rotates them with the
-route above; revealing needs no route (the list carries the key).
+route above, and reveals one through `POST /api/v2/teams/{team_id}/keys/{key_id}/reveal` (lists carry no key strings, [team.md](./team.md) §14).
 
 **v1 after the change** (the API break). Reads stay as they are; writes
 refuse a Team scope with `403` and a pointer to `/api/v2/teams`. A
@@ -168,7 +168,7 @@ request the Team API itself delegates does not pass through the check.
 | `POST`, `DELETE /api/v1/rule/{uuid}` | the rule is a Team's, or the body moves it into one | refused |
 | `GET /api/v1/scenario/{scenario}[/…]` | `{scenario}` is a Team's | read-only (unchanged) |
 | every `POST`/`PUT`/`DELETE` under `/api/v1/scenario/{scenario}` | `{scenario}` is a Team's | refused |
-| `GET /api/v1/tokens`, `GET /api/v1/tokens/{token_id}` | every Sharing Key belongs to a Team | read-only (unchanged) |
+| `GET /api/v1/tokens`, `GET /api/v1/tokens/{token_id}` | every Sharing Key belongs to a Team | read-only; lists carry no key strings ([team.md](./team.md) §14) |
 | `POST /api/v1/tokens`, `DELETE /api/v1/tokens/{token_id}`, `PUT …/enable`, `…/disable`, `…/team`, `PUT`/`DELETE …/permissions/{permission}`, `POST …/regenerate` | same | refused |
 | `GET /api/v1/limit-policies`, `GET /api/v1/limits/status` | `kind` team, team_member, user | read-only (unchanged) |
 | `PUT`, `DELETE /api/v1/limit-policies/{kind}/{ref}` | `kind` is `team`, `team_member` or `user` (a key's holder) | refused; `model` unchanged |

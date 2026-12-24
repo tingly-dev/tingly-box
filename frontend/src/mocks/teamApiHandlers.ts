@@ -50,8 +50,8 @@ export function createTeamApiHandlers(all: () => RequestHandler[]) {
     }
     const userOfKey = async (tokenId: string) => {
         const list = await read('/api/v1/tokens?limit=1000')
-        const tokens = (list?.data?.tokens ?? list?.tokens ?? []) as Array<{ token_id: string; user_id: string }>
-        return tokens.find((t) => t.token_id === tokenId)?.user_id ?? tokenId
+        const tokens = (list?.data?.tokens ?? list?.tokens ?? []) as Array<{ key_id: string; user_id: string }>
+        return tokens.find((t) => t.key_id === tokenId)?.user_id ?? tokenId
     }
     const base = '/api/v2/teams'
     const p = (params: Record<string, string | readonly string[] | undefined>, k: string) => String(params[k])

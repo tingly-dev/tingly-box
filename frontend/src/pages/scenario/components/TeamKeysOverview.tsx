@@ -13,10 +13,10 @@ import { useTranslation } from 'react-i18next';
 import ConfigRow from '@/components/ConfigRow';
 import CreateSharingKeyButton from '@/pages/scenario/components/CreateSharingKeyButton';
 import type { SharingKey } from '@/components/SharingKeysTable';
+import { keyRef } from '@/utils/sharingKey';
 import type { SharingKeyTableActions } from '@/pages/scenario/hooks/useSharingKeyActions';
 import type { Team } from '@/types/team';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { maskToken } from '@/utils/sharingKey';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
@@ -205,11 +205,11 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                 sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 360, overflowY: 'auto' }}
                             >
                                 {keys.map((key) => {
-                                    const visible = !!actions.visibleTokens[key.token_id];
+                                    const visible = actions.visibleTokens[keyRef(key)];
                                     return (
                                         <Box
                                             component="li"
-                                            key={key.token_id}
+                                            key={keyRef(key)}
                                             sx={{
                                                 // ConfigRow's grid, so names sit under "Team Keys"
                                                 // and keys under the count, as in the card below.
@@ -235,15 +235,15 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                     variant="subtitle2"
                                                     sx={{ fontFamily: fontMono, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                                                 >
-                                                    {visible ? key.token_id : maskToken(key.token_id)}
+                                                    {visible ?? key.hint}
                                                 </Typography>
                                                 <Tooltip title={visible ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}>
-                                                    <IconButton size="small" sx={iconButtonSx} onClick={() => actions.onToggleVisibility(key.token_id)}>
+                                                    <IconButton size="small" sx={iconButtonSx} onClick={() => actions.onToggleVisibility(key)}>
                                                         {visible ? <IconEyeOff sx={{ fontSize: 14 }} /> : <IconEye sx={{ fontSize: 14 }} />}
                                                     </IconButton>
                                                 </Tooltip>
                                                 <Tooltip title={t('sharingKeys.table.copy')}>
-                                                    <IconButton size="small" sx={iconButtonSx} onClick={() => actions.onCopy(key.token_id)}>
+                                                    <IconButton size="small" sx={iconButtonSx} onClick={() => actions.onCopy(key)}>
                                                         <IconCopy sx={{ fontSize: 14 }} />
                                                     </IconButton>
                                                 </Tooltip>
@@ -271,7 +271,7 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                         accountName={key.display_name}
                                                         permissions={key.permissions}
                                                         onToggle={(permission) => actions.onTogglePermission?.(key, permission)}
-                                                        busy={actions.permissionBusy?.has(key.token_id)}
+                                                        busy={actions.permissionBusy?.has(keyRef(key))}
                                                     />
                                                 )}
                                                 {actions.onLimits && (

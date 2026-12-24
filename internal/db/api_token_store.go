@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -389,6 +390,23 @@ func (s *APITokenStore) GetToken(tokenID string) (*APITokenRecord, error) {
 	}
 
 	return cloneTokenRecord(record), nil
+}
+
+// GetTokenByKeyID finds a token by its row id, the key_id the control API
+// addresses keys by (the token string itself never appears in a list or a path).
+func (s *APITokenStore) GetTokenByKeyID(keyID string) (*APITokenRecord, error) {
+	id, err := strconv.ParseUint(keyID, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("key '%s' not found", keyID)
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, record := range s.cache {
+		if uint64(record.ID) == id {
+			return cloneTokenRecord(record), nil
+		}
+	}
+	return nil, fmt.Errorf("key '%s' not found", keyID)
 }
 
 // debounceWindow returns lastUsedDebounce, falling back to the package

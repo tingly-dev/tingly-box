@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +16,8 @@ import UseTeamPage from './UseTeamPage';
 
 const server = setupServer(...handlers);
 const requested: string[] = [];
+// Key list answers, to check they carry no key string (.design/team.md §14).
+const keyAnswers: Promise<string>[] = [];
 
 beforeAll(async () => {
     // jsdom has no scrolling; the routing graph scrolls itself into view.
@@ -28,11 +30,17 @@ beforeAll(async () => {
         const { pathname, search } = new URL(request.url);
         if (pathname.startsWith('/api/')) requested.push(`${request.method} ${pathname}${search}`);
     });
+    server.events.on('response:mocked', ({ request, response }) => {
+        if (request.method === 'GET' && /\/api\/v2\/teams\/(.+\/)?keys(\?|$)/.test(new URL(request.url).pathname + '?')) {
+            keyAnswers.push(response.clone().text());
+        }
+    });
     server.listen({ onUnhandledFrame: 'bypass' });
 });
 afterEach(() => {
     cleanup();
     requested.length = 0;
+    keyAnswers.length = 0;
 });
 afterAll(() => server.close());
 
@@ -84,6 +92,20 @@ describe('Team page requests', () => {
         }, { timeout: 5000 });
         await new Promise((r) => setTimeout(r, 300));
         expect(requested.filter((r) => !r.split(' ')[1].startsWith('/api/v2/teams'))).toEqual([]);
+    }, 15000);
+
+    it('key lists carry no key string; showing one is a reveal', async () => {
+        renderTeam('/agent/team/keys');
+        const row = (await screen.findAllByText('Design team'))[0].closest('tr') as HTMLElement;
+        const bodies = await Promise.all(keyAnswers);
+        expect(bodies.length).toBeGreaterThan(0);
+        for (const body of bodies) {
+            expect(body).not.toContain('tb-share-design0000000000000000000000000001');
+            expect(body).not.toContain('token_id');
+        }
+        fireEvent.click(within(row).getByRole('button', { name: /show/i }));
+        await waitFor(() => expect(requested.some((r) => /^POST \/api\/v2\/teams\/[^/]+\/keys\/1\/reveal/.test(r))).toBe(true));
+        expect(await within(row).findByText('tb-share-design0000000000000000000000000001')).toBeInTheDocument();
     }, 15000);
 
     it("a remote host's Team goes through the gateway by its <host>~<id>", async () => {

@@ -21,17 +21,20 @@ type TokenListQuery struct {
 
 // TokenCreateResponse is returned after a token is created or regenerated.
 type TokenCreateResponse struct {
+	// Token is the key string, answered this once.
 	Token       string    `json:"token"`
-	TokenID     string    `json:"token_id"`
+	KeyID       string    `json:"key_id"`
 	UserID      string    `json:"user_id"`
 	TeamID      string    `json:"team_id"`
 	DisplayName string    `json:"display_name"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// APITokenInfo represents token metadata (without the raw token string).
+// APITokenInfo represents token metadata, never the key string: KeyID
+// addresses the key, Hint shows its start and end (.design/team.md §14).
 type APITokenInfo struct {
-	TokenID     string     `json:"token_id"`
+	KeyID       string     `json:"key_id"`
+	Hint        string     `json:"hint"`
 	UserID      string     `json:"user_id"`
 	TeamID      string     `json:"team_id"`
 	DisplayName string     `json:"display_name"`
