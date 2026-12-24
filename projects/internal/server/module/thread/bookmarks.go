@@ -24,7 +24,14 @@ type Bookmark struct {
 	Side        string    `json:"side,omitempty" enum:"question,answer"`
 	Excerpt     string    `json:"excerpt"`
 	Text        string    `json:"text,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	// Files are what the saved event carries: the file a session sent
+	// (send_file), or the files a person attached to the message. They are
+	// read from the event, not checked on disk.
+	Files []rt.Attachment `json:"files"`
+	// CopyID names this read thread's copy of a thread's file (the
+	// coordinator's), saved as the original.
+	CopyID    string    `json:"copy_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type BookmarksResponse struct {
@@ -63,7 +70,11 @@ func (h *Handler) bookmarks(c *gin.Context) {
 	out := make([]Bookmark, 0, len(rows))
 	for _, r := range rows {
 		b := Bookmark{ID: r.ID, ThreadID: r.ThreadID, ProjectID: r.ProjectID, ProjectName: r.ProjectName, ThreadTitle: r.ThreadTitle,
-			Main: r.Main, Folder: r.Folder, Path: r.Path, Role: db.EvAssistant, CreatedAt: r.CreatedAt}
+			Main: r.Main, Folder: r.Folder, Path: r.Path, Role: db.EvAssistant, CreatedAt: r.CreatedAt,
+			Files: rt.ParseAttachments(r.Payload), CopyID: r.CopyID}
+		if b.Files == nil {
+			b.Files = []rt.Attachment{}
+		}
 		switch r.Kind {
 		case db.EvBtwUser:
 			b.Side = "question"

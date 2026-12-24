@@ -3,6 +3,14 @@ import type { workspace as en } from '../en/workspace';
 
 export const workspace: PluralDict<typeof en> = {
     bookmarks: {
+        addFile: 'Добавить файл в закладки',
+        fileSaved: 'В закладках',
+        kind: 'Тип закладок',
+        kindAll: 'Все',
+        kindMessages: 'Сообщения',
+        kindFiles: 'Файлы',
+        sentFile: 'Отправленный файл',
+        emptyFiles: 'Добавьте файл в закладки через меню ⋯ или отметьте сообщение с файлами, чтобы увидеть его здесь.',
         allWorkdirs: 'Все рабочие папки',
         title: 'Закладки',
         project: 'Закладки проекта',

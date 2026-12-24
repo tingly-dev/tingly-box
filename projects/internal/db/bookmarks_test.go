@@ -117,3 +117,67 @@ func TestSidePairPersistenceAndStarMetadata(t *testing.T) {
 	require.NoError(t, s.db.Model(&ThreadEvent{}).Where("thread_id = ?", tid).Count(&n).Error)
 	require.Zero(t, n)
 }
+
+// A sent file and a person's file-only message can be saved; a coordinator's
+// copy of a thread's file is saved as the thread's original, and the
+// coordinator's thread-scoped read names the copy.
+func TestFileBookmarks(t *testing.T) {
+	s, err := Open(":memory:")
+	require.NoError(t, err)
+	defer s.Close()
+	var p Project
+	require.NoError(t, s.CreateProjectWithMain(&p, &Thread{}, ""))
+	th := Thread{ProjectID: p.ID, Title: "charts"}
+	require.NoError(t, s.CreateThread(&th))
+	file := `{"attachments":[{"name":"p99.png","path":"uploads/aa-p99.png","type":"image/png","size":3}]}`
+	sent := ThreadEvent{ThreadID: th.ID, Kind: EvFile, Payload: file}
+	require.NoError(t, s.AddThreadEvent(&sent))
+	copied := ThreadEvent{ThreadID: p.MainThreadID, Kind: EvFile, Payload: file, Source: SourceThread, SourceRef: th.ID}
+	require.NoError(t, s.AddThreadEvent(&copied))
+	upload := ThreadEvent{ThreadID: p.MainThreadID, Kind: EvUser, Payload: `{"attachments":[{"name":"a.pdf","path":"uploads/bb-a.pdf","type":"application/pdf","size":9}],"injected":true}`}
+	require.NoError(t, s.AddThreadEvent(&upload))
+	empty := ThreadEvent{ThreadID: p.MainThreadID, Kind: EvUser}
+	require.NoError(t, s.AddThreadEvent(&empty))
+	system := ThreadEvent{ThreadID: p.MainThreadID, Kind: EvUser, Source: SourceSystem, Payload: upload.Payload}
+	require.NoError(t, s.AddThreadEvent(&system))
+
+	require.NoError(t, s.SetMessageBookmark(p.ID, p.MainThreadID, copied.ID, true))
+	require.NoError(t, s.SetMessageBookmark(p.ID, p.MainThreadID, upload.ID, true))
+	require.ErrorIs(t, s.SetMessageBookmark(p.ID, p.MainThreadID, empty.ID, true), ErrNotFound)
+	require.ErrorIs(t, s.SetMessageBookmark(p.ID, p.MainThreadID, system.ID, true), ErrNotFound)
+	var c ThreadEvent
+	require.NoError(t, s.db.First(&c, "id = ?", copied.ID).Error)
+	require.Nil(t, c.StarredAt, "the copy is saved as its original")
+
+	rows, err := s.ListMessageBookmarks(p.ID, "")
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	byID := map[string]BookmarkSource{}
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	require.Equal(t, th.ID, byID[sent.ID].ThreadID)
+	require.Equal(t, file, byID[sent.ID].Payload)
+	require.Empty(t, byID[sent.ID].CopyID)
+	require.Contains(t, byID[upload.ID].Payload, "a.pdf")
+
+	main, err := s.ListMessageBookmarks(p.ID, p.MainThreadID)
+	require.NoError(t, err)
+	require.Len(t, main, 2)
+	for _, r := range main {
+		if r.ID == sent.ID {
+			require.Equal(t, copied.ID, r.CopyID)
+		}
+	}
+	own, err := s.ListMessageBookmarks(p.ID, th.ID)
+	require.NoError(t, err)
+	require.Len(t, own, 1)
+	require.Empty(t, own[0].CopyID)
+
+	// Removing from the copy removes the original's star.
+	require.NoError(t, s.SetMessageBookmark(p.ID, p.MainThreadID, copied.ID, false))
+	rows, err = s.ListMessageBookmarks(p.ID, "")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, upload.ID, rows[0].ID)
+}

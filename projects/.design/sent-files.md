@@ -54,6 +54,8 @@ conversation with `source = thread`.
   (`onLoadEarlier`), and they wait briefly for a thread that has just opened
   to render. From the Files page, a thread's file closes the settings and opens that
   thread; the coordinator's opens the conversation.
+- **Bookmark:** the Files page's rows have the message bookmark star, saving
+  the file's event ([file bookmarks](../../.design/session-message-bookmarks.md#file-bookmarks)).
 - **Refreshing:** the thread's list is read again when a new file event
   arrives. The Files page reads again each time it is opened.
 
