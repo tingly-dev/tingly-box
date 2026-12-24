@@ -26,10 +26,13 @@ replace github.com/tingly-dev/tingly-box/remote => ./remote
 
 replace github.com/tingly-dev/tingly-box/agentskills => ./agentskills
 
+replace github.com/tingly-dev/tingly-box/internal/sqlite => ./internal/sqlite
+
 require (
 	github.com/tingly-dev/tingly-box/agentboot v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/internal/sqlite v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/projects v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
@@ -92,7 +95,6 @@ require (
 	google.golang.org/protobuf v1.36.11
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 	gopkg.in/yaml.v3 v3.0.1
-	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 )
 
@@ -227,6 +229,7 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/grpc v1.82.1 // indirect
+	gorm.io/driver/sqlite v1.6.0 // indirect
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )

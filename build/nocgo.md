@@ -1,14 +1,16 @@
 # CLI SQLite builds
 
 `task build`, `task go:build`, the source Docker image and CLI releases default
-to `CGO_ENABLED=0`. The root, ai and projects modules declare
-[puresqlite](https://github.com/tingly-dev/puresqlite) in go.mod and verify
-it through go.sum. No sibling checkout or Actions artifact is needed.
+to `CGO_ENABLED=0`. The root and internal/sqlite modules require
+[puresqlite](https://github.com/tingly-dev/puresqlite) directly. No sibling
+checkout or Actions artifact is needed.
 
-The upstream `autodriver` package uses Go's built-in `cgo` and `!cgo` tags.
-With cgo enabled it selects mattn's `sqlite3` driver. Without cgo it selects
-`puresqlite`. Both GORM and database/sql use this explicit driver name because
-GORM imports mattn's stub even in nocgo builds. No workspace changes are needed.
+GORM callers import `github.com/tingly-dev/tingly-box/internal/sqlite` and
+keep using `sqlite.Open(dsn)`. This small module lets ai and projects share
+the same adapter without depending on the root module. The adapter and raw
+database/sql callers use `autodriver.Name` to select mattn's `sqlite3` with
+cgo or `puresqlite` without it. This avoids GORM's default `sqlite3` stub in
+nocgo builds. Switching drivers requires no workspace edits.
 
 ```sh
 task build
@@ -44,11 +46,11 @@ build, pass `--build-arg CGO_ENABLED=1`.
 ## Checks
 
 ```sh
-./build/cli-go.sh test ./internal/db ./projects/internal/db ./ai/quota ./internal/server/module/codeximport ./cli/tingly-box
+./build/cli-go.sh test ./internal/sqlite ./internal/db ./projects/internal/db ./ai/quota ./internal/server/module/codeximport ./cli/tingly-box
 ./build/nocgo-smoke.sh
 ```
 
 The smoke test builds both variants and checks database compatibility in
 both directions. It needs a C compiler.
 To upgrade the driver, update the puresqlite dependency and checksums in the
-root, ai, projects and gui/wails3 modules together and repeat the checks.
+root, internal/sqlite, ai, projects and gui/wails3 modules together and repeat the checks.

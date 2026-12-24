@@ -8,6 +8,7 @@ use (
 	./ai
 	./gui/wails3
 	./imbot
+	./internal/sqlite
 	./projects
 	./remote
 	./sandbox

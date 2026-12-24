@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -109,7 +110,7 @@ func (oldBinding) TableName() string { return "channel_bindings" }
 
 func rawOpen(t *testing.T, path string) *gorm.DB {
 	t.Helper()
-	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	require.NoError(t, err)
 	return g
 }

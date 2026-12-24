@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -173,7 +174,7 @@ func TestThreadWatermarkIsBackfilledFromExistingNumbers(t *testing.T) {
 	require.NoError(t, store.Close())
 
 	// Make the database look like one from before the column existed.
-	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
+	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN thread_seq_watermark").Error)
 	sqlDB, err := g.DB()

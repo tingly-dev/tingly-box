@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -20,7 +21,7 @@ func TestAutomationColumnsMigrateToOff(t *testing.T) {
 	require.NoError(t, store.CreateProject(p))
 	require.NoError(t, store.Close())
 
-	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
+	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN auto_start_requests").Error)
 	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN thread_auto_answer").Error)

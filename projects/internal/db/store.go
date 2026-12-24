@@ -10,8 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tingly-dev/puresqlite/autodriver"
-	"gorm.io/driver/sqlite"
+	"github.com/tingly-dev/tingly-box/internal/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -63,7 +62,7 @@ func Open(path string, opts ...Option) (*Store, error) {
 		// Beginning as a writer makes it wait instead (busy_test.go).
 		path += "?_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL&_txlock=immediate"
 	}
-	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -264,8 +263,4 @@ func (s *Store) SaveConversationMeta(c *Conversation) error {
 		"starred": c.Starred,
 		"model":   c.Model,
 	}).Error
-}
-
-func sqliteDialector(path string) gorm.Dialector {
-	return sqlite.New(sqlite.Config{DriverName: autodriver.Name, DSN: path})
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -27,7 +28,7 @@ func TestGitHubAutoOfOldAndNewProjects(t *testing.T) {
 	}
 	require.NoError(t, store.Close())
 
-	g, err := gorm.Open(sqliteDialector(path), &gorm.Config{})
+	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
 	require.NoError(t, err)
 	for i, access := range []string{"", "allow", "ask"} {
 		require.NoError(t, g.Exec("UPDATE projects SET github_auto = NULL, thread_git_hub_access = ? WHERE id = ?", access, old[i].ID).Error)

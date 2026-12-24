@@ -11,8 +11,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
-	"github.com/tingly-dev/puresqlite/autodriver"
-	"gorm.io/driver/sqlite"
+	"github.com/tingly-dev/tingly-box/internal/sqlite"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
@@ -346,7 +345,7 @@ func NewGormStore(dbPath string, logger *logrus.Logger) (*GormStore, error) {
 	// _txlock=immediate: see internal/db.OpenSQLite — a read-then-write
 	// transaction on the shared file must wait for other writers, not fail.
 	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=1&_txlock=immediate"
-	db, err := gorm.Open(sqlite.New(sqlite.Config{DriverName: autodriver.Name, DSN: dsn}), &gorm.Config{
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
 	if err != nil {
