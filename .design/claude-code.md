@@ -36,8 +36,7 @@ It is a user-visible option, not an Advanced one: the Quick Config page has an
 `1` or `0`. Off is `0`, never unset, because unset lets Claude Code ask the
 server. The user's choice always wins over the default. Where the default is set:
 
-- `ai/agent` `ClaudeCodeParams.BuildEnv` (`ExtraEnv` overrides)
-- `internal/agent` `ClaudeCodePrefs` (typed field, `DefaultClaudeCodePrefs`),
+- `internal/toolconfig` `ClaudeCodePrefs` (typed field, `DefaultClaudeCodePrefs`),
   `ToEnv` and `ResolveCCProfileSettings` (the typed field, `Extra`, the main
   settings file or a profile's `Env` override)
 - `agentboot/claude` `buildCleanEnv`, covering `@cc` and Projects threads

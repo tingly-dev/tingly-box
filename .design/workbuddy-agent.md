@@ -85,7 +85,7 @@ but Cursor (`scenarioRegistry.tsx` `DEFAULT_HIDDEN`).
       were restored (a partial restore reports what was restored and what failed).
     It no longer writes `~/.codebuddy/models.json` (that is CodeBuddy CLI/IDE's
     file); entries an older build left there are not cleaned up automatically.
-- **Auto Config behaviour** (`internal/config/apply_config_workbuddy.go`,
+- **Auto Config behaviour** (`internal/toolconfig/apply_config_workbuddy.go`,
   `configapply/handler_workbuddy.go`; routes `GET /config/workbuddy/status`,
   `GET /config/preview/workbuddy`, `POST /config/apply/workbuddy`,
   `POST /config/restore/workbuddy`): one entry per active WorkBuddy rule
@@ -99,9 +99,7 @@ but Cursor (`scenarioRegistry.tsx` `DEFAULT_HIDDEN`).
   picker after merging. Refuses (touches nothing) if the file is neither a JSON array nor an object;
   backs up first; atomic write; keeps existing permissions, new file 0600 (holds an
   API key). No rules → nothing is written and the user is told to add a rule (no
-  phantom default model). Not done: the `agent apply/restore workbuddy` CLI path
-  (`ai/agent`, a separately versioned module that intentionally duplicates the
-  writer) — add it if the CLI needs parity.
+  phantom default model). WorkBuddy is available through the Web UI and HTTP only.
 - **Unverified end to end:** SSE/tool-call behaviour against the routed models.
 
 ## Sources

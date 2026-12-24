@@ -1,6 +1,6 @@
 # Agent config SSOT: one resolution pipeline
 
-Status: Phase 1 implemented in this PR (resolver + CLI/Projects/sandbox migration); later phases are proposals
+Status: Launch resolution and shared file writers are implemented. See the [config apply ADR](config-apply-adr.md) for package boundaries.
 Date: 2026-12-02
 
 Related: `request-defaults-and-profile-resolution.md` is the audit of the request defaults, the
@@ -18,7 +18,7 @@ settings service.
 
 ## 2. Shape
 
-`internal/agent/agent_config.go`:
+`internal/toolconfig/agent_config.go`:
 
 ```go
 type AgentConfigPreset int // AgentConfigDefault, AgentConfigProfile
@@ -46,7 +46,7 @@ func MaterializeAgentConfig(cfg, req) (ResolvedAgentConfig, settingsPath string,
   `BuildCCProfileSettings`): `profile default` gets the `default` settings file, a profile its own.
   A Projects launch without a profile passes the resolved env instead (a sandbox cannot read the
   file's home).
-- **One connection helper**: `agent.ApplyConnectionEnv` sets the gateway URL, token and NO_PROXY;
+- **One connection helper**: `toolconfig.ApplyConnectionEnv` sets the gateway URL, token and NO_PROXY;
   `GenerateRoutingEnv` adds the scenario path and model slots.
 
 Consumer mapping:
@@ -163,7 +163,7 @@ a thread's own model / mode / profile picker are all "do it now" actions.
 
 ## 7. Phase 1 status and deferred work
 
-Implemented: the resolver and its migrations (`internal/agent/agent_config.go`; CLI
+Implemented: the resolver and its migrations (`internal/toolconfig/agent_config.go`; CLI
 `internal/command/cc_command.go`; `internal/tbclient`; `internal/server/module/projects`), with
 golden/precedence tests and the #2841-intent tests.
 
@@ -183,6 +183,8 @@ Deferred (deliberately, not copied into the resolver yet):
 - The `ANTHROPIC_MODEL` deletion (section 4) and any further profile semantics changes.
 
 ## 8. Every producer, and the plan to converge them (2026-12-08)
+
+> Historical baseline and migration log. For current ownership and paths, see the [config apply ADR](config-apply-adr.md).
 
 Phase 1 gave launches one resolver, but client configs are still built by several pipelines that
 each picked their own inputs. An audit (2026-12-08) found these producers:

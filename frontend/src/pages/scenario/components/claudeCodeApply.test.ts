@@ -50,7 +50,7 @@ test('a 1M toggle with nothing applied updates nothing', async () => {
 });
 
 // A rename re-applies so settings.json names the rule as it is called now
-// (internal/agent/cc_rename_test.go: stale names still route by UUID).
+// (internal/toolconfig/cc_rename_test.go: stale names still route by UUID).
 test('a slot rule rename re-applies through the backend', async () => {
     await reapplyIfApplied(t, ctx);
 

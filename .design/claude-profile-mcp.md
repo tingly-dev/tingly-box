@@ -29,7 +29,7 @@ scenario shown as "Default". Its persistent part is
 `ClaudeCodeProfileConfig` (env delta, unset env, `defaultMode`); everything
 the CLI sees is a generated, disposable artifact
 `~/.tingly-box/claude/<id>--<name>/settings.json`
-(`agent.MaterializeCCProfileSettings`, `internal/agent/cc_settings.go:431`)
+(`toolconfig.MaterializeCCProfileSettings`, `internal/toolconfig/cc_settings.go`)
 passed with `--settings`. Every launcher names a profile by id:
 `tingly-box profile <id>` (`internal/command/profile_launch.go`),
 Projects threads (`Project.ThreadProfile`, `Thread.ProfileOverride`), the
@@ -198,7 +198,7 @@ agent's Web Tool toggle).
 - `typ.ProfileMeta.MCPProfile` (`mcp_profile`), empty = none, the user's
   choice, never inherited. Set with `PUT /scenario/claude_code/profiles/:id`
   `{"mcp_profile": "<id>" | ""}`, validated against the MCP profiles.
-- `agent.MaterializeCCProfileMCPConfig` writes `mcp.json` next to the
+- `toolconfig.MaterializeCCProfileMCPConfig` writes `mcp.json` next to the
   profile's `settings.json`, 0600, only when changed:
   `{"mcpServers": {"tb" | "tb-<slug>": {"type": "http", "url": ".../api/v1/mcp/<id>", "headers": {"Authorization": "Bearer <MCP token>"}}}}`.
   The server name matches the copy command (`MCPServerName` ↔

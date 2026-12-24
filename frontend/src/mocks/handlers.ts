@@ -4687,7 +4687,7 @@ export const handlers: RequestHandler[] = [
     })),
 
     // The dialog preview (mock: the main rule's request_model on every slot,
-    // no 1M; the real rules are internal/agent PreviewMainClaudeCode).
+    // no 1M; the real rules are internal/toolconfig PreviewMainClaudeCode).
     http.post('/api/v1/config/claude/preview', async ({ request }) => {
         const body = await request.json().catch(() => ({})) as { preferences?: Record<string, string>; defaults?: boolean; baseUrl?: string }
         const main = getMockRulesForScenario('claude_code').find(r => r.uuid === 'builtin:claude_code:cc')

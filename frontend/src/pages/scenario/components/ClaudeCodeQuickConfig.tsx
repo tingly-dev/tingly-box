@@ -24,7 +24,7 @@ import { has1M } from '@/components/rule-card/modelNameUtils';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-// ClaudeCodePrefs mirrors the Go struct in internal/agent/prefs.go.
+// ClaudeCodePrefs mirrors the Go struct in internal/toolconfig/prefs.go.
 // Keys are the literal Claude Code env var names so the object can be
 // dropped straight into JSON.stringify({env: prefs}) and round-tripped
 // through the backend without an intermediate mapping layer.
@@ -680,15 +680,15 @@ interface DefaultModeOptionText {
 
 export const CLAUDE_CODE_DEFAULT_MODE_OPTIONS: ClaudeCodeDefaultMode[] = ['auto', 'acceptEdits', 'default', 'manual', 'plan', 'delegate', 'dontAsk', 'bypassPermissions'];
 
-// Mirrors agent.DefaultClaudeCodeShowThinkingSummaries in internal/agent/prefs.go.
+// Mirrors toolconfig.DefaultClaudeCodeShowThinkingSummaries in internal/toolconfig/prefs.go.
 export const CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES = true;
 
-// Mirrors agent.DefaultClaudeCodeCoAuthoredBy: tb leaves Claude's
+// Mirrors toolconfig.DefaultClaudeCodeCoAuthoredBy: tb leaves Claude's
 // Co-Authored-By credit out of commits unless the user turns it on.
 export const CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY = false;
 
 // The settings.json keys one Co-Authored-By choice writes, mirroring
-// applyCoAuthoredBy in internal/config/apply_config_claude.go: the legacy
+// applyCoAuthoredBy in internal/toolconfig/apply_config_claude.go: the legacy
 // includeCoAuthoredBy for older Claude Code, and attribution (empty = hidden)
 // for newer ones. On leaves attribution out so Claude Code's credit returns.
 export const coAuthoredBySettings = (include: boolean): Record<string, unknown> => include
