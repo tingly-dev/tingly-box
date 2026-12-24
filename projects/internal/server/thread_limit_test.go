@@ -18,11 +18,17 @@ import (
 // can start threads the way the coordinator's start_thread tool does.
 func newServerWithService(t *testing.T, agents *project.Agents) (*db.Store, client, *project.Service) {
 	t.Helper()
+	return newServerWithServiceAt(t, agents, t.TempDir())
+}
+
+// newServerWithServiceAt is newServerWithService with the data root given.
+func newServerWithServiceAt(t *testing.T, agents *project.Agents, root string) (*db.Store, client, *project.Service) {
+	t.Helper()
 	store, err := db.Open(":memory:")
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	ctx, cancel := context.WithCancel(context.Background())
-	engine, svc := start(ctx, Deps{Store: store, Layout: project.Layout{Root: t.TempDir()}, Agents: agents})
+	engine, svc := start(ctx, Deps{Store: store, Layout: project.Layout{Root: root}, Agents: agents})
 	t.Cleanup(func() {
 		cancel()
 		stop, done := context.WithTimeout(context.Background(), 10*time.Second)

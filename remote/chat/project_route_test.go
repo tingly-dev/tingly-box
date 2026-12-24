@@ -281,8 +281,10 @@ func Test_BoundChatFilesGoToItsProject(t *testing.T) {
 	router.mu.Lock()
 	assert.Equal(t, "png bytes", router.files["screen.png"])
 	router.mu.Unlock()
-	_, err := os.Stat(in.Files[0].Path)
-	assert.True(t, os.IsNotExist(err), "the download is removed once handed over")
+	assert.Eventually(t, func() bool {
+		_, err := os.Stat(in.Files[0].Path)
+		return os.IsNotExist(err)
+	}, 2*time.Second, 10*time.Millisecond, "the download is removed once handed over")
 
 	chat.Drain()
 	chat.SendMedia([]imbot.MediaAttachment{{Type: "video", URL: srv.URL + "/v.mp4", MimeType: "video/mp4"}})

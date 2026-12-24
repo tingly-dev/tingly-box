@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"gorm.io/driver/sqlite"
+	"github.com/tingly-dev/tingly-box/internal/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 

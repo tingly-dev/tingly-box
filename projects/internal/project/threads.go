@@ -225,6 +225,9 @@ type Threads struct {
 	// cards holds each thread's compaction card while one is running, so its
 	// outcome updates it in place.
 	cards map[string]*db.ThreadEvent
+	// unread holds the messages inserted into a running turn that Claude has
+	// not taken up yet (message_order.go).
+	unread unreadInserts
 }
 
 // activeThread is a thread with a message in flight: waiting for a slot,
@@ -711,6 +714,16 @@ func (m *Threads) updateWith(threadID string, save func(*db.Thread) error, fn fu
 func (m *Threads) addEvent(t *db.Thread, e *db.ThreadEvent) {
 	e.ThreadID = t.ID
 	if err := m.store.AddThreadEvent(e); err != nil {
+		logrus.WithError(err).Warn("save thread event")
+		return
+	}
+	m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: e})
+}
+
+// addEventAs is addEvent for an event that already has its id (NewEventID).
+func (m *Threads) addEventAs(t *db.Thread, e *db.ThreadEvent) {
+	e.ThreadID = t.ID
+	if err := m.store.AddThreadEventAs(e); err != nil {
 		logrus.WithError(err).Warn("save thread event")
 		return
 	}
@@ -1361,7 +1374,16 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	}
 	m.mu.Lock()
 	m.turns[threadID] = &turnTally{launchModel: model, quoted: quotesOf(*a.current)}
+	cur := *a.current
 	m.mu.Unlock()
+	if !cur.silent && cur.eventID != "" {
+		// Its message may have waited (behind a turn Claude started, a slot,
+		// a launch): it shows where its turn starts (message_order.go).
+		m.moveEvent(t, cur.eventID)
+		if sid := m.sessionOf(threadID); m.unread.pending(sid) {
+			m.unread.add(sid, cur.eventID, prompt)
+		}
+	}
 	started := m.engine.Start(m.sessionOf(threadID), t.Cwd, prompt, t.Turns > 0, func(context.Context) agentboot.ExecutionOptions { return opts })
 	m.startMu.Unlock()
 	if !started {
@@ -1652,6 +1674,14 @@ func (m *Threads) next(threadID string) {
 		m.changed(threadID)
 		go m.begin(threadID, a)
 		return
+	}
+}
+
+// moveEvent moves thread t's event id to the end of its transcript (message
+// ordering, message_order.go) and tells open pages.
+func (m *Threads) moveEvent(t *db.Thread, id string) {
+	if ev := moveToNow(m.store, id); ev != nil {
+		m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: ev})
 	}
 }
 
@@ -2191,6 +2221,30 @@ func (m *Threads) ArchiveSession(threadID string) (*db.Thread, error) {
 // RestoreSession returns an archived session to the list in its stored state.
 func (m *Threads) RestoreSession(threadID string) (*db.Thread, error) {
 	return m.update(threadID, func(t *db.Thread) { t.ArchivedAt = nil })
+}
+
+// Pin pins the thread (at non-nil) to the top of its Overview, or unpins it
+// (nil), and tells open pages. The pin is a metadata edit: the thread's
+// UpdatedAt keeps its place in "recently updated", and SetThreadPinned writes
+// the read-only column on its own.
+func (m *Threads) Pin(threadID string, at *time.Time) (*db.Thread, error) {
+	l := m.rowLock(threadID)
+	l.Lock()
+	defer l.Unlock()
+	// As in updateWith: a model reset publishes before any snapshot read here,
+	// so a pin cannot put the retired profile back on the page.
+	m.launchMu.RLock()
+	defer m.launchMu.RUnlock()
+	t, err := m.store.GetThread(threadID)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.store.SetThreadPinned(threadID, at); err != nil {
+		return nil, err
+	}
+	t.PinnedAt = at
+	m.publish(t)
+	return t, nil
 }
 
 // releaseChats hands the chats focused on a finished thread back to its

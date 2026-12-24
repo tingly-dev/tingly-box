@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Box, Paper, Skeleton, Tooltip, Typography } from '@mui/material';
 import { Info as InfoIcon } from '@/components/icons';
 import { format } from 'date-fns';
-import api from '@/services/api';
+import { scopedUsage } from '@/features/dashboard/usageScope';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
 import { type DailyUsage, TokenHeatmap } from './TokenHeatmap';
 import { radius } from '@tingly/ui/theme/radius';
@@ -65,7 +65,7 @@ export default function DashboardHeatmapSection({ provider, model = 'all', user 
                 params.scenario = scenarioFilter;
             }
 
-            const result = await api.getUsageTimeSeries(params);
+            const result = await scopedUsage.timeSeries(params);
             if (seq !== requestSeq.current) {
                 return;
             }

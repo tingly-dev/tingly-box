@@ -1,6 +1,6 @@
 import { Box } from '@mui/material';
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
-import { api } from '@/services/api';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 import { useCustomModels } from '@/hooks/useCustomModels';
 import { useProviderModels } from '@/hooks/useProviderModels';
 import { useGridLayout } from '@/hooks/useGridLayout';
@@ -54,6 +54,7 @@ function ModelSelectTabInner({
 }: ModelSelectTabProps) {
     const { removeCustomModel, saveCustomModel, updateCustomModel } = useCustomModels();
     const { providerModels, refreshingProviders, fetchModels: fetchProviderModels } = useProviderModels();
+    const scope = useScopeApi();
     // Providers whose first fetch has settled, so the panel can tell "still
     // loading" apart from "loaded, nothing here" and not flash an empty list.
     const [fetchedProviders, setFetchedProviders] = useState<ReadonlySet<string>>(() => new Set());
@@ -99,14 +100,14 @@ function ModelSelectTabInner({
     );
 
     const handleProviderUpdated = useCallback(async (providerUuid: string) => {
-        const result = await api.getProvider(providerUuid);
+        const result = await scope.getProvider(providerUuid);
         if (result.success) {
             setProviderOverrides(prev => ({ ...prev, [providerUuid]: result.data as Provider }));
         }
         // The edit may change api style/endpoint — refetch models for the tab.
         fetchModels(providerUuid);
         triggerRefresh();
-    }, [fetchModels, triggerRefresh]);
+    }, [fetchModels, triggerRefresh, scope]);
 
     const { editProvider, providerEditDialogs } = useProviderEditDialog({
         onUpdated: handleProviderUpdated,

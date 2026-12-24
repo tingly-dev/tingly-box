@@ -11,18 +11,19 @@ import {
     VisibilityOff as IconEyeOff,
 } from '@/components/icons';
 import type { SharingKey } from '@/components/SharingKeysTable';
+import { keyRef } from '@/utils/sharingKey';
 import AccountPermissionsButton from '@/components/AccountPermissionsButton';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { maskToken } from '@/utils/sharingKey';
 import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 
 // What a key row can do — the same handlers the desktop table takes
 // (`useSharingKeyActions` builds them).
 export interface SharingKeyActions {
-    visibleTokens: Record<string, boolean>;
-    onToggleVisibility: (tokenId: string) => void;
-    onCopy: (tokenId: string) => void;
+    /** Revealed key strings by keyRef. */
+    visibleTokens: Record<string, string>;
+    onToggleVisibility: (token: SharingKey) => void;
+    onCopy: (token: SharingKey) => void;
     onToggleEnabled: (token: SharingKey) => void;
     onDelete: (token: SharingKey) => void;
     onMove: (token: SharingKey) => void;
@@ -50,7 +51,7 @@ export function SharingKeysList({ tokens, ...actions }: { tokens: SharingKey[] }
                 '& > li:not(:last-child)': { borderBottom: 1, borderColor: 'divider' },
             }}
         >
-            {tokens.map((key) => <KeyRow key={key.token_id} sharingKey={key} actions={actions} />)}
+            {tokens.map((key) => <KeyRow key={keyRef(key)} sharingKey={key} actions={actions} />)}
         </Box>
     );
 }
@@ -58,7 +59,7 @@ export function SharingKeysList({ tokens, ...actions }: { tokens: SharingKey[] }
 function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions: SharingKeyActions }) {
     const { t } = useTranslation();
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-    const visible = !!actions.visibleTokens[key.token_id];
+    const visible = actions.visibleTokens[keyRef(key)];
     const close = () => setMenuAnchor(null);
     const then = (fn: () => void) => () => { close(); fn(); };
 
@@ -87,7 +88,7 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                         accountName={key.display_name}
                         permissions={key.permissions}
                         onToggle={(permission) => actions.onTogglePermission?.(key, permission)}
-                        busy={actions.permissionBusy?.has(key.token_id)}
+                        busy={actions.permissionBusy?.has(keyRef(key))}
                     />
                 )}
                 <IconButton aria-label={t('sharingKeys.phone.keyActions', { name: key.display_name })} onClick={(e) => setMenuAnchor(e.currentTarget)}>
@@ -99,15 +100,15 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                     variant="body2"
                     sx={{ flex: 1, minWidth: 0, fontFamily: fontMono, color: 'text.secondary', overflowWrap: 'anywhere' }}
                 >
-                    {visible ? key.token_id : maskToken(key.token_id)}
+                    {visible ?? key.hint}
                 </Typography>
                 <IconButton
                     aria-label={visible ? t('sharingKeys.table.hide') : t('sharingKeys.table.show')}
-                    onClick={() => actions.onToggleVisibility(key.token_id)}
+                    onClick={() => actions.onToggleVisibility(key)}
                 >
                     {visible ? <IconEyeOff fontSize="small" /> : <IconEye fontSize="small" />}
                 </IconButton>
-                <IconButton aria-label={t('sharingKeys.table.copy')} onClick={() => actions.onCopy(key.token_id)}>
+                <IconButton aria-label={t('sharingKeys.table.copy')} onClick={() => actions.onCopy(key)}>
                     <IconCopy fontSize="small" />
                 </IconButton>
             </Box>

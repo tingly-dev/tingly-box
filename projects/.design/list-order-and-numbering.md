@@ -379,6 +379,8 @@ IM 侧（`threadByRef`：`/session N`、`/stop #N`；`parseMention` + `threadByS
 ## 9. 项目的星标与暂停（2026-12-09 落地，用户决定）
 
 - **一个星标**：侧栏项目行的星标（原来的本机 pin，`useProjectPins`，`localStorage`）已删除，现在和项目页右上角的星标是同一个字段 `starred`（`PATCH /projects/{id}`），跨设备一致。行上先乐观移动，保存失败就退回并提示。加了星标的行，前面的图标换成星标；行尾的星标按钮始终是悬停/聚焦才出现（用户 2026-12-09 定）。旧的 `projects.pins.v1` 不迁移，直接忽略。
+- **IM `/project` 列表**（`remote/chat.projectListText`）：星标项目的名字后带 ` ⭐`，当前会话所在项目仍是 ` ✓`，两者都有时是 `Name ⭐ ✓`。列表顺序不变——IM 的编号是 `/project N` 的依据，所以只标星、不重排（`ListProjects` 仍是创建序）。`Starred` 经 `agent.ProjectChoice` 从 `App.Projects()` 传过来。
+- **线程置顶也在后台**（2026-12-16）：Overview 里线程的星（pin）从本机 `localStorage`（`overview.pinned.<scope>`）改为 `threads.pinned_at`，跨设备一致；`POST /projects/threads/{id}/pin`、`/unpin`（旧 `/threads/…` 路径按 #3235 只保留一个版本）幂等，走 `SetThreadPinned`，是元数据编辑（不 bump `updated_at`），`pinned_at` 对 GORM 只读，其他保存覆盖不到它。置顶段仍按“最新置顶在前”。前端 `useThreadPins` 先动手再保存，失败回退并提示；旧的 `overview.pinned.<scope>` 在页面首次拿到线程时一次性补发（只加不减，多个浏览器只会各加各的），随后删除该键。IM `/session` 列表在置顶会话的名字后加 ` ⭐`，顺序不变（编号仍是 `/session N` 的依据）。
 - **顺序**（前端，`utils/projectOrder.ts`）：星标在前、暂停在最后（星标且暂停的排在暂停组的最前面），组内保持服务端顺序（稳定排序）。侧栏（`useProjectList`）和项目列表页（`ProjectsPage`）用的是同一个函数。工作区首页的"最近"卡片仍然按 `updated_at` 排，它回答的是"我刚才在哪"。
 
 ---

@@ -23,7 +23,7 @@ import {
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { WaveSine as StreamIcon } from '@/components/icons';
 import { formatNumber, hasCacheWrites } from './chartStyles';
-import api from '@/services/api';
+import { scopedUsage } from '@/features/dashboard/usageScope';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { getStatusColor } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
@@ -377,7 +377,7 @@ export default function RequestsView({ queryParams, accountLabel }: RequestsView
                 // Status values are exactly 'success' | 'error' in the store,
                 // so the server-side equality filter matches the toggle 1:1.
                 if (statusFilter !== 'all') filters.status = statusFilter;
-                const result = await api.getUsageRecords(filters);
+                const result = await scopedUsage.records(filters);
                 if (seq !== serverSeq.current) return;
                 if (result?.data) {
                     setServerRows(result.data);

@@ -25,17 +25,32 @@ func ParseSSEDataPayload(line string) (payload string, ok bool) {
 // Blank lines (SSE message separators) are skipped. The raw bytes of all non-empty
 // lines (with newlines) are also returned for inspection.
 func ReadSSELines(r io.Reader) (lines []string, raw []byte) {
-	scanner := bufio.NewScanner(r)
+	lines, raw, _ = ReadSSELinesChecked(r)
+	return lines, raw
+}
+
+// ReadSSELinesChecked reads SSE lines without Scanner's implicit 64 KiB
+// token limit and reports transport/read errors. It preserves ReadSSELines's
+// non-empty-line representation; callers validating frames must also inspect
+// the original body for SSE message boundaries.
+func ReadSSELinesChecked(r io.Reader) (lines []string, raw []byte, err error) {
+	reader := bufio.NewReader(r)
 	var sb strings.Builder
-	for scanner.Scan() {
-		line := scanner.Text()
+	for {
+		line, readErr := reader.ReadString('\n')
+		line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 		if line != "" {
 			lines = append(lines, line)
 			sb.WriteString(line)
-			sb.WriteString("\n")
+			sb.WriteByte('\n')
+		}
+		if readErr != nil {
+			if readErr == io.EOF {
+				readErr = nil
+			}
+			return lines, []byte(sb.String()), readErr
 		}
 	}
-	return lines, []byte(sb.String())
 }
 
 // WriteSSEResponse writes pre-built SSE event strings to an HTTP response.

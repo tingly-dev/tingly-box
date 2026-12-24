@@ -78,7 +78,7 @@ describe('conversation presentation', () => {
         const waiting = event('user', 'waiting behind the turn');
         const onInsertQueued = vi.fn().mockResolvedValue(undefined);
         show({ ...props([waiting]), busy: true, insertable: true, queued: [waiting], canInsertQueued: true, onInsertQueued });
-        expect(screen.getByText('queue.heading')).toBeInTheDocument();
+        expect(screen.getByRole('list', { name: 'queue.heading' })).toBeInTheDocument();
         fireEvent.click(screen.getByLabelText('queue.insertNow'));
         await waitFor(() => expect(onInsertQueued).toHaveBeenCalledWith(waiting));
         // The coordinator's queued message is not edited or removed here.

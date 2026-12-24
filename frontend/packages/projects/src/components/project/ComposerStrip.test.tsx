@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Thread, ThreadLink } from '../../client';
-import { ComposerStrip } from './ComposerStrip';
+import { ComposerStrip, foldStrip } from './ComposerStrip';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -21,13 +21,13 @@ describe('ComposerStrip', () => {
         expect(screen.queryByTestId('composer-strip')).toBeNull();
     });
 
-    it('holds leading pills and the controls in one wrapping row', () => {
-        const { rerender } = render(<ComposerStrip leading={<button>Context</button>} trailing={<button>Concise</button>} />);
+    it('holds leading pills and the controls in one row', () => {
+        const { rerender } = render(<ComposerStrip leading={[<button key="c">Context</button>]} trailing={<button>Concise</button>} />);
         const row = screen.getByTestId('composer-strip');
         for (const name of ['Context', 'Concise']) expect(within(row).getByRole('button', { name })).toBeInTheDocument();
         // With a linked thread the pills come before its links.
         rerender(<ComposerStrip thread={thread({ links: [{ kind: 'pr', repo: 'acme/w', number: 12, url: 'https://github.com/acme/w/pull/12', title: 'Add the tool', role: 'opened', state: 'open', created_at: new Date().toISOString() } as ThreadLink] })}
-            leading={<button>Context</button>} trailing={<button>Concise</button>} />);
+            leading={[<button key="c">Context</button>]} trailing={<button>Concise</button>} />);
         const context = screen.getByRole('button', { name: 'Context' });
         expect(context.compareDocumentPosition(screen.getByRole('group', { name: 'strip.title' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -90,6 +90,105 @@ describe('ComposerStrip', () => {
             render(<ComposerStrip thread={thread({})} trailing={controls} />);
             expect(screen.queryByTestId('composer-strip')).toBeNull();
             expect(screen.getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+        });
+    });
+
+    describe('what does not fit goes behind ⋯', () => {
+        it('folds nothing that fits, then the controls, then the pills from the end, never a pinned one', () => {
+            const items = [
+                { key: 'count', width: 40, pin: true },
+                { key: 'a', width: 50 }, { key: 'b', width: 50 }, { key: 'c', width: 50 },
+                { key: 'controls', width: 200, control: true },
+            ];
+            // 40+150 pills, 3 gaps of 4, 8 before the controls, 200 controls = 410.
+            expect([...foldStrip(items, 410, 24)]).toEqual([]);
+            expect([...foldStrip(items, 409, 24)]).toEqual(['controls']);
+            // Without the controls: 40+150+24 and 4 gaps = 230.
+            expect([...foldStrip(items, 230, 24)]).toEqual(['controls']);
+            expect([...foldStrip(items, 229, 24)]).toEqual(['controls', 'c']);
+            expect([...foldStrip(items, 122, 24)]).toEqual(['controls', 'c', 'b']);
+            // However narrow, the pinned count pill stays.
+            expect([...foldStrip(items, 10, 24)]).toEqual(['controls', 'c', 'b', 'a']);
+        });
+
+        // jsdom has no layout: the row's width and each measured item's width are given here.
+        const WIDTHS: Record<string, number> = { count: 50, dots: 24, controls: 200 };
+        let room = 0;
+        beforeEach(() => {
+            vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+                return this.dataset.testid === 'composer-strip' ? room : 0;
+            });
+            vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+                const key = this.dataset.measure ?? '';
+                const width = WIDTHS[key] ?? (key.startsWith('link-') || key.startsWith('lead-') ? 40 : 0);
+                return { width, height: 22, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 22, toJSON: () => ({}) } as DOMRect;
+            });
+        });
+        afterEach(() => vi.restoreAllMocks());
+
+        const at = new Date().toISOString();
+        const many = thread({ links: Array.from({ length: 8 }, (_, i) => ({
+            kind: 'pr', repo: 'acme/w', number: 10 + i, url: `https://github.com/acme/w/pull/${10 + i}`, title: `PR ${i}`,
+            role: 'opened', state: 'open', created_at: at, refreshed_at: at, attempted_at: at,
+        } as ThreadLink)) });
+        const controls = <button type="button">detail switch</button>;
+        const shownPills = () => within(screen.getByRole('group', { name: 'strip.title' })).queryAllByRole('link').map((a) => a.textContent);
+
+        it('shows every pill and the controls where the row is wide', () => {
+            // 50 + 8×40 + 8 gaps + 8 + 200 = 610.
+            room = 610;
+            render(<ComposerStrip thread={many} trailing={controls} />);
+            expect(shownPills()).toHaveLength(8);
+            expect(screen.getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'composer.more' })).toBeNull();
+        });
+
+        it('puts the controls behind ⋯ first, keeping the pills while they fit', () => {
+            // Pills without the controls: 50 + 320 + 24 + 9 gaps = 430.
+            room = 430;
+            render(<ComposerStrip thread={many} trailing={controls} />);
+            expect(shownPills()).toHaveLength(8);
+            expect(screen.queryByRole('button', { name: 'detail switch' })).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'composer.more' }));
+            const popup = screen.getByRole('presentation');
+            expect(within(popup).getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+            expect(within(popup).queryAllByRole('link')).toHaveLength(0);
+        });
+
+        it('then folds the last pills into ⋯, where they still open on GitHub, in order', () => {
+            // 50 + 3×40 + 24 + 4 gaps = 210: the count and three pills.
+            room = 210;
+            render(<ComposerStrip thread={many} trailing={controls} />);
+            expect(shownPills()).toEqual(['#10', '#11', '#12']);
+            fireEvent.click(screen.getByRole('button', { name: 'composer.more' }));
+            const popup = screen.getByRole('presentation');
+            const folded = within(popup).getAllByRole('link');
+            expect(folded.map((a) => a.textContent)).toEqual(['#13', '#14', '#15', '#16', '#17']);
+            expect(folded[0]).toHaveAttribute('href', 'https://github.com/acme/w/pull/13');
+            expect(within(popup).getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+        });
+
+        it('keeps the count pill folding the pills, which empties the ⋯ of them', () => {
+            room = 210;
+            render(<ComposerStrip thread={many} trailing={controls} />);
+            fireEvent.click(screen.getByRole('button', { name: 'links.titleCount' }));
+            expect(shownPills()).toEqual([]);
+            // The count and the controls: 50 + 8 + 200 = 258 > 210, so the controls still fold.
+            fireEvent.click(screen.getByRole('button', { name: 'composer.more' }));
+            const popup = screen.getByRole('presentation');
+            expect(within(popup).queryAllByRole('link')).toHaveLength(0);
+            expect(within(popup).getByRole('button', { name: 'detail switch' })).toBeInTheDocument();
+        });
+
+        it('folds the coordinator pills after the controls, keeping the first', () => {
+            // Four 40 px pills and the controls do not fit 150: the controls, then the last two pills, go.
+            room = 150;
+            render(<ComposerStrip leading={['Coordinator', 'Files', 'Schedules', 'Settings'].map((n) => <button key={n} type="button">{n}</button>)} trailing={controls} />);
+            const row = screen.getByTestId('composer-strip');
+            expect(within(row).getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Coordinator', 'Files', 'composer.more']);
+            fireEvent.click(screen.getByRole('button', { name: 'composer.more' }));
+            const popup = screen.getByRole('presentation');
+            expect(within(popup).getAllByRole('button').map((b) => b.textContent)).toEqual(['Schedules', 'Settings', 'detail switch']);
         });
     });
 });

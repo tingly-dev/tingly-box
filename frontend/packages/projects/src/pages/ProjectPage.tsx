@@ -31,7 +31,6 @@ import { Close, Pause, Settings } from '../components/icons';
 import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { SplitWorkspace } from '../components/workspace/SplitWorkspace';
 import { usePaneRoute } from '../components/workspace/paneScope';
-import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -240,6 +239,14 @@ function ProjectPaneBody() {
             const m = byId.get(id);
             return m && m.kind === 'user' ? [m] : [];
         });
+    }, [messages, queuedIds]);
+    // A message waiting behind the running turn shows as a chip above the box
+    // only; it joins the conversation where its own turn starts, after the
+    // replies it waited for (the server moves it there).
+    const shownMessages = useMemo(() => {
+        if (!messages || queuedIds.length === 0) return messages;
+        const waiting = new Set(queuedIds);
+        return messages.filter((m) => !waiting.has(m.id));
     }, [messages, queuedIds]);
     const openFeed = useRef<OpenThreadFeed | null>(null);
     // The coordinator's cards still waiting, read whole rather than from the
@@ -567,10 +574,9 @@ function ProjectPaneBody() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
-    // The project's Files (top bar): every file its threads sent. "Show in
+    // The project's Files (a settings page): every file its threads sent. "Show in
     // conversation" opens the message that carried one: the coordinator's in
     // the conversation, a thread's in that thread.
-    const [filesOpen, setFilesOpen] = useState(false);
     const [mainReveal, setMainReveal] = useState<string | null>(null);
     const [threadReveal, setThreadReveal] = useState<{ threadId: string; path: string } | null>(null);
     const showSentFile = (f: PublishedFile) => {
@@ -783,11 +789,10 @@ function ProjectPaneBody() {
                     <>
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} paused={!!project.paused} onImport={() => setImporting(true)} onStar={() => void patch({ starred: !project.starred })} onPause={() => void patch({ paused: !project.paused })} onRestart={askRestart} restarting={restarting} />
                         {/* Two projects show: this one can go, the other stays, alone. */}
                         {scope?.onClose && (
                             <Tooltip title={t('split.close')}>
@@ -820,7 +825,7 @@ function ProjectPaneBody() {
                         locateMessage={conversation.locateMessage}
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
-                        messages={messages}
+                        messages={shownMessages ?? []}
                         more={conversation.more}
                         loading={conversation.loading}
                         onLoadEarlier={conversation.loadEarlier}
@@ -879,7 +884,7 @@ function ProjectPaneBody() {
                         )}
                         strip={project ? (trailing) => (
                             <CoordinatorStatus key={project.id} project={project} coordinator={coordinator} queued={queued} trailing={trailing}
-                                onFiles={() => setFilesOpen(true)} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
+                                onFiles={() => setSettingsTab('files')} onSchedules={() => setSettingsTab('schedule')} onSettings={() => setSettingsTab('basic')} />
                         ) : undefined}
                         onOpenThread={openThread}
                         onOpenTasks={openTasksList}
@@ -1017,6 +1022,7 @@ function ProjectPaneBody() {
                         if (!p.archived_at && project.archived_at && !scope?.prefix) navigate(routes.project(p.id));
                     }}
                     memoryKey={memoryKey}
+                    onShowFile={showSentFile}
                 />
             )}
         </ReferenceProvider></ThreadRequestsProvider>

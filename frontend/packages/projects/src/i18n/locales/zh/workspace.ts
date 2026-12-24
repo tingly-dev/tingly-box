@@ -5,6 +5,14 @@ import type { workspace as workspaceEn } from '../en/workspace';
 // shared labels.
 export const workspace: Dict<typeof workspaceEn> = {
     bookmarks: {
+        addFile: '添加文件书签',
+        fileSaved: '已加书签',
+        kind: '书签类型',
+        kindAll: '全部',
+        kindMessages: '消息',
+        kindFiles: '文件',
+        sentFile: '发送的文件',
+        emptyFiles: '在文件的 ⋯ 菜单中添加书签，或为带文件的消息加星，即可在这里查看。',
         allWorkdirs: '全部工作目录',
         title: '书签',
         project: '项目书签',

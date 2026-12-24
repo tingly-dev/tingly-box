@@ -517,6 +517,21 @@ func (s *Store) SetThreadTitle(id, title string) error {
 	return s.db.Model(&Thread{}).Where("id = ?", id).UpdateColumn("title", title).Error
 }
 
+// SetThreadPinned pins a thread (at non-nil) or unpins it (nil), writing the
+// read-only PinnedAt column alone: neither UpdatedAt nor any other column
+// moves, so a pin never reorders "recently updated" and a save holding an
+// older copy of the row cannot undo it.
+func (s *Store) SetThreadPinned(id string, at *time.Time) error {
+	res := s.db.Exec("UPDATE threads SET pinned_at = ? WHERE id = ?", at, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // ListThreads returns a project's threads, most recently updated first. The
 // main thread is the project's conversation and is not listed.
 func (s *Store) ListThreads(projectID string) ([]Thread, error) {
@@ -635,6 +650,18 @@ func (s *Store) UpdateThreadEvent(e *ThreadEvent) error {
 	e.UpdatedAt = time.Now().UTC()
 	return s.db.Model(&ThreadEvent{}).Where("id = ?", e.ID).
 		UpdateColumns(map[string]any{"kind": e.Kind, "content": e.Content, "payload": e.Payload, "updated_at": e.UpdatedAt}).Error
+}
+
+// MoveThreadEventToNow moves event id to the end of its transcript, as if it
+// were written now, and returns it as stored: a user message shown where it
+// was sent is moved to where the agent actually took it up.
+func (s *Store) MoveThreadEventToNow(id string) (*ThreadEvent, error) {
+	now := time.Now()
+	if err := s.db.Model(&ThreadEvent{}).Where("id = ?", id).
+		UpdateColumns(map[string]any{"created_at": now, "updated_at": now.UTC()}).Error; err != nil {
+		return nil, err
+	}
+	return s.GetThreadEvent(id)
 }
 
 // StopRunningCompactions settles the compaction cards still running, which

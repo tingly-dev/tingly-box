@@ -456,6 +456,70 @@ func (b *Bot) PlatformInfo() *core.PlatformInfo {
 	return core.NewPlatformInfoFor(core.PlatformTelegram)
 }
 
+// textChunk is one outgoing message of a split text send.
+type textChunk struct {
+	text      string
+	parseMode models.ParseMode
+	entities  []models.MessageEntity
+}
+
+// telegramTextChunks formats opts and splits the result into messages of at
+// most limit characters.
+//
+//   - With entities (markdown converted to entities, or caller-supplied), the
+//     formatted text is split and each entity is clipped to the chunks it
+//     overlaps, with offsets rebased; a code block cut in two stays a code
+//     block in both messages.
+//   - The MarkdownV2 escape fallback splits the source before escaping, with
+//     half the budget, since escaping can at most double the length and a
+//     split must not separate a backslash from the character it escapes.
+//   - Otherwise the text is split by core.ChunkText.
+func telegramTextChunks(opts *core.SendMessageOptions, limit int) []textChunk {
+	text, parseMode, entities := telegramFormattedText(opts)
+	if len(entities) > 0 {
+		return splitWithEntities(text, entities, limit)
+	}
+	if opts.ParseMode == core.ParseModeMarkdown && parseMode == models.ParseModeMarkdown {
+		var out []textChunk
+		for _, c := range core.ChunkText(opts.Text, limit/2) {
+			out = append(out, textChunk{text: escapeMarkdownV2(c), parseMode: parseMode})
+		}
+		return out
+	}
+	var out []textChunk
+	for _, c := range core.ChunkText(text, limit) {
+		out = append(out, textChunk{text: c, parseMode: parseMode})
+	}
+	return out
+}
+
+// splitWithEntities splits text and its entities with markdown.SplitEntities,
+// which works in UTF-16 units like Telegram's entity offsets. SplitEntities
+// only rewrites Offset and Length, so each entity's index rides in Type and
+// the original entity (URL, language, custom emoji) is restored from it.
+func splitWithEntities(text string, entities []models.MessageEntity, limit int) []textChunk {
+	carriers := make([]markdown.MessageEntity, len(entities))
+	for i, e := range entities {
+		carriers[i] = markdown.MessageEntity{Type: strconv.Itoa(i), Offset: e.Offset, Length: e.Length}
+	}
+	parts := markdown.SplitEntities(text, carriers, limit)
+	out := make([]textChunk, 0, len(parts))
+	for _, p := range parts {
+		chunk := textChunk{text: p.Text}
+		for _, c := range p.Entities {
+			idx, err := strconv.Atoi(c.Type)
+			if err != nil || idx < 0 || idx >= len(entities) {
+				continue
+			}
+			e := entities[idx]
+			e.Offset, e.Length = c.Offset, c.Length
+			chunk.entities = append(chunk.entities, e)
+		}
+		out = append(out, chunk)
+	}
+	return out
+}
+
 // telegramFormattedText applies the same formatting to messages and captions.
 func telegramFormattedText(opts *core.SendMessageOptions) (string, models.ParseMode, []models.MessageEntity) {
 	var parseMode models.ParseMode
@@ -494,14 +558,11 @@ func telegramFormattedText(opts *core.SendMessageOptions) (string, models.ParseM
 
 // sendText sends a text message.
 func (b *Bot) sendText(ctx context.Context, chatID int64, opts *core.SendMessageOptions) (*core.SendResult, error) {
-	text, parseMode, entities := telegramFormattedText(opts)
-
-	// Chunk text first (handles long messages)
-	chunks := b.ChunkText(text)
-
-	// Validate each chunk length
+	// A long reply goes out as several messages, each within the limit and
+	// each carrying only its own entities.
+	chunks := telegramTextChunks(opts, b.GetMessageLimit())
 	for _, chunk := range chunks {
-		if err := b.ValidateTextLength(chunk); err != nil {
+		if err := b.ValidateTextLength(chunk.text); err != nil {
 			return nil, err
 		}
 	}
@@ -510,15 +571,15 @@ func (b *Bot) sendText(ctx context.Context, chatID int64, opts *core.SendMessage
 	for i, chunk := range chunks {
 		params := &tgbot.SendMessageParams{
 			ChatID: chatID,
-			Text:   chunk,
+			Text:   chunk.text,
 		}
 
 		// Set entities (if provided)
-		if len(entities) > 0 {
-			params.Entities = entities
-		} else if parseMode != "" {
+		if len(chunk.entities) > 0 {
+			params.Entities = chunk.entities
+		} else if chunk.parseMode != "" {
 			// Otherwise use parse_mode
-			params.ParseMode = parseMode
+			params.ParseMode = chunk.parseMode
 		}
 
 		// Set reply to only on first chunk

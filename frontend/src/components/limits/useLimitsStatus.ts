@@ -4,27 +4,30 @@ import type {LimitStatusEntry} from './LimitsEditor';
 
 const POLL_MS = 4000;
 
-/** Polls the live limits state (in-flight, window usage, pressure) while `enabled`. */
-export function useLimitsStatus(enabled: boolean): LimitStatusEntry[] {
+/**
+ * Polls the live limits state (in-flight, window usage, pressure) while
+ * `enabled`. `load` reads it elsewhere (a Team's dialogs: the Team API).
+ */
+export function useLimitsStatus(enabled: boolean, load: () => Promise<any> = api.getLimitsStatus): LimitStatusEntry[] {
     const [entries, setEntries] = useState<LimitStatusEntry[]>([]);
     useEffect(() => {
         if (!enabled) return;
         let cancelled = false;
-        const load = async () => {
+        const poll = async () => {
             if (document.visibilityState === 'hidden') return; // nobody is looking
             try {
-                const res = await api.getLimitsStatus();
+                const res = await load();
                 if (!cancelled && res?.success && Array.isArray(res.data)) setEntries(res.data);
             } catch {
                 // status is a nicety; the editor works without it
             }
         };
-        void load();
-        const id = setInterval(load, POLL_MS);
+        void poll();
+        const id = setInterval(poll, POLL_MS);
         return () => {
             cancelled = true;
             clearInterval(id);
         };
-    }, [enabled]);
+    }, [enabled, load]);
     return entries;
 }

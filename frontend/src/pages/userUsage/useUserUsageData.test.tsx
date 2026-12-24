@@ -2,20 +2,24 @@ import { renderHook, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUserUsageData } from './useUserUsageData';
 import { accountKey, accountSearchText, fetchModelsForAccount } from './userUsageModel';
-import api from '@/services/api';
 
 const state = vi.hoisted(() => ({teams: [{id: 'a', name: 'Project A'}, {id: 'b', name: 'Project B'}]}));
-vi.mock('@/contexts/TeamContext', () => ({useTeamContext: () => state}));
+vi.mock('@/contexts/TeamContext', () => ({useTeamContext: () => state, useLocalTeams: () => state.teams}));
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (_: string, options: {defaultValue: string}) => options.defaultValue})}));
-vi.mock('@/services/api', () => ({default: {listAPITokens: vi.fn(), getUsageStats: vi.fn()}}));
+// Member usage and the key roster are Team's (T6); the test keeps one
+// stats function, called with the Team the path names as team_id.
+const mocked = vi.hoisted(() => ({ listTeamKeys: vi.fn(), getUsageStats: vi.fn() }));
+vi.mock('@/services/api', () => ({ default: { listTeamKeys: (_team: unknown, params: unknown) => mocked.listTeamKeys(params) } }));
+vi.mock('@/services/teamApi', () => ({ teamApi: { memberUsageStats: (team_id: string | undefined, query: object) => mocked.getUsageStats({ ...query, team_id }) } }));
+const api = { listTeamKeys: mocked.listTeamKeys, getUsageStats: mocked.getUsageStats };
 
 afterEach(cleanup);
 beforeEach(() => {
     vi.clearAllMocks();
     state.teams = [{id: 'a', name: 'Project A'}, {id: 'b', name: 'Project B'}];
-    vi.mocked(api.listAPITokens).mockResolvedValue({success: true, data: {tokens: [
-        {token_id: 'key-a', user_id: 'user-a', display_name: 'alex', team_id: 'a', enabled: true},
-        {token_id: 'key-b', user_id: 'user-b', display_name: 'alex', team_id: 'b', enabled: true},
+    vi.mocked(api.listTeamKeys).mockResolvedValue({success: true, data: {tokens: [
+        {key_id: '1', user_id: 'user-a', display_name: 'alex', team_id: 'a', enabled: true},
+        {key_id: '2', user_id: 'user-b', display_name: 'alex', team_id: 'b', enabled: true},
     ]}});
     vi.mocked(api.getUsageStats).mockImplementation(async (params) => ({data: params?.group_by === 'team_user' ? [
         {key: 'a', user_id: 'user-a', request_count: 11},
@@ -47,8 +51,8 @@ describe('Team-qualified usage accounts', () => {
 });
 
 it('keeps a moved key in each recorded team once, including later pages and the unassigned primary', async () => {
-    const token = { token_id: 'key', user_id: 'same', display_name: 'alex', team_id: 'b', enabled: true };
-    vi.mocked(api.listAPITokens).mockImplementation(async ({ offset } = {}) => ({ success: true, data: {
+    const token = { key_id: '3', user_id: 'same', display_name: 'alex', team_id: 'b', enabled: true };
+    vi.mocked(api.listTeamKeys).mockImplementation(async ({ offset } = {}) => ({ success: true, data: {
         tokens: offset ? [token] : [{ ...token, user_id: 'idle' }], total: 2,
     }}));
     const stat = { user_id: 'same', total_input_tokens: 5, total_output_tokens: 3, cache_read_tokens: 2, request_count: 1 };
@@ -66,7 +70,7 @@ it('keeps a moved key in each recorded team once, including later pages and the 
 
 it('includes the last stats page before computing totals, shares or search results', async () => {
     const tokens = Array.from({length: 1001}, (_, i) => ({user_id: `u${i}`, team_id: 'a', display_name: 'same'}));
-    vi.mocked(api.listAPITokens).mockResolvedValue({success: true, data: {tokens}});
+    vi.mocked(api.listTeamKeys).mockResolvedValue({success: true, data: {tokens}});
     vi.mocked(api.getUsageStats).mockImplementation(async ({group_by, offset = 0, limit = 1000} = {}) => ({
         data: group_by === 'team_user' ? tokens.slice(offset, offset + limit).map(token => ({
             key: 'a', user_id: token.user_id, request_count: 2, total_input_tokens: 3, total_output_tokens: 4,

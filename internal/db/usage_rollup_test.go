@@ -35,7 +35,10 @@ func TestPlanRollupSegments(t *testing.T) {
 		want       []seg
 	}{
 		{"under one complete hour is raw", at(14, 14, 30), at(14, 15, 30), false, nil},
-		{"hour aligned window, hours only", at(14, 8, 0), at(14, 15, 0), false, []seg{{"hour", at(14, 8, 0), at(14, 15, 0)}}},
+		{"hour aligned window includes end", at(14, 8, 0), at(14, 15, 0), false, []seg{
+			{"hour", at(14, 8, 0), at(14, 15, 0)},
+			{"raw", at(14, 15, 0), at(14, 15, 0)},
+		}},
 		{"unaligned edges become raw", at(14, 8, 20), at(14, 15, 30), false, []seg{
 			{"raw", at(14, 8, 20), at(14, 9, 0).Add(-ns)},
 			{"hour", at(14, 9, 0), at(14, 15, 0)},
@@ -48,17 +51,21 @@ func TestPlanRollupSegments(t *testing.T) {
 		{"two whole days use the day tier", at(10, 6, 0), at(13, 0, 0), false, []seg{
 			{"hour", at(10, 6, 0), at(11, 0, 0)},
 			{"day", at(11, 0, 0), at(13, 0, 0)},
+			{"raw", at(13, 0, 0), at(13, 0, 0)},
 		}},
 		{"day tier flanked by hours", at(10, 6, 0), at(14, 15, 0), false, []seg{
 			{"hour", at(10, 6, 0), at(11, 0, 0)},
 			{"day", at(11, 0, 0), at(14, 0, 0)},
 			{"hour", at(14, 0, 0), at(14, 15, 0)},
+			{"raw", at(14, 15, 0), at(14, 15, 0)},
 		}},
 		{"one whole day is not worth the day tier", at(11, 0, 0), at(13, 0, 0).Add(-time.Hour), false, []seg{
 			{"hour", at(11, 0, 0), at(12, 23, 0)},
+			{"raw", at(12, 23, 0), at(12, 23, 0)},
 		}},
 		{"hour-only queries never use days", at(10, 6, 0), at(14, 15, 0), true, []seg{
 			{"hour", at(10, 6, 0), at(14, 15, 0)},
+			{"raw", at(14, 15, 0), at(14, 15, 0)},
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -107,9 +114,6 @@ func statsEqual(g, w AggregatedStat) bool {
 }
 
 // hourWindows are windows of every shape the planner handles, relative to now.
-// Bounds are server-local, as in production: usage_records.timestamp is a
-// string compared lexicographically, so a bound in another zone would make the
-// raw reference scan itself inexact.
 func hourWindows(now time.Time) map[string][2]time.Time {
 	top := now.Truncate(time.Hour)
 	utcMidnight := utcDayStart(now).In(time.Local)

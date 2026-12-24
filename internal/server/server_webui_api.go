@@ -63,6 +63,8 @@ func (s *Server) UseWebAPIEndpoints(manager *swagger.RouteManager) *module.Route
 	// Create authenticated API groups
 	apiV1 := manager.NewGroup("api", "v1", "")
 	apiV1.Router.Use(s.getUserAuthMiddleware())
+	// v1 reads Team data but no longer changes it (.design/team-remote-hosts.md T6).
+	apiV1.Router.Use(s.teamScopeGuard())
 	apiV2 := manager.NewGroup("api", "v2", "")
 	apiV2.Router.Use(s.getUserAuthMiddleware())
 
@@ -338,20 +340,22 @@ type AuthValidateResponse struct {
 // One field per constant.KnownExtensionBoolFlags key (the power-up switches;
 // TestAuthBootFlagsCoverEveryExtensionFlag fails when one is missing).
 type AuthBootFlags struct {
-	SkillIDE    bool `json:"skill_ide"`
-	Guardrails  bool `json:"guardrails"`
-	Projects    bool `json:"projects"`
-	Design      bool `json:"design"`
-	RemoteHosts bool `json:"remote_hosts"`
+	SkillIDE        bool `json:"skill_ide"`
+	Guardrails      bool `json:"guardrails"`
+	Projects        bool `json:"projects"`
+	Design          bool `json:"design"`
+	RemoteHosts     bool `json:"remote_hosts"`
+	TeamRemoteHosts bool `json:"team_remote_hosts"`
 }
 
 func bootFlags(cfg *config.Config) *AuthBootFlags {
 	return &AuthBootFlags{
-		SkillIDE:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
-		Guardrails:  cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
-		Projects:    cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
-		Design:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
-		RemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		SkillIDE:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionSkillIDE),
+		Guardrails:      cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails),
+		Projects:        cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects),
+		Design:          cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionDesign),
+		RemoteHosts:     cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionRemoteHosts),
+		TeamRemoteHosts: cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionTeamRemoteHosts),
 	}
 }
 

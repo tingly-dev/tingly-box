@@ -1,4 +1,4 @@
-import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
+import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {api} from '@/services/api';
 import type {Team} from '@/types/team';
@@ -16,6 +16,15 @@ export const useTeamContext = () => {
     const context = useContext(TeamContext);
     if (!context) throw new Error('useTeamContext must be used within TeamProvider');
     return context;
+};
+
+/**
+ * This box's Teams only: the dashboard, usage and identity filters know
+ * nothing of a remote host's Teams (.design/team-remote-hosts.md Q4).
+ */
+export const useLocalTeams = (): Team[] => {
+    const {teams} = useTeamContext();
+    return useMemo(() => teams.filter((team) => !team.origin), [teams]);
 };
 
 export const TeamProvider: React.FC<{children: ReactNode}> = ({children}) => {

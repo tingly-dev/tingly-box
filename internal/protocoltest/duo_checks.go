@@ -9,13 +9,13 @@ package protocoltest
 // per assertion. Only the assertion lists below are duo-specific.
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
-	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 )
 
 // DuoCheck is one functional verification result.
@@ -70,6 +70,13 @@ func (env *DuoEnv) functionalPass(route DuoRoute, bodyBytes int, streaming bool,
 		assertions = duoStreamingAssertions()
 	}
 
+	expected, err := env.expectedDuoContent(route, streaming)
+	if err != nil {
+		add(prefix+"/upstream-baseline", false, err.Error())
+		return
+	}
+	assertions = append(assertions, duoContentAssertion(expected))
+
 	webCalls := env.WebToolCalls()
 	resp, err := env.post(route, BuildConversationBody(route, bodyBytes, streaming))
 	if err != nil {
@@ -85,11 +92,18 @@ func (env *DuoEnv) functionalPass(route DuoRoute, bodyBytes int, streaming bool,
 	add(prefix+"/http", true, "200")
 
 	result := &RoundTripResult{IsStreaming: streaming, HTTPStatus: resp.StatusCode}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		add(prefix+"/body", false, err.Error())
+		return
+	}
 	if streaming {
-		result.StreamEvents, result.RawBody = sse.ReadSSELines(resp.Body)
-		fillFromParsedResult(result, assembleFromEvents(result.StreamEvents, protocol.APIStyleAnthropic))
+		result, _, err = readDuoStream(bytes.NewReader(raw))
+		if err != nil {
+			add(prefix+"/body", false, err.Error())
+			return
+		}
 	} else {
-		raw, _ := io.ReadAll(resp.Body)
 		result.RawBody = raw
 		fillFromParsedResult(result, parseFromJSON(raw, protocol.APIStyleAnthropic))
 	}

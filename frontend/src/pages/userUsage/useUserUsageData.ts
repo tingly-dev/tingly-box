@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { computeUsageSummary } from '@/components/dashboard/RosterAxis';
 import { orderTeams } from '@/utils/team';
 import type { AggregatedStat } from '@/components/dashboard';
-import api from '@/services/api';
+import { teamApi } from '@/services/teamApi';
 import { loadUsageTokens } from '@/features/dashboard/usageTokens';
-import { useTeamContext } from '@/contexts/TeamContext';
+import { useLocalTeams } from '@/contexts/TeamContext';
 import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { buildTimeParams } from './userUsageModel';
 import type { APITokenInfo, TimeRange, UserUsageRow } from './userUsageModel';
@@ -17,7 +17,7 @@ async function loadTeamUsage(params: ReturnType<typeof buildTimeParams>, teamId?
     const limit = 1000;
     const pairs = new Set<string>();
     for (;;) {
-        const result = await api.getUsageStats({ ...params, team_id: teamId, group_by: 'team_user', limit, offset: rows.length });
+        const result = await teamApi.memberUsageStats(teamId, { ...params, group_by: 'team_user', limit, offset: rows.length });
         if (!Array.isArray(result?.data)) {
             throw new Error(result?.error || 'Unable to load team usage');
         }
@@ -46,7 +46,7 @@ function aggregate(items: AggregatedStat[]) {
 
 export function useUserUsageData(range: TimeRange, teamId?: string) {
     const { t } = useTranslation();
-    const { teams } = useTeamContext();
+    const teams = useLocalTeams();
     const [tokens, setTokens] = useState<APITokenInfo[]>([]);
     const [userStats, setUserStats] = useState<AggregatedStat[]>([]);
     const [modelRoster, setModelRoster] = useState<AggregatedStat[]>([]);
@@ -72,17 +72,15 @@ export function useUserUsageData(range: TimeRange, teamId?: string) {
             const [tokensResult, userStatsResult, modelStatsResult, providerStatsResult] = await Promise.all([
                 loadUsageTokens(),
                 loadTeamUsage(timeParams, teamId),
-                api.getUsageStats({
+                teamApi.memberUsageStats(teamId, {
                     ...timeParams,
-                    team_id: teamId,
                     group_by: 'model',
                     sort_by: 'total_tokens',
                     sort_order: 'desc',
                     limit: 1000,
                 }),
-                api.getUsageStats({
+                teamApi.memberUsageStats(teamId, {
                     ...timeParams,
-                    team_id: teamId,
                     group_by: 'provider',
                     sort_by: 'total_tokens',
                     sort_order: 'desc',
@@ -98,7 +96,7 @@ export function useUserUsageData(range: TimeRange, teamId?: string) {
                 .map((token: APITokenInfo) => ({ ...token, account_type: 'sharing' }));
             setTokens([
                 {
-                    token_id: 'primary-account',
+                    key_id: 'primary-account',
                     user_id: 'admin',
                     display_name: '',
                     enabled: true,

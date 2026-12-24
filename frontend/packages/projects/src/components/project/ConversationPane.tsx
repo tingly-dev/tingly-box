@@ -602,7 +602,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
     const { openFile } = useReferences();
     const fileActions = useMemo<AttachmentActions>(() => ({ attachToDraft: (a) => composer.current?.addAttachments([a]), showInLibrary: openFile }), [openFile]);
     // A user message's files, fetched against the project like a thread's.
-    const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
+    const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions, events }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} events={events} />, [projectId]);
 
     // A thread asked to show the coordinator's answer to one of its events:
     // the input it was told as comes into view, marked for a moment, with the
@@ -706,7 +706,7 @@ export function ConversationPane({ bookmark, locateMessage, projectId, messages,
                 <Box ref={composerBox.ref} sx={{ maxWidth: column, mx: 'auto' }}>
                 {disabledReason}
                 {/* Pills, the conversation, the controls under the box: the row a thread has above its box. */}
-                {strip ? strip(detailControl) : detailControl}
+                {strip ? strip(detailControl) : <Box sx={{ pb: 0.5 }}>{detailControl}</Box>}
                 <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} onClear={clearQueued} />
                 <ThreadComposer
                     ref={composer}

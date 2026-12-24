@@ -230,7 +230,7 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 	if title == "" {
 		title = sid
 	}
-	events := importedEvents(conv.Entries)
+	events := importedEvents(conv.Entries, m.layout.imagesOf(p.ID))
 	events = append(events, db.ThreadEvent{Kind: db.EvSystem, Content: "Imported from the terminal session " + sid + ": the conversation above is a copy; the next message continues it here, and the session in the terminal is left as it is."})
 	t := &db.Thread{
 		ProjectID: p.ID, Agent: db.AgentClaudeCode,
@@ -261,7 +261,7 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 
 // importedEvents are the thread events a session's conversation shows as: its
 // messages, tool calls and notes, and a compaction as its card.
-func importedEvents(entries []engine.Entry) []db.ThreadEvent {
+func importedEvents(entries []engine.Entry, images imageSaver) []db.ThreadEvent {
 	out := make([]db.ThreadEvent, 0, len(entries))
 	for _, e := range entries {
 		var ev *db.ThreadEvent
@@ -278,7 +278,7 @@ func importedEvents(entries []engine.Entry) []db.ThreadEvent {
 			keep := func(c *db.ThreadEvent) { ev = c }
 			stepCard(nil, ce, false, keep, keep)
 		default:
-			ev = entryEvent(e)
+			ev = entryEvent(e, images)
 		}
 		if ev == nil {
 			continue

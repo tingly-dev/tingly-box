@@ -218,6 +218,7 @@ export const project = {
     strip: {
         pr: 'PR', issue: 'Issue',
         title: 'Issues & PRs',
+        threadModel: 'New threads use {{model}}.', threadProfile: 'Profile: {{profile}}', threadDefaultsOpen: 'Opens the thread defaults.', threadModelAuto: 'default', threads: 'Threads',
     },
     autoAnswer: {
         title: 'Auto-answer', menuTitle: 'When a question has a suggested answer', menuHint: 'Turning it on applies to new questions from now on; ones already waiting stay for you.',
@@ -237,7 +238,7 @@ export const project = {
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
     sentFiles: {
         sentTitle: 'Sent files',
-        title: 'Files', open: 'Files sent in this project', dialogTitle: 'Files', count_one: '{{count}} file', count_other: '{{count}} files',
+        title: 'Files', dialogTitle: 'Files', count_one: '{{count}} file', count_other: '{{count}} files',
         empty: 'No files sent yet.', emptyHint: 'Files a thread sends with send_file show here.', noMatch: 'No file matches.',
         search: 'Search files', allThreads: 'All threads', coordinator: 'Coordinator',
         download: 'Download', jump: 'Show in conversation', notLoaded: 'That message could not be found in the conversation.',
@@ -308,7 +309,7 @@ export const project = {
         hoursUnit: 'h',
         worktree: 'Use a worktree for each thread',
         worktreeHelp: 'When off, new threads share the repository directory and current branch. Their changes are visible to each other. Existing threads keep their working directories.',
-        title: 'Project settings', tabBasic: 'Basic', back: 'Back', groups: { project: 'Project', agents: 'Agents', work: 'Work', runtime: 'Runtime' }, tabDirectories: 'Directories', tabAutomation: 'Automation', tabSkills: 'Skills', skills: { loadFailed: 'Could not read the skill locations.', title: 'Skills in the composer', help: 'The composer lists the skills it finds. The project’s own skills are always on; the other two places can be switched off here.', repo: 'Read the repository’s skills', repoHelp: 'The .agents/skills and .claude/skills of the thread’s working directory.', home: 'Read my global skills', homeHelp: 'The .agents/skills and .claude/skills of your home folder (~/.claude/skills).', sources: 'Where skills are read from', none: 'No places to read.', off: 'off', count_one: '{{count}} skill', count_other: '{{count}} skills', scope: { project: 'project', repo: 'repository', user: 'global' } }, tabGithub: 'GitHub', tabMemory: 'Memory', tabUsage: 'Usage', tabSchedule: 'Schedule',
+        title: 'Project settings', tabBasic: 'Basic', back: 'Back', groups: { project: 'Project', agents: 'Agents', work: 'Work', runtime: 'Runtime' }, tabDirectories: 'Directories', tabAutomation: 'Automation', tabSkills: 'Skills', skills: { loadFailed: 'Could not read the skill locations.', title: 'Skills in the composer', help: 'The composer lists the skills it finds. The project’s own skills are always on; the other two places can be switched off here.', repo: 'Read the repository’s skills', repoHelp: 'The .agents/skills and .claude/skills of the thread’s working directory.', home: 'Read my global skills', homeHelp: 'The .agents/skills and .claude/skills of your home folder (~/.claude/skills).', sources: 'Where skills are read from', none: 'No places to read.', off: 'off', count_one: '{{count}} skill', count_other: '{{count}} skills', scope: { project: 'project', repo: 'repository', user: 'global' } }, tabGithub: 'GitHub', tabFiles: 'Files', tabMemory: 'Memory', tabUsage: 'Usage', tabSchedule: 'Schedule',
         tabPrompt: 'Prompt',
         coordinatorPrompt: 'Coordinator system prompt',
         coordinatorPromptHelp: "Replaces Claude Code's system prompt for this project's coordinator. Threads are not affected. A saved change applies from the coordinator's next turn: it restarts and continues the same conversation. While it matches the built-in prompt, the project follows updates to it.",

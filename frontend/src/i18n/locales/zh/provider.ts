@@ -319,6 +319,8 @@ export default {
     "deleteFailed": "删除令牌失败",
     "copiedToClipboard": "令牌已复制到剪贴板",
     "copyFailed": "复制密钥失败",
+    "revealFailed": "无法读取密钥",
+    "hostTooOld": "该主机的 tingly-box 版本过旧，无法在这里管理它的密钥，请先升级。",
     "disabled": "令牌已停用",
     "enabled": "令牌已启用",
     "updateFailed": "更新令牌失败",
@@ -376,6 +378,12 @@ export default {
     "duplicateDescription": "创建一个新 Team,沿用相同的模型路由。Team 密钥不会被复制,新 Team 没有任何密钥。{{team}} 保持不变。",
     "duplicated": "Team 已复制",
     "duplicateFailed": "复制 Team 失败",
+    "remote": {
+      "hostState": "{{host}}（{{state}}）：主机连上后即可使用此 Team 页面",
+      "openHost": "打开主机",
+      "missing": "{{host}} 上已没有这个 Team。可以把它从主机的 Team 列表中移除，或检查主机。",
+      "baseUrlUnknown": "成员要通过 {{host}} 自己的地址访问这个 Team，本机不知道该地址。请在主机页设置 Team 地址。"
+    },
     "deleteConfirm": "删除 {{team}} 及其模型路由？请先移动或删除它的全部 Team 密钥。",
     "loadFailed": "加载 Team 失败",
     "saveFailed": "保存 Team 失败",

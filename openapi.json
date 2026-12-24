@@ -7571,6 +7571,39 @@
         }
       }
     },
+    "/api/v1/projects/threads/{id}/pin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "description": "Pin the thread to the top of its Overview (newest pin first), stored on the backend so it follows the user across browsers; a metadata edit, so the thread keeps its place in recently updated. Idempotent",
+        "operationId": "apiV1ProjectsThreadsIdPinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/threads/{id}/profile": {
       "put": {
         "tags": [
@@ -8403,6 +8436,39 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/threads/{id}/unpin": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Unpin the thread; idempotent",
+        "description": "Unpin the thread; idempotent",
+        "operationId": "apiV1ProjectsThreadsIdUnpinPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -11080,6 +11146,50 @@
         }
       }
     },
+    "/api/v1/remote-hosts/{id}/teams": {
+      "put": {
+        "tags": [
+          "remote-hosts"
+        ],
+        "summary": "Set which of the host's Teams appear in this box's Team section (local list; the remote is not written)",
+        "description": "Set which of the host's Teams appear in this box's Team section (local list; the remote is not written)",
+        "operationId": "apiV1Remote-hostsIdTeamsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteHostStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/remote-hosts/{id}/test": {
       "post": {
         "tags": [
@@ -12739,244 +12849,6 @@
               "application/json": {
                 "schema": {
                   "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/teams": {
-      "get": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "List teams",
-        "description": "List teams",
-        "operationId": "apiV1TeamsGet",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Create a team",
-        "description": "Create a team",
-        "operationId": "apiV1TeamsPost",
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamInfo"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/teams/{team_id}": {
-      "put": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Update a team",
-        "description": "Update a team",
-        "operationId": "apiV1TeamsTeam_idPut",
-        "parameters": [
-          {
-            "name": "team_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamInfo"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Delete an empty, non-default team",
-        "description": "Delete an empty, non-default team",
-        "operationId": "apiV1TeamsTeam_idDelete",
-        "parameters": [
-          {
-            "name": "team_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/teams/{team_id}/disable": {
-      "put": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Disable a team and all of its sharing keys",
-        "description": "Disable a team and all of its sharing keys",
-        "operationId": "apiV1TeamsTeam_idDisablePut",
-        "parameters": [
-          {
-            "name": "team_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamInfo"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/teams/{team_id}/duplicate": {
-      "post": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Duplicate a team's routing into a new team; sharing keys are not copied",
-        "description": "Duplicate a team's routing into a new team; sharing keys are not copied",
-        "operationId": "apiV1TeamsTeam_idDuplicatePost",
-        "parameters": [
-          {
-            "name": "team_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TeamDuplicateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamInfo"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/teams/{team_id}/enable": {
-      "put": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Enable a team and its sharing keys",
-        "description": "Enable a team and its sharing keys",
-        "operationId": "apiV1TeamsTeam_idEnablePut",
-        "parameters": [
-          {
-            "name": "team_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamInfo"
                 }
               }
             }
@@ -15139,6 +15011,2653 @@
           }
         }
       }
+    },
+    "/api/v2/teams": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "List teams",
+        "description": "List teams",
+        "operationId": "apiV2TeamsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Create a team",
+        "description": "Create a team",
+        "operationId": "apiV2TeamsPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/mcp": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "MCP runtime config (profiles a team can use)",
+        "description": "MCP runtime config (profiles a team can use)",
+        "operationId": "apiV2TeamsCatalogMcpGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPRuntimeConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/provider-quota": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Quota of the given providers",
+        "description": "Quota of the given providers",
+        "operationId": "apiV2TeamsCatalogProvider-quotaPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchGetQuotaRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchGetQuotaResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/provider-quota/{uuid}/refresh": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Refresh one provider's quota from upstream",
+        "description": "Refresh one provider's quota from upstream",
+        "operationId": "apiV2TeamsCatalogProvider-quotaUuidRefreshPost",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Unique identifier (UUID)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderUsage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/providers": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Providers a team rule can route to (secrets masked)",
+        "description": "Providers a team rule can route to (secrets masked)",
+        "operationId": "apiV2TeamsCatalogProvidersGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvidersResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/providers/{uuid}": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "One provider (secrets masked)",
+        "description": "One provider (secrets masked)",
+        "operationId": "apiV2TeamsCatalogProvidersUuidGet",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Unique identifier (UUID)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/providers/{uuid}/models": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "A provider's models",
+        "description": "A provider's models",
+        "operationId": "apiV2TeamsCatalogProvidersUuidModelsGet",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Unique identifier (UUID)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Refetch a provider's models from upstream",
+        "description": "Refetch a provider's models from upstream",
+        "operationId": "apiV2TeamsCatalogProvidersUuidModelsPost",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Unique identifier (UUID)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "force_upstream",
+            "in": "query",
+            "description": "Attempt the upstream models endpoint even when normally skipped",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/rule-flags": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The rule flag registry",
+        "description": "The rule flag registry",
+        "operationId": "apiV2TeamsCatalogRule-flagsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagRegistryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/catalog/webtool": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Web Tool setup shared by every rule; keys are never returned",
+        "description": "Web Tool setup shared by every rule; keys are never returned",
+        "operationId": "apiV2TeamsCatalogWebtoolGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolSetupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/keys": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Every team's sharing keys",
+        "description": "Every team's sharing keys",
+        "operationId": "apiV2TeamsKeysGet",
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "description": "Query parameter enabled",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/keys/limits": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Per-key limit policies of every sharing key",
+        "description": "Per-key limit policies of every sharing key",
+        "operationId": "apiV2TeamsKeysLimitsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitPoliciesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/limits/status": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Live state of every configured limit on this machine",
+        "description": "Live state of every configured limit on this machine",
+        "operationId": "apiV2TeamsLimitsStatusGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/members/usage/stats": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage recorded under every team, grouped by member or by what they used",
+        "description": "Usage recorded under every team, grouped by member or by what they used",
+        "operationId": "apiV2TeamsMembersUsageStatsGet",
+        "parameters": [
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "Query parameter group_by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "description": "Query parameter sort_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "Query parameter sort_order",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Rename a team",
+        "description": "Rename a team",
+        "operationId": "apiV2TeamsTeam_idPut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Delete an empty, non-default team",
+        "description": "Delete an empty, non-default team",
+        "operationId": "apiV2TeamsTeam_idDelete",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/disable": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Disable a team and all of its sharing keys",
+        "description": "Disable a team and all of its sharing keys",
+        "operationId": "apiV2TeamsTeam_idDisablePut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/duplicate": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Duplicate a team's routing into a new team; sharing keys are not copied",
+        "description": "Duplicate a team's routing into a new team; sharing keys are not copied",
+        "operationId": "apiV2TeamsTeam_idDuplicatePost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamDuplicateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/enable": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Enable a team and its sharing keys",
+        "description": "Enable a team and its sharing keys",
+        "operationId": "apiV2TeamsTeam_idEnablePut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/flags": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The team's scenario flags",
+        "description": "The team's scenario flags",
+        "operationId": "apiV2TeamsTeam_idFlagsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFlagsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The team's sharing keys",
+        "description": "The team's sharing keys",
+        "operationId": "apiV2TeamsTeam_idKeysGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "description": "Query parameter enabled",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Create a sharing key in the team; the plaintext key is returned once",
+        "description": "Create a sharing key in the team; the plaintext key is returned once",
+        "operationId": "apiV2TeamsTeam_idKeysPost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenCreateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}": {
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Delete one of the team's sharing keys",
+        "description": "Delete one of the team's sharing keys",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idDelete",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/disable": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Disable one of the team's sharing keys",
+        "description": "Disable one of the team's sharing keys",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idDisablePut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/enable": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Enable one of the team's sharing keys",
+        "description": "Enable one of the team's sharing keys",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idEnablePut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/limits": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The limit policy of one of the team's sharing keys",
+        "description": "The limit policy of one of the team's sharing keys",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idLimitsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitPoliciesResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Set the limit policy of one of the team's sharing keys; empty limits delete it",
+        "description": "Set the limit policy of one of the team's sharing keys; empty limits delete it",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idLimitsPut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitPolicyUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitPolicyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/move": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Move one of the team's sharing keys to another enabled team",
+        "description": "Move one of the team's sharing keys to another enabled team",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idMovePut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenMoveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APITokenInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/permissions/{permission}": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Grant a permission to one of the team's sharing keys",
+        "description": "Grant a permission to one of the team's sharing keys",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idPermissionsPermissionPut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "description": "Path parameter 'permission'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APITokenInfo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Revoke a permission from one of the team's sharing keys",
+        "description": "Revoke a permission from one of the team's sharing keys",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idPermissionsPermissionDelete",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "description": "Path parameter 'permission'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APITokenInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/regenerate": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Give one of the team's sharing keys a new key string; the old one stops working",
+        "description": "Give one of the team's sharing keys a new key string; the old one stops working",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idRegeneratePost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenCreateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/keys/{key_id}/reveal": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "One of the team's key strings; recorded in the action log",
+        "description": "One of the team's key strings; recorded in the action log",
+        "operationId": "apiV2TeamsTeam_idKeysKey_idRevealPost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRevealResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/limits": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The team's whole-team (team) or per-member (team_member) limit policy",
+        "description": "The team's whole-team (team) or per-member (team_member) limit policy",
+        "operationId": "apiV2TeamsTeam_idLimitsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Query parameter kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitPoliciesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/limits/{kind}": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Set the team's team or team_member limit policy; empty limits delete it",
+        "description": "Set the team's team or team_member limit policy; empty limits delete it",
+        "operationId": "apiV2TeamsTeam_idLimitsKindPut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "Path parameter 'kind'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitPolicyUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitPolicyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/performance": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Response performance (TTFT, output TPS, latency percentiles) of usage recorded under the team",
+        "description": "Response performance (TTFT, output TPS, latency percentiles) of usage recorded under the team",
+        "operationId": "apiV2TeamsTeam_idMembersUsagePerformanceGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "description": "Query parameter interval",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceSummaryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/records": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage records recorded under the team",
+        "description": "Usage records recorded under the team",
+        "operationId": "apiV2TeamsTeam_idMembersUsageRecordsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRecordsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/stats": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage recorded under the team, grouped by member or by what they used",
+        "description": "Usage recorded under the team, grouped by member or by what they used",
+        "operationId": "apiV2TeamsTeam_idMembersUsageStatsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "Query parameter group_by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "description": "Query parameter sort_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "Query parameter sort_order",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/members/usage/timeseries": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Usage recorded under the team, over time",
+        "description": "Usage recorded under the team, over time",
+        "operationId": "apiV2TeamsTeam_idMembersUsageTimeseriesGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "description": "Query parameter interval",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "description": "Query parameter scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeSeriesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/requests": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The team's recent model requests",
+        "description": "The team's recent model requests",
+        "operationId": "apiV2TeamsTeam_idRequestsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRequestsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/requests/{request_id}": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "One of the team's model requests, with its event timeline",
+        "description": "One of the team's model requests, with its event timeline",
+        "operationId": "apiV2TeamsTeam_idRequestsRequest_idGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/requests/{request_id}/trace": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The trace of one of the team's model requests",
+        "description": "The trace of one of the team's model requests",
+        "operationId": "apiV2TeamsTeam_idRequestsRequest_idTraceGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceDetailResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/rules": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "List the team's rules",
+        "description": "List the team's rules",
+        "operationId": "apiV2TeamsTeam_idRulesGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Add a rule to the team (its scenario is the team's)",
+        "description": "Add a rule to the team (its scenario is the team's)",
+        "operationId": "apiV2TeamsTeam_idRulesPost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRuleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRuleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/rules/reorder": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Reorder the team's rules",
+        "description": "Reorder the team's rules",
+        "operationId": "apiV2TeamsTeam_idRulesReorderPost",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderRulesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/rules/{rule_id}": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Update one of the team's rules",
+        "description": "Update one of the team's rules",
+        "operationId": "apiV2TeamsTeam_idRulesRule_idPut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRuleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRuleResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Delete one of the team's rules",
+        "description": "Delete one of the team's rules",
+        "operationId": "apiV2TeamsTeam_idRulesRule_idDelete",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteRuleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/scenario": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The team's scenario settings",
+        "description": "The team's scenario settings",
+        "operationId": "apiV2TeamsTeam_idScenarioGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Save the team's scenario settings",
+        "description": "Save the team's scenario settings",
+        "operationId": "apiV2TeamsTeam_idScenarioPut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioUpdateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/string-flags/{flag}": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "One string flag of the team's scenario",
+        "description": "One string flag of the team's scenario",
+        "operationId": "apiV2TeamsTeam_idString-flagsFlagGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "flag",
+            "in": "path",
+            "description": "Path parameter 'flag'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFlagResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Set one string flag of the team's scenario",
+        "description": "Set one string flag of the team's scenario",
+        "operationId": "apiV2TeamsTeam_idString-flagsFlagPut",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "flag",
+            "in": "path",
+            "description": "Path parameter 'flag'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioStringFlagUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFlagResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/usage/records": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The team's usage records",
+        "description": "The team's usage records",
+        "operationId": "apiV2TeamsTeam_idUsageRecordsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRecordsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/teams/{team_id}/usage/stats": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The team's usage statistics",
+        "description": "The team's usage statistics",
+        "operationId": "apiV2TeamsTeam_idUsageStatsGet",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "Query parameter group_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "Query parameter start_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "Query parameter end_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Query parameter provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Query parameter model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rule_uuid",
+            "in": "query",
+            "description": "Query parameter rule_uuid",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Query parameter user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Query parameter status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "description": "Query parameter sort_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "Query parameter sort_order",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Query parameter limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Query parameter offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15163,6 +17682,14 @@
             "type": "boolean",
             "description": "Field enabled"
           },
+          "hint": {
+            "type": "string",
+            "description": "Field hint"
+          },
+          "key_id": {
+            "type": "string",
+            "description": "Field key_id"
+          },
           "last_used_at": {
             "type": "string",
             "format": "date-time",
@@ -15179,17 +17706,14 @@
             "type": "string",
             "description": "Field team_id"
           },
-          "token_id": {
-            "type": "string",
-            "description": "Field token_id"
-          },
           "user_id": {
             "type": "string",
             "description": "Field user_id"
           }
         },
         "required": [
-          "token_id",
+          "key_id",
+          "hint",
           "user_id",
           "team_id",
           "display_name",
@@ -15870,6 +18394,10 @@
           "skill_ide": {
             "type": "boolean",
             "description": "Field skill_ide"
+          },
+          "team_remote_hosts": {
+            "type": "boolean",
+            "description": "Field team_remote_hosts"
           }
         },
         "required": [
@@ -15877,7 +18405,8 @@
           "guardrails",
           "projects",
           "design",
-          "remote_hosts"
+          "remote_hosts",
+          "team_remote_hosts"
         ]
       },
       "AuthValidateResponse": {
@@ -16132,6 +18661,10 @@
       "Bookmark": {
         "type": "object",
         "properties": {
+          "copy_id": {
+            "type": "string",
+            "description": "Field copy_id"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -16140,6 +18673,13 @@
           "excerpt": {
             "type": "string",
             "description": "Field excerpt"
+          },
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
           },
           "folder": {
             "type": "boolean",
@@ -16205,6 +18745,7 @@
           "path",
           "role",
           "excerpt",
+          "files",
           "created_at"
         ]
       },
@@ -20041,6 +22582,10 @@
           "ssh": {
             "$ref": "#/components/schemas/SSHAuth"
           },
+          "team_base_url": {
+            "type": "string",
+            "description": "Field team_base_url"
+          },
           "token": {
             "type": "string",
             "description": "Field token"
@@ -20053,7 +22598,8 @@
           "remote",
           "token",
           "key_passphrase",
-          "password"
+          "password",
+          "team_base_url"
         ]
       },
       "ImBotSettingsCreateRequest": {
@@ -20581,6 +23127,42 @@
         },
         "required": [
           "success"
+        ]
+      },
+      "KeyRevealResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Field token"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "KeysQuery": {
+        "type": "object",
+        "properties": {
+          "Enabled": {
+            "type": "string",
+            "description": "true | false"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Limit"
+          },
+          "Offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Offset"
+          }
+        },
+        "required": [
+          "Enabled",
+          "Limit",
+          "Offset"
         ]
       },
       "LatestVersionInfo": {
@@ -22397,6 +24979,171 @@
           "num_gc",
           "num_goroutine",
           "gc_forced"
+        ]
+      },
+      "MemberUsageRecordsQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Limit"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Offset"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "Scenario": {
+            "type": "string",
+            "description": "Field Scenario"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "Status": {
+            "type": "string",
+            "description": "Field Status"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "One member (a key's user_id)"
+          }
+        },
+        "required": [
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "Scenario",
+          "UserID",
+          "Status",
+          "Limit",
+          "Offset"
+        ]
+      },
+      "MemberUsageSeriesQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "Interval": {
+            "type": "string",
+            "description": "5m | minute | hour | day | week"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "Scenario": {
+            "type": "string",
+            "description": "Field Scenario"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "One member (a key's user_id)"
+          }
+        },
+        "required": [
+          "Interval",
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "Scenario",
+          "UserID"
+        ]
+      },
+      "MemberUsageStatsQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "GroupBy": {
+            "type": "string",
+            "description": "team_user | user | model | provider"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Limit"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Offset"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "Scenario": {
+            "type": "string",
+            "description": "Field Scenario"
+          },
+          "SortBy": {
+            "type": "string",
+            "description": "Field SortBy"
+          },
+          "SortOrder": {
+            "type": "string",
+            "description": "Field SortOrder"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "Status": {
+            "type": "string",
+            "description": "Field Status"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "One member (a key's user_id)"
+          }
+        },
+        "required": [
+          "GroupBy",
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "Scenario",
+          "UserID",
+          "Status",
+          "SortBy",
+          "SortOrder",
+          "Limit",
+          "Offset"
         ]
       },
       "MemoryFile": {
@@ -25944,6 +28691,17 @@
             "type": "string",
             "description": "Field state"
           },
+          "team_base_url": {
+            "type": "string",
+            "description": "Field team_base_url"
+          },
+          "teams": {
+            "type": "array",
+            "description": "Field teams",
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
+            }
+          },
           "trusted_fingerprint": {
             "type": "string",
             "description": "Field trusted_fingerprint"
@@ -25968,7 +28726,8 @@
           "has_token",
           "has_password",
           "has_passphrase",
-          "projects"
+          "projects",
+          "teams"
         ]
       },
       "RemoteHostStatusResponse": {
@@ -26107,6 +28866,29 @@
         "required": [
           "path",
           "base_branch"
+        ]
+      },
+      "RequestsQuery": {
+        "type": "object",
+        "properties": {
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Maximum number of requests (default 100, max 1000)"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Exact provider filter"
+          },
+          "Status": {
+            "type": "string",
+            "description": "Exact HTTP status filter"
+          }
+        },
+        "required": [
+          "Limit",
+          "Provider",
+          "Status"
         ]
       },
       "RequestsResponse": {
@@ -28464,6 +31246,74 @@
           "updated_at"
         ]
       },
+      "TeamLimitsQuery": {
+        "type": "object",
+        "properties": {
+          "Kind": {
+            "type": "string",
+            "description": "team | team_member"
+          }
+        },
+        "required": [
+          "Kind"
+        ]
+      },
+      "TeamListResponse": {
+        "type": "object",
+        "properties": {
+          "teams": {
+            "type": "array",
+            "description": "Field teams",
+            "items": {
+              "$ref": "#/components/schemas/TeamInfo"
+            }
+          }
+        },
+        "required": [
+          "teams"
+        ]
+      },
+      "TeamRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Field is_default"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Field slug"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ]
+      },
+      "TeamsRequest": {
+        "type": "object",
+        "properties": {
+          "teams": {
+            "type": "array",
+            "description": "Field teams",
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
+            }
+          }
+        },
+        "required": [
+          "teams"
+        ]
+      },
       "TestHostRequest": {
         "type": "object",
         "properties": {
@@ -28656,6 +31506,11 @@
           "permission_mode": {
             "type": "string",
             "description": "Field permission_mode"
+          },
+          "pinned_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field pinned_at"
           },
           "profile": {
             "type": "string",
@@ -29438,6 +32293,10 @@
             "type": "string",
             "description": "Field display_name"
           },
+          "key_id": {
+            "type": "string",
+            "description": "Field key_id"
+          },
           "team_id": {
             "type": "string",
             "description": "Field team_id"
@@ -29446,10 +32305,6 @@
             "type": "string",
             "description": "Field token"
           },
-          "token_id": {
-            "type": "string",
-            "description": "Field token_id"
-          },
           "user_id": {
             "type": "string",
             "description": "Field user_id"
@@ -29457,7 +32312,7 @@
         },
         "required": [
           "token",
-          "token_id",
+          "key_id",
           "user_id",
           "team_id",
           "display_name",
@@ -30559,6 +33414,55 @@
           "offset"
         ]
       },
+      "UsageRecordsQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Limit"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Offset"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "Status": {
+            "type": "string",
+            "description": "Field Status"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "Field UserID"
+          }
+        },
+        "required": [
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "UserID",
+          "Status",
+          "Limit",
+          "Offset"
+        ]
+      },
       "UsageRecordsResponse": {
         "type": "object",
         "properties": {
@@ -30652,6 +33556,75 @@
           "end_time",
           "group_by",
           "total_count"
+        ]
+      },
+      "UsageStatsQuery": {
+        "type": "object",
+        "properties": {
+          "EndTime": {
+            "type": "string",
+            "description": "End time (RFC3339)"
+          },
+          "GroupBy": {
+            "type": "string",
+            "description": "model | provider | scenario | rule | user | team_user | daily | hourly"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Limit"
+          },
+          "Model": {
+            "type": "string",
+            "description": "Field Model"
+          },
+          "Offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field Offset"
+          },
+          "Provider": {
+            "type": "string",
+            "description": "Field Provider"
+          },
+          "RuleUUID": {
+            "type": "string",
+            "description": "Field RuleUUID"
+          },
+          "SortBy": {
+            "type": "string",
+            "description": "Field SortBy"
+          },
+          "SortOrder": {
+            "type": "string",
+            "description": "Field SortOrder"
+          },
+          "StartTime": {
+            "type": "string",
+            "description": "Start time (RFC3339)"
+          },
+          "Status": {
+            "type": "string",
+            "description": "Field Status"
+          },
+          "UserID": {
+            "type": "string",
+            "description": "Field UserID"
+          }
+        },
+        "required": [
+          "GroupBy",
+          "StartTime",
+          "EndTime",
+          "Provider",
+          "Model",
+          "RuleUUID",
+          "UserID",
+          "Status",
+          "SortBy",
+          "SortOrder",
+          "Limit",
+          "Offset"
         ]
       },
       "UsageStatsResponse": {

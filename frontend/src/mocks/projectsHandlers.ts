@@ -309,6 +309,9 @@ const threadEvents = (th: (typeof threads)[number]) => {
             brief,
             ...call('Grep', { pattern: 'idempotency_keys' }, 'store/idempotency.go:18', 40),
             ...call('Edit', { file_path: 'store/idempotency.go' }, 'ok', 35),
+            // Read on an image: the server stored it as an upload, listed on the result.
+            ev('tool_use', 'Read', 32, { payload: JSON.stringify({ file_path: '/Users/me/code/payments-api/loadtest/p99-before-after.png' }) }),
+            ev('tool_result', '[image]', 32, { payload: JSON.stringify({ is_error: false, attachments: [{ name: 'p99-before-after.png', path: 'uploads/3f9a3f9a3f9a-p99-before-after.png', type: 'image/png', size: 3_222 }] }) }),
             ev('tool_use', 'Bash', 30, { payload: JSON.stringify({ command: 'go test ./store/...' }) }),
             ev('approval', 'Run go test ./store/...', 30, { payload: JSON.stringify({ request_id: 'req-cache', tool: 'Bash', input: { command: 'go test ./store/...' }, state: 'allowed', scope: 'thread' }) }),
             ev('tool_result', 'ok  store 1.8s', 29, { payload: '{"is_error":false}' }),
@@ -351,6 +354,8 @@ const messages = [
     msg('m3', 'thread_started', '', 94, { thread_ids: ['t-cache', 't-pool', 't-trace'] }),
     // The coordinator's own sent files: the first trace dump was cleaned out of the library since (missing in Files).
     msg('m3a', 'file', 'First trace dump of /charge', 93, { attachments: [{ name: 'charge-trace-2026-10-13.json', path: 'uploads/9c1e-charge-trace-2026-10-13.json', type: 'application/json', size: 182_330 }] }),
+    // A file the user attached without writing anything: its footer star saves it.
+    msg('m3u', 'user', '', 92.5, { attachments: [{ name: 'incident-2026-10-02.pdf', path: 'uploads/0123456789ab-incident-2026-10-02.pdf', type: 'application/pdf', size: 842_000 }] }),
     msg('m4', 'thread_update', '', 60 * 20, { thread_id: 't-trace', title: 'Add tracing spans to /charge', kind: 'finished' }),
     // Written from the bound Telegram chat (TEP #2143): the conversation shows where it came from.
     msg('m5', 'user', 'Also make sure SDK retries cannot pile onto an outage.', 30, undefined, { source: 'im', source_platform: 'telegram', source_chat_id: 'telegram:123456789' }),
@@ -717,7 +722,27 @@ if (!isMockNewcomer()) {
     savedMessages.set('m1', { thread: 'main-p-latency', created_at: ago(30) })
     savedMessages.set('d1', { thread: 'main-p-docs', created_at: ago(9) })
     savedMessages.set('side-answer', { thread: 't-cache', created_at: ago(3) })
+    // Files: a thread's sent file (shown saved on its coordinator copy too) and a user's upload.
+    const report = threadEvents(findThread('t-cache') as typeof threads[number]).find(e => e.kind === 'file' && String((e as MockEvent).payload).includes('report.md'))
+    if (report) savedMessages.set(report.id, { thread: 't-cache', created_at: ago(2) })
+    savedMessages.set('m3u', { thread: 'main-p-latency', created_at: ago(20) })
     sideEvents.set('side-answer', { thread: 't-cache', side: 'answer', text: 'Keep Postgres as the fallback. If Redis is unavailable, the same idempotency key must still return the original charge.' })
+}
+type MockEvent = { id: string; kind: string; content: string; payload?: string; source?: string; source_ref?: string }
+const filesOf = (e?: MockEvent) => (e?.payload ? (JSON.parse(e.payload).attachments ?? []) as { path: string }[] : [])
+const mockEventsOf = (thread: string): MockEvent[] => {
+    const th = findThread(thread)
+    if (!th) return thread === 'main-p-docs' ? docsMessages : thread === 'main-p-latency' ? messages : []
+    const p = projects.find(x => x.id === th.project_id)
+    return p?.type === 'folder' ? sessionEvents(th as typeof sessions[number]) : threadEvents(th as typeof threads[number])
+}
+// A coordinator's copy of a thread's file is saved as the thread's original.
+const originalOf = (thread: string, id: string): [string, string] => {
+    const copy = mockEventsOf(thread).find(e => e.id === id)
+    if (copy?.kind !== 'file' || copy.source !== 'thread' || !copy.source_ref) return [thread, id]
+    const path = filesOf(copy)[0]?.path
+    const orig = mockEventsOf(copy.source_ref).find(e => e.kind === 'file' && !e.source && filesOf(e)[0]?.path === path)
+    return orig ? [copy.source_ref, orig.id] : [thread, id]
 }
 export const projectsHandlers = [
     http.get('/api/v1/projects/bookmarks', ({ request }) => {
@@ -725,26 +750,31 @@ export const projectsHandlers = [
         const bookmarks = Array.from(savedMessages).flatMap(([id, b]) => {
             const th = findThread(b.thread)
             const p = projects.find(x => x.id === th?.project_id || x.main_thread_id === b.thread)
-            if (!p || (q.has('project') && q.get('project') !== p.id) || (q.has('thread') && q.get('thread') !== b.thread)) return []
-            const events = !th ? (p.id === 'p-docs' ? docsMessages : messages) : p.type === 'folder' ? sessionEvents(th as typeof sessions[number]) : threadEvents(th as typeof threads[number])
-            const ev = events.find(e => e.id === id)
+            if (!p || (q.has('project') && q.get('project') !== p.id)) return []
+            const ev = mockEventsOf(b.thread).find(e => e.id === id)
             const side = sideEvents.get(id)
-            const content = side?.text ?? ev?.content
-            if (!content) return []
-            return [{ id, thread_id: b.thread, project_id: p.id, project_name: p.name, thread_title: th?.title ?? '',
-                main: !th, folder: p.type === 'folder', path: p.path ?? '', side: side?.side, created_at: b.created_at,
-                role: side?.side === 'question' || ev?.kind === 'user' ? 'user' : 'assistant', excerpt: content.slice(0, 200), text: q.has('thread') ? side?.text : undefined }]
+            const content = side?.text ?? ev?.content ?? ''
+            const files = filesOf(ev)
+            if (!content && files.length === 0) return []
+            const row = { id, thread_id: b.thread, project_id: p.id, project_name: p.name, thread_title: th?.title ?? '',
+                main: !th, folder: p.type === 'folder', path: p.path ?? '', side: side?.side, created_at: b.created_at, files,
+                role: side?.side === 'question' || ev?.kind === 'user' ? 'user' : 'assistant', excerpt: content.slice(0, 200), text: q.has('thread') ? side?.text : undefined }
+            if (!q.has('thread') || q.get('thread') === b.thread) return [row]
+            // The read thread's copy of this file (the coordinator's).
+            const copy = ev?.kind === 'file' && mockEventsOf(q.get('thread')!).find(e => e.kind === 'file' && e.source === 'thread' && e.source_ref === b.thread && filesOf(e)[0]?.path === files[0]?.path)
+            return copy ? [{ ...row, copy_id: copy.id }] : []
         })
         return HttpResponse.json({ bookmarks })
     }),
     http.put('/api/v1/projects/threads/:tid/bookmarks/:target', ({ params }) => {
         const side = sideEvents.get(String(params.target))
         if (side && side.thread !== params.tid) return HttpResponse.json({ error: 'not found' }, { status: 404 })
-        savedMessages.set(String(params.target), { thread: String(params.tid), created_at: ago(0) })
+        const [thread, id] = originalOf(String(params.tid), String(params.target))
+        savedMessages.set(id, { thread, created_at: ago(0) })
         return HttpResponse.json({ ok: true })
     }),
     http.delete('/api/v1/projects/threads/:tid/bookmarks/:target', ({ params }) => {
-        savedMessages.delete(String(params.target))
+        savedMessages.delete(originalOf(String(params.tid), String(params.target))[1])
         return HttpResponse.json({ ok: true })
     }),
     // IM channel bindings. Before '/api/v1/projects/:id' so "channel-bindings" is not read as an id.
@@ -825,6 +855,19 @@ export const projectsHandlers = [
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
+    }),
+    // The thread's pin is stored on the backend (`pinned_at`); the mock keeps it on the row.
+    http.post('/api/v1/projects/threads/:tid/pin', ({ params }) => {
+        const th = findThread(params.tid as string) as { pinned_at?: string } | undefined
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        th.pinned_at = new Date().toISOString()
+        return HttpResponse.json(th)
+    }),
+    http.post('/api/v1/projects/threads/:tid/unpin', ({ params }) => {
+        const th = findThread(params.tid as string) as { pinned_at?: string } | undefined
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        delete th.pinned_at
+        return HttpResponse.json(th)
     }),
     // Resolve on a conflict mark: the thread takes the request and starts a turn; the mark stays until GitHub says otherwise.
     http.post('/api/v1/projects/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {

@@ -6,7 +6,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	sharing "github.com/tingly-dev/tingly-box/internal/server/module/sharing"
-	team "github.com/tingly-dev/tingly-box/internal/server/module/team"
 	"github.com/tingly-dev/tingly-box/swagger"
 )
 
@@ -118,6 +117,8 @@ func (s *Server) UseTokenManagementEndpoints() {
 	manager := swagger.NewRouteManager(s.engine)
 	api := manager.NewGroup("api", "v1", "")
 	api.Router.Use(s.getUserAuthMiddleware())
+	// Sharing Keys are Team's; their writes are refused here (T6).
+	api.Router.Use(s.teamScopeGuard())
 	module.Mount(&module.Routes{V1: api, Engine: s.engine, Manager: manager},
-		sharing.NewHandler(store), team.NewHandler(sm.Team(), s.config))
+		sharing.NewHandler(store))
 }

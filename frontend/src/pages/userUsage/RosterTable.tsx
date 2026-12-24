@@ -184,7 +184,7 @@ export default function RosterTable({
                         ))}
                         {viewMode === 'account' && (activeAxis.pagedRows as UserUsageRow[]).map((row) => {
                             // The axis (and the Top list beside it) keys accounts by
-                            // user_id — selecting with token_id here would put the
+                            // user_id — selecting with key_id here would put the
                             // click outside the axis' key space and the selection
                             // would snap straight back to the first row.
                             const key = accountKey(row);

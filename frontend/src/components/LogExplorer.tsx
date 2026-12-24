@@ -1,5 +1,5 @@
 import { Box, Stack, Tab, Tabs } from '@mui/material';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SystemLogViewer from '@/components/SystemLogViewer';
 import AgentUsagePanel from '@/components/dashboard/AgentUsagePanel';
@@ -10,6 +10,7 @@ import AILogViewer, {
 } from '@/components/AILogViewer.tsx';
 import { type TraceDetail } from '@/components/RequestJourney';
 import { getControlApiClient, getControlApiHeaders } from '@/services/openapi';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 interface LogExplorerProps {
     // One agent's Log (the dialog its page opens): its requests only, plus a
@@ -22,49 +23,45 @@ type LogTab = 'requests' | 'usage' | 'system';
 const LogExplorer = ({ scenario }: LogExplorerProps) => {
     const { t } = useTranslation();
     const [tab, setTab] = useState<LogTab>('requests');
+    // A Team's log reads its own requests on /api/v2/teams and has no
+    // instance-wide HTTP log (.design/team-remote-hosts.md T2).
+    const scope = useScopeApi();
+    // A Team reaches a trace through its request; remember which request named it.
+    const traceRequest = useRef(new Map<string, string>());
 
     const getRequests = useCallback(async (params?: RequestFilters) => {
-        const [client, headers] = await Promise.all([getControlApiClient(), getControlApiHeaders()]);
-        const result = await client.GET('/api/v1/requests', {
-            headers,
-            params: {query: {
-                limit: params?.limit,
-                scenario: params?.scenario,
-                provider: params?.provider,
-                status: params?.status,
-            }},
-        });
+        const result = await scope.listRequests({
+            limit: params?.limit,
+            scenario: params?.scenario,
+            provider: params?.provider,
+            status: params?.status,
+        }) as {data?: any; response: Response};
         if (!result.response.ok) throw new Error(`HTTP ${result.response.status}`);
         const data = result.data!;
         return { total: data.total || 0, requests: (data.requests || []) as ModelRequestSummary[] };
-    }, []);
+    }, [scope]);
 
     const getRequestDetail = useCallback(async (id: string): Promise<ModelRequestDetail | null> => {
-        const [client, headers] = await Promise.all([getControlApiClient(), getControlApiHeaders()]);
-        const result = await client.GET('/api/v1/requests/{id}', {
-            headers,
-            params: {path: {id}},
-        });
+        const result = await scope.getRequest(id) as {data?: any; response: Response};
         if (!result.response.ok) {
             if (result.response.status === 404) return null;
             throw new Error(`HTTP ${result.response.status}`);
         }
-        return result.data as ModelRequestDetail;
-    }, []);
+        const detail = result.data as ModelRequestDetail;
+        if (detail?.trace_id) traceRequest.current.set(detail.trace_id, id);
+        return detail;
+    }, [scope]);
 
     const getTrace = useCallback(async (traceId: string): Promise<TraceDetail | null> => {
-        const [client, headers] = await Promise.all([getControlApiClient(), getControlApiHeaders()]);
-        const result = await client.GET('/api/v1/traces/{trace_id}', {
-            headers,
-            params: {path: {trace_id: traceId}},
-        });
+        const requestId = traceRequest.current.get(traceId) ?? '';
+        const result = await scope.getRequestTrace(requestId, traceId) as {data?: any; response: Response};
         if (!result.response.ok) {
             // 404 = evicted from the in-memory ring; render as "no longer buffered".
             if (result.response.status === 404) return null;
             throw new Error(`HTTP ${result.response.status}`);
         }
         return result.data as TraceDetail;
-    }, []);
+    }, [scope]);
 
     const getSystemLogs = useCallback(
         async (params?: { limit?: number; level?: string; since?: string }) => {
@@ -102,7 +99,7 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
             >
                 <Tab value="requests" label={t('logViewer.tabs.requests', { defaultValue: 'Model requests' })} />
                 {scenario && <Tab value="usage" label={t('logViewer.tabs.usage', { defaultValue: 'Usage' })} />}
-                <Tab value="system" label={t('logViewer.tabs.system', { defaultValue: 'HTTP requests' })} />
+                {scope.instanceWide && <Tab value="system" label={t('logViewer.tabs.system', { defaultValue: 'HTTP requests' })} />}
             </Tabs>
 
             {/* Panes stay mounted (filters and expanded rows survive a tab switch). */}
@@ -120,9 +117,11 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
                     <AgentUsagePanel scenario={scenario} />
                 </Box>
             )}
-            <Box sx={{ flex: 1, minHeight: 0, pt: 1.5, display: tab === 'system' ? 'flex' : 'none', flexDirection: 'column' }}>
-                <SystemLogViewer active={tab === 'system'} getLogs={getSystemLogs} />
-            </Box>
+            {scope.instanceWide && (
+                <Box sx={{ flex: 1, minHeight: 0, pt: 1.5, display: tab === 'system' ? 'flex' : 'none', flexDirection: 'column' }}>
+                    <SystemLogViewer active={tab === 'system'} getLogs={getSystemLogs} />
+                </Box>
+            )}
         </Stack>
     );
 };

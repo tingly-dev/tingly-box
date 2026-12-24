@@ -9,12 +9,12 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }));
 
 const keys: SharingKey[] = [
-    { token_id: 'tb-share-design-0001', user_id: 'user-design', team_id: 't', display_name: 'Design team', enabled: true, created_at: '2026-01-01T00:00:00Z' },
-    { token_id: 'tb-share-ci-0002', user_id: 'user-ci', team_id: 't', display_name: 'CI', enabled: false, created_at: '2026-01-01T00:00:00Z' },
+    { key_id: '1', hint: 'tb-share-…0001', user_id: 'user-design', team_id: 't', display_name: 'Design team', enabled: true, created_at: '2026-01-01T00:00:00Z' },
+    { key_id: '2', hint: 'tb-share-…0002', user_id: 'user-ci', team_id: 't', display_name: 'CI', enabled: false, created_at: '2026-01-01T00:00:00Z' },
 ];
 
 const actions = () => ({
-    visibleTokens: {} as Record<string, boolean>,
+    visibleTokens: {} as Record<string, string>,
     onToggleVisibility: vi.fn(),
     onCopy: vi.fn(),
     onToggleEnabled: vi.fn(),
@@ -41,9 +41,9 @@ describe('Team keys in the phone shell', () => {
         const row = screen.getByText('Design team').closest('li') as HTMLElement;
 
         fireEvent.click(within(row).getByRole('button', { name: 'sharingKeys.table.copy' }));
-        expect(a.onCopy).toHaveBeenCalledWith('tb-share-design-0001');
+        expect(a.onCopy).toHaveBeenCalledWith(keys[0]);
         fireEvent.click(within(row).getByRole('button', { name: 'sharingKeys.table.show' }));
-        expect(a.onToggleVisibility).toHaveBeenCalledWith('tb-share-design-0001');
+        expect(a.onToggleVisibility).toHaveBeenCalledWith(keys[0]);
         fireEvent.click(within(row).getByRole('switch'));
         expect(a.onToggleEnabled).toHaveBeenCalledWith(keys[0]);
 

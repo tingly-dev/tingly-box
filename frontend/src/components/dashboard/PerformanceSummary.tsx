@@ -2,7 +2,7 @@ import { identityQuery } from '@/features/dashboard/identityScope';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, CircularProgress, Paper, Typography } from '@mui/material';
-import api from '@/services/api';
+import { scopedUsage } from '@/features/dashboard/usageScope';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { formatLatency } from '@/utils/formatLatency';
@@ -75,7 +75,7 @@ export default function PerformanceSummary({ queryParams }: { queryParams: Perfo
                 if (queryParams.model !== 'all') filters.model = queryParams.model;
                 Object.assign(filters, identityQuery(queryParams.user));
                 if (queryParams.scenario && queryParams.scenario !== 'all') filters.scenario = queryParams.scenario;
-                const result = await api.getUsagePerformance(filters, signal);
+                const result = await scopedUsage.performance(filters, signal);
                 if (!signal.aborted && result?.ttft) setData(result);
             } catch (error) {
                 if (!signal.aborted) console.error('Failed to load performance summary:', error);

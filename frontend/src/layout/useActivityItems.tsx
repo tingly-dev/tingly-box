@@ -32,6 +32,7 @@ import {
     Code as IconCode,
     TestPipe as IconTestPipe,
     Folder as IconFolder,
+    MoreHoriz as IconMore,
     Router as IconRouter,
     tablerMui,
 } from '@/components/icons';
@@ -44,7 +45,7 @@ import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
 import { setDesignProjects, useDesignProjects } from '@/features/design/projects';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
-import { orderTeams, teamPath } from '@/utils/team';
+import { localTeams, orderTeams, teamPath } from '@/utils/team';
 import type { ActivityItem, GatewayGroup, NavItem, NavItemBase } from './types';
 import { useProjectsWaiting } from './useProjectsWaiting';
 import ThumbImage from '@/features/image/ThumbImage';
@@ -52,14 +53,21 @@ import { THUMB_EDGE_BADGE } from '@/features/image/imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
 
 // The Projects sidebar body carries @tingly/projects; lazy so the package stays
-// out of the eager bundle until the Projects item is open. The one place the
-// nav reaches into pages/, as a lazy widget rather than shared state.
+// out of the eager bundle until the Projects item is open. With TeamRemoteNav
+// below, the only places the nav reaches into pages/, as lazy widgets rather
+// than shared state.
 // oxlint-disable-next-line no-restricted-imports
 const ProjectsNav = lazy(() => import('@/pages/projects/ProjectsNav'));
+// Team's Remote tree, under its own rows (.design/team-remote-hosts.md §4):
+// the same Projects sidebar section, so lazy for the same reason.
+// oxlint-disable-next-line no-restricted-imports
+const TeamRemoteNav = lazy(() => import('@/pages/remoteHosts/TeamRemoteNav'));
 
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
 const IconWriting = tablerMui(TablerWriting);
 
+/** The designs the sidebar lists before folding the rest behind "Show all". */
+const DESIGN_FOLDED_COUNT = 8;
 const VMODEL_PATH = '/credentials/virtual-models';
 
 // The usage charts' URLs, one per time range (/dashboard/today, /dashboard/7d, …).
@@ -68,10 +76,16 @@ const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[] {
     const { t, i18n } = useTranslation();
     const locale = i18n?.language;
-    const { skillIde, enableGuardrails, enableProjects, enableDesign } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const designProjects = useDesignProjects();
+    // Past this many designs the list folds behind a "Show all" row; the choice is remembered.
+    const [designsExpanded, setDesignsExpanded] = useState(() => { try { return window.localStorage.getItem('nav.designs.expanded') === 'true'; } catch { return false; } });
+    const toggleDesigns = () => setDesignsExpanded(open => {
+        try { window.localStorage.setItem('nav.designs.expanded', String(!open)); } catch { /* the fold still works for this visit */ }
+        return !open;
+    });
     const drawing = pathname.startsWith('/image/') && pathname !== '/image/api';
     useEffect(() => {
         if (!enableDesign || !drawing) return;
@@ -135,7 +149,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 icon: <IconKey sx={{fontSize: 20}} />,
                 tooltip: t('layout.teamKeysTooltip'),
             },
-            ...orderedTeams.map(team => ({
+            ...localTeams(orderedTeams).map(team => ({
                 path: teamPath(team),
                 label: team.name || team.slug,
                 subtitle: team.slug,
@@ -259,7 +273,7 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { group: 'dashboardOverview', path: SHELL_ROUTES.logs, label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
                     { type: 'divider' },
                     usageLink('/dashboard/users', t('layout.allTeams', { defaultValue: 'All teams' })),
-                    ...orderedTeams.map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
+                    ...localTeams(orderedTeams).map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
                 ],
             },
             // ── Use: agent ⇄ model, team, image ──
@@ -274,7 +288,14 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                 // sidebar slice (.design/ui-redesign.md, 智能网关导航).
                 sections: [
                     { key: 'agent', label: t('layout.nav.railAgent', { defaultValue: 'Agent' }), icon: <IconAiAgents sx={{ fontSize: 22 }} />, defaultPath: '/agent', groups: ['Claude Code', 'Agents', 'API'], ungrouped: true },
-                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'], claims: p => /^\/agent\/team(?:\/|$)/.test(p) },
+                    { key: 'team', label: t('layout.team', { defaultValue: 'Team' }), icon: <IconUsers sx={{ fontSize: 22 }} />, defaultPath: '/agent/team', groups: ['Team'],
+                        claims: p => /^\/agent\/team(?:\/|$)/.test(p),
+                        footer: enableTeamRemoteHosts ? (onNavigate: () => void) => (
+                            <Suspense fallback={null}>
+                                <TeamRemoteNav onNavigate={onNavigate} />
+                            </Suspense>
+                        ) : undefined,
+                    },
                     // Tools: MCP first, then (after the group divider) Bench, Guardrails, Skills.
                     { key: 'tools', label: t('layout.tools', { defaultValue: 'Tools' }), icon: <IconTools sx={{ fontSize: 22 }} />, defaultPath: '/mcp/tools', groups: ['MCP', 'Power-ups'], claims: p => /^\/(mcp|bench|guardrails|prompt\/skill)(?:\/|$)/.test(p) },
                 ],
@@ -307,16 +328,16 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
                     { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                     ...(enableDesign ? ([
                         { type: 'divider' },
-                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
-                        ...designProjects.slice(0, 8).map((p): NavItem => ({
+                        { path: '/design/new/blank', label: t('designWorkspace.new'), sectionActionFor: t('designWorkspace.recent'), sectionTo: '/design', sectionToLabel: t('designWorkspace.projects'),
+                            match: path => path === '/design' || path === '/design/trash/list' || path.startsWith('/design/new/'), sectionExtra: { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash sx={{ fontSize: 18 }} /> }, icon: <IconPlus sx={{ fontSize: 18 }} /> },
+                        ...(designsExpanded ? designProjects : designProjects.filter((p, i) => i < DESIGN_FOLDED_COUNT || pathname === `/design/${p.name}`)).map((p): NavItem => ({
                             path: `/design/${p.name}`, label: p.title || p.name,
                             hint: `${p.title || p.name} · ${getProjectKindInfo(p.kind, { locale }).label}`, icon: <ProjectIcon kind={p.kind} />,
                         })),
-                        // The recent designs, then the pages over all of them, the same rule as Image's.
-                        ...(designProjects.length > 0 ? [{ type: 'divider', sub: true } satisfies NavItem] : []),
-                        { path: '/design', label: t('designWorkspace.projects'), icon: <IconFolder />,
-                            match: path => path === '/design' || (/^\/design\/[^/]+$/.test(path) && !designProjects.slice(0, 8).some(p => path === `/design/${p.name}`)) },
-                        { path: '/design/trash/list', label: t('designWorkspace.trash'), icon: <IconTrash /> },
+                        ...(designProjects.length > DESIGN_FOLDED_COUNT ? [{
+                            path: '#designs-toggle', onActivate: toggleDesigns, icon: <IconMore />,
+                            label: designsExpanded ? t('designWorkspace.showLess') : t('designWorkspace.showAll', { count: designProjects.length }),
+                        } satisfies NavItem] : []),
                     ] satisfies NavItem[]) : ([
                         { type: 'divider' },
                         { path: '#enable-design', label: 'Tingly-Design', match: path => path === '/design' || path.startsWith('/design/') },
@@ -400,5 +421,5 @@ export function useActivityItems(usageSearch = '', pathname = ''): ActivityItem[
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, enableDesign, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
+    }, [designsExpanded, pathname, t, skillIde, enableGuardrails, enableProjects, enableDesign, enableTeamRemoteHosts, projectsWaiting, profiles, designProjects, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff, locale]);
 }

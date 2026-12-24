@@ -25,7 +25,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
-	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 )
 
 // Origin is where a merged list's entry comes from; absent for this box's.
@@ -45,46 +44,11 @@ var paramSeg = regexp.MustCompile(`:([A-Za-z0-9_]+)`)
 
 // Gateway is the middleware Projects' routes run after user auth.
 func (h *Handler) Gateway(c *gin.Context) {
-	if h.enabled == nil || !h.enabled() || h.mgr == nil {
+	if !h.projectsOn() || h.mgr == nil {
 		c.Next()
 		return
 	}
-	host, remotePath, err := target(c.Request)
-	if err != nil {
-		apierr.Message(c, http.StatusBadRequest, err.Error())
-		c.Abort()
-		return
-	}
-	if host != "" {
-		// Only the routes of Projects' group reach here (the gateway sits on
-		// it), Projects' own and the host's; each must be classified, and
-		// only forwardable ones go out.
-		class := classOf(c.Request.Method + " " + routePattern(c.FullPath()))
-		if class != routeRewrite && class != routePlain {
-			apierr.Message(c, http.StatusForbidden, "this route is not open to remote hosts")
-			c.Abort()
-			return
-		}
-		st, err := h.mgr.Status(host)
-		if err != nil {
-			apierr.Message(c, http.StatusNotFound, "remote host not found")
-			c.Abort()
-			return
-		}
-		// Unlike projects and threads, a scoped bookmark read also returns
-		// saved side messages. Never forward a host-wide query. The source
-		// verifies the thread belongs to this project on reads and writes.
-		if strings.Contains(c.FullPath(), "/bookmarks") {
-			ids := c.Request.URL.Query()["project"]
-			_, allowed := chosen(st)[remotehost.StripHost(host, c.Query("project"))]
-			if len(ids) != 1 || !allowed {
-				apierr.Message(c, http.StatusForbidden, "project unavailable")
-				c.Abort()
-				return
-			}
-		}
-		h.forward(c, host, remotePath, class)
-		c.Abort()
+	if h.dispatch(c, h.projects) {
 		return
 	}
 	r := c.Request
@@ -136,7 +100,7 @@ func target(r *http.Request) (host, remotePath string, err error) {
 	return host, strings.Join(segs, "/"), nil
 }
 
-func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeClass) {
+func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeClass, api *gatewayAPI) {
 	r := c.Request
 	q := r.URL.Query()
 	q.Del("host")
@@ -158,9 +122,11 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 				h.fail(c, remotehost.ErrBodyTooLarge)
 				return
 			}
-			// Side questions are literal strings, not entity IDs.
-			if !strings.HasSuffix(c.FullPath(), "/btw") {
+			if api.keepBody == nil || !api.keepBody(c.FullPath()) {
 				raw = remotehost.StripJSON(host, raw)
+			}
+			if api.checkBody != nil && !api.checkBody(c, host, raw) {
+				return
 			}
 			body, length = bytes.NewReader(raw), int64(len(raw))
 		} else {
@@ -168,9 +134,9 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 			body = limited
 		}
 	}
-	// The sidebar and automatic SSE retries must not wake or pin a host.
-	stream := c.FullPath() == "/api/v1/projects/:id/events" || remotePath == "/api/v1/projects/events"
-	if r.Method != http.MethodGet || (!stream && !background) {
+	// Passive reads (the sidebar, polls, automatic SSE retries) must not wake or pin a host.
+	passive := background || (api.passive != nil && api.passive(c, remotePath))
+	if r.Method != http.MethodGet || !passive {
 		release, err := h.mgr.Access(r.Context(), host)
 		if err != nil {
 			h.fail(c, err)
@@ -178,12 +144,18 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 		}
 		defer release()
 	}
-	resp, err := h.mgr.RoundTrip(r.Context(), host, r.Method, h.remotePath(r.Context(), host, remotePath), q.Encode(), r.Header, body, length)
+	if api.remotePath != nil {
+		remotePath = api.remotePath(r.Context(), host, remotePath)
+	}
+	resp, err := h.mgr.RoundTrip(r.Context(), host, r.Method, remotePath, q.Encode(), r.Header, body, length)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
 	defer resp.Body.Close()
+	if api.refuse != nil && api.refuse(c, resp) {
+		return
+	}
 	ctype := resp.Header.Get("Content-Type")
 	switch {
 	case class == routePlain:
@@ -196,10 +168,10 @@ func (h *Handler) forward(c *gin.Context, host, remotePath string, class routeCl
 			h.fail(c, err)
 			return
 		}
-		if r.Method == http.MethodPost && c.FullPath() == "/api/v1/projects" && resp.StatusCode/100 == 2 {
-			h.chooseCreated(host, raw)
+		if api.created != nil && resp.StatusCode/100 == 2 {
+			api.created(c, host, raw)
 		}
-		raw = remotehost.PrefixIDs(host, raw)
+		raw = api.prefix(c, host, raw)
 		for _, name := range []string{"Content-Type", "Cache-Control"} {
 			if v := resp.Header.Get(name); v != "" {
 				c.Writer.Header().Set(name, v)

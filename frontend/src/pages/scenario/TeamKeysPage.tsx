@@ -31,7 +31,7 @@ const TeamKeysPage = () => {
     const [keysLoading, setKeysLoading] = useState(true);
 
     const loadKeys = useCallback(async () => {
-        const result = await api.listAPITokens({ limit: 500 });
+        const result = await api.listTeamKeys(undefined, { limit: 500 });
         if (result.success && result.data) {
             setKeys(result.data.tokens || []);
             setTotalKeys(result.data.total ?? result.data.tokens?.length ?? 0);
@@ -81,7 +81,7 @@ const TeamKeysPage = () => {
                                             {team.name}
                                         </Typography>
                                         <Typography variant="caption" sx={{ fontFamily: fontMono, color: 'text.secondary' }}>
-                                            {team.slug}
+                                            {team.origin ? `${team.origin.host_name} · ${team.slug}` : team.slug}
                                         </Typography>
                                         <Chip label={teamKeys.length} size="small" color="primary" variant="outlined" sx={{ height: 20, minWidth: 20, fontSize: fontSizes.micro }} />
                                         {!team.enabled && (

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
+	"github.com/tingly-dev/tingly-box/projects/internal/sqlite"
 	"gorm.io/gorm"
 )
 

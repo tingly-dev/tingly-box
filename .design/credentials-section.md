@@ -139,4 +139,4 @@ Rejected:
   write per day), or keep "—"?
 - How should signing secrets be rotated (needs the JWT and API-token managers
   to reload)?
-- Should the existing read APIs be masked behind the same reveal endpoint?
+- Should the existing read APIs be masked behind the same reveal endpoint? Done for Sharing Keys ([team.md](./team.md) §14); the others are still open.

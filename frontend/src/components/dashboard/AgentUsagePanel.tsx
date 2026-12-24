@@ -2,12 +2,12 @@ import { Box, Button, Grid, Stack, Typography } from '@mui/material';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
-import { api } from '@/services/api';
 import { getLocalMidnight, toLocalISOString } from '@/utils/datetime';
 import { computeUsageSummary } from './RosterAxis';
 import { formatCacheBreakdown, formatNumber, getCacheHitRateColor, getErrorRateColor } from './chartStyles';
 import ServiceStatsTable, { type AggregatedStat } from './ServiceStatsTable';
 import StatCard from './StatCard';
+import { useScopeApi } from '@/features/scenario/scopeApi';
 
 const REFRESH_MS = 30_000;
 
@@ -17,6 +17,7 @@ const REFRESH_MS = 30_000;
  * ranges, charts, activity) stays one click away in the Dashboard.
  */
 export default function AgentUsagePanel({ scenario }: { scenario: string }) {
+    const scope = useScopeApi();
     const { t } = useTranslation();
     const [stats, setStats] = useState<AggregatedStat[] | null>(null);
     const seq = useRef(0);
@@ -25,7 +26,7 @@ export default function AgentUsagePanel({ scenario }: { scenario: string }) {
         const mine = ++seq.current;
         const now = new Date();
         try {
-            const result = await api.getUsageStats({
+            const result = await scope.getUsageStats({
                 scenario,
                 group_by: 'model',
                 start_time: toLocalISOString(getLocalMidnight(now)),
@@ -36,7 +37,7 @@ export default function AgentUsagePanel({ scenario }: { scenario: string }) {
         } catch {
             if (mine === seq.current) setStats((prev) => prev ?? []);
         }
-    }, [scenario]);
+    }, [scenario, scope]);
 
     useEffect(() => {
         void load();

@@ -317,12 +317,11 @@ func (b *Bot) receiveEvents() {
 
 // sendText sends a text message
 func (b *Bot) sendText(ctx context.Context, target string, opts *core.SendMessageOptions) (*core.SendResult, error) {
-	// Validate and chunk text
-	if err := b.ValidateTextLength(opts.Text); err != nil {
+	// A long reply goes out as several messages, each within the limit.
+	chunks, err := b.SplitText(opts.Text)
+	if err != nil {
 		return nil, err
 	}
-
-	chunks := b.ChunkText(opts.Text)
 
 	var lastMessageID string
 	for _, chunk := range chunks {

@@ -6,12 +6,11 @@ import { radius } from '@tingly/ui/theme/radius';
 import type { Project, Thread } from '../../client';
 import { DisclosureRow } from '../common/Disclosure';
 import { Settings } from '../icons';
-import { formatTokens } from '../../utils/format';
+import { formatTokens, shortModel } from '../../utils/format';
 import { contextFill } from '../../utils/usage';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
 import { ComposerStrip } from './ComposerStrip';
-import { MoreControls } from './MoreControls';
 import { pill } from './LinkItem';
 import { Fact, StatusCard, UsageCard, shortSession } from './infoRail';
 
@@ -21,7 +20,7 @@ interface Props {
     coordinator?: Thread;
     /** Inputs waiting behind the running turn. */
     queued: number;
-    /** The row's controls (font size, Detailed | Concise): at its right end, or behind a ⋯ pill on a phone. */
+    /** The row's controls (font size, Detailed | Concise): at its right end, or behind the row's ⋯ pill where they do not fit. */
     trailing?: React.ReactNode;
     onFiles: () => void;
     onSchedules: () => void;
@@ -35,10 +34,12 @@ const pillSx = { font: 'inherit', bgcolor: 'transparent', ...pill } as const;
  * The coordinator's row above its message box, in the shape a thread's is
  * (`.design/coordinator-composer-status.md`): text pills at the left (the
  * coordinator with how full its context is, opening its status and usage;
- * its files; its schedules), a gear to the project settings, and the font and
- * Detailed | Concise controls at the right. On a phone those controls fold
- * into a ⋯ pill after the others. Its model, effort and run state are in the
- * control bar under the box.
+ * "Threads · <model>", the model new threads start with; its files; its
+ * schedules), a gear to the project settings (the thread pill opens the same
+ * Basic page, where the thread defaults are), and the font and Detailed |
+ * Concise controls at the right. What does not fit (on a phone, the controls)
+ * folds into the row's ⋯ pill after the others. Its own model, effort and run
+ * state are in the control bar under the box.
  */
 export function CoordinatorStatus({ project, coordinator, queued, trailing, onFiles, onSchedules, onSettings }: Props) {
     const { t } = useTranslation('projects');
@@ -48,29 +49,40 @@ export function CoordinatorStatus({ project, coordinator, queued, trailing, onFi
     const fill = coordinator && contextFill(coordinator);
     const total = coordinator ? coordinator.input_tokens + coordinator.output_tokens : 0;
     const model = project.coordinator_model || coordinator?.reported_model;
+    // The full model, then the profile it runs on, on lines of their own: a long profile and a long id never run together.
+    const threadLines = [
+        t('strip.threadModel', { model: project.thread_model || t('projectDefaults.connectionModel') }),
+        project.thread_profile ? t('strip.threadProfile', { profile: project.thread_profile }) : '',
+        t('strip.threadDefaultsOpen'),
+    ].filter(Boolean);
+    const threadModelTitle = threadLines.join(' ');
     const label = [t('thread.backCoordinator'), fill?.pct != null ? `${fill.pct}%` : ''].filter(Boolean).join(' ');
-    const leading = (
-        <>
-            {coordinator && (
-                <Tooltip title={t('rail.contextTitle')}>
-                    <Box component="button" type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={!!anchor}
-                        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-                        sx={{ ...pillSx, ...(anchor ? { borderColor: 'text.disabled', color: 'text.primary' } : {}) }}>
-                        {t('thread.backCoordinator')}
-                        {fill?.pct != null && <Box component="span" sx={{ color: 'text.primary' }}>{fill.pct}%</Box>}
-                    </Box>
-                </Tooltip>
-            )}
-            <Box component="button" type="button" onClick={onFiles} aria-haspopup="dialog" sx={pillSx}>{t('sentFiles.title')}</Box>
-            <Box component="button" type="button" onClick={onSchedules} aria-haspopup="dialog" sx={pillSx}>{t('projectSettings.scheduleTitle')}</Box>
-            <Tooltip title={t('projectSettings.title')}>
-                <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={t('projectSettings.title')} sx={pillSx}>
-                    <Settings />
+    const leading = [
+        ...(coordinator ? [(
+            <Tooltip key="coordinator" title={t('rail.contextTitle')}>
+                <Box component="button" type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={!!anchor}
+                    onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+                    sx={{ ...pillSx, ...(anchor ? { borderColor: 'text.disabled', color: 'text.primary' } : {}) }}>
+                    {t('thread.backCoordinator')}
+                    {fill?.pct != null && <Box component="span" sx={{ color: 'text.primary' }}>{fill.pct}%</Box>}
                 </Box>
             </Tooltip>
-            {phone && trailing && <MoreControls dots>{trailing}</MoreControls>}
-        </>
-    );
+        )] : []),
+        // Which model new threads start with, named as the threads': it opens the thread defaults it shows. Second, so it is the last pill to fold.
+        <Tooltip key="threads" title={<>{threadLines.map((l) => <Box key={l} sx={{ overflowWrap: 'anywhere' }}>{l}</Box>)}</>}>
+            <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={threadModelTitle} sx={pillSx}>
+                {t('strip.threads')} ·
+                <Box component="span" sx={{ color: 'text.primary', maxWidth: '9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortModel(project.thread_model) || t('strip.threadModelAuto')}</Box>
+            </Box>
+        </Tooltip>,
+        <Box key="files" component="button" type="button" onClick={onFiles} aria-haspopup="dialog" sx={pillSx}>{t('sentFiles.title')}</Box>,
+        <Box key="schedules" component="button" type="button" onClick={onSchedules} aria-haspopup="dialog" sx={pillSx}>{t('projectSettings.scheduleTitle')}</Box>,
+        <Tooltip key="settings" title={t('projectSettings.title')}>
+            <Box component="button" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label={t('projectSettings.title')} sx={pillSx}>
+                <Settings />
+            </Box>
+        </Tooltip>,
+    ];
     const section = (id: 'status' | 'usage', body: React.ReactNode, aside?: string) => (
         <Box component="section" aria-label={t(`rail.${id}`)} sx={{ minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 0.5, fontSize: fontSizes.sm }}>
@@ -98,7 +110,7 @@ export function CoordinatorStatus({ project, coordinator, queued, trailing, onFi
     );
     return (
         <>
-            <ComposerStrip leading={leading} trailing={phone ? undefined : trailing} />
+            <ComposerStrip leading={leading} trailing={trailing} />
             {details && (phone ? (
                 <Drawer anchor="bottom" open={!!anchor} onClose={close} slotProps={{ paper: { role: 'dialog', 'aria-label': t('rail.coordinatorStatus'), sx: {
                     borderTopLeftRadius: (theme) => theme.spacing(mobile.sheetRadius), borderTopRightRadius: (theme) => theme.spacing(mobile.sheetRadius), pb: safeAreaBottom,

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { kinds, setDesignProjects, type Project } from '@/features/design/projects';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveActiveActivity } from './activeActivity';
 import { useActivityItems } from './useActivityItems';
@@ -10,14 +10,42 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _key }),
 }));
 let enableDesign = false;
+let remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
 vi.mock('../contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true, enableDesign }),
+    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true, enableDesign, ...remote }),
 }));
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: {} }) }));
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [] }));
 vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => ['old', 'newer'].map((id, index) => ({ id, name: id, updatedAt: 10 - index, refs: [] })) }));
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [] }) }));
+
+describe('Team remote tree (.design/team-remote-hosts.md §4, G9)', () => {
+    const teamSection = () => renderHook(() => useActivityItems()).result.current
+        .find((i) => i.key === 'scenario')!.sections!.find((s) => s.key === 'team')!;
+    const workspaceMatch = () => {
+        const item = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'projects')!;
+        return (item.children!.find((c) => c.type !== 'divider') as { match: (p: string) => boolean }).match;
+    };
+
+    // The switches turn features on; the hosts are managed in one place, so
+    // a host's page stays Workspace's whichever switch is on.
+    for (const flags of [
+        { enableRemoteHosts: true, enableTeamRemoteHosts: false },
+        { enableRemoteHosts: true, enableTeamRemoteHosts: true },
+        { enableRemoteHosts: false, enableTeamRemoteHosts: true },
+    ]) {
+        it(`tree only with Team remote on, host page under Workspace (${JSON.stringify(flags)})`, () => {
+            remote = flags;
+            expect(typeof teamSection().footer).toBe(flags.enableTeamRemoteHosts ? 'function' : 'undefined');
+            expect(teamSection().claims!('/remote-hosts/h1')).toBe(false);
+            expect(workspaceMatch()('/remote-hosts/h1')).toBe(true);
+            const items = renderHook(() => useActivityItems()).result.current;
+            expect(resolveActiveActivity(items, '/remote-hosts/h1', null)).toBe('projects');
+            remote = { enableRemoteHosts: false, enableTeamRemoteHosts: false };
+        });
+    }
+});
 
 describe('Workspace rail item', () => {
     const workspace = () => renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'projects')!;
@@ -81,15 +109,15 @@ it.each(['true','false'])('unifies creation and deep links under Design with SDK
         }
         expect(resolveActiveActivity(items, '/image/api', 'design')).toBe('scenario');
         expect(rows.filter(row => row.path.startsWith('/design')).map(row => row.path)).toEqual(
-            enabled === 'true' ? ['/design/new/blank', '/design', '/design/trash/list'] : []);
-        // Image ends with the assistant and the library; Design (no recent designs, so no inner rule) with All designs and Trash.
+            enabled === 'true' ? ['/design/new/blank'] : []);
+        // Image ends with the assistant and the library; Design (no recent designs, so no inner rule) with All designs; Trash is a header button.
         const blocks = groupBlocks(items.find(i => i.key === 'design')!.children!);
         const shape = blocks.map(b => b.kind === 'group'
             ? [b.header.path, ...b.items.map(i => i.type === 'divider' ? 'sub' : i.path)]
             : b.item.type === 'divider' ? 'divider' : b.item.path);
         expect(shape[0]).toEqual(['/image/playground', '/image/profile/newer', '/image/profile/old', 'sub', '/image/idea-to-prompt', '/image/library']);
         expect(shape.slice(1)).toEqual(enabled === 'true'
-            ? ['divider', ['/design/new/blank', '/design', '/design/trash/list']]
+            ? ['divider', ['/design/new/blank']]
             : ['divider', '#enable-design']);
     } finally { enableDesign = false; }
 });
@@ -101,9 +129,9 @@ it('uses a distinct sidebar icon for each project kind', () => {
         const { result, unmount } = renderHook(() => useActivityItems());
         const children = result.current.find(i => i.key === 'design')!.children!;
         const rows = children.filter(i => i.type !== 'divider');
-        // With recent designs, a rule sets All designs and Trash off from them.
+        // The overview and Trash are header links, not rows.
         const design = groupBlocks(children).find(b => b.kind === 'group' && b.header.path === '/design/new/blank');
-        expect(design?.kind === 'group' && design.items.map(i => i.type === 'divider' ? 'sub' : i.path).slice(-3)).toEqual(['sub', '/design', '/design/trash/list']);
+        expect(design?.kind === 'group' && design.items.map(i => i.type === 'divider' ? 'sub' : i.path).slice(-2)).toEqual(['/design/docs', '/design/motion']);
         const icons = kinds.map(kind => renderToStaticMarkup(rows.find(row => row.path === `/design/${kind}`)!.icon));
         unmount();
         expect(new Set(icons).size).toBe(kinds.length);
@@ -111,4 +139,25 @@ it('uses a distinct sidebar icon for each project kind', () => {
         expect(icons[kinds.indexOf('design')]).toContain('canvas-easel');
         expect(icons[kinds.indexOf('docs')]).toContain('tabler-icon-file-text');
     } finally { enableDesign = false; setDesignProjects([]); }
+});
+
+it('lists every design, folds past eight behind a Show all row and remembers the choice', () => {
+    enableDesign = true;
+    window.localStorage.removeItem('nav.designs.expanded');
+    setDesignProjects(Array.from({ length: 12 }, (_, i) => ({ name: `p${i}`, title: `P${i}`, kind: 'design', updatedAt: `2026-12-${String(10 + i)}T00:00:00Z`, count: 0, preview: { kind: 'design' } }) as unknown as Project));
+    try {
+        const paths = (pathname: string) => {
+            const { result } = renderHook(() => useActivityItems('', pathname));
+            return { result, rows: () => result.current.find(i => i.key === 'design')!.children!.flatMap(i => i.type === 'divider' ? [] : [i]).filter(i => i.path.startsWith('/design/p') || i.path === '#designs-toggle') };
+        };
+        const folded = paths('/design');
+        expect(folded.rows()).toHaveLength(9);
+        expect(folded.rows().at(-1)!.path).toBe('#designs-toggle');
+        // An open design past the fold stays listed.
+        expect(paths('/design/p0').rows().some(row => row.path === '/design/p0')).toBe(true);
+        act(() => folded.rows().at(-1)!.onActivate!());
+        expect(folded.rows()).toHaveLength(13);
+        expect(window.localStorage.getItem('nav.designs.expanded')).toBe('true');
+        expect(paths('/design').rows()).toHaveLength(13);
+    } finally { enableDesign = false; window.localStorage.removeItem('nav.designs.expanded'); }
 });

@@ -97,7 +97,7 @@ func newFixture(t *testing.T) *fixture {
 
 	f := &fixture{cfg: cfg, tokens: tokens, bots: bots, share: share, revoked: revoked}
 	h := NewHandler(Deps{
-		Config: cfg, APITokens: tokens, BotSettings: bots,
+		Config: cfg, BotSettings: bots,
 		GitHubSignedIn: func() bool { return true },
 		Audit: func(action string, details map[string]any, success bool, _ string) {
 			f.mu.Lock()
@@ -154,10 +154,10 @@ func TestListSystemNeverCarriesValues(t *testing.T) {
 	assert.True(t, user.Rotatable)
 	assert.True(t, strings.HasPrefix(user.Hint, "tb-user-…"), user.Hint)
 
-	share := rows["sharing:"+itoa(f.share.ID)]
-	assert.Equal(t, "ci-runner", share.Label)
-	assert.Equal(t, "tb-share-…cdef", share.Hint)
-	assert.True(t, share.Rotatable)
+	// Team keys are Team's API's to list (.design/team-remote-hosts.md T6).
+	for id := range rows {
+		assert.False(t, strings.HasPrefix(id, "sharing:"), id)
+	}
 
 	jwt := rows["signing:jwt_secret"]
 	assert.Equal(t, StatusSet, jwt.Status)
@@ -238,7 +238,6 @@ func TestRevealReturnsTheValueAndAuditsIt(t *testing.T) {
 	f := newFixture(t)
 	for id, want := range map[string]string{
 		"system:model_token":              f.cfg.GetModelToken(),
-		"sharing:" + itoa(f.share.ID):     f.share.TokenID,
 		"webtool:SERPER_API_KEY":          serperKey,
 		"mcp:github:header:Authorization": githubPAT,
 		"mcp:linear:env:LINEAR_API_KEY":   linearKey,
@@ -254,7 +253,7 @@ func TestRevealReturnsTheValueAndAuditsIt(t *testing.T) {
 		assert.Equal(t, want, resp.Value, id)
 	}
 	audits := f.auditLog()
-	require.Len(t, audits, 8, "every reveal is audited")
+	require.Len(t, audits, 7, "every reveal is audited")
 	for _, a := range audits {
 		assert.Equal(t, "credential_reveal", a.action)
 		assert.True(t, a.success)
@@ -326,17 +325,6 @@ func TestRotateIssuesNewTokens(t *testing.T) {
 	// The old user token stops working at once.
 	w := f.do(t, http.MethodGet, "/api/v1/credentials?kind=system", oldUser, "")
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
-
-	oldShare := f.share.TokenID
-	w = f.do(t, http.MethodPost, "/api/v1/credentials/rotate", f.cfg.GetUserToken(), `{"id":"sharing:`+itoa(f.share.ID)+`"}`)
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var resp SecretResponse
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.True(t, strings.HasPrefix(resp.Value, "tb-share-"))
-	_, err := f.tokens.ValidateToken(oldShare)
-	assert.Error(t, err, "the old sharing key no longer validates")
-	_, err = f.tokens.ValidateToken(resp.Value)
-	assert.NoError(t, err)
 
 	for _, a := range f.auditLog() {
 		assert.Equal(t, "credential_rotate", a.action)
@@ -417,19 +405,17 @@ func TestColonInSourceIDAndConfigEntries(t *testing.T) {
 	}
 }
 
-func TestRevokedSharingKeyIsNeitherShownNorRotated(t *testing.T) {
+// A Team key is not a row here, and its id names nothing: Team's API lists
+// and rotates Team keys (T6).
+func TestTeamKeysAreNotCredentials(t *testing.T) {
 	f := newFixture(t)
-	id := "sharing:" + itoa(f.revoked.ID)
-	_, rows := f.list(t, KindSystem)
-	row := rows[id]
-	assert.Equal(t, StatusInvalid, row.Status)
-	assert.False(t, row.Revealable)
-	assert.False(t, row.Rotatable)
-
-	assert.Equal(t, http.StatusBadRequest, reveal(t, f, id).Code)
-	w, value := rotate(t, f, id)
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Empty(t, value)
-	_, err := f.tokens.GetToken(f.revoked.TokenID)
-	assert.NoError(t, err, "the revoked key's string is unchanged")
+	for _, rec := range []*db.APITokenRecord{f.share, f.revoked} {
+		id := "sharing:" + itoa(rec.ID)
+		assert.Equal(t, http.StatusNotFound, reveal(t, f, id).Code)
+		w, value := rotate(t, f, id)
+		assert.Equal(t, http.StatusNotFound, w.Code)
+		assert.Empty(t, value)
+		_, err := f.tokens.GetToken(rec.TokenID)
+		assert.NoError(t, err, "the key's string is unchanged")
+	}
 }

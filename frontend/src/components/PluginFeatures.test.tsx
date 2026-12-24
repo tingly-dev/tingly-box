@@ -14,12 +14,13 @@ vi.mock('../services/api', () => ({
     api: { getScenarioStringFlag, getScenarioFlags, setScenarioStringFlag, getScenarioConfig, getProviders, getWebToolSetup, updateWebToolSetup },
 }));
 // The MCP profile list comes from the shared store; the sidebar loads it app-wide.
-vi.mock('@/features/mcp/profileStore', () => ({
-    useMCPProfiles: () => [
+vi.mock('@/features/mcp/profileStore', () => {
+    const profiles = [
         { id: 'default', name: 'Default', tools: [] },
         { id: 'prof-1', name: 'Work Repo', tools: [] },
-    ],
-}));
+    ];
+    return { useMCPProfiles: () => profiles, useScopedMCPProfiles: () => profiles };
+});
 // Rows render without a Router here.
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
