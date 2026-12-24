@@ -27,7 +27,7 @@ func TestApplyAgentCodex_ReadsBackAsApplied(t *testing.T) {
 		oneM,
 	}
 
-	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeCodex, Yes: true})
+	_, err = ApplyFiles(cfg, cfg.LocalBaseURL(), &ApplyAgentRequest{AgentType: AgentTypeCodex, Yes: true})
 	require.NoError(t, err)
 
 	applied, err := ReadCodexAppliedState()

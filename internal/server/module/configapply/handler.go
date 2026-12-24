@@ -380,12 +380,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType toolconfig.AgentType) {
 		return
 	}
 
-	apply := toolconfig.NewAgentApply(h.config, h.config.LocalBaseURL())
-
-	result, err := apply.RestoreAgent(&toolconfig.RestoreAgentRequest{
-		AgentType: agentType,
-		Yes:       true,
-	})
+	result, err := toolconfig.RestoreAgent(agentType)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, RestoreConfigResponse{
 			Success:   false,

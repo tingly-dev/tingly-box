@@ -2,14 +2,14 @@ package toolconfig
 
 import (
 	"fmt"
+	"github.com/tingly-dev/tingly-box/internal/config"
 
 	"github.com/google/uuid"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// ClaudeCodeRequestModels defines all request models for Claude Code scenario
-// When applying claude-code agent, all these rules should be updated for convenience
+// ClaudeCodeRequestModels lists the default rule followed by the optional slots.
 var ClaudeCodeRequestModels = []string{
 	"cc", // the default slot
 	"haiku",
@@ -39,37 +39,37 @@ var DshRequestModels = []string{
 }
 
 // claudeCodeSlotRules are the built-in rules behind the single model slots.
-var claudeCodeSlotRules = []string{"haiku", "sonnet", "opus", "subagent", "fable"}
+var claudeCodeSlotRules = ClaudeCodeRequestModels[1:]
 
 // createOrUpdateClaudeCodeRules points the Claude Code rules at one provider +
 // model: the default slot rule is switched on, a slot rule that is on (a slot
 // with a rule of its own) is left alone, and every other slot rule gets the
 // provider while staying off, so splitting that slot later still routes.
-func (aa *AgentApply) createOrUpdateClaudeCodeRules(providerUUID, model string) (int, int, error) {
+func createOrUpdateClaudeCodeRules(cfg *config.Config, providerUUID, model string) (int, int, error) {
 	// The main rule is found by its UUID: a renamed rule is still the one.
 	created, updated := 0, 0
-	if main := aa.config.GetRuleByUUID(aa.config.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, "cc")); main != nil {
-		if err := aa.routeRuleTo(main, &loadbalance.Service{Active: true, Provider: providerUUID, Model: model}); err != nil {
+	if main := cfg.GetRuleByUUID(cfg.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, "cc")); main != nil {
+		if err := routeRuleTo(cfg, main, &loadbalance.Service{Active: true, Provider: providerUUID, Model: model}); err != nil {
 			return 0, 0, fmt.Errorf("failed to update rule %s: %w", main.RequestModel, err)
 		}
 		updated = 1
 	} else {
 		var err error
-		if created, updated, err = aa.createOrUpdateRulesForScenario(typ.ScenarioClaudeCode, "Claude Code", ClaudeCodeRequestModels[:1], providerUUID, model); err != nil {
+		if created, updated, err = createOrUpdateRulesForScenario(cfg, typ.ScenarioClaudeCode, "Claude Code", ClaudeCodeRequestModels[:1], providerUUID, model); err != nil {
 			return created, updated, err
 		}
 	}
 	for _, name := range claudeCodeSlotRules {
-		uuid := aa.config.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, name)
+		uuid := cfg.ClaudeCodeRuleUUID(typ.ScenarioClaudeCode, name)
 		if uuid == "" {
 			continue
 		}
-		rule := aa.config.GetRuleByUUID(uuid)
+		rule := cfg.GetRuleByUUID(uuid)
 		if rule.Active {
 			continue
 		}
 		rule.Services = []*loadbalance.Service{{Active: true, Provider: providerUUID, Model: model}}
-		if err := aa.config.UpdateRule(rule.UUID, *rule); err != nil {
+		if err := cfg.UpdateRule(rule.UUID, *rule); err != nil {
 			return created, updated, fmt.Errorf("failed to update rule %s: %w", rule.RequestModel, err)
 		}
 		updated++
@@ -78,27 +78,27 @@ func (aa *AgentApply) createOrUpdateClaudeCodeRules(providerUUID, model string) 
 }
 
 // createOrUpdateOpenCodeRules creates or updates OpenCode rules.
-func (aa *AgentApply) createOrUpdateOpenCodeRules(providerUUID, model string) (int, int, error) {
-	return aa.createOrUpdateRulesForScenario(typ.ScenarioOpenCode, "OpenCode", OpenCodeRequestModels, providerUUID, model)
+func createOrUpdateOpenCodeRules(cfg *config.Config, providerUUID, model string) (int, int, error) {
+	return createOrUpdateRulesForScenario(cfg, typ.ScenarioOpenCode, "OpenCode", OpenCodeRequestModels, providerUUID, model)
 }
 
 // createOrUpdateCodexRules creates or updates the default Codex rule (tingly-codex).
 // Other Codex rules the user has added by hand are left alone — Codex apply just
 // needs *some* active rule to seed the generated config.toml.
-func (aa *AgentApply) createOrUpdateCodexRules(providerUUID, model string) (int, int, error) {
-	return aa.createOrUpdateRulesForScenario(typ.ScenarioCodex, "Codex", CodexRequestModels, providerUUID, model)
+func createOrUpdateCodexRules(cfg *config.Config, providerUUID, model string) (int, int, error) {
+	return createOrUpdateRulesForScenario(cfg, typ.ScenarioCodex, "Codex", CodexRequestModels, providerUUID, model)
 }
 
 // createOrUpdateDshRules creates or updates the default dsh rule (tingly-dsh).
 // Other dsh rules the user has added by hand are left alone — dsh apply just
 // needs *some* active rule to seed the generated settings.yaml.
-func (aa *AgentApply) createOrUpdateDshRules(providerUUID, model string) (int, int, error) {
-	return aa.createOrUpdateRulesForScenario(typ.ScenarioDsh, "DeepSeek Harness", DshRequestModels, providerUUID, model)
+func createOrUpdateDshRules(cfg *config.Config, providerUUID, model string) (int, int, error) {
+	return createOrUpdateRulesForScenario(cfg, typ.ScenarioDsh, "DeepSeek Harness", DshRequestModels, providerUUID, model)
 }
 
 // createOrUpdateRulesForScenario applies a single provider+model to every request
 // model in the list, creating or updating the corresponding routing rule.
-func (aa *AgentApply) createOrUpdateRulesForScenario(
+func createOrUpdateRulesForScenario(cfg *config.Config,
 	scenario typ.RuleScenario,
 	label string,
 	requestModels []string,
@@ -114,7 +114,7 @@ func (aa *AgentApply) createOrUpdateRulesForScenario(
 	}
 
 	for _, requestModel := range requestModels {
-		ruleCreated, ruleUpdated, err := aa.createOrUpdateRule(
+		ruleCreated, ruleUpdated, err := createOrUpdateRule(cfg,
 			scenario,
 			requestModel,
 			service,
@@ -136,17 +136,17 @@ func (aa *AgentApply) createOrUpdateRulesForScenario(
 
 // createOrUpdateRule creates or updates a single rule
 // This follows the server's rule management pattern from internal/config/config.go
-func (aa *AgentApply) createOrUpdateRule(
+func createOrUpdateRule(cfg *config.Config,
 	scenario typ.RuleScenario,
 	requestModel string,
 	service *loadbalance.Service,
 	description string,
 ) (bool, bool, error) {
 	// Check if rule already exists with this RequestModel + Scenario
-	existingRule := aa.config.GetRuleByRequestModelAndScenario(requestModel, scenario)
+	existingRule := cfg.GetRuleByRequestModelAndScenario(requestModel, scenario)
 
 	if existingRule != nil {
-		if err := aa.routeRuleTo(existingRule, service); err != nil {
+		if err := routeRuleTo(cfg, existingRule, service); err != nil {
 			return false, false, fmt.Errorf("failed to update rule: %w", err)
 		}
 		return false, true, nil
@@ -167,7 +167,7 @@ func (aa *AgentApply) createOrUpdateRule(
 		Active: true,
 	}
 
-	if err := aa.config.AddRule(rule); err != nil {
+	if err := cfg.AddRule(rule); err != nil {
 		return false, false, fmt.Errorf("failed to add rule: %w", err)
 	}
 
@@ -175,8 +175,24 @@ func (aa *AgentApply) createOrUpdateRule(
 }
 
 // routeRuleTo switches rule on with service as its only service.
-func (aa *AgentApply) routeRuleTo(rule *typ.Rule, service *loadbalance.Service) error {
+func routeRuleTo(cfg *config.Config, rule *typ.Rule, service *loadbalance.Service) error {
 	rule.Services = []*loadbalance.Service{service}
 	rule.Active = true
-	return aa.config.UpdateRule(rule.UUID, *rule)
+	return cfg.UpdateRule(rule.UUID, *rule)
+}
+
+// UpdateRoutingRules seeds or retargets the selected tool's routing rules.
+func UpdateRoutingRules(cfg *config.Config, agentType AgentType, providerUUID, model string) (int, int, error) {
+	switch agentType {
+	case AgentTypeClaudeCode:
+		return createOrUpdateClaudeCodeRules(cfg, providerUUID, model)
+	case AgentTypeOpenCode:
+		return createOrUpdateOpenCodeRules(cfg, providerUUID, model)
+	case AgentTypeCodex:
+		return createOrUpdateCodexRules(cfg, providerUUID, model)
+	case AgentTypeDsh:
+		return createOrUpdateDshRules(cfg, providerUUID, model)
+	default:
+		return 0, 0, fmt.Errorf("agent type %s not implemented", agentType)
+	}
 }

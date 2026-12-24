@@ -7,7 +7,7 @@ const (
 	// AgentTypeClaudeCode represents Claude Code agent
 	AgentTypeClaudeCode AgentType = "claude-code"
 
-	// AgentTypeOpenCode represents OpenCode IDE extension
+	// AgentTypeOpenCode identifies the OpenCode client
 	AgentTypeOpenCode AgentType = "opencode"
 
 	// AgentTypeCodex represents the OpenAI Codex CLI

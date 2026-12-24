@@ -13,9 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// `tingly-box agent apply claude-code` writes ~/.claude/settings.json through
-// its own writer (ai/agent). Like the Web UI apply it must keep the user's
-// own env keys and follow the rules' 1M flag.
+// CLI reapply shares the Web UI writer and preserves user env while following the rules’ 1M flag.
 func TestApplyAgentClaudeCode_KeepsUserEnvAndFollows1M(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -34,7 +32,7 @@ func TestApplyAgentClaudeCode_KeepsUserEnvAndFollows1M(t *testing.T) {
 	updated.Flags.Context1M = true
 	require.NoError(t, cfg.UpdateRule(updated.UUID, updated))
 
-	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
+	_, err = ApplyFiles(cfg, cfg.LocalBaseURL(), &ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
 	require.NoError(t, err)
 
 	raw, err := os.ReadFile(settingsPath)
@@ -67,7 +65,7 @@ func TestApplyAgentClaudeCode_KeepsTunedValuesAndWritesConnection(t *testing.T) 
 	t.Cleanup(func() { _ = cfg.CloseStores() })
 	require.NoError(t, cfg.SetServerPort(23580))
 
-	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
+	_, err = ApplyFiles(cfg, cfg.LocalBaseURL(), &ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
 	require.NoError(t, err)
 
 	raw, err := os.ReadFile(settingsPath)

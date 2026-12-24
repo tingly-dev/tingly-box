@@ -29,7 +29,7 @@ func codexBackups(t *testing.T, home string) []string {
 	return matches
 }
 
-// The on/off rules themselves are tested in internal/config. Here: the flag is
+// The on/off rules themselves are tested in apply_config_codex_proxy_test.go. Here: the flag is
 // applied after the mode's own step, both when that step merged config.toml
 // (gateway) and when it had nothing to write (Direct); one apply makes at
 // most one backup; nil leaves the flag alone.

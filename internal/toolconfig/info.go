@@ -1,5 +1,16 @@
 package toolconfig
 
+// Display paths shared by apply reporting and backup restoration.
+const (
+	claudeSettingsDisplayPath   = "~/.claude/settings.json"
+	claudeOnboardingDisplayPath = "~/.claude.json"
+	codexConfigPath             = "~/.codex/config.toml"
+	codexAuthPath               = "~/.codex/auth.json"
+	openCodeConfigPath          = "~/.config/opencode/opencode.json"
+	dshSettingsPath             = "$DSH_HOME/settings.yaml"
+	dshCredentialsPath          = "$DSH_HOME/.credentials.yaml"
+)
+
 // AgentInfo provides information about an agent type
 type AgentInfo struct {
 	// Type is the agent type
@@ -26,8 +37,8 @@ func ListAgentInfo() []AgentInfo {
 			Name:        "Claude Code",
 			Description: "Claude Code CLI agent (@cc)",
 			ConfigFiles: []string{
-				"~/.claude/settings.json",
-				"~/.claude.json",
+				claudeSettingsDisplayPath,
+				claudeOnboardingDisplayPath,
 			},
 			Scenario: "claude_code",
 		},
@@ -36,7 +47,7 @@ func ListAgentInfo() []AgentInfo {
 			Name:        "OpenCode",
 			Description: "OpenCode IDE extension",
 			ConfigFiles: []string{
-				"~/.config/opencode/opencode.json",
+				openCodeConfigPath,
 			},
 			Scenario: "opencode",
 		},
@@ -45,8 +56,8 @@ func ListAgentInfo() []AgentInfo {
 			Name:        "Codex",
 			Description: "OpenAI Codex CLI",
 			ConfigFiles: []string{
-				"~/.codex/config.toml",
-				"~/.codex/auth.json",
+				codexConfigPath,
+				codexAuthPath,
 			},
 			Scenario: "codex",
 		},
@@ -55,8 +66,8 @@ func ListAgentInfo() []AgentInfo {
 			Name:        "DeepSeek Harness",
 			Description: "DeepSeek Harness CLI (dsh)",
 			ConfigFiles: []string{
-				"$DSH_HOME/settings.yaml",
-				"$DSH_HOME/.credentials.yaml",
+				dshSettingsPath,
+				dshCredentialsPath,
 			},
 			Scenario: "dsh",
 		},

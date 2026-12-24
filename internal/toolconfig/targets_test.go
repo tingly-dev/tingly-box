@@ -19,7 +19,7 @@ func TestApplyRestoreTargets(t *testing.T) {
 			cfg, err := config.NewConfig(config.WithConfigDir(filepath.Join(home, "box")))
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = cfg.CloseStores() })
-			result, err := NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: info.Type})
+			result, err := ApplyFiles(cfg, cfg.LocalBaseURL(), &ApplyAgentRequest{AgentType: info.Type})
 			require.NoError(t, err)
 			require.True(t, result.Success, result.Message)
 			require.Equal(t, info.ConfigFiles, result.ConfigFiles)

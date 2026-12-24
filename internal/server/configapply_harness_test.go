@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/tingly-dev/tingly-box/internal/usecase"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -27,9 +28,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
+	"github.com/tingly-dev/tingly-box/internal/toolconfig"
 )
 
 const (
@@ -169,7 +170,7 @@ func (h *applyHarness) files(paths ...string) map[string]string {
 // cliApply runs `tingly-box agent apply <agent>` the way the CLI does.
 func (h *applyHarness) cliApply(agentType toolconfig.AgentType) {
 	h.t.Helper()
-	_, err := toolconfig.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&toolconfig.ApplyAgentRequest{AgentType: agentType})
+	_, err := usecase.NewAgentUseCase(h.cfg, h.cfg.LocalBaseURL()).Apply(&toolconfig.ApplyAgentRequest{AgentType: agentType})
 	require.NoError(h.t, err)
 }
 
@@ -645,7 +646,7 @@ var configApplyCases = []struct {
 			h.applyClaude(body, "")
 			webSettings := h.settings()
 
-			_, err := toolconfig.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&toolconfig.ApplyAgentRequest{AgentType: toolconfig.AgentTypeClaudeCode})
+			_, err := usecase.NewAgentUseCase(h.cfg, h.cfg.LocalBaseURL()).Apply(&toolconfig.ApplyAgentRequest{AgentType: toolconfig.AgentTypeClaudeCode})
 			require.NoError(t, err)
 			assert.Equal(t, webSettings, h.settings())
 			h.assertStatusApplied()
