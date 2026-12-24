@@ -65,6 +65,10 @@ type UnbindInfo struct {
 	ThreadID  string
 }
 
+// MaxFiles is the most files one message carries, from a chat or the web
+// (Projects' MaxAttachments is this value).
+const MaxFiles = 20
+
 // File is a file a chat sent, saved on local disk at Path under its own Name.
 type File struct {
 	Name string
