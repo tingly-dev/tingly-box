@@ -35,3 +35,31 @@ Use [D14](remote-hosts.md) prefixed entity IDs in routes and cache keys, native 
 Resolve the current parent, not a saved URL. Use the project main route or `?thread=…`, or `paths.folder` + `groupHref` with host, path, group and `session`; add an opaque bookmark ID. Only the matching pane consumes it. Each visit, even to the same URL, resets the jump or dismissed side card without remounting the conversation or draft. Pause follow-tail before loading. Extend `useTranscript.locate` beyond tool calls: await the initial tail, then, if absent, use `PageThreadEvents` with inclusive `from=event_id` and exclusive `before=firstLoadedId`, prepend and deduplicate. This range ignores `limit`; very long gaps can therefore be expensive.
 
 After folding, expand clamped content, await the target row by event ID (not `data-block` index), center it inside the transcript, focus and briefly outline it in neutral ink. Cancel stale jumps on navigation. For `/btw`, open a focused read-only card with the selected side in the source session even after dismissal or refresh; no timeline position exists. Preserve drafts and active side requests; never resend. The docked tab stays selected while viewing a message.
+
+## Proposed: file bookmarks
+
+Proposed, not decided. Files the agent sends (`send_file`) and files a person attaches (composer or IM) can be bookmarked and jump back to where they arrived.
+
+**How files are recorded today.** No file table: every file is an event's `payload.attachments` (library path `uploads/<id>-name`, unique per stored copy), so each file already has a stable event ID.
+
+- `send_file`: `PublishFile` writes a `file` event (caption = `content`, exactly one attachment) on the sending thread. The tool call row itself is hidden in the transcript (`isSendFileRun`); the file event is its visible card and the right jump target. A project thread's file also gets a coordinator copy (`source = thread`, `source_ref` = sending thread, same payload, no pointer to the original event ID; the original is the sender's `file` event with the same path).
+- Composer and IM: `SaveAttachment` stores the upload first; the `user` event that carries it is written when the message is sent (or released from held), up to 20 files per event. IM files arrive in the same event as their text. An upload that is never sent has no event.
+- Library uploads and unsent outputs have no event and nothing to jump to: out of scope.
+- Today `bookmarkEvent` excludes `file` events and attachment-only user messages (empty `content`).
+
+**Recommended: star the carrying event (option A).** Reuse `starred_at`; a file bookmark is a bookmark whose event carries attachments.
+
+- **Data:** no new column or route. Extend `bookmarkEvent` to top-level `file` events (with or without caption, own or `source = thread`) and to `user` events that carry attachments even without text. The list adds `files` (name, path, type, size, `missing`) read from the payload, with `missing` computed like the Files page. A `send_file` star is exactly one file; a person's message with several files is one bookmark that lists them, the same star as the message footer's.
+- **Jump:** the existing contract with the event ID. Consecutive sent files render as one group with one `data-message-id`, so each sent-file chip carries its own event ID (or the reveal falls back to `data-attachment-path`, as "Show in conversation" does).
+- **Coordinator copies:** a star belongs to the event clicked, so a copy starred in the conversation jumps back to the conversation; the Files page stars the sender's original. The Files filter shows one row per path (newest save).
+- **Deleted file:** the bookmark stays and still jumps; the row is struck through with "File unavailable" and no download, like a missing Files-page row. A deleted thread or project removes it with its events, as for messages.
+- **Fork:** forked events start unstarred (already true).
+- **Remote hosts:** same routes, D14 IDs and gateway checks as messages; thumbnails load through the source host's `attachments/file` with the prefixed thread ID. Only the response shape grows, so regenerate `openapi.json`; the route and ID tables do not change.
+- **UI, all reused:** sent-file chip ⋯ menu (`AttachmentMenu`, also in `PreviewMenu`) gets **Bookmark file** / **Remove bookmark**, and a starred chip keeps a small neutral star mark. A person's message keeps its footer star, now also shown when it carries only files; its chips get no star of their own. The Files page row gets `BookmarkButton` before download (the files API adds `starred`). The bookmarks dialog and the Overview Bookmarks tab add a second `Select` next to the scope (All / Messages / Files); file rows show the Files-page thumbnail, name, caption and the same source line.
+
+**Alternatives:**
+
+- (B) Per-file stars in a JSON column `thread_events.file_stars` (`{path: saved_at}`, partial index, one write method, `PUT …/bookmarks/:target?file=`). Exact for one file out of many on a person's message, but a migration, a `json_each` list query and a second star on the same message. Additive later if per-upload stars are wanted.
+- (C) Pin from the Files page, kept by library path in `projects.config_json`. Rejected: covers only sent files, puts content in a settings field, and loses the event link (copies and forks share the path).
+
+**Open:** whether starring a coordinator copy should save the sender's original instead (one bookmark per file; the jump then opens the thread, not the conversation).
