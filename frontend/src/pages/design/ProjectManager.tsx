@@ -83,7 +83,7 @@ export function ProjectManager({ api, projects, capabilities, open, refresh, vie
     const canCreate = canCreateProject(capabilities ?? {});
     const inTrash = !!listTrash && view === 'trash';
     const tokens = useMemo<PortalTokens>(() => ({
-        bg: theme.palette.background.default, paper: theme.palette.background.paper, hover: theme.palette.action.hover,
+        bg: theme.palette.background.paper, paper: theme.palette.background.paper, hover: theme.palette.action.hover,
         text: theme.palette.text.primary, 'text-2': theme.palette.text.secondary, 'text-3': theme.palette.text.disabled, line: theme.palette.divider,
         primary: theme.palette.primary.main, danger: theme.palette.error.main, focus: theme.palette.primary.main,
         radius: `${theme.shape.borderRadius}px`, font: theme.typography.fontFamily, mono: 'ui-monospace, SFMono-Regular, Menlo, monospace', 'font-size': String(theme.typography.body2.fontSize),
