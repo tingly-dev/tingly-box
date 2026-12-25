@@ -24,7 +24,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardArrowDown as KeyboardArrowDownIcon, KeyboardArrowUp as KeyboardArrowUpIcon, Refresh as RefreshIcon } from '@/components/icons';
 // Straight from runProbe, not the probe barrel (which pulls in the probe dialogs).
-import { formatLatency } from '@/components/probe/runProbe';
+import { formatLatency } from '@/features/probe/runProbe';
 import RequestJourney, { type TraceDetail } from './RequestJourney';
 import { holdNew, reconcile, sameRow } from './logHold';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';

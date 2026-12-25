@@ -1,14 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Rule } from '@/components/RoutingGraphTypes';
-import { runProbe } from '@/components/probe/runProbe';
+import { runProbe } from '@/features/probe/runProbe';
 import DecisionTryCard from './DecisionTryCard';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({
     'decisionTry.exampleInput': 'Invoice problem', 'decisionTry.exampleQuestion': 'Which team?', 'decisionTry.exampleOptions': 'billing\ntechnical',
     'decisionTry.examplePredicate': 'Is it urgent?', 'decisionTry.exampleScore': 'How urgent?', 'decisionTry.exampleLevels': 'low\nmedium\nhigh',
 }[key] ?? key) }) }));
-vi.mock('@/components/probe/runProbe', () => ({ runProbe: vi.fn(), formatLatency: (ms: number) => `${ms}ms` }));
+vi.mock('@/features/probe/runProbe', () => ({ runProbe: vi.fn(), formatLatency: (ms: number) => `${ms}ms` }));
 vi.mock('@/pages/image/components/ImageModelPicker', () => ({ default: () => null }));
 
 const rule: Rule = { uuid: 'rule-1', scenario: 'decisions', request_model: 'decision-model', active: true };

@@ -64,7 +64,7 @@ const GuardrailsHistoryPage = lazy(() => import('@/pages/guardrails/HistoryPage'
 const DashboardPage = lazy(dashboardPage);
 const UserUsagePage = lazy(() => import('@/pages/userUsage/UserUsagePage'));
 const QuotaHistoryPage = lazy(() => import('@/pages/QuotaHistoryPage'));
-const ModelTestPage = lazy(() => import('@/pages/ModelTestPage'));
+const ModelTestPage = lazy(() => import('@/features/probe/ModelTestPage'));
 const BenchPage = lazy(() => import('@/pages/bench/BenchPage'));
 const RetiredRecordingsPage = lazy(() => import('@/pages/RetiredRecordingsPage'));
 const SkillPage = lazy(() => import('@/pages/prompt/SkillPage'));

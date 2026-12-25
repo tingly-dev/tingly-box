@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, Chip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { formatLatency } from '@/components/probe/runProbe';
+import { formatLatency } from '@/features/probe/runProbe';
 import type { RunRecord } from './benchState';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 

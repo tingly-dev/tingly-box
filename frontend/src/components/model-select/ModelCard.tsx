@@ -3,10 +3,10 @@ import { Box, Card, CardContent, CircularProgress, Tooltip, Typography } from '@
 import { alpha } from '@mui/material/styles';
 import type { Theme } from '@mui/material/styles';
 import type { Provider } from '@/types/provider';
-import { ModelTestTrigger } from '../probe/ModelTestTrigger';
-import { ModelTestStatusBadge } from '../probe/ModelTestStatusBadge';
-import { ProbeDialog } from '../probe/ProbeDialog';
-import { useModelTestProbe } from '../probe/useModelTestProbe';
+import { ModelTestTrigger } from '@/features/probe/ModelTestTrigger';
+import { ModelTestStatusBadge } from '@/features/probe/ModelTestStatusBadge';
+import { ProbeDialog } from '@/features/probe/ProbeDialog';
+import { useModelTestProbe } from '@/features/probe/useModelTestProbe';
 import { ControlBar } from './ControlBar';
 import { ModelCopyButton } from './ModelCopyButton';
 import { getModelCardActiveColor, getModelCardStateStyles, modelCardTransition, PHONE_ROW_MIN_HEIGHT, phoneRowCheckSx, phoneRowContentSx } from './cardStyles';

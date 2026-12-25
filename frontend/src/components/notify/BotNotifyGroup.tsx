@@ -38,7 +38,7 @@ import { radius } from '@tingly/ui/theme/radius';
 // CAPABILITY PROBE BENCH — a row of one-click buttons (Notify / Confirm active,
 // Choose / Ask gated, Custom → free-form dialog) that exercise each chat
 // capability end-to-end and show a probe-style verdict inline, exactly as the
-// model-routing probe does for providers (see components/probe/). This answers
+// model-routing probe does for providers (see features/probe/). This answers
 // the operator's real question — "do my bot's chat capabilities actually work?"
 // — not "can I compose one custom message?" (ux-principles #1/#5/#11).
 //

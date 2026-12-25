@@ -206,9 +206,9 @@ The order is a plan; dependencies are re-checked per branch. Sizes are non-test 
 | # | Domain | From | Status |
 |---|---|---|---|
 | 1 | `logs` | log viewers in `components/`, `pages/LogsPage` | done |
-| 2 | `probe` | `components/probe/` | |
+| 2 | `probe` | `components/probe/`, `pages/ModelTestPage` | done |
 | 3 | `model-select` | `components/model-select/`, `ModelSelectDialog`, `AuthTypeBadge`, `ModelSelectContext` | |
-| 4 | `bench` | `pages/bench/`, `pages/ModelTestPage` | |
+| 4 | `bench` | `pages/bench/` | |
 | 5 | small page domains | `help`, `system`, `virtualModels`, `remoteHosts`, `prompt` (skills), `design` | |
 | 6 | `guardrails` | `pages/guardrails/`, `guardrailsApi` | |
 | 7 | `team` | sharing keys, permissions, `pages/userUsage`, `teamApi`, `TeamContext` | |

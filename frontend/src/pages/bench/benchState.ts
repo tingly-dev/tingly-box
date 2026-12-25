@@ -1,4 +1,4 @@
-import { DEFAULT_AXES, type ProbeAxes } from '@/components/probe/probeConfig';
+import { DEFAULT_AXES, type ProbeAxes } from '@/features/probe/probeConfig';
 import type { ProbeProtocol, ProbeRequest, ProbeResult } from '@/types/probe';
 
 // benchState: the workbench's whole configuration as one plain object —

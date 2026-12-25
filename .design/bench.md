@@ -231,7 +231,7 @@ Target 只有一种：`provider`(+model)（`E2ETargetProvider`）。默认走 lo
 | Protocol | `protocolAvailability`（per-target 归约/锁定） | 无 |
 
 实现上把 `probeConfig.ts` 的归约函数与 `ProbeControls` 的原语提炼为
-`components/probe/` 内的共享模块，dialog 与 bench 各自组装布局——**一份轴逻辑，
+`features/probe/` 内的共享模块，dialog 与 bench 各自组装布局——**一份轴逻辑，
 两种排布**，避免 fork。
 
 ---
@@ -470,7 +470,7 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 ## 8. Result 与 Run history
 
 - 结果区复用 probe dialog 的四件套：StatusBar → Journey → Response → Raw JSON。
-  从 `ProbeDialog.tsx` 提炼为共享组件（`components/probe/ResultSections.tsx`），
+  从 `ProbeDialog.tsx` 提炼为共享组件（`features/probe/ResultSections.tsx`），
   dialog 与 bench 共用——避免两处维护 journey 字段映射。
 - Bench 差异：Journey **默认展开**；Flags 行在 overlay 生效时并列展示
   `AppliedFlags`（权威）与 overlay 请求值，不一致处即为教育点（§5.4）。
@@ -539,7 +539,7 @@ Scope / Routing 也始终挂载，它们是传输配置，和 body 怎么拼出�
 | 1 | `pages/bench/BenchPage.tsx` | 页面（lazy），三栏布局编排、run history、⌘/Ctrl+Enter、localStorage 持久化 |
 | 2 | `pages/bench/benchState.ts` | 状态模型（`target`/`axes`/`raw: {protocol, body}`/`flags`/`headers`）、`parseRawBody`、`buildProbeRequest`（Run 与 payload 面板共用的唯一请求构造）、run 标签 |
 | 3 | `pages/bench/contentOptions.ts` | Content 菜单的协议作用域目录：`templatesForProtocol`（Blank + 该协议的 Templates）、`matchTemplateId`（body 反查属于哪个模板，驱动 Content 按钮文案与协议切换时的"同类内容延续"，见 §6.3） |
-| 4 | `components/probe/AxisPrimitives.tsx` / `ResultSections.tsx` | 从 ProbeControls / ProbeDialog 提炼的共享原语（Axis、`AxisGroup`、ExclusiveToggle、ThinkingSlider；StatusBar、Journey、CollapsibleSection、CopyBlock）。`ProbeControls` 与 `BenchAxes` 都用 `AxisGroup` 按"四种归类"（§1）分组 |
+| 4 | `features/probe/AxisPrimitives.tsx` / `ResultSections.tsx` | 从 ProbeControls / ProbeDialog 提炼的共享原语（Axis、`AxisGroup`、ExclusiveToggle、ThinkingSlider；StatusBar、Journey、CollapsibleSection、CopyBlock）。`ProbeControls` 与 `BenchAxes` 都用 `AxisGroup` 按"四种归类"（§1）分组 |
 | 5 | `pages/bench/` 内部组件 | `TargetPicker`（`ModelSelectDialog` 卡片选择器）、`BenchAxes`（Content 菜单 + 全展开的 Parameters/Presets，见 §6.3）、Plugins 直接用 `components/rule-card/RulePluginsCard` + `FlagCatalogDialog`、`RequestEditor`（Message 视图 + JSON 视图，JSON 视图头部只有一个"Copy the preset request"按钮）、`PayloadPanel`（只读 body + Edit→切到 JSON 视图、header 覆盖）、`RunHistory` |
 | 6 | `App.tsx` / `layout/useActivityItems.tsx` / `components/icons` | lazy route、原 rail 项（现见 §9）、`TestPipe` 图标 |
 | 7 | `services/api.ts` | `useTargetCatalog` 只拉 providers |

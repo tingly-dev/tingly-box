@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {runProbe} from '@/components/probe/runProbe';
+import {runProbe} from '@/features/probe/runProbe';
 import {notify} from '@/utils/notify';
 import type {ConfigProvider, ConfigRecord} from '@/components/RoutingGraphTypes';
 

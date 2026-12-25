@@ -9,11 +9,11 @@ import FlagCatalogDialog from '@/components/rule-card/FlagCatalogDialog';
 import { apiToFlags, flagsToApi } from '@/components/rule-card/flagHelpers';
 import type { Provider } from '@/types/provider';
 import type { ProbeResult } from '@/types/probe';
-import { runProbe } from '@/components/probe/runProbe';
-import { useDebouncedProbeCurl } from '@/components/probe/useDebouncedProbeCurl';
-import { protocolAvailability, visionAvailable } from '@/components/probe/probeConfig';
+import { runProbe } from '@/features/probe/runProbe';
+import { useDebouncedProbeCurl } from '@/features/probe/useDebouncedProbeCurl';
+import { protocolAvailability, visionAvailable } from '@/features/probe/probeConfig';
 import type { ProbeProtocol } from '@/types/probe';
-import { StatusBar, Journey, CollapsibleSection, CopyBlock, extractText, defaultMessage } from '@/components/probe/ResultSections';
+import { StatusBar, Journey, CollapsibleSection, CopyBlock, extractText, defaultMessage } from '@/features/probe/ResultSections';
 import {
     DEFAULT_STATE,
     buildProbeRequest,

@@ -5,7 +5,7 @@ import {useCallback, useState} from 'react';
 // it fires one capability (notify / confirm) end-to-end and normalizes the
 // outcome into a single ChatProbeResult — so the UI only renders one shape,
 // mirroring how the probe feature folds everything into one ProbeResult envelope
-// (see components/probe/runProbe.ts).
+// (see features/probe/runProbe.ts).
 //
 // - notify  → api.notifyBot; success = delivered (200 {ok:true}).
 // - confirm → api.interactBot then long-polls api.waitBotInteract, retrying on

@@ -5,7 +5,7 @@ import { toggleButtonGroupStyle } from '@/styles/toggleStyles';
 import { useTranslation } from 'react-i18next';
 import type { Rule } from '@/components/RoutingGraphTypes';
 import type { ProbeResult } from '@/types/probe';
-import { runProbe, formatLatency } from '@/components/probe/runProbe';
+import { runProbe, formatLatency } from '@/features/probe/runProbe';
 import { CollapsibleCard } from '@/components/CollapsibleCard';
 import ImageModelPicker from '@/pages/image/components/ImageModelPicker';
 import CodeBlock from '@/components/CodeBlock';

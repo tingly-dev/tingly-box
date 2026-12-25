@@ -15,10 +15,10 @@ import {
 } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import api from '../services/api';
+import api from '@/services/api';
 import { ApiStyleBadge } from '@/components/ApiStyleBadge';
-import { ProbeDialog } from '@/components/probe/ProbeDialog';
-import type { Provider } from '../types/provider';
+import { ProbeDialog } from './ProbeDialog';
+import type { Provider } from '@/types/provider';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 

@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/types/provider.ts';
 import { ApiStyleBadge } from '../ApiStyleBadge.tsx';
 import { ProviderLabel } from '../ProviderLogo.tsx';
-import { ProbeMenu } from '../probe';
+import { ProbeMenu } from '@/features/probe';
 import type { ConfigProvider } from '../RoutingGraphTypes.ts';
 import { ServiceNodeContainer, NODE_LAYER_STYLES, ActionButtonsBox, nodeSpotlightSx } from './styles.tsx';
 import LimitsBadge, { LIMITS_QUIET_CLASS } from '../limits/LimitsBadge';
