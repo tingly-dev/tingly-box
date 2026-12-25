@@ -26,12 +26,17 @@ type DuoCheck struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// duoStreamingAssertions verifies a streaming pass: full Anthropic SSE frame
-// shape, assembled content, a stop reason, and usage propagated through the
+// duoStreamingAssertions verifies validated stream completion, assembled
+// content, a stop reason, and usage propagated through the
 // stream's terminal frames.
 func duoStreamingAssertions() []Assertion {
 	return []Assertion{
-		AnthropicStreamShape(),
+		{Name: "stream_completed", Check: func(result *RoundTripResult) error {
+			if !result.StreamCompleted {
+				return fmt.Errorf("stream has not completed validated SSE lifecycle")
+			}
+			return nil
+		}},
 		AssertContentNonEmpty(),
 		AssertFinishReasonNonEmpty(),
 		AssertUsagePropagated(),

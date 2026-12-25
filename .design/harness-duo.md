@@ -37,6 +37,15 @@ completion and usage checks still apply. Wrong but nonempty output now fails.
 All nonstream text blocks and stream block-start text participate in comparison.
 SSE validation rejects error events and invalid block/message termination, while
 accepting multi-line data and large frames without the former 64 KiB cutoff.
+These checks apply only to the normalized Anthropic client response read by the
+harness, never to raw provider input (e.g. OpenAI data-only SSE). Client events
+need real names because Anthropic SDKs ignore unnamed events. New block indices
+continue after any blocks already present in the initial message. Initial text,
+interleaved deltas and unknown extra JSON fields are accepted when SDKs preserve
+the same content; no empty-start or fixed content-frame shape is required.
+Regression tests compare functional, memory and load decisions with both v1 and
+beta SDK accumulators, including these tolerated variations.
+
 
 The Web Tool streaming contract includes the explanation before the owned tool
 call followed by the continuation's final text. Nonstream exposes only the final
