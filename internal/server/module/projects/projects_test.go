@@ -2,6 +2,8 @@ package projects
 
 import (
 	"context"
+	"encoding/base64"
+	"github.com/coder/websocket"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -162,6 +164,30 @@ func TestDirectoryBrowserRequiresAuthenticationBehindProxy(t *testing.T) {
 		c.Next()
 	}
 	module.Mount(&module.Routes{Manager: mgr, UserAuth: auth}, NewHandler(app, func() bool { return true }, nil))
+	srv := httptest.NewServer(engine)
+	defer srv.Close()
+	for _, tc := range []struct {
+		token, origin string
+		status        int
+	}{
+		{"Bearer wrong", srv.URL, 401},
+		{"Bearer valid", "https://unrelated.example", 403},
+		{"Bearer valid", srv.URL, 101},
+		{"Bearer valid", "wails://localhost", 101},
+	} {
+		conn, resp, err := websocket.Dial(t.Context(), srv.URL+"/api/v1/projects/events", &websocket.DialOptions{
+			HTTPHeader:   http.Header{"Origin": {tc.origin}},
+			Subprotocols: []string{"projects.v1", base64.RawURLEncoding.EncodeToString([]byte(tc.token))},
+		})
+		require.NotNil(t, resp)
+		require.Equal(t, tc.status, resp.StatusCode)
+		if tc.status == 101 {
+			require.NoError(t, err)
+			require.Equal(t, "projects.v1", conn.Subprotocol())
+			conn.CloseNow()
+		}
+	}
+
 	for _, tc := range []struct {
 		token  string
 		status int

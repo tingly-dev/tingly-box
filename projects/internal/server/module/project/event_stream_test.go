@@ -1,15 +1,13 @@
 package project
 
 import (
-	"bufio"
-	"bytes"
-	"encoding/json"
-	"net/http"
+	"context"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -23,78 +21,45 @@ func TestMultiplexedProjectEvents(t *testing.T) {
 	hub := rt.NewHub()
 	h := NewHandler(&rt.Service{Store: store, Hub: hub})
 	r := gin.New()
-	r.GET("/events", h.allEvents)
-	r.PUT("/events", h.watchEvents)
+	r.GET("/events", h.events)
 	srv := httptest.NewServer(r)
 	defer srv.Close()
-	client := &http.Client{Timeout: 10 * time.Second}
-	req, _ := http.NewRequest("GET", srv.URL+"/events?mux=true", nil)
-	req.Header.Set("Authorization", "Bearer a")
-	resp, err := client.Do(req)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, srv.URL+"/events", nil)
 	require.NoError(t, err)
-	defer resp.Body.Close()
-	token := resp.Header.Get("X-Projects-Stream")
-	require.NotEmpty(t, token)
-	change := func(auth, id string, watch bool) int {
+	defer conn.CloseNow()
+	watch := func(id string, on bool) { t.Helper(); require.NoError(t, wsjson.Write(ctx, conn, EventWatch{id, on})) }
+	read := func(id, state string) EventFrame {
 		t.Helper()
-		raw, _ := json.Marshal(WatchEventsRequest{Stream: token, Project: id, Watch: watch})
-		req, _ := http.NewRequest("PUT", srv.URL+"/events", bytes.NewReader(raw))
-		req.Header.Set("Authorization", auth)
-		result, err := client.Do(req)
-		require.NoError(t, err)
-		result.Body.Close()
-		return result.StatusCode
+		var f EventFrame
+		require.NoError(t, wsjson.Read(ctx, conn, &f))
+		require.Equal(t, id, f.Project)
+		require.Equal(t, state, f.State)
+		return f
 	}
 	p, q := db.Project{Name: "p"}, db.Project{Name: "q"}
 	require.NoError(t, store.CreateProject(&p))
 	require.NoError(t, store.CreateProject(&q))
-	require.Equal(t, 410, change("Bearer b", p.ID, true))
-	require.Equal(t, 400, change("Bearer a", "*", true))
-	require.Equal(t, 404, change("Bearer a", "missing", true))
-	sc := bufio.NewScanner(resp.Body)
-	require.True(t, sc.Scan())
-	require.Equal(t, ": connected", sc.Text())
-	require.True(t, sc.Scan())
-	for _, id := range []string{p.ID, q.ID} {
-		require.Equal(t, 200, change("Bearer a", id, true))
-		for _, want := range []string{"event: ready", "data: " + id, ""} {
-			require.True(t, sc.Scan())
-			require.Equal(t, want, sc.Text())
-		}
+	for _, id := range []string{"*", "missing"} {
+		watch(id, true)
+		read(id, "detached")
 	}
-	require.Equal(t, 200, change("Bearer a", p.ID, true)) // no second ready
-	read := func(kind, id string) {
-		t.Helper()
-		named := false
-		for sc.Scan() {
-			line := sc.Text()
-			if line == "event: project" {
-				named = true
-			}
-			if !strings.HasPrefix(line, "data: ") {
-				continue
-			}
-			var ev rt.Event
-			require.NoError(t, json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev))
-			require.Equal(t, kind, ev.Type)
-			require.Equal(t, id, ev.ProjectID)
-			require.Equal(t, kind == rt.EventMessageDelta, named)
-			return
-		}
-		t.Fatalf("stream ended before %s: %v", kind, sc.Err())
+	for _, id := range []string{"", p.ID, q.ID} {
+		watch(id, true)
+		read(id, "ready")
 	}
 	publish := func(id string) { hub.Publish(rt.Event{ProjectID: id, Type: rt.EventMessageDelta}) }
+	watch(p.ID, true)
 	publish(p.ID)
-	read(rt.EventMessageDelta, p.ID)
-	publish(q.ID)
-	read(rt.EventMessageDelta, q.ID)
-	require.Equal(t, 200, change("Bearer a", p.ID, false))
+	require.Contains(t, string(read(p.ID, "").Event), "message_delta")
+	watch(p.ID, false)
+	watch(q.ID, false)
+	watch(q.ID, true)
+	read(q.ID, "ready")
 	publish(p.ID)
 	hub.Publish(rt.Event{ProjectID: p.ID, Type: rt.EventProject})
-	read(rt.EventProject, p.ID)
+	require.Contains(t, string(read("", "").Event), p.ID)
 	publish(q.ID)
-	read(rt.EventMessageDelta, q.ID)
-	resp.Body.Close()
-	require.Eventually(t, func() bool { _, ok := h.streams.Load(token); return !ok }, time.Second, 10*time.Millisecond)
-	require.Equal(t, 410, change("Bearer a", q.ID, true))
+	read(q.ID, "")
 }

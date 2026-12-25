@@ -27,6 +27,7 @@ replace github.com/tingly-dev/tingly-box/remote => ./remote
 replace github.com/tingly-dev/tingly-box/agentskills => ./agentskills
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/tingly-dev/tingly-box/agentboot v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/ai v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000
@@ -134,7 +135,6 @@ require (
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
-	github.com/coder/websocket v1.8.15 // indirect
 	github.com/dlclark/regexp2 v1.11.5 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
 	github.com/dop251/goja v0.0.0-20261212152308-d06156346660 // indirect

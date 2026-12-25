@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
-import { listenEvents } from '../client/eventStream';
-import { apiFetch, type ThreadCounts } from '../client';
+import { listenEvents } from '../client/sharedEvents';
+import { useProjectsHost } from '../host/ProjectsHost';
+import type { ThreadCounts } from '../client';
 
 export interface ProjectEvent {
     /**
@@ -16,31 +17,13 @@ export interface ProjectEvent {
     threads?: ThreadCounts;
 }
 
-/**
- * Subscribes to a project's live event stream, reconnecting when it drops.
- * onOpen runs on every reconnect so the page can re-fetch anything it missed
- * while offline. The stream is read with fetch rather than EventSource so it
- * goes through the host's authentication like every other request.
- */
+/** Re-read the project on reconnect to catch up on missed events. */
 export function useProjectEvents(projectId: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void) {
-    // Transcript entries come clipped, as the pages read them (useTranscript).
-    useEventStream(projectId ? `/api/v1/projects/${projectId}/events?clip=true` : '', onEvent, onOpen);
-}
-
-/**
- * Opens a live event stream outside React, reconnecting when it drops, and
- * returns the function that closes it. onOpen runs on every reconnect.
- */
-export function openEventStream(url: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void): () => void {
-    return listenEvents(apiFetch, url, onEvent, onOpen);
-}
-
-function useEventStream(url: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void) {
+    const { eventOptions } = useProjectsHost();
     const handleEvent = useEffectEvent(onEvent);
     const handleOpen = useEffectEvent(() => onOpen?.());
-
     useEffect(() => {
-        if (!url) return;
-        return openEventStream(url, (ev) => handleEvent(ev), () => handleOpen());
-    }, [url]);
+        if (!projectId) return;
+        return listenEvents<ProjectEvent>(projectId, ev => handleEvent(ev), () => handleOpen(), eventOptions);
+    }, [projectId, eventOptions]);
 }

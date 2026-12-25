@@ -6,8 +6,10 @@
 // it, the last one closes it; it reconnects when it drops and tells every
 // subscriber, so each can re-read what it may have missed. Kept page-free:
 // the nav loads it eagerly.
-import { listenEvents } from '@projects/client/eventStream';
-import { projectsFetch } from './projectsApi';
+import { listenEvents } from '@projects/client/sharedEvents';
+import { getApiBaseUrl } from '@/utils/protocol';
+import { getControlApiHeaders } from './openapi';
+import { forgetInflight } from './coalescedFetch';
 import { noteProjectsNews } from './projectsList';
 
 /** One frame of the stream (the Projects package's ProjectEvent). */
@@ -19,11 +21,10 @@ export interface ProjectsStreamEvent {
     threads?: { waiting?: number; failed?: number };
 }
 
-export const PROJECTS_EVENTS_URL = '/api/v1/projects/events';
-export { RETRY_MS } from '@projects/client/eventStream';
-// A stream that keeps being refused (signed out, Projects off on the server)
-// is retried less and less often, up to this; every page keeps it open.
-export const MAX_RETRY_MS = 60_000;
+export async function projectEventOptions() {
+    const [base, headers] = await Promise.all([getApiBaseUrl(), getControlApiHeaders()]);
+    return { base, authorization: headers.Authorization, invalidate: forgetInflight };
+}
 
 interface Subscriber {
     onEvent: (ev: ProjectsStreamEvent) => void;
@@ -34,13 +35,13 @@ const subscribers = new Set<Subscriber>();
 let close: (() => void) | undefined;
 
 function open(): () => void {
-    return listenEvents<ProjectsStreamEvent>(projectsFetch, PROJECTS_EVENTS_URL, event => {
+    return listenEvents<ProjectsStreamEvent>('', event => {
         noteProjectsNews();
         subscribers.forEach(s => s.onEvent(event));
     }, () => {
         noteProjectsNews();
         subscribers.forEach(s => s.onReopen?.());
-    }, MAX_RETRY_MS);
+    }, projectEventOptions);
 }
 
 /**

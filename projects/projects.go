@@ -34,6 +34,8 @@ const DirectoryAuthenticatedKey = projectmod.DirectoryAuthenticatedKey
 const RemoteEventsKey = projectmod.RemoteEventsKey
 
 type RemoteEvents = projectmod.RemoteEvents
+type EventFrame = projectmod.EventFrame
+type EventWatch = projectmod.EventWatch
 
 // Host is what Projects needs from the server embedding it. The coordinator
 // and threads are Claude Code sessions; the host decides where they reach

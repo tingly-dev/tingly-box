@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import { setApiFetch, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { HostNotifyProvider, type Notify } from '../hooks/useNotify';
 import { setAllEventsSource, setProjectListSource } from '../hooks/projectListStore';
+import type { EventSourceOptions } from '../client/sharedEvents';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 import { setDownloadHost, type DownloadHost } from '../utils/download';
 
@@ -12,11 +13,11 @@ import { setDownloadHost, type DownloadHost } from '../utils/download';
  */
 export interface ProjectsHost {
     /**
-     * fetch with the host's authentication. Every Projects request goes
-     * through it, including the event stream and library downloads.
+     * fetch with the host's authentication. Includes library downloads.
      * Defaults to the browser's fetch.
      */
     fetch?: typeof fetch;
+    eventOptions?: () => Promise<EventSourceOptions>;
     /**
      * How files are saved (utils/download). A host whose `fetch` adds an
      * Authorization header gives `link`, a URL the browser can follow

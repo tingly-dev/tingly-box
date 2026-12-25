@@ -350,7 +350,6 @@ type OKResponse struct {
 type Handler struct {
 	svc      *rt.Service
 	updateMu sync.Mutex
-	streams  sync.Map // server-issued stream token -> *eventStream
 }
 
 // NewHandler builds the module.
@@ -473,17 +472,8 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("How far a fork's library copy is; an empty state when no copy runs or ran since the server started"),
 		swagger.WithResponseModel(rt.LibraryCopyStatus{}))
 
-	api.PUT("/projects/events", h.watchEvents, tag,
-		swagger.WithDescription("Subscribe or unsubscribe one project on a live multiplexed event stream. The stream token comes from the X-Projects-Stream response header."),
-		swagger.WithRequestModel(WatchEventsRequest{}))
-	api.GET("/projects/events", h.allEvents, tag,
-		swagger.WithQuery("mux", "boolean", "Allow dynamic project subscriptions. Named project frames carry clipped events in addition to the ordinary sidebar frames."),
-		swagger.WithDescription("Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those"),
-		swagger.WithResponseModel(rt.Event{}))
-	api.GET("/projects/:id/events", h.events, tag,
-		swagger.WithDescription("Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator"),
-		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
-		swagger.WithResponseModel(rt.Event{}))
+	api.GET("/projects/events", h.events, tag,
+		swagger.WithDescription("WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications."))
 
 	api.GET("/projects/:id/skill-sources", h.skillSources, tag,
 		swagger.WithDescription("The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds"),
@@ -1458,68 +1448,6 @@ func (h *Handler) leftovers(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, r)
-}
-
-func (h *Handler) events(c *gin.Context) {
-	p, ok := h.project(c)
-	if !ok {
-		return
-	}
-	h.stream(c, p.ID)
-}
-
-func (h *Handler) allEvents(c *gin.Context) { h.stream(c, rt.AllProjects) }
-
-func (h *Handler) stream(c *gin.Context, key string) {
-	subscribe := h.svc.Hub.Subscribe
-	if clip, _ := strconv.ParseBool(c.Query("clip")); clip {
-		subscribe = h.svc.Hub.SubscribeClipped
-	}
-	ch, cancel := subscribe(key)
-	defer cancel()
-	w := c.Writer
-	// A stream outlives the server's WriteTimeout; cut at it, every page
-	// would reconnect and re-fetch everything it shows.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Accel-Buffering", "no")
-	var changes chan watchChange
-	var details chan detailFrame
-	var stream *eventStream
-	if key == rt.AllProjects && c.Query("mux") == "true" {
-		stream = h.openStream(c)
-		defer stream.close()
-		changes, details = stream.changes, stream.details
-	}
-	w.WriteHeader(http.StatusOK)
-	fmt.Fprint(w, ": connected\n\n")
-	w.Flush()
-	ping := time.NewTicker(20 * time.Second)
-	defer ping.Stop()
-	for {
-		select {
-		case <-c.Request.Context().Done():
-			return
-		case change := <-changes:
-			change.result <- stream.apply(h, change.WatchEventsRequest)
-		case frame := <-details:
-			if stream.active[frame.project] != frame.source {
-				continue
-			}
-			if frame.kind == "detached" {
-				stream.stop(frame.project)
-			}
-			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", frame.kind, frame.data)
-			w.Flush()
-		case b := <-ch:
-			fmt.Fprintf(w, "data: %s\n\n", b)
-			w.Flush()
-		case <-ping.C:
-			fmt.Fprint(w, ": ping\n\n")
-			w.Flush()
-		}
-	}
 }
 
 func (h *Handler) skillSources(c *gin.Context) {

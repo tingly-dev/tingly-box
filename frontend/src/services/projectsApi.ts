@@ -1,14 +1,13 @@
 // Projects (frontend/packages/projects) talks to its own routes under
 // /api/v1/projects with a plain fetch. This is the fetch Tingly Box hands it:
 // the same base URL and Authorization header as the app's own control API
-// (services/openapi.ts), so the typed calls, the event stream and Library
+// (services/openapi.ts), so the typed calls and Library
 // downloads are all authenticated. Kept small and page-free: the nav (the
 // rail's waiting dot) uses it too, eagerly.
-import { coalescedFetch, forgetInflight, noteMutation } from './coalescedFetch';
+import { coalescedFetch, noteMutation } from './coalescedFetch';
 import { reportResponse } from './authState';
 import { getControlApiHeaders } from './openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
-import { fetchEvents } from '@projects/client/sharedEvents';
 import { host } from '@/host';
 
 /** Fired when a project is created, changed or deleted, so nav that shows project state refreshes. */
@@ -46,29 +45,8 @@ function explicitContentType(headers: HeadersInit | undefined): boolean {
  */
 function sharedRead(input: RequestInfo | URL, req: Request): boolean {
     // A caller that asks for a part, or to bypass the cache, wants its own answer.
-    if (req.method !== 'GET' || isEventStream(req) || req.cache !== 'default' || req.headers.has('Range')) return false;
+    if (req.method !== 'GET' || req.cache !== 'default' || req.headers.has('Range')) return false;
     return input instanceof Request || (req.headers.get('Accept') ?? '').includes('application/json');
-}
-
-const isEventStream = (req: Request): boolean => req.method === 'GET' && (req.headers.get('Accept') ?? '').includes('text/event-stream');
-
-/**
- * An event stream whose opening and every chunk drop the shared reads in
- * flight. A page reads again because of an event (a thread changed, a
- * binding moved) or because the stream came back (anything may have changed
- * while it was down); a read that went out before may not show it, so the
- * new read must not join it and get the older answer.
- */
-function withNewsMarker(res: Response): Response {
-    forgetInflight();
-    if (!res.body) return res;
-    const body = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-            forgetInflight();
-            controller.enqueue(chunk);
-        },
-    }));
-    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
 /**
@@ -101,7 +79,6 @@ export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit
         const target = url.origin !== window.location.origin || base === window.location.origin ? req.url : `${base}${url.pathname}${url.search}`;
         return coalescedFetch(target, { method: 'GET', headers, signal: req.signal, credentials: req.credentials });
     }
-    if (isEventStream(req)) return withNewsMarker(await sendProjectsRequest(req, init, base, headers));
     if (req.method === 'GET' || req.method === 'HEAD') return sendProjectsRequest(req, init, base, headers);
     noteMutation();
     try {
@@ -115,9 +92,7 @@ async function sendProjectsRequest(req: Request, init: RequestInit | undefined, 
     // A 401 here may mean the stored user token went stale; authState checks.
     // (Shared reads go through coalescedFetch, which reports on its own.)
     const send = (target: RequestInfo | URL, sendInit?: RequestInit): Promise<Response> =>
-        (target instanceof Request && isEventStream(target) && new URL(target.url).origin === window.location.origin
-            ? fetchEvents(target)
-            : fetch(target, sendInit)).then((res) => {
+        fetch(target, sendInit).then((res) => {
             reportResponse(req.url, headers.get('Authorization'), res.status);
             return res;
         });

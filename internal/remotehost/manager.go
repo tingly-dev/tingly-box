@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/tingly-dev/tingly-ssh/pkg/sshclient"
 )
 
@@ -755,6 +756,30 @@ func CopyResponse(w http.ResponseWriter, resp *http.Response) error {
 	}
 	_, err := io.Copy(w, resp.Body)
 	return err
+}
+
+// DialProjectEvents is passive: use the open tunnel and the remote token,
+// never the browser's credentials. Don't recursively aggregate other hosts.
+func (m *Manager) DialProjectEvents(ctx context.Context, id string) (*websocket.Conn, error) {
+	h, ok := m.get(id)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	h.mu.RLock()
+	client, cfg, online := h.httpc, h.cfg, !h.closed && h.state == StateOnline
+	h.mu.RUnlock()
+	if !online || client == nil {
+		return nil, ErrNotOnline
+	}
+	headers := make(http.Header)
+	if token := m.secrets.Get(id).Token; token != "" {
+		headers.Set("Authorization", "Bearer "+token)
+	}
+	dial, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(dial, cfg.BaseURL()+"/api/v1/projects/events?local=true",
+		&websocket.DialOptions{HTTPClient: client, HTTPHeader: headers})
+	return conn, err
 }
 
 // RoundTrip sends one request to a host's tingly-box at remotePath (its own

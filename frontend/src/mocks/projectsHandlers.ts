@@ -817,8 +817,6 @@ export const projectsHandlers = [
         // Same answer as the server (channel/handler.go unbind).
         return HttpResponse.json({ ok: true })
     }),
-    // Every project's events (the sidebar's stream): an empty one that ends at once.
-    http.get('/api/v1/projects/events', () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
     // The directory picker: browse the mock home and the projects' folders,
     // hidden folders only when asked, and make one.
     http.post('/api/v1/projects/directories', async ({ request }) => {
@@ -1304,10 +1302,6 @@ export const projectsHandlers = [
         sessions.unshift({ ...s, ...usageOf(s), last_turn_at: undefined } as (typeof sessions)[number])
         return HttpResponse.json(s, { status: 201 })
     }),
-    // The live event stream: an empty stream that ends at once (the page
-    // reconnects later); mock data does not change on its own.
-    http.get('/api/v1/projects/:id/events', () =>
-        new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
     // Forking: what a fork could copy, and a library copy that takes ~12s.
     http.get('/api/v1/projects/:id/fork', () =>
         HttpResponse.json({ library_files: 48, library_bytes: 734_003_200, memory_files: 6, schedules: 2 })),

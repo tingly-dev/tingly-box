@@ -1,6 +1,5 @@
 // Typed API client generated from ../openapi.json (`pnpm gen:api`). Do not
 // hand-edit schema.d.ts; regenerate it with `task codegen`.
-import { fetchEvents } from './sharedEvents';
 import createClient from 'openapi-fetch';
 import type { components, paths } from './schema';
 import { noteServerDate } from '../utils/serverClock';
@@ -60,12 +59,7 @@ export type Schedule = S['Schedule'];
 
 export type BackgroundTask = S['BackgroundTask'];
 
-const browserFetch: typeof fetch = (input, init) => {
-    if (typeof input === 'string' && (init?.method ?? 'GET') === 'GET' && new Headers(init?.headers).get('Accept') === 'text/event-stream') {
-        return fetchEvents(new Request(input, init));
-    }
-    return globalThis.fetch(input, init);
-};
+const browserFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
 let hostFetch: typeof fetch = browserFetch;
 
 /**

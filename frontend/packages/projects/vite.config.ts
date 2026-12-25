@@ -9,6 +9,7 @@ export default defineConfig({
         proxy: {
             // Preserve Host for the directory browser's Origin check in development.
             '/api/v1/projects/directories': { target: 'http://localhost:12590' },
+            '/api/v1/projects/events': { target: 'http://localhost:12590', ws: true },
             '/api/': { target: 'http://localhost:12590', changeOrigin: true },
         },
     },

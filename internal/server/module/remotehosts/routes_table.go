@@ -46,8 +46,7 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/directories":                       routePlain,
 	"POST /api/v1/projects/directories/create":                routePlain,
 	"POST /api/v1/projects/directories/inspect":               routePlain,
-	"PUT /api/v1/projects/events":                             routeLocal,
-	"GET /api/v1/projects/events":                             routeRewrite,
+	"GET /api/v1/projects/events":                             routeLocal,
 	"GET /api/v1/projects/models":                             routePlain,
 	// A remote project's launch picker and quota views read that host's
 	// profiles (D15); profile ids are names on that machine, not entities.
@@ -118,7 +117,6 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/{id}/directories/remotes":                    routeRewrite,
 	"GET /api/v1/projects/{id}/dirs/file":                               routeRewrite,
 	"GET /api/v1/projects/{id}/dirs/tree":                               routeRewrite,
-	"GET /api/v1/projects/{id}/events":                                  routeRewrite,
 	"GET /api/v1/projects/{id}/files":                                   routeRewrite,
 	"GET /api/v1/projects/{id}/fork":                                    routeRewrite,
 	"POST /api/v1/projects/{id}/fork":                                   routeRewrite,
