@@ -254,7 +254,7 @@ func TestNobodyToAskIsAnErrorNotAPush(t *testing.T) {
 func TestUpdateOfAPRTheThreadDidNotOpenAsksTheUserWithTheChange(t *testing.T) {
 	f := newLinksFixture(t)
 	cs, _ := f.client(t, f.worker.ID)
-	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *github.GitHubItem) { it.Head, it.Base = "feat/x", "main" })
+	theirs := f.gh.add(db.LinkPR, "Theirs", func(it *github.Item) { it.Head, it.Base = "feat/x", "main" })
 
 	out, isErr := f.call(t, cs, "update", map[string]any{"number": theirs.Number, "title": "Better", "base": "tp/work"})
 	require.True(t, isErr, out)

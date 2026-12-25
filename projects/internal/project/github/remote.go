@@ -30,7 +30,7 @@ var errNoOrigin = errors.New("this thread's repository has no origin remote")
 // over port 443.
 var githubHosts = []string{"github.com", "www.github.com", "ssh.github.com"}
 
-func IsGitHubHost(host string) bool {
+func IsHost(host string) bool {
 	for _, h := range githubHosts {
 		if strings.EqualFold(host, h) {
 			return true
@@ -47,37 +47,37 @@ var (
 // RepoOfPath reads owner/name from a remote URL's path: /owner/name.git,
 // owner/name, with or without a trailing slash. The names are GitHub's own
 // shape, as they become an API path and a push URL.
-func RepoOfPath(path string) (GitHubRepo, bool) {
+func RepoOfPath(path string) (Repo, bool) {
 	path = strings.Trim(path, "/")
 	path = strings.TrimSuffix(path, ".git")
 	owner, name, ok := strings.Cut(path, "/")
 	if !ok || !ownerShape.MatchString(owner) || !nameShape.MatchString(name) || name == "." || name == ".." {
-		return GitHubRepo{}, false
+		return Repo{}, false
 	}
-	return GitHubRepo{Owner: owner, Name: name}, true
+	return Repo{Owner: owner, Name: name}, true
 }
 
-// parseGitHubRemote reads owner and name from a github.com remote URL in any
+// parseRemote reads owner and name from a github.com remote URL in any
 // of its spellings (https, ssh://, scp-like, git://). Credentials in the URL
 // are dropped, never kept or shown. An SSH alias is not looked up here: see
 // repoOfRemote.
-func parseGitHubRemote(remote string) (GitHubRepo, error) {
+func parseRemote(remote string) (Repo, error) {
 	p, ok := gitcli.SplitRemote(remote)
 	if !ok {
-		return GitHubRepo{}, errNotGitHubURL
+		return Repo{}, errNotGitHubURL
 	}
 	return repoOn(p, p.Host)
 }
 
 // repoOn is owner/name of a remote whose host is really host (an SSH alias
 // already looked up).
-func repoOn(p gitcli.RemoteParts, host string) (GitHubRepo, error) {
-	if !IsGitHubHost(host) {
-		return GitHubRepo{}, notGitHubHost(host)
+func repoOn(p gitcli.RemoteParts, host string) (Repo, error) {
+	if !IsHost(host) {
+		return Repo{}, notGitHubHost(host)
 	}
 	repo, ok := RepoOfPath(p.Path)
 	if !ok {
-		return GitHubRepo{}, errors.New("origin is on github.com but does not name a repository as owner/name")
+		return Repo{}, errors.New("origin is on github.com but does not name a repository as owner/name")
 	}
 	return repo, nil
 }
@@ -102,23 +102,23 @@ var hostShape = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // repoOfRemote is owner/name of the repository a remote URL points at. An SSH
 // host that is not github.com may be an alias (Host github.com-work in
 // ~/.ssh/config): `ssh -G` says what it stands for, without connecting.
-func repoOfRemote(ctx context.Context, remote string) (GitHubRepo, error) {
+func repoOfRemote(ctx context.Context, remote string) (Repo, error) {
 	p, ok := gitcli.SplitRemote(remote)
 	if !ok {
-		return GitHubRepo{}, errNotGitHubURL
+		return Repo{}, errNotGitHubURL
 	}
-	if IsGitHubHost(p.Host) || !p.SSH {
+	if IsHost(p.Host) || !p.SSH {
 		return repoOn(p, p.Host)
 	}
 	real, err := sshHostName(ctx, p.Host)
 	if err != nil {
-		return GitHubRepo{}, fmt.Errorf("origin is on %s, not github.com, and whether it is an SSH alias for github.com could not be read (`ssh -G %s`: %v); the issue and PR tools only work with github.com repositories", printableHost(p.Host), printableHost(p.Host), err)
+		return Repo{}, fmt.Errorf("origin is on %s, not github.com, and whether it is an SSH alias for github.com could not be read (`ssh -G %s`: %v); the issue and PR tools only work with github.com repositories", printableHost(p.Host), printableHost(p.Host), err)
 	}
-	if !IsGitHubHost(real) {
+	if !IsHost(real) {
 		if strings.EqualFold(real, p.Host) {
-			return GitHubRepo{}, notGitHubHost(p.Host)
+			return Repo{}, notGitHubHost(p.Host)
 		}
-		return GitHubRepo{}, fmt.Errorf("origin is on %s, an SSH alias for %s, not github.com; the issue and PR tools only work with github.com repositories (GitHub Enterprise is not supported yet)", printableHost(p.Host), printableHost(real))
+		return Repo{}, fmt.Errorf("origin is on %s, an SSH alias for %s, not github.com; the issue and PR tools only work with github.com repositories (GitHub Enterprise is not supported yet)", printableHost(p.Host), printableHost(real))
 	}
 	return repoOn(p, real)
 }
@@ -154,10 +154,10 @@ func sshHostName(ctx context.Context, host string) (string, error) {
 // OriginRepo is the repository a checkout's origin points at: origin as
 // configured, else as git expands it (url.<base>.insteadOf, so a shorthand
 // such as gh:owner/name works too).
-func OriginRepo(ctx context.Context, dir string) (GitHubRepo, error) {
+func OriginRepo(ctx context.Context, dir string) (Repo, error) {
 	remote, err := gitcli.Run(ctx, dir, "config", "--get", "remote.origin.url")
 	if err != nil {
-		return GitHubRepo{}, errNoOrigin
+		return Repo{}, errNoOrigin
 	}
 	repo, err := repoOfRemote(ctx, remote)
 	if err == nil {
@@ -168,21 +168,21 @@ func OriginRepo(ctx context.Context, dir string) (GitHubRepo, error) {
 			return repo, nil
 		}
 	}
-	return GitHubRepo{}, err
+	return Repo{}, err
 }
 
 // URL is the repository's page, https://github.com/owner/name.
-func (r GitHubRepo) URL() string { return "https://github.com/" + r.Owner + "/" + r.Name }
+func (r Repo) URL() string { return "https://github.com/" + r.Owner + "/" + r.Name }
 
-// GitHubRemote is how the tools' git reaches a repository on GitHub: over
+// Remote is how the tools' git reaches a repository on GitHub: over
 // https with the tools' own credential, whatever origin says, and from a
 // scratch repository (see run), so nothing of the user's git setup is in the
 // way: no SSH key a thread cannot unlock (a passphrase, an agent that asks, a
 // hardware key that wants a touch), no credential helper, no insteadOf rule,
 // no hook.
-type GitHubRemote struct {
-	Repo GitHubRepo
-	Cred GitHubCredential
+type Remote struct {
+	Repo Repo
+	Cred Credential
 	// URL is where git reaches the repository: https://github.com/owner/name.git
 	// unless the GitHub backend says otherwise (GitURLer).
 	URL string
@@ -192,11 +192,11 @@ type GitHubRemote struct {
 // repository; later an Enterprise host): it says where git reaches a
 // repository.
 type GitURLer interface {
-	GitURL(r GitHubRepo) string
+	GitURL(r Repo) string
 }
 
 // scrub is git's output as an error may carry it: no token, of any shape.
-func (g GitHubRemote) scrub(s string) string {
+func (g Remote) scrub(s string) string {
 	if g.Cred.Token != "" {
 		s = strings.ReplaceAll(s, g.Cred.Token, "[redacted]")
 	}
@@ -226,7 +226,7 @@ var carriedConfig = []string{"http.proxy", "http.sslCAInfo", "http.sslCAPath"}
 // the checkout's config or hooks are read, and with the user's global and
 // system config off: what a push needs is passed in the environment. The
 // scratch repository is removed afterwards; git's output comes back scrubbed.
-func (g GitHubRemote) Run(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+func (g Remote) Run(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
 	common, err := gitcli.Run(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return "", err
@@ -293,7 +293,7 @@ var carriedEnv = []string{"GIT_SSL_CAINFO=", "GIT_SSL_CAPATH="}
 // carriedEnv, the user's global and system config off, no prompt of any kind,
 // the credential helper above and the carried settings in GIT_CONFIG_*, and
 // the credential.
-func (g GitHubRemote) env(carried [][2]string) []string {
+func (g Remote) env(carried [][2]string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		keep := !strings.HasPrefix(kv, "GIT_")

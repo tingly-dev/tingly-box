@@ -148,7 +148,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 
 // SetGitHub replaces what the issue and PR tools talk to (the host's gh by
 // default). Call it before any thread session starts: tests give a fake.
-func (s *Service) SetGitHub(gh github.GitHub) {
+func (s *Service) SetGitHub(gh github.Client) {
 	s.Links = NewLinks(s.Store, gh, s.Threads.republish)
 	s.Links.approve = s.Threads.askApproval
 	if s.Coordinator != nil {

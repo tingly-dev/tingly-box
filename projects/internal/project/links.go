@@ -20,7 +20,7 @@ import (
 // See .design/github-tools.md.
 type Links struct {
 	store *db.Store
-	gh    github.GitHub
+	gh    github.Client
 	// changed is told which thread's links changed; it publishes the thread.
 	changed func(threadID string)
 	// approve asks the user about a call that is outside what a thread may do
@@ -45,7 +45,7 @@ type Links struct {
 	// rate is the last request budget GitHub reported; projectAsked is when
 	// each project last had all its open items refreshed on request.
 	rateMu       sync.Mutex
-	rate         github.GitHubRate
+	rate         github.Rate
 	projectAsked map[string]time.Time
 	// files are the files of the PRs whose diff was asked for, for prFilesCacheFor.
 	filesMu sync.Mutex
@@ -80,7 +80,7 @@ const (
 )
 
 // noteRate keeps the request budget of GitHub's latest answer.
-func (l *Links) noteRate(r github.GitHubRate) {
+func (l *Links) noteRate(r github.Rate) {
 	if r.ResetAt.IsZero() {
 		return
 	}
@@ -100,7 +100,7 @@ func (l *Links) pausedUntil() time.Time {
 }
 
 // NewLinks makes the tools' backend over gh.
-func NewLinks(store *db.Store, gh github.GitHub, changed func(threadID string)) *Links {
+func NewLinks(store *db.Store, gh github.Client, changed func(threadID string)) *Links {
 	if gh == nil {
 		gh = github.CLI{}
 	}
@@ -111,11 +111,11 @@ func NewLinks(store *db.Store, gh github.GitHub, changed func(threadID string)) 
 // from what the model said.
 type linkContext struct {
 	t    *db.Thread
-	repo github.GitHubRepo
+	repo github.Repo
 	// head is the branch the thread's work is on; empty outside a branch.
 	head string
 	// git is how a push reaches the repository; set by the calls that push.
-	git github.GitHubRemote
+	git github.Remote
 }
 
 // resolve finds the thread's GitHub repository (its origin) and branch.
@@ -135,17 +135,17 @@ func (l *Links) resolve(ctx context.Context, t *db.Thread) (*linkContext, error)
 }
 
 // remote is how the tools' git reaches the thread's repository: over https
-// with the tools' credential, not over origin (see githubRemote).
-func (l *Links) remote(ctx context.Context, repo github.GitHubRepo) (github.GitHubRemote, error) {
-	auth, ok := l.gh.(github.GitHubAuth)
+// with the tools' credential, not over origin (see github.Remote).
+func (l *Links) remote(ctx context.Context, repo github.Repo) (github.Remote, error) {
+	auth, ok := l.gh.(github.Auth)
 	if !ok {
-		return github.GitHubRemote{}, github.ErrGitHubUnavailable
+		return github.Remote{}, github.ErrUnavailable
 	}
 	cred, err := auth.Credential(ctx, repo)
 	if err != nil {
-		return github.GitHubRemote{}, err
+		return github.Remote{}, err
 	}
-	gr := github.GitHubRemote{Repo: repo, Cred: cred, URL: repo.URL() + ".git"}
+	gr := github.Remote{Repo: repo, Cred: cred, URL: repo.URL() + ".git"}
 	if u, ok := l.gh.(github.GitURLer); ok {
 		gr.URL = u.GitURL(repo)
 	}
@@ -170,7 +170,7 @@ func checkText(what, s string, max int) error {
 
 // record writes what GitHub said about an item as the thread's link to it and
 // tells open pages.
-func (l *Links) record(t *db.Thread, repo github.GitHubRepo, kind, role string, it github.GitHubItem) (*db.ThreadLink, error) {
+func (l *Links) record(t *db.Thread, repo github.Repo, kind, role string, it github.Item) (*db.ThreadLink, error) {
 	if cur, err := l.store.FindThreadLink(t.ID, repo.Slug(), it.Number); err == nil {
 		keepMergeState(cur, &it)
 	}
@@ -188,7 +188,7 @@ func (l *Links) record(t *db.Thread, repo github.GitHubRepo, kind, role string, 
 // unknown of a PR that is still open: it says so while it works mergeability
 // out again (main moved, an edit), and a conflict that is still there would
 // otherwise be entered again on the next reading (links_events.go).
-func keepMergeState(before *db.ThreadLink, it *github.GitHubItem) {
+func keepMergeState(before *db.ThreadLink, it *github.Item) {
 	if it.State == db.LinkStateOpen && before.State == db.LinkStateOpen && (it.MergeState == "unknown" || it.MergeState == "") {
 		it.MergeState = before.MergeState
 	}
@@ -196,7 +196,7 @@ func keepMergeState(before *db.ThreadLink, it *github.GitHubItem) {
 
 // fillLink sets what GitHub said about an item on its record, as read at now:
 // everything a refresh brings, and nothing about whose it is.
-func fillLink(k *db.ThreadLink, it github.GitHubItem, now time.Time) {
+func fillLink(k *db.ThreadLink, it github.Item, now time.Time) {
 	k.State, k.Draft, k.CI, k.MergeState, k.Title = it.State, it.Draft, it.CI, it.MergeState, it.Title
 	if it.Head != "" {
 		k.Head, k.Base = it.Head, it.Base
@@ -345,7 +345,7 @@ type MergeInput struct {
 
 // MergeOutcome is what Merge did to the thread's PR.
 type MergeOutcome struct {
-	Item github.GitHubItem
+	Item github.Item
 	// Existed is set when the PR was already open (its branch was pushed again).
 	Existed bool
 	// Merged is set when the PR was merged (squash or merge commit).
@@ -435,7 +435,7 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 // merging it as it is would put it into that dead branch instead of the
 // lower PR's base (the incident behind this check). nil when pr's base is
 // not such a branch, or GitHub cannot say.
-func (l *Links) mergedBelow(ctx context.Context, t *db.Thread, repo github.GitHubRepo, pr github.GitHubItem) *github.GitHubItem {
+func (l *Links) mergedBelow(ctx context.Context, t *db.Thread, repo github.Repo, pr github.Item) *github.Item {
 	if pr.Base == "" {
 		return nil
 	}
@@ -447,7 +447,7 @@ func (l *Links) mergedBelow(ctx context.Context, t *db.Thread, repo github.GitHu
 		if k.Kind != db.LinkPR || k.Head != pr.Base || k.Number == pr.Number || k.Repo != repo.Slug() {
 			continue
 		}
-		it := github.GitHubItem{Number: k.Number, Head: k.Head, Base: k.Base, State: k.State}
+		it := github.Item{Number: k.Number, Head: k.Head, Base: k.Base, State: k.State}
 		if k.State != db.LinkStateMerged {
 			read, err := l.gh.Read(ctx, repo, k.Number)
 			if err != nil || read.State != db.LinkStateMerged {
@@ -463,9 +463,9 @@ func (l *Links) mergedBelow(ctx context.Context, t *db.Thread, repo github.GitHu
 // prResult is what createPR did: the PR, whether it was already open, and the
 // branches it joins.
 type prResult struct {
-	item       github.GitHubItem
+	item       github.Item
 	existed    bool
-	repo       github.GitHubRepo
+	repo       github.Repo
 	head, base string
 	// recordErr is why the thread's link to the PR could not be written.
 	recordErr error
@@ -598,7 +598,7 @@ func (l *Links) createPR(ctx context.Context, t *db.Thread, title, body, head, b
 // pushed again (the PR is its branch) and, when the call asks for it, the PR is
 // put right: the fields that differ from what the call said (a base only when
 // one was named) are edited, all before anything is pushed if one is refused.
-func (l *Links) openPR(ctx context.Context, t *db.Thread, lc *linkContext, existing github.GitHubItem, title, body, base string, amend bool, push *pusher) (prResult, error) {
+func (l *Links) openPR(ctx context.Context, t *db.Thread, lc *linkContext, existing github.Item, title, body, base string, amend bool, push *pusher) (prResult, error) {
 	r := prResult{item: existing, existed: true, repo: lc.repo, head: lc.head, base: existing.Base}
 	own, err := l.store.FindThreadLink(t.ID, lc.repo.Slug(), existing.Number)
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
@@ -669,7 +669,7 @@ func sameText(a, b string) bool {
 // though GitHub has no open PR for it: each is read again (merged or closed as
 // GitHub says) and, if GitHub cannot be read, marked closed, as it cannot be
 // open. It returns the numbers of the records that changed.
-func (l *Links) settleClosed(ctx context.Context, t *db.Thread, repo github.GitHubRepo, branch string) []int {
+func (l *Links) settleClosed(ctx context.Context, t *db.Thread, repo github.Repo, branch string) []int {
 	links, err := l.store.ThreadLinks(t.ID)
 	if err != nil {
 		return nil
@@ -685,7 +685,7 @@ func (l *Links) settleClosed(ctx context.Context, t *db.Thread, repo github.GitH
 			// An open reading against OpenPR's answer is GitHub catching up, not a
 			// reason to keep the record open: it is closed here and a refresh corrects it.
 			// That is a guess, not GitHub's word, so nobody is told of it.
-			it = github.GitHubItem{Number: k.Number, URL: k.URL, Title: k.Title, Head: k.Head, Base: k.Base, State: db.LinkStateClosed, IsPR: true}
+			it = github.Item{Number: k.Number, URL: k.URL, Title: k.Title, Head: k.Head, Base: k.Base, State: db.LinkStateClosed, IsPR: true}
 			_, rerr = l.record(t, repo, db.LinkPR, k.Role, it)
 		} else {
 			_, rerr = l.recordAndTell(ctx, t, repo, db.LinkPR, k.Role, it)
@@ -703,7 +703,7 @@ func (l *Links) settleClosed(ctx context.Context, t *db.Thread, repo github.GitH
 // rivalOf is another open PR the thread opened against the same base as the new
 // PR it, from a different branch: the usual look of a PR opened from the wrong
 // branch and opened again from the right one. A stack's PRs have other bases.
-func (l *Links) rivalOf(t *db.Thread, repo github.GitHubRepo, it github.GitHubItem) *db.ThreadLink {
+func (l *Links) rivalOf(t *db.Thread, repo github.Repo, it github.Item) *db.ThreadLink {
 	links, err := l.store.ThreadLinks(t.ID)
 	if err != nil {
 		return nil
@@ -784,7 +784,7 @@ func (l *Links) mayForce(t *db.Thread, lc *linkContext) (bool, error) {
 type pusher struct {
 	l      *Links
 	t      *db.Thread
-	git    github.GitHubRemote
+	git    github.Remote
 	branch string
 	force  bool
 	// gc is the call's gate, why what the card adds to it, then what the call
@@ -832,7 +832,7 @@ func trackedOrigin(ctx context.Context, dir, branch string) string {
 
 // lsRemote is what GitHub says about the branch ("<sha>\trefs/heads/<b>"),
 // asked the push's way; empty when it has none or cannot be reached.
-func lsRemote(ctx context.Context, dir string, gr github.GitHubRemote, branch string) string {
+func lsRemote(ctx context.Context, dir string, gr github.Remote, branch string) string {
 	out, _ := gr.Run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.URL, "refs/heads/"+branch)
 	return out
 }
@@ -840,7 +840,7 @@ func lsRemote(ctx context.Context, dir string, gr github.GitHubRemote, branch st
 // onOrigin is whether GitHub has the branch (asked of the repository itself,
 // the way the push goes). A repository that cannot be reached counts as having
 // it: the push or GitHub then says what is wrong.
-func onOrigin(ctx context.Context, dir string, gr github.GitHubRemote, branch string) bool {
+func onOrigin(ctx context.Context, dir string, gr github.Remote, branch string) bool {
 	out, err := gr.Run(ctx, dir, time.Minute, "ls-remote", "--heads", gr.URL, "refs/heads/"+branch)
 	return err != nil || out != ""
 }
@@ -905,7 +905,7 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 		}
 		return "", fmt.Errorf("%s #%d is %s: only an open one can be edited", link.Kind, link.Number, link.State)
 	}
-	var it github.GitHubItem
+	var it github.Item
 	if link.Kind == db.LinkIssue {
 		it, err = l.gh.UpdateIssue(ctx, lc.repo, link.Number, title, body)
 	} else {
@@ -1000,7 +1000,7 @@ func (l *Links) Close(ctx context.Context, t *db.Thread, number int) (string, er
 // themselves, not through a reading, and may be the first to see a merge made
 // on GitHub. Conflicts are left to readings. The user's own Merge dialog
 // (byUser) is recorded only.
-func (l *Links) recordAndTell(ctx context.Context, t *db.Thread, repo github.GitHubRepo, kind, role string, it github.GitHubItem) (*db.ThreadLink, error) {
+func (l *Links) recordAndTell(ctx context.Context, t *db.Thread, repo github.Repo, kind, role string, it github.Item) (*db.ThreadLink, error) {
 	l.transitions.Lock()
 	prev, _ := l.store.FindThreadLink(t.ID, repo.Slug(), it.Number)
 	rec, err := l.record(t, repo, kind, role, it)
@@ -1017,7 +1017,7 @@ func (l *Links) recordAndTell(ctx context.Context, t *db.Thread, repo github.Git
 // openerOf says who opened item number of repo, for the card: this thread,
 // another thread (by title) when one has it recorded as opened, else its
 // GitHub author.
-func (l *Links) openerOf(t *db.Thread, role, repo string, number int, it github.GitHubItem) string {
+func (l *Links) openerOf(t *db.Thread, role, repo string, number int, it github.Item) string {
 	if role == db.LinkOpened {
 		return "this thread"
 	}
@@ -1224,13 +1224,13 @@ func (l *Links) viewedRecently(t *db.Thread, number int) (string, bool) {
 // read is an issue or PR in full, and which it is: one request to GitHub
 // whatever the kind. Every answer also says how much of the request budget is
 // left; a failure that names the rate limit counts as having none.
-func (l *Links) read(ctx context.Context, repo github.GitHubRepo, number int) (string, github.GitHubItem, error) {
+func (l *Links) read(ctx context.Context, repo github.Repo, number int) (string, github.Item, error) {
 	it, err := l.gh.Read(ctx, repo, number)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "rate limit") {
-			l.noteRate(github.GitHubRate{Remaining: 0, ResetAt: l.now().Add(rateLimitedFor)})
+			l.noteRate(github.Rate{Remaining: 0, ResetAt: l.now().Add(rateLimitedFor)})
 		}
-		return "", github.GitHubItem{}, err
+		return "", github.Item{}, err
 	}
 	l.noteRate(it.Rate)
 	if it.IsPR {
@@ -1240,7 +1240,7 @@ func (l *Links) read(ctx context.Context, repo github.GitHubRepo, number int) (s
 }
 
 // describeItem is the answer of view.
-func describeItem(kind string, it github.GitHubItem) string {
+func describeItem(kind string, it github.Item) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s #%d %q %s\nstate: %s", kind, it.Number, it.Title, it.URL, it.State)
 	if it.Draft {
@@ -1283,7 +1283,7 @@ func (l *Links) refresh(ctx context.Context, threadID string, k *db.ThreadLink) 
 // pages when it changed anything they show. It returns the change when a PR
 // the thread opened was merged or closed, or entered or left conflicts: the
 // caller delivers it.
-func (l *Links) applyReading(threadID string, k *db.ThreadLink, it github.GitHubItem) (*prChange, error) {
+func (l *Links) applyReading(threadID string, k *db.ThreadLink, it github.Item) (*prChange, error) {
 	l.transitions.Lock()
 	defer l.transitions.Unlock()
 	// What the store says, not the caller's copy: it may have been read since.
@@ -1557,12 +1557,12 @@ func (l *Links) refreshNow(ctx context.Context, threadID string, k db.ThreadLink
 	return res
 }
 
-func repoOfLink(k *db.ThreadLink) (github.GitHubRepo, error) {
+func repoOfLink(k *db.ThreadLink) (github.Repo, error) {
 	parts := strings.Split(k.Repo, "/")
 	if len(parts) != 2 {
-		return github.GitHubRepo{}, fmt.Errorf("unsupported repository %q", k.Repo)
+		return github.Repo{}, fmt.Errorf("unsupported repository %q", k.Repo)
 	}
-	return github.GitHubRepo{Owner: parts[0], Name: parts[1]}, nil
+	return github.Repo{Owner: parts[0], Name: parts[1]}, nil
 }
 
 // commitsAhead counts the commits head has beyond base, trying the local base
@@ -1589,7 +1589,7 @@ func commitsAhead(ctx context.Context, dir, base, head string) (int, bool) {
 // names (empty: the branch must not be on GitHub), so it overwrites that commit
 // and whatever the thread pushed before it, and nothing a person or another
 // thread added since.
-func pushBranch(ctx context.Context, dir string, gr github.GitHubRemote, branch string, lease *string) error {
+func pushBranch(ctx context.Context, dir string, gr github.Remote, branch string, lease *string) error {
 	sha, err := gitcli.Run(ctx, dir, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
 	if err != nil {
 		return fmt.Errorf("pushing %s failed: %w", branch, err)

@@ -19,12 +19,12 @@ import (
 type fakeGitHub struct {
 	mu       sync.Mutex
 	calls    []string
-	items    map[int]github.GitHubItem
+	items    map[int]github.Item
 	next     int
 	def      string
 	fail     error
 	failPR   error
-	existing *github.GitHubItem
+	existing *github.Item
 	// mergeFail is why GitHub refuses to squash-merge a PR.
 	mergeFail error
 	// protected are the branches GitHub holds protected.
@@ -32,9 +32,9 @@ type fakeGitHub struct {
 	// block, when set, holds every read until it is closed. rate is the budget
 	// every read reports.
 	block chan struct{}
-	rate  github.GitHubRate
+	rate  github.Rate
 	// prFiles are the files of each PR, as GitHub lists them.
-	prFiles map[int][]github.GitHubFile
+	prFiles map[int][]github.File
 	// tokenFail is why there is no token to push with.
 	tokenFail error
 	// gitURL is where the tools' git pushes: a local bare repository.
@@ -45,16 +45,16 @@ type fakeGitHub struct {
 // redact would also catch it.
 const fakeToken = "ghs_FakeTokenForTheTestsOnly0123456789"
 
-func (g *fakeGitHub) Credential(context.Context, github.GitHubRepo) (github.GitHubCredential, error) {
+func (g *fakeGitHub) Credential(context.Context, github.Repo) (github.Credential, error) {
 	if g.tokenFail != nil {
-		return github.GitHubCredential{}, g.tokenFail
+		return github.Credential{}, g.tokenFail
 	}
-	return github.GitHubCredential{Token: fakeToken, Username: "x-access-token", Source: "fake"}, nil
+	return github.Credential{Token: fakeToken, Username: "x-access-token", Source: "fake"}, nil
 }
 
 // GitURL keeps every test's git off the network: a fixture without a bare
 // repository pushes to one that is not there.
-func (g *fakeGitHub) GitURL(github.GitHubRepo) string {
+func (g *fakeGitHub) GitURL(github.Repo) string {
 	if g.gitURL == "" {
 		return "/nonexistent/fake-github.git"
 	}
@@ -62,7 +62,7 @@ func (g *fakeGitHub) GitURL(github.GitHubRepo) string {
 }
 
 func newFakeGitHub() *fakeGitHub {
-	return &fakeGitHub{items: map[int]github.GitHubItem{}, next: 10, def: "main"}
+	return &fakeGitHub{items: map[int]github.Item{}, next: 10, def: "main"}
 }
 
 func (g *fakeGitHub) log(format string, a ...any) error {
@@ -78,22 +78,22 @@ func (g *fakeGitHub) called() []string {
 	return append([]string(nil), g.calls...)
 }
 
-func (g *fakeGitHub) DefaultBranch(_ context.Context, r github.GitHubRepo) (string, error) {
+func (g *fakeGitHub) DefaultBranch(_ context.Context, r github.Repo) (string, error) {
 	return g.def, g.log("default %s", r.Slug())
 }
 
-func (g *fakeGitHub) Protected(_ context.Context, r github.GitHubRepo, branch string) (bool, error) {
+func (g *fakeGitHub) Protected(_ context.Context, r github.Repo, branch string) (bool, error) {
 	err := g.log("protected %s %s", r.Slug(), branch)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.protected[branch], err
 }
 
-func (g *fakeGitHub) add(kind, title string, mod func(*github.GitHubItem)) github.GitHubItem {
+func (g *fakeGitHub) add(kind, title string, mod func(*github.Item)) github.Item {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.next++
-	it := github.GitHubItem{Number: g.next, Title: title, State: "open"}
+	it := github.Item{Number: g.next, Title: title, State: "open"}
 	if kind == db.LinkPR {
 		it.URL = fmt.Sprintf("https://github.com/acme/widgets/pull/%d", it.Number)
 		it.IsPR = true
@@ -107,18 +107,18 @@ func (g *fakeGitHub) add(kind, title string, mod func(*github.GitHubItem)) githu
 	return it
 }
 
-func (g *fakeGitHub) CreateIssue(_ context.Context, r github.GitHubRepo, title, body string) (github.GitHubItem, error) {
+func (g *fakeGitHub) CreateIssue(_ context.Context, r github.Repo, title, body string) (github.Item, error) {
 	if err := g.log("create-issue %s %q %q", r.Slug(), title, body); err != nil {
-		return github.GitHubItem{}, err
+		return github.Item{}, err
 	}
 	return g.add(db.LinkIssue, title, nil), nil
 }
 
-func (g *fakeGitHub) Comment(_ context.Context, r github.GitHubRepo, n int, body string) (string, error) {
+func (g *fakeGitHub) Comment(_ context.Context, r github.Repo, n int, body string) (string, error) {
 	return fmt.Sprintf("https://github.com/acme/widgets/issues/%d#c1", n), g.log("comment %s #%d %q", r.Slug(), n, body)
 }
 
-func (g *fakeGitHub) OpenPR(_ context.Context, r github.GitHubRepo, branch string) (*github.GitHubItem, error) {
+func (g *fakeGitHub) OpenPR(_ context.Context, r github.Repo, branch string) (*github.Item, error) {
 	err := g.log("open-pr %s %s", r.Slug(), branch)
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -134,14 +134,14 @@ func (g *fakeGitHub) OpenPR(_ context.Context, r github.GitHubRepo, branch strin
 	return nil, err
 }
 
-func (g *fakeGitHub) CreatePR(_ context.Context, r github.GitHubRepo, title, body, head, base string, draft bool) (github.GitHubItem, error) {
+func (g *fakeGitHub) CreatePR(_ context.Context, r github.Repo, title, body, head, base string, draft bool) (github.Item, error) {
 	if err := g.log("create-pr %s %q head=%s base=%s draft=%t", r.Slug(), title, head, base, draft); err != nil {
-		return github.GitHubItem{}, err
+		return github.Item{}, err
 	}
-	return g.add(db.LinkPR, title, func(it *github.GitHubItem) { it.Head, it.Base, it.Draft, it.Body = head, base, draft, body }), nil
+	return g.add(db.LinkPR, title, func(it *github.Item) { it.Head, it.Base, it.Draft, it.Body = head, base, draft, body }), nil
 }
 
-func (g *fakeGitHub) MergePR(_ context.Context, r github.GitHubRepo, n int, method, sha, title, message string) error {
+func (g *fakeGitHub) MergePR(_ context.Context, r github.Repo, n int, method, sha, title, message string) error {
 	if err := g.log("%s-pr %s #%d sha=%s title=%q message=%q", method, r.Slug(), n, sha, title, message); err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func (g *fakeGitHub) MergePR(_ context.Context, r github.GitHubRepo, n int, meth
 	return nil
 }
 
-func (g *fakeGitHub) UpdatePR(_ context.Context, r github.GitHubRepo, n int, title, body, base *string) (github.GitHubItem, error) {
+func (g *fakeGitHub) UpdatePR(_ context.Context, r github.Repo, n int, title, body, base *string) (github.Item, error) {
 	what := ""
 	if title != nil {
 		what += " title=" + *title
@@ -168,7 +168,7 @@ func (g *fakeGitHub) UpdatePR(_ context.Context, r github.GitHubRepo, n int, tit
 		what += " base=" + *base
 	}
 	if err := g.log("update-pr %s #%d%s", r.Slug(), n, what); err != nil {
-		return github.GitHubItem{}, err
+		return github.Item{}, err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -186,7 +186,7 @@ func (g *fakeGitHub) UpdatePR(_ context.Context, r github.GitHubRepo, n int, tit
 	return it, nil
 }
 
-func (g *fakeGitHub) UpdateIssue(_ context.Context, r github.GitHubRepo, n int, title, body *string) (github.GitHubItem, error) {
+func (g *fakeGitHub) UpdateIssue(_ context.Context, r github.Repo, n int, title, body *string) (github.Item, error) {
 	what := ""
 	if title != nil {
 		what += " title=" + *title
@@ -195,7 +195,7 @@ func (g *fakeGitHub) UpdateIssue(_ context.Context, r github.GitHubRepo, n int, 
 		what += " body=" + *body
 	}
 	if err := g.log("update-issue %s #%d%s", r.Slug(), n, what); err != nil {
-		return github.GitHubItem{}, err
+		return github.Item{}, err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -210,9 +210,9 @@ func (g *fakeGitHub) UpdateIssue(_ context.Context, r github.GitHubRepo, n int, 
 	return it, nil
 }
 
-func (g *fakeGitHub) Close(_ context.Context, r github.GitHubRepo, n int) (github.GitHubItem, error) {
+func (g *fakeGitHub) Close(_ context.Context, r github.Repo, n int) (github.Item, error) {
 	if err := g.log("close %s #%d", r.Slug(), n); err != nil {
-		return github.GitHubItem{}, err
+		return github.Item{}, err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -224,7 +224,7 @@ func (g *fakeGitHub) Close(_ context.Context, r github.GitHubRepo, n int) (githu
 	return it, nil
 }
 
-func (g *fakeGitHub) Read(_ context.Context, r github.GitHubRepo, n int) (github.GitHubItem, error) {
+func (g *fakeGitHub) Read(_ context.Context, r github.Repo, n int) (github.Item, error) {
 	err := g.log("read %s #%d", r.Slug(), n)
 	if g.block != nil {
 		<-g.block
@@ -243,14 +243,14 @@ func (g *fakeGitHub) Read(_ context.Context, r github.GitHubRepo, n int) (github
 	return it, err
 }
 
-func (g *fakeGitHub) PRFiles(_ context.Context, r github.GitHubRepo, n int) ([]github.GitHubFile, error) {
+func (g *fakeGitHub) PRFiles(_ context.Context, r github.Repo, n int) ([]github.File, error) {
 	err := g.log("files %s #%d", r.Slug(), n)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.prFiles[n], err
 }
 
-func (g *fakeGitHub) set(n int, mod func(*github.GitHubItem)) {
+func (g *fakeGitHub) set(n int, mod func(*github.Item)) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	it := g.items[n]

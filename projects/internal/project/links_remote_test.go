@@ -59,7 +59,7 @@ func TestCreatePRFromAWorktreeOfAShallowClone(t *testing.T) {
 func TestCreatePRWithoutATokenPushesNothing(t *testing.T) {
 	f := newLinksFixture(t)
 	run(t, f.repo, "git", "remote", "set-url", "origin", "git@github.com:acme/widgets.git")
-	f.gh.tokenFail = github.ErrGitHubUnavailable
+	f.gh.tokenFail = github.ErrUnavailable
 	cs, _ := f.client(t, f.worker.ID)
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})

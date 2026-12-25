@@ -92,7 +92,7 @@ func TestCreatePRAgainRefusesABaseThatIsNotOnGitHubBeforeAnythingChanges(t *test
 func TestCreatePRAgainDoesNotEditAPRTheThreadDoesNotHold(t *testing.T) {
 	f := newLinksFixture(t)
 	// Someone opened a PR from the thread's branch by hand.
-	byHand := f.gh.add(db.LinkPR, "Hand written", func(it *github.GitHubItem) { it.Head, it.Base, it.Body = "tp/work", "main", "Careful text" })
+	byHand := f.gh.add(db.LinkPR, "Hand written", func(it *github.Item) { it.Head, it.Base, it.Body = "tp/work", "main", "Careful text" })
 	cs, _ := f.client(t, f.worker.ID)
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Thread's idea", "body": "Other text"})
@@ -128,7 +128,7 @@ func TestAClosedPRIsRecordedAsClosedWhenItsBranchGetsANewOne(t *testing.T) {
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Wrong PR"})
 	require.False(t, isErr)
 	// The user closes it on GitHub; the thread's record still says open.
-	f.gh.set(11, func(it *github.GitHubItem) { it.State = "closed" })
+	f.gh.set(11, func(it *github.Item) { it.State = "closed" })
 	old, _ := f.store.FindThreadLink(f.worker.ID, "acme/widgets", 11)
 	require.Equal(t, db.LinkStateOpen, old.State)
 
@@ -153,7 +153,7 @@ func TestAClosedRecordIsMarkedClosedEvenWhenGitHubCannotBeRead(t *testing.T) {
 	cs, _ := f.client(t, f.worker.ID)
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Wrong PR"})
 	require.False(t, isErr)
-	f.gh.set(11, func(it *github.GitHubItem) { it.State = "closed" })
+	f.gh.set(11, func(it *github.Item) { it.State = "closed" })
 	f.gh.failPR = assert.AnError
 
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Right PR"})
@@ -167,7 +167,7 @@ func TestAMergedBranchWithNothingNewCannotGetAnotherPR(t *testing.T) {
 	cs, _ := f.client(t, f.worker.ID)
 	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
 	require.False(t, isErr)
-	f.gh.set(11, func(it *github.GitHubItem) { it.State = "merged" })
+	f.gh.set(11, func(it *github.Item) { it.State = "merged" })
 	// The merge landed on main (as a squash commit would): the branch has no commit beyond it.
 	run(t, f.repo, "git", "branch", "-f", "main", "tp/work")
 	run(t, f.repo, "git", "push", "-q", "origin", "main")
@@ -203,7 +203,7 @@ func TestUpdateRefusalOfAClosedPRSaysHowToCarryOn(t *testing.T) {
 	f := newLinksFixture(t)
 	cs, _ := f.client(t, f.worker.ID)
 	_, _ = f.call(t, cs, "create_pr", map[string]any{"title": "Add a"})
-	f.gh.set(11, func(it *github.GitHubItem) { it.State = "closed" })
+	f.gh.set(11, func(it *github.Item) { it.State = "closed" })
 	_, _ = f.call(t, cs, "view", map[string]any{})
 
 	out, isErr := f.call(t, cs, "update", map[string]any{"title": "x", "base": "main"})

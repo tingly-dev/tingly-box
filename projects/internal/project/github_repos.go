@@ -28,10 +28,10 @@ func GitHubRepos(p *db.Project) map[string]string {
 
 // githubRepoOfPage reads owner/name from a repository page on github.com,
 // https://github.com/owner/name as WebURL writes it.
-func githubRepoOfPage(page string) (github.GitHubRepo, bool) {
+func githubRepoOfPage(page string) (github.Repo, bool) {
 	u, err := url.Parse(page)
-	if err != nil || !strings.EqualFold(u.Scheme, "https") || !github.IsGitHubHost(u.Hostname()) || u.Port() != "" {
-		return github.GitHubRepo{}, false
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || !github.IsHost(u.Hostname()) || u.Port() != "" {
+		return github.Repo{}, false
 	}
 	return github.RepoOfPath(u.Path)
 }

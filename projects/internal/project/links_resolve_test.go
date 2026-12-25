@@ -84,7 +84,7 @@ func TestAToolRecordKeepsTheConflictStamp(t *testing.T) {
 	f.gh.mu.Lock()
 	it := f.gh.items[l.Number]
 	f.gh.mu.Unlock()
-	_, err := f.links.record(f.thread(t), github.GitHubRepo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
+	_, err := f.links.record(f.thread(t), github.Repo{Owner: "acme", Name: "widgets"}, db.LinkPR, db.LinkOpened, it)
 	require.NoError(t, err)
 	assert.NotNil(t, f.link(t, l.Number).ConflictsToldAt)
 }
@@ -102,7 +102,7 @@ func resolveFixture(t *testing.T, worker func(*enginetest.Turn) error) (*testFix
 	svc.SetGitHub(gh)
 	w := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Fix export", Status: db.ThreadReady, Cwd: f.repo, SessionID: "fix-export"}
 	require.NoError(t, f.store.CreateThread(w))
-	it := gh.add(db.LinkPR, "Fix export", func(it *github.GitHubItem) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
+	it := gh.add(db.LinkPR, "Fix export", func(it *github.Item) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
 	k, err := f.store.UpsertThreadLink(w.ID, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: it.Number, Role: db.LinkOpened, State: db.LinkStateOpen, Head: "tp/x", Base: "main", MergeState: "conflicts"})
 	require.NoError(t, err)
 	return f, svc, gh, w, k
@@ -129,7 +129,7 @@ func TestResolveSendsTheUsersRequestAndTheReadingAfterTheTurnClearsIt(t *testing
 		mu.Lock()
 		prompt = turn.Prompt
 		mu.Unlock()
-		gh.set(number, func(it *github.GitHubItem) { it.MergeState = "ready" }) // the thread pushed
+		gh.set(number, func(it *github.Item) { it.MergeState = "ready" }) // the thread pushed
 		turn.Say("Merged main into tp/x, resolved, checks pass, pushed.", 1, 1)
 		return nil
 	})
@@ -283,7 +283,7 @@ func TestATurnIsFollowedByAReadingOnlyWhenAPRIsUnsettled(t *testing.T) {
 	f.links.afterTurn(Report{Thread: *f.thread(t), Kind: ReportFinished})
 	assert.Contains(t, f.links.followDue, f.worker.ID)
 
-	f.links.noteRate(github.GitHubRate{Remaining: rateFloor - 1, ResetAt: f.clock.Add(time.Hour)})
+	f.links.noteRate(github.Rate{Remaining: rateFloor - 1, ResetAt: f.clock.Add(time.Hour)})
 	f.setMerge(l.Number, "ready")
 	f.advance(followUpAfter)
 	f.links.followUps(context.Background())

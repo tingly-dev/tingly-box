@@ -20,7 +20,7 @@ import (
 )
 
 func (f *linksFixture) setMerge(n int, state string) {
-	f.gh.set(n, func(it *github.GitHubItem) { it.MergeState = state })
+	f.gh.set(n, func(it *github.Item) { it.MergeState = state })
 }
 
 func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
@@ -52,7 +52,7 @@ func TestEnteringConflictsIsOneEventAndOneInputThatNeedsTheUser(t *testing.T) {
 func TestMergedAndClosedNeverAskForTheUser(t *testing.T) {
 	f := eventsFixture(t)
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
-	f.gh.set(l.Number, func(it *github.GitHubItem) { it.State = "merged" })
+	f.gh.set(l.Number, func(it *github.Item) { it.State = "merged" })
 	f.sweepAfter(linkInterval)
 	assert.NotContains(t, renderHistory(githubInputs(t, f), "")[0].Content, "needs_user")
 }
@@ -140,7 +140,7 @@ func conflictFixture(t *testing.T, reply func(*coordtest.Turn) error) (*testFixt
 	require.NoError(t, f.store.SaveProject(p))
 	w := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Fix export", Status: db.ThreadReady}
 	require.NoError(t, f.store.CreateThread(w))
-	it := gh.add(db.LinkPR, "Fix export", func(it *github.GitHubItem) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
+	it := gh.add(db.LinkPR, "Fix export", func(it *github.Item) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
 	_, err = f.store.UpsertThreadLink(w.ID, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: it.Number, Role: db.LinkOpened, State: db.LinkStateOpen, Head: "tp/x", Base: "main"})
 	require.NoError(t, err)
 	return f, svc, sink, gh, w

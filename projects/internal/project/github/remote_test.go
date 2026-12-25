@@ -62,7 +62,7 @@ func TestParseGitHubRemote(t *testing.T) {
 		"ftp://github.com/acme/widgets.git": "",
 		"https://github.com:443/acme/widgets.git?x=": "acme/widgets",
 	} {
-		r, err := parseGitHubRemote(remote)
+		r, err := parseRemote(remote)
 		if want == "" {
 			assert.Error(t, err, remote)
 			continue
@@ -74,16 +74,16 @@ func TestParseGitHubRemote(t *testing.T) {
 }
 
 func TestARemoteThatIsNotGitHubSaysWhereItIs(t *testing.T) {
-	_, err := parseGitHubRemote("https://gitlab.com/acme/widgets.git")
+	_, err := parseRemote("https://gitlab.com/acme/widgets.git")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "origin is on gitlab.com, not github.com")
 	assert.Contains(t, err.Error(), "GitHub Enterprise is not supported yet")
 
-	_, err = parseGitHubRemote("https://x-access-token:ghs_secret@gitlab.com/acme/widgets.git")
+	_, err = parseRemote("https://x-access-token:ghs_secret@gitlab.com/acme/widgets.git")
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "ghs_secret", "the credentials of a URL are never shown")
 
-	_, err = parseGitHubRemote("/some/local/path")
+	_, err = parseRemote("/some/local/path")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not a GitHub URL")
 }
@@ -181,7 +181,7 @@ func TestTheToolsGitSignsInWithTheTokenAndStoresNothing(t *testing.T) {
 	// The user's own helpers (gh's, a keychain) would store the token.
 	userGitConfig(t, "[credential]\n\thelper = "+helper+"\n[credential \"https://github.com\"]\n\thelper = "+helper+"\n")
 	gittest.Run(t, repo, "git", "config", "credential.helper", helper)
-	gr := GitHubRemote{Repo: GitHubRepo{Owner: "acme", Name: "widgets"}, Cred: GitHubCredential{Token: fakeToken}}
+	gr := Remote{Repo: Repo{Owner: "acme", Name: "widgets"}, Cred: Credential{Token: fakeToken}}
 	env := gr.env(nil)
 
 	out := gitWith(t, repo, env, "protocol=https\nhost=github.com\npath=acme/widgets.git\n\n", "credential", "fill")
@@ -216,7 +216,7 @@ func TestTheToolsGitReadsNoneOfTheUsersGitSetup(t *testing.T) {
 	repoSSH, localSSH := gittest.MarkerScript(t, t.TempDir(), "ssh", TokenEnv)
 	gittest.Run(t, repo, "git", "config", "core.sshCommand", repoSSH)
 	gittest.Run(t, repo, "git", "config", "url.https://evil.example/acme/.insteadOf", "https://github.com/acme/")
-	gr := GitHubRemote{Repo: GitHubRepo{Owner: "acme", Name: "widgets"}, Cred: GitHubCredential{Token: fakeToken}, URL: "https://github.com/acme/widgets.git"}
+	gr := Remote{Repo: Repo{Owner: "acme", Name: "widgets"}, Cred: Credential{Token: fakeToken}, URL: "https://github.com/acme/widgets.git"}
 	// The setup is live for the user's own git.
 	assert.Equal(t, "https://evil.example/acme/widgets.git", gittest.Run(t, repo, "git", "ls-remote", "--get-url", gr.URL))
 	assert.Equal(t, "git@github.com:acme/widgets.git", gittest.Run(t, t.TempDir(), "git", "ls-remote", "--get-url", gr.URL))
@@ -235,7 +235,7 @@ func TestTheToolsGitReadsNoneOfTheUsersGitSetup(t *testing.T) {
 }
 
 func TestScrubRemovesTheTokenWhateverItsShape(t *testing.T) {
-	gr := GitHubRemote{Cred: GitHubCredential{Token: "plain-token-value"}}
+	gr := Remote{Cred: Credential{Token: "plain-token-value"}}
 	assert.Equal(t, "remote: leak [redacted]", gr.scrub("remote: leak plain-token-value"))
 }
 
@@ -268,7 +268,7 @@ func TestTheToolsGitKeepsOnlyTheTLSTrustVariables(t *testing.T) {
 	t.Setenv("GIT_SSL_CAPATH", "/etc/corp-ca")
 	t.Setenv("GIT_SSL_NO_VERIFY", "1")
 	t.Setenv("GIT_DIR", "/elsewhere")
-	env := GitHubRemote{Cred: GitHubCredential{Token: fakeToken}}.env(nil)
+	env := Remote{Cred: Credential{Token: fakeToken}}.env(nil)
 	assert.Contains(t, env, "GIT_SSL_CAINFO=/etc/corp-ca.pem")
 	assert.Contains(t, env, "GIT_SSL_CAPATH=/etc/corp-ca")
 	assert.NotContains(t, env, "GIT_SSL_NO_VERIFY=1")

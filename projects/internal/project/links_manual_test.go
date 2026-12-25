@@ -74,7 +74,7 @@ func TestManualRefreshHasACooldownAndJoinsAReadInFlight(t *testing.T) {
 func TestManualRefreshReadsFinishedItemsToo(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
-	f.gh.set(l.Number, func(it *github.GitHubItem) { it.State = "closed" })
+	f.gh.set(l.Number, func(it *github.Item) { it.State = "closed" })
 	f.advance(linkInterval)
 	f.links.Sweep(context.Background())
 	require.Equal(t, db.LinkStateClosed, f.link(t, l.Number).State)
@@ -82,7 +82,7 @@ func TestManualRefreshReadsFinishedItemsToo(t *testing.T) {
 	f.links.Sweep(context.Background())
 	require.Equal(t, 1, f.reads(), "the sweep never reads a closed item again")
 
-	f.gh.set(l.Number, func(it *github.GitHubItem) { it.State = "open" })
+	f.gh.set(l.Number, func(it *github.Item) { it.State = "open" })
 	got, err := f.links.RefreshThread(context.Background(), f.worker.ID, f.ref(l))
 	require.NoError(t, err)
 	assert.Equal(t, RefreshDone, got[0].Status)
@@ -93,7 +93,7 @@ func TestManualFailureSaysWhyAndDoesNotFeedTheBackoff(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	ctx := context.Background()
-	f.gh.set(l.Number, func(it *github.GitHubItem) { it.CI = "failing" })
+	f.gh.set(l.Number, func(it *github.Item) { it.CI = "failing" })
 	f.gh.fail = errors.New("GitHub is not available: gh is missing ghp_abcdefghijklmnopqrstuvwxyz0123456789")
 	f.advance(linkManualGap + time.Second)
 
@@ -147,7 +147,7 @@ func TestProjectRefreshReadsOnlyOpenItemsOldestFirstAndIsBounded(t *testing.T) {
 		f.openedPR(t)
 	}
 	done := f.openedPR(t)
-	f.gh.set(done.Number, func(it *github.GitHubItem) { it.State = "merged" })
+	f.gh.set(done.Number, func(it *github.Item) { it.State = "merged" })
 	f.advance(linkManualGap + time.Second)
 	_, err := f.links.RefreshThread(context.Background(), f.worker.ID, f.ref(done))
 	require.NoError(t, err)
@@ -169,7 +169,7 @@ func TestReadingsCarryTheChecksBreakdown(t *testing.T) {
 	f := newLinksFixture(t)
 	l := f.openedPR(t)
 	checks := &db.LinkChecks{Passing: 3, Failing: 1, Pending: 1, Failed: []db.LinkCheck{{Name: "lint", URL: "https://github.com/acme/widgets/runs/1"}}}
-	f.gh.set(l.Number, func(it *github.GitHubItem) { it.Checks, it.CI = checks, "failing" })
+	f.gh.set(l.Number, func(it *github.Item) { it.Checks, it.CI = checks, "failing" })
 	f.advance(linkManualGap + time.Second)
 	_, err := f.links.RefreshThread(context.Background(), f.worker.ID, f.ref(l))
 	require.NoError(t, err)
@@ -208,7 +208,7 @@ func TestReadsStopWhileGitHubsRequestBudgetIsNearlyUsedUp(t *testing.T) {
 	l := f.openedPR(t)
 	ctx := context.Background()
 	f.advance(linkInterval)
-	f.gh.rate = github.GitHubRate{Remaining: rateFloor - 1, ResetAt: f.clock.Add(20 * time.Minute)}
+	f.gh.rate = github.Rate{Remaining: rateFloor - 1, ResetAt: f.clock.Add(20 * time.Minute)}
 	f.links.Sweep(ctx)
 	require.Equal(t, 1, f.reads(), "the answer that says the budget is low is still an answer")
 
@@ -223,7 +223,7 @@ func TestReadsStopWhileGitHubsRequestBudgetIsNearlyUsedUp(t *testing.T) {
 	assert.Empty(t, f.link(t, l.Number).LastError, "it is not this item's failure")
 
 	f.advance(20 * time.Minute)
-	f.gh.rate = github.GitHubRate{Remaining: 4000, ResetAt: f.clock.Add(time.Hour)}
+	f.gh.rate = github.Rate{Remaining: 4000, ResetAt: f.clock.Add(time.Hour)}
 	got, _ = f.links.RefreshThread(ctx, f.worker.ID, f.ref(l))
 	assert.Equal(t, RefreshDone, got[0].Status)
 	f.links.Sweep(ctx)
@@ -268,7 +268,7 @@ func TestGhCLIReadsAPRInOneRequestAndFoldsItsChecks(t *testing.T) {
   {"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://x/3"},
   {"__typename":"CheckRun","name":"e2e","status":"IN_PROGRESS","conclusion":null,"detailsUrl":"https://x/4"},
   {"__typename":"StatusContext","context":"ci/legacy","state":"ERROR","targetUrl":"https://x/5"}]}}}}]}}}}}`)
-	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.GitHubRepo{Owner: "acme", Name: "widgets"}, 7)
+	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.Repo{Owner: "acme", Name: "widgets"}, 7)
 	require.NoError(t, err)
 
 	assert.True(t, it.IsPR)
@@ -293,14 +293,14 @@ func TestGhCLIReadsAPRInOneRequestAndFoldsItsChecks(t *testing.T) {
 
 func TestGhCLIReadsAnIssueAndAMergedPRWithoutChecks(t *testing.T) {
 	bin, _ := ghGraphQL(t, `{"data":{"rateLimit":{"remaining":10,"resetAt":"2026-11-15T09:00:00Z"},"repository":{"issueOrPullRequest":{"__typename":"Issue","number":3,"url":"https://github.com/acme/widgets/issues/3","title":"I","body":"","state":"CLOSED"}}}}`)
-	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.GitHubRepo{Owner: "acme", Name: "widgets"}, 3)
+	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.Repo{Owner: "acme", Name: "widgets"}, 3)
 	require.NoError(t, err)
 	assert.False(t, it.IsPR)
 	assert.Equal(t, "closed", it.State)
 	assert.Empty(t, it.CI)
 
 	bin, _ = ghGraphQL(t, `{"data":{"rateLimit":{"remaining":10,"resetAt":"2026-11-15T09:00:00Z"},"repository":{"issueOrPullRequest":{"__typename":"PullRequest","number":4,"url":"u","title":"P","body":"","state":"MERGED","isDraft":false,"headRefName":"a","baseRefName":"main","mergeable":"UNKNOWN","mergeStateStatus":"UNKNOWN","commits":{"nodes":[]}}}}}`)
-	it, err = github.CLI{Bin: bin}.Read(context.Background(), github.GitHubRepo{Owner: "acme", Name: "widgets"}, 4)
+	it, err = github.CLI{Bin: bin}.Read(context.Background(), github.Repo{Owner: "acme", Name: "widgets"}, 4)
 	require.NoError(t, err)
 	assert.Equal(t, "merged", it.State)
 	assert.Empty(t, it.MergeState, "a merged PR has no merge state")
@@ -309,7 +309,7 @@ func TestGhCLIReadsAnIssueAndAMergedPRWithoutChecks(t *testing.T) {
 
 func TestGhCLIReadOfAMissingNumberSaysSo(t *testing.T) {
 	bin, _ := ghGraphQL(t, `{"data":{"rateLimit":{"remaining":10,"resetAt":"2026-11-15T09:00:00Z"},"repository":{"issueOrPullRequest":null}}}`)
-	_, err := github.CLI{Bin: bin}.Read(context.Background(), github.GitHubRepo{Owner: "acme", Name: "widgets"}, 99)
+	_, err := github.CLI{Bin: bin}.Read(context.Background(), github.Repo{Owner: "acme", Name: "widgets"}, 99)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no issue or PR #99")
 }
@@ -320,7 +320,7 @@ func TestChecksNameAtMostFiveFailuresAndCountTheRest(t *testing.T) {
 		nodes = append(nodes, `{"__typename":"CheckRun","name":"job`+string(rune('a'+i))+`","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":""}`)
 	}
 	bin, _ := ghGraphQL(t, `{"data":{"rateLimit":{"remaining":10,"resetAt":"2026-11-15T09:00:00Z"},"repository":{"issueOrPullRequest":{"__typename":"PullRequest","number":7,"url":"u","title":"P","body":"","state":"OPEN","headRefName":"a","baseRefName":"main","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE","contexts":{"totalCount":8,"nodes":[`+strings.Join(nodes, ",")+`]}}}}]}}}}}`)
-	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.GitHubRepo{Owner: "a", Name: "b"}, 7)
+	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.Repo{Owner: "a", Name: "b"}, 7)
 	require.NoError(t, err)
 	assert.Len(t, it.Checks.Failed, db.LinkChecksListed)
 	assert.Equal(t, 3, it.Checks.More)
@@ -329,7 +329,7 @@ func TestChecksNameAtMostFiveFailuresAndCountTheRest(t *testing.T) {
 
 func TestAFailureBeyondTheHundredChecksReadStillShows(t *testing.T) {
 	bin, _ := ghGraphQL(t, `{"data":{"rateLimit":{"remaining":10,"resetAt":"2026-11-15T09:00:00Z"},"repository":{"issueOrPullRequest":{"__typename":"PullRequest","number":7,"url":"u","title":"P","body":"","state":"OPEN","headRefName":"a","baseRefName":"main","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE","contexts":{"totalCount":130,"nodes":[{"__typename":"CheckRun","name":"ok","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":""}]}}}}]}}}}}`)
-	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.GitHubRepo{Owner: "a", Name: "b"}, 7)
+	it, err := github.CLI{Bin: bin}.Read(context.Background(), github.Repo{Owner: "a", Name: "b"}, 7)
 	require.NoError(t, err)
 	assert.Equal(t, "failing", it.CI, "the rollup has the last word when not every check was read")
 }
