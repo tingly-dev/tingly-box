@@ -16,7 +16,7 @@ import { mergeThreadSettings, useThreadSettings } from '../hooks/useThreadSettin
 import { uploadAttachments } from '../components/attachments';
 import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
-import { ThreadPanel } from '../components/project/ThreadPanel';
+import { ThreadPanel } from '../components/project/threads/ThreadPanel';
 import type { StatusGroup } from '../components/workspace/StatusGroups';
 import { ThreadsView } from '../components/workspace/ThreadsView';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
@@ -35,7 +35,7 @@ import { ReferenceProvider } from '../transcript/ReferenceLink';
 import { folderName } from '../utils/format';
 import { groupHref, groupName, pickGroup, samePath } from '../utils/folderGroups';
 import { RenameDialog } from '../components/RenameDialog';
-import { needsUser } from '../components/project/threadStatus';
+import { needsUser } from '../components/project/threads/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
 
 // A transcript is markdown and code: fetch the engine and the highlighter with

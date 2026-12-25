@@ -38,4 +38,4 @@ export { StatusGroups, StatusHeading, type StatusGroup, type StatusRow } from '.
 export { timeAgo } from './utils/format';
 export { groupHref, pickGroup } from './utils/folderGroups';
 // For the cards a host adds to the thread rail (`SessionSlots.railCards`).
-export { Fact, RailCard } from './components/project/infoRail';
+export { Fact, RailCard } from './components/project/threads/infoRail';

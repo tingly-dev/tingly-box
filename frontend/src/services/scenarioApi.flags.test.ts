@@ -45,8 +45,10 @@ describe('getScenarioFlags', () => {
         expect(res.data.flags.guardrails).toBe(false);
         expect(res.data.string_flags.web_tool).toBe('v-web_tool');
         expect(res.data.string_flags.mcp_profile).toBe('v-mcp_profile');
-        // Six bools and five strings; the route is not probed again.
-        expect(controlApi).toHaveBeenCalledTimes(11);
+        expect(res.data.flags).not.toHaveProperty('unified');
+        expect(res.data.flags).not.toHaveProperty('separate');
+        // Four booleans and five strings.
+        expect(controlApi).toHaveBeenCalledTimes(9);
         expect(rawGet).toHaveBeenCalledTimes(1);
 
         await scenarioApi.getScenarioFlags('scen-old-server-2');

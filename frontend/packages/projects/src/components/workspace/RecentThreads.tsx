@@ -14,7 +14,7 @@ import { threadLocation } from '../../notifications/engine';
 import { folderName, timeAgo } from '../../utils/format';
 import { needsUser, recentOrder, type WaitingCoordinator } from '../../hooks/useRecentThreads';
 import { Folder, Stack } from '../icons';
-import { ThreadStateMark } from '../project/threadStatus';
+import { ThreadStateMark } from '../project/threads/threadStatus';
 
 /** Rows before "Show more"; the rest wait behind it. */
 export const RECENT_SHOWN = 6;

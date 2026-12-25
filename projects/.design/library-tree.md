@@ -27,7 +27,7 @@ Overview 的 Library 页把项目资料库显示成可展开的目录树，而�
 
 **问题。** 上传以 `uploads/<12 位十六进制 id>-<原文件名>` 落盘（`SaveAttachment`，id 只为保证唯一），树直接显示了磁盘名，列表全是 `013afc52a43f-pasted-text.txt` 这类前缀；文件顺序固定按名字，看不出时间，也搜不了。
 
-**分工：后端原样，前端派生。** 2026-11-25 曾在后端加 `displayLibraryName` 和 `sort`/`order` 参数；2026-11-26 回退：列表接口返回真实的 basename（`entries[].name`），`path` 不变。显示名、搜索、排序都在浏览器完成。纯函数在 `frontend/packages/projects/src/components/project/libraryEntries.ts`（可单测），`Library.tsx` 使用：
+**分工：后端原样，前端派生。** 2026-11-25 曾在后端加 `displayLibraryName` 和 `sort`/`order` 参数；2026-11-26 回退：列表接口返回真实的 basename（`entries[].name`），`path` 不变。显示名、搜索、排序都在浏览器完成。纯函数在 `frontend/packages/projects/src/components/project/library/libraryEntries.ts`（可单测），`Library.tsx` 使用：
 
 - **显示名** `displayName(path)`：`uploads/` 下**直接**放着、匹配 `^[0-9a-f]{12}-[^/]+$` 的**文件**去掉一个前缀。只去**一个**：`SaveAttachment` 总是写 `<id>-<原名>`，所以原名本身以“12 位十六进制-”开头时存成 `<id>-<12 位>-…`，去掉第一个正好还原原名。`uploads/` 之外不动（例如线程自己的 `outputs/0123456789ab-x.txt` 保持原样）。文件夹不剥（`.tmp/<thread>` 仍由 handler 换成线程标题）。
 - **下载名**：后端 `DownloadName` 继续为下载剥前缀（既有行为）；前端行内下载直接用行上的显示名。
@@ -47,7 +47,7 @@ Overview 的 Library 页把项目资料库显示成可展开的目录树，而�
 
 ## 文件预览
 
-点击（或在行上按 Enter）**任何文件**都打开模态预览（`components/project/LibraryPreview.tsx`）；**点击从不直接下载**（2026-12-20，用户：“不能预览的，弹出预览框，内容写下载等按钮……避免直接就下载”）。不能预览的类型、超过大小上限、或内容与扩展名不符的文件，在预览框里显示一句“无法预览”，下面是与标题栏同一组按钮：下载 + 会话里文件的 ⋯ 菜单（`attachments.tsx` 的 `PreviewMenu`，复制名称/路径；会话里另有附加到草稿、在资料库中显示）。资料库、项目库（`project-files-tab.md`）、会话附件和已发送文件列表（`PublishedFiles`）都走这一个组件和这一组按钮。`LazyTree` 给文件行加了点击 → `onActivate`；行内的下载/删除按钮不会触发预览。
+点击（或在行上按 Enter）**任何文件**都打开模态预览（`components/project/library/LibraryPreview.tsx`）；**点击从不直接下载**（2026-12-20，用户：“不能预览的，弹出预览框，内容写下载等按钮……避免直接就下载”）。不能预览的类型、超过大小上限、或内容与扩展名不符的文件，在预览框里显示一句“无法预览”，下面是与标题栏同一组按钮：下载 + 会话里文件的 ⋯ 菜单（`attachments.tsx` 的 `PreviewMenu`，复制名称/路径；会话里另有附加到草稿、在资料库中显示）。资料库、项目库（`project-files-tab.md`）、会话附件和已发送文件列表（`PublishedFiles`）都走这一个组件和这一组按钮。`LazyTree` 给文件行加了点击 → `onActivate`；行内的下载/删除按钮不会触发预览。
 
 会话附件和已发送文件列表以前对不可预览的文件调用 `openStored`：`window.open(blob:)`。blob URL 继承应用的源，一个 `.html` 附件会以应用的源运行脚本（能读本地存储）。`openStored` 已删除，这些入口同样只打开预览框。
 

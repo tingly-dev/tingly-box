@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AttachmentChips, AttachmentGallery } from './attachments';
-import { PREVIEW_LIMIT } from './project/LibraryPreview';
+import { PREVIEW_LIMIT } from './project/library/LibraryPreview';
 
 const m = vi.hoisted(() => ({ fetch: vi.fn(), notify: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));

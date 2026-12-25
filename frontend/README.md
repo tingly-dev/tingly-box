@@ -1,73 +1,44 @@
-# React + TypeScript + Vite
+# Tingly Box frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Run commands from `frontend/`. Use `pnpm install`, then `pnpm gen:api` to generate
+the host client types from `../openapi.json`. Start the app with `pnpm dev` or use
+`pnpm dev:mock` for local fixtures.
 
-Currently, two official plugins are available:
+## Where code lives
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Path | Responsibility |
+| --- | --- |
+| `src/features/<domain>/` | Host pages, components, hooks and API calls for one business domain. Each domain's `index.ts` lists its public modules. |
+| `src/routes/`, `src/layout/` | Route loading, navigation and the host frame. |
+| `packages/projects/` | Standalone Projects app and the views embedded by the host. Host integration lives in `src/features/projects/`. |
+| `packages/ui/` | Shared MUI theme, icons, primitives and hooks. |
+| `packages/vision/` | Browser image, video, GIF and archive processing. |
+| `packages/mannequin/` | Pose library, rig and WebGL renderer. |
 
-## React Compiler
+Use relative imports inside a package. Across packages use a name and subpath
+listed in the target's `package.json` exports. For example, the host loads
+`@tingly/projects/pages/ProjectPage` as a separate route chunk. Keep the
+corresponding page entry in `packages/projects/src/pages/`.
 
-The React Compiler is currently not compatible with SWC. See [this issue](https://github.com/vitejs/vite-plugin-react/issues/428) for tracking the progress.
+## Project detail UI
 
-## Expanding the ESLint configuration
+Within `packages/projects/src/components/project/`, keep project-wide views
+such as `OverviewPane` and `NeedsYouView` at the top level. Put tests beside
+the code they cover.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+| Directory | Contents |
+| --- | --- |
+| `conversation/` | Conversation pane, composer controls, message history, decisions and transcript mapping |
+| `threads/` | Thread panel, info rail, status, activity, requests and operations |
+| `library/` | Library tree, previews, published files and folder deletion |
+| `links/` | Project and thread links, conflict badges, PR review and merge dialogs |
+| `diff/` | Diff viewer and rendering helpers |
+| `settings/` | Project creation, defaults, configuration, scheduling, forks and deletion |
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Verification
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+Run `pnpm lint`, `pnpm typecheck` and `pnpm test` from this directory to check
+the host and workspace packages together. Run `pnpm build` for the production
+bundle. See [frontend conventions](CLAUDE.md) for import rules, code splitting
+and the shared UI, and [the refactor notes](../.design/frontend-refactor.md)
+for the migration history.
