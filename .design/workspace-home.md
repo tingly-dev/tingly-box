@@ -75,7 +75,7 @@ The home has no page header, card sections, IM line or per-section guides: the s
   never moves the box. The reasoning is in [workspace-onboarding.md](./workspace-onboarding.md) §5.
 - **Existing pages unchanged.** `/projects`, `/projects/folder`, `/projects/:id`, `/projects/im` and the sidebar are as
   before. The rail stays lit on the home and on every page under Workspace.
-- **No new route in the standalone Projects app.** `ProjectsHomePage` is exported for hosts (`embed.ts`); only Tingly Box
+- **No new route in the standalone Projects app.** Tingly Box loads `@tingly/projects/pages/ProjectsHomePage` and
   routes it (`/workspace`, behind the same Workspace power-up gate as the other Workspace routes).
 - Strings are in the `projects` namespace (`workspaceHome.*`, en, zh and ru; other languages fall back to English).
 

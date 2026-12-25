@@ -30,10 +30,3 @@ export function disarmProjectsImHint() {
 export function dismissProjectsImHint() {
     writeLocal(DISMISSED, '1');
 }
-
-// Backwards-compatible names for hosts importing the original subpath.
-export {
-    armProjectsImHint as armWorkspaceImHint,
-    disarmProjectsImHint as disarmWorkspaceImHint,
-    dismissProjectsImHint as dismissWorkspaceImHint,
-};
