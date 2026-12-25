@@ -1,4 +1,4 @@
-import { Close } from '../icons';
+import { Close } from '../../icons';
 import { Box, DialogTitle, IconButton } from '@mui/material';
 import { type ReactNode } from 'react';
 

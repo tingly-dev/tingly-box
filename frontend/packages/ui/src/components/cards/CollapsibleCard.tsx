@@ -1,10 +1,10 @@
 import { Box, ButtonBase, Collapse, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
-import { ExpandMore } from './icons';
+import { ExpandMore } from '../../icons';
 import UnifiedCard from './UnifiedCard';
-import { radius } from '@tingly/ui/theme/radius';
+import { radius } from '../../theme/radius';
 
-interface CollapsibleCardProps {
+export interface CollapsibleCardProps {
     title: string;
     /** One-line summary, always visible whether the card is open or not. */
     description?: string;

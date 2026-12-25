@@ -1,11 +1,10 @@
 import { Box, Collapse, Typography } from '@mui/material';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
-import { ExpandMore } from './icons';
+import { ExpandMore } from '../../icons';
 
-interface AdvancedSectionProps {
-    /** Number of settings currently differing from their defaults. */
-    customizedCount?: number;
+export interface AdvancedSectionProps {
+    label: React.ReactNode;
+    badge?: React.ReactNode;
     /** Mount the content only while open (for content that fetches or polls). Default: kept mounted. */
     unmountWhenClosed?: boolean;
     children: React.ReactNode;
@@ -15,8 +14,7 @@ interface AdvancedSectionProps {
 // the agent config panels and the provider edit dialogs).
 // Saved customisations stay visible through the "N customised" badge rather
 // than by forcing the section open.
-export const AdvancedSection: React.FC<AdvancedSectionProps> = ({ customizedCount = 0, unmountWhenClosed = false, children }) => {
-    const { t } = useTranslation();
+export const AdvancedSection: React.FC<AdvancedSectionProps> = ({ label, badge, unmountWhenClosed = false, children }) => {
     const [open, setOpen] = React.useState(false);
 
     return (
@@ -33,10 +31,10 @@ export const AdvancedSection: React.FC<AdvancedSectionProps> = ({ customizedCoun
                 }}
             >
                 <ExpandMore fontSize="small" sx={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
-                <Typography variant="subtitle2" sx={{ color: 'inherit' }}>{t('common.advanced')}</Typography>
-                {customizedCount > 0 && (
+                <Typography variant="subtitle2" sx={{ color: 'inherit' }}>{label}</Typography>
+                {badge != null && (
                     <Typography variant="caption" sx={{ color: 'primary.main', ml: 0.5 }}>
-                        {t('common.advancedCustomized', { count: customizedCount })}
+                        {badge}
                     </Typography>
                 )}
             </Box>

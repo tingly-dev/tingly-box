@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Box, Button, Typography, type SxProps, type Theme } from '@mui/material';
-import { Check, HelpOutline } from '../icons';
-import { fontSizes } from '../theme/fonts';
-import Surface from './Surface';
+import { Check, HelpOutline } from '../../icons';
+import { fontSizes } from '../../theme/fonts';
+import Surface from '../layout/Surface';
 
 // A page's "how it works" in three or so numbered steps, where the user acts.
 // A newcomer (nothing on the page yet) gets it open; anyone else gets a quiet

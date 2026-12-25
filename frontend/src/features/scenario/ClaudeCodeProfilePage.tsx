@@ -1,4 +1,4 @@
-import CardGrid from '@/components/CardGrid';
+import CardGrid from '@tingly/ui/components/CardGrid';
 import PageLayout from '@tingly/ui/components/PageLayout';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import ScenarioLogDialog from '@/features/logs/ScenarioLogDialog';
@@ -14,7 +14,7 @@ import ProviderConfigCard from './components/ProviderConfigCard';
 import { useSlotRouting } from './hooks/useSlotRouting';
 import { useLaunchCommand } from './hooks/useLaunchCommand';
 import { LaunchCommandActions } from './components/ClaudeCodeLaunchCommandRow';
-import ConfigRow from '@/components/ConfigRow';
+import ConfigRow from '@tingly/ui/components/ConfigRow';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useScenarioPageInternal } from './hooks/useScenarioPageInternal';
 import { api } from '@/services/api';

@@ -2,8 +2,8 @@ import {
     Divider, FormControl, InputLabel, MenuItem, Select, type SelectProps,
 } from '@mui/material';
 import { type ReactNode, useState } from 'react';
-import { fontSizes } from '../theme/fonts';
-import CustomValueDialog from './CustomValueDialog';
+import { fontSizes } from '../../theme/fonts';
+import CustomValueDialog from '../dialogs/CustomValueDialog';
 import { MenuChoiceContent } from './MenuChoiceItem';
 
 export interface SelectOption<V extends string | number> {

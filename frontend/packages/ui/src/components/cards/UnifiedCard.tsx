@@ -2,10 +2,11 @@ import { Alert, Box, Card, CardContent, Grid, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ElementType, ReactNode } from 'react';
 import { forwardRef } from 'react';
-import { EMPTY_SX } from '@/constants/defaults';
-import { radius } from '@tingly/ui/theme/radius';
-import { elevation } from '@tingly/ui/theme/elevation';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { radius } from '../../theme/radius';
+import { elevation } from '../../theme/elevation';
+import { usePhoneShell } from '../../hooks/usePhoneShell';
+
+const EMPTY_SX: SxProps<Theme> = {};
 
 /**
  * Responsive column span for a card placed inside a `CardGrid` (MUI Grid v7).
@@ -21,7 +22,7 @@ export interface UnifiedCardGridSpan {
   xl?: number;
 }
 
-interface UnifiedCardProps {
+export interface UnifiedCardProps {
   title?: string | ReactNode;
   titleHeadingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** Space between the header and body; defaults to the standard 2-unit gap. */

@@ -7,16 +7,16 @@
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Alert, AlertTitle, Box, ButtonBase, Collapse, IconButton, Link, Slide } from '@mui/material';
-import { ArrowForward, Close } from '../icons';
-import { CopyIconButton } from './CopyIconButton';
+import { ArrowForward, Close } from '../../icons';
+import { CopyIconButton } from '../inputs/CopyIconButton';
 import {
   type NotifyItem,
   dismissNotify,
   getNotifyItems,
   subscribeNotify,
-} from '../utils/notify';
-import { radius } from '../theme/radius';
-import { fontSizes } from '../theme/fonts';
+} from '../../utils/notify';
+import { radius } from '../../theme/radius';
+import { fontSizes } from '../../theme/fonts';
 
 // Above this, a toast collapses behind a "Show more" toggle instead of
 // dumping its full text in the user's face.

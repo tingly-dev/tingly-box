@@ -6,9 +6,9 @@
 // buttons with a green check badge on the active one.
 import { Box, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import React from 'react';
-import { controlHeight } from '@tingly/ui/theme/controls';
-import { fontSizes } from '@tingly/ui/theme/fonts';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { controlHeight } from '../../theme/controls';
+import { fontSizes } from '../../theme/fonts';
+import { usePhoneShell } from '../../hooks/usePhoneShell';
 
 // Fits the widest option in use (icon + "Docker") with room to spare.
 const OPTION_WIDTH = 84;
@@ -22,7 +22,7 @@ export interface ChoiceOption<T extends string> {
     icon?: React.ReactNode;
 }
 
-interface ChoiceToggleProps<T extends string> {
+export interface ChoiceToggleProps<T extends string> {
     value: T;
     options: ChoiceOption<T>[];
     onChange: (value: T) => void;

@@ -1,8 +1,8 @@
 import React from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import ConfigRow from '@/components/ConfigRow';
-import { ChoiceToggle } from '@/components/ChoiceToggle';
+import ConfigRow from '@tingly/ui/components/ConfigRow';
+import { ChoiceToggle } from '@tingly/ui/components/ChoiceToggle';
 import { ContentCopy as ContentCopyIcon, Terminal as TerminalIcon } from '@/components/icons';
 import { copyableTextStyle } from '@/styles/textStyles';
 import type { LaunchCommandMode } from '../hooks/useLaunchCommand';

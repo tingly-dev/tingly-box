@@ -1,4 +1,4 @@
-import CardGrid from '@/components/CardGrid';
+import CardGrid from '@tingly/ui/components/CardGrid';
 import ProviderConfigCard from './components/ProviderConfigCard';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import {

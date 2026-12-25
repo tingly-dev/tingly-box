@@ -1,4 +1,4 @@
-import { Search } from '../icons';
+import { Search } from '../../icons';
 import { InputAdornment, TextField, type TextFieldProps } from '@mui/material';
 
 // Unified compact search input: 32px tall with a small search icon.

@@ -1,6 +1,6 @@
 import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { getStatusColor, type StatusTone } from '../theme/status';
+import { getStatusColor, type StatusTone } from '../../theme/status';
 
 export interface StatusDotProps {
   tone: StatusTone;

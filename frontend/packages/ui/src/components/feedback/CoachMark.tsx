@@ -6,8 +6,8 @@
 // carries no i18n of its own.
 import { Button, Paper, Popper, Stack, Typography } from '@mui/material';
 import type { FC } from 'react';
-import { Z_INDEX } from '../theme/zIndex';
-import { radius } from '../theme/radius';
+import { Z_INDEX } from '../../theme/zIndex';
+import { radius } from '../../theme/radius';
 
 export interface CoachMarkProps {
     open: boolean;

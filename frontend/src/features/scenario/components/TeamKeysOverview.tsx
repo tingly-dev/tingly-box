@@ -10,7 +10,7 @@ import {
 } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import ConfigRow from '@/components/ConfigRow';
+import ConfigRow from '@tingly/ui/components/ConfigRow';
 import CreateSharingKeyButton from './CreateSharingKeyButton';
 import type { SharingKey } from '@/features/team/SharingKeysTable';
 import { keyRef } from '@/utils/sharingKey';

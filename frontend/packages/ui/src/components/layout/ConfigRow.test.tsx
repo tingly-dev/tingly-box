@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PhoneShellContext } from '@tingly/ui/hooks/usePhoneShell';
+import { PhoneShellContext } from '../../hooks/usePhoneShell';
 import ConfigRow from './ConfigRow';
 
 const row = (

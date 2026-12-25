@@ -1,7 +1,7 @@
 import { IconButton, Tooltip, type IconButtonProps, type TooltipProps } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { Check, ContentCopy } from '../icons';
-import { useCopyFeedback } from '../hooks/useCopyFeedback';
+import { Check, ContentCopy } from '../../icons';
+import { useCopyFeedback } from '../../hooks/useCopyFeedback';
 
 export interface CopyIconButtonProps {
     /** Text copied to the clipboard on click. */

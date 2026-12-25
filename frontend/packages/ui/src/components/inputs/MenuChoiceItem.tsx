@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import {
     Box, ListItemText, MenuItem, type MenuItemProps, type SxProps, type Theme,
 } from '@mui/material';
-import { Check } from '../icons';
+import { Check } from '../../icons';
 
 // The width of the leading mark slot. Every choice reserves it, so a check or
 // an item's own icon never pushes its label further right than the others.

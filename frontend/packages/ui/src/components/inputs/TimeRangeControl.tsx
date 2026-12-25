@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Menu, MenuItem, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
-import { KeyboardArrowDown } from './icons';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { KeyboardArrowDown } from '../../icons';
+import { fontSizes } from '../../theme/fonts';
 
 export interface TimeRangeOption<T extends string> {
     value: T;
@@ -14,6 +14,16 @@ export const TOOLBAR_CONTROL_HEIGHT = 36;
 
 const MORE = '__more';
 const NO_MORE: never[] = [];
+
+export interface TimeRangeControlProps<T extends string> {
+    value: T;
+    onChange: (value: T) => void;
+    presets: TimeRangeOption<T>[];
+    more?: TimeRangeOption<T>[];
+    moreLabel?: string;
+    ariaLabel: string;
+    sx?: SxProps<Theme>;
+}
 
 /**
  * Segmented time-range control shared by Usage, Team usage, Quota history and
@@ -29,15 +39,7 @@ export default function TimeRangeControl<T extends string>({
     moreLabel,
     ariaLabel,
     sx,
-}: {
-    value: T;
-    onChange: (value: T) => void;
-    presets: TimeRangeOption<T>[];
-    more?: TimeRangeOption<T>[];
-    moreLabel?: string;
-    ariaLabel: string;
-    sx?: SxProps<Theme>;
-}) {
+}: TimeRangeControlProps<T>) {
     const more = moreOptions ?? NO_MORE;
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const moreSelected = more.find((option) => option.value === value);

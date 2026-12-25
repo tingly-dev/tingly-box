@@ -2,9 +2,9 @@ import { Grid, Box } from '@mui/material';
 import type { GridProps } from '@mui/material';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { radius } from '@tingly/ui/theme/radius';
+import { radius } from '../../theme/radius';
 
-interface CardGridProps extends Omit<GridProps, 'container'> {
+export interface CardGridProps extends Omit<GridProps, 'container'> {
   children: ReactNode;
   columns?: {
     xs?: number;
@@ -153,7 +153,7 @@ function VirtualizedCardGrid({
   );
 }
 
-interface CardGridItemProps {
+export interface CardGridItemProps {
   children: ReactNode;
   xs?: number;
   sm?: number;

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import PageHeader from '@tingly/ui/components/PageHeader';
-import UnifiedCard from './UnifiedCard';
+import PageHeader from './PageHeader';
+import UnifiedCard from '../cards/UnifiedCard';
 
 describe('page heading semantics', () => {
     it('renders the shared page title as h1', () => {

@@ -42,7 +42,7 @@ import type {ProviderQuota} from '@/types/quota';
 import {useTranslation} from "react-i18next";
 import React, {useCallback, useState} from "react";
 import {useDeleteConfirm} from '@/hooks/useDeleteConfirm';
-import {useRowOverflowMenu} from '@/hooks/useRowOverflowMenu';
+import {useRowOverflowMenu} from '@tingly/ui/hooks/useRowOverflowMenu';
 import api from '@/services/api';
 import type {Provider} from '@/types/provider';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';

@@ -1,7 +1,7 @@
 import type { ElementType, ReactNode } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { Add, ChevronRight, ExpandMore, Settings } from '../icons';
-import { fontSizes } from '../theme/fonts';
+import { Add, ChevronRight, ExpandMore, Settings } from '../../icons';
+import { fontSizes } from '../../theme/fonts';
 
 /** The header's buttons (gear, "+"): quiet until hovered. */
 const HEADER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' } } as const;

@@ -1,7 +1,7 @@
 import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
-import { radius } from '../theme/radius';
+import { radius } from '../../theme/radius';
 
 export interface SurfaceProps {
   children: ReactNode;

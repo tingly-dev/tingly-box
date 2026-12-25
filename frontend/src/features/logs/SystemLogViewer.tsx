@@ -25,7 +25,7 @@ import { KeyboardArrowDown as KeyboardArrowDownIcon } from '@/components/icons';
 import { KeyboardArrowUp as KeyboardArrowUpIcon } from '@/components/icons';
 import { Refresh as RefreshIcon } from '@/components/icons';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
-import { useTableSort } from '@/hooks/useTableSort';
+import { useTableSort } from '@tingly/ui/hooks/useTableSort';
 import { formatLogTime } from '@/utils/datetime';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -99,7 +99,7 @@ const SystemLogViewer = ({ getLogs, active }: SystemLogViewerProps) => {
     const tableContainerRef = useRef<HTMLDivElement>(null);
     const listSequence = useRef(0);
     // Sorting is client-side only — never triggers a refetch.
-    const { sortField, sortOrder, handleSort } = useTableSort<SortField>('time');
+    const { sortField, sortOrder, handleSort } = useTableSort<SortField>('time', ['time']);
 
     const loadLogs = async () => {
         const sequence = ++listSequence.current;

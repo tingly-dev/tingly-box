@@ -1,8 +1,8 @@
 import {Box, Stack, Typography} from '@mui/material';
 import React, {type ReactNode} from 'react';
-import { fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
-import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { fontSizes } from '../../theme/fonts';
+import { radius } from '../../theme/radius';
+import { usePhoneShell } from '../../hooks/usePhoneShell';
 
 // ============================================================================
 // Types
@@ -26,7 +26,7 @@ interface TabbedRowProps {
     onTabChange: (tabKey: TabKey) => void;
 }
 
-type ConfigRowProps = (Omit<ConfigTab, 'key'> | TabbedRowProps) & {
+export type ConfigRowProps = (Omit<ConfigTab, 'key'> | TabbedRowProps) & {
     /** Maximum width of the row (default: responsive - no fixed limit) */
     maxWidth?: number | 'responsive';
 }

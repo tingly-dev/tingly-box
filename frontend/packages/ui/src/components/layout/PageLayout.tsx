@@ -1,6 +1,6 @@
 import { CircularProgress, Box, Alert, IconButton } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import { CopyIconButton } from './CopyIconButton';
+import { CopyIconButton } from '../inputs/CopyIconButton';
 import PageHeader from './PageHeader';
 
 type TimerId = ReturnType<typeof setTimeout>;
