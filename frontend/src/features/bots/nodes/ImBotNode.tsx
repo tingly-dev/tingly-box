@@ -7,9 +7,9 @@ import {
     getRouteGraphBorderColor,
     graphNodeBaseHoverStyles,
     graphNodeHoverStyles,
-} from './styles';
-import NodeTag from './NodeTag';
-import NodeTooltip from './NodeTooltip';
+} from '@/components/graph/styles';
+import NodeTag from '@/components/graph/NodeTag';
+import NodeTooltip from '@/components/graph/NodeTooltip';
 import type {BotSettings} from '@/types/bot';
 import {useMemo} from 'react';
 import {useTranslation} from 'react-i18next';

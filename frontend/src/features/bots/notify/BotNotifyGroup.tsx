@@ -9,7 +9,11 @@ import NotifyTestDialog from './NotifyTestDialog';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import {CHAT_CAPABILITIES} from './chatCapabilities';
 import useChatProbe, {type ChatCapability, type ChatProbeResult} from './useChatProbe';
-import {ApiEntryNode, ArrowNode, ChatNode, ImBotNode, NodeContainer, graphRowStyles} from '@/features/routing/nodes';
+import { ArrowNode } from '@/components/graph/ArrowNode';
+import { NodeContainer, graphRowStyles } from '@/components/graph/styles';
+import ApiEntryNode from '../nodes/ApiEntryNode';
+import ChatNode from '../nodes/ChatNode';
+import ImBotNode from '../nodes/ImBotNode';
 import {
     Alert,
     Box,

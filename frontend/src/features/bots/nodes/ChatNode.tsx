@@ -1,8 +1,8 @@
 import {Box, Divider, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
-import {NODE_LAYER_STYLES, StyledBotGraphNode} from './styles';
-import NodeTag from './NodeTag';
-import NodeTooltip from './NodeTooltip';
+import {NODE_LAYER_STYLES, StyledBotGraphNode} from '@/components/graph/styles';
+import NodeTag from '@/components/graph/NodeTag';
+import NodeTooltip from '@/components/graph/NodeTooltip';
 import {fontMono} from '@tingly/ui/theme/fonts';
 import {shortId} from '@tingly/ui';
 

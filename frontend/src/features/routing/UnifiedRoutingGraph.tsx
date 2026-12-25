@@ -11,11 +11,11 @@ import {
     routeGraphQuietSx,
     SMART_NODE_STYLES,
     SMALL_NODE_STYLES,
-} from './nodes/styles';
+    NodeContainer,
+} from '@/components/graph/styles';
+import { ArrowNode } from '@/components/graph/ArrowNode';
 import {
     ActionAddNode,
-    ArrowNode,
-    NodeContainer,
     ServiceEntryNode,
     ServiceNode,
     SmartOpNode,

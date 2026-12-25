@@ -1,18 +1,7 @@
-// Re-exports from split node files
+// The routing graph's own nodes. Graph primitives (containers, arrows, tags, styles) are in
+// @/components/graph; the bot graph's nodes are in features/bots/nodes.
 export * from './ActionAddNode';
-export * from './ArrowNode';
 export * from './TierNode';
-export * from './EntryNode';
 export * from './ServiceEntryNode';
 export * from './ServiceNode';
 export * from './SmartOpNode';
-export * from './styles';
-
-// Remote Graph nodes
-export { default as AgentNode } from './AgentNode';
-
-// Notify Graph nodes
-export { default as ApiEntryNode } from './ApiEntryNode';
-export { default as ChatNode } from './ChatNode';
-export { default as ImBotNode } from './ImBotNode';
-export { default as AccessNode } from './AccessNode';

@@ -1,7 +1,7 @@
 import {Box, Divider, Typography} from '@mui/material';
-import {NODE_LAYER_STYLES, StyledBotGraphNode} from './styles';
-import NodeTag from './NodeTag';
-import NodeTooltip from './NodeTooltip';
+import {NODE_LAYER_STYLES, StyledBotGraphNode} from '@/components/graph/styles';
+import NodeTag from '@/components/graph/NodeTag';
+import NodeTooltip from '@/components/graph/NodeTooltip';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 
 // ApiEntryNode is the source of the notify routing graph: the authenticated

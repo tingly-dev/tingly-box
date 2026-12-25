@@ -1,8 +1,8 @@
 import { Box, Typography } from '@mui/material';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import NodeTooltip from './NodeTooltip.tsx';
-import { getRouteGraphBorderColor, PROVIDER_NODE_STYLES } from './styles.tsx';
+import NodeTooltip from '@/components/graph/NodeTooltip.tsx';
+import { getRouteGraphBorderColor, PROVIDER_NODE_STYLES } from '@/components/graph/styles.tsx';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 export interface TierNodeProps {

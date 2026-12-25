@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionAddNode } from './ActionAddNode';
-import { ROUTE_GRAPH_QUIET_CLASS } from './styles';
+import { ROUTE_GRAPH_QUIET_CLASS } from '@/components/graph/styles';
 
 // t() returns the key, which is what we match on.
 vi.mock('react-i18next', async (importOriginal) => ({
