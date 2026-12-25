@@ -12,6 +12,8 @@ import (
 	"github.com/openai/openai-go/v4/responses"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 func TestCodexPolicyRejection(t *testing.T) {
@@ -31,6 +33,23 @@ func TestCodexPolicyRejection(t *testing.T) {
 				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 			})
 			c := &CodexClient{OpenAIClient: &OpenAIClient{client: openai.NewClient(option.WithBaseURL("https://codex.test/v1"), option.WithAPIKey("test"), option.WithHTTPClient(&http.Client{Transport: transport}))}}
+			if tc.name == "first" {
+				for _, ua := range []string{"codex_exec/0.159.0", "codex_cli_rs/0.159.0"} {
+					ctx := typ.WithClientUserAgent(context.Background(), ua)
+					cli := c.ResponsesNewStreaming(ctx, params)
+					require.True(t, cli.Next())
+					event := cli.Current()
+					require.Equal(t, "response.failed", event.Type)
+					require.Zero(t, event.SequenceNumber)
+					require.True(t, strings.HasPrefix(event.Response.ID, "resp_"))
+					require.Equal(t, "blocked", event.Response.Error.Message)
+					require.False(t, cli.Next())
+					require.ErrorContains(t, cli.Err(), tc.code)
+					require.NoError(t, cli.Close())
+					_, err := c.ResponsesNew(ctx, params)
+					require.ErrorContains(t, err, tc.code)
+				}
+			}
 			stream := c.ResponsesNewStreaming(context.Background(), params)
 			defer stream.Close()
 			if tc.prefix != "" {
