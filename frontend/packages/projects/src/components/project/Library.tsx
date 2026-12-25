@@ -402,6 +402,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
     const downloadZip = (n: Node) => save(`/api/v1/projects/${projectId}/library/archive?path=${encodeURIComponent(n.path)}`, `${n.name}.zip`);
 
     // The Threads tab's layout (`.design/projects-threads-tab.md`): the search on top, a toolbar under it, and only the list below scrolls.
+    // Same geometry too: the toolbar's controls are 28px like the thread toolbar's, so both tabs' rows and divider line up.
     const searchLabel = t(dirs ? 'projectFiles.filter' : 'library.search');
     const toggle = { px: 1, py: 0.25, border: 0, borderRadius: radius.row, fontSize: fontSizes.sm, textTransform: 'none', whiteSpace: 'nowrap', color: 'text.secondary', '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' } } as const;
     return (
@@ -440,14 +441,14 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                 </Select>
                 <Tooltip title={t('library.refresh')}>
                     <span>
-                        <IconButton size="small" aria-label={t('library.refresh')} onClick={refreshAll} disabled={refreshing}>
+                        <IconButton size="small" aria-label={t('library.refresh')} onClick={refreshAll} disabled={refreshing} sx={{ width: 28, height: 28, color: 'text.secondary' }}>
                             {refreshing ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
                         </IconButton>
                     </span>
                 </Tooltip>
                 {!dirs && (
                     <Tooltip title={t('library.addHint', { limit: uploadLimitLabel() })}>
-                        <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()}>{t('library.add')}</Button>
+                        <Button size="small" startIcon={<UploadFile />} onClick={() => input.current?.click()} sx={{ height: 28, py: 0 }}>{t('library.add')}</Button>
                     </Tooltip>
                 )}
             </Box>
