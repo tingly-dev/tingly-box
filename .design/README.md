@@ -66,7 +66,8 @@
 | [model-data.md](./model-data.md) | 模型数据分层 | 设计说明；局部实施状态见正文 |
 | [model-list.md](./model-list.md) | Model List 获取 / 缓存 / 兜底 设计 | 设计说明；局部实施状态见正文 |
 | [dual-provider.md](./dual-provider.md) | Dual Provider | 设计说明；局部实施状态见正文 |
-| [local-inference.md](./local-inference.md) | 本地推理：把 tingly-infer 作为 TB 的原生 local provider 接入（无 CGO、进程内 Go 调用；协议映射、模型生命周期、缓存身份与用量、能力分期、符号链接搭建方案） | 提案（TEP-3393 / #3393）；未实施 |
+| [local-inference.md](./local-inference.md) | 本地推理：把 tingly-infer 作为 TB 的原生 local provider 接入（无 CGO、进程内 Go 调用；协议映射、模型生命周期、缓存身份与用量、能力分期、符号链接搭建方案） | P1 对话已在本地分支实现（TEP-3393 / #3393），未合入 |
+| [local-models-extension.md](./local-models-extension.md) | Local models 扩展：仿 Design 的独立开关与独立前端包 `@tingly/local-models`；目录浏览、安装进度、Use for 路由、测试、卸载；后端 API、配置 v2、分期与测试计划 | 计划；未实施 |
 ## 接入、凭证与配额
 
 | 文档 | 内容 | 状态 / 阅读边界 |
