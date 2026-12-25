@@ -16,7 +16,7 @@ vi.mock('@/services/api', () => {
     } as Record<string, unknown>, {
         get: (target, key: string) => target[key] ?? (async () => ({ success: false })),
     });
-    return { api, default: api, fetchUIAPI: async () => ({}) };
+    return { api, default: api };
 });
 
 import ModelSelectDialog from './ModelSelectDialog';

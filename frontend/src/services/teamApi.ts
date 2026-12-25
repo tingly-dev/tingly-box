@@ -4,26 +4,13 @@
 // routing scenario from it, so nothing here sends a scenario. Answers are the
 // same as the scenario-based routes these replace (the server runs the same
 // handlers), so callers keep their parsing.
-import {getApiBaseUrl} from '@/utils/protocol';
-import {coalescedFetch} from './coalescedFetch';
-import {controlApi, getControlApiClient, getControlApiHeaders} from './openapi';
+import {controlApi, controlFetch, getControlApiClient, getControlApiHeaders} from './openapi';
 import {readCached} from './readCache';
 
-// Raw JSON call on /api/v2/teams, for the answers fetchUIAPI's callers parse
-// (provider quota): throws on a non-2xx status, with the status attached.
-async function teamFetch(path: string, options: RequestInit = {}, coalesce: {readOnly?: boolean} = {}): Promise<any> {
-    const base = await getApiBaseUrl();
-    const token = localStorage.getItem('user_auth_token');
-    const response = await coalescedFetch(`${base}/api/v2/teams${path}`, {
-        ...options,
-        headers: {'Content-Type': 'application/json', ...(token && {Authorization: `Bearer ${token}`}), ...options.headers},
-    }, coalesce);
-    if (!response.ok) {
-        const body = await response.json().catch(() => undefined);
-        throw Object.assign(new Error(`API error: ${response.status}`), {status: response.status, body});
-    }
-    return response.json();
-}
+// Raw JSON call on /api/v2/teams, for answers parsed as is (provider quota):
+// throws ApiError on a non-2xx status. These routes take an undeclared `?host=`.
+const teamFetch = (path: string, options: RequestInit = {}, coalesce: {readOnly?: boolean} = {}): Promise<any> =>
+    controlFetch(`/api/v2/teams${path}`, options, coalesce);
 
 type Query = Record<string, string | number | boolean | undefined>;
 

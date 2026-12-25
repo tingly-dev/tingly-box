@@ -101,3 +101,8 @@ export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit, opt
     }
     return withCallerSignal(shared.then((res) => res.clone()), request.signal);
 };
+
+// For an openapi-fetch call that POSTs a read (`fetch: readOnlyFetch` in its
+// options): the client hands over a Request, so the flag rides on the fetch.
+export const readOnlyFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    coalescedFetch(input, init, { readOnly: true });

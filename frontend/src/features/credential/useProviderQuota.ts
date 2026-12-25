@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNotify } from '@/hooks/useNotify';
-import { fetchUIAPI } from '@/services/api';
+import { getQuota, quotaBatch, refreshAllQuotas as refreshAllQuotasApi, refreshQuota as refreshQuotaApi, spendQuotaReward } from '@/services/quotaApi';
 import type { ProviderQuota } from '@/types/quota';
 
 /** How a reward spend ended; `error` is a failure before the server could say. */
@@ -78,10 +78,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
     const before = new Map(revisions.current);
     setLoading(true);
     try {
-      const response = await fetchUIAPI('/provider-quota/batch', {
-        method: 'POST',
-        body: JSON.stringify({ provider_uuids: providerUuids }),
-      }, { readOnly: true });
+      const response = await quotaBatch(providerUuids);
 
       if (response.data) {
         const data: ProviderQuotaData = {};
@@ -113,7 +110,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
   const fetchQuota = useCallback(async (providerUuid: string): Promise<ProviderQuota | null> => {
     try {
       const before = revisions.current.get(providerUuid);
-      const response = await fetchUIAPI(`/provider-quota/${providerUuid}`);
+      const response = await getQuota(providerUuid);
 
       if (response && response.provider_uuid) {
         if (before === revisions.current.get(providerUuid)) applyQuota({ [providerUuid]: response }, 'cache');
@@ -136,9 +133,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
   const refreshQuota = useCallback(async (providerUuid: string): Promise<void> => {
     setRefreshing(prev => new Set(prev).add(providerUuid));
     try {
-      const usage = await fetchUIAPI(`/provider-quota/${providerUuid}/refresh`, {
-        method: 'POST',
-      });
+      const usage = await refreshQuotaApi(providerUuid);
       // A refused upstream still answers 200: an unreadable provider comes
       // back as a usage record carrying last_error. The error is not toasted —
       // it's visible via Details on the quota row — so the refresh stays quiet.
@@ -171,9 +166,9 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
       }
     };
     try {
-      const answer = await fetchUIAPI(`/provider-quota/${providerUuid}/rewards/${encodeURIComponent(rewardId)}/use`, { method: 'POST' });
+      const answer = await spendQuotaReward(providerUuid, rewardId);
       apply(answer);
-      return { status: answer.status, message: answer.message };
+      return { status: answer.status as RedeemOutcome['status'], message: answer.message };
     } catch (error) {
       const body = (error as { body?: { status?: RedeemOutcome['status']; message?: string; usage?: ProviderQuota } })?.body;
       if (body?.status) {
@@ -197,7 +192,7 @@ export function useProviderQuota(providers: Array<{ uuid: string; name?: string 
     if (uuids.length === 0) return;
     setRefreshing(new Set(uuids));
     try {
-      const response = await fetchUIAPI('/provider-quota/refresh', { method: 'POST' });
+      const response = await refreshAllQuotasApi();
       const missing = new Set(uuids);
       const data: ProviderQuotaData = {};
       if (Array.isArray(response?.data)) {

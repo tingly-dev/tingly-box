@@ -1,11 +1,11 @@
-import { fetchUIAPI } from '@/services/api';
+import { controlFetch } from '@/services/openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
 import { createDesignClient } from '@tingly-dev/tingly-design/client';
 
 import { backendSupports } from '@tingly-dev/tingly-design/contract';
 export const connect = async () => {
     if (await getApiBaseUrl() !== window.location.origin) throw new Error('Design requires a same-origin host');
-    await fetchUIAPI('/design/session', { method: 'POST' });
+    await controlFetch('/api/v1/design/session', { method: 'POST' });
     return createDesignClient({ baseUrl: `${window.location.origin}/api/v1/design/` });
 };
 

@@ -31,7 +31,7 @@ There is one Vite config: the Wails desktop build (`Taskfile.wails.yml`) runs `p
 
 ## Data loading
 
-Call the API through `api.*` / `controlApi` / `fetchUIAPI` (identical concurrent GETs are folded into one request there; a raw `fetch` is not), keep large libraries and locale bundles out of code reachable from `Layout`/`App`, and gate new pollers on `document.visibilityState`. Measure with `scripts/measure-data-loading.mjs`; numbers, the short-lived read cache and open candidates are in `.design/frontend-data-loading.md`.
+Call the control plane through `services/openapi.ts`: `controlRequest` (typed client, throws `ApiError` with `status`/`body`) in domain API modules such as `services/quotaApi.ts`, the `controlApi` envelope behind `api.*`, and `controlFetch` only for routes the spec does not declare (`.design/frontend-refactor.md` §5.5). Identical concurrent GETs are folded into one request there; a raw `fetch` is not. Keep large libraries and locale bundles out of code reachable from `Layout`/`App`, and gate new pollers on `document.visibilityState`. Measure with `scripts/measure-data-loading.mjs`; numbers, the short-lived read cache and open candidates are in `.design/frontend-data-loading.md`.
 
 ## Reuse existing hooks instead of hand-rolling
 

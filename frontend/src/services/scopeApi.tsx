@@ -1,5 +1,6 @@
 import {createContext, useContext, useMemo, type ReactNode} from 'react';
-import {api, fetchUIAPI} from './api';
+import {api} from './api';
+import {quotaBatch, refreshQuota} from './quotaApi';
 import {getControlApiClient, getControlApiHeaders} from './openapi';
 import {teamApi} from './teamApi';
 
@@ -82,8 +83,8 @@ export const scenarioScope: ScopeApi = {
     updateProviderModelsByUUID: (uuid) => api.updateProviderModelsByUUID(uuid),
     getWebToolSetup: () => api.getWebToolSetup(),
     getMCPConfig: () => api.getMCPConfig(),
-    quotaBatch: (uuids) => fetchUIAPI('/provider-quota/batch', {method: 'POST', body: JSON.stringify({provider_uuids: uuids})}, {readOnly: true}),
-    quotaRefresh: (uuid) => fetchUIAPI(`/provider-quota/${uuid}/refresh`, {method: 'POST'}),
+    quotaBatch: (uuids) => quotaBatch(uuids),
+    quotaRefresh: (uuid) => refreshQuota(uuid),
     listRequests: async (query) => {
         const [client, headers] = await rawClient();
         return client.GET('/api/v1/requests', {headers, params: {query: query as any}});
