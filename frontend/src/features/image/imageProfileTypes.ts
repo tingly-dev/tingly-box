@@ -1,6 +1,5 @@
 // Type-only: a profile stores reference images in the playground's shape, which is defined next to the
 // component that edits them. No runtime edge, so the nav can import this module without the page.
-// oxlint-disable-next-line no-restricted-imports
 import type { ReferenceImage } from './components/ImageGenReferenceImages';
 import type { ImageReasoningEffort, NativeImageOutput, Quality } from './ImageGenPlayground.types';
 

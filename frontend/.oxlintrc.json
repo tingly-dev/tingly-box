@@ -44,7 +44,6 @@
         "src/constants/**/*",
         "src/types/**/*",
         "src/styles/**/*",
-        "src/features/**/*",
         "src/layout/**/*",
         "src/shell/**/*"
       ],
