@@ -230,3 +230,27 @@ internal/textutil 或 project 内部 text.go   统一 clip/firstLine/oneLine/sho
 4. `project/handler.go` 的 Library/Files 组，以及 threads.go 的 ask/prompter 段，要不要按资源或主题移到独立文件？两者都不是因为体积。
 5. 只有测试使用的符号（`Threads.Send`、`Coordinator.StopTurn` 等）：删除并让测试走真实入口，还是改名成测试辅助函数保留？
 6. 合并 handler 的错误码（project 模块的部分 500 会变成 409 或 400）属于用户可见的变化，要单独批准吗？
+
+## 5 新包命名提案（2026-12-25，待讨论）
+
+用户选了 (b)：修复项加五个叶子包，但包名要重新讨论。原来提议的名字是 hub、gitx、github、workspace、links，本节给出替代名。schedule 和 sandbox 两个包不在这次范围内，继续留在核心包。
+
+取名原则：
+- 包名用来说明里面放的是什么。
+- 包名不和产品词汇撞车。产品词汇是固定的：Project、Thread、Library、Memory 等。另外 `.design/workspace.md` 里的 "workspace" 指线程工作区。
+- 包名不和导入的包名或常用变量名撞车，例如 `gh`、`repo`。
+- 导出名不重复包名（避免 `hub.Hub`、`github.GitHubRepo` 这种写法）。
+
+| 原提议 | 建议 | 备选 | 理由 |
+|---|---|---|---|
+| hub | **`live`** | `pubsub` | 只装 Hub 和 Event，就是 `.design/live-updates.md` 说的实时事件流。写出来是 `live.Hub`、`live.Event`。`events` 不合适，会和持久化的 `db.ThreadEvent` 混淆 |
+| gitx | **`gitcli`** | `gitrepo` | 内容是调用 git 命令行：worktree、分支检查、统计、diff。所有调用都带 `GIT_OPTIONAL_LOCKS=0`。`gitx` 看不出里面是什么。`repo` 和到处都有的 `repo` 变量冲突 |
+| github | **`github`**，同时去掉类型名里重复的前缀 | `ghclient` | 它是 GitHub 的接口加上 gh CLI 的实现，名字准确。类型改名：`GitHubRepo/Item/Rate/Credential` → `github.Repo/Item/Rate/Credential`，接口 `GitHub` → `github.Client`。不用 `gh`，因为 `gh` 是现有的字段名和参数名 |
+| workspace | **`projectfs`** | `projectdir` | 内容是 `Layout`（项目在磁盘上的布局：memory、library、skills、线程目录、设置文件），加上 library、上传和文件 tab 的文件读写操作。library 的操作都是 `Layout` 的方法，必须和 `Layout` 放在同一个包里。`workspace` 在设计文档里已经表示线程工作区。`library` 只覆盖其中一部分 |
+| links | **`threadlinks`**，类型 `Links` → `threadlinks.Tracker` | `prlinks` | 管的是线程开出的 issue 和 PR，对应 `db.ThreadLink` 和表 `thread_links`：创建、合并、定时刷新、审批闸门。`links` 太泛。`prlinks` 漏掉了 issue |
+
+已有的包不改名：
+- `internal/project`：39 个文件 import 它，handler 里已经约定别名 `rt`，改名的代价大于收益。
+- 截断和工具函数不建新包，只在 project 包内集中到 `text.go` 和 `fsutil.go`，避免出现 util 包。
+
+导出名去重前缀（例如 `GitHubRepo` → `Repo`）用 `tingly-go rename`，单独提 PR，不和搬移 PR 混在一起。
