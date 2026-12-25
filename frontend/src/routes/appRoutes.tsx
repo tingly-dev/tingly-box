@@ -91,7 +91,7 @@ const ProjectsProject = projectsRoute(projectsPages.project, {});
 const RemoteHostPage = lazy(() => import('@/features/remoteHosts/RemoteHostPage'));
 const MCPToolsPage = lazy(() => import('@/features/mcp/MCPToolsPage'));
 const MCPProfilesPage = lazy(() => import('@/features/mcp/MCPProfilesPage'));
-const HubPage = lazy(() => import('@/pages/HubPage'));
+const HubPage = lazy(() => import('@/features/hub/HubPage'));
 const MorePage = lazy(() => import('@/shell/MorePage'));
 
 // LegacyBotsRedirect keeps old bookmarks working: the per-platform
