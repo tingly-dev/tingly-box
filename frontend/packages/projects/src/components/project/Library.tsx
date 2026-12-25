@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Button, CircularProgress, IconButton, InputAdornment, LinearProgress, MenuItem, Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, LinearProgress, MenuItem, Select, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { SearchField } from '@tingly/ui/components/SearchField';
 import { useTranslation } from 'react-i18next';
 import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
-import { Delete, Description, Download, FileUnknown, Folder, FolderOpen, Link, Lock, Refresh, Search, UploadFile } from '../icons';
+import { Close, Delete, Description, Download, FileUnknown, Folder, FolderOpen, Link, Lock, Refresh, UploadFile } from '../icons';
 import { PreviewMenu } from '../attachments';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
@@ -400,42 +401,37 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
     };
     const downloadZip = (n: Node) => save(`/api/v1/projects/${projectId}/library/archive?path=${encodeURIComponent(n.path)}`, `${n.name}.zip`);
 
+    // The Threads tab's layout (`.design/projects-threads-tab.md`): the search on top, a toolbar under it, and only the list below scrolls.
+    const searchLabel = t(dirs ? 'projectFiles.filter' : 'library.search');
+    const toggle = { px: 1, py: 0.25, border: 0, borderRadius: radius.row, fontSize: fontSizes.sm, textTransform: 'none', whiteSpace: 'nowrap', color: 'text.secondary', '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' } } as const;
     return (
-        <Box sx={{ p: 1.5 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{t(dirs ? 'projectFiles.intro' : 'library.intro')}</Typography>
-                {!dirs && <ToggleButtonGroup
-                    size="small"
-                    exclusive
-                    value={scope}
-                    onChange={(_, v: SearchScope | null) => { if (v) setScope(v); }}
-                    aria-label={t('library.searchScope')}
-                    sx={{ flexShrink: 0 }}
-                >
-                    <ToggleButton value="tree" sx={{ py: 0.25, px: 1, fontSize: fontSizes.sm, textTransform: 'none' }}>{t('library.searchWholeTree')}</ToggleButton>
-                    <ToggleButton value="here" sx={{ py: 0.25, px: 1, fontSize: fontSizes.sm, textTransform: 'none' }}>{t('library.searchThisFolder')}</ToggleButton>
-                </ToggleButtonGroup>}
-            </Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <TextField
-                    size="small"
-                    variant="standard"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t(dirs ? 'projectFiles.filter' : 'library.search')}
+        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+            <Box sx={{ flexShrink: 0, px: 1.5, pt: 0.75 }}>
+                <SearchField fullWidth value={query} placeholder={searchLabel} onChange={(e) => setQuery(e.target.value)}
                     slotProps={{
-                        htmlInput: { 'aria-label': t(dirs ? 'projectFiles.filter' : 'library.search') },
-                        input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> },
-                    }}
-                    sx={{ flex: 1, minWidth: 0 }}
-                />
+                        htmlInput: { 'aria-label': searchLabel },
+                        input: { endAdornment: query && (
+                            <IconButton size="small" edge="end" aria-label={t('overview.clearSearch')} onClick={() => setQuery('')}><Close fontSize="small" /></IconButton>
+                        ) },
+                    }} />
+            </Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, px: 1.5, py: 0.75, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}>
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>
+                    {!dirs && (
+                        <ToggleButtonGroup exclusive size="small" value={scope} onChange={(_, v: SearchScope | null) => { if (v) setScope(v); }} aria-label={t('library.searchScope')} sx={{ gap: 0.25 }}>
+                            <ToggleButton value="tree" sx={toggle}>{t('library.searchWholeTree')}</ToggleButton>
+                            <ToggleButton value="here" sx={toggle}>{t('library.searchThisFolder')}</ToggleButton>
+                        </ToggleButtonGroup>
+                    )}
+                </Box>
                 <Select
                     size="small"
                     variant="standard"
+                    disableUnderline
                     value={sort}
                     onChange={(e) => changeSort(e.target.value as LibrarySort)}
                     inputProps={{ 'aria-label': t('library.sort') }}
-                    sx={{ fontSize: fontSizes.sm }}
+                    sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}
                 >
                     <MenuItem value="time-desc">{t('library.sortTimeDesc')}</MenuItem>
                     <MenuItem value="time-asc">{t('library.sortTimeAsc')}</MenuItem>
@@ -455,6 +451,8 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                     </Tooltip>
                 )}
             </Box>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', px: 1.5, py: 1 }}>
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>{t(dirs ? 'projectFiles.intro' : 'library.intro')}</Typography>
             {dir && (
                 // One line, clipped at the start so the project's own folder stays in view.
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
@@ -603,6 +601,7 @@ export function Library({ projectId, source = 'library', refreshKey: askedKey, f
                     </>
                 )}
             />
+            </Box>
             </Box>
             {!dirs && <DeleteFolderDialog projectId={projectId} folder={deleting} onClose={() => setDeleting(null)} onDeleted={onFolderDeleted} />}
             <LibraryPreview srcOf={fileSrc} file={preview} siblings={images} onNavigate={setPreview} onClose={() => setPreview(null)} onDownload={(p) => void download(p, p === preview?.path ? preview.name : undefined)} actions={previewMenu} />

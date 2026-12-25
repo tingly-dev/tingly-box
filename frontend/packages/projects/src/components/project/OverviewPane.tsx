@@ -93,7 +93,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             {/* Tabs only: a control of one view does not live in this row, where a narrow pane would squeeze it or a tab out. */}
-            <Box sx={{ borderBottom: docked || tab === 'library' || tab === 'files' || tab === 'bookmarks' ? 1 : 0, borderColor: 'divider' }}>
+            <Box sx={{ borderBottom: docked || tab === 'bookmarks' ? 1 : 0, borderColor: 'divider' }}>
                 <Tabs value={tab} onChange={(_, v) => pick(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1, minHeight: tabHeight, '& .MuiTab-root': { minHeight: tabHeight, minWidth: 0 } }}>
                     {needs && (
                         <Tab value="needs" aria-label={waiting > 0 ? t('needsYou.tabCount', { count: waiting }) : undefined}
@@ -107,7 +107,7 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                     {projectFiles && <Tab value="files" label={t('overview.projectFiles')} />}
                 </Tabs>
             </Box>
-            <Box sx={{ flex: 1, minHeight: 0, ...((tab === 'library' || tab === 'files' || tab === 'bookmarks') && { overflowY: 'auto', overflowX: 'hidden' }) }}>
+            <Box sx={{ flex: 1, minHeight: 0, ...(tab === 'bookmarks' && { overflowY: 'auto', overflowX: 'hidden' }) }}>
                 {tab === 'needs' && needs ? (
                     <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />
                 ) : tab === 'threads' ? (
