@@ -27,6 +27,18 @@ type ClientPool struct {
 	// server that owns it (SetVModelTransport). Virtual providers cannot be
 	// served until it is set.
 	vmodelTransport http.RoundTripper
+	// local is the in-process tingly-infer engine for local providers (see
+	// .design/local-inference.md). localErr records why it could not open.
+	local    LocalEngine
+	localErr error
+}
+
+// SetLocalInference installs the in-process engine local providers dispatch
+// to. A nil engine with a non-nil err makes every local request fail with
+// that setup error instead of dialling a network upstream.
+func (p *ClientPool) SetLocalInference(engine LocalEngine, err error) {
+	p.local = engine
+	p.localErr = err
 }
 
 // SetVModelTransport installs the transport virtual-model providers are
@@ -45,6 +57,9 @@ func NewClientPool() *ClientPool {
 // For Kimi Code OAuth providers, returns a KimiClient with special handling.
 // sessionID is resolved from ctx via typ.GetSessionID; pass context.Background() when no session is available.
 func (p *ClientPool) GetOpenAIClient(ctx context.Context, provider *typ.Provider, model string) OpenAIClientInterface {
+	if provider.IsLocal() {
+		return newLocalOpenAIClient(provider, model, p.local, p.localErr)
+	}
 	sessionID := typ.GetSessionID(ctx)
 	logrus.WithContext(ctx).Debugf("Creating OpenAI client for provider: %s, session: %s", provider.Name, sessionID.Value)
 
@@ -147,6 +162,9 @@ func (p *ClientPool) GetOpenAIClient(ctx context.Context, provider *typ.Provider
 // For Claude Code OAuth providers, returns a ClaudeClient with special handling.
 // sessionID is resolved from ctx via typ.GetSessionID; pass context.Background() when no session is available.
 func (p *ClientPool) GetAnthropicClient(ctx context.Context, provider *typ.Provider, model string) AnthropicClientInterface {
+	if provider.IsLocal() {
+		return newLocalAnthropicClient(provider, model, p.local, p.localErr)
+	}
 	sessionID := typ.GetSessionID(ctx)
 	logrus.WithContext(ctx).Debugf("Creating Anthropic client for provider: %s, session: %s", provider.Name, sessionID.Value)
 

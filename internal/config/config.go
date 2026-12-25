@@ -20,6 +20,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	"github.com/tingly-dev/tingly-box/internal/localinfer"
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -74,6 +75,10 @@ type Config struct {
 	// token, key passphrase, password and trusted host-key fingerprint are in
 	// remote_hosts.secrets.json (0600).
 	RemoteHosts []remotehost.HostConfig `json:"remote_hosts,omitempty" yaml:"remote_hosts,omitempty"`
+
+	// LocalInference configures local models served in-process by tingly-infer
+	// (.design/local-inference.md). Paths and runtime options are operator-owned.
+	LocalInference localinfer.Config `json:"local_inference,omitempty" yaml:"local_inference,omitempty"`
 
 	// Server settings
 	DefaultMaxTokens int  `json:"default_max_tokens"` // Default max_tokens for anthropic API requests

@@ -4,6 +4,7 @@ package ai
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -273,6 +274,16 @@ func OpenAIEndpointModeForIssuer(issuer Issuer) OpenAIEndpointMode {
 // dispatch path does not special-case it.
 func (p *Provider) IsVirtual() bool {
 	return p != nil && p.AuthType == AuthTypeVirtual
+}
+
+// LocalInferenceBase marks a provider served in-process by tingly-infer
+// (.design/local-inference.md). It is never dialled as a network URL.
+const LocalInferenceBase = "infer://local"
+
+// IsLocal reports whether this provider is dispatched to the in-process local
+// inference engine instead of an HTTP client.
+func (p *Provider) IsLocal() bool {
+	return p != nil && strings.HasPrefix(p.APIBase, "infer://")
 }
 
 // IsBuiltin reports whether this provider was seeded by the system and is
