@@ -2,22 +2,19 @@ package imagegen
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// New builds a native image generation Client for the given provider. It only
-// serves vendors with a bespoke (non-OpenAI) image API — currently DashScope
-// and MiniMax. The model argument is the already-routed upstream model id; it
-// is not used for vendor selection (that is host-based) but adapters may read
-// it.
-//
-// OpenAI-compatible and Codex providers are NOT served here: client.OpenAIClient
-// and client.CodexClient handle those on their own native paths. New returns
-// ErrUnsupported for them, which in practice signals a routing bug since the
-// caller is expected to dispatch only DashScope / MiniMax here.
+// New builds a native generation adapter. SDK routes return ErrUnsupported.
 func New(provider *typ.Provider, model string) (Client, error) {
+	return NewWithHTTPClient(provider, model, http.DefaultClient)
+}
+
+// NewWithHTTPClient lets native adapters borrow the provider transport.
+func NewWithHTTPClient(provider *typ.Provider, model string, httpClient *http.Client) (Client, error) {
 	if provider == nil {
 		return nil, fmt.Errorf("imagegen: nil provider")
 	}
@@ -27,9 +24,14 @@ func New(provider *typ.Provider, model string) (Client, error) {
 
 	switch vendor {
 	case VendorDashScope:
-		return newDashScopeClient(provider)
+		return dashScopeWithHTTPClient(provider, httpClient)
 	case VendorMinimax:
 		return newMinimaxClient(provider)
+	case VendorGoogle, VendorOpenRouter, VendorSiliconFlow, VendorTogether, VendorModelScope:
+		if httpClient == nil {
+			httpClient = http.DefaultClient
+		}
+		return &generationClient{provider: provider, vendor: vendor, httpClient: httpClient}, nil
 	default:
 		return nil, fmt.Errorf("%w: provider %s (api_base=%s)", ErrUnsupported, provider.Name, provider.APIBase)
 	}
