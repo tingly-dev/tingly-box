@@ -208,7 +208,7 @@ authorize(provider_uuid) ──▶ SessionState.TargetProviderUUID
 | `ai/oauth/zcode.go` | ZCode (GLM Coding Plan) server-poll login + credential resolver; `zcode-oauth.md` |
 | `ai/oauth/workbuddy.go`, `serverpoll.go` | WorkBuddy server-poll login + refresh; the issuer-neutral server-poll entry point; `workbuddy-oauth.md` |
 | `internal/config/provider.go` | `AddProvider` / `UpdateProvider` / `DeleteProvider` + rule cleanup |
-| `frontend/src/components/OAuthDialog.tsx` | provider picker + direct/re-auth mode (`reauthProviderUuid`) |
+| `frontend/src/features/provider/OAuthDialog.tsx` | provider picker + direct/re-auth mode (`reauthProviderUuid`) |
 | `frontend/src/components/OAuthTable.tsx` | provider list, expiry display, Refresh / Reauthorize actions |
 | `frontend/src/pages/CredentialPage.tsx` | wiring: reauthorize, refresh-failure prompt |
 | `frontend/src/services/api.ts` | `oauthAuthorize` (`provider_uuid`), `oauthRefresh` (error normalization) |

@@ -108,7 +108,7 @@ export const appRoutes: RouteObject[] = createRoutesFromElements(
         <Route path="/login" element={<Login />} />
         <Route path="/login/:token" element={<Login />} />
         {/* Opened only by the server's headless Chrome to draw linked pages; its
-            Design session cookie is its only credential (pages/design/RenderPage). */}
+            Design session cookie is its only credential (features/design/RenderPage). */}
         <Route path="/design-render" element={<DesignRenderPage />} />
         {/* Resolve the landing before mounting the sidebar for the first time. */}
         <Route path="/" element={<ProtectedRoute><AgentLanding /></ProtectedRoute>} />

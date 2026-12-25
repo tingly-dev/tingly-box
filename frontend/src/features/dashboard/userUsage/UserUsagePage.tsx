@@ -121,7 +121,7 @@ function UsageScope({ teamId }: { teamId?: string }) {
     } = useUserUsageData(range, teamId);
 
     // Each axis owns its own search/sort/pagination/selection/detail-load
-    // lifecycle via the shared hook — see components/dashboard/RosterAxis.tsx.
+    // lifecycle via the shared hook — see features/dashboard/RosterAxis.tsx.
     // Team rows drill into a scoped page instead of loading another detail table.
     const teamAxis = useRosterAxis<TeamUsageRow, AggregatedStat, TimeRange>({
         roster: teamRoster,

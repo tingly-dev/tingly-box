@@ -210,7 +210,7 @@ page's `loading` flag: `PageLayout` unmounted the whole page (blank for
 remounted (another `GET /config`), the quota hook re-read every provider when
 the count changed, and the scroll position went back to the top.
 
-`pages/credential/useCredentialList.ts` now owns the list. Only the first read
+`features/credential/useCredentialList.ts` now owns the list. Only the first read
 shows the loading state. Toggle and delete change the row at once and put it
 back (in its old place) if the server refuses; edit applies the provider the
 `PUT` answers with (`useProviderEditDialog`'s `onUpdated` gets it); a token

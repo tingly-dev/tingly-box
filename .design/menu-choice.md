@@ -32,21 +32,21 @@ shares. Menus pass only their label/description sizes.
 
 | Menu | Where | Before → after |
 |---|---|---|
-| Session model + profile (`ModelProfileSelect`) | `src/components/claudeCode/ModelProfileSelect.tsx` | check on the right, drill-down text misaligned → check in the left slot, route/back icons in the same slot, chevron trailing |
+| Session model + profile (`ModelProfileSelect`) | `src/features/projects/claudeCode/ModelProfileSelect.tsx` | check on the right, drill-down text misaligned → check in the left slot, route/back icons in the same slot, chevron trailing |
 | Model (`ModelPicker`) | `packages/projects/src/components/ModelPicker.tsx` | check right → left |
 | Thinking effort (`EffortPicker`) | `packages/projects/src/components/EffortPicker.tsx` | check right → left |
-| Thinking effort (rule/plugin panel) | `src/components/flags/ThinkingEffortControl.tsx` | check right → left |
-| Plugin dropdown (`PluginSelect`) | `src/components/flags/PluginSelect.tsx` | check right → left |
-| Vision proxy (`VisionProxyControl`) | `src/components/flags/VisionProxyControl.tsx` | check right → left |
+| Thinking effort (rule/plugin panel) | `src/features/routing/flags/ThinkingEffortControl.tsx` | check right → left |
+| Plugin dropdown (`PluginSelect`) | `src/features/routing/flags/PluginSelect.tsx` | check right → left |
+| Vision proxy (`VisionProxyControl`) | `src/features/routing/flags/VisionProxyControl.tsx` | check right → left |
 | Permission mode (`PermissionModeSelect`) | `packages/projects/src/components/workdir/PermissionModeSelect.tsx` | no check (highlight only) → left check |
 | Custom-value select (`SelectWithCustom`, covers auto-answer + log limit) | `packages/ui/src/components/SelectWithCustom.tsx` | no check → left check |
 | Folder picker (`FolderPicker`) | `packages/projects/src/components/workdir/FolderPicker.tsx` | no check → left check; add-folder row uses the same slot |
 | Placement menu (`PlacementMenu`) | `packages/projects/src/components/workspace/PlacementMenu.tsx` | check right → left |
 | Workspace model / profile selects | `src/components/claudeCode/ModelSelect.tsx`, `ProfileSelect.tsx` | no check → left check |
-| Rule 1M-context / endpoint menus | `src/components/ModelRequestHeader.tsx` | no check → left check |
-| Credential sort menu | `src/pages/credential/CredentialPage.tsx` | check far right → left |
-| Quota sort menu | `src/components/ProviderQuotaPanel.tsx` | no check → left check |
-| Bench content-template menu | `src/pages/bench/BenchAxes.tsx` | no check → left check |
+| Rule 1M-context / endpoint menus | `src/features/routing/ModelRequestHeader.tsx` | no check → left check |
+| Credential sort menu | `src/features/credential/CredentialPage.tsx` | check far right → left |
+| Quota sort menu | `src/features/credential/ProviderQuotaPanel.tsx` | no check → left check |
+| Bench content-template menu | `src/features/bench/BenchAxes.tsx` | no check → left check |
 | Settings language select | `packages/projects/src/pages/SettingsPage.tsx` | no check → left check |
 
 ## Exempt (and why)

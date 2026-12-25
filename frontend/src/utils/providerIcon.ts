@@ -7,7 +7,7 @@ export interface IconSource {
     oauth_detail?: { provider_type?: string; issuer?: string };
 }
 
-// OAuth issuer ids (see components/oauth/fallbackProviders.tsx) whose name
+// OAuth issuer ids (see features/provider/oauth/fallbackProviders.tsx) whose name
 // isn't already a ProviderIcon key.
 const OAUTH_ISSUER_ICON: Record<string, string> = {
     claude_code: 'claudecode',

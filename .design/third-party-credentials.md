@@ -149,7 +149,7 @@ Wiring / gotchas:
   `{kind:'cloud', presetId}` → `useProviderDialog.onCloud`. Every surface that
   renders the picker must handle the cloud kind — wired on `CredentialPage`,
   `ConnectProviderFlow`, `Onboarding`, and scenario `TemplatePage`.
-- Dialog: `components/cloud/CloudProviderDialog.tsx` (separate from the
+- Dialog: `features/provider/cloud/CloudProviderDialog.tsx` (separate from the
   protocol-slot `ProviderFormDialog`, like OAuth's `OAuthDialog`). Fields come from
   `cloudCredentialSchema.ts` (per-`auth_type` field schema + `buildCloudApiBase`,
   the code-side mirror of `ai.CredentialSchema`); the card identity (name/icon/
@@ -230,7 +230,7 @@ leads with access-key/secret, bearer optional; encryption deferred.
 | `internal/client/{openai,anthropic,google}.go`, `pool.go` | Skip empty key / Vertex config branch / dispatch |
 | `internal/server/module/provider/{types,handler}.go` | `credential` field; validate/mask; auth_type whitelist |
 | `internal/catalog/providers.json`, `provider_catalog.go` | Cloud templates; `APIStyle` + api_style-aware matching |
-| `frontend/src/components/cloud/{CloudProviderDialog.tsx,cloudCredentialSchema.ts}` | Cloud add dialog + field schema |
-| `frontend/src/components/ConnectProviderDialog.tsx`, `services/serviceProviders.ts`, `hooks/useProviderDialog.tsx`, `components/AuthTypeBadge.tsx` | Picker section, cloud accessors, routing, badges |
+| `frontend/src/features/provider/cloud/{CloudProviderDialog.tsx,cloudCredentialSchema.ts}` | Cloud add dialog + field schema |
+| `frontend/src/features/provider/ConnectProviderDialog.tsx`, `services/serviceProviders.ts`, `hooks/useProviderDialog.tsx`, `features/model-select/AuthTypeBadge.tsx` | Picker section, cloud accessors, routing, badges |
 | `libs/anthropic-sdk-go/{bedrock,vertex}`, `libs/openai-go/azure`, `libs/go-genai` | Vendored cloud adapters |
 </content>

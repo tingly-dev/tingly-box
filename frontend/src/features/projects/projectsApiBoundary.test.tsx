@@ -77,8 +77,7 @@ describe('profile and model reads of the Projects UI', () => {
 // its pages (the host shell and slots, and the picker they render).
 const sources = {
     ...import.meta.glob('/packages/projects/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
-    ...import.meta.glob('@/pages/projects/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
-    ...import.meta.glob('@/components/claudeCode/ModelProfileSelect.tsx', { query: '?raw', import: 'default', eager: true }),
+    ...import.meta.glob('@/features/projects/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
 } as Record<string, string>;
 
 describe('the Projects UI source', () => {
