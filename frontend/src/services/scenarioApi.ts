@@ -62,7 +62,7 @@ export const scenarioApi = {
             // an older instance): read the flags one by one instead. The
             // existence of a route is a property of the server, so this is
             // decided once rather than probed on every read.
-            const bools = ['unified', 'separate', 'skip_usage', 'guardrails', 'skill_ide', 'projects'];
+            const bools = ['skip_usage', 'guardrails', 'skill_ide', 'projects'];
             const strings = ['thinking_effort', 'recording_v2', 'custom_user_agent', 'web_tool', 'mcp_profile'];
             const [boolResults, stringResults] = await Promise.all([
                 Promise.all(bools.map(x => fetchScenarioFlag(scenario, x))),
@@ -94,7 +94,7 @@ export const scenarioApi = {
         }));
     },
 
-    // Claude Code model slots with a rule of their own in unified mode.
+    // Claude Code model slots with a rule of their own.
     // `scenario` is claude_code or a profile (claude_code:<id>).
     getClaudeCodeSlots: async (scenario: string): Promise<any> => {
         return controlApi((client, headers) => client.GET('/api/v1/scenario/{scenario}/claude-code/slots', {

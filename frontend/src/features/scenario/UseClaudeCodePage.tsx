@@ -31,7 +31,7 @@ const claudeCode: AgentPageDescriptor = {
     connection: { compact: true, apiKeyRow: true, baseUrlRow: true },
     clientConfigTool: 'claude',
     context1M: true,
-    slotRouting: { unifiedRuleUuid: 'builtin:claude_code:cc' },
+    slotRouting: { defaultRuleUuid: 'builtin:claude_code:cc' },
     useProfileRow: true,
     launchCommandRow: true,
     setup: {

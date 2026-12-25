@@ -57,12 +57,12 @@ export const routingHandlers: RequestHandler[] = [
         const rules = scenario ? getMockRulesForScenario(scenario) : Object.values(mockV1Rules).flat()
         return HttpResponse.json({ success: true, data: rules })
     }),
-    // Scenario config (per-scenario UI prefs incl. unified vs. separate mode)
+    // Scenario config (per-scenario UI prefs)
     http.get('/api/v1/scenario/:scenario', ({ params }) => {
         const { scenario } = params as { scenario: string }
         return HttpResponse.json({
             success: true,
-            data: { scenario, config_mode: 'unified' },
+            data: { scenario, flags: {} },
         })
     }),
     http.post('/api/v1/scenario/:scenario', async ({ params, request }) => {
@@ -79,7 +79,7 @@ export const routingHandlers: RequestHandler[] = [
             data: {
                 scenario,
                 // Mock mode keeps the gated features on so their pages are screenshot-able.
-                flags: { unified: true, separate: false, skip_usage: false, guardrails: true, skill_ide: true, projects: true },
+                flags: { skip_usage: false, guardrails: true, skill_ide: true, projects: true },
                 string_flags: Object.fromEntries(stringFlags.map((flag) => [flag, mockScenarioStringFlags.get(`${scenario}/${flag}`) ?? ''])),
             },
         })

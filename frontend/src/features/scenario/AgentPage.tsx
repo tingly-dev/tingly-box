@@ -115,12 +115,8 @@ export interface AgentPageDescriptor {
 	renderBeforeRules?: (slot: AgentPageSlot) => React.ReactNode;
     /** Optional scenario-specific content shown immediately below routing rules. */
     renderAfterRules?: (slot: AgentPageSlot) => React.ReactNode;
-    /**
-     * Fixed model slots (Claude Code): a Unified / Separate switch in the
-     * header decides which rules are shown; rules can't be added, removed or
-     * switched off, since each one backs a slot.
-     */
-    slotRouting?: { unifiedRuleUuid: string };
+    /** Show the default rule and each slot with its own rule. */
+    slotRouting?: { defaultRuleUuid: string };
     /** Offer the "Use profile" row on the default config (Claude Code's main scenario only). */
     useProfileRow?: boolean;
     /** Show the `tingly-box profile default` launch command (Claude Code's main scenario only). */
@@ -157,7 +153,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     const { scenario, setup, install, headerLinks, slotRouting, connection } = agent;
 
     // Rules: the scenario's own, or — with slot routing — the set for the current mode.
-    const slots = useSlotRouting(scenario, slotRouting?.unifiedRuleUuid ?? '', !!slotRouting);
+    const slots = useSlotRouting(scenario, slotRouting?.defaultRuleUuid ?? '', !!slotRouting);
     const slotList = slotRouting ? slots.slots : undefined;
     const internal = useScenarioPageInternal(scenario, { skipRules: !!slotRouting || !!agent.directModels });
     const { notification, showNotification, copyToClipboard, baseUrl, loadRules } = internal;

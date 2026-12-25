@@ -124,8 +124,8 @@ func (h *Handler) GetScenarioFlag(c *gin.Context) {
 	}
 
 	flag := c.Param("flag")
-	if flag == "" {
-		apierr.Failure(c, http.StatusBadRequest, "Flag parameter is required")
+	if !constant.IsScenarioBoolFlag(flag) {
+		apierr.Failure(c, http.StatusBadRequest, "Unknown scenario flag: "+flag)
 		return
 	}
 
@@ -162,8 +162,8 @@ func (h *Handler) GetScenarioFlags(c *gin.Context) {
 		return
 	}
 
-	bools := make([]string, 0, 3+len(constant.KnownExtensionBoolFlags))
-	bools = append(bools, constant.FlagUnified, constant.FlagSeparate, constant.FlagSkipUsage)
+	bools := make([]string, 0, 1+len(constant.KnownExtensionBoolFlags))
+	bools = append(bools, constant.FlagSkipUsage)
 	for name := range constant.KnownExtensionBoolFlags {
 		bools = append(bools, name)
 	}
@@ -196,8 +196,8 @@ func (h *Handler) SetScenarioFlag(c *gin.Context) {
 	}
 
 	flag := c.Param("flag")
-	if flag == "" {
-		apierr.Failure(c, http.StatusBadRequest, "Flag parameter is required")
+	if !constant.IsScenarioBoolFlag(flag) {
+		apierr.Failure(c, http.StatusBadRequest, "Unknown scenario flag: "+flag)
 		return
 	}
 
@@ -509,7 +509,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 			return
 		}
 	}
-	if err := h.config.UpdateProfile(scenario, profileID, req.Name, req.Unified); err != nil {
+	if err := h.config.UpdateProfile(scenario, profileID, req.Name); err != nil {
 		apierr.Failure(c, http.StatusBadRequest, err.Error())
 		return
 	}

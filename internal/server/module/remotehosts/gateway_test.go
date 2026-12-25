@@ -87,7 +87,7 @@ func (f *fakeRemote) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/v1/projects/profiles":
 		j(`{"profiles":[{"id":"p1","name":"remote work"}]}`)
 	case r.URL.Path == "/api/v1/projects/profiles/models":
-		j(`{"unified":false,"tiers":[{"alias":"","model":"glm"}]}`)
+		j(`{"tiers":[{"alias":"","model":"glm"}]}`)
 	case r.URL.Path == "/api/v1/projects/events":
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {

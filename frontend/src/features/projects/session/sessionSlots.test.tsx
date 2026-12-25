@@ -30,7 +30,6 @@ vi.mock('@tingly/projects', async (actual) => ({
     launchProfiles: {
         list: async () => [{ id: 'p1', name: 'Profile one' }],
         models: async (profile: string) => ({
-            unified: false,
             tiers: [{ alias: '', model: 'cc', provider_name: 'A', provider_model: `${profile || 'main'}-default` },
                 ...(profile ? [{ alias: 'opus', model: 'opus', provider_name: 'B', provider_model: 'glm' }] : [])],
         }),

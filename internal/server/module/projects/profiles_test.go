@@ -31,7 +31,6 @@ func TestHostServesTheProfileAPI(t *testing.T) {
 	require.NoError(t, err)
 	got, err := h.ProfileModels(ctx, p.ID)
 	require.NoError(t, err)
-	assert.Equal(t, want.Unified, got.Unified)
 	require.Len(t, got.Tiers, len(want.Tiers))
 	for i := range want.Tiers {
 		assert.Equal(t, want.Tiers[i].Alias, got.Tiers[i].Alias)

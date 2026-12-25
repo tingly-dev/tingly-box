@@ -26,10 +26,9 @@ type ScenarioUpdateRequest struct {
 	Flags    typ.ScenarioFlags `json:"flags" binding:"required"`
 }
 
-// ProfileCreateRequest represents the request to create or rename a profile
+// ProfileCreateRequest represents the request to create a profile
 type ProfileCreateRequest struct {
-	Name    string `json:"name" binding:"required"`
-	Unified bool   `json:"unified,omitempty"` // Deprecated and ignored: Claude Code has no modes (TEP-2197)
+	Name string `json:"name" binding:"required"`
 }
 
 // ProfileDuplicateRequest represents the request to copy a profile
@@ -39,8 +38,8 @@ type ProfileDuplicateRequest struct {
 
 // ProfileUpdateRequest represents the request to update a profile
 type ProfileUpdateRequest struct {
-	Name    string `json:"name,omitempty"`
-	Unified *bool  `json:"unified,omitempty"` // Pointer to distinguish zero from unset; nil = no change
+	Name string `json:"name,omitempty"`
+
 	// MCPProfile is the MCP profile a Claude Code profile's launches connect
 	// to ("" = none); nil = no change.
 	MCPProfile *string `json:"mcp_profile,omitempty"`
@@ -86,7 +85,7 @@ type ScenarioFlagResponse struct {
 	Success bool `json:"success" example:"true"`
 	Data    struct {
 		Scenario typ.RuleScenario `json:"scenario" example:"claude_code"`
-		Flag     string           `json:"flag" example:"unified"`
+		Flag     string           `json:"flag" example:"skip_usage"`
 		Value    bool             `json:"value" example:"true"`
 	} `json:"data"`
 }
@@ -125,7 +124,7 @@ type ClaudeCodeSlotRequest struct {
 }
 
 // ClaudeCodeSlotsData lists the slots that have a rule of their own in a
-// unified-mode Claude Code scenario; Rule is the toggled slot's rule.
+// Claude Code scenario; Rule is the toggled slot's rule.
 type ClaudeCodeSlotsData struct {
 	Slots []string  `json:"slots"`
 	Rule  *typ.Rule `json:"rule,omitempty"`

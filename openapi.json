@@ -11650,8 +11650,8 @@
         "tags": [
           "scenarios"
         ],
-        "summary": "List the Claude Code model slots that have a rule of their own in unified mode (main routing or a profile)",
-        "description": "List the Claude Code model slots that have a rule of their own in unified mode (main routing or a profile)",
+        "summary": "List the Claude Code model slots that have a rule of their own (main routing or a profile)",
+        "description": "List the Claude Code model slots that have a rule of their own (main routing or a profile)",
         "operationId": "apiV1ScenarioScenarioClaude-codeSlotsGet",
         "parameters": [
           {
@@ -11683,8 +11683,8 @@
         "tags": [
           "scenarios"
         ],
-        "summary": "Give a Claude Code model slot a rule of its own in unified mode (enabled), or hand it back to the main rule",
-        "description": "Give a Claude Code model slot a rule of its own in unified mode (enabled), or hand it back to the main rule",
+        "summary": "Give a Claude Code model slot a rule of its own (enabled), or hand it back to the main rule",
+        "description": "Give a Claude Code model slot a rule of its own (enabled), or hand it back to the main rule",
         "operationId": "apiV1ScenarioScenarioClaude-codeSlotsSlotPut",
         "parameters": [
           {
@@ -19406,14 +19406,9 @@
             "items": {
               "$ref": "#/components/schemas/ClaudeCodeModelTier"
             }
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
-          "unified",
           "tiers"
         ]
       },
@@ -23195,14 +23190,9 @@
             "items": {
               "$ref": "#/components/schemas/LaunchModelTier"
             }
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
-          "unified",
           "tiers"
         ]
       },
@@ -26900,10 +26890,6 @@
           "name": {
             "type": "string",
             "description": "Field name"
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         },
         "required": [
@@ -26986,10 +26972,6 @@
           "name": {
             "type": "string",
             "description": "Field name"
-          },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
           }
         }
       },
@@ -29751,7 +29733,7 @@
               "flag": {
                 "type": "string",
                 "description": "Field flag",
-                "example": "unified"
+                "example": "skip_usage"
               },
               "scenario": {
                 "type": "string",
@@ -29816,10 +29798,6 @@
             "type": "string",
             "description": "Field recording_v2"
           },
-          "separate": {
-            "type": "boolean",
-            "description": "Field separate"
-          },
           "skip_usage": {
             "type": "boolean",
             "description": "Field skip_usage"
@@ -29832,19 +29810,11 @@
             "type": "string",
             "description": "Field thinking_effort"
           },
-          "unified": {
-            "type": "boolean",
-            "description": "Field unified"
-          },
           "web_tool": {
             "type": "string",
             "description": "Field web_tool"
           }
-        },
-        "required": [
-          "unified",
-          "separate"
-        ]
+        }
       },
       "ScenarioFlagsData": {
         "type": "object",
