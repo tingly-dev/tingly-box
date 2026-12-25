@@ -33,6 +33,7 @@ import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
 import { api } from '@/services/api';
 import { downloadImage, slugify } from '@/utils/download';
 import { isPromptFile, partitionDroppedFiles, readPromptFile } from '../utils/promptFile';
+import { ImageStart } from './ImageStart';
 import ImageSliceDialog from './ImageSliceDialog';
 import ImageGenGalleryDialog from './ImageGenGalleryDialog';
 import ImageGenLightbox from './ImageGenLightbox';
@@ -43,14 +44,17 @@ import { useImageGenRuns } from './useImageGenRuns';
 import { useImageGenLightbox } from './useImageGenLightbox';
 import { downloadStem, formatBytes, runImage } from './imageGenSession';
 import ImageModelPicker from './ImageModelPicker';
+import { outputError } from './outputSettings';
 import { ImageOutputControls } from './ImageOutputControls';
 import { imageModelOptions } from './imageModelRules';
 import MaskEditorDialog from './MaskEditorDialog';
 import SketchCanvasDialog from './SketchCanvasDialog';
 import { createImageProfile, removeImageProfile, updateImageProfile } from '../imageProfileStore';
-import { DEFAULT_DRAWING_ID, newPromptId, type ImageProfile, type ProfilePrompt } from '../imageProfileTypes';
+import { DEFAULT_DRAWING_ID, type ImageProfile, type ProfilePrompt } from '../imageProfileTypes';
 import { PromptEditorCopyButton, PromptEditorField, PromptPanelField } from './PromptFields';
-import { usePromptFilled, usePromptStore } from './usePromptStore';
+import { ImageSizePicker } from './ImageSizePicker';
+import { usePromptGroups } from './usePromptGroups';
+import { usePromptFilled } from './usePromptStore';
 import ProfilePromptTabs from '../profiles/ProfilePromptTabs';
 import { deriveLabel } from '../profiles/promptLabel';
 import { dropProfileSession } from './useImageGenRuns';
@@ -61,14 +65,11 @@ import type { ImageAsset } from '../library/assetTypes';
 import type { ReferenceImage } from './ImageGenReferenceImages';
 import { PromptAssistant } from '../prompt/PromptAssistant';
 import BatchDialog from './BatchDialog';
+import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 const TextPlus = tablerMui(IconTextPlus);
 const Writing = tablerMui(IconWriting);
-const IMAGE_SIZE_PRESETS = [
-    '256x256', '512x512', '1024x1024', '1024x1792',
-    '1792x1024', '1024x1536', '1536x1024', 'auto',
-];
 import type {
     GenerationRun,
     ImageReasoningEffort,
@@ -89,12 +90,17 @@ import { IMAGE_PROFILE_INTRO_SEEN_KEY } from '@/utils/onboardingFlags';
 // at its use).
 const PROMPT_FIELD_SX = {
     flex: { lg: 1 },
-    minHeight: 0,
+    minHeight: 158,
     display: 'flex',
     '& .MuiInputBase-root': {
         flex: 1,
         minHeight: 0,
         alignItems: 'flex-start',
+        position: 'relative',
+        pb: 5,
+    },
+    '& .MuiInputAdornment-root': {
+        position: 'absolute', bottom: 16, right: 14, height: 28, maxHeight: 'none',
     },
     // The textarea autosizes to its content with an inline
     // height; inside a fixed-height column it has to be the
@@ -104,6 +110,7 @@ const PROMPT_FIELD_SX = {
         flex: 1,
         alignSelf: 'stretch',
         height: { lg: 'auto !important' },
+        maxHeight: { xs: 230, lg: 'none' },
         minHeight: 0,
         boxSizing: 'border-box',
         overflowY: 'auto !important',
@@ -113,15 +120,6 @@ const PROMPT_FIELD_SX = {
     },
 } as const;
 
-// The prompts with `text` folded into prompt `id`; the same array back when nothing changed.
-const withText = (prompts: ProfilePrompt[], id: string, text: string) => (
-    prompts.some((item) => item.id === id && item.text !== text)
-        ? prompts.map((item) => (item.id === id ? { ...item, text } : item))
-        : prompts
-);
-
-// Pause after the last keystroke before the prompt is saved into the profile.
-const PROMPT_SAVE_DELAY_MS = 600;
 const HISTORY_STRIP_VISIBLE = 6;
 
 interface ImageGenPlaygroundCardProps {
@@ -142,7 +140,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     showNotification,
     profile,
 }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const phone = usePhoneShell();
     const navigate = useNavigate();
     // The picker's order, so the default is the first pair it shows.
@@ -150,18 +148,11 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
 
     const [selectedModel, setSelectedModel] = useState(profile?.model ?? '');
     const model = models.includes(selectedModel) ? selectedModel : (models[0] ?? '');
-    // The blank workbench also supports groups before its first submission.
-    const [profilePrompts, setProfilePrompts] = useState<ProfilePrompt[]>(profile?.prompts ?? [{ id: 'p1', name: '', text: '' }]);
-    const [activePromptId, setActivePromptId] = useState(profile?.activePromptId ?? 'p1');
-    // The prompt text lives in its own store (usePromptStore.ts): keeping it in
-    // this card's state would re-render the whole card on every keystroke.
     const location = useLocation();
     // A prompt handed over by another page (Image to Prompt's "Use in
     // Playground") fills the free-text field; a profile keeps its own.
     const handedPrompt = profile ? undefined : (location.state as { prompt?: string } | null)?.prompt;
-    const promptStore = usePromptStore(
-        profile?.prompts.find((item) => item.id === profile.activePromptId)?.text ?? handedPrompt ?? '',
-    );
+    const { profilePrompts, activePromptId, promptStore, syncedPrompts, tabActions } = usePromptGroups(profile, handedPrompt);
     const { set: setPrompt, get: getPrompt } = promptStore;
     // Taken once: a reload should not put it back over what was typed since.
     useEffect(() => {
@@ -174,14 +165,11 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     const [batch, setBatch] = useState<ProfilePrompt[] | null>(null);
     const [promptEditorOpen, setPromptEditorOpen] = useState(false);
     const [size, setSize] = useState(profile?.size ?? 'auto');
-    const [customSizeOpen, setCustomSizeOpen] = useState(false);
-    const [customWidth, setCustomWidth] = useState('');
-    const [customHeight, setCustomHeight] = useState('');
-    const [customSizeError, setCustomSizeError] = useState(false);
     const [quality, setQuality] = useState<Quality>(profile?.quality ?? 'auto');
     const [reasoningEffort, setReasoningEffort] = useState<ImageReasoningEffort>(profile?.reasoningEffort ?? 'auto');
     const [output, setOutput] = useState<NativeImageOutput | undefined>(profile?.output);
-    const [count, setCount] = useState(profile?.count ?? 1);
+    const [requestedCount, setCount] = useState(profile?.count ?? 1);
+    const count = output?.format === 'svg' ? 1 : requestedCount;
     // Where generated images land on disk — read-only, shown so the user can
     // navigate there themselves; this page never opens it for them.
     const [outputDir, setOutputDir] = useState('');
@@ -198,7 +186,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         runs,
         imported,
         pendingCount,
-        historyTrackRef,
         clearSession,
         copyRunToProfile,
         runGeneration,
@@ -272,9 +259,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         handleLightboxKeyDown,
     } = useImageGenLightbox(runs, lightboxReferences);
 
-    // Reusing a run refills this panel; on a narrow layout it sits above the
-    // results strip and off-screen, so the refilled form is scrolled back
-    // into view instead of leaving the user to wonder where the request went.
+    // On narrow screens the preview and controls are stacked. Reveal the destination of each action.
+    const resultsRef = useRef<HTMLDivElement>(null);
     const controlsPanelRef = useRef<HTMLDivElement>(null);
     const promptFileInputRef = useRef<HTMLInputElement>(null);
     const { copied: promptCopied, copy: copyPrompt } = useCopyFeedback();
@@ -303,6 +289,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     // The overview: the strip answers "what is happening now", this answers
     // "where is the one I made twenty images ago" without dragging a scrollbar.
     const [galleryOpen, setGalleryOpen] = useState(false);
+    const [previewMask, setPreviewMask] = useState<SelectedImage | null>(null);
     const [sliceTarget, setSliceTarget] = useState<SelectedImage | null>(null);
 
     const handleRemoveImport = useCallback((id: string) => {
@@ -327,7 +314,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             unreadable: t('playground.promptFileUnreadable', { defaultValue: 'Could not read {{name}}', name: result.name }),
         } as const;
         showNotification(messages[result.reason], 'warning');
-    }, [showNotification, t]);
+    }, [setPrompt, showNotification, t]);
 
     // Routes a drop by what was dropped: a text file becomes the prompt, the
     // images go wherever this drop target sends images.
@@ -375,58 +362,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [showNotification, t]);
 
     const profileId = profile?.id;
+    const [settingsOpen, setSettingsOpen] = useState(false);
     const reserved = profileId === DEFAULT_DRAWING_ID;
-    // The field edits the active saved prompt in place. Typing must stay cheap:
-    // keystrokes only touch the prompt store; the text is copied into the saved
-    // list (which re-renders the tabs and rewrites the profile store) after a
-    // pause, and right away when switching tabs or leaving the page.
-    const latest = useRef({ prompts: profilePrompts, activePromptId });
-    latest.current = { prompts: profilePrompts, activePromptId };
-    // The saved list with the field's current text folded into the active prompt.
-    const syncedPrompts = useCallback(
-        () => withText(latest.current.prompts, latest.current.activePromptId, promptStore.get()),
-        [promptStore],
-    );
-    // Tab actions load another prompt's text into the field. That is not an
-    // edit: it must not schedule a save under the id that is still active (the
-    // state update has not rendered yet), which would write the new tab's text
-    // over the old tab's.
-    const saveTimer = useRef<number | undefined>(undefined);
-    const loadingPrompt = useRef(false);
-    const loadPrompt = useCallback((text: string) => {
-        window.clearTimeout(saveTimer.current);
-        loadingPrompt.current = true;
-        try { promptStore.set(text); } finally { loadingPrompt.current = false; }
-    }, [promptStore]);
-    useEffect(() => {
-        if (!profileId) return;
-        const unsubscribe = promptStore.subscribe(() => {
-            if (loadingPrompt.current) return;
-            // The id the text was typed under, not whichever is active when the timer fires.
-            const id = latest.current.activePromptId;
-            window.clearTimeout(saveTimer.current);
-            saveTimer.current = window.setTimeout(() => {
-                setProfilePrompts((current) => withText(current, id, promptStore.get()));
-            }, PROMPT_SAVE_DELAY_MS);
-        });
-        return () => {
-            unsubscribe();
-            window.clearTimeout(saveTimer.current);
-        };
-    }, [profileId, promptStore]);
-    // Leaving inside the delay — a route change or a reload — must not lose the last words.
-    useEffect(() => {
-        if (!profileId) return;
-        const flush = () => {
-            const next = syncedPrompts();
-            if (next !== latest.current.prompts) updateImageProfile(profileId, { prompts: next });
-        };
-        window.addEventListener('pagehide', flush);
-        return () => {
-            window.removeEventListener('pagehide', flush);
-            flush();
-        };
-    }, [profileId, syncedPrompts]);
     useEffect(() => {
         if (!profileId) return;
         updateImageProfile(profileId, {
@@ -442,42 +379,9 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         });
     }, [activePromptId, count, output, profileId, profilePrompts, quality, reasoningEffort, referenceImages, selectedModel, size]);
 
-    // Stable identities (they read through `latest`), so the memoised tab row
-    // is not re-rendered by every keystroke in the prompt field.
-    const tabActions = useMemo(() => ({
-        select: (id: string) => {
-            const { activePromptId: current } = latest.current;
-            if (id === current) return;
-            const synced = syncedPrompts();
-            setProfilePrompts(synced);
-            setActivePromptId(id);
-            loadPrompt(synced.find((item) => item.id === id)?.text ?? '');
-        },
-        add: (text = '') => {
-            const id = newPromptId();
-            // Read before the field is cleared below.
-            const synced = syncedPrompts();
-            setProfilePrompts([...synced, { id, name: '', text }]);
-            setActivePromptId(id);
-            loadPrompt(text);
-        },
-        remove: (id: string) => {
-            const { prompts, activePromptId: current } = latest.current;
-            const index = prompts.findIndex((item) => item.id === id);
-            if (index === -1 || prompts.length < 2) return;
-            const remaining = syncedPrompts().filter((item) => item.id !== id);
-            setProfilePrompts(remaining);
-            if (id === current) {
-                // The neighbour takes its place, as closing a tab would.
-                const next = remaining[Math.min(index, remaining.length - 1)];
-                setActivePromptId(next.id);
-                loadPrompt(next.text);
-            }
-        },
-        rename: (id: string, name: string) => setProfilePrompts((current) => current.map((item) => (item.id === id ? { ...item, name } : item))),
-    }), [loadPrompt, syncedPrompts]);
 
-    const canSubmit = hasPrompt && Boolean(model);
+    const settingsError = outputError(output, Boolean(referenceImages[0]?.mask), i18n.language.startsWith('zh'));
+    const canSubmit = hasPrompt && Boolean(model) && !settingsError;
 
     const saveDrawing = useCallback(() => {
         const prompts = syncedPrompts();
@@ -510,8 +414,9 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [handleImportImages, showNotification, t]);
 
     const generate = useCallback((groups: ProfilePrompt[]) => {
-        if (!model || !groups.length) return;
+        if (settingsError || !model || !groups.length) return;
         const drawingId = profileId ?? saveDrawing();
+        resultsRef.current?.scrollIntoView({ block: 'nearest' });
         const prompts = syncedPrompts();
         for (const group of groups) {
             const n = prompts.findIndex(item => item.id === group.id) + 1;
@@ -521,10 +426,11 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 model, size, quality, reasoningEffort, count, output, sources: referenceImages,
             }, drawingId);
         }
-    }, [count, model, output, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
+    }, [count, settingsError, model, output, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
 
     const handleSubmit = useCallback(() => {
-        if (canSubmit) generate(syncedPrompts().filter(item => item.id === activePromptId));
+        if (!canSubmit) return;
+        generate(syncedPrompts().filter(item => item.id === activePromptId));
     }, [activePromptId, canSubmit, generate, syncedPrompts]);
 
     // ⌘/Ctrl+Enter from the prompt — in the panel or in the larger editor —
@@ -550,6 +456,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             setReasoningEffort(run.reasoningEffort ?? 'auto');
             setCount(run.count ?? 1);
             setOutput(run.output);
+            setSettingsOpen(true);
             setReferenceImages(sources.slice(0, MAX_EDIT_REFERENCE_IMAGES));
             controlsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             // A model that no longer has a rule can't be silently swapped for
@@ -572,7 +479,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         } catch {
             showNotification(t('playground.reuse.failed', { defaultValue: 'Could not load this request' }), 'error');
         }
-    }, [models, runSourcesToReferences, setReferenceImages, showNotification, t]);
+    }, [models, runSourcesToReferences, setPrompt, setReferenceImages, showNotification, t]);
 
     // Opens one of a run's source images in the same lightbox its outputs use.
     const handleOpenRunSource = useCallback((run: GenerationRun, index: number) => {
@@ -606,7 +513,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         setPendingRemoval(null);
     }, [pendingRemoval, removeImport, removeRun]);
 
-    const reuseLabel = t('playground.reuse.action', { defaultValue: 'Edit this request' });
+    const reuseLabel = i18n.language.startsWith('zh') ? '复用参数' : 'Reuse request';
     const copyPromptLabel = t('playground.copyPrompt', { defaultValue: 'Copy prompt' });
     const promptCopiedLabel = t('playground.promptCopied', { defaultValue: 'Copied' });
 
@@ -652,7 +559,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     // The other way: keep a run that worked. Its request becomes the profile
     // (references, prompt, model, settings — what "Edit this request" puts
     // back), and the run itself goes along so the new page opens on it.
-    const handleSaveRunAsProfile = async (run: GenerationRun) => {
+    const handleSaveRunAsProfile = useCallback(async (run: GenerationRun) => {
         try {
             const sources = await runSourcesToReferences(run);
             const created = createImageProfile({
@@ -672,7 +579,12 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         } catch {
             showNotification(t('imageProfile.saveRunFailed', { defaultValue: 'Could not save this request as a profile' }), 'error');
         }
-    };
+    }, [copyRunToProfile, navigate, runSourcesToReferences, showNotification, t]);
+
+    const handleResultAsReference = useCallback((src: string) => {
+        void handleUseAsReference(src);
+        controlsPanelRef.current?.scrollIntoView({ block: 'nearest' });
+    }, [handleUseAsReference]);
 
     // Library: picking kept images as references, and inserting snippets.
     const [libraryPickerOpen, setLibraryPickerOpen] = useState(false);
@@ -714,20 +626,243 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     };
 
     const noModels = models.length === 0;
-    // On lg the playground is a full-height workbench (the page gives it the
-    // viewport): both panels fill the grid row, so they stay aligned without a
-    // shared height constant, and extra screen height goes to the prompt on
-    // the left and to bigger result cards on the right.
-    const desktopPanelHeight = '100%';
+    const starting = !profile && timeline.length === 0;
+    const references = (
+        <ReferenceImagesRow
+            referenceImages={referenceImages}
+            onDropFiles={handleDroppedFiles}
+            onAddReferenceImages={(files) => { void handleAddReferenceImages(files); }}
+            onOpenPromptFile={(file) => { void handleOpenPromptFile(file); }}
+            promptFileInputRef={promptFileInputRef}
+            onOpenReference={handleOpenReference}
+            onEditSketch={handleOpenSketch}
+            onPickFromLibrary={() => setLibraryPickerOpen(true)}
+            onEditMask={setMaskTarget}
+            onRemoveReference={handleRemoveReferenceImage}
+            onReorder={handleReorderReference}
+            onMoveByKey={handleReferenceKeyDown}
+            draggingReference={draggingReference}
+            dragOverReference={dragOverReference}
+            onDragStart={setDraggingReference}
+            onDragEnd={() => { setDraggingReference(null); setDragOverReference(null); }}
+            onDragEnter={setDragOverReference}
+            onDragLeave={(index) => setDragOverReference((current) => (current === index ? null : current))}
+        />
+    );
+    const modelPicker = loadingRules ? (
+        <Skeleton variant="rounded" height={40} />
+    ) : (
+        <ImageModelPicker
+            rules={rules}
+            value={model}
+            onChange={setSelectedModel}
+            onRulesReload={onRulesReload}
+            showNotification={showNotification}
+        />
+    );
+    const tabs = (
+        <Stack spacing={0.75} sx={starting ? {
+            flexDirection: 'row-reverse', alignItems: 'center', flexWrap: 'wrap-reverse',
+            justifyContent: 'space-between', '& [role="tablist"]': { m: 0 },
+        } : undefined}>
+            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Button size="small" startIcon={<Writing />} onClick={() => setAssistant({})}>{t('imageProfile.assistant')}</Button>
+                <Button size="small" disabled={!hasPrompt} onClick={() => tabActions.add(getPrompt())}>{t('imageProfile.duplicate')}</Button>
+                {profilePrompts.length > 1 && (
+                    <Button size="small" disabled={!model || Boolean(settingsError)} onClick={() => setBatch(syncedPrompts())}>{t('imageProfile.batch')}</Button>
+                )}
+            </Stack>
+            <ProfilePromptTabs
+                prompts={profilePrompts}
+                activeId={activePromptId}
+                onSelect={tabActions.select}
+                onAdd={() => tabActions.add()}
+                onRename={tabActions.rename}
+                onRemove={tabActions.remove}
+            />
+        </Stack>
+    );
+    const promptField = (
+        <PromptPanelField
+            store={promptStore}
+            inputRef={promptInputRef}
+            placeholder={hasMaskedReference
+                ? t('playground.mask.promptPlaceholder', { defaultValue: 'Describe what should appear in the painted area…' })
+                : hasSketchReference
+                ? t('playground.sketch.promptPlaceholder', { defaultValue: 'Describe what this sketch should become…' })
+                : referenceImages.length > 0
+                    ? t('playground.referencePromptPlaceholder', { defaultValue: 'Describe what to make from these images…' })
+                    : output?.format === 'gif'
+                        ? (i18n.language.startsWith('zh') ? '描述画面和动作，例如热气球在落日下缓缓起伏，无缝循环…' : 'Describe the scene and how it moves or loops…')
+                        : output?.format === 'svg'
+                            ? (i18n.language.startsWith('zh') ? '描述矢量图的形状、配色和线条…' : 'Describe the shapes, colors and lines of your vector graphic…')
+                            : t('playground.promptPlaceholder', { defaultValue: 'Describe the image you want to generate…' })}
+            ariaLabel={t('playground.prompt', { defaultValue: 'Prompt' })}
+            disabled={!starting && noModels}
+            onKeyDown={handlePromptKeyDown}
+            onDrop={(event) => {
+                event.preventDefault();
+                if (event.dataTransfer.files?.length) {
+                    handleDroppedFiles(event.dataTransfer.files, (images) => { void handleAddReferenceImages(images); });
+                }
+            }}
+            copyLabel={copyPromptLabel}
+            copiedLabel={promptCopiedLabel}
+            sx={starting ? {
+                '& fieldset': { border: 0 },
+                '& .MuiInputBase-root': { px: 1, py: 1, fontSize: fontSizes.title },
+                '& textarea': { maxHeight: 220, overflowY: 'auto !important' },
+            } : PROMPT_FIELD_SX}
+            actions={(
+                <>
+                    <Tooltip title={t('imageLibrary.insertSnippet', { defaultValue: 'Insert a snippet' })}>
+                        <IconButton
+                            size="small"
+                            onClick={(event) => setSnippetAnchor(event.currentTarget)}
+                            aria-label={t('imageLibrary.insertSnippet', { defaultValue: 'Insert a snippet' })}
+                        >
+                            <TextPlus sx={{ fontSize: 16 }} />
+                        </IconButton>
+                    </Tooltip>
+                    <Tooltip title={t('playground.openPromptFile', { defaultValue: 'Open a text file as the prompt' })}>
+                        <IconButton
+                            size="small"
+                            onClick={() => promptFileInputRef.current?.click()}
+                            aria-label={t('playground.openPromptFile', { defaultValue: 'Open a text file as the prompt' })}
+                        >
+                            <Description sx={{ fontSize: 16 }} />
+                        </IconButton>
+                    </Tooltip>
+                    <Tooltip title={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}>
+                        <IconButton
+                            size="small"
+                            edge="end"
+                            onClick={() => setPromptEditorOpen(true)}
+                            aria-label={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}
+                        >
+                            <OpenInFull sx={{ fontSize: 16 }} />
+                        </IconButton>
+                    </Tooltip>
+                </>
+            )}
+        />
+    );
+    const modes = <ImageOutputControls output={output} onChange={setOutput} error={settingsError} compact={!starting} />;
+    const settings = (
+        <Stack spacing={2}>
+            <Box
+                sx={{
+                    display: 'grid',
+                    gridTemplateColumns: {
+                        xs: 'repeat(2, minmax(0, 1fr))',
+                        sm: output ? 'repeat(2, minmax(0, 1fr)) 72px' : 'repeat(3, minmax(0, 1fr)) 72px',
+                    },
+                    gap: 1.5,
+                }}
+            >
+                <ImageSizePicker size={size} onChange={setSize} />
+                <FormControl size="small">
+                    <InputLabel id="image-quality-label">
+                        {t('playground.quality', { defaultValue: 'Quality' })}
+                    </InputLabel>
+                    <Select
+                        labelId="image-quality-label"
+                        label={t('playground.quality', { defaultValue: 'Quality' })}
+                        value={quality}
+                        onChange={(event) => setQuality(event.target.value as Quality)}
+                    >
+                        <MenuItem value="auto">auto</MenuItem>
+                        <MenuItem value="low">low</MenuItem>
+                        <MenuItem value="medium">medium</MenuItem>
+                        <MenuItem value="high">high</MenuItem>
+                        <MenuItem value="standard">standard</MenuItem>
+                    </Select>
+                </FormControl>
+                {!output && (
+                    <FormControl size="small">
+                        <InputLabel id="image-reasoning-effort-label">
+                            {t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
+                        </InputLabel>
+                        <Select
+                            labelId="image-reasoning-effort-label"
+                            label={t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
+                            value={reasoningEffort}
+                            onChange={(event) => setReasoningEffort(event.target.value as ImageReasoningEffort)}
+                        >
+                            <MenuItem value="auto">auto</MenuItem>
+                            <MenuItem value="low">low</MenuItem>
+                            <MenuItem value="medium">medium</MenuItem>
+                            <MenuItem value="high">high</MenuItem>
+                        </Select>
+                    </FormControl>
+                )}
+                <TextField
+                    size="small"
+                    type="number"
+                    label={t('playground.count', { defaultValue: 'N' })}
+                    disabled={output?.format === 'svg'}
+                    value={count}
+                    onChange={(event) => {
+                        const nextCount = Number(event.target.value);
+                        setCount(Math.max(1, Math.min(Math.trunc(nextCount) || 1, 10)));
+                    }}
+                    slotProps={{ htmlInput: { min: 1, max: 10 } }}
+                />
+            </Box>
+
+        </Stack>
+    );
+    const generateButton = (
+        <Tooltip title={t('playground.submitShortcut', { defaultValue: '⌘/Ctrl + Enter to generate' })} placement="top">
+            <Box component="span" sx={phone ? { display: 'block', position: 'sticky', bottom: 8, zIndex: 2 } : undefined}>
+                <Button
+                    variant="contained"
+                    size="large"
+                    fullWidth
+                    onClick={() => {
+                        if (!hasPrompt) {
+                            promptInputRef.current?.focus();
+                            showNotification(t('playground.promptPlaceholder'), 'info');
+                            return;
+                        }
+                        handleSubmit();
+                    }}
+                    disabled={noModels || Boolean(settingsError) || (!starting && !hasPrompt)}
+                    startIcon={pendingCount > 0
+                        ? <CircularProgress size={18} color="inherit" />
+                        : <AutoAwesome />}
+                >
+                    {pendingCount > 0
+                        ? t('playground.generateAnother', { defaultValue: 'Generate another · {{count}} running', count: pendingCount })
+                        : referenceImages.length > 0
+                            ? t('playground.generateFromReferences', {
+                                defaultValue_one: 'Generate from {{count}} image',
+                                defaultValue_other: 'Generate from {{count}} images',
+                                count: referenceImages.length,
+                            })
+                            : t('playground.generate', { defaultValue: 'Generate' })}
+                    {output && !pendingCount && ` ${output.format.toUpperCase()}`}
+                </Button>
+            </Box>
+        </Tooltip>
+    );
+
 
     return (
         <>
             <UnifiedCard
                 size="full"
                 titleHeadingLevel={1}
+                headerSx={profile ? { flexWrap: 'nowrap', alignItems: 'center', '& > :last-child': { flexBasis: 'auto' } } : undefined}
                 // Clip, not hidden: a hidden card is a scroll container, and the
                 // phone's sticky Generate would stick to the card, not the screen.
-                sx={{ height: { lg: '100%' }, ...(phone && { overflow: 'clip' }) }}
+                sx={starting ? {
+                    maxWidth: 1040, mx: 'auto', border: 0, overflow: 'visible', bgcolor: 'transparent',
+                    '& > .MuiCardContent-root': { px: { xs: 0, sm: 3 }, pt: { xs: 1, lg: 4 } },
+                } : {
+                    height: { lg: '100%' }, border: 0, bgcolor: 'transparent', overflow: 'clip',
+                    '& > .MuiCardContent-root': { p: 0, '&:last-child': { pb: 0 } },
+                }}
                 title={profile ? (
                     reserved ? profile.name : renaming ? (
                         <TextField
@@ -746,7 +881,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         />
                     ) : (
                         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                            <span>{profile.name}</span>
+                            <AutoAwesome color="primary" />
+                            <Typography component="span" sx={{ fontSize: fontSizes.heading, fontWeight: 600, overflowWrap: 'anywhere' }}>{profile.name}</Typography>
                             <Tooltip title={t('imageProfile.rename', { defaultValue: 'Rename' })}>
                                 <IconButton size="small" onClick={() => { setNameDraft(profile.name); setRenaming(true); }} aria-label={t('imageProfile.rename', { defaultValue: 'Rename' })}>
                                     <Edit sx={{ fontSize: 18 }} />
@@ -754,21 +890,24 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             </Tooltip>
                         </Stack>
                     )
+                ) : starting ? (
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                        <AutoAwesome color="primary" sx={{ fontSize: 30 }} />
+                        <Typography component="span" sx={{ fontWeight: 600, fontSize: fontSizes.display }}>
+                            {i18n.language.startsWith('zh') ? '今天想画什么？' : 'What would you like to create?'}
+                        </Typography>
+                    </Stack>
                 ) : t('imageProfile.new')}
                 rightAction={(
                     // Same shape as the Agent pages' header: small outlined
                     // buttons with an icon and a word, never a bare icon.
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                         {reserved ? null : profile ? (
-                            <Button
-                                variant="outlined"
-                                color="error"
-                                size="small"
-                                startIcon={<DeleteOutline />}
-                                onClick={() => setConfirmDeleteProfile(true)}
-                            >
-                                {t('imageProfile.delete', { defaultValue: 'Delete profile' })}
-                            </Button>
+                            <Tooltip title={t('imageProfile.delete')}>
+                                <IconButton size="small" aria-label={t('imageProfile.delete')} onClick={() => setConfirmDeleteProfile(true)}>
+                                    <DeleteOutline fontSize="small" />
+                                </IconButton>
+                            </Tooltip>
                         ) : canSaveAsProfile && (
                             // Only once there is something to keep: a grey
                             // button that can't say why it is grey is noise.
@@ -795,294 +934,101 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     </Stack>
                 ) : !profile ? t('imageProfile.newHint') : undefined}
             >
-                <Box
-                    onPaste={handlePaste}
-                    sx={{
-                        display: 'grid',
-                        // Controls are a fixed-width tool column; the results get
-                        // every remaining pixel, since that is what the user looks at.
-                        gridTemplateColumns: { xs: '1fr', lg: 'minmax(360px, 420px) minmax(0, 1fr)' },
-                        gridTemplateRows: { lg: 'minmax(0, 1fr)' },
-                        height: { lg: '100%' },
-                        gap: 3,
-                        // Both desktop panels fill the row (desktopPanelHeight). Do
-                        // not introduce panel-specific desktop heights: generated
-                        // image content otherwise makes the two sides drift apart.
-                        alignItems: 'stretch',
-                    }}
-                >
-                    <Stack
-                        ref={controlsPanelRef}
-                        data-testid="imagegen-controls-panel"
-                        spacing={2}
+                {starting ? (
+                    <Box onPaste={handlePaste} data-testid="imagegen-controls-panel">
+                        <ImageStart
+                            modes={modes}
+                            tabs={tabs}
+                            prompt={promptField}
+                            references={references}
+                            hasReferences={referenceImages.length > 0}
+                            model={modelPicker}
+                            settings={settings}
+                            generate={generateButton}
+                            onExample={text => {
+                                if (getPrompt().trim()) tabActions.add(text);
+                                else setPrompt(text);
+                                promptInputRef.current?.focus();
+                                promptInputRef.current?.scrollIntoView({ block: 'nearest' });
+                            }}
+                            onDropFiles={handleDroppedFiles}
+                            onImport={handleImportImages}
+                            onPasteImage={handleImportFromClipboard}
+                        />
+                    </Box>
+                ) : (
+                    <Box
+                        onPaste={handlePaste}
                         sx={{
-                            minWidth: 0,
-                            height: { xs: 'auto', lg: desktopPanelHeight },
+                            display: 'grid',
+                            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) clamp(350px, 28vw, 410px)' },
+                            gridTemplateRows: { lg: 'minmax(0, 1fr)' },
+                            height: { lg: '100%' },
+                            gap: 2,
                         }}
                     >
-                        {/* Reference images are optional input, not a mode. Empty, the
-                            row is a one-line invitation; with images it grows into a
-                            thumbnail strip. Either way the request below adapts. */}
-                        <ReferenceImagesRow
-                            referenceImages={referenceImages}
-                            onDropFiles={handleDroppedFiles}
-                            onAddReferenceImages={(files) => { void handleAddReferenceImages(files); }}
-                            onOpenPromptFile={(file) => { void handleOpenPromptFile(file); }}
-                            promptFileInputRef={promptFileInputRef}
-                            onOpenReference={handleOpenReference}
-                            onEditSketch={handleOpenSketch}
-                            onPickFromLibrary={() => setLibraryPickerOpen(true)}
-                            onEditMask={setMaskTarget}
-                            onRemoveReference={handleRemoveReferenceImage}
-                            onReorder={handleReorderReference}
-                            onMoveByKey={handleReferenceKeyDown}
-                            draggingReference={draggingReference}
-                            dragOverReference={dragOverReference}
-                            onDragStart={setDraggingReference}
-                            onDragEnd={() => { setDraggingReference(null); setDragOverReference(null); }}
-                            onDragEnter={setDragOverReference}
-                            onDragLeave={(index) => setDragOverReference((current) => (current === index ? null : current))}
-                        />
-
-                        {/* While the rules load the picker would flash "Choose a
-                            model to start"; hold its place instead. */}
-                        {loadingRules ? (
-                            <Skeleton variant="rounded" height={40} />
-                        ) : (
-                            <ImageModelPicker
-                                rules={rules}
-                                value={model}
-                                onChange={setSelectedModel}
-                                onRulesReload={onRulesReload}
-                                showNotification={showNotification}
+                        <Box ref={resultsRef} sx={{ minWidth: 0, minHeight: 0 }}>
+                            <ImageGenResultsPanel
+                                timeline={timeline}
+                                visibleTimeline={visibleTimeline}
+                                runsCount={runs.length}
+                                importedCount={imported.length}
+                                olderTimelineCount={olderTimelineCount}
+                                outputDir={outputDir}
+                                onDropFiles={handleDroppedFiles}
+                                onImportFiles={(files) => { void handleImportImages(files); }}
+                                onImportFromClipboard={() => { void handleImportFromClipboard(); }}
+                                onOpenGallery={() => setGalleryOpen(true)}
+                                onOpenImport={handleOpenImport}
+                                onUseAsReference={handleResultAsReference}
+                                onRemoveImport={handleRemoveImport}
+                                onCancelRun={handleCancelRun}
+                                onRetryRun={handleRetry}
+                                onReuseRun={handleReuseRun}
+                                onSaveRunAsProfile={profile && !reserved ? undefined : handleSaveRunAsProfile}
+                                onOpenRunSource={handleOpenRunSource}
+                                onDownload={handleDownload}
+                                onOpenOutput={setSelectedImage}
+                                onRemoveRun={handleRemoveRun}
                             />
-                        )}
-
-                        {/* The field takes whatever height the column has left and
-                            scrolls inside its own outline — a fixed row count in a
-                            height-constrained column is how text ends up painted
-                            past the border. */}
-                        <Stack spacing={0.75}>
-                            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                                <Button size="small" startIcon={<Writing />} onClick={() => setAssistant({})}>{t('imageProfile.assistant')}</Button>
-                                <Button size="small" disabled={!hasPrompt} onClick={() => tabActions.add(getPrompt())}>{t('imageProfile.duplicate')}</Button>
-                                {profilePrompts.length > 1 && (
-                                    <Button size="small" disabled={!model} onClick={() => setBatch(syncedPrompts())}>{t('imageProfile.batch')}</Button>
-                                )}
-                            </Stack>
-                            <ProfilePromptTabs
-                                prompts={profilePrompts}
-                                activeId={activePromptId}
-                                onSelect={tabActions.select}
-                                onAdd={() => tabActions.add()}
-                                onRename={tabActions.rename}
-                                onRemove={tabActions.remove}
-                            />
-                        </Stack>
-
-                        <PromptPanelField
-                            store={promptStore}
-                            inputRef={promptInputRef}
-                            placeholder={hasMaskedReference
-                                ? t('playground.mask.promptPlaceholder', { defaultValue: 'Describe what should appear in the painted area…' })
-                                : hasSketchReference
-                                ? t('playground.sketch.promptPlaceholder', { defaultValue: 'Describe what this sketch should become…' })
-                                : referenceImages.length > 0
-                                    ? t('playground.referencePromptPlaceholder', { defaultValue: 'Describe what to make from these images…' })
-                                    : t('playground.promptPlaceholder', { defaultValue: 'Describe the image you want to generate…' })}
-                            ariaLabel={t('playground.prompt', { defaultValue: 'Prompt' })}
-                            disabled={noModels}
-                            onKeyDown={handlePromptKeyDown}
-                            onDrop={(event) => {
-                                event.preventDefault();
-                                if (event.dataTransfer.files?.length) {
-                                    handleDroppedFiles(event.dataTransfer.files, (images) => { void handleAddReferenceImages(images); });
-                                }
-                            }}
-                            copyLabel={copyPromptLabel}
-                            copiedLabel={promptCopiedLabel}
-                            sx={PROMPT_FIELD_SX}
-                            actions={(
-                                <>
-                                    <Tooltip title={t('imageLibrary.insertSnippet', { defaultValue: 'Insert a snippet' })}>
-                                        <IconButton
-                                            size="small"
-                                            onClick={(event) => setSnippetAnchor(event.currentTarget)}
-                                            aria-label={t('imageLibrary.insertSnippet', { defaultValue: 'Insert a snippet' })}
-                                        >
-                                            <TextPlus sx={{ fontSize: 16 }} />
-                                        </IconButton>
-                                    </Tooltip>
-                                    <Tooltip title={t('playground.openPromptFile', { defaultValue: 'Open a text file as the prompt' })}>
-                                        <IconButton
-                                            size="small"
-                                            onClick={() => promptFileInputRef.current?.click()}
-                                            aria-label={t('playground.openPromptFile', { defaultValue: 'Open a text file as the prompt' })}
-                                        >
-                                            <Description sx={{ fontSize: 16 }} />
-                                        </IconButton>
-                                    </Tooltip>
-                                    <Tooltip title={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}>
-                                        <IconButton
-                                            size="small"
-                                            edge="end"
-                                            onClick={() => setPromptEditorOpen(true)}
-                                            aria-label={t('playground.expandPrompt', { defaultValue: 'Open the prompt in a larger editor' })}
-                                        >
-                                            <OpenInFull sx={{ fontSize: 16 }} />
-                                        </IconButton>
-                                    </Tooltip>
-                                </>
-                            )}
-                        />
-
-                        <Box
+                        </Box>
+                        <Stack
+                            ref={controlsPanelRef}
+                            data-testid="imagegen-controls-panel"
+                            spacing={2}
                             sx={{
-                                display: 'grid',
-                                gridTemplateColumns: {
-                                    xs: 'repeat(2, minmax(0, 1fr))',
-                                    sm: output ? 'repeat(2, minmax(0, 1fr)) 72px' : 'repeat(3, minmax(0, 1fr)) 72px',
-                                },
-                                gap: 1.5,
+                                minWidth: 0, minHeight: 0, p: 2, bgcolor: 'background.paper',
+                                border: 1, borderColor: 'divider', borderRadius: radius.card,
+                                overflowY: { lg: 'auto' }, scrollbarWidth: 'thin',
+                                '& > *': { flexShrink: 0 },
                             }}
                         >
-                            <FormControl size="small">
-                                <InputLabel id="image-size-label">
-                                    {t('playground.size', { defaultValue: 'Size' })}
-                                </InputLabel>
-                                <Select
-                                    labelId="image-size-label"
-                                    label={t('playground.size', { defaultValue: 'Size' })}
-                                    value={size}
-                                    onChange={(event) => {
-                                        if (event.target.value === '__custom__') {
-                                            const [width = '', height = ''] = size === 'auto' ? [] : size.split('x');
-                                            setCustomWidth(width);
-                                            setCustomHeight(height);
-                                            setCustomSizeError(false);
-                                            setCustomSizeOpen(true);
-                                        } else {
-                                            setSize(event.target.value);
-                                        }
-                                    }}
-                                >
-                                    {IMAGE_SIZE_PRESETS.map((preset) => (
-                                        <MenuItem key={preset} value={preset}>{preset}</MenuItem>
-                                    ))}
-                                    {!IMAGE_SIZE_PRESETS.includes(size) && (
-                                        <MenuItem value={size}>{size}</MenuItem>
-                                    )}
-                                    <MenuItem value="__custom__">
-                                        {t('playground.customSize', { defaultValue: 'Custom…' })}
-                                    </MenuItem>
-                                </Select>
-                            </FormControl>
-                            <FormControl size="small">
-                                <InputLabel id="image-quality-label">
-                                    {t('playground.quality', { defaultValue: 'Quality' })}
-                                </InputLabel>
-                                <Select
-                                    labelId="image-quality-label"
-                                    label={t('playground.quality', { defaultValue: 'Quality' })}
-                                    value={quality}
-                                    onChange={(event) => setQuality(event.target.value as Quality)}
-                                >
-                                    <MenuItem value="auto">auto</MenuItem>
-                                    <MenuItem value="low">low</MenuItem>
-                                    <MenuItem value="medium">medium</MenuItem>
-                                    <MenuItem value="high">high</MenuItem>
-                                    <MenuItem value="standard">standard</MenuItem>
-                                </Select>
-                            </FormControl>
-                            {!output && (
-                                <FormControl size="small">
-                                    <InputLabel id="image-reasoning-effort-label">
-                                        {t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
-                                    </InputLabel>
-                                    <Select
-                                        labelId="image-reasoning-effort-label"
-                                        label={t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
-                                        value={reasoningEffort}
-                                        onChange={(event) => setReasoningEffort(event.target.value as ImageReasoningEffort)}
-                                    >
-                                        <MenuItem value="auto">auto</MenuItem>
-                                        <MenuItem value="low">low</MenuItem>
-                                        <MenuItem value="medium">medium</MenuItem>
-                                        <MenuItem value="high">high</MenuItem>
-                                    </Select>
-                                </FormControl>
-                            )}
-                            <TextField
-                                size="small"
-                                type="number"
-                                label={t('playground.count', { defaultValue: 'N' })}
-                                value={count}
-                                onChange={(event) => {
-                                    const nextCount = Number(event.target.value);
-                                    setCount(Number.isFinite(nextCount) && nextCount > 0 ? Math.min(nextCount, 10) : 1);
-                                }}
-                                slotProps={{ htmlInput: { min: 1, max: 10 } }}
-                            />
-                        </Box>
-
-                        <ImageOutputControls output={output} onChange={setOutput} />
-
-                        <Tooltip title={t('playground.submitShortcut', { defaultValue: '⌘/Ctrl + Enter to generate' })} placement="top">
-                        {/* Phone shell: Generate stays in reach while the form above it scrolls. */}
-                        <Box component="span" sx={phone ? { display: 'block', position: 'sticky', bottom: 8, zIndex: 2 } : undefined}>
-                        <Button
-                            variant="contained"
-                            size="large"
-                            fullWidth
-                            onClick={() => { void handleSubmit(); }}
-                            disabled={noModels || !canSubmit}
-                            startIcon={pendingCount > 0
-                                ? <CircularProgress size={18} color="inherit" />
-                                : <AutoAwesome />}
-                        >
-                            {pendingCount > 0
-                                ? t('playground.generateAnother', { defaultValue: 'Generate another · {{count}} running', count: pendingCount })
-                                : referenceImages.length > 0
-                                    ? t('playground.generateFromReferences', {
-                                        defaultValue_one: 'Generate from {{count}} image',
-                                        defaultValue_other: 'Generate from {{count}} images',
-                                        count: referenceImages.length,
-                                    })
-                                    : t('playground.generate', { defaultValue: 'Generate' })}
-                        </Button>
-                        </Box>
-                        </Tooltip>
-                    </Stack>
-
-                    {/* The results panel takes images too: dropping one here
-                        says "I want to work on this", which is a different
-                        intent from the reference row's "generate from this" —
-                        so each lands where its outcome shows up. */}
-                    <ImageGenResultsPanel
-                        timeline={timeline}
-                        visibleTimeline={visibleTimeline}
-                        runsCount={runs.length}
-                        importedCount={imported.length}
-                        olderTimelineCount={olderTimelineCount}
-                        desktopPanelHeight={desktopPanelHeight}
-                        outputDir={outputDir}
-                        historyTrackRef={historyTrackRef}
-                        onDropFiles={handleDroppedFiles}
-                        onImportFiles={(files) => { void handleImportImages(files); }}
-                        onImportFromClipboard={() => { void handleImportFromClipboard(); }}
-                        onOpenGallery={() => setGalleryOpen(true)}
-                        onOpenImport={handleOpenImport}
-                        onUseAsReference={(src) => { void handleUseAsReference(src); }}
-                        onRemoveImport={handleRemoveImport}
-                        onCancelRun={handleCancelRun}
-                        onRetryRun={(run) => { void handleRetry(run); }}
-                        onReuseRun={(run) => { void handleReuseRun(run); }}
-                        onSaveRunAsProfile={profile && !reserved ? undefined : (run) => { void handleSaveRunAsProfile(run); }}
-                        onOpenRunSource={handleOpenRunSource}
-                        onOpenOutput={setSelectedImage}
-                        onRemoveRun={handleRemoveRun}
-                    />
-                </Box>
+                            <Typography variant="h4" component="h2">
+                                {i18n.language.startsWith('zh') ? '继续创作' : 'Keep creating'}
+                            </Typography>
+                            {modes}
+                            {modelPicker}
+                            {tabs}
+                            {promptField}
+                            {references}
+                            <Button
+                                onClick={() => setSettingsOpen(open => !open)}
+                                aria-expanded={settingsOpen} color="inherit"
+                                sx={{ justifyContent: 'space-between', bgcolor: 'action.hover', py: 1, gap: 1 }}
+                            >
+                                {i18n.language.startsWith('zh') ? '生成设置' : 'Settings'}
+                                <Typography variant="caption" color="text.secondary">
+                                    {!settingsOpen && [size, quality, output?.format.toUpperCase(), `× ${count}`].filter(Boolean).join(' · ')}
+                                    {settingsOpen ? '  −' : '  ＋'}
+                                </Typography>
+                            </Button>
+                            {settingsOpen && settings}
+                            <Box sx={{ position: { lg: 'sticky' }, bottom: 0, bgcolor: 'background.paper', zIndex: 1 }}>
+                                {generateButton}
+                            </Box>
+                        </Stack>
+                    </Box>
+                )}
             </UnifiedCard>
             <AssetPickerDialog
                 open={libraryPickerOpen}
@@ -1126,7 +1072,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     generate(groups);
                 }} />
             )}
-            <ImageGenLightbox
+            {selectedImage && <ImageGenLightbox
                 onGetPrompt={(src, name) => { setSelectedImage(null); setAssistant({ picture: { src, name } }); }}
                 selectedImage={selectedImage}
                 onClose={() => setSelectedImage(null)}
@@ -1139,7 +1085,17 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 reuseLabel={reuseLabel}
                 onReuseRun={(run) => {
                     void handleReuseRun(run);
+                    setGalleryOpen(false);
                     setSelectedImage(null);
+                }}
+                onMask={image => {
+                    if (image.kind === 'reference') {
+                        setMaskTarget(image.index);
+                    } else if (referenceImages.length >= MAX_EDIT_REFERENCE_IMAGES) {
+                        showNotification(i18n.language.startsWith('zh') ? '请先移除一张参考图，再进行局部重绘。' : 'Remove a reference before adding a masked image.', 'info');
+                    } else {
+                        setPreviewMask(image);
+                    }
                 }}
                 onSlice={(image) => setSliceTarget(image)}
                 onDownload={(image) => { void handleDownload(image); }}
@@ -1150,9 +1106,11 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 }}
                 onUseAsReference={(src) => {
                     void handleUseAsReference(src);
+                    setGalleryOpen(false);
                     setSelectedImage(null);
+                    controlsPanelRef.current?.scrollIntoView({ block: 'nearest' });
                 }}
-            />
+            />}
             <ImageGenGalleryDialog
                 open={galleryOpen}
                 runs={runs}
@@ -1166,7 +1124,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 // dialog gets out of the way — otherwise the user is looking at
                 // a grid while the thing they asked for happened elsewhere.
                 onReuseRun={(run) => { setGalleryOpen(false); void handleReuseRun(run); }}
-                onRetryRun={(run) => { void handleRetry(run); }}
+                onRetryRun={handleRetry}
                 onCancelRun={handleCancelRun}
                 onRemoveRun={handleRemoveRun}
                 onRemoveImport={handleRemoveImport}
@@ -1215,51 +1173,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 onClose={() => setSliceTarget(null)}
                 showNotification={showNotification}
             />
-            <Dialog open={customSizeOpen} onClose={() => setCustomSizeOpen(false)} maxWidth="xs" fullWidth>
-                <Box component="form" noValidate onSubmit={(event) => {
-                    event.preventDefault();
-                    if (![customWidth, customHeight].every((part) => /^\d+$/.test(part) && Number.isSafeInteger(Number(part)) && Number(part) > 0)) {
-                        setCustomSizeError(true);
-                        return;
-                    }
-                    setSize(`${Number(customWidth)}x${Number(customHeight)}`);
-                    setCustomSizeOpen(false);
-                }}>
-                    <DialogTitle>{t('playground.customSizeTitle', { defaultValue: 'Custom size' })}</DialogTitle>
-                    <DialogContent>
-                        <Stack direction="row" spacing={2} sx={{ pt: 1 }}>
-                            <TextField
-                                autoFocus
-                                fullWidth
-                                type="number"
-                                label={t('playground.customWidth', { defaultValue: 'Width (px)' })}
-                                value={customWidth}
-                                onChange={(event) => { setCustomWidth(event.target.value); setCustomSizeError(false); }}
-                                slotProps={{ htmlInput: { min: 1, step: 1, inputMode: 'numeric' } }}
-                                error={customSizeError}
-                            />
-                            <TextField
-                                fullWidth
-                                type="number"
-                                label={t('playground.customHeight', { defaultValue: 'Height (px)' })}
-                                value={customHeight}
-                                onChange={(event) => { setCustomHeight(event.target.value); setCustomSizeError(false); }}
-                                slotProps={{ htmlInput: { min: 1, step: 1, inputMode: 'numeric' } }}
-                                error={customSizeError}
-                            />
-                        </Stack>
-                        {customSizeError && (
-                            <Typography color="error" variant="caption" role="alert" sx={{ display: 'block', mt: 1 }}>
-                                {t('playground.customSizeError', { defaultValue: 'Enter a positive whole number for width and height.' })}
-                            </Typography>
-                        )}
-                    </DialogContent>
-                    <DialogActions>
-                        <Button onClick={() => setCustomSizeOpen(false)}>{t('common.cancel', { defaultValue: 'Cancel' })}</Button>
-                        <Button type="submit" variant="contained">{t('common.confirm', { defaultValue: 'Confirm' })}</Button>
-                    </DialogActions>
-                </Box>
-            </Dialog>
             <Dialog
                 open={promptEditorOpen}
                 onClose={() => setPromptEditorOpen(false)}
@@ -1303,12 +1216,26 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 </DialogActions>
             </Dialog>
             <MaskEditorDialog
-                open={maskTarget !== null}
-                imageUrl={maskedReference?.previewUrl ?? null}
-                imageName={maskedReference?.file.name}
+                open={maskTarget !== null || previewMask !== null}
+                imageUrl={previewMask?.src ?? maskedReference?.previewUrl ?? null}
+                imageName={previewMask?.label ?? maskedReference?.file.name}
                 initial={maskInitial}
-                onClose={() => setMaskTarget(null)}
-                onSubmit={handleMaskSubmit}
+                onClose={() => { setMaskTarget(null); setPreviewMask(null); }}
+                onSubmit={async mask => {
+                    if (previewMask) {
+                        const target = previewMask;
+                        setPreviewMask(null);
+                        if (!await handleUseAsReference(target.src, mask)) return;
+                    } else {
+                        handleMaskSubmit(mask);
+                    }
+                    setSelectedImage(null);
+                    setGalleryOpen(false);
+                    requestAnimationFrame(() => {
+                        promptInputRef.current?.focus();
+                        promptInputRef.current?.select();
+                    });
+                }}
                 onRemove={maskedReference?.mask
                     ? () => { if (maskTarget !== null) handleRemoveMask(maskTarget); setMaskTarget(null); }
                     : undefined}

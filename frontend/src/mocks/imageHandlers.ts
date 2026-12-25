@@ -1,5 +1,6 @@
 // Image generation and image-to-prompt through the gateway, and the imagegen scenario info.
 import { HttpResponse, type RequestHandler, http } from 'msw'
+import { sampleImages } from './image/samples'
 
 // Shared by the imagegen fixtures below: SVG source -> data URL.
 const svgDataUrl = (svg: string): string =>
@@ -133,7 +134,7 @@ export const imageHandlers: RequestHandler[] = [
 
         return HttpResponse.json({
             created: Math.floor(Date.now() / 1000),
-            data: Array.from({ length: returned }, (_, i) => ({ url: makeSvgDataUrl(i) })),
+            data: await sampleImages(body?.output_format, promptText, returned) ?? Array.from({ length: returned }, (_, i) => ({ url: makeSvgDataUrl(i) })),
         })
     }),
     // Mirrors the generations mock above but reads the standard OpenAI
@@ -177,7 +178,7 @@ export const imageHandlers: RequestHandler[] = [
 
         return HttpResponse.json({
             created: Math.floor(Date.now() / 1000),
-            data: Array.from({ length: n }, (_, i) => ({ url: makeSvgDataUrl(i) })),
+            data: await sampleImages(form.get('output_format'), promptText, n) ?? Array.from({ length: n }, (_, i) => ({ url: makeSvgDataUrl(i) })),
         })
     }),
 ]

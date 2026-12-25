@@ -11,7 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Close, Edit, ZoomIn } from '@/components/icons';
 import { overlayActionSx, zoomScrimSx } from './ImageGenPlayground.chrome';
-import { formatBytes, stripCardBasis, STRIP_CARD_HEIGHT } from './imageGenSession';
+import { formatBytes } from './imageGenSession';
 import type { ImportedImage } from '../ImageGenPlayground.types';
 import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_CARD } from '../imageThumbnails';
@@ -35,8 +35,7 @@ const ImportedImageCard: React.FC<ImportedImageCardProps> = ({ item, onOpen, onU
             data-testid="imagegen-imported-image"
             variant="outlined"
             sx={{
-                flex: { xs: '0 0 min(82vw, 320px)', md: stripCardBasis(null) },
-                height: { xs: STRIP_CARD_HEIGHT, lg: 'auto' },
+                height: 260,
                 bgcolor: 'background.paper',
                 scrollSnapAlign: 'start',
             }}
@@ -59,7 +58,7 @@ const ImportedImageCard: React.FC<ImportedImageCardProps> = ({ item, onOpen, onU
                                 .join(' · ')}
                         </Typography>
                     </Box>
-                    <Box sx={{ position: 'relative', flex: { xs: 1, lg: 'none' }, aspectRatio: { lg: '1 / 1' }, minHeight: 0, borderRadius: radius.row, overflow: 'hidden', bgcolor: 'action.hover' }}>
+                    <Box sx={{ position: 'relative', flex: 1, minHeight: 0, borderRadius: radius.row, overflow: 'hidden', bgcolor: 'action.hover' }}>
                         <ButtonBase
                             onClick={onOpen}
                             aria-label={t('playground.openImported', { defaultValue: 'Open {{name}}', name: item.name })}
