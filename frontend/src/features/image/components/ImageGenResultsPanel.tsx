@@ -1,13 +1,15 @@
 import { Box, Button, ButtonBase, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ContentPaste, FileUpload, Photo, ViewGallery } from '@/components/icons';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import GenerationRunCard from './GenerationRunCard';
 import ImportedImageCard from './ImportedImageCard';
+import { BatchPreview } from './BatchPreview';
+import { ResultStage } from './ResultStage';
 import PanelAction from './PanelAction';
-import { STRIP_CARD_HEIGHT, WRAP_GRID_COLUMNS, WRAP_GRID_GAP } from './imageGenSession';
+import { buildGalleryTiles } from './imageGenSession';
 import type { GenerationRun, ImportedImage, SelectedImage } from '../ImageGenPlayground.types';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -28,8 +30,7 @@ interface ImageGenResultsPanelProps {
     // Where generated images are written on disk; shown under the results,
     // next to the images it is about.
     outputDir?: string;
-    // Attached to the scrolling strip so the session hook can keep the newest
-    // card in view as new ones arrive.
+    // Return to the newest entry when a request arrives.
     historyTrackRef: React.RefObject<HTMLDivElement | null>;
     onDropFiles: (files: FileList | File[], onImages: (images: File[]) => void) => void;
     onImportFiles: (files: FileList | File[]) => void;
@@ -43,15 +44,13 @@ interface ImageGenResultsPanelProps {
     onReuseRun: (run: GenerationRun) => void;
     onSaveRunAsProfile?: (run: GenerationRun) => void;
     onOpenRunSource: (run: GenerationRun, index: number) => void;
+    onDownload: (image: SelectedImage) => void;
     onOpenOutput: (image: SelectedImage) => void;
     onRemoveRun: (id: string) => void;
 }
 
-// The results half of the playground: an empty-state invitation when the
-// session is empty, otherwise the header (counts + ways in) over a strip of
-// imported images and generation runs, oldest to newest — scrolling sideways
-// when the panel is short, wrapping into rows on the full-height workbench — with an "overview" tile collapsing everything older
-// than the visible tail.
+// A single result opens at full size, a batch opens side by side, and
+// unfinished requests keep their cancel and retry controls in view.
 const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
     timeline,
     visibleTimeline,
@@ -73,10 +72,37 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
     onReuseRun,
     onSaveRunAsProfile,
     onOpenRunSource,
+    onDownload,
     onOpenOutput,
     onRemoveRun,
 }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const zh = i18n.language.startsWith('zh');
+    // Keep the preview bounded to recent requests. The overview still searches all images.
+    const outputs = useMemo(() => buildGalleryTiles(
+        visibleTimeline.flatMap(entry => entry.kind === 'run' ? [entry.run] : []), [],
+    ).filter(tile => tile.kind === 'output'), [visibleTimeline]);
+    const newest = timeline.at(-1);
+    type View = 'preview' | 'batch' | 'history';
+    const [view, setView] = useState<{ id?: string; mode: View; batchId?: string }>();
+    const latestId = newest?.kind === 'run' ? newest.run.id : newest?.item.id;
+    const latestRun = outputs[0]?.run;
+    const selectedBatch = view?.id === latestId && view?.batchId
+        ? outputs.find(tile => tile.run.id === view.batchId)?.run : undefined;
+    const activeRun = selectedBatch ?? latestRun;
+    const batch = activeRun && Math.max(activeRun.images.length, activeRun.count ?? 1) > 1 ? activeRun : undefined;
+    const compare = useCallback((batchId: string) => setView({ id: latestId, mode: 'batch', batchId }), [latestId]);
+    const pending = visibleTimeline.some(entry => entry.kind === 'run' && entry.run.status === 'pending');
+    const defaultMode = pending || newest?.kind !== 'run' || latestRun?.id !== latestId ? 'history' : batch ? 'batch' : 'preview';
+    const mode = view && view.id === latestId && (view.mode !== 'batch' || batch) ? view.mode : defaultMode;
+    const preview = outputs.length > 0 && mode !== 'history';
+    const tab = (value: View, label: string) => (
+        <Button size="small" variant={mode === value ? 'contained' : 'text'} aria-pressed={mode === value}
+            onClick={() => setView({ id: latestId, mode: value, batchId: value === 'history' ? undefined : selectedBatch?.id })}>
+            {label}
+        </Button>
+    );
+
     // The run cards are memoised, so what they are handed must not change
     // identity when the panel re-renders; these forward to the newest props.
     const runHandlers = { onCancelRun, onRetryRun, onReuseRun, onSaveRunAsProfile, onOpenRunSource, onUseAsReference, onOpenOutput, onRemoveRun };
@@ -136,12 +162,12 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
             sx={{
                 minWidth: 0,
                 minHeight: 0,
-                height: { xs: 320, lg: desktopPanelHeight },
+                height: { xs: 'clamp(510px, 70svh, 740px)', lg: desktopPanelHeight },
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: radius.card,
-                bgcolor: 'action.hover',
-                p: 2,
+                bgcolor: preview ? 'background.paper' : 'action.hover',
+                p: { xs: 1.25, sm: 2 },
                 display: 'flex',
                 alignItems: timeline.length === 0 ? 'center' : 'stretch',
                 justifyContent: timeline.length === 0 ? 'center' : 'flex-start',
@@ -203,9 +229,15 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
             ) : (
                 <Stack spacing={1.5} sx={{ width: '100%', minWidth: 0, height: '100%' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                        <Typography variant="subtitle2" sx={{ minWidth: 0 }}>
-                            {t('playground.sessionOutputs', { defaultValue: 'Session images' })}
-                        </Typography>
+                        {outputs.length ? (
+                            <Stack direction="row" sx={{ gap: 0.5 }}>
+                                {batch && tab('batch', zh ? '同批对比' : 'Compare')}
+                                {tab('preview', zh ? '大图' : 'Preview')}
+                                {tab('history', t('playground.sessionOutputs', { defaultValue: 'History' }))}
+                            </Stack>
+                        ) : (
+                            <Typography variant="subtitle2">{t('playground.sessionOutputs')}</Typography>
+                        )}
                         <Typography
                             variant="caption"
                             sx={{
@@ -251,95 +283,53 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                         </Stack>
                     </Box>
 
-                    <Box
-                        ref={historyTrackRef}
-                        data-testid="imagegen-history-track"
-                        sx={{
-                            // A short strip (stacked layout) scrolls sideways.
-                            // The full-height workbench is a grid that scrolls
-                            // down instead: columns from the panel's width, so
-                            // a row is always full rather than one card and a
-                            // gap (see WRAP_GRID_COLUMNS).
-                            display: { xs: 'flex', lg: 'grid' },
-                            gridTemplateColumns: { lg: WRAP_GRID_COLUMNS },
-                            // Rows as tall as their cards; `auto` would squeeze
-                            // them to fit the panel (cards clip, so their
-                            // min-height is 0) instead of scrolling.
-                            gridAutoRows: { lg: 'max-content' },
-                            gap: { xs: 1.5, lg: `${WRAP_GRID_GAP}px` },
-                            flex: 1,
-                            minHeight: 0,
-                            alignContent: 'flex-start',
-                            overflowX: { xs: 'auto', lg: 'hidden' },
-                            overflowY: { xs: 'hidden', lg: 'auto' },
-                            // A size container, so cards can size themselves
-                            // from the strip's height (`cqh`, see stripCardBasis).
-                            containerType: 'size',
-                            pb: 0.5,
-                            scrollSnapType: { xs: 'x proximity', lg: 'y proximity' },
-                            overflowAnchor: 'none',
-                            scrollbarWidth: 'thin',
-                            '&::-webkit-scrollbar': { height: 6 },
-                            '&::-webkit-scrollbar-thumb': { bgcolor: 'action.selected', borderRadius: radius.pill },
-                        }}
-                    >
-                        {olderTimelineCount > 0 && (
-                            <ButtonBase
-                                onClick={onOpenGallery}
-                                data-testid="imagegen-history-view-all"
-                                aria-label={t('playground.gallery.viewOlderHint', {
-                                    defaultValue: 'View all {{count}} images in the overview',
-                                    count: timeline.length,
-                                })}
-                                // In the sideways strip it is a narrow tile at
-                                // the start of the row. On the wrapping workbench
-                                // a full-height column would eat a card slot and
-                                // push the first card off its row, so there it is
-                                // a slim bar across the top instead.
-                                sx={{
-                                    flex: { xs: '0 0 84px' },
-                                    gridColumn: { lg: '1 / -1' },
-                                    height: { xs: STRIP_CARD_HEIGHT, lg: 36 },
-                                    display: 'flex',
-                                    flexDirection: { xs: 'column', lg: 'row' },
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: { xs: 0.5, lg: 1 },
-                                    borderRadius: radius.card,
-                                    border: '1px dashed',
-                                    borderColor: 'divider',
-                                    bgcolor: 'background.paper',
-                                    color: 'text.secondary',
-                                    scrollSnapAlign: 'start',
-                                    '&:hover': { color: 'primary.main', borderColor: 'primary.main' },
-                                }}
-                            >
-                                <ViewGallery fontSize="small" />
-                                <Typography variant="caption" sx={{ fontWeight: 600, lineHeight: 1.2 }}>
-                                    +{olderTimelineCount}
-                                </Typography>
-                                <Typography variant="caption" sx={{ fontSize: { xs: 10, lg: 12 }, color: 'text.disabled' }}>
-                                    {t('playground.gallery.action', { defaultValue: 'Overview' })}
-                                </Typography>
-                            </ButtonBase>
-                        )}
-                        {visibleTimeline.map((entry) => (entry.kind === 'import' ? (
-                            <ImportedImageCard
-                                key={entry.item.id}
-                                item={entry.item}
-                                onOpen={() => onOpenImport(entry.item)}
-                                onUseAsReference={() => onUseAsReference(entry.item.src)}
-                                onRemove={() => onRemoveImport(entry.item.id)}
-                            />
-                        ) : (
-                            <GenerationRunCard
-                                key={entry.run.id}
-                                run={entry.run}
-                                {...cardHandlers}
-                                onSaveAsProfile={onSaveRunAsProfile ? cardHandlers.onSaveAsProfile : undefined}
-                            />
-                        )))}
-                    </Box>
+                    {batch && mode === 'batch' ? (
+                        <BatchPreview run={batch} onOpen={onOpenOutput} />
+                    ) : preview ? (
+                        <ResultStage
+                            key={batch?.id ?? latestId}
+                            outputs={batch ? outputs.filter(tile => tile.run.id === batch.id) : outputs}
+                            onOpen={onOpenOutput}
+                            onDownload={onDownload}
+                            onUseAsReference={onUseAsReference}
+                            onReuse={onReuseRun}
+                        />
+                    ) : (
+                        <Box
+                            ref={historyTrackRef}
+                            data-testid="imagegen-history-track"
+                            sx={{
+                                display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridAutoRows: 'max-content',
+                                flex: 1, minHeight: 0, overflowY: 'auto', overflowAnchor: 'none',
+                                gap: 1.5, scrollbarWidth: 'thin', pb: 0.5,
+                            }}
+                        >
+                            {[...visibleTimeline].reverse().map((entry) => (entry.kind === 'import' ? (
+                                <ImportedImageCard
+                                    key={entry.item.id}
+                                    item={entry.item}
+                                    onOpen={() => onOpenImport(entry.item)}
+                                    onUseAsReference={() => onUseAsReference(entry.item.src)}
+                                    onRemove={() => onRemoveImport(entry.item.id)}
+                                />
+                            ) : (
+                                <GenerationRunCard
+                                    key={entry.run.id}
+                                    run={entry.run}
+                                    {...cardHandlers}
+                                    onCompare={compare}
+                                    onSaveAsProfile={onSaveRunAsProfile ? cardHandlers.onSaveAsProfile : undefined}
+                                />
+                            )))}
+                            {olderTimelineCount > 0 && (
+                                <ButtonBase onClick={onOpenGallery} data-testid="imagegen-history-view-all"
+                                    sx={{ p: 1.5, gap: 1, color: 'primary.main', border: '1px dashed', borderColor: 'divider', borderRadius: radius.row }}>
+                                    <ViewGallery fontSize="small" />
+                                    {zh ? `总览 · 查看更早的 ${olderTimelineCount} 条记录` : `Overview · ${olderTimelineCount} older entries`}
+                                </ButtonBase>
+                            )}
+                        </Box>
+                    )}
                     {outputDirLine}
                 </Stack>
             )}

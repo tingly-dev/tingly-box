@@ -1,25 +1,26 @@
+import { SvgEditButton } from './SvgEditButton';
 import {
-    Box,
     ButtonBase,
     Dialog,
-    DialogContent,
+    Button,
+    Divider,
     DialogTitle,
     IconButton,
     Stack,
-    Tooltip,
     Typography,
 } from '@mui/material';
-import { useState } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Brush, Check, Close, ContentCopy, Create, Download, Edit, GridView, RestartAlt, tablerMui } from '@/components/icons';
-import { IconBookmarkPlus, IconPhotoScan } from '@tabler/icons-react';
-import { fullBleedDialogPaperSx, overlayPlateSx } from './ImageGenPlayground.chrome';
+import { Brush, Check, Close, ContentCopy, Create, Download, Edit, RestartAlt, tablerMui } from '@/components/icons';
+import { IconBookmarkPlus, IconPhotoScan, IconChevronLeft, IconChevronRight, IconLayoutSidebarRight, IconCrop } from '@tabler/icons-react';
+import { fullBleedDialogPaperSx } from './ImageGenPlayground.chrome';
 import type { GenerationRun, SelectedImage } from '../ImageGenPlayground.types';
 import type { LightboxFrame } from './useImageGenLightbox';
 import type { ReferenceImage } from './ImageGenReferenceImages';
 import { keepImage, useAssets } from '../library/assetStore';
 import { extensionForMime } from '@tingly/vision';
 import { deriveLabel } from '../profiles/promptLabel';
+import { PreviewCanvas } from './PreviewCanvas';
 import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_BADGE } from '../imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
@@ -30,12 +31,10 @@ import { overlay } from '@tingly/ui/theme/overlay';
 const BookmarkPlus = tablerMui(IconBookmarkPlus);
 const PhotoScan = tablerMui(IconPhotoScan);
 
-// Shared by the lightbox's overlay buttons — restyling the bar should be one edit.
-const overlayIconSx = {
-    color: 'common.white',
-    bgcolor: overlay.onDark.fill,
-    '&:hover': { bgcolor: overlay.onDark.fillHover },
-} as const;
+const Prev = tablerMui(IconChevronLeft);
+const Next = tablerMui(IconChevronRight);
+const Tools = tablerMui(IconLayoutSidebarRight);
+const Crop = tablerMui(IconCrop);
 
 interface ImageGenLightboxProps {
     selectedImage: SelectedImage | null;
@@ -51,6 +50,7 @@ interface ImageGenLightboxProps {
     onGetPrompt: (src: string, name: string) => void;
     reuseLabel: string;
     onReuseRun: (run: GenerationRun) => void;
+    onMask: (image: SelectedImage) => void;
     onSlice: (image: SelectedImage) => void;
     onDownload: (image: SelectedImage) => void;
     // The request's reference images, so a `reference` image can tell whether
@@ -75,17 +75,27 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
     onGetPrompt,
     reuseLabel,
     onReuseRun,
+    onMask,
     onSlice,
     onDownload,
     referenceImages,
     onEditSketch,
     onUseAsReference,
 }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const zh = i18n.language.startsWith('zh');
+    const [toolsOpen, setToolsOpen] = useState(() => selectedImage?.openTools || window.innerWidth >= 900);
+    const strip = useRef<HTMLDivElement>(null);
+    const current = lightboxFilm.findIndex(f => f.kind === selectedImage?.kind && f.index === selectedImage.index);
+    useEffect(() => {
+        if (current < 0) return;
+        const thumb = strip.current?.querySelector('[aria-current="true"]');
+        thumb?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [current]);
     // "Keep" puts any image on the panel — a result, an import, a reference —
     // into the library. The only way in: nothing is added behind the user's back.
     const assets = useAssets();
-    const keepable = Boolean(selectedImage);
+
     const kept = Boolean(selectedImage && assets.some((asset) => asset.src === selectedImage.src));
     const keepLabel = kept
         ? t('imageLibrary.kept', { defaultValue: 'In the library' })
@@ -99,373 +109,138 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
     const maskLabel = showMask
         ? t('playground.mask.hideOverlay', { defaultValue: 'Hide mask' })
         : t('playground.mask.showOverlay', { defaultValue: 'Show mask' });
-    // One plate per kind of frame. The plate carries its group's word once;
-    // repeating it on every frame would be noise.
-    const renderFilm = (
-        kind: LightboxFrame['kind'],
-        corner: { top?: number; bottom?: number; left?: number; right?: number },
-        tooltipPlacement: 'left' | 'right',
-    ) => {
-        const frames = lightboxFilm.filter((frame) => frame.kind === kind);
-        if (frames.length === 0) return null;
-        const sharesHeight = lightboxFilm.some((frame) => frame.kind !== kind);
-        const label = kind === 'source'
-            ? t('playground.originalBadge', { defaultValue: 'Original' })
-            : kind === 'reference'
-                ? t('playground.referenceBadge', { defaultValue: 'Reference' })
-                : t('playground.generatedBadge', { defaultValue: 'Generated' });
+    if (!selectedImage) return null;
+    const { src, prompt, kind, index } = selectedImage;
+    const name = selectedImage.label ?? `${deriveLabel(prompt, 12) || 'image'}-${index + 1}.${extensionForMime(selectedImage.mimeType ?? '')}`;
+    const outputs = lightboxFilm.filter(f => f.kind === 'output');
+    const step = (delta: number) => onShowFrame(lightboxFilm[(current + delta + lightboxFilm.length) % lightboxFilm.length]);
+    const toolsLabel = zh ? '编辑工具' : 'Editing tools';
+    const canMask = kind !== 'reference' || index === 0;
+    const keep = () => { void keepImage({ src, name }); };
+    const film = (type: LightboxFrame['kind']) => {
+        const frames = lightboxFilm.filter(f => f.kind === type);
+        if (!frames.length) return null;
+        const label = type === 'source' ? t('playground.originalBadge')
+            : type === 'reference' ? t('playground.referenceBadge') : t('playground.generatedBadge');
         return (
-            <Stack
-                data-testid={`imagegen-lightbox-film-${kind}`}
-                spacing={0.75}
-                sx={{
-                    ...overlayPlateSx,
-                    position: 'absolute',
-                    ...corner,
-                    // With both plates up they split the height, each
-                    // scrolling on its own rather than running into the other.
-                    maxHeight: sharesHeight ? 'calc(50% - 18px)' : 'calc(100% - 24px)',
-                    overflowY: 'auto',
-                    p: 0.75,
-                    scrollbarWidth: 'thin',
-                }}
-            >
-                <Typography
-                    variant="caption"
-                    sx={{ display: 'block', color: 'grey.400', fontSize: 10, lineHeight: 1.4 }}
-                >
-                    {label}
-                </Typography>
-                {frames.map((frame) => {
-                    const active = selectedImage?.kind === frame.kind && selectedImage.index === frame.index;
+            <Stack direction="row" data-testid={`imagegen-lightbox-film-${type}`} spacing={1}
+                sx={{ flexShrink: 0, alignItems: 'center' }}>
+                <Typography variant="caption" sx={{ color: overlay.onDark.textSoft }}>{label}</Typography>
+                {frames.map(frame => {
+                    const active = frame.kind === kind && frame.index === index;
                     return (
-                        <Tooltip key={`${frame.kind}-${frame.index}`} title={label} placement={tooltipPlacement}>
-                            <ButtonBase
-                                onClick={() => onShowFrame(frame)}
-                                aria-label={frame.kind === 'source'
-                                    ? t('playground.viewSourceImage', {
-                                        defaultValue: 'View original image {{number}}',
-                                        number: frame.index + 1,
-                                    })
-                                    : frame.kind === 'reference'
-                                        ? t('playground.referenceThumbAlt', {
-                                            defaultValue: 'Reference image {{number}}',
-                                            number: frame.index + 1,
-                                        })
-                                        : t('playground.openResult', {
-                                        defaultValue: 'Open generated image {{number}}',
-                                        number: frame.index + 1,
-                                    })}
-                                aria-current={active}
-                                sx={{
-                                    display: 'block',
-                                    flexShrink: 0,
-                                    // Smaller on a phone, where the strip shares the
-                                    // width with the artwork it sits over.
-                                    width: { xs: 36, sm: 48 },
-                                    height: { xs: 36, sm: 48 },
-                                    borderRadius: radius.row,
-                                    overflow: 'hidden',
-                                    outline: active ? '2px solid' : '1px solid',
-                                    outlineColor: active ? 'primary.main' : overlay.onDark.line,
-                                    outlineOffset: -1,
-                                    opacity: active ? 1 : 0.72,
-                                    transition: 'opacity 0.16s ease-out',
-                                    '&:hover, &:focus-visible': { opacity: 1 },
-                                }}
-                            >
-                                <ThumbImage src={frame.src} alt="" edge={THUMB_EDGE_BADGE} />
-                            </ButtonBase>
-                        </Tooltip>
+                        <ButtonBase key={frame.index} onClick={() => onShowFrame(frame)} aria-current={active}
+                            aria-label={t(type === 'source' ? 'playground.viewSourceImage' : type === 'reference' ? 'playground.referenceThumbAlt' : 'playground.openResult', { number: frame.index + 1 })}
+                            sx={{
+                                width: { xs: 48, sm: 62 }, height: { xs: 48, sm: 62 }, borderRadius: radius.row,
+                                overflow: 'hidden', border: 2, borderColor: active ? 'common.white' : 'transparent',
+                                opacity: active ? 1 : 0.7, '&:hover, &:focus-visible': { opacity: 1, borderColor: 'primary.light' },
+                            }}>
+                            <ThumbImage src={frame.src} alt="" edge={THUMB_EDGE_BADGE} />
+                        </ButtonBase>
                     );
                 })}
             </Stack>
         );
     };
-
     return (
-        <Dialog
-            open={selectedImage !== null}
-            onClose={onClose}
-            onKeyDown={onKeyDown}
-            maxWidth={false}
-            fullWidth
-            slotProps={{
-                paper: {
-                    sx: {
-                        ...fullBleedDialogPaperSx,
-                        bgcolor: 'grey.900',
-                        color: 'common.white',
-                        overflow: 'hidden',
-                    },
-                }
-            }}
-        >
-            <DialogTitle
-                sx={{
-                    py: 1.5,
-                    px: 2,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 2,
-                    bgcolor: overlay.backdrop,
-                    color: 'common.white',
-                }}
-            >
-                <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
-                        {selectedImage?.kind === 'source' && (
-                            <Typography
-                                component="span"
-                                variant="caption"
-                                sx={{
-                                    flexShrink: 0,
-                                    px: 0.75,
-                                    borderRadius: radius.row,
-                                    bgcolor: overlay.onDark.fillStrong,
-                                    color: 'grey.200',
-                                    fontWeight: 600,
-                                }}
-                            >
-                                {t('playground.originalBadge', { defaultValue: 'Original' })}
-                            </Typography>
-                        )}
-                        <Typography
-                            component="span"
-                            variant="subtitle1"
-                            sx={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                        >
-                            {selectedImage?.label ?? selectedImage?.prompt}
+        <Dialog open onClose={onClose} onKeyDown={onKeyDown} maxWidth={false} fullWidth
+            slotProps={{ paper: { sx: { ...fullBleedDialogPaperSx, overflow: 'hidden' } } }}>
+            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, px: { xs: 1, sm: 2 }, py: 1.25, borderBottom: 1, borderColor: 'divider' }}>
+                <Typography component="span" variant="h4" noWrap sx={{ flex: 1, minWidth: 0 }}>
+                    {kind === 'output' ? (zh ? '作品预览' : 'Preview') : imageAlt}
+                    {kind === 'output' && outputs.length > 1 && (
+                        <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1.5 }}>
+                            {outputs.findIndex(f => f.index === index) + 1} / {outputs.length}
                         </Typography>
-                    </Box>
-                    <Typography
-                        component="span"
-                        variant="caption"
-                        sx={{
-                            display: 'block',
-                            color: 'grey.400',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                        }}
-                    >
-                        {selectedImage?.label
-                            ? selectedImage.caption
-                            : `${selectedImage?.model} · ${selectedImage?.size} · ${selectedImage?.quality}`}
-                    </Typography>
-                </Box>
-                <Stack direction="row" spacing={0.75} sx={{ flexShrink: 0 }}>
-                    {selectedImage?.maskSrc && (
-                        <Tooltip title={maskLabel}>
-                            <IconButton
-                                onClick={() => setShowMask((value) => !value)}
-                                aria-label={maskLabel}
-                                aria-pressed={showMask}
-                                data-testid="imagegen-lightbox-mask-toggle"
-                                sx={{
-                                    ...overlayIconSx,
-                                    // Pressed reads as pressed: the button takes
-                                    // the tint the overlay is drawn in.
-                                    ...(showMask ? { color: 'warning.light', bgcolor: overlay.onDark.fillActive } : {}),
-                                }}
-                            >
-                                <Brush fontSize="small" />
-                            </IconButton>
-                        </Tooltip>
                     )}
-                    {!selectedImage?.label && (
-                        <Tooltip
-                            title={promptCopied
-                                ? t('playground.promptCopied', { defaultValue: 'Copied' })
-                                : t('playground.copyPrompt', { defaultValue: 'Copy prompt' })}
-                            open={promptCopied || undefined}
-                            disableHoverListener={promptCopied}
-                        >
-                            <IconButton
-                                onClick={() => { if (selectedImage) onCopyPrompt(selectedImage.prompt); }}
-                                aria-label={t('playground.copyPrompt', { defaultValue: 'Copy prompt' })}
-                                sx={overlayIconSx}
-                            >
-                                <ContentCopy fontSize="small" />
-                            </IconButton>
-                        </Tooltip>
-                    )}
-                    {/* Zoomed in on a result is exactly where "now change one
-                        word and run it again" happens — the request that made
-                        this image goes back into the panel from here too. */}
-                    {lightboxRun && (
-                        <Tooltip title={reuseLabel}>
-                            <IconButton
-                                onClick={() => onReuseRun(lightboxRun)}
-                                aria-label={reuseLabel}
-                                sx={overlayIconSx}
-                            >
-                                <RestartAlt fontSize="small" />
-                            </IconButton>
-                        </Tooltip>
-                    )}
-                    {keepable && selectedImage && (
-                        <Tooltip title={keepLabel}>
-                            <span>
-                                <IconButton
-                                    onClick={() => { void keepImage({
-                                        src: selectedImage.src,
-                                        name: selectedImage.label ?? `${deriveLabel(selectedImage.prompt, 12) || 'image'}-${selectedImage.index + 1}.${extensionForMime(selectedImage.mimeType ?? '')}`,
-                                    }); }}
-                                    disabled={kept}
-                                    aria-label={keepLabel}
-                                    aria-pressed={kept}
-                                    sx={{ ...overlayIconSx, '&.Mui-disabled': { color: 'common.white' } }}
-                                >
-                                    {kept ? <Check fontSize="small" /> : <BookmarkPlus fontSize="small" />}
-                                </IconButton>
-                            </span>
-                        </Tooltip>
-                    )}
-                    {/* Any picture on the panel can become text: the Image to
-                        Prompt page opens with it loaded. */}
-                    {selectedImage && (
-                        <Tooltip title={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}>
-                            <IconButton
-                                onClick={() => {
-                                    onGetPrompt(selectedImage.src, selectedImage.label ?? `image-${selectedImage.index + 1}.${extensionForMime(selectedImage.mimeType ?? '')}`);
-                                }}
-                                aria-label={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}
-                                sx={overlayIconSx}
-                            >
-                                <PhotoScan fontSize="small" />
-                            </IconButton>
-                        </Tooltip>
-                    )}
-                    <Tooltip title={t('playground.slice.action', { defaultValue: 'Split into tiles' })}>
-                        <IconButton
-                            onClick={() => { if (selectedImage) onSlice(selectedImage); }}
-                            aria-label={t('playground.slice.action', { defaultValue: 'Split into tiles' })}
-                            sx={overlayIconSx}
-                        >
-                            <GridView fontSize="small" />
-                        </IconButton>
-                    </Tooltip>
-                    <Tooltip title={t('playground.download', { defaultValue: 'Download' })}>
-                        <IconButton
-                            onClick={() => { if (selectedImage) onDownload(selectedImage); }}
-                            aria-label={t('playground.download', { defaultValue: 'Download' })}
-                            sx={overlayIconSx}
-                        >
-                            <Download fontSize="small" />
-                        </IconButton>
-                    </Tooltip>
-                    {/* An image that is already a reference has nowhere to
-                        be sent — the one edit it still affords is redrawing
-                        it, and only if it came from the sketch canvas. */}
-                    {selectedImage?.kind === 'reference' ? (
-                        referenceImages[selectedImage.index]?.source === 'sketch' && (
-                            <Tooltip title={t('playground.sketch.editAction', { defaultValue: 'Edit sketch' })}>
-                                <IconButton
-                                    onClick={() => {
-                                        onEditSketch(selectedImage.index);
-                                        onClose();
-                                    }}
-                                    aria-label={t('playground.sketch.editAction', { defaultValue: 'Edit sketch' })}
-                                    sx={overlayIconSx}
-                                >
-                                    <Create fontSize="small" />
-                                </IconButton>
-                            </Tooltip>
-                        )
-                    ) : (
-                        <Tooltip title={t('playground.useAsReference', { defaultValue: 'Use as reference' })}>
-                            <IconButton
-                                onClick={() => {
-                                    if (!selectedImage) return;
-                                    onUseAsReference(selectedImage.src);
-                                    onClose();
-                                }}
-                                aria-label={t('playground.useAsReference', { defaultValue: 'Use as reference' })}
-                                sx={overlayIconSx}
-                            >
-                                <Edit fontSize="small" />
-                            </IconButton>
-                        </Tooltip>
-                    )}
-                    <IconButton
-                        onClick={onClose}
-                        aria-label={t('playground.closePreview', { defaultValue: 'Close image preview' })}
-                        sx={overlayIconSx}
-                    >
-                        <Close />
-                    </IconButton>
-                </Stack>
+                </Typography>
+                <IconButton onClick={() => setToolsOpen(!toolsOpen)} aria-label={toolsLabel} title={toolsLabel} aria-pressed={toolsOpen} color={toolsOpen ? 'primary' : 'default'}>
+                    <Tools fontSize="small" />
+                </IconButton>
+                <Button startIcon={<Download />} variant="contained" size="small" onClick={() => onDownload(selectedImage)}>
+                    {t('playground.download', { defaultValue: 'Download' })}
+                </Button>
+                <IconButton onClick={onClose} aria-label={t('playground.closePreview')}><Close /></IconButton>
             </DialogTitle>
-            <DialogContent
-                sx={{
-                    p: 2,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    bgcolor: 'common.black',
-                    overflow: 'hidden',
-                    position: 'relative',
-                }}
-            >
-                {/* Over the artwork, the run's two halves at opposite corners:
-                    what went in top-left, what came out bottom-right — the
-                    order a request reads in. The one on screen is ringed, and
-                    clicking a frame swaps the lightbox to it, so comparing an
-                    output against the image it was made from is one click each
-                    way. */}
-                {renderFilm('source', { top: 12, left: 12 }, 'right')}
-                {/* Opened from the panel's reference row: the row itself, in
-                    the same corner the inputs of a run sit in. */}
-                {renderFilm('reference', { top: 12, left: 12 }, 'right')}
-                {renderFilm('output', { bottom: 12, right: 12 }, 'left')}
-                {selectedImage && (selectedImage.maskSrc ? (
-                    // The mask has the image's exact pixel size (the editor
-                    // paints at the reference's own resolution), so two
-                    // layers filling the same box with `scale-down` line up
-                    // pixel for pixel without measuring anything — and, like
-                    // the unmasked image, a small one is never blown up.
-                    <Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
-                        <Box
-                            component="img"
-                            src={selectedImage.src}
-                            alt={imageAlt}
-                            sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'scale-down', display: 'block' }}
-                        />
-                        {showMask && (
-                            <Box
-                                component="img"
-                                src={selectedImage.maskSrc}
-                                alt=""
-                                aria-hidden
-                                data-testid="imagegen-lightbox-mask"
+            <Stack direction="row" sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
+                <Stack sx={{ flex: 1, minWidth: 0, bgcolor: overlay.backdrop, p: { xs: 1, sm: 2 }, gap: 1.5 }}>
+                    <Stack direction="row" sx={{ flex: 1, minHeight: 0, alignItems: 'center', gap: 1, position: 'relative' }}>
+                        {lightboxFilm.length > 1 && [-1, 1].map(delta => (
+                            <IconButton key={delta} onClick={() => step(delta)}
+                                aria-label={delta < 0 ? (zh ? '上一张' : 'Previous') : (zh ? '下一张' : 'Next')}
                                 sx={{
-                                    position: 'absolute',
-                                    inset: 0,
-                                    width: '100%',
-                                    height: '100%',
-                                    objectFit: 'scale-down',
-                                    display: 'block',
-                                    opacity: 0.55,
-                                    pointerEvents: 'none',
-                                }}
-                            />
+                                    order: delta, bgcolor: overlay.button, color: 'common.white', border: 1, borderColor: overlay.onDark.line,
+                                    position: { xs: 'absolute', sm: 'relative' }, [delta < 0 ? 'left' : 'right']: 0, zIndex: 1,
+                                    '&:hover': { bgcolor: overlay.buttonHover },
+                                }}>
+                                {delta < 0 ? <Prev /> : <Next />}
+                            </IconButton>
+                        ))}
+                        <PreviewCanvas key={src} src={src}
+                            animated={selectedImage.mimeType === 'image/gif' || (kind === 'output' && lightboxRun?.output?.format === 'gif')} mask={showMask ? selectedImage.maskSrc : undefined} alt={imageAlt} zh={zh} />
+                    </Stack>
+                    {lightboxFilm.length > 0 && (
+                        <Stack ref={strip} direction="row" sx={{ overflowX: 'auto', flexShrink: 0, scrollbarWidth: 'thin', px: 0.5 }}>
+                            <Stack direction="row" spacing={3} sx={{ mx: 'auto' }}>
+                                {film('source')}{film('reference')}{film('output')}
+                            </Stack>
+                        </Stack>
+                    )}
+                </Stack>
+                {toolsOpen && (
+                    <Stack component="aside" spacing={2} sx={{
+                        width: { xs: '100%', md: 316 }, position: { xs: 'absolute', md: 'static' }, bottom: 0,
+                        zIndex: 2, maxHeight: { xs: '65%', md: '100%' }, bgcolor: 'background.paper', overflowY: 'auto', p: 2.5,
+                        '& > *': { flexShrink: 0 },
+                    }}>
+                        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                            <Typography variant="h4" component="h3">{toolsLabel}</Typography>
+                            <IconButton size="small" aria-label={zh ? '收起工具' : 'Hide tools'} onClick={() => setToolsOpen(false)}><Close fontSize="small" /></IconButton>
+                        </Stack>
+                        <Stack spacing={1} sx={{ '& button': { justifyContent: 'flex-start', px: 1.5, py: 1, bgcolor: 'action.hover', '&:hover': { bgcolor: 'action.selected' } } }}>
+                            {(selectedImage.mimeType === 'image/svg+xml' || (kind === 'output' && lightboxRun?.output?.format === 'svg')) && (
+                                <SvgEditButton key={src} image={selectedImage} zh={zh} />
+                            )}
+                            {canMask && (
+                                <Button color="inherit" startIcon={<Brush />} onClick={() => onMask(selectedImage)}>
+                                    {zh ? '局部重绘' : 'Inpaint area'}
+                                </Button>
+                            )}
+                            <Button color="inherit" startIcon={<Crop />} onClick={() => onSlice(selectedImage)}>
+                                {zh ? '裁剪与切分' : 'Crop and slice'}
+                            </Button>
+                            {kind === 'reference' && referenceImages[index]?.source === 'sketch' && (
+                                <Button color="inherit" startIcon={<Create />} onClick={() => onEditSketch(index)}>{t('playground.sketch.editAction')}</Button>
+                            )}
+                            {kind !== 'reference' && (
+                                <Button color="inherit" startIcon={<Edit />} onClick={() => onUseAsReference(src)}>{t('playground.useAsReference')}</Button>
+                            )}
+                            <Button color="inherit" startIcon={kept ? <Check /> : <BookmarkPlus />} disabled={kept} onClick={keep}>{keepLabel}</Button>
+                            {selectedImage.maskSrc && (
+                                <Button startIcon={<Brush />} onClick={() => setShowMask(!showMask)} aria-pressed={showMask}
+                                    data-testid="imagegen-lightbox-mask-toggle">{maskLabel}</Button>
+                            )}
+                        </Stack>
+                        <Divider />
+                        {prompt && (
+                            <Stack spacing={1}>
+                                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                                    <Typography variant="subtitle2">{t('playground.prompt')}</Typography>
+                                    <IconButton size="small" onClick={() => onCopyPrompt(prompt)} aria-label={t('playground.copyPrompt')}>
+                                        {promptCopied ? <Check fontSize="small" color="success" /> : <ContentCopy fontSize="small" />}
+                                    </IconButton>
+                                </Stack>
+                                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, maxHeight: 160, overflow: 'auto' }}>{prompt}</Typography>
+                                <Typography variant="caption" color="text.secondary">{[selectedImage.model, selectedImage.size, selectedImage.quality].join(' · ')}</Typography>
+                            </Stack>
                         )}
-                    </Box>
-                ) : (
-                    <Box
-                        component="img"
-                        src={selectedImage.src}
-                        alt={imageAlt}
-                        sx={{
-                            display: 'block',
-                            maxWidth: '100%',
-                            maxHeight: '100%',
-                            objectFit: 'contain',
-                        }}
-                    />
-                ))}
-            </DialogContent>
+                        {selectedImage.caption && <Typography variant="body2" color="text.secondary">{selectedImage.caption}</Typography>}
+                        {lightboxRun && <Button variant="outlined" startIcon={<RestartAlt />} onClick={() => onReuseRun(lightboxRun)}>{reuseLabel}</Button>}
+                        <Button startIcon={<PhotoScan />} onClick={() => onGetPrompt(src, name)}>{t('imagePrompt.getPrompt')}</Button>
+                    </Stack>
+                )}
+            </Stack>
         </Dialog>
     );
 };

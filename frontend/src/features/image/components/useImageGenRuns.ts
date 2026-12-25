@@ -143,8 +143,8 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     useEffect(() => {
         const frame = requestAnimationFrame(() => {
             const track = historyTrackRef.current;
-            // Sideways on the stacked strip, down on the wrapping workbench.
-            if (track) track.scrollTo({ left: track.scrollWidth, top: track.scrollHeight, behavior: 'smooth' });
+            // History is newest first, including on phones.
+            if (track) track.scrollTo({ top: 0 });
         });
         return () => cancelAnimationFrame(frame);
     }, [imported.length, pendingCount, runs.length]);

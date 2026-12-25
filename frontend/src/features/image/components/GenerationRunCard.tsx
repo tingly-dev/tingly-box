@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { CopyIconButton } from '@tingly/ui/components/CopyIconButton';
 import { Close, Edit, ErrorOutline, Palette, Refresh, RestartAlt, ZoomIn } from '@/components/icons';
 import { overlayActionSx, zoomScrimSx } from './ImageGenPlayground.chrome';
-import { resultSrc, runGridLayout, runImage, stripCardBasis, STRIP_CARD_HEIGHT, wrapCardSpanSx } from './imageGenSession';
+import { resultSrc, runImage } from './imageGenSession';
 import RunSourceStrip from './RunSourceStrip';
 import ThumbImage from '../ThumbImage';
 import { THUMB_EDGE_CARD } from '../imageThumbnails';
@@ -24,6 +24,7 @@ import { radius } from '@tingly/ui/theme/radius';
 
 interface GenerationRunCardProps {
     run: GenerationRun;
+    onCompare: (id: string) => void;
     onCancel: (id: string) => void;
     onRetry: (run: GenerationRun) => void;
     // Puts the run's whole request back into the panel.
@@ -44,6 +45,7 @@ interface GenerationRunCardProps {
 // and a card whose run did not change has nothing new to show.
 const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
     run,
+    onCompare,
     onCancel,
     onRetry,
     onReuse,
@@ -53,7 +55,8 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
     onOpenOutput,
     onRemove,
 }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const zh = i18n.language.startsWith('zh');
     const reuseLabel = t('playground.reuse.action', { defaultValue: 'Edit this request' });
     const copyPromptLabel = t('playground.copyPrompt', { defaultValue: 'Copy prompt' });
     const promptCopiedLabel = t('playground.promptCopied', { defaultValue: 'Copied' });
@@ -69,7 +72,12 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
     // place (a provider capped n, or one of Codex's parallel calls failed)
     // rather than one that silently isn't there.
     const slotCount = Math.max(requested, run.images.length);
-    const layout = runGridLayout(slotCount);
+    const returned = run.images.filter(image => resultSrc(image)).length;
+    const time = new Date(run.createdAt).toLocaleString(i18n.language, {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    const countLabel = run.status === 'pending' ? (zh ? '生成中' : 'Generating')
+        : zh ? `${returned} / ${slotCount} 张` : `${returned} / ${slotCount} images`;
 
     const renderRunActions = (runActions: GenerationRun, onRemoveClick?: () => void) => (
         <Stack direction="row" spacing={0} sx={{ flexShrink: 0, alignItems: 'center' }}>
@@ -78,7 +86,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                 label={copyPromptLabel}
                 copiedLabel={promptCopiedLabel}
                 iconSize={16}
-                color="text.disabled"
+                color="text.secondary"
                 sx={{ p: 0.5, '&:hover': { color: 'text.primary' } }}
             />
             <Tooltip title={reuseLabel}>
@@ -87,7 +95,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                     onClick={() => { onReuse(runActions); }}
                     aria-label={reuseLabel}
                     data-testid="imagegen-reuse-run"
-                    sx={{ p: 0.5, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
+                    sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                 >
                     <RestartAlt sx={{ fontSize: 16 }} />
                 </IconButton>
@@ -101,7 +109,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         onClick={() => { onSaveAsProfile(runActions); }}
                         aria-label={saveAsProfileLabel}
                         data-testid="imagegen-save-run-as-profile"
-                        sx={{ p: 0.5, color: 'text.disabled', '&:hover': { color: 'text.primary' } }}
+                        sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                     >
                         <Palette sx={{ fontSize: 16 }} />
                     </IconButton>
@@ -117,7 +125,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         onClick={onRemoveClick}
                         aria-label={removeRunLabel}
                         data-testid="imagegen-remove-run"
-                        sx={{ p: 0.5, color: 'text.disabled', '&:hover': { color: 'error.main' } }}
+                        sx={{ p: 0.5, color: 'text.secondary', '&:hover': { color: 'error.main' } }}
                     >
                         <Close sx={{ fontSize: 16 }} />
                     </IconButton>
@@ -132,25 +140,14 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
             data-generation-status={run.status ?? 'completed'}
             variant="outlined"
             sx={{
-                // Never wider than the strip itself: a card you have to scroll
-                // inside is n images you cannot compare at once. From md up the
-                // card also grows with the strip's height (stripCardBasis), up
-                // to a cap past which the strip wraps into rows instead.
-                flex: layout.cols === 1
-                    ? { xs: '0 0 min(82vw, 320px)', md: stripCardBasis(null) }
-                    : { xs: `0 0 min(88vw, ${layout.cardWidth}px)`, md: stripCardBasis(layout) },
-                // On the wrapping workbench the card is a grid cell instead:
-                // its width is the column(s) it spans, and its height follows
-                // from square slots rather than from the panel.
-                height: { xs: STRIP_CARD_HEIGHT, lg: 'auto' },
-                ...wrapCardSpanSx(layout.cols),
+                minWidth: 0,
                 bgcolor: 'background.paper',
                 borderStyle: run.status === 'pending' ? 'dashed' : 'solid',
                 borderColor: run.status === 'failed' ? 'error.main' : undefined,
                 scrollSnapAlign: 'start',
             }}
         >
-            <CardContent sx={{ p: 1.5, height: '100%', '&:last-child': { pb: 1.5 } }}>
+            <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
                 {run.status === 'failed' ? (
                     <Stack spacing={1} sx={{ height: '100%', minWidth: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -191,7 +188,7 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                             variant="caption"
                             sx={{ color: 'text.disabled', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                         >
-                            {runMeta}
+                            {time} · {runMeta}
                         </Typography>
                         {/* Retrying blind is not retrying: the images the failed
                             request was built from stay on the card, openable in
@@ -218,43 +215,26 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                     // instead of swapping a spinner for a differently shaped card.
                     <Stack spacing={1.25} sx={{ height: '100%' }} aria-live="polite">
                         <Box sx={{ minWidth: 0 }}>
-                            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
-                                <Typography
-                                    variant="body2"
-                                    sx={{
-                                        fontWeight: 500,
-                                        flex: 1,
-                                        minWidth: 0,
-                                        display: '-webkit-box',
-                                        WebkitLineClamp: 2,
-                                        WebkitBoxOrient: 'vertical',
-                                        overflow: 'hidden',
-                                    }}
-                                >
-                                    {run.prompt}
+                            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 0.75 }}>
+                                <Typography variant="caption" color="text.secondary">{time}</Typography>
+                                <Typography variant="caption" noWrap title={runMeta} sx={{ maxWidth: '45%', color: 'text.secondary' }}>
+                                    {run.model} · {run.size}
                                 </Typography>
-                                {/* A running request is still a request to copy or
-                                    to fork into the next one — the actions do not
-                                    wait for it to land. While it runs, Cancel is
-                                    what removes it. */}
-                                <Box sx={{ mr: -0.75, mt: -0.75 }}>
-                                    {run.status === 'pending'
-                                        ? renderRunActions(run)
-                                        : renderRunActions(run, () => onRemove(run.id))}
-                                </Box>
-                            </Box>
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    display: 'block',
-                                    color: 'text.secondary',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                }}
-                            >
-                                {runMeta}
-                            </Typography>
+                                <Typography variant="caption" sx={{ color: 'primary.main', bgcolor: 'action.selected', px: 1, borderRadius: radius.chip }}>
+                                    {countLabel}
+                                </Typography>
+                                <Stack direction="row" sx={{ ml: 'auto', alignItems: 'center', gap: 0.5 }}>
+                                    {slotCount > 1 && returned > 0 && (
+                                        <Button size="small" onClick={() => onCompare(run.id)}>
+                                            {zh ? '同批对比' : 'Compare'}
+                                        </Button>
+                                    )}
+                                    {renderRunActions(run, run.status === 'pending' ? undefined : () => onRemove(run.id))}
+                                </Stack>
+                            </Stack>
+                            <Typography variant="body2" title={run.prompt} sx={{
+                                overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                            }}>{run.prompt}</Typography>
                             <RunSourceStrip
                                 sources={run.sourceImages ?? []}
                                 onOpen={(index) => onOpenSource(run, index)}
@@ -264,11 +244,8 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                         <Box
                             sx={{
                                 display: 'grid',
-                                gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
-                                gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
-                                flex: { xs: 1, lg: 'none' },
-                                aspectRatio: { lg: `${layout.cols} / ${layout.rows}` },
-                                minHeight: 0,
+                                gridTemplateColumns: { xs: `repeat(${Math.min(slotCount, 2)}, minmax(0,1fr))`, sm: `repeat(${Math.min(slotCount, 4)}, minmax(0,1fr))` },
+                                gridAutoRows: { xs: 156, sm: slotCount <= 2 ? 236 : 184 },
                                 gap: 1,
                             }}
                         >
@@ -308,24 +285,6 @@ const GenerationRunCard: React.FC<GenerationRunCardProps> = memo(({
                                                 <Box className="image-preview-overlay" sx={zoomScrimSx}>
                                                     <ZoomIn sx={{ fontSize: 30 }} />
                                                 </Box>
-                                                {/* The corner badge only where a tile has room for it; small
-                                                    tiles open on click and show the hover scrim anyway. */}
-                                                {layout.cols <= 2 && (
-                                                    <Box
-                                                        sx={{
-                                                            ...overlayActionSx(),
-                                                            position: 'absolute',
-                                                            top: 8,
-                                                            right: 8,
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            justifyContent: 'center',
-                                                            borderRadius: '50%',
-                                                        }}
-                                                    >
-                                                        <ZoomIn fontSize="small" />
-                                                    </Box>
-                                                )}
                                             </ButtonBase>
                                             <IconButton
                                                 size="small"
