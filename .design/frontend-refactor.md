@@ -194,6 +194,10 @@ Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
 
 Mechanics:
 - Imports are relative (`./`, `../`) inside one area, meaning a `features/<domain>` or one shared folder (`components/`, `hooks/`, `layout/` …), and use `@/` across areas. Specifiers carry no `.ts`/`.tsx` extension and use single quotes. `scripts/check-import-paths.mjs` checks this in `pnpm lint`, and `--fix` rewrites violations (user, 2026-12-25, after the moves left three styles mixed). A path that starts with `@/features/` therefore always crosses a domain boundary.
+- The workspace packages (`packages/<name>/src`) follow the same style, with their own boundaries, checked by the same script (2026-12-25):
+  - Inside a package, imports are relative and never use the package's own name.
+  - Another package is imported by name, through a subpath its `package.json` `exports` lists, never by a relative path into it. A package never imports the host's `@/`.
+  - The host reaches Projects internals (`@projects/…`) only from tests. `services/projectsEvents.ts` now goes through the new `@tingly/projects/shared-events` export, which keeps the eager nav off the package root.
 - `scripts/move-modules.mjs` performs the moves: `git mv` plus rewriting every specifier, including `vi.mock` paths. A move that makes a file public adds it to its domain's list.
 - A move changes no behaviour. Typecheck, lint, test and build pass, and the `dist/index.html` modulepreload list is unchanged.
 - Names and header comments that a move shows to be wrong are fixed in the same branch. For example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name.

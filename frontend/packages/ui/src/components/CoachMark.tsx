@@ -7,7 +7,7 @@
 import { Button, Paper, Popper, Stack, Typography } from '@mui/material';
 import type { FC } from 'react';
 import { Z_INDEX } from '../theme/zIndex';
-import { radius } from '@tingly/ui/theme/radius';
+import { radius } from '../theme/radius';
 
 interface CoachMarkProps {
     open: boolean;

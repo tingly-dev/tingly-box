@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { listenEvents } from '@projects/client/sharedEvents';
+import { listenEvents } from '@tingly/projects/shared-events';
 import { subscribeProjectsEvents } from './projectsEvents';
 
-vi.mock('@projects/client/sharedEvents', () => ({ listenEvents: vi.fn() }));
+vi.mock('@tingly/projects/shared-events', () => ({ listenEvents: vi.fn() }));
 vi.mock('./projectsList', () => ({ noteProjectsNews: vi.fn() }));
 
 it('shares the workspace subscription and catches up every subscriber on reconnect', () => {

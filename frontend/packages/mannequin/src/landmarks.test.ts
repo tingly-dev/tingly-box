@@ -8,7 +8,7 @@ import {
     VIEW_PRESETS,
     type JointKey,
     type PoseFigure,
-} from './index';
+} from '.';
 import {
     bodyForward,
     figureFromLandmarks,
