@@ -2,7 +2,8 @@
 
 import { Box, Typography, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { formatNumber, formatNumberWithExact, getThemeChartStyles } from '../chartStyles';
+import { getThemeChartStyles } from '../chartStyles';
+import { formatNumber, formatNumberWithExact } from '@/utils/formatNumber';
 import type { LegendItemProps, ChartDataPoint } from './types';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';

@@ -3,7 +3,7 @@ import { Alert, Button, CircularProgress } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { connect, readProjects } from './client';
-import { setDesignProjects, useDesignProjects } from './projects';
+import { setDesignProjects, useDesignProjects } from '@/services/designProjects';
 import { type Health } from '@tingly-dev/tingly-design/contract';
 import { ProjectManager } from './ProjectManager';
 

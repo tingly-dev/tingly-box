@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useProviderQuotaOf } from '@/contexts/ProviderQuotaContext';
 import { useTheme } from '@mui/material/styles';
 import { getStatusColor } from '@tingly/ui/theme/status';
-import { formatNumber } from '@/features/dashboard/chartStyles';
+import { formatNumber } from '@/utils/formatNumber';
 import { QuotaRing, formatQuotaDuration as formatDuration, quotaRingColor, quotaRingSpinSx } from '@/features/credential/QuotaRing';
 import {
     formatQuotaAvailable,

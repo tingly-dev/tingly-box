@@ -1,7 +1,7 @@
 import type { DesktopSession } from '@/routes/desktopLogin';
 import { saveLoginReturn } from '@/routes/returnLocation';
 import React, { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react';
-import { setDesignProjects } from '@/features/design/projects';
+import { setDesignProjects } from '@/services/designProjects';
 import { api } from '@/services/api';
 import { authEvents } from '@/services/authState';
 import { getControlApiClient } from '@/services/openapi';

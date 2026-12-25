@@ -1,6 +1,7 @@
 import { TableCell, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { formatNumber, getCacheHitRate, getTotalTokens } from './chartStyles';
+import { getCacheHitRate, getTotalTokens } from './chartStyles';
+import { formatNumber } from '@/utils/formatNumber';
 import { getUsageMetricColumns } from './usageMetricColumns';
 import type {
     UsageMetricLabels,

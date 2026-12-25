@@ -22,7 +22,8 @@ import {
 } from '@mui/material';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { WaveSine as StreamIcon } from '@/components/icons';
-import { formatNumber, hasCacheWrites } from './chartStyles';
+import { hasCacheWrites } from './chartStyles';
+import { formatNumber } from '@/utils/formatNumber';
 import { scopedUsage } from './usageScope';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { getStatusColor } from '@tingly/ui/theme/status';

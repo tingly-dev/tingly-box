@@ -4,5 +4,4 @@
 // not a barrel: nothing imports it.
 export const publicModules = [
     'AgentUsagePanel',
-    'chartStyles',
 ] as const;

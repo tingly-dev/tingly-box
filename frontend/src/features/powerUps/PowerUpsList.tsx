@@ -15,7 +15,7 @@ import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { useBotPlatformSummary } from '@/layout/useBotPlatformSummary';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import type { PowerUpFlag } from './flags';
+import type { PowerUpFlag } from '@/constants/powerUpFlags';
 import { POWER_UPS, powerUpName, type PowerUpDef } from './registry';
 
 interface Row {

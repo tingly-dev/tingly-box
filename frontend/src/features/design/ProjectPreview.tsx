@@ -4,7 +4,7 @@ import type { DesignClient } from '@tingly-dev/tingly-design/client';
 import type { ProjectPreviewData } from '@tingly-dev/tingly-design/react/preview';
 import { isPreviewComplete } from '@tingly-dev/tingly-design/react/portal';
 import { ProjectIcon } from './ProjectIcon';
-import type { Project } from './projects';
+import type { Project } from '@/services/designProjects';
 
 type PreviewModule = typeof import('@tingly-dev/tingly-design/react/preview');
 

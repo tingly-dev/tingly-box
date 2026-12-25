@@ -9,7 +9,7 @@ vi.mock('@/services/api', () => ({ api: { initialize: vi.fn(async () => {}), get
 
 import { AuthProvider, useAuth } from './AuthContext';
 import { FeatureFlagsProvider, useFeatureFlags } from './FeatureFlagsContext';
-import { POWER_UP_FLAGS } from '@/features/powerUps/flags';
+import { POWER_UP_FLAGS } from '@/constants/powerUpFlags';
 
 const Probe = () => {
     const { isLoading, isAuthenticated } = useAuth();

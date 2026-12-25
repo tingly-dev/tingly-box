@@ -1,7 +1,7 @@
 import { Box, Tooltip, Typography, tooltipClasses } from '@mui/material';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatNumber } from './chartStyles';
+import { formatNumber } from '@/utils/formatNumber';
 import { type AppLanguage, resolveLanguage } from '@/i18n';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { heatmapCellLine, heatmapEmpty, heatmapScale } from '@/theme/dataviz';

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import en from '@/i18n/locales/en';
 import zh from '@/i18n/locales/zh';
 import ru from '@/i18n/locales/ru';
-import { POWER_UP_FLAGS } from './flags';
+import { POWER_UP_FLAGS } from '@/constants/powerUpFlags';
 import { POWER_UPS } from './registry';
 
 // The backend's power-up switches: constant.KnownExtensionBoolFlags, keys

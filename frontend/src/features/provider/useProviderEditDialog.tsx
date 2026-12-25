@@ -1,6 +1,6 @@
 import OAuthDetailDialog from './OAuthDetailDialog';
 import ProviderFormDialog, { type EnhancedProviderFormData } from './ProviderFormDialog';
-import { isCloudAuthType } from './cloud/cloudCredentialSchema';
+import { isCloudAuthType } from '@/utils/cloudAuth';
 import { api } from '@/services/api';
 import { compactLimits, type Limits } from '@/features/routing/limits/LimitsEditor';
 import type { Provider } from '@/types/provider';

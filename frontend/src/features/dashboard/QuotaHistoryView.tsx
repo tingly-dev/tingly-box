@@ -18,7 +18,7 @@ import {
     YAxis,
 } from 'recharts';
 import { fetchUIAPI } from '@/services/api';
-import { formatNumber, formatNumberWithExact } from './chartStyles';
+import { formatNumber, formatNumberWithExact } from '@/utils/formatNumber';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { QuotaRawResponseButton } from '@/features/credential/QuotaRawResponseButton';
 import {

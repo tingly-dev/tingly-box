@@ -4,6 +4,5 @@
 // not a barrel: nothing imports it.
 export const publicModules = [
     'PowerUpsList',
-    'flags',
     'registry',
 ] as const;

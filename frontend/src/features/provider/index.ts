@@ -6,7 +6,6 @@ export const publicModules = [
     'ConnectAIDialogs',
     'ConnectProviderDialog',
     'OAuthDialog',
-    'cloud/cloudCredentialSchema',
     'provider-form-dialog/ProviderFormLayout',
     'provider-form-dialog/validation',
     'useProviderDialog',
