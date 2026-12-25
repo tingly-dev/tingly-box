@@ -1,52 +1,38 @@
-import {CredentialCards} from './CredentialCards';
-import {ProxySwitch, type ProxyControl} from './ProxySwitch';
-import {ApiStyleBadge} from '@/components/ApiStyleBadge';
-import ModelListDialog from './ModelListDialog';
+import {CredentialTable} from "./CredentialTable";
+import type {ProxyControl} from "./ProxySwitch";
+import ModelListDialog from "./ModelListDialog";
 import {
     exportProviderAsBase64ToClipboard,
     exportProviderAsJsonlToClipboard,
-} from '@/features/routing/rule-card/utils';
-import {QuotaCell} from './QuotaCell';
-import {SecretValueModal} from './SecretValueModal';
-import type {RedeemOutcome} from './useProviderQuota';
-import {ProviderLabel} from '@/components/ProviderLogo';
+} from "@/features/routing/rule-card/utils";
+import {SecretValueModal} from "./SecretValueModal";
+import type {RedeemOutcome} from "./useProviderQuota";
 import {
     ContentCopy,
     Delete,
-    ListAlt,
-    MoreVert,
     Refresh as RefreshIcon,
     Visibility,
 } from '@/components/icons';
 import ConfirmPopover from "@tingly/ui/components/ConfirmPopover";
 import {
-    Box,
-    Button,
     CircularProgress,
     Divider,
     IconButton,
     Menu,
     MenuItem,
     Stack,
-    Switch,
-    Table,
-    TableBody,
-    TableCell,
     TableContainer,
-    TableHead,
-    TableRow,
     Tooltip,
     Typography,
 } from "@mui/material";
-import type {ProviderQuota} from '@/types/quota';
+import type {ProviderQuota} from "@/types/quota";
 import {useTranslation} from "react-i18next";
-import React, {useCallback, useState} from "react";
-import {useDeleteConfirm} from '@/hooks/useDeleteConfirm';
-import {useRowOverflowMenu} from '@tingly/ui/hooks/useRowOverflowMenu';
-import api from '@/services/api';
-import type {Provider} from '@/types/provider';
+import {useCallback, useState} from "react";
+import {useDeleteConfirm} from "@/hooks/useDeleteConfirm";
+import {useRowOverflowMenu} from "@tingly/ui/hooks/useRowOverflowMenu";
+import api from "@/services/api";
+import type {Provider} from "@/types/provider";
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
-import { radius } from '@tingly/ui/theme/radius';
 import { tableFrameSx } from '@tingly/ui/theme/table';
 
 interface ApiKeyTableProps {
@@ -74,22 +60,6 @@ interface ModelListDialogState {
     open: boolean;
     provider: Provider | null;
 }
-
-// Column widths, in one place — tweak here rather than hunting through the
-// TableHead/TableBody JSX. `align`/`sx` are merged onto both the header
-// TableCell's default styling; body cells still render their own content.
-const COLUMNS: { label: string; width: number; align?: "center"; sx?: object }[] = [
-    {label: "Status", width: 72},
-    {label: "Name", width: 140},
-    {label: "Quota", width: 150},
-    {label: "API Style", width: 88, align: "center", sx: {px: 1, whiteSpace: "nowrap"}},
-    {label: "API Base URL", width: 150},
-    {label: "API Key", width: 140},
-    {label: "Proxy", width: 60},
-    {label: "Actions", width: 160},
-];
-const QUOTA_COLUMN = "Quota";
-const columnsFor = (showQuota: boolean) => showQuota ? COLUMNS : COLUMNS.filter((c) => c.label !== QUOTA_COLUMN);
 
 const ApiKeyTable = ({
                          providers,
@@ -121,10 +91,6 @@ const ApiKeyTable = ({
         provider: null,
     });
     const {menu: moreMenu, openMenu: handleMoreOpen, closeMenu: handleMoreClose} = useRowOverflowMenu();
-    // The quota column needs a refresh handler to be worth a column at all.
-    const showQuota = Boolean(onQuotaRefresh);
-    const columns = columnsFor(showQuota);
-
     const fetchFullToken = async (providerUuid: string): Promise<string> => {
         try {
             const response = await api.getProvider(providerUuid);
@@ -172,14 +138,6 @@ const ApiKeyTable = ({
         setTokenModal({open: false, providerName: "", token: "", loading: false});
     };
 
-    const formatTokenDisplay = (provider: Provider) => {
-        if (!provider.token) return "Not set";
-        if (provider.token.length <= 12) return provider.token;
-        const prefix = provider.token.substring(0, 4);
-        const suffix = provider.token.substring(provider.token.length - 4);
-        return `${prefix}${"*".repeat(4)}${suffix}`;
-    };
-
     const handleModelListClick = (providerUuid: string) => {
         const provider = providers.find((p) => p.uuid === providerUuid);
         if (provider) {
@@ -212,228 +170,33 @@ const ApiKeyTable = ({
     return (
         <TableContainer
             sx={{
-                ...(view === "table" && tableFrameSx),
+                ...(view === "table" && {...tableFrameSx, containerType: "inline-size"}),
                 overflowX: "auto",
             }}
         >
-            {/* Fixed column widths (see COLUMNS above); the table itself
-                scrolls horizontally below minWidth instead of columns resizing. */}
-            {view !== "table" ? <CredentialCards layout={view} providers={providers} onEdit={onEdit} onToggle={onToggle} proxy={proxy} onModels={handleModelListClick} onMore={handleMoreOpen} providerQuotas={providerQuotas} refreshingQuotas={refreshingQuotas} onQuotaRefresh={onQuotaRefresh} onQuotaRedeem={onQuotaRedeem}/> : <Table sx={{tableLayout: "fixed", width: '100%', minWidth: columns.reduce((sum, c) => sum + c.width, 0)}}>
-                <TableHead>
-                    <TableRow>
-                        {columns.map((col) => (
-                            <TableCell
-                                key={col.label}
-                                align={col.align}
-                                sx={{width: col.width, ...col.sx}}
-                            >
-                                {col.label}
-                            </TableCell>
-                        ))}
-                    </TableRow>
-                </TableHead>
-                <TableBody>
-                    {providers.map((provider) => (
-                        <React.Fragment key={provider.uuid}>
-                            {/* Main provider row */}
-                            <TableRow
-                                hover
-                                className="proxy-row"
-                                sx={{
-                                    "& > .MuiTableCell-root": {
-                                        py: 1.25,
-                                    },
-                                }}
-                            >
-                                {/* Status */}
-                                <TableCell>
-                                    <Stack direction="row" spacing={1} sx={{
-                                        alignItems: "center"
-                                    }}>
-                                        <Switch
-                                            checked={provider.enabled}
-                                            onChange={() => onToggle?.(provider.uuid)}
-                                            size="small"
-                                            color="success"
-                                        />
-                                    </Stack>
-                                </TableCell>
-                                {/* Name */}
-                                <TableCell>
-                                    <ProviderLabel provider={provider}>
-                                        <Tooltip
-                                            arrow
-                                            placement="top"
-                                            title={(
-                                                <Box>
-                                                    <Typography variant="caption" sx={{display: 'block', color: 'inherit', fontWeight: 600}}>
-                                                        {provider.name}
-                                                    </Typography>
-                                                    <Typography variant="caption" sx={{display: 'block', color: 'inherit', fontFamily: fontMono, opacity: 0.8}}>
-                                                        UUID: {provider.uuid}
-                                                    </Typography>
-                                                </Box>
-                                            )}
-                                        >
-                                            <Typography
-                                                variant="body2"
-                                                sx={{
-                                                    fontWeight: 500,
-                                                    maxWidth: 140,
-                                                    overflow: "hidden",
-                                                    textOverflow: "ellipsis",
-                                                    whiteSpace: "nowrap",
-                                                }}
-                                            >
-                                                {provider.name}
-                                            </Typography>
-                                        </Tooltip>
-                                    </ProviderLabel>
-                                </TableCell>
-                                {/* Quota — the binding window as a ring; hover for the rest, click to refresh */}
-                                {showQuota && (
-                                    <TableCell>
-                                        <QuotaCell
-                                            quota={providerQuotas?.[provider.uuid]}
-                                            refreshing={refreshingQuotas?.has(provider.uuid) ?? false}
-                                            onRefresh={() => onQuotaRefresh?.(provider.uuid)}
-                                                onRedeem={onQuotaRedeem && (rewardId => onQuotaRedeem(provider.uuid, rewardId))}
-                                        />
-                                    </TableCell>
-                                )}
-                                {/* API Style */}
-                                <TableCell align="center" sx={{px: 1}}>
-                                    <Box sx={{display: 'flex', justifyContent: 'center'}}>
-                                        {provider.api_base_openai && provider.api_base_anthropic ? (
-                                            <Stack direction="row" spacing={0.5} sx={{alignItems: "center"}}>
-                                                <ApiStyleBadge
-                                                    apiStyle="openai"
-                                                    minimal
-                                                    minimalSize="medium"
-                                                />
-                                                <ApiStyleBadge
-                                                    apiStyle="anthropic"
-                                                    minimal
-                                                    minimalSize="medium"
-                                                />
-                                            </Stack>
-                                        ) : (
-                                            <ApiStyleBadge
-                                                minimal
-                                                minimalSize="medium"
-                                                apiStyle={provider.api_style}
-                                            />
-                                        )}
-                                    </Box>
-                                </TableCell>
-                                {/* API Base URL */}
-                                <TableCell>
-                                    <Typography
-                                        variant="body2"
-                                        sx={{
-                                            maxWidth: 150,
-                                            fontFamily: fontMono,
-                                            wordBreak: "break-all",
-                                        }}
-                                    >
-                                        {provider.api_base}
-                                    </Typography>
-                                </TableCell>
-                                {/* API Key */}
-                                <TableCell>
-                                    <Stack direction="row" spacing={1} sx={{
-                                        alignItems: "center"
-                                    }}>
-                                        {provider.token && (
-                                            <Tooltip title="View Token">
-                                                <IconButton
-                                                    aria-label={`View API key for ${provider.name}`}
-                                                    size="small"
-                                                    onClick={() => handleViewToken(provider.uuid)}
-                                                    sx={{p: 0.25}}
-                                                >
-                                                    <Visibility fontSize="small"/>
-                                                </IconButton>
-                                            </Tooltip>
-                                        )}
-                                        <Typography
-                                            variant="body2"
-                                            sx={{
-                                                fontFamily: fontMono,
-                                                wordBreak: "break-all",
-                                                flex: 1,
-                                                minWidth: 0,
-                                            }}
-                                        >
-                                            {formatTokenDisplay(provider)}
-                                        </Typography>
-                                    </Stack>
-                                </TableCell>
-                                {/* Proxy */}
-                                <TableCell align="center">
-                                    <ProxySwitch provider={provider} proxy={proxy}/>
-                                </TableCell>
-                                {/* Actions */}
-                                <TableCell>
-                                    <Box
-                                        sx={{
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: 0.5,
-                                            border: 1,
-                                            borderColor: "divider",
-                                            borderRadius: radius.card,
-                                            p: 0.5,
-                                            width: "fit-content",
-                                        }}
-                                    >
-                                        {/* Edit, always visible */}
-                                        {onEdit && (
-                                            <Button
-                                                variant="text"
-                                                size="small"
-                                                color="inherit"
-                                                aria-label={`Edit ${provider.name}`}
-                                                onClick={() => onEdit(provider.uuid)}
-                                                sx={{fontSize: fontSizes.sm, minWidth: "auto", px: {xs: 0.75, xl: 1}}}
-                                            >
-                                                Edit
-                                            </Button>
-                                        )}
-                                        <Divider orientation="vertical" flexItem/>
-                                        {/* Models text button */}
-                                        <Button
-                                            variant="text"
-                                            size="small"
-                                            startIcon={<ListAlt/>}
-                                            color="inherit"
-                                            onClick={() => handleModelListClick(provider.uuid)}
-                                            sx={{
-                                                fontSize: fontSizes.sm,
-                                                minWidth: "auto",
-                                                px: {xs: 0.75, xl: 1},
-                                                '& .MuiButton-startIcon': {display: {xs: 'none', xl: 'inherit'}},
-                                            }}
-                                        >
-                                            Models
-                                        </Button>
-                                        <Divider orientation="vertical" flexItem/>
-                                        {/* Overflow menu for less common actions */}
-                                        <IconButton
-                                            aria-label={`More actions for ${provider.name}`}
-                                            size="small"
-                                            onClick={(e) => handleMoreOpen(e, provider.uuid)}
-                                        >
-                                            <MoreVert fontSize="small"/>
-                                        </IconButton>
-                                    </Box>
-                                </TableCell>
-                            </TableRow>
-
-                        </React.Fragment>
-                    ))}
-                </TableBody>
-            </Table>}
+            <CredentialTable
+                layout={view} kind="apiKey"
+                providers={providers} onEdit={onEdit} onToggle={onToggle} proxy={proxy}
+                onModels={handleModelListClick} onMore={handleMoreOpen}
+                providerQuotas={providerQuotas} refreshingQuotas={refreshingQuotas}
+                onQuotaRefresh={onQuotaRefresh} onQuotaRedeem={onQuotaRedeem}
+                renderDetail={provider => (
+                    <Stack direction="row" spacing={0.5} sx={{alignItems: "center"}}>
+                        <Typography variant="body2" noWrap color="text.secondary" sx={{fontFamily: fontMono, fontSize: fontSizes.sm}}>
+                            {!provider.token ? t("providerTable.token.notSet")
+                                : provider.token.length <= 12 ? "••••••••"
+                                : `${provider.token.slice(0, 4)}••••${provider.token.slice(-4)}`}
+                        </Typography>
+                        {provider.token && (
+                            <Tooltip title={t("providerTable.token.view")}>
+                                <IconButton aria-label={`View API key for ${provider.name}`} size="small" onClick={() => handleViewToken(provider.uuid)}>
+                                    <Visibility fontSize="small"/>
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                    </Stack>
+                )}
+            />
             {/* Overflow menu (shared, driven by moreMenu state) */}
             <Menu
                 anchorEl={moreMenu.anchorEl}
