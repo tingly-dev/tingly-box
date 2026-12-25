@@ -47,7 +47,7 @@ type ServerFlagsKong struct {
 // Resolve merges these flags into rest (the caller's own flags, e.g. daemon
 // or log file) and resolves the result against the config: an explicit
 // --debug wins over the config's debug setting, a zero --port falls back to
-// the config and a non-zero one is persisted to it.
+// the config and a non-zero one overrides it for this run.
 func (f ServerFlagsKong) Resolve(appConfig *appconfig.AppConfig, rest options.StartFlags) options.StartServerOptions {
 	rest.Port = f.Port
 	rest.Host = f.Host
@@ -552,6 +552,17 @@ func doStopServer(appManager *app.AppManager) error {
 	return nil
 }
 
+func waitForStartPort(port int) error {
+	if network.IsPortAvailable(port) {
+		return nil
+	}
+	fmt.Printf("Port %d is busy, waiting up to 3s for it to be released...\n", port)
+	if err := network.WaitForPortAvailable(port, 3*time.Second); err != nil {
+		return fmt.Errorf("cannot start on port %d: it is already in use by another process (stop it, or choose another port with --port): %w", port, err)
+	}
+	return nil
+}
+
 // startServer handles the server starting logic
 func startServer(appManager *app.AppManager, opts options.StartServerOptions, source LaunchSource) error {
 	return startServerWithHook(appManager, opts, source)
@@ -617,10 +628,12 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 		}()
 	}
 
-	var port int = opts.Port
+	// ResolveStartOptions already applied the port. Avoid saving the entire
+	// config again when the resolved value is already in effect.
+	port := opts.Port
 	if port == 0 {
 		port = appConfig.GetServerPort()
-	} else {
+	} else if port != appConfig.GetServerPort() {
 		appConfig.SetServerPort(port)
 	}
 
@@ -674,14 +687,13 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 		instanceToken = readiness.NewInstanceToken()
 	}
 
-	// Check if port is available (AFTER checking if our server is already running).
-	// A short bounded wait (rather than a single instant check) tolerates the
-	// moment right after a just-stopped previous server's process exits, when
-	// the OS may not have released the socket yet — this matters for
-	// `restart`, which stops the old server and immediately reuses its port.
-	if err := network.WaitForPortAvailable(port, 3*time.Second); err != nil {
-		return fmt.Errorf("cannot start on port %d: it is already in use by another process (stop it, or choose another port with --port): %w", port, err)
+	// Even with the lock free, the previous listener may still be closing.
+	// finishStop cannot wait for it if the runtime port file was missing.
+	probeStart := time.Now()
+	if err := waitForStartPort(port); err != nil {
+		return err
 	}
+	logrus.Debugf("Port %d probe took %s", port, time.Since(probeStart))
 
 	// Background launch: this process only spawns the detached server and
 	// waits for it. It deliberately holds no lock — the child takes the
@@ -692,9 +704,11 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	}
 
 	// Acquire lock before starting server
+	lockStart := time.Now()
 	if err := fileLock.TryLock(); err != nil {
 		return fmt.Errorf("failed to acquire lock: %w", err)
 	}
+	logrus.Debugf("Server lock acquisition took %s", time.Since(lockStart))
 	fmt.Printf("Lock acquired: %s\n", fileLock.GetLockFilePath())
 
 	// Record the actual listening port next to the PID lock so other CLI
