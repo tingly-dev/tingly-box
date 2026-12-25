@@ -48,28 +48,23 @@ const ClaudeCodeUseProfile: React.FC<Props> = ({ onChanged }) => {
     };
 
     return (
-        <Box sx={{ px: 2, pt: 1 }}>
+        <>
             <ConfigRow
-                activeTab="use-profile"
-                onTabChange={() => undefined}
-                tabs={[{
-                    key: 'use-profile',
-                    label: t('claudeCode.useProfile.label'),
-                    content: (
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
-                            {profiles.map(profile => (
-                                <Tooltip key={profile.id} arrow title={t('claudeCode.useProfile.chipHint')}>
-                                    <Chip
-                                        size="small"
-                                        label={profile.name}
-                                        variant="outlined"
-                                        onClick={() => setTarget({ id: profile.id, name: profile.name })}
-                                    />
-                                </Tooltip>
-                            ))}
-                        </Box>
-                    ),
-                }]}
+                label={t('claudeCode.useProfile.label')}
+                content={(
+                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+                        {profiles.map(profile => (
+                            <Tooltip key={profile.id} arrow title={t('claudeCode.useProfile.chipHint')}>
+                                <Chip
+                                    size="small"
+                                    label={profile.name}
+                                    variant="outlined"
+                                    onClick={() => setTarget({ id: profile.id, name: profile.name })}
+                                />
+                            </Tooltip>
+                        ))}
+                    </Box>
+                )}
             />
             <ConfirmDialog
                 open={!!target}
@@ -90,7 +85,7 @@ const ClaudeCodeUseProfile: React.FC<Props> = ({ onChanged }) => {
                 onClose={() => setTarget(null)}
                 onConfirm={() => void confirm()}
             />
-        </Box>
+        </>
     );
 };
 

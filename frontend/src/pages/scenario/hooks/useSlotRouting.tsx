@@ -135,38 +135,33 @@ export const useSlotRouting = (
 
     const slotsRow = enabled ? (
         <ConfigRow
-            tabs={[{
-                key: 'slots',
-                label: t('claudeCode.slots.label'),
-                content: (
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                        {CLAUDE_CODE_SLOTS.map(({ slot, env }) => {
-                            // The default slot is the unified rule itself: always on, not a switch.
-                            const isDefault = slot === 'default';
-                            const on = isDefault || slots.includes(slot);
-                            const hint = isDefault ? 'claudeCode.slots.defaultRule' : on ? 'claudeCode.slots.ownRule' : 'claudeCode.slots.mainRule';
-                            return (
-                                <Tooltip key={slot} arrow title={`${env} — ${t(hint)}`}>
-                                    <Chip
-                                        size="small"
-                                        label={slot}
-                                        color={on ? 'primary' : 'default'}
-                                        variant={on ? 'filled' : 'outlined'}
-                                        disabled={!isDefault && busySlot !== null}
-                                        onClick={isDefault ? undefined : () => void toggleSlot(slot)}
-                                    />
-                                </Tooltip>
-                            );
-                        })}
-                        <Button size="small" sx={{ minWidth: 0, py: 0, textTransform: 'none' }} disabled={busySlot !== null}
-                            onClick={() => void setAll(slots.length < OWN_SLOTS.length)}>
-                            {t(slots.length < OWN_SLOTS.length ? 'claudeCode.slots.splitAll' : 'claudeCode.slots.mergeAll')}
-                        </Button>
-                    </Box>
-                ),
-            }]}
-            activeTab="slots"
-            onTabChange={() => {}}
+            label={t('claudeCode.slots.label')}
+            content={(
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {CLAUDE_CODE_SLOTS.map(({ slot, env }) => {
+                        // The default slot is the unified rule itself: always on, not a switch.
+                        const isDefault = slot === 'default';
+                        const on = isDefault || slots.includes(slot);
+                        const hint = isDefault ? 'claudeCode.slots.defaultRule' : on ? 'claudeCode.slots.ownRule' : 'claudeCode.slots.mainRule';
+                        return (
+                            <Tooltip key={slot} arrow title={`${env} — ${t(hint)}`}>
+                                <Chip
+                                    size="small"
+                                    label={slot}
+                                    color={on ? 'primary' : 'default'}
+                                    variant={on ? 'filled' : 'outlined'}
+                                    disabled={!isDefault && busySlot !== null}
+                                    onClick={isDefault ? undefined : () => void toggleSlot(slot)}
+                                />
+                            </Tooltip>
+                        );
+                    })}
+                    <Button size="small" sx={{ minWidth: 0, py: 0, textTransform: 'none' }} disabled={busySlot !== null}
+                        onClick={() => void setAll(slots.length < OWN_SLOTS.length)}>
+                        {t(slots.length < OWN_SLOTS.length ? 'claudeCode.slots.splitAll' : 'claudeCode.slots.mergeAll')}
+                    </Button>
+                </Box>
+            )}
         />
     ) : null;
 

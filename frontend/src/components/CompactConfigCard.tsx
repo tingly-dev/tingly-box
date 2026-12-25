@@ -33,6 +33,7 @@ interface CompactConfigCardProps {
     onEnvModeChange?: (mode: EnvironmentMode) => void;
     /** Show the API Key row (default true). Off where clients bring their own key, e.g. Team (Team Keys). */
     showApiKeyRow?: boolean;
+    showBaseUrlRow?: boolean;
 }
 
 // ============================================================================
@@ -68,6 +69,7 @@ export const CompactConfigCard: React.FC<CompactConfigCardProps> = ({
     envMode: envModeProp,
     onEnvModeChange,
     showApiKeyRow = true,
+    showBaseUrlRow = true,
 }) => {
     // Get modal state from context
     const { token, setShowTokenModal } = useScenarioPageModal();
@@ -81,11 +83,10 @@ export const CompactConfigCard: React.FC<CompactConfigCardProps> = ({
         return transformUrlByMode(url, envMode);
     }, [baseUrl, baseUrlPath, envMode]);
 
-    // Define tabs
-    const tabs = [
+    const rows = [
         {
             key: 'baseUrl',
-            label: 'Base URL',
+            label: baseUrlLabel,
             content: (
                 <Tooltip title={`Click to copy ${baseUrlLabel}`} arrow placement="top">
                     <Typography
@@ -114,7 +115,7 @@ export const CompactConfigCard: React.FC<CompactConfigCardProps> = ({
         },
         {
             key: 'apiKey',
-            label: 'API Key',
+            label: apiKeyLabel,
             content: (
                 <Tooltip title={`Click to copy ${apiKeyLabel}`} arrow placement="top">
                     <Typography
@@ -143,12 +144,10 @@ export const CompactConfigCard: React.FC<CompactConfigCardProps> = ({
         },
     ];
 
-    // Both values the user copies into their tool are shown as rows of their
-    // own — the key used to sit behind a "Base URL | API Key" tab switch.
     return (
         <>
-            {tabs.filter((tab) => showApiKeyRow || tab.key !== 'apiKey').map((tab) => (
-                <ConfigRow key={tab.key} tabs={[tab]} activeTab={tab.key} onTabChange={() => {}} />
+            {rows.map(({ key, ...row }) => (
+                (key === 'baseUrl' ? showBaseUrlRow : showApiKeyRow) && <ConfigRow key={key} {...row} />
             ))}
         </>
     );
