@@ -1,7 +1,6 @@
 package remotehosts
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -14,7 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/gin-gonic/gin"
+	"github.com/tingly-dev/tingly-box/projects"
 
 	"github.com/tingly-dev/tingly-box/internal/remotehost"
 )
@@ -87,12 +89,21 @@ func (f *fakeRemote) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/v1/projects/profiles/models":
 		j(`{"unified":false,"tiers":[{"alias":"","model":"glm"}]}`)
 	case r.URL.Path == "/api/v1/projects/events":
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, "data: {\"type\":\"thread\",\"project_id\":\"p2\",\"data\":{\"id\":\"t9\"}}\n\n")
-		_, _ = io.WriteString(w, "data: {\"type\":\"thread\",\"project_id\":\"p1\",\"data\":{\"id\":\"t1\",\"project_id\":\"p1\"}}\n\n")
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		var cmd projects.EventWatch
+		if wsjson.Read(r.Context(), conn, &cmd) != nil || !cmd.Watch {
+			return
+		}
+		wsjson.Write(r.Context(), conn, projects.EventFrame{Project: cmd.Project, State: "ready"})
+		for _, id := range []string{"p2", "p1"} {
+			data, _ := json.Marshal(gin.H{"type": "thread", "project_id": id, "data": gin.H{"thread_id": "t1"}})
+			wsjson.Write(r.Context(), conn, projects.EventFrame{Project: cmd.Project, Event: data})
+		}
+		conn.Close(websocket.StatusNormalClosure, "")
 	default:
 		http.NotFound(w, r)
 	}
@@ -141,20 +152,12 @@ func gatewayEnv(t *testing.T) (*httptest.Server, *fakeRemote, *remotehost.Manage
 	g.GET("/projects/bookmarks", func(c *gin.Context) { c.JSON(200, gin.H{"bookmarks": []gin.H{{"id": "a"}}}) })
 	g.PUT("/projects/threads/:id/bookmarks/:target", func(c *gin.Context) { c.Status(200) })
 	g.GET("/projects/:id", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
-	g.GET("/projects/:id/events", func(c *gin.Context) {})
 	g.GET("/projects/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects/profiles", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects/profiles/models", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects/channel-bindings", func(c *gin.Context) { c.JSON(200, gin.H{"local": true}) })
 	g.GET("/projects/threads/:id/events", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
 	g.POST("/projects/threads/:id/messages", func(c *gin.Context) { c.JSON(200, gin.H{"local": c.Param("id")}) })
-	g.GET("/projects/events", func(c *gin.Context) {
-		c.Header("Content-Type", "text/event-stream")
-		c.Status(200)
-		_, _ = io.WriteString(c.Writer, "data: {\"type\":\"thread\",\"project_id\":\"L1\"}\n\n")
-		c.Writer.Flush()
-		<-c.Request.Context().Done()
-	})
 	local := httptest.NewServer(r)
 	t.Cleanup(local.Close)
 	return local, fake, mgr
@@ -310,29 +313,25 @@ func TestGatewayMergesLists(t *testing.T) {
 	}
 }
 
-func TestGatewayMergesEventStreams(t *testing.T) {
-	local, _, _ := gatewayEnv(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, local.URL+"/api/v1/projects/events", nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	sc := bufio.NewScanner(resp.Body)
-	var got []string
-	for sc.Scan() && len(got) < 2 {
-		if line := sc.Text(); strings.HasPrefix(line, "data: ") {
-			got = append(got, line)
+func TestGatewayProjectEvents(t *testing.T) {
+	_, fake, mgr := gatewayEnv(t)
+	h := NewHandler(nil, mgr, func() bool { return true })
+	for _, project := range []string{"", "dev~p1"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		got := make(chan string, 2)
+		go h.relayEvents(ctx, project, func() {}, func(data []byte) bool { got <- string(data); return true })
+		select {
+		case data := <-got:
+			if !strings.Contains(data, "dev~p1") || !strings.Contains(data, "dev~t1") {
+				t.Fatalf("wrong event: %s", data)
+			}
+		case <-ctx.Done():
+			t.Fatal("no remote event for " + project)
 		}
-	}
-	joined := strings.Join(got, "\n")
-	if !strings.Contains(joined, `"project_id":"L1"`) || !strings.Contains(joined, `"project_id":"dev~p1"`) {
-		t.Fatalf("merged stream: %v", got)
-	}
-	if strings.Contains(joined, "p2") {
-		t.Fatalf("an unchosen project's event leaked: %v", got)
+		cancel()
+		if !strings.Contains(fake.last(), "/projects/events?local=true") {
+			t.Fatal(fake.last())
+		}
 	}
 }
 
@@ -421,12 +420,13 @@ func TestPassiveReadsLeaveDisconnectedHostIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
+		h.relayEvents(t.Context(), "off~q1", func() { t.Fatal("idle host opened") }, func([]byte) bool { return false })
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote-hosts", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatal(rec.Code)
 		}
-		for _, path := range []string{"/projects", "/projects/dev~p1", "/projects/off~q1?_background=1", "/projects/off~q1/events"} {
+		for _, path := range []string{"/projects", "/projects/dev~p1", "/projects/off~q1?_background=1"} {
 			getJSON(t, local.URL+"/api/v1"+path)
 			st, err := mgr.Status("off")
 			if err != nil || st.State != remotehost.StateIdle {

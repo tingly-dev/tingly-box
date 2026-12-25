@@ -7,7 +7,7 @@ import i18n from '@/i18n';
 import { notify } from '@/utils/notify';
 import { notifyProjectsChanged, projectsDownloadLink, projectsFetch } from '@/services/projectsApi';
 import { host } from '@/host';
-import { subscribeProjectsEvents } from '@/services/projectsEvents';
+import { projectEventOptions, subscribeProjectsEvents } from '@/services/projectsEvents';
 import { readProjectsList } from '@/services/projectsList';
 import { imHost } from './imHost';
 import { remoteHostName } from '@/features/remoteHosts/useRemoteHosts';
@@ -25,6 +25,7 @@ void i18n.loadNamespaces('projects');
 
 export const projectsHost: ProjectsHost = {
     fetch: projectsFetch,
+    eventOptions: projectEventOptions,
     // Downloads stream through a signed link; the desktop window saves through the shell.
     download: { link: projectsDownloadLink, saveBlob: (blob, name) => host.saveFile(blob, name) },
     paths: {

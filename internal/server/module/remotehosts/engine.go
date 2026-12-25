@@ -30,8 +30,6 @@ type gatewayAPI struct {
 	checkBody func(c *gin.Context, host string, body []byte) bool
 	// check refuses a request before it goes out (it has answered).
 	check func(c *gin.Context, host string, st remotehost.RemoteHostStatus) bool
-	// passive: a read that uses an open connection but never opens or pins one.
-	passive func(c *gin.Context, remotePath string) bool
 	// remotePath maps a path to the one the host serves (older hosts).
 	remotePath func(ctx context.Context, host, p string) string
 	// refuse answers instead of relaying the host's response (it has answered).
@@ -98,9 +96,6 @@ func (h *Handler) projectsAPI() *gatewayAPI {
 				return false
 			}
 			return true
-		},
-		passive: func(c *gin.Context, remotePath string) bool {
-			return c.FullPath() == "/api/v1/projects/:id/events" || remotePath == "/api/v1/projects/events"
 		},
 		remotePath: func(ctx context.Context, host, p string) string { return h.remotePath(ctx, host, p) },
 		created: func(c *gin.Context, host string, raw []byte) {

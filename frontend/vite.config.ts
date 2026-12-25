@@ -80,6 +80,7 @@ export default defineConfig(({ mode, command }) => {
         },
         server: {
             proxy: useMock ? {} : {
+                '/api/v1/projects/events': { target: 'http://localhost:12580', ws: true },
                 '/api/': {
                     target: 'http://localhost:12580',
                     changeOrigin: true,

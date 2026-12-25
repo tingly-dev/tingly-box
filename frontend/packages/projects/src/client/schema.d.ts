@@ -388,8 +388,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
-         * @description Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those
+         * WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
+         * @description WebSocket for workspace and project events. Send {project, watch} to subscribe or unsubscribe. An empty project selects workspace notifications.
          */
         get: operations["apiV1ProjectsEventsGet"];
         put?: never;
@@ -1744,26 +1744,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{id}/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
-         * @description Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator
-         */
-        get: operations["apiV1ProjectsIdEventsGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{id}/files": {
         parameters: {
             query?: never;
@@ -2877,15 +2857,6 @@ export interface components {
              * @enum {string}
              */
             effort: "" | "low" | "medium" | "high" | "max";
-        };
-        Event: {
-            /** @description Field data */
-            data: unknown;
-            /** @description Field project_id */
-            project_id: string;
-            threads?: components["schemas"]["ThreadCounts"];
-            /** @description Field type */
-            type: string;
         };
         EventsResponse: {
             /** @description Field events */
@@ -5343,7 +5314,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Event"];
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -7260,32 +7231,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryTreeResponse"];
-                };
-            };
-        };
-    };
-    apiV1ProjectsIdEventsGet: {
-        parameters: {
-            query?: {
-                /** @description Send transcript entries the way GET /projects/threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped */
-                clip?: boolean;
-            };
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Event"];
                 };
             };
         };

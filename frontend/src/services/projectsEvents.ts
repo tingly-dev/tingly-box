@@ -6,7 +6,10 @@
 // it, the last one closes it; it reconnects when it drops and tells every
 // subscriber, so each can re-read what it may have missed. Kept page-free:
 // the nav loads it eagerly.
-import { projectsFetch } from './projectsApi';
+import { listenEvents } from '@projects/client/sharedEvents';
+import { getApiBaseUrl } from '@/utils/protocol';
+import { getControlApiHeaders } from './openapi';
+import { forgetInflight } from './coalescedFetch';
 import { noteProjectsNews } from './projectsList';
 
 /** One frame of the stream (the Projects package's ProjectEvent). */
@@ -18,11 +21,10 @@ export interface ProjectsStreamEvent {
     threads?: { waiting?: number; failed?: number };
 }
 
-export const PROJECTS_EVENTS_URL = '/api/v1/projects/events';
-export const RETRY_MS = 2000;
-// A stream that keeps being refused (signed out, Projects off on the server)
-// is retried less and less often, up to this; every page keeps it open.
-export const MAX_RETRY_MS = 60_000;
+export async function projectEventOptions() {
+    const [base, headers] = await Promise.all([getApiBaseUrl(), getControlApiHeaders()]);
+    return { base, authorization: headers.Authorization, invalidate: forgetInflight };
+}
 
 interface Subscriber {
     onEvent: (ev: ProjectsStreamEvent) => void;
@@ -32,69 +34,19 @@ interface Subscriber {
 const subscribers = new Set<Subscriber>();
 let close: (() => void) | undefined;
 
-/** Hands each `data:` payload of a server-sent event stream to onData; resolves when it ends. */
-export async function readEventStream(res: Response, onData: (data: string) => void): Promise<void> {
-    if (!res.ok || !res.body) throw new Error(`${res.status} ${res.statusText}`);
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) return;
-        buf += decoder.decode(value, { stream: true });
-        let idx: number;
-        while ((idx = buf.indexOf('\n\n')) >= 0) {
-            const frame = buf.slice(0, idx);
-            buf = buf.slice(idx + 2);
-            for (const line of frame.split('\n')) {
-                if (line.startsWith('data: ')) onData(line.slice(6));
-            }
-        }
-    }
-}
-
 function open(): () => void {
-    const abort = new AbortController();
-    const { signal } = abort;
-    void (async () => {
-        let first = true;
-        let retry = RETRY_MS;
-        while (!signal.aborted) {
-            try {
-                const res = await projectsFetch(PROJECTS_EVENTS_URL, { headers: { Accept: 'text/event-stream' }, signal });
-                if (res.ok) {
-                    retry = RETRY_MS;
-                    // Anything may have changed while it was down: a list read from before is not reused.
-                    if (!first) {
-                        noteProjectsNews();
-                        subscribers.forEach((s) => s.onReopen?.());
-                    }
-                }
-                first = false;
-                await readEventStream(res, (data) => {
-                    let ev: ProjectsStreamEvent;
-                    try {
-                        ev = JSON.parse(data) as ProjectsStreamEvent;
-                    } catch {
-                        return; // a malformed frame
-                    }
-                    noteProjectsNews();
-                    subscribers.forEach((s) => s.onEvent(ev));
-                });
-            } catch {
-                // offline or refused: retry below
-            }
-            if (signal.aborted) return;
-            await new Promise((r) => setTimeout(r, retry));
-            retry = Math.min(retry * 2, MAX_RETRY_MS);
-        }
-    })();
-    return () => abort.abort();
+    return listenEvents<ProjectsStreamEvent>('', event => {
+        noteProjectsNews();
+        subscribers.forEach(s => s.onEvent(event));
+    }, () => {
+        noteProjectsNews();
+        subscribers.forEach(s => s.onReopen?.());
+    }, projectEventOptions);
 }
 
 /**
- * Joins the stream: onEvent gets every frame, onReopen runs after each
- * reconnect (not the first open). Returns the leave function.
+ * Joins the stream: onEvent gets every frame, onReopen runs when the
+ * subscription first becomes ready and after each reconnect.
  */
 export function subscribeProjectsEvents(onEvent: (ev: ProjectsStreamEvent) => void, onReopen?: () => void): () => void {
     const sub: Subscriber = { onEvent, onReopen };

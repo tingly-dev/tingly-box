@@ -46,7 +46,7 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/directories":                       routePlain,
 	"POST /api/v1/projects/directories/create":                routePlain,
 	"POST /api/v1/projects/directories/inspect":               routePlain,
-	"GET /api/v1/projects/events":                             routeRewrite,
+	"GET /api/v1/projects/events":                             routeLocal,
 	"GET /api/v1/projects/models":                             routePlain,
 	// A remote project's launch picker and quota views read that host's
 	// profiles (D15); profile ids are names on that machine, not entities.
@@ -83,6 +83,7 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/threads/{id}/messages":                       routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/model":                           routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/permission-mode":                 routeRewrite,
+	"POST /api/v1/projects/threads/{id}/pin":                            routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/profile":                         routeRewrite,
 	"GET /api/v1/projects/threads/{id}/prs/{number}/diff":               routeRewrite,
 	"GET /api/v1/projects/threads/{id}/prs/{number}/diff/file":          routeRewrite,
@@ -103,6 +104,7 @@ var projectsRoutes = map[string]routeClass{
 	"GET /api/v1/projects/threads/{id}/tasks/{task_id}/output":          routeRewrite,
 	"POST /api/v1/projects/threads/{id}/tasks/{task_id}/stop":           routeRewrite,
 	"PUT /api/v1/projects/threads/{id}/title":                           routeRewrite,
+	"POST /api/v1/projects/threads/{id}/unpin":                          routeRewrite,
 	"DELETE /api/v1/projects/{id}":                                      routeRewrite,
 	"GET /api/v1/projects/{id}":                                         routeRewrite,
 	"PATCH /api/v1/projects/{id}":                                       routeRewrite,
@@ -117,7 +119,6 @@ var projectsRoutes = map[string]routeClass{
 	"POST /api/v1/projects/{id}/directories/remotes":                    routeRewrite,
 	"GET /api/v1/projects/{id}/dirs/file":                               routeRewrite,
 	"GET /api/v1/projects/{id}/dirs/tree":                               routeRewrite,
-	"GET /api/v1/projects/{id}/events":                                  routeRewrite,
 	"GET /api/v1/projects/{id}/files":                                   routeRewrite,
 	"GET /api/v1/projects/{id}/fork":                                    routeRewrite,
 	"POST /api/v1/projects/{id}/fork":                                   routeRewrite,

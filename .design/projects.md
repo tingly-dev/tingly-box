@@ -1,5 +1,7 @@
 # Projects 接入（宿主侧）
 
+> Projects 实时事件的域边界、连接复用和断线恢复见 [Projects 事件 ADR](projects-events.md)。
+
 > Coordinator 的持久 Claude Code 会话、共享路径、工具边界与中断恢复设计见 [Projects Coordinator 设计](../projects/.design/coordinator-session.md)。
 
 > 读者：要在 tingly-box 里挂上 Projects 的人。Projects 的代码在本仓库 `projects/`
