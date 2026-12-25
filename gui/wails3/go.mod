@@ -20,9 +20,6 @@ replace github.com/tingly-dev/tingly-box/sandbox => ../../sandbox
 
 replace github.com/tingly-dev/tingly-box/swagger => ../../swagger
 
-// tingly-infer is linked locally until it is published (.design/infer-extension.md §6).
-replace github.com/tingly-dev/tingly-infer => ../../infer
-
 replace github.com/tingly-dev/tingly-box/afk => ../../afk
 
 replace github.com/tingly-dev/tingly-box/agentskills => ../../agentskills
@@ -187,7 +184,7 @@ require (
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000 // indirect
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-20260706041525-46cbb39cc7ff // indirect
 	github.com/tingly-dev/tingly-design/go v0.6.0 // indirect
-	github.com/tingly-dev/tingly-infer v0.0.0-00010101000000-000000000000 // indirect
+	github.com/tingly-dev/tingly-infer v0.1.0 // indirect
 	github.com/tingly-dev/tingly-ssh v0.1.1-0.20261216061619-02e9b5a593ab // indirect
 	github.com/tingly-dev/weixin/v2 v2.4.14 // indirect
 	github.com/townsendmerino/aikit/v2 v2.2.1 // indirect

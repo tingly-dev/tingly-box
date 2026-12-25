@@ -138,5 +138,3 @@ go.work.sum
 # Taskfile.yml's gen:py:quota)
 /sdk/python/tingly/_generated_quota.py
 
-# Local tingly-infer checkout for the local provider (see .design/local-inference.md)
-/infer
