@@ -181,7 +181,7 @@ The user chose B. `src/pages/` is retired, and every page moves into its domain.
 Rules (user-accepted):
 1. **A domain imports another only through its entry** (`@/features/<domain>`), never through an internal file. The only exception is the route table in `src/routes/`, which lazy-imports `@/features/<domain>/<X>Page`. Test files are exempt.
 2. **Shared UI that belongs to no domain goes in `components/`.** Business logic stays in its domain, and other domains use it through the entry.
-3. **One domain per branch/PR, least-dependent first.** The large `agents` (was `pages/scenario`) domain goes last.
+3. **Moves land together.** The user dropped one-PR-per-domain (2026-12-25): the layout is one branch with a commit per domain, plus `scenario` stacked on top as the one large move.
 
 Two phases (user, 2026-12-25):
 1. **Layout first.** Each domain is a plain `git mv`, plus the import rewrites needed to build. Content stays as it is, so the diffs stay small and the PRs stay maintainable.
@@ -191,7 +191,7 @@ Enforcement: `scripts/check-feature-boundaries.mjs` runs in `pnpm lint`.
 - It checks the domains listed in its `CHECKED`. In phase 2 a domain is added there once its imports go through the entry.
 - Shared layers may not import a `*Page.tsx`.
 - An entry may not re-export one.
-- The oxlint ban on `@/pages/*` stays until `pages/` is empty.
+- `pages/` is gone, and with it the oxlint ban on `@/pages/*`.
 
 Mechanics:
 - Inside a folder, imports use `./`; across folders they use `@/`.
@@ -199,28 +199,35 @@ Mechanics:
 - A move changes no behaviour. Typecheck, lint, test and build pass, and the `dist/index.html` modulepreload list is unchanged.
 - Names and header comments that a move shows to be wrong are fixed in the same branch. For example, `RuleLogDialog.tsx` exported `ScenarioLogDialog`, and the file now carries that name.
 
-### 5.2 Domains and order
+### 5.2 Phase 1 result: where things went
 
-The order is a plan; dependencies are re-checked per branch. Sizes are non-test files.
+All of `pages/` and the domain code in `components/` moved with plain `git mv`, one commit per domain. Names are unchanged, including `scenario`; a rename to `agents` is open. Sizes are file counts, tests included.
 
-| # | Domain | From | Status |
-|---|---|---|---|
-| 1 | `logs` | log viewers in `components/`, `pages/LogsPage` | done |
-| 2 | `probe` | `components/probe/`, `pages/ModelTestPage` | done |
-| 3 | `model-select` | `components/model-select/`, `ModelSelectDialog`, `AuthTypeBadge`, `ModelSelectContext` | |
-| 4 | `bench` | `pages/bench/` | |
-| 5 | small page domains | `help`, `system`, `virtualModels`, `remoteHosts`, `prompt` (skills), `design` | |
-| 6 | `guardrails` | `pages/guardrails/`, `guardrailsApi` | |
-| 7 | `team` | sharing keys, permissions, `pages/userUsage`, `teamApi`, `TeamContext` | |
-| 8 | `provider` / `credential` | connect/edit dialogs, oauth, cloud, paste-detect, `components/credential/`, `pages/credential/`, quota | |
-| 9 | `dashboard` | `components/dashboard/`, `DashboardPage`, `QuotaHistoryPage`, `HubPage` | |
-| 10 | `bots` | `pages/bots/`, `components/{bot,notify,entity}`, `botApi`, `imbotApi` | |
-| 11 | `routing` | `RuleCard`, `rule-card/`, `UnifiedRoutingGraph`, `nodes/`, `tier/`, `limits/`, `flags/`, `rulesApi` | |
-| 12 | `mcp`, `image` | `pages/{mcp,image}` + existing `features/{mcp,image,webtool,powerUps}` | |
-| 13 | `projects` | `pages/projects/` (route shell, nav, host glue, session slots), `projects*` services | |
-| 14 | `agents` | `pages/scenario/` + `features/scenario`, config rows | |
-| — | `components/` leftovers | `ProtectedRoute` → `routes/`; `VersionDisplay`, `FloatingStatusIndicators` → `layout/`; delete the `SearchField` re-export | |
-| — | `login`, `hub` | `Login`, `RetiredRecordingsPage` | |
+| Domain | From |
+|---|---|
+| `logs` (13) | log viewers in `components/`, `pages/LogsPage` |
+| `probe` (17) | `components/probe/`, `pages/ModelTestPage` |
+| `model-select` (18) | `components/model-select/`, `ModelSelectDialog`, `AuthTypeBadge`, `contexts/ModelSelectContext` |
+| `bench` (10) | `pages/bench/` |
+| `routing` (87) | `RuleCard`, `UnifiedRoutingGraph`, `RoutingGraphTypes`, `GraphSettingsMenu`, `ModelRequestHeader`, `PluginFeatures`, and `rule-card/`, `nodes/`, `tier/`, `limits/`, `flags/` as subfolders |
+| `provider` (28) | connect/edit/OAuth dialogs, `ImportModal`, and `provider-form-dialog/`, `oauth/`, `cloud/`, `paste-detect/` as subfolders |
+| `credential` (34) | `pages/credential/`, `components/credential/`, `ProviderQuotaPanel`, `ModelListDialog` |
+| `dashboard` (46+) | `components/dashboard/`, `DashboardPage`, `QuotaHistoryPage`, `userUsage/` |
+| `bots` (60) | `pages/bots/`, `components/bot/`, `GuideAction`, `GuideDrawer`, and `notify/`, `entity/` as subfolders |
+| `team` (9) | sharing keys, account permissions, `TeamGuideDialog`, `TeamKeyScopeAlert` |
+| `skills` (12) | `pages/prompt/` (the skills pages), `RetiredRecordingsPage` (the old `/prompt/user` route) |
+| `guardrails`, `help`, `system`, `virtualModels`, `remoteHosts`, `design`, `image`, `mcp` | `pages/<same name>/`, merged with any existing `features/<same name>/` |
+| `projects` (16) | `pages/projects/`, `components/claudeCode/` as a subfolder |
+| `hub`, `auth` | `HubPage`, `Login` |
+| `scenario` (107, stacked branch) | `pages/scenario/` |
+| `routes/`, `layout/` | `ProtectedRoute`; `VersionDisplay` and `FloatingStatusIndicators` |
+
+`components/` keeps the shared UI: cards, code block, toggles, time range, error boundary, icons and brand logos. It also keeps the config rows (`ConfigRow`, `CompactConfigCard`, `ProviderConfigCard`, `EnvironmentModeSwitcher`, `AdvancedSection`), which `scenario`, `mcp` and `routing` all use. Phase 2 decides whether they are shared UI or `scenario` logic.
+
+Still open:
+- **Phase 2:** an entry per domain, imports switched to it, and the domain added to `CHECKED`.
+- Domain-specific `hooks/`, `services/` and `contexts/` (`botApi`, `rulesApi`, `useProviderQuota`, `TeamContext` …) move into their domains.
+- Delete the `SearchField` re-export.
 
 ## 6. Notes for whoever continues
 

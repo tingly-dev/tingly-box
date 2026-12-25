@@ -188,8 +188,8 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 | Control API | `internal/server/module/team/` | Team API under `/api/v2/teams`: CRUD plus every route of Team's feature area: the Team pages, member usage, Team keys in Credentials; v1 no longer writes Team data ([team-remote-hosts.md](./team-remote-hosts.md) T1–T6) |
 | Control API | `internal/server/module/sharing/` | Key CRUD、过滤和移动 |
 | Frontend | `frontend/src/contexts/TeamContext.tsx` | Shared Team state |
-| Frontend | `frontend/src/pages/scenario/UseTeamPage.tsx` | Team workspace |
-| Frontend | `frontend/src/pages/scenario/components/TeamKeysOverview.tsx` | Team Key management (key card under the Team header) |
+| Frontend | `frontend/src/features/scenario/UseTeamPage.tsx` | Team workspace |
+| Frontend | `frontend/src/features/scenario/components/TeamKeysOverview.tsx` | Team Key management (key card under the Team header) |
 | Frontend | `frontend/src/features/team/TeamKeyScopeAlert.tsx` | User-visible security contract |
 
 Primary regression coverage:
