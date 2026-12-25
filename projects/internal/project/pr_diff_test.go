@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,6 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/github"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 func TestPRDiffOfAThreadsOpenPRIsReadLocally(t *testing.T) {
@@ -47,16 +51,16 @@ func TestPRDiffOfABranchNotHereIsRefusedWithoutAskingGitHub(t *testing.T) {
 		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: 12, State: db.LinkStateOpen, Head: "someone-elses", Base: "main", Role: db.LinkOpened})
 	}))
 	_, err := f.threads.PRDiff(context.Background(), th.ID, 12)
-	assert.ErrorIs(t, err, errNoLocalRefs)
+	assert.ErrorIs(t, err, gitcli.ErrNoLocalRefs)
 	_, err = f.threads.PRDiffFile(context.Background(), th.ID, 12, "a.go", "")
-	assert.ErrorIs(t, err, errNoLocalRefs)
+	assert.ErrorIs(t, err, gitcli.ErrNoLocalRefs)
 	assert.Empty(t, gh.called(), "GitHub is not asked")
 }
 
 func TestPRDiffOfABranchNotHereComesFromGitHubOnceWhenSwitchedOn(t *testing.T) {
 	f, th, gh, _ := mergeFixture(t)
 	f.threads.remoteDiff = true
-	gh.prFiles = map[int][]GitHubFile{12: {
+	gh.prFiles = map[int][]github.File{12: {
 		{Path: "a.go", Status: "modified", Additions: 1, Deletions: 1, Patch: "@@ -1 +1 @@\n-a\n+b"},
 		{Path: "b.go", Status: "added", Additions: 1, Patch: "@@ -0,0 +1 @@\n+c"},
 	}}
@@ -94,11 +98,11 @@ func TestMergeDraftIsThePRsOwnWordsOrTheCommits(t *testing.T) {
 	draft, err = f.threads.MergeDraft(context.Background(), th.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "commits", draft.Source)
-	assert.Equal(t, humanBranch(th.Branch), draft.Title)
+	assert.Equal(t, links.HumanBranch(th.Branch), draft.Title)
 	assert.Equal(t, fmt.Sprintf("- %s\n- second step\n- third step", subject), draft.Body)
 
 	// With an open PR the draft is what the PR says now on GitHub, not what was recorded.
-	pr := gh.add(db.LinkPR, "Edited on GitHub", func(it *GitHubItem) { it.Head, it.Base, it.Body = th.Branch, "main", "The description.\n" })
+	pr := gh.add(db.LinkPR, "Edited on GitHub", func(it *github.Item) { it.Head, it.Base, it.Body = th.Branch, "main", "The description.\n" })
 	require.NoError(t, f.store.UpdateThreadLinks(th.ID, func(l []db.ThreadLink) []db.ThreadLink {
 		return append(l, db.ThreadLink{Kind: db.LinkPR, Repo: "acme/widgets", Number: pr.Number, Title: "Old title", State: db.LinkStateOpen, Head: th.Branch, Base: "main"})
 	}))
@@ -108,7 +112,43 @@ func TestMergeDraftIsThePRsOwnWordsOrTheCommits(t *testing.T) {
 }
 
 func TestHumanBranch(t *testing.T) {
-	assert.Equal(t, "Fix the bug", humanBranch("fix-the-bug"))
-	assert.Equal(t, "Add feature 20925b", humanBranch("add_feature-20925b"))
-	assert.Equal(t, "", humanBranch(""))
+	assert.Equal(t, "Fix the bug", links.HumanBranch("fix-the-bug"))
+	assert.Equal(t, "Add feature 20925b", links.HumanBranch("add_feature-20925b"))
+	assert.Equal(t, "", links.HumanBranch(""))
+}
+
+func TestRemotePRDiffFromGitHubsFiles(t *testing.T) {
+	files := []github.File{
+		{Path: "a.go", Status: "modified", Additions: 2, Deletions: 1, Patch: "@@ -1,2 +1,3 @@\n x\n-y\n+z\n+w"},
+		{Path: "new/b.go", OldPath: "old/b.go", Status: "renamed", Additions: 1, Patch: "@@ -1 +1,2 @@\n x\n+y"},
+		{Path: "gone.txt", Status: "removed", Deletions: 3, Patch: "@@ -1,3 +0,0 @@\n-a\n-b\n-c"},
+		{Path: "pic.png", Status: "added"},
+		{Path: "huge.txt", Status: "modified", Additions: 90000},
+		{Path: "package-lock.json", Status: "modified", Additions: 1, Patch: "@@ -1 +1 @@\n-a\n+b"},
+	}
+	d := remotePRDiff(7, "main", "feature", files)
+	assert.Equal(t, "github", d.Source)
+	assert.Equal(t, 90004, d.Additions)
+	require.Len(t, d.Files, 6)
+	assert.Equal(t, "deleted", d.Files[2].Status)
+	assert.True(t, d.Files[3].Binary)
+	assert.False(t, d.Files[4].Binary, "a file with changes and no patch is too large, not binary")
+	assert.True(t, d.Files[5].Generated)
+
+	fd, err := remotePRFileDiff(files, "new/b.go")
+	require.NoError(t, err)
+	assert.Contains(t, fd.Patch, "diff --git a/old/b.go b/new/b.go")
+	assert.Contains(t, fd.Patch, "@@ -1 +1,2 @@")
+	assert.True(t, strings.HasSuffix(fd.Patch, "+y\n"))
+	big, _ := remotePRFileDiff(files, "huge.txt")
+	assert.True(t, big.TooLarge)
+	bin, _ := remotePRFileDiff(files, "pic.png")
+	assert.True(t, bin.Binary)
+	_, err = remotePRFileDiff(files, "nope")
+	assert.Error(t, err)
+
+	empty := remotePRDiff(7, "main", "feature", nil)
+	b, err := json.Marshal(empty)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"files":[]`)
 }

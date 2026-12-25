@@ -2,10 +2,8 @@ package project
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -22,6 +20,9 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
@@ -124,7 +125,7 @@ type Threads struct {
 
 	// links opens a thread's merge request; it is read when needed because the
 	// service may swap its GitHub.
-	links  func() *Links
+	links  func() *links.Service
 	store  *db.Store
 	layout Layout
 	hub    *Hub
@@ -571,11 +572,6 @@ func (m *Threads) FreeSlots(p *db.Project) int {
 	return m.slot(p).free()
 }
 
-// QueuePlace reports where threadID waits for a slot under p, if it does.
-func (m *Threads) QueuePlace(p *db.Project, threadID string) (Place, bool) {
-	return m.slot(p).place(threadID)
-}
-
 // pinThreadDefaults copies the project's current thread defaults onto t, so
 // the thread keeps them when the project's change.
 func pinThreadDefaults(p *db.Project, t *db.Thread) {
@@ -730,17 +726,6 @@ func (m *Threads) addEventAs(t *db.Thread, e *db.ThreadEvent) {
 	m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: e})
 }
 
-func jsonString(v any) string {
-	if v == nil {
-		return ""
-	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
 // StartSpec describes a new thread.
 type StartSpec struct {
 	Title string
@@ -753,19 +738,6 @@ type StartSpec struct {
 	// generates one. Both need a worktree.
 	Base, Branch string
 	Origin       string
-}
-
-var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
-
-func slugify(s string) string {
-	s = strings.Trim(slugRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
-	if len(s) > 32 {
-		s = strings.Trim(s[:32], "-")
-	}
-	if s == "" {
-		s = "thread"
-	}
-	return s
 }
 
 // Start creates a thread, prepares its workspace and runs its first turn.
@@ -781,7 +753,7 @@ func (m *Threads) Start(ctx context.Context, p *db.Project, spec StartSpec) (*db
 	}
 	title := strings.TrimSpace(spec.Title)
 	if title == "" {
-		title = firstLine(spec.Task, 60)
+		title = utils.FirstLine(spec.Task, 60)
 	}
 	t := &db.Thread{
 		ProjectID: p.ID,
@@ -860,12 +832,12 @@ func (m *Threads) Start(ctx context.Context, p *db.Project, spec StartSpec) (*db
 // what was made; on an error no worktree was made.
 func addThreadWorktree(ctx context.Context, repo, title, from string, t *db.Thread) (note string, err error) {
 	if t.Branch == "" {
-		t.Branch = fmt.Sprintf("tp/%s-%s", slugify(title), t.ID[:6])
+		t.Branch = fmt.Sprintf("tp/%s-%s", utils.Slugify(title), t.ID[:6])
 	}
-	inRepo := RepoWorktreeDir(repo, slugify(title), t.ID)
-	err = excludeWorktrees(ctx, repo)
+	inRepo := RepoWorktreeDir(repo, utils.Slugify(title), t.ID)
+	err = gitcli.ExcludeWorktrees(ctx, repo)
 	if err == nil {
-		err = AddWorktree(ctx, repo, inRepo, t.Branch, from)
+		err = gitcli.AddWorktree(ctx, repo, inRepo, t.Branch, from)
 	}
 	if err == nil {
 		t.Cwd = inRepo
@@ -875,7 +847,7 @@ func addThreadWorktree(ctx context.Context, repo, title, from string, t *db.Thre
 	// A failed git worktree add can leave its branch behind. Use a fresh
 	// name rather than deleting a branch we may not own.
 	t.Branch += "-fallback-" + t.ID[6:12]
-	if err := AddWorktree(ctx, repo, t.Cwd, t.Branch, from); err != nil {
+	if err := gitcli.AddWorktree(ctx, repo, t.Cwd, t.Branch, from); err != nil {
 		return "", err
 	}
 	return note, nil
@@ -891,11 +863,11 @@ func chooseBranch(ctx context.Context, p *db.Project, repo *db.Repo, spec StartS
 	if repo == nil || p.EffectiveRepo(*repo).WorkspaceMode == db.WorkspaceShared {
 		return "", "", ErrNoOwnBranch
 	}
-	if base != "" && !BranchExists(ctx, repo.Path, base) {
+	if base != "" && !gitcli.BranchExists(ctx, repo.Path, base) {
 		return "", "", fmt.Errorf("base %q is not a local branch of %s", base, repo.Path)
 	}
 	if branch != "" {
-		if err := checkNewBranch(ctx, repo.Path, branch); err != nil {
+		if err := gitcli.CheckNewBranch(ctx, repo.Path, branch); err != nil {
 			return "", "", err
 		}
 	}
@@ -965,36 +937,7 @@ func (m *Threads) writeSettings(p *db.Project, t *db.Thread) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFileIfChanged(path, out, 0o644)
-}
-
-// writeFileIfChanged replaces path with data only when its content differs,
-// through a rename, so a reader never sees it half written. The resident
-// process reads the file only when it starts; permission rules that changed
-// reach it as a control request instead (agentboot/engine applyLive), and
-// never restart it.
-func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
-	if old, err := os.ReadFile(path); err == nil && string(old) == string(data) {
-		return nil
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.Write(data)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp.Name(), perm)
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return err
+	return utils.WriteFileIfChanged(path, out, 0o644)
 }
 
 // threadConfig is what every project thread is granted, on top of base (a
@@ -1425,30 +1368,9 @@ func (m *Threads) cleanTmp(t *db.Thread) {
 		return
 	}
 	dir := m.layout.TmpDir(t.ProjectID, t.ID)
-	makeWritable(dir)
+	utils.MakeWritable(dir)
 	if err := os.RemoveAll(dir); err != nil {
 		logrus.WithError(err).WithField("thread_id", t.ID).Warn("projects: cannot remove the thread's temp dir")
-	}
-}
-
-// makeWritable adds the owner's write bit to everything under dir, so a
-// RemoveAll can take read-only caches (0555 directories, 0444 files) down.
-// A missing dir is fine; anything else is logged by the caller's remove.
-func makeWritable(dir string) {
-	if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d == nil {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		if info.Mode().Perm()&0o200 == 0 {
-			_ = os.Chmod(p, info.Mode().Perm()|0o200)
-		}
-		return nil
-	}); err != nil {
-		logrus.WithError(err).WithField("dir", dir).Warn("projects: cannot make the temp dir writable")
 	}
 }
 
@@ -1462,7 +1384,7 @@ func (m *Threads) workerSettings(p *db.Project, t *db.Thread, host string) (stri
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return "", err
 	}
-	return path, writeFileIfChanged(path, out, 0600)
+	return path, utils.WriteFileIfChanged(path, out, 0600)
 }
 
 // sessionSettings lets a folder thread read the folder's uploads, which live
@@ -1473,7 +1395,7 @@ func (m *Threads) sessionSettings(p *db.Project, t *db.Thread, host string) (str
 	library := m.layout.LibraryDir(UploadOwner(p, t))
 	dirs := []string{library}
 	// Uploads of a thread from before they were shared per folder.
-	if legacy := m.layout.LibraryDir(SessionOwner(t.ID)); dirExists(legacy) {
+	if legacy := m.layout.LibraryDir(SessionOwner(t.ID)); utils.DirExists(legacy) {
 		dirs = append(dirs, legacy)
 	}
 	out, err := m.engine.RenderSessionConfig(agentboot.SessionConfig{
@@ -1495,7 +1417,7 @@ func (m *Threads) sessionSettings(p *db.Project, t *db.Thread, host string) (str
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return host, err
 	}
-	return path, writeFileIfChanged(path, out, 0o644)
+	return path, utils.WriteFileIfChanged(path, out, 0o644)
 }
 
 // sessionEntrypoint is what Claude Code records as the way a session was
@@ -1695,14 +1617,14 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	if err != nil {
 		return
 	}
-	stats := BranchStats{}
+	stats := gitcli.BranchStats{}
 	if t.Branch != "" {
-		stats = Stats(context.Background(), t.Cwd, t.BaseBranch)
+		stats = gitcli.Stats(context.Background(), t.Cwd, t.BaseBranch)
 	}
 	session := m.isFolder(t.ProjectID)
 	head := ""
 	if session {
-		head = HeadBranch(context.Background(), t.Cwd)
+		head = gitcli.HeadBranch(context.Background(), t.Cwd)
 	}
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
 	if !session {
@@ -1840,7 +1762,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		// The report is for the coordinator; a session shows the turn itself,
 		// and a compaction shows its own card.
 	default:
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvReport, Content: report.Text, Payload: jsonString(map[string]any{
+		m.addEvent(t, &db.ThreadEvent{Kind: db.EvReport, Content: report.Text, Payload: utils.JSONString(map[string]any{
 			"status": t.Status, "commits_ahead": stats.CommitsAhead, "files_changed": stats.FilesChanged, "uncommitted": stats.Uncommitted,
 		})})
 	}
@@ -2218,11 +2140,6 @@ func (m *Threads) ArchiveSession(threadID string) (*db.Thread, error) {
 	return t, err
 }
 
-// RestoreSession returns an archived session to the list in its stored state.
-func (m *Threads) RestoreSession(threadID string) (*db.Thread, error) {
-	return m.update(threadID, func(t *db.Thread) { t.ArchivedAt = nil })
-}
-
 // Pin pins the thread (at non-nil) to the top of its Overview, or unpins it
 // (nil), and tells open pages. The pin is a metadata edit: the thread's
 // UpdatedAt keeps its place in "recently updated", and SetThreadPinned writes
@@ -2322,14 +2239,6 @@ func (m *Threads) SetTitle(threadID, title string) (*db.Thread, error) {
 	return t, nil
 }
 
-// How a thread's branch is merged, on GitHub: its PR is squash-merged there, or
-// only opened (a merge request) and left for review. There is no third way, and
-// nothing is merged in the local checkout.
-const (
-	MergeSquash       = "squash"
-	MergeMergeRequest = "merge_request"
-)
-
 // MergeSpec says how and with which words a thread's branch is merged.
 type MergeSpec struct {
 	// Method is MergeSquash or MergeMergeRequest.
@@ -2344,13 +2253,13 @@ type MergeSpec struct {
 // ErrBadMergeMethod is a merge asked for with a method that is neither of the two.
 var ErrBadMergeMethod = errors.New(`method must be "squash" or "merge_request"`)
 
-// Merge merges a thread's branch on GitHub the way spec says (Links.Merge does
+// Merge merges a thread's branch on GitHub the way spec says (links.Service.Merge does
 // the GitHub side; the thread's merge tool calls the same). A squash records
 // the branch merged; a merge request leaves it as it is: the branch is not
 // merged until the PR is. Neither closes the thread: whether anything is left
 // to do is the user's call (.design/thread-lifecycle.md).
 func (m *Threads) Merge(ctx context.Context, threadID string, spec MergeSpec) (*db.Thread, error) {
-	if spec.Method != MergeSquash && spec.Method != MergeMergeRequest {
+	if spec.Method != links.MergeSquash && spec.Method != links.MergeMergeRequest {
 		return nil, ErrBadMergeMethod
 	}
 	lock := m.lifecycleLock(threadID)
@@ -2368,20 +2277,20 @@ func (m *Threads) Merge(ctx context.Context, threadID string, spec MergeSpec) (*
 	}
 	// A merge tool call may have merged it already: only the record is left.
 	if k := mergedAsPushed(t); k != nil {
-		if spec.Method == MergeMergeRequest {
+		if spec.Method == links.MergeMergeRequest {
 			return nil, fmt.Errorf("PR #%d for this branch is already merged", k.Number)
 		}
 		return m.markMerged(threadID, fmt.Sprintf("PR #%d was already squash-merged into %s: %s", k.Number, t.BaseBranch, k.URL))
 	}
-	var links *Links
+	var l *links.Service
 	if m.links != nil {
-		links = m.links()
+		l = m.links()
 	}
-	if links == nil {
+	if l == nil {
 		return nil, errors.New("merging is not available here")
 	}
 	// The dialog is the user's own click: no card asks them again.
-	out, err := links.Merge(byUser(ctx), t, MergeInput{Method: spec.Method, Message: spec.Message, Title: spec.Title, Body: spec.Body})
+	out, err := l.Merge(links.ByUser(ctx), t, links.MergeInput{Method: spec.Method, Message: spec.Message, Title: spec.Title, Body: spec.Body})
 	if err != nil {
 		return nil, err
 	}
@@ -2506,18 +2415,6 @@ func (m *Threads) Recover() {
 			_, _ = m.update(t.ID, func(t *db.Thread) { t.WaitReason = expiredReason })
 		}
 	}
-}
-
-func firstLine(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	r := []rune(s)
-	if len(r) > n {
-		return strings.TrimSpace(string(r[:n])) + "…"
-	}
-	return s
 }
 
 // ---- prompter ----
@@ -2835,7 +2732,7 @@ func (h threadAsks) AskOpened(threadID string, a engine.Ask) error {
 		return ErrNoPrompt
 	}
 	st.payload.AutoAt = a.AutoAt
-	ev := &db.ThreadEvent{ThreadID: st.thread.ID, Kind: st.kind, Content: st.question, Payload: jsonString(st.payload)}
+	ev := &db.ThreadEvent{ThreadID: st.thread.ID, Kind: st.kind, Content: st.question, Payload: utils.JSONString(st.payload)}
 	// A reply must find the request even if it arrives via a transcript read.
 	if err := h.m.store.AddThreadEvent(ev); err != nil {
 		return err
@@ -2868,7 +2765,7 @@ func (h threadAsks) AskRetimed(threadID string, a engine.Ask) {
 		return
 	}
 	st.payload.AutoAt = a.AutoAt
-	st.event.Payload = jsonString(st.payload)
+	st.event.Payload = utils.JSONString(st.payload)
 	_ = h.m.store.UpdateThreadEvent(st.event)
 	p.publish(st)
 }
@@ -2891,7 +2788,7 @@ func (h threadAsks) AskClosed(threadID string, a engine.Ask, got engine.AskAnswe
 	payload.AutoAt = nil
 	if expired {
 		payload.State = "expired"
-		st.event.Payload = jsonString(*payload)
+		st.event.Payload = utils.JSONString(*payload)
 		_ = h.m.store.UpdateThreadEvent(st.event)
 		p.publish(st)
 		p.settled(st)
@@ -2911,7 +2808,7 @@ func (h threadAsks) AskClosed(threadID string, a engine.Ask, got engine.AskAnswe
 		payload.State = "denied"
 	}
 	payload.Scope, payload.Answer, payload.Answers, payload.Via = ans.Scope, ans.Answer, ans.Answers, ans.Via
-	st.event.Payload = jsonString(*payload)
+	st.event.Payload = utils.JSONString(*payload)
 	_ = h.m.store.UpdateThreadEvent(st.event)
 	p.publish(st)
 	_, _ = h.m.update(threadID, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWorking, "" })
@@ -2962,7 +2859,7 @@ func (p *threadPrompter) OnApproval(ctx context.Context, req agentboot.ApprovalR
 // approval prompt anyway (a permission mode or a profile rule the settings
 // file does not outrank): the tools are allowed as grantBuiltinTools says. The
 // ones that write to GitHub ask on their own card when the project says so
-// (Links.gate), so answering here never skips the user.
+// (links.Service.gate), so answering here never skips the user.
 func (m *Threads) builtinToolAllowed(threadID, tool string) bool {
 	if !strings.HasPrefix(tool, builtinToolsRule+"__") {
 		return false
@@ -3099,7 +2996,7 @@ func describeTool(tool string, input map[string]any) string {
 	switch tool {
 	case "Bash":
 		if c := pick("command"); c != "" {
-			return msgcat.Text(msgcat.KeyRelayToolRun, firstLine(c, 200))
+			return msgcat.Text(msgcat.KeyRelayToolRun, utils.FirstLine(c, 200))
 		}
 	case "Write", "Edit", "MultiEdit", "NotebookEdit":
 		if f := pick("file_path", "notebook_path"); f != "" {
@@ -3111,7 +3008,7 @@ func describeTool(tool string, input map[string]any) string {
 		}
 	}
 	if v := pick("command", "file_path", "path", "url", "pattern", "query"); v != "" {
-		return tool + ": " + firstLine(v, 200)
+		return tool + ": " + utils.FirstLine(v, 200)
 	}
 	return msgcat.Text(msgcat.KeyRelayToolUse, tool)
 }

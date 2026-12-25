@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // What a thread's PR changing on GitHub tells the coordinator. See
@@ -21,123 +23,6 @@ import (
 // Like a finished report it is information for the coordinator, whose reply
 // is what the chats hear.
 const ReportGitHub = "github"
-
-// Kinds of a GitHub event, as the envelope's kind attribute says them.
-// EventPRConflicts is the one that needs the user (needs_user="true");
-// EventPRConflictsGone is only ever recorded in the thread, never sent.
-const (
-	EventPRMerged        = "pr_merged"
-	EventPRClosed        = "pr_closed"
-	EventPRConflicts     = "pr_conflicts"
-	EventPRConflictsGone = "pr_conflicts_gone"
-)
-
-// conflictWakeGap is how soon after telling the coordinator about a PR's
-// conflicts it may be told about the same PR again, when it left them and came
-// back. The time is kept on the PR's record (ConflictsToldAt), so a restart
-// does not forget it. A conflict that stays is one event whatever this says:
-// the record keeps its merge state through unknown readings (keepMergeState).
-const conflictWakeGap = 30 * time.Minute
-
-// prChange is one change of a PR the thread opened: Link is the record as it
-// is now. Quiet is set for a change that is only recorded in the thread.
-type prChange struct {
-	ThreadID string
-	Kind     string
-	Link     db.ThreadLink
-	Quiet    bool
-}
-
-// conflicting is a merge state of an open PR that cannot be merged as it is.
-func conflicting(k *db.ThreadLink) bool {
-	return k.State == db.LinkStateOpen && k.MergeState == "conflicts"
-}
-
-// prTransition is the kind of event a record's move from before to after is,
-// or "" when it is none. Only an open PR the thread opened counts (a new
-// record starts open, so its first reading counts too), and only a move out
-// of open, into conflicts from any other merge state, or out of them to a
-// state GitHub has settled on: a finished record read again, or a conflict
-// that is still there, is no change.
-func prTransition(before db.ThreadLink, after *db.ThreadLink) string {
-	if after.Kind != db.LinkPR || after.Role != db.LinkOpened || before.State != db.LinkStateOpen {
-		return ""
-	}
-	switch after.State {
-	case db.LinkStateMerged:
-		return EventPRMerged
-	case db.LinkStateClosed:
-		return EventPRClosed
-	}
-	switch {
-	case conflicting(after) && !conflicting(&before):
-		return EventPRConflicts
-	case conflicting(&before) && after.State == db.LinkStateOpen && after.MergeState != "" && after.MergeState != "unknown" && after.MergeState != "conflicts":
-		return EventPRConflictsGone
-	}
-	return ""
-}
-
-// changeOf is the change a record's move from before to the state it now has
-// is, or nil. A change of conflicts is recorded only (Quiet) when it is the
-// leaving of them.
-func changeOf(threadID string, before db.ThreadLink, after *db.ThreadLink) *prChange {
-	kind := prTransition(before, after)
-	if kind == "" {
-		return nil
-	}
-	return &prChange{ThreadID: threadID, Kind: kind, Link: *after, Quiet: kind == EventPRConflictsGone}
-}
-
-// capConflicts makes a change of entering conflicts quiet (recorded in the
-// thread only) unless the coordinator is to hear it: the project turned
-// NotifyPRConflicts on and was not told about the same PR within
-// conflictWakeGap. Otherwise the conflict is the card's (thread-events.md §11).
-// A told change stamps the record. The caller holds l.transitions.
-func (l *Links) capConflicts(ch *prChange) {
-	if ch == nil || ch.Kind != EventPRConflicts {
-		return
-	}
-	if !l.notifiesConflicts(ch.ThreadID) {
-		ch.Quiet = true
-		return
-	}
-	now := l.now()
-	if last := ch.Link.ConflictsToldAt; last != nil && now.Sub(*last) < conflictWakeGap {
-		ch.Quiet = true
-		return
-	}
-	stamped, err := l.store.UpdateThreadLink(ch.ThreadID, ch.Link.Repo, ch.Link.Kind, ch.Link.Number, func(k *db.ThreadLink) { k.ConflictsToldAt = &now })
-	if err != nil {
-		logrus.WithError(err).Warn("projects: cannot stamp a PR's conflict event")
-		return
-	}
-	ch.Link = stamped
-}
-
-// notifiesConflicts reports whether the project of a thread wakes its
-// coordinator about conflicts.
-func (l *Links) notifiesConflicts(threadID string) bool {
-	t, err := l.store.GetThread(threadID)
-	if err != nil {
-		return false
-	}
-	p, err := l.store.GetProject(t.ProjectID)
-	return err == nil && p.NotifyPRConflicts
-}
-
-// deliver hands changes to whoever tells the coordinator; nils are skipped.
-func (l *Links) deliver(changes ...*prChange) {
-	var out []prChange
-	for _, c := range changes {
-		if c != nil {
-			out = append(out, *c)
-		}
-	}
-	if len(out) > 0 && l.events != nil {
-		l.events(out)
-	}
-}
 
 // prFacts is what is true of a thread when its PR changed, read once from what
 // the system already knows. It says what is so and never what to do about it.
@@ -170,7 +55,7 @@ func factsOf(t *db.Thread, k db.ThreadLink, running bool) prFacts {
 	}
 	if t.RepoPath != "" && k.Head != "" {
 		ctx := context.Background()
-		if n, err := git(ctx, t.RepoPath, "rev-list", "--count", "refs/remotes/origin/"+k.Head+"..refs/heads/"+k.Head); err == nil {
+		if n, err := gitcli.Run(ctx, t.RepoPath, "rev-list", "--count", "refs/remotes/origin/"+k.Head+"..refs/heads/"+k.Head); err == nil {
 			_, err = fmt.Sscan(n, &f.Commits)
 			f.CommitsKnown = err == nil
 		}
@@ -198,29 +83,6 @@ type prEvent struct {
 	// NeedsUser is set for conflicts: the user decides, so the coordinator
 	// must ask.
 	NeedsUser bool `json:"needs_user,omitempty"`
-}
-
-// sentence is what happened to the PR; withTitle adds its title.
-func (c prChange) sentence(withTitle bool) string {
-	name := fmt.Sprintf("PR #%d", c.Link.Number)
-	if withTitle && strings.TrimSpace(c.Link.Title) != "" {
-		name += fmt.Sprintf(" %q", clip(c.Link.Title, 120))
-	}
-	switch c.Kind {
-	case EventPRMerged:
-		if c.Link.Base != "" {
-			return name + " was merged into " + c.Link.Base + "."
-		}
-		return name + " was merged."
-	case EventPRConflicts:
-		if c.Link.Base != "" {
-			return name + " has merge conflicts with " + c.Link.Base + "."
-		}
-		return name + " has merge conflicts."
-	case EventPRConflictsGone:
-		return fmt.Sprintf("Conflicts on PR #%d are resolved.", c.Link.Number)
-	}
-	return name + " was closed without merging."
 }
 
 // now is the facts as the thread's one line says them for a PR that needs the
@@ -255,9 +117,9 @@ func (f prFacts) since(kind string) string {
 	var parts []string
 	if f.CommitsKnown {
 		switch {
-		case kind == EventPRMerged && f.Commits == 1:
+		case kind == links.EventPRMerged && f.Commits == 1:
 			parts = append(parts, "1 new commit")
-		case kind == EventPRMerged:
+		case kind == links.EventPRMerged:
 			parts = append(parts, fmt.Sprintf("%d new commits", f.Commits))
 		case f.Commits == 1:
 			parts = append(parts, "1 unpushed commit")
@@ -288,7 +150,7 @@ func (f prFacts) state(kind string) string {
 	s := "status=" + f.Status
 	if f.CommitsKnown {
 		key := "unpushed_commits"
-		if kind == EventPRMerged {
+		if kind == links.EventPRMerged {
 			key = "commits_after_merge"
 		}
 		s += fmt.Sprintf(" %s=%d", key, f.Commits)
@@ -320,7 +182,7 @@ func yesNo(b bool) string {
 // archived only records (the user has wrapped it up), and so does a folder's
 // thread (a folder has no coordinator); a project that is paused or archived
 // has no coordinator to wake, which onReport handles.
-func (c *Coordinator) onPRChanges(changes []prChange) {
+func (c *Coordinator) onPRChanges(changes []links.PRChange) {
 	type told struct {
 		t  *db.Thread
 		ev prEvent
@@ -343,17 +205,17 @@ func (c *Coordinator) onPRChanges(changes []prChange) {
 		ev := prEvent{
 			ThreadID: t.ID, Seq: t.Seq, Title: t.Title, Kind: ch.Kind,
 			Item:  fmt.Sprintf("%s#%d", ch.Link.Repo, ch.Link.Number),
-			Said:  ch.sentence(true),
-			Line:  ch.sentence(false),
+			Said:  ch.Sentence(true),
+			Line:  ch.Sentence(false),
 			Facts: f.state(ch.Kind),
-			Note:  ch.sentence(false) + " " + f.since(ch.Kind),
+			Note:  ch.Sentence(false) + " " + f.since(ch.Kind),
 
-			NeedsUser: ch.Kind == EventPRConflicts,
+			NeedsUser: ch.Kind == links.EventPRConflicts,
 		}
 		switch ch.Kind {
-		case EventPRConflicts:
+		case links.EventPRConflicts:
 			ev.Note = ev.Line + " " + f.now()
-		case EventPRConflictsGone:
+		case links.EventPRConflictsGone:
 			ev.Note = ev.Line
 		}
 		isFolder, seen := folder[t.ProjectID]
@@ -404,7 +266,7 @@ func (c *Coordinator) noteInThread(t *db.Thread, ev prEvent, f prFacts, inputID 
 	if inputID != "" {
 		pl["coordinator_event"] = inputID
 	}
-	e := &db.ThreadEvent{ThreadID: t.ID, Kind: db.EvSystem, Content: ev.Note, Payload: jsonString(pl)}
+	e := &db.ThreadEvent{ThreadID: t.ID, Kind: db.EvSystem, Content: ev.Note, Payload: utils.JSONString(pl)}
 	if err := c.store.AddThreadEvent(e); err != nil {
 		logrus.WithError(err).Warn("save thread event")
 		return
@@ -422,7 +284,7 @@ func renderGitHub(events []prEvent, at string) []string {
 			needs = "true"
 		}
 		out = append(out, envelope(trustRelay, e.Said+"\nThread now: "+e.Facts,
-			"source", "github", "kind", e.Kind, "needs_user", needs, "thread", e.Title, "id", short(e.ThreadID), "item", e.Item, "at", at))
+			"source", "github", "kind", e.Kind, "needs_user", needs, "thread", e.Title, "id", utils.Short(e.ThreadID), "item", e.Item, "at", at))
 	}
 	return out
 }
@@ -459,7 +321,7 @@ func (c *Coordinator) foldNeedsUser(projectID string, events []prEvent) {
 		}
 		c.final(&db.ThreadEvent{
 			ThreadID: p.MainThreadID, Kind: db.EvThreadUpdate, Content: ev.Line,
-			Payload: jsonString(map[string]any{"thread_id": ev.ThreadID, "seq": ev.Seq, "title": ev.Title, "kind": ReportGitHub, "events": []prEvent{ev}}),
+			Payload: utils.JSONString(map[string]any{"thread_id": ev.ThreadID, "seq": ev.Seq, "title": ev.Title, "kind": ReportGitHub, "events": []prEvent{ev}}),
 		})
 	}
 }

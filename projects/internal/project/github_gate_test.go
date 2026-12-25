@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 )
 
 // The GitHub tools ask the user unless the project auto-approves every group a
@@ -46,7 +47,7 @@ func TestAGitHubWriteAsksWhenTheProjectAutoApprovesNothing(t *testing.T) {
 
 func TestAGitHubWriteRunsOnItsOwnWhenItsGroupIsAutoApproved(t *testing.T) {
 	f := newLinksFixture(t)
-	f.setAuto(t, GitHubPublish)
+	f.setAuto(t, links.GitHubPublish)
 	cs, _ := f.client(t, f.worker.ID)
 	for _, call := range []struct {
 		tool string
@@ -68,7 +69,7 @@ func TestAGitHubWriteRunsOnItsOwnWhenItsGroupIsAutoApproved(t *testing.T) {
 	assert.True(t, isErr, out)
 	require.Len(t, f.approvals, 1)
 	assert.Contains(t, f.approvals[0].Reason, "does not auto-approve rewrite")
-	f.setAuto(t, GitHubPublish, GitHubRewrite)
+	f.setAuto(t, links.GitHubPublish, links.GitHubRewrite)
 	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Fix", "force": true})
 	require.False(t, isErr, out)
 	assert.Len(t, f.approvals, 1, "publish and rewrite cover a leased force of the thread's own branch")
@@ -76,7 +77,7 @@ func TestAGitHubWriteRunsOnItsOwnWhenItsGroupIsAutoApproved(t *testing.T) {
 
 func TestMergeIsOneCardForThePushAndTheMerge(t *testing.T) {
 	f := newLinksFixture(t)
-	f.setAuto(t, GitHubPublish)
+	f.setAuto(t, links.GitHubPublish)
 	f.allowAll()
 	cs, _ := f.client(t, f.worker.ID)
 	out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash"})
@@ -94,7 +95,7 @@ func TestMergeIsOneCardForThePushAndTheMerge(t *testing.T) {
 
 func TestWhatIsNeverAutomaticAsksWithEveryGroupOn(t *testing.T) {
 	f := newLinksFixture(t)
-	f.setAuto(t, GitHubGroups...)
+	f.setAuto(t, links.GitHubGroups...)
 	f.gh.protected = map[string]bool{"release": true}
 	f.stackBranch(t, "release", "main")
 	cs, _ := f.client(t, f.worker.ID)
@@ -116,7 +117,7 @@ func TestTheUsersMergeDialogIsNotGated(t *testing.T) {
 	require.NoError(t, err)
 	p.GitHubAuto = []string{}
 	require.NoError(t, f.store.SaveProject(p))
-	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: MergeSquash})
+	got, err := f.threads.Merge(context.Background(), th.ID, MergeSpec{Method: links.MergeSquash})
 	require.NoError(t, err)
 	require.Len(t, got.Links, 1)
 	assert.Equal(t, db.LinkStateMerged, got.Links[0].State)

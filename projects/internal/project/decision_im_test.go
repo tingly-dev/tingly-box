@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
@@ -43,7 +44,7 @@ func askShip(t *testing.T, svc *Service, projectID string) db.ThreadEvent {
 // echoAnswer is what the echoing coordinator says back to an answer of
 // shipDecision: its input, the system's line naming the card, then the pick.
 func echoAnswer(card db.ThreadEvent, option int, label string) string {
-	return fmt.Sprintf("Echo: (System: answer to your decision card %s, \"Ship it now?\". The user picked option %d:)\n%s\n\n[Demo]", short(card.ID), option, label)
+	return fmt.Sprintf("Echo: (System: answer to your decision card %s, \"Ship it now?\". The user picked option %d:)\n%s\n\n[Demo]", utils.Short(card.ID), option, label)
 }
 
 func chosen(t *testing.T, svc *Service, card db.ThreadEvent) *int {

@@ -165,11 +165,6 @@ func (s *Store) GetConversation(id string) (*Conversation, error) {
 	return &c, nil
 }
 
-// SaveConversation writes all fields of c.
-func (s *Store) SaveConversation(c *Conversation) error {
-	return s.db.Save(c).Error
-}
-
 // DeleteConversation removes a conversation and its messages.
 func (s *Store) DeleteConversation(id string) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {

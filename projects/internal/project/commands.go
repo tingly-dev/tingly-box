@@ -43,7 +43,7 @@ const (
 	// never sent on as a message.
 	cmdBtw
 	// cmdCustom is a config-defined composer command
-	// (.design/custom-composer-commands.md): its prompt is sent as the
+	// (repo root .design/custom-composer-commands.md): its prompt is sent as the
 	// message, with the typed arguments folded in.
 	cmdCustom
 	// cmdUnsupported is the name of a command people know from Claude Code
@@ -76,7 +76,7 @@ var unsupportedCommands = map[string]bool{
 	"status": true, "recap": true, "insights": true, "security-review": true,
 }
 
-// Custom composer commands (.design/custom-composer-commands.md): a name +
+// Custom composer commands (repo root .design/custom-composer-commands.md): a name +
 // description + prompt, typed as /name in the composer. A project's entries
 // are its .claude/commands files; config.json supplies global fallbacks. The
 // prompt is sent as the message; it also goes to the browser so the picker can

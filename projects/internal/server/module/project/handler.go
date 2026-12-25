@@ -23,6 +23,8 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	rt "github.com/tingly-dev/tingly-box/projects/internal/project"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/gitcli"
+	"github.com/tingly-dev/tingly-box/projects/internal/project/links"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module"
 	"github.com/tingly-dev/tingly-box/projects/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/sandbox"
@@ -420,7 +422,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(db.Project{}))
 	api.POST("/projects/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the project's open issues and PRs from GitHub again now: the least recently read first, at most 20 per call. An item read under 30 seconds ago answers recent without asking GitHub, and so does every item when the project was refreshed this way under a minute ago; while GitHub's request budget is nearly used up the answer is limited. The readings arrive on the threads' events; the answer only says what happened to each item."),
-		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
+		swagger.WithResponseModel(links.RefreshLinksResponse{}))
 	api.POST("/projects/:id/coordinator/recover", h.recoverCoordinator, tag,
 		swagger.WithDescription("Resolve an interrupted coordinator input; retry may repeat side effects"),
 		swagger.WithRequestModel(RecoverCoordinatorRequest{}),
@@ -662,7 +664,7 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 		apierr.Store(c, err, "project")
 		return
 	}
-	c.JSON(http.StatusOK, rt.RefreshLinksResponse{Results: results})
+	c.JSON(http.StatusOK, links.RefreshLinksResponse{Results: results})
 }
 
 func (h *Handler) forkPreview(c *gin.Context) {
@@ -705,7 +707,7 @@ func (h *Handler) readRemotes(c *gin.Context) {
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			urls[i] = rt.RemoteURL(c.Request.Context(), path)
+			urls[i] = gitcli.RemoteURL(c.Request.Context(), path)
 		}()
 	}
 	wg.Wait()
@@ -885,7 +887,7 @@ func (h *Handler) inspectRepo(c *gin.Context) {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return
 	}
-	info, err := rt.InspectRepo(c.Request.Context(), repos[0].Path)
+	info, err := gitcli.InspectRepo(c.Request.Context(), repos[0].Path)
 	if err != nil {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return
@@ -1348,11 +1350,11 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 	}
 	if req.ThreadGitHubAccess != nil {
 		switch *req.ThreadGitHubAccess {
-		case rt.GitHubAsk:
+		case links.GitHubAsk:
 			p.GitHubAuto = []string{}
-		case rt.GitHubAllow:
-			if !slices.Contains(p.GitHubAuto, rt.GitHubPublish) {
-				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), rt.GitHubPublish)
+		case links.GitHubAllow:
+			if !slices.Contains(p.GitHubAuto, links.GitHubPublish) {
+				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), links.GitHubPublish)
 			}
 		default:
 			return http.StatusBadRequest, "unknown GitHub access"
@@ -1362,7 +1364,7 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 	if req.GitHubAuto != nil {
 		auto := []string{}
 		for _, g := range *req.GitHubAuto {
-			if !slices.Contains(rt.GitHubGroups, g) {
+			if !slices.Contains(links.GitHubGroups, g) {
 				return http.StatusBadRequest, "unknown GitHub group " + g
 			}
 			if !slices.Contains(auto, g) {

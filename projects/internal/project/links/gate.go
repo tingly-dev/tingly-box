@@ -1,7 +1,8 @@
-package project
+package links
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -31,6 +32,12 @@ const (
 // GitHubGroups are the groups, in the order the settings show them.
 var GitHubGroups = []string{GitHubPublish, GitHubRewrite, GitHubOthers, GitHubClose, GitHubMerge}
 
+// GitHubAccess values of db.Project.ThreadGitHubAccess. Empty is allow.
+const (
+	GitHubAsk   = "ask"
+	GitHubAllow = "allow"
+)
+
 // githubAutoOf is the groups p auto-approves. A project saved before the
 // setting existed keeps what thread_github_access gave it (the store migrates
 // such rows; this covers a row read before that).
@@ -54,9 +61,9 @@ type gateCall struct {
 
 type userActsKey struct{}
 
-// byUser marks ctx as an action the user started themselves (the Merge
+// ByUser marks ctx as an action the user started themselves (the Merge
 // dialog): their click is the approval, so no gate asks again.
-func byUser(ctx context.Context) context.Context { return context.WithValue(ctx, userActsKey{}, true) }
+func ByUser(ctx context.Context) context.Context { return context.WithValue(ctx, userActsKey{}, true) }
 
 func isByUser(ctx context.Context) bool { v, _ := ctx.Value(userActsKey{}).(bool); return v }
 
@@ -64,7 +71,7 @@ func isByUser(ctx context.Context) bool { v, _ := ctx.Value(userActsKey{}).(bool
 // puts it to the user on a. A call that is never automatic is always put to
 // the user, and "allow for this thread" then remembers only its exact target
 // (a.Key as the caller set it); any other remembers its groups.
-func (l *Links) gate(ctx context.Context, t *db.Thread, g gateCall, a Approval) error {
+func (l *Service) gate(ctx context.Context, t *db.Thread, g gateCall, a Approval) error {
 	if isByUser(ctx) {
 		return nil
 	}
@@ -101,3 +108,45 @@ func (l *Links) gate(ctx context.Context, t *db.Thread, g gateCall, a Approval) 
 	}
 	return l.authorize(ctx, t, a)
 }
+
+// authorize puts a to the user and returns nil only when they allow it. A
+// refusal is an error the model reads as the user's decision, not a failure to
+// retry; nothing has been changed when it returns one.
+func (l *Service) authorize(ctx context.Context, t *db.Thread, a Approval) error {
+	if l.Approve == nil {
+		return errors.New("this needs the user's approval, and there is no way to ask for it here: " + a.Reason)
+	}
+	ok, why, err := l.Approve(ctx, t.ID, a)
+	if err != nil {
+		return errors.New("the user was not asked: " + err.Error())
+	}
+	if !ok {
+		msg := "the user did not approve this (" + a.Reason + "), so nothing was changed"
+		if why != "" {
+			msg += ": " + why
+		}
+		return errors.New(msg)
+	}
+	return nil
+}
+
+// Approval is a request a tool makes of the user from inside its own call: the
+// action is outside what a thread may do on its own (another thread's branch, a
+// force over commits it has not seen, a PR it did not open), so it is put to the
+// user as an ordinary approval card, in the web and in IM, and runs only if they
+// allow it. Permission rules name a tool and cannot see its arguments, which is
+// why the tool asks itself. See .design/github-tools.md ("Beyond the boundary").
+type Approval struct {
+	// Tool is the full name of the tool asking; Summary is the card's one line.
+	Tool, Summary string
+	// Reason says why this call needs the user (one clause per boundary crossed).
+	Reason string
+	// Input is shown on the card.
+	Input map[string]any
+	// Key, when set, lets "allow for this thread" remember the answer for this
+	// exact request; empty means the answer is for this call only.
+	Key string
+}
+
+// Approver asks the user about a. denied is why not, when the user said no.
+type Approver func(ctx context.Context, threadID string, a Approval) (allowed bool, denied string, err error)

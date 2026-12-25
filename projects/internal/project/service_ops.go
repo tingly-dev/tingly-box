@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
@@ -131,7 +132,7 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	if fields := configurationChanges(previous, &saved); len(fields) > 0 && p.Type == db.ProjectProject && p.MainThreadID != "" {
 		notice = &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvSystem, Source: db.SourceSystem,
 			Content: "Project settings changed: " + strings.Join(fields, ", ") + ". Use the current project settings instead of older values in the conversation. Repository and worktree settings apply to new threads; existing threads keep their working directories.",
-			Payload: jsonString(map[string]bool{"settings_changed": true}),
+			Payload: utils.JSONString(map[string]bool{"settings_changed": true}),
 		}
 	}
 	if err := s.Store.SaveProjectWithEvent(p, notice, keep...); err != nil {
@@ -481,7 +482,7 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source, mode SendMode, cmds map[string]CustomCommand) (*db.Thread, error) {
 	if cmd.kind == cmdCustom {
 		// A project/config command: send its prompt as the message, with the
-		// typed arguments folded in (.design/custom-composer-commands.md).
+		// typed arguments folded in (repo root .design/custom-composer-commands.md).
 		cc, ok := cmds[cmd.name]
 		if !ok {
 			return nil, &ErrCommandUnsupported{Name: cmd.name}

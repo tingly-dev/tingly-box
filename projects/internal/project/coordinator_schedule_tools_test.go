@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 func scheduleDB(t *testing.T, f *toolsFixture) []db.Schedule {
@@ -43,7 +44,7 @@ func TestScheduleToolCreateListAndToggle(t *testing.T) {
 
 	out, isErr = callTool(t, cs, "schedule_list", map[string]any{})
 	require.False(t, isErr, out)
-	assert.Contains(t, out, short(sc.ID))
+	assert.Contains(t, out, utils.Short(sc.ID))
 	assert.Contains(t, out, `cron="0 9 * * 1-5"`)
 	assert.Contains(t, out, "timezone=Asia/Shanghai")
 	assert.Contains(t, out, "enabled")
@@ -51,7 +52,7 @@ func TestScheduleToolCreateListAndToggle(t *testing.T) {
 	assert.Contains(t, out, "version=1")
 	assert.Contains(t, out, "Summarize what shipped yesterday.")
 
-	out, isErr = callTool(t, cs, "schedule_update", map[string]any{"id": short(sc.ID), "version": 1, "enabled": false})
+	out, isErr = callTool(t, cs, "schedule_update", map[string]any{"id": utils.Short(sc.ID), "version": 1, "enabled": false})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "version 2")
 	assert.Contains(t, out, "paused")

@@ -1,4 +1,4 @@
-package project
+package gitcli
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 // the first one configured, as WebURL makes it. One git call, reading config
 // only (no network); empty when there is no remote or no page for it.
 func RemoteURL(ctx context.Context, root string) string {
-	out, err := git(ctx, root, "config", "--get-regexp", `^remote\..*\.url$`)
+	out, err := Run(ctx, root, "config", "--get-regexp", `^remote\..*\.url$`)
 	if err != nil {
 		return ""
 	}
@@ -43,11 +43,11 @@ func WebURL(remote string) string {
 	if !strings.Contains(remote, "://") {
 		// scp-like [user@]host:path; a path from / is a directory on the
 		// server, not a page.
-		p, ok := splitRemote(remote)
-		if !ok || strings.HasPrefix(p.path, "/") {
+		p, ok := SplitRemote(remote)
+		if !ok || strings.HasPrefix(p.Path, "/") {
 			return ""
 		}
-		host, path = p.host, p.path
+		host, path = p.Host, p.Path
 	} else {
 		u, err := url.Parse(remote)
 		if err != nil {
@@ -117,4 +117,41 @@ func webHost(host string) bool {
 		return len(labels) == 4 // IPv4
 	}
 	return strings.Trim(tld, "abcdefghijklmnopqrstuvwxyz") == "" || strings.HasPrefix(tld, "xn--")
+}
+
+// RemoteParts is a git remote URL taken apart: its host and path, and whether
+// git reaches it over SSH (so the host may be an alias in ~/.ssh/config).
+type RemoteParts struct {
+	Host, Path string
+	SSH        bool
+}
+
+// SplitRemote takes a remote URL apart the way git reads it: a URL with a
+// scheme git speaks to GitHub with, or the scp-like [user@]host:path. A local
+// path, file://, or a transport helper (ext::, …) is not a GitHub remote.
+func SplitRemote(remote string) (RemoteParts, bool) {
+	remote = strings.TrimSpace(remote)
+	if scheme, _, ok := strings.Cut(remote, "://"); ok {
+		u, err := url.Parse(remote)
+		if err != nil {
+			return RemoteParts{}, false
+		}
+		switch strings.ToLower(scheme) {
+		case "https", "http", "git":
+			return RemoteParts{Host: u.Hostname(), Path: u.Path}, true
+		case "ssh", "git+ssh", "ssh+git":
+			return RemoteParts{Host: u.Hostname(), Path: u.Path, SSH: true}, true
+		}
+		return RemoteParts{}, false
+	}
+	// scp-like: a colon before any slash (git's own rule), and not a helper's "::".
+	colon := strings.Index(remote, ":")
+	if colon <= 0 || strings.Contains(remote[:colon], "/") || strings.HasPrefix(remote[colon:], "::") {
+		return RemoteParts{}, false
+	}
+	host := remote[:colon]
+	if at := strings.LastIndex(host, "@"); at >= 0 {
+		host = host[at+1:]
+	}
+	return RemoteParts{Host: host, Path: remote[colon+1:], SSH: true}, true
 }

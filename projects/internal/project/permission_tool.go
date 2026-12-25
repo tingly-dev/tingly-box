@@ -13,6 +13,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // toolRequestPermission is how a thread asks the user for a permission on
@@ -173,7 +174,7 @@ func (m *Threads) RequestPermission(ctx context.Context, t *db.Thread, in Permis
 	if in.Minutes > 0 {
 		input["minutes"] = in.Minutes
 	}
-	ans, err := m.prompter(t.ID).wait(ctx, db.EvApproval, githubToolRule(toolRequestPermission), "The thread asks for permission: "+clip(in.Action, 200), requestPayload{
+	ans, err := m.prompter(t.ID).wait(ctx, db.EvApproval, githubToolRule(toolRequestPermission), "The thread asks for permission: "+utils.Clip(in.Action, 200), requestPayload{
 		RequestID: id, Tool: githubToolRule(toolRequestPermission), Input: input, Reason: in.Reason, State: "pending",
 	})
 	if err != nil {
@@ -187,7 +188,7 @@ func (m *Threads) RequestPermission(ctx context.Context, t *db.Thread, in Permis
 		if why != "" {
 			note += " (" + why + ")"
 		}
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: note, Payload: jsonString(fact)})
+		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: note, Payload: utils.JSONString(fact)})
 		if why != "" {
 			return fmt.Sprintf("denied (request %s): %s. Do not run it, and do not ask again for this.", ref, why), nil
 		}
@@ -216,7 +217,7 @@ func (m *Threads) RequestPermission(ctx context.Context, t *db.Thread, in Permis
 		return "", err
 	}
 	fact["user_answer"].(map[string]any)["scope"] = scope
-	m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("The user granted: %s (%s%s; request %s)", in.Action, scopeWords(scope), until, ref), Payload: jsonString(fact)})
+	m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("The user granted: %s (%s%s; request %s)", in.Action, scopeWords(scope), until, ref), Payload: utils.JSONString(fact)})
 	head := fmt.Sprintf("granted (request %s, %s%s)", ref, scopeWords(scope), until)
 	cite := fmt.Sprintf(" Cite request %s in your report.", ref)
 	switch {
@@ -348,12 +349,12 @@ func (m *Threads) noteGrantedRun(t *db.Thread, g db.ThreadGrant, toolUseID, errT
 	outcome := "it succeeded"
 	if failed {
 		outcome = "it returned an error"
-		if line := firstLine(errText, 160); line != "" {
+		if line := utils.FirstLine(errText, 160); line != "" {
 			outcome += ": " + line
 		}
 	}
 	fact := map[string]any{"granted_run": map[string]any{"request_id": g.ID, "command": g.Command, "tool_use_id": toolUseID, "failed": failed}}
-	m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Ran with the user's grant (request %s): %s; %s.", shortID(g.ID), g.Command, outcome), Payload: jsonString(fact)})
+	m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Ran with the user's grant (request %s): %s; %s.", utils.Short(g.ID), g.Command, outcome), Payload: utils.JSONString(fact)})
 }
 
 // endTurnGrants drops thread t's grants for this turn when a turn ends, and
@@ -377,9 +378,6 @@ func (m *Threads) endTurnGrants(t *db.Thread, called map[string]bool) {
 		return
 	}
 	for _, g := range unused {
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("The grant for %s (request %s) ended with the turn; the command was not run.", g.Command, shortID(g.ID))})
+		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("The grant for %s (request %s) ended with the turn; the command was not run.", g.Command, utils.Short(g.ID))})
 	}
 }
-
-// shortID is the part of a request id the thread's notes quote.
-func shortID(id string) string { return id[:min(8, len(id))] }

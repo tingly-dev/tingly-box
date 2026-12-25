@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // The user names threads by the number the thread list shows (#3); the
@@ -25,7 +26,7 @@ func TestCoordinatorNamesThreadsByNumber(t *testing.T) {
 	require.Positive(t, second.Seq)
 	num := "#" + itoa(second.Seq)
 
-	for _, ref := range []string{num, " " + num + " ", num + " " + short(second.ID), num + " Tune the pool", second.ID[:8], second.ID} {
+	for _, ref := range []string{num, " " + num + " ", num + " " + utils.Short(second.ID), num + " Tune the pool", second.ID[:8], second.ID} {
 		got, err := c.findThread(p.ID, ref)
 		require.NoError(t, err, ref)
 		assert.Equal(t, second.ID, got.ID, ref)
@@ -35,12 +36,12 @@ func TestCoordinatorNamesThreadsByNumber(t *testing.T) {
 		assert.Error(t, err, ref)
 	}
 
-	assert.Equal(t, num+" "+short(second.ID), threadName(second))
-	assert.Equal(t, short(second.ID), threadName(&db.Thread{ID: second.ID}))
+	assert.Equal(t, num+" "+utils.Short(second.ID), threadName(second))
+	assert.Equal(t, utils.Short(second.ID), threadName(&db.Thread{ID: second.ID}))
 
 	list, err := c.listThreads(p, "", "pool", 5)
 	require.NoError(t, err)
-	assert.Contains(t, list, "- "+num+" "+short(second.ID)+` "Tune the pool"`)
+	assert.Contains(t, list, "- "+num+" "+utils.Short(second.ID)+` "Tune the pool"`)
 }
 
 // A bare number is the thread with that number, never a thread whose id

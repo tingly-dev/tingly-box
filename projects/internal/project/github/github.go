@@ -1,4 +1,10 @@
-package project
+// Package github is how Projects talks to GitHub: the Client interface the
+// issue and PR tools use and its gh CLI implementation, a repository's
+// identity read from its origin remote, and the tools' own git (Remote),
+// which reaches github.com over https with the tools' token and none of the
+// user's git setup. What a thread did on GitHub (its links, approvals and
+// events) is not here; that is the project runtime's.
+package github
 
 import (
 	"bytes"
@@ -15,21 +21,22 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
-// GitHubRepo names a repository on github.com: where a thread's issues and PRs
+// Repo names a repository on github.com: where a thread's issues and PRs
 // go. (GitHub Enterprise hosts are a later step; see .design/github-tools.md.)
-type GitHubRepo struct {
+type Repo struct {
 	Owner, Name string
 }
 
 // Slug is owner/name: what a record stores and the REST paths are built from.
-func (r GitHubRepo) Slug() string { return r.Owner + "/" + r.Name }
+func (r Repo) Slug() string { return r.Owner + "/" + r.Name }
 
-func (r GitHubRepo) path() string { return "repos/" + r.Owner + "/" + r.Name }
+func (r Repo) path() string { return "repos/" + r.Owner + "/" + r.Name }
 
-// GitHubItem is an issue or PR as GitHub reports it.
-type GitHubItem struct {
+// Item is an issue or PR as GitHub reports it.
+type Item struct {
 	Number int
 	URL    string
 	Title  string
@@ -50,62 +57,62 @@ type GitHubItem struct {
 	Checks *db.LinkChecks
 	// Rate is what GitHub said about the caller's request budget in the same
 	// answer; zero when the answer did not carry it.
-	Rate GitHubRate
+	Rate Rate
 }
 
-// GitHubRate is the request budget GitHub reports: how many points are left
+// Rate is the request budget GitHub reports: how many points are left
 // and when the window resets.
-type GitHubRate struct {
+type Rate struct {
 	Remaining int
 	ResetAt   time.Time
 }
 
-// GitHub is what the issue and PR tools need from GitHub. The real one runs
+// Client is what the issue and PR tools need from GitHub. The real one runs
 // the host's gh; tests give a fake, so nothing in the tests reaches GitHub.
-type GitHub interface {
+type Client interface {
 	// DefaultBranch is the repository's default branch.
-	DefaultBranch(ctx context.Context, r GitHubRepo) (string, error)
+	DefaultBranch(ctx context.Context, r Repo) (string, error)
 	// Protected is whether GitHub holds the branch protected; a branch that is
 	// not on GitHub is not.
-	Protected(ctx context.Context, r GitHubRepo, branch string) (bool, error)
-	CreateIssue(ctx context.Context, r GitHubRepo, title, body string) (GitHubItem, error)
+	Protected(ctx context.Context, r Repo, branch string) (bool, error)
+	CreateIssue(ctx context.Context, r Repo, title, body string) (Item, error)
 	// Comment adds a comment to an issue or PR and returns its URL.
-	Comment(ctx context.Context, r GitHubRepo, number int, body string) (string, error)
+	Comment(ctx context.Context, r Repo, number int, body string) (string, error)
 	// OpenPR is the open PR whose head is branch of this repository, if any.
-	OpenPR(ctx context.Context, r GitHubRepo, branch string) (*GitHubItem, error)
-	CreatePR(ctx context.Context, r GitHubRepo, title, body, head, base string, draft bool) (GitHubItem, error)
+	OpenPR(ctx context.Context, r Repo, branch string) (*Item, error)
+	CreatePR(ctx context.Context, r Repo, title, body, head, base string, draft bool) (Item, error)
 	// MergePR merges an open PR on GitHub, by method (MergeSquash or
 	// MergeCommit). sha is the head commit the caller means to merge: GitHub
 	// refuses when the PR's head has moved. Nothing else is touched (the branch
 	// is not deleted).
-	MergePR(ctx context.Context, r GitHubRepo, number int, method, sha, title, message string) error
+	MergePR(ctx context.Context, r Repo, number int, method, sha, title, message string) error
 	// UpdatePR changes only the fields that are not nil.
-	UpdatePR(ctx context.Context, r GitHubRepo, number int, title, body, base *string) (GitHubItem, error)
+	UpdatePR(ctx context.Context, r Repo, number int, title, body, base *string) (Item, error)
 	// UpdateIssue changes only the fields that are not nil.
-	UpdateIssue(ctx context.Context, r GitHubRepo, number int, title, body *string) (GitHubItem, error)
+	UpdateIssue(ctx context.Context, r Repo, number int, title, body *string) (Item, error)
 	// Close sets an issue or PR to closed and nothing else: no merge, no branch
 	// deleted. The answer is the item as GitHub now has it.
-	Close(ctx context.Context, r GitHubRepo, number int) (GitHubItem, error)
+	Close(ctx context.Context, r Repo, number int) (Item, error)
 	// Read is an issue or PR in one request: for a PR its CI and mergeability
 	// too (IsPR says which it is), and the request budget in Rate.
-	Read(ctx context.Context, r GitHubRepo, number int) (GitHubItem, error)
+	Read(ctx context.Context, r Repo, number int) (Item, error)
 	// PRFiles lists the files of a PR (at most prFilesMax) with their patches.
-	PRFiles(ctx context.Context, r GitHubRepo, number int) ([]GitHubFile, error)
+	PRFiles(ctx context.Context, r Repo, number int) ([]File, error)
 }
 
-// GitHubAuth gives the credential the tools' git pushes with (see
-// githubRemote). It is the one place a token comes from: today gh's sign-in;
+// Auth gives the credential the tools' git pushes with (see
+// Remote). It is the one place a token comes from: today gh's sign-in;
 // a connected GitHub App or a PAT replaces only its body
 // (.design/github-auth.md).
-type GitHubAuth interface {
+type Auth interface {
 	// Credential is a token that can push to repo now, or an error that says
 	// what the user has to sign in to. It is handed to git only: never to a
 	// model, a log or a file.
-	Credential(ctx context.Context, repo GitHubRepo) (GitHubCredential, error)
+	Credential(ctx context.Context, repo Repo) (Credential, error)
 }
 
-// GitHubCredential is a token for git over https.
-type GitHubCredential struct {
+// Credential is a token for git over https.
+type Credential struct {
 	Token string
 	// Username goes with the token over https: x-access-token when empty.
 	Username string
@@ -113,12 +120,12 @@ type GitHubCredential struct {
 	Source string
 }
 
-// ghCLI is GitHub over the host's own `gh`, signed in as the user. Every call
+// CLI is GitHub over the host's own `gh`, signed in as the user. Every call
 // is a REST request through `gh api` with a JSON body: no GraphQL (`gh pr edit`
 // fails on this repository's retired Projects classic), and no shell quoting.
-type ghCLI struct {
-	// bin is the gh executable; empty means "gh" on PATH.
-	bin string
+type CLI struct {
+	// Bin is the gh executable; empty means "gh" on PATH.
+	Bin string
 }
 
 const ghTimeout = 60 * time.Second
@@ -132,24 +139,24 @@ var tokenShapes = []*regexp.Regexp{
 	regexp.MustCompile(`(https?://)[^/@\s:]+(?::[^/@\s]*)?@`),
 }
 
-// redact removes anything that looks like a credential from text that is about
+// Redact removes anything that looks like a credential from text that is about
 // to become an error, a log line or a tool result.
-func redact(s string) string {
+func Redact(s string) string {
 	s = tokenShapes[0].ReplaceAllString(s, "[redacted]")
 	s = tokenShapes[1].ReplaceAllString(s, "${1}[redacted]")
 	s = tokenShapes[2].ReplaceAllString(s, "${1}[redacted]")
 	return tokenShapes[3].ReplaceAllString(s, "${1}")
 }
 
-// ErrGitHubUnavailable is gh missing or not signed in: the user's to fix, not
+// ErrUnavailable is gh missing or not signed in: the user's to fix, not
 // the model's.
-var ErrGitHubUnavailable = errors.New("GitHub is not available: gh is missing or not signed in on this machine (the user can run `gh auth login`)")
+var ErrUnavailable = errors.New("GitHub is not available: gh is missing or not signed in on this machine (the user can run `gh auth login`)")
 
 // api runs one `gh api` request and decodes the JSON answer into out.
-func (g ghCLI) api(ctx context.Context, r GitHubRepo, method, path string, body any, out any) error {
+func (g CLI) api(ctx context.Context, r Repo, method, path string, body any, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
 	defer cancel()
-	bin := g.bin
+	bin := g.Bin
 	if bin == "" {
 		bin = "gh"
 	}
@@ -170,16 +177,16 @@ func (g ghCLI) api(ctx context.Context, r GitHubRepo, method, path string, body 
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
-			return ErrGitHubUnavailable
+			return ErrUnavailable
 		}
-		msg := redact(strings.TrimSpace(stderr.String() + " " + stdout.String()))
+		msg := Redact(strings.TrimSpace(stderr.String() + " " + stdout.String()))
 		if strings.Contains(msg, "gh auth login") || strings.Contains(msg, "HTTP 401") {
-			return ErrGitHubUnavailable
+			return ErrUnavailable
 		}
 		if msg == "" {
 			msg = err.Error()
 		}
-		return fmt.Errorf("GitHub %s %s: %s", method, path, clip(msg, 600))
+		return fmt.Errorf("GitHub %s %s: %s", method, path, utils.Clip(msg, 600))
 	}
 	if out == nil {
 		return nil
@@ -215,11 +222,11 @@ type ghPull struct {
 	} `json:"base"`
 }
 
-func (i ghIssue) item() GitHubItem {
-	return GitHubItem{Number: i.Number, URL: i.HTMLURL, Title: i.Title, Body: i.Body, State: i.State, IsPR: i.PullRequest != nil}
+func (i ghIssue) item() Item {
+	return Item{Number: i.Number, URL: i.HTMLURL, Title: i.Title, Body: i.Body, State: i.State, IsPR: i.PullRequest != nil}
 }
 
-func (p ghPull) item() GitHubItem {
+func (p ghPull) item() Item {
 	it := p.ghIssue.item()
 	if p.Merged {
 		it.State = "merged"
@@ -259,10 +266,10 @@ func mergeState(p ghPull) string {
 }
 
 // Credential is the token gh is signed in with for github.com.
-func (g ghCLI) Credential(ctx context.Context, _ GitHubRepo) (GitHubCredential, error) {
+func (g CLI) Credential(ctx context.Context, _ Repo) (Credential, error) {
 	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
 	defer cancel()
-	bin := g.bin
+	bin := g.Bin
 	if bin == "" {
 		bin = "gh"
 	}
@@ -273,12 +280,12 @@ func (g ghCLI) Credential(ctx context.Context, _ GitHubRepo) (GitHubCredential, 
 	if err != nil || token == "" || strings.ContainsAny(token, " \t\n") {
 		// What gh said is not repeated: it is about the sign-in, and the
 		// answer to fix it is always the same.
-		return GitHubCredential{}, ErrGitHubUnavailable
+		return Credential{}, ErrUnavailable
 	}
-	return GitHubCredential{Token: token, Username: "x-access-token", Source: "gh"}, nil
+	return Credential{Token: token, Username: "x-access-token", Source: "gh"}, nil
 }
 
-func (g ghCLI) DefaultBranch(ctx context.Context, r GitHubRepo) (string, error) {
+func (g CLI) DefaultBranch(ctx context.Context, r Repo) (string, error) {
 	var out struct {
 		DefaultBranch string `json:"default_branch"`
 	}
@@ -291,7 +298,7 @@ func (g ghCLI) DefaultBranch(ctx context.Context, r GitHubRepo) (string, error) 
 	return out.DefaultBranch, nil
 }
 
-func (g ghCLI) Protected(ctx context.Context, r GitHubRepo, branch string) (bool, error) {
+func (g CLI) Protected(ctx context.Context, r Repo, branch string) (bool, error) {
 	var out struct {
 		Protected bool `json:"protected"`
 	}
@@ -306,13 +313,13 @@ func (g ghCLI) Protected(ctx context.Context, r GitHubRepo, branch string) (bool
 	return out.Protected, err
 }
 
-func (g ghCLI) CreateIssue(ctx context.Context, r GitHubRepo, title, body string) (GitHubItem, error) {
+func (g CLI) CreateIssue(ctx context.Context, r Repo, title, body string) (Item, error) {
 	var out ghIssue
 	err := g.api(ctx, r, "POST", r.path()+"/issues", map[string]any{"title": title, "body": body}, &out)
 	return out.item(), err
 }
 
-func (g ghCLI) Comment(ctx context.Context, r GitHubRepo, number int, body string) (string, error) {
+func (g CLI) Comment(ctx context.Context, r Repo, number int, body string) (string, error) {
 	var out struct {
 		HTMLURL string `json:"html_url"`
 	}
@@ -320,7 +327,7 @@ func (g ghCLI) Comment(ctx context.Context, r GitHubRepo, number int, body strin
 	return out.HTMLURL, err
 }
 
-func (g ghCLI) OpenPR(ctx context.Context, r GitHubRepo, branch string) (*GitHubItem, error) {
+func (g CLI) OpenPR(ctx context.Context, r Repo, branch string) (*Item, error) {
 	var out []ghPull
 	q := url.Values{"head": {r.Owner + ":" + branch}, "state": {"open"}}
 	if err := g.api(ctx, r, "GET", r.path()+"/pulls?"+q.Encode(), nil, &out); err != nil {
@@ -333,13 +340,13 @@ func (g ghCLI) OpenPR(ctx context.Context, r GitHubRepo, branch string) (*GitHub
 	return &it, nil
 }
 
-func (g ghCLI) CreatePR(ctx context.Context, r GitHubRepo, title, body, head, base string, draft bool) (GitHubItem, error) {
+func (g CLI) CreatePR(ctx context.Context, r Repo, title, body, head, base string, draft bool) (Item, error) {
 	var out ghPull
 	err := g.api(ctx, r, "POST", r.path()+"/pulls", map[string]any{"title": title, "body": body, "head": head, "base": base, "draft": draft}, &out)
 	return out.item(), err
 }
 
-func (g ghCLI) MergePR(ctx context.Context, r GitHubRepo, number int, method, sha, title, message string) error {
+func (g CLI) MergePR(ctx context.Context, r Repo, number int, method, sha, title, message string) error {
 	body := map[string]any{"merge_method": method, "sha": sha}
 	if title != "" {
 		body["commit_title"] = title
@@ -353,25 +360,25 @@ func (g ghCLI) MergePR(ctx context.Context, r GitHubRepo, number int, method, sh
 		return err
 	}
 	if !out.Merged {
-		return fmt.Errorf("GitHub did not merge PR #%d: %s", number, clip(out.Message, 300))
+		return fmt.Errorf("GitHub did not merge PR #%d: %s", number, utils.Clip(out.Message, 300))
 	}
 	return nil
 }
 
-func (g ghCLI) UpdateIssue(ctx context.Context, r GitHubRepo, number int, title, body *string) (GitHubItem, error) {
+func (g CLI) UpdateIssue(ctx context.Context, r Repo, number int, title, body *string) (Item, error) {
 	var out ghIssue
 	err := g.api(ctx, r, "PATCH", fmt.Sprintf("%s/issues/%d", r.path(), number), patchBody(map[string]*string{"title": title, "body": body}), &out)
 	return out.item(), err
 }
 
-func (g ghCLI) UpdatePR(ctx context.Context, r GitHubRepo, number int, title, body, base *string) (GitHubItem, error) {
+func (g CLI) UpdatePR(ctx context.Context, r Repo, number int, title, body, base *string) (Item, error) {
 	var out ghPull
 	err := g.api(ctx, r, "PATCH", fmt.Sprintf("%s/pulls/%d", r.path(), number), patchBody(map[string]*string{"title": title, "body": body, "base": base}), &out)
 	return out.item(), err
 }
 
 // Close goes through the issues endpoint, which serves PRs too.
-func (g ghCLI) Close(ctx context.Context, r GitHubRepo, number int) (GitHubItem, error) {
+func (g CLI) Close(ctx context.Context, r Repo, number int) (Item, error) {
 	var out ghIssue
 	err := g.api(ctx, r, "PATCH", fmt.Sprintf("%s/issues/%d", r.path(), number), map[string]any{"state": "closed"}, &out)
 	return out.item(), err
@@ -448,18 +455,18 @@ type gqlRead struct {
 	} `json:"data"`
 }
 
-func (g ghCLI) Read(ctx context.Context, r GitHubRepo, number int) (GitHubItem, error) {
+func (g CLI) Read(ctx context.Context, r Repo, number int) (Item, error) {
 	var out gqlRead
 	body := map[string]any{"query": readQuery, "variables": map[string]any{"owner": r.Owner, "name": r.Name, "number": number}}
 	if err := g.api(ctx, r, "POST", "graphql", body, &out); err != nil {
-		return GitHubItem{}, err
+		return Item{}, err
 	}
 	n := out.Data.Repository.Item
 	if n == nil {
-		return GitHubItem{}, fmt.Errorf("GitHub has no issue or PR #%d in %s", number, r.Slug())
+		return Item{}, fmt.Errorf("GitHub has no issue or PR #%d in %s", number, r.Slug())
 	}
-	it := GitHubItem{Number: n.Number, URL: n.URL, Title: n.Title, Body: n.Body, State: strings.ToLower(n.State), IsPR: n.Typename == "PullRequest",
-		Rate: GitHubRate{Remaining: out.Data.RateLimit.Remaining, ResetAt: out.Data.RateLimit.ResetAt}}
+	it := Item{Number: n.Number, URL: n.URL, Title: n.Title, Body: n.Body, State: strings.ToLower(n.State), IsPR: n.Typename == "PullRequest",
+		Rate: Rate{Remaining: out.Data.RateLimit.Remaining, ResetAt: out.Data.RateLimit.ResetAt}}
 	if n.Author != nil {
 		it.Author = n.Author.Login
 	}
@@ -555,9 +562,9 @@ type ghPullFile struct {
 	Patch            string `json:"patch"`
 }
 
-func (g ghCLI) PRFiles(ctx context.Context, r GitHubRepo, number int) ([]GitHubFile, error) {
+func (g CLI) PRFiles(ctx context.Context, r Repo, number int) ([]File, error) {
 	const perPage = 100
-	var files []GitHubFile
+	var files []File
 	for page := 1; len(files) < prFilesMax; page++ {
 		var out []ghPullFile
 		path := fmt.Sprintf("%s/pulls/%d/files?per_page=%d&page=%d", r.path(), number, perPage, page)
@@ -565,11 +572,25 @@ func (g ghCLI) PRFiles(ctx context.Context, r GitHubRepo, number int) ([]GitHubF
 			return nil, err
 		}
 		for _, f := range out {
-			files = append(files, GitHubFile{Path: f.Filename, OldPath: f.PreviousFilename, Status: f.Status, Additions: f.Additions, Deletions: f.Deletions, Patch: f.Patch})
+			files = append(files, File{Path: f.Filename, OldPath: f.PreviousFilename, Status: f.Status, Additions: f.Additions, Deletions: f.Deletions, Patch: f.Patch})
 		}
 		if len(out) < perPage {
 			break
 		}
 	}
 	return files, nil
+}
+
+// prFilesMax is GitHub's own ceiling on the files of a PR it lists.
+const prFilesMax = 3000
+
+// File is one file of a PR as GitHub lists it.
+type File struct {
+	Path, OldPath string
+	// Status is GitHub's word: added, removed, modified, renamed, copied, changed.
+	Status               string
+	Additions, Deletions int
+	// Patch is the file's hunks; GitHub leaves it out for a binary file and for
+	// one that is too large.
+	Patch string
 }

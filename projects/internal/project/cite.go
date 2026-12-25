@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/projects/internal/utils"
 )
 
 // citeLimit is how many of the latest conversation events a citation can
@@ -47,7 +48,7 @@ func (c *Coordinator) quoteUser(p *db.Project, ids []string) (string, error) {
 		if found == nil || found.Kind != db.EvUser || found.Source == db.SourceThread || found.Source == db.SourceSystem {
 			return "", fmt.Errorf("cite %q is not one of the user's own recent messages", id)
 		}
-		fmt.Fprintf(&b, "\n> [m:%s] %s", short(found.ID), strings.ReplaceAll(strings.TrimSpace(found.Content), "\n", "\n> "))
+		fmt.Fprintf(&b, "\n> [m:%s] %s", utils.Short(found.ID), strings.ReplaceAll(strings.TrimSpace(found.Content), "\n", "\n> "))
 		if a := answerOf(found.Payload); a != nil {
 			// The pick alone says little: name the question it answers, as
 			// the system read it off the card.
@@ -184,7 +185,7 @@ func (m *Threads) turnCites(t *db.Thread, quoted [][]string) []Cite {
 				continue
 			}
 			seen[e.ID] = true
-			c := Cite{ID: short(e.ID), At: stamp(e.CreatedAt), Text: clip(e.Content, citeTextMax), Verified: true}
+			c := Cite{ID: utils.Short(e.ID), At: stamp(e.CreatedAt), Text: utils.Clip(e.Content, citeTextMax), Verified: true}
 			if i < last {
 				c.SupersededBy = newest
 			}
