@@ -222,12 +222,31 @@ All of `pages/` and the domain code in `components/` moved with plain `git mv`, 
 | `scenario` (107, stacked branch) | `pages/scenario/` |
 | `routes/`, `layout/` | `ProtectedRoute`; `VersionDisplay` and `FloatingStatusIndicators` |
 
-`components/` keeps the shared UI: cards, code block, toggles, time range, error boundary, icons and brand logos. It also keeps the config rows (`ConfigRow`, `CompactConfigCard`, `ProviderConfigCard`, `EnvironmentModeSwitcher`, `AdvancedSection`), which `scenario`, `mcp` and `routing` all use. Phase 2 decides whether they are shared UI or `scenario` logic.
+`components/` keeps the shared UI: cards, code block, toggles, time range, error boundary, icons and brand logos, plus the generic `ConfigRow` and `AdvancedSection` rows that `scenario`, `mcp` and `routing` use.
+
+### 5.3 Components and cleanup (2026-12-25)
+
+The rule: shared layers (`components`, `hooks`, `utils`, `services`, `contexts`, `constants`, `types`) do not depend on a domain. A shared-layer file that imports a domain is domain code, so it moves into that domain. A domain file that several domains render, and that holds no business logic, moves to `components/`. Dead code is found with `scripts/find-unused.mjs`, which reads the TypeScript checker's import graph.
+
+What moved and what was removed:
+
+| What | Where |
+|---|---|
+| Graph primitives the routing and bot graphs share (`NodeContainer`, `ArrowNode`, `NodeTag`, `NodeTooltip`, graph styles) | `components/graph/` |
+| The bot graph's own nodes (`ApiEntryNode`, `ChatNode`, `ImBotNode`) | `features/bots/nodes/` |
+| `ExperimentalFeatureGate` (a route guard that knows the design and projects features) | `routes/` |
+| `ProviderConfigCard`, `CompactConfigCard`, `EnvironmentModeSwitcher` (they read the scenario page context and plugin row) | `features/scenario/components/` |
+| Single-domain hooks and services: the provider dialogs, model lists, quota, dashboard data, credentials and onboarding APIs, IDE sources, account permissions | their domains |
+| `scopeApi` (the Team/agent routing scope; seven areas use it, and it depends only on services) | `services/` |
+| Unused: `AgentNode`, `AccessNode`, `EntryNode`, `CCProfileNode`, `WorkdirCard`, deprecated node aliases, unused graph styles and types, nine Projects icons, the `SearchField` re-export | deleted |
 
 Still open:
-- **Phase 2:** an entry per domain, imports switched to it, and the domain added to `CHECKED`.
-- Domain-specific `hooks/`, `services/` and `contexts/` (`botApi`, `rulesApi`, `useProviderQuota`, `TeamContext` …) move into their domains.
-- Delete the `SearchField` re-export.
+- `contexts/AuthContext` imports `features/design` (it ends the design session on logout).
+- `contexts/FeatureFlagsContext` imports `features/powerUps` flags.
+- `services/serviceProviders` imports the provider cloud schema.
+- `features/dashboard/chartStyles` is a dataviz palette used by `credential` and `routing`; it may belong in `theme/`.
+- Phase 2 entries.
+- Duplicate UI convergence (pickers, copy buttons, pills): it changes pixels, so it needs screenshots and the user's approval.
 
 ## 6. Notes for whoever continues
 
