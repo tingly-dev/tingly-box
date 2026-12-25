@@ -54,36 +54,29 @@ export const AgentInstallRow: React.FC<AgentInstallRowProps> = ({ command, mirro
     );
 
     return (
-        <Box sx={{ px: 2, py: 0.5 }}>
-            <ConfigRow
-                activeTab="install"
-                onTabChange={() => undefined}
-                tabs={[{
-                    key: 'install',
-                    label,
-                    content,
-                    actions: command ? (
-                        <>
-                            <Tooltip title={t('agentInstall.copy')} arrow>
-                                <IconButton onClick={() => onCopy(shown!, label)} size="small">
-                                    <CopyIcon fontSize="small" />
-                                </IconButton>
-                            </Tooltip>
-                            {mirrorCommand && (
-                                <ChoiceToggle<Source>
-                                    value={source}
-                                    onChange={setSource}
-                                    ariaLabel={label}
-                                    options={[
-                                        { value: 'official', label: t('agentInstall.official') },
-                                        { value: 'mirror', label: t('agentInstall.mirror'), tooltip: t('agentInstall.mirrorTooltip') },
-                                    ]}
-                                />
-                            )}
-                        </>
-                    ) : undefined,
-                }]}
-            />
-        </Box>
+        <ConfigRow
+            label={label}
+            content={content}
+            actions={command ? (
+                <>
+                    <Tooltip title={t('agentInstall.copy')} arrow>
+                        <IconButton onClick={() => onCopy(shown!, label)} size="small">
+                            <CopyIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
+                    {mirrorCommand && (
+                        <ChoiceToggle<Source>
+                            value={source}
+                            onChange={setSource}
+                            ariaLabel={label}
+                            options={[
+                                { value: 'official', label: t('agentInstall.official') },
+                                { value: 'mirror', label: t('agentInstall.mirror'), tooltip: t('agentInstall.mirrorTooltip') },
+                            ]}
+                        />
+                    )}
+                </>
+            ) : undefined}
+        />
     );
 };

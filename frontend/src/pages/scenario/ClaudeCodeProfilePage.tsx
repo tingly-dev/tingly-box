@@ -84,9 +84,6 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     // The launch command's npx / global mode (useLaunchCommand).
     const launch = useLaunchCommand();
     const [settingsArtifact, setSettingsArtifact] = useState<ClaudeCodeProfileSettingsArtifact | null>(null);
-    // Quick Start / Settings File share one ConfigRow (like Base URL | API Key
-    // elsewhere) instead of two separate always-expanded rows — same info,
-    // less vertical space, one at a time.
     const [profileConfigTab, setProfileConfigTab] = useState<'quickstart' | 'settings-file'>('quickstart');
 
     useEffect(() => {
@@ -232,7 +229,26 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                 <AgentAccessSection expanded={access.expanded} onToggle={access.toggle} url={accessUrl}
                     foldedContent={(
                         <ConfigRow
-                            tabs={[{
+                            label={t('claudeCode.profile.quickStart')}
+                            content={(
+                                <Tooltip title={commandHint} arrow>
+                                    <Typography
+                                        variant="subtitle2"
+                                        onClick={() => copyToClipboard(ccCommand, 'command')}
+                                        sx={copyableTextStyle}
+                                    >
+                                        {ccCommand}
+                                    </Typography>
+                                </Tooltip>
+                            )}
+                        />
+                    )}
+                    plugins={pluginsRow}
+                >
+                  <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
+                    <ConfigRow
+                        tabs={[
+                            {
                                 key: 'quickstart',
                                 label: t('claudeCode.profile.quickStart'),
                                 content: (
@@ -246,103 +262,77 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                                         </Typography>
                                     </Tooltip>
                                 ),
-                            }]}
-                            activeTab="quickstart"
-                            onTabChange={() => {}}
-                        />
-                    )}
-                    plugins={pluginsRow}
-                >
-                  <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
-                    <Box sx={{ px: 2, pb: 0.5 }}>
-                        <ConfigRow
-                            tabs={[
-                                {
-                                    key: 'quickstart',
-                                    label: t('claudeCode.profile.quickStart'),
-                                    content: (
-                                        <Tooltip title={commandHint} arrow>
-                                            <Typography
-                                                variant="subtitle2"
-                                                onClick={() => copyToClipboard(ccCommand, 'command')}
-                                                sx={copyableTextStyle}
-                                            >
-                                                {ccCommand}
-                                            </Typography>
-                                        </Tooltip>
-                                    ),
-                                    actions: <LaunchCommandActions command={ccCommand} mode={launch.mode} onModeChange={launch.setMode} onCopy={copyToClipboard} />,
-                                },
-                                {
-                                    key: 'settings-file',
-                                    label: t('claudeCode.profile.settingsFile'),
-                                    content: settingsArtifact?.settingsPath ? (
-                                        <Tooltip title={t('claudeCode.profile.settingsFileWarning')} arrow>
-                                            <Typography
-                                                variant="subtitle2"
-                                                onClick={() => copyToClipboard(settingsArtifact.settingsPath, 'settings-file')}
-                                                sx={{ ...copyableTextStyle, fontFamily: fontMono, fontSize: fontSizes.md }}
-                                            >
-                                                {settingsArtifact.settingsPath}
-                                            </Typography>
-                                        </Tooltip>
-                                    ) : (
-                                        <Typography variant="body2" color="text.secondary">
-                                            {t('claudeCode.profile.resolvingSettingsFile')}
+                                actions: <LaunchCommandActions command={ccCommand} mode={launch.mode} onModeChange={launch.setMode} onCopy={copyToClipboard} />,
+                            },
+                            {
+                                key: 'settings-file',
+                                label: t('claudeCode.profile.settingsFile'),
+                                content: settingsArtifact?.settingsPath ? (
+                                    <Tooltip title={t('claudeCode.profile.settingsFileWarning')} arrow>
+                                        <Typography
+                                            variant="subtitle2"
+                                            onClick={() => copyToClipboard(settingsArtifact.settingsPath, 'settings-file')}
+                                            sx={{ ...copyableTextStyle, fontFamily: fontMono, fontSize: fontSizes.md }}
+                                        >
+                                            {settingsArtifact.settingsPath}
                                         </Typography>
-                                    ),
-                                    actions: (
-                                        <>
-                                            <Tooltip title={t('claudeCode.profile.copySettingsFile')} arrow>
-                                                <span>
-                                                    <IconButton
-                                                        size="small"
-                                                        aria-label={t('claudeCode.profile.copySettingsFile')}
-                                                        disabled={!settingsArtifact?.settingsPath}
-                                                        onClick={() => settingsArtifact?.settingsPath && copyToClipboard(settingsArtifact.settingsPath, 'settings-file')}
-                                                    >
-                                                        <ContentCopyIcon fontSize="small" />
-                                                    </IconButton>
-                                                </span>
-                                            </Tooltip>
-                                            <Box aria-hidden sx={{ width: 30, height: 30, flexShrink: 0 }} />
-                                            <Tooltip
-                                                title={settingsArtifact
+                                    </Tooltip>
+                                ) : (
+                                    <Typography variant="body2" color="text.secondary">
+                                        {t('claudeCode.profile.resolvingSettingsFile')}
+                                    </Typography>
+                                ),
+                                actions: (
+                                    <>
+                                        <Tooltip title={t('claudeCode.profile.copySettingsFile')} arrow>
+                                            <span>
+                                                <IconButton
+                                                    size="small"
+                                                    aria-label={t('claudeCode.profile.copySettingsFile')}
+                                                    disabled={!settingsArtifact?.settingsPath}
+                                                    onClick={() => settingsArtifact?.settingsPath && copyToClipboard(settingsArtifact.settingsPath, 'settings-file')}
+                                                >
+                                                    <ContentCopyIcon fontSize="small" />
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
+                                        <Box aria-hidden sx={{ width: 30, height: 30, flexShrink: 0 }} />
+                                        <Tooltip
+                                            title={settingsArtifact
+                                                ? settingsArtifact.settingsExists
+                                                    ? t('claudeCode.profile.settingsGenerated')
+                                                    : t('claudeCode.profile.settingsNotGenerated')
+                                                : ''}
+                                            arrow
+                                        >
+                                            <Box
+                                                role={settingsArtifact ? 'status' : undefined}
+                                                aria-label={settingsArtifact
                                                     ? settingsArtifact.settingsExists
                                                         ? t('claudeCode.profile.settingsGenerated')
                                                         : t('claudeCode.profile.settingsNotGenerated')
-                                                    : ''}
-                                                arrow
+                                                    : undefined}
+                                                sx={{
+                                                    width: 30,
+                                                    height: 30,
+                                                    flexShrink: 0,
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    color: settingsArtifact?.settingsExists ? 'success.main' : 'text.disabled',
+                                                    visibility: settingsArtifact ? 'visible' : 'hidden',
+                                                }}
                                             >
-                                                <Box
-                                                    role={settingsArtifact ? 'status' : undefined}
-                                                    aria-label={settingsArtifact
-                                                        ? settingsArtifact.settingsExists
-                                                            ? t('claudeCode.profile.settingsGenerated')
-                                                            : t('claudeCode.profile.settingsNotGenerated')
-                                                        : undefined}
-                                                    sx={{
-                                                        width: 30,
-                                                        height: 30,
-                                                        flexShrink: 0,
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        color: settingsArtifact?.settingsExists ? 'success.main' : 'text.disabled',
-                                                        visibility: settingsArtifact ? 'visible' : 'hidden',
-                                                    }}
-                                                >
-                                                    <InfoIcon fontSize="small" />
-                                                </Box>
-                                            </Tooltip>
-                                        </>
-                                    ),
-                                },
-                            ]}
-                            activeTab={profileConfigTab}
-                            onTabChange={(key) => setProfileConfigTab(key as 'quickstart' | 'settings-file')}
-                        />
-                    </Box>
+                                                <InfoIcon fontSize="small" />
+                                            </Box>
+                                        </Tooltip>
+                                    </>
+                                ),
+                            },
+                        ]}
+                        activeTab={profileConfigTab}
+                        onTabChange={(key) => setProfileConfigTab(key as 'quickstart' | 'settings-file')}
+                    />
                     <ProviderConfigCard
                         title={`Claude Code [${profileId}]`}
                         baseUrlPath={`/tingly/${scenario}`}
@@ -354,11 +344,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                         compact={true}
                         showPlugins={false}
                     />
-                    {/* Slots live in the connection card (plugins are added by
-                        the section itself): they are per-connection settings, set
-                        alongside the URL. Rows use pt:1 so the gaps match the
-                        card's edge rhythm. */}
-                    <Box sx={{ px: 2, pt: 1 }}>{slots.slotsRow}</Box>
+                    {slots.slotsRow}
                   </Box>
                 </AgentAccessSection>
             <CardGrid>
