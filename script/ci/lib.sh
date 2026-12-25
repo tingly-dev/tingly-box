@@ -14,8 +14,8 @@
 #   CI_WORKERS=N   test worker count (vitest --maxWorkers); default 4 locally
 #   CI_CACHE_DIR   where downloaded tools, pinned libs/* and the generated
 #                  go.work live; default ${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci.
-#                  When set (outside GitHub Actions) it also holds GOCACHE
-#                  (CI_CACHE_DIR/go) and the pnpm store (CI_CACHE_DIR/pnpm)
+#   GOCACHE, GOMODCACHE, pnpm_config_store_dir
+#                  optional tool overrides; otherwise use the host's settings
 #   CI_MODE=full   run what CI runs; the local default is quick (see `quick`)
 #   CI_BASE        the ref quick mode compares with (default origin/main)
 #   CI_SKIP_FILE   set by script/ci/run: skip writes its reason there
@@ -26,15 +26,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHECK_NAME="$(basename "$0" .sh)"
 DRY_RUN="${CI_DRY_RUN:-}"
-CI_CACHE_DIR_EXPLICIT="${CI_CACHE_DIR:+1}"
 CI_CACHE_DIR="${CI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tingly-box-ci}"
-# A CI_CACHE_DIR the caller chose is the cache shared by every worktree on the
-# host: the Go build cache and the pnpm store live there too (CI_CACHE_DIR/go,
-# CI_CACHE_DIR/pnpm), never in per-run or per-worktree copies. GitHub Actions
-# keeps the tools' defaults, which setup-go and setup-frontend cache.
-if [ -n "$CI_CACHE_DIR_EXPLICIT" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
-  export GOCACHE="$CI_CACHE_DIR/go" pnpm_config_store_dir="$CI_CACHE_DIR/pnpm"
-fi
 ARGS=()
 cd "$ROOT"
 
