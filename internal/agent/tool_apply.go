@@ -153,7 +153,7 @@ func ApplyCodex(cfg *serverconfig.Config, baseURL string, req CodexApply) (*Code
 
 // OpenCodeConfig is the opencode.json provider config for baseURL and the
 // model entries in it.
-func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload, models map[string]interface{}) {
+func OpenCodeConfig(cfg *serverconfig.Config, baseURL string) (payload OpenCodeConfigPayload, models map[string]OpenCodeModel) {
 	models = BuildOpenCodeModels(ScenarioRuleModels(cfg, typ.ScenarioOpenCode))
 	return BuildOpenCodeConfig(openCodeEndpoint(baseURL), cfg.GetModelToken(), models), models
 }

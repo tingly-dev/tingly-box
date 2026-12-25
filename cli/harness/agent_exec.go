@@ -312,8 +312,8 @@ func executeOpenCodeWithEnv(env *protocoltest.AgentTestEnv, model string, prompt
 		return nil, fmt.Errorf("create opencode config dir: %w", err)
 	}
 
-	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]interface{}{
-		model: map[string]interface{}{"name": model},
+	configContent := internalagent.BuildOpenCodeConfig(gatewayURL, apiKey, map[string]internalagent.OpenCodeModel{
+		model: {Name: model},
 	})
 	configJSON, err := json.MarshalIndent(configContent, "", "  ")
 	if err != nil {

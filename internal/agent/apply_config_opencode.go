@@ -3,7 +3,6 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 )
@@ -13,7 +12,7 @@ import (
 
 // ApplyOpenCodeConfig applies OpenCode configuration
 // It merges the provider map while preserving other providers and settings
-func ApplyOpenCodeConfig(payload map[string]interface{}) (*ApplyResult, error) {
+func ApplyOpenCodeConfig(payload OpenCodeConfigPayload) (*ApplyResult, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get home directory: %w", err)
@@ -66,7 +65,7 @@ func ApplyOpenCodeConfig(payload map[string]interface{}) (*ApplyResult, error) {
 
 	// Ensure $schema default
 	if _, ok := existingConfig["$schema"]; !ok {
-		existingConfig["$schema"] = "https://opencode.ai/config.json"
+		existingConfig["$schema"] = openCodeSchema
 	}
 
 	// Get existing providers or create empty map
@@ -76,8 +75,8 @@ func ApplyOpenCodeConfig(payload map[string]interface{}) (*ApplyResult, error) {
 	}
 
 	// Merge new providers from payload
-	if newProviders, ok := payload["provider"].(map[string]interface{}); ok {
-		maps.Copy(existingProviders, newProviders)
+	for name, provider := range payload.Provider {
+		existingProviders[name] = provider
 	}
 
 	existingConfig["provider"] = existingProviders
