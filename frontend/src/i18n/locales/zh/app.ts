@@ -411,6 +411,7 @@ export default {
       "enableRemoteHosts": "通过 SSH 浏览另一台机器上 tingly-box 的项目与线程。只读；回复与审批在那台机器上进行。",
       "teamRemoteHosts": "远程主机 · 团队",
       "enableTeamRemoteHosts": "通过 SSH 管理另一台机器上 tingly-box 的团队：在本机的 Team 中管理其规则与 Team 密钥。那台机器的提供商保持只读。",
+      "enableInfer": "在本机运行开源模型，无需 API 密钥或网络即可把场景路由给它：选一个适合本机的模型，带进度安装，然后像其他提供商一样使用。",
       "title": "实验性功能",
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
       "gearNote": "与左下角齿轮菜单（偏好设置 → 扩展）里的开关相同，在任一处切换，两处同步。",

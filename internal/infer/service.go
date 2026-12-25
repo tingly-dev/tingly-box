@@ -56,8 +56,27 @@ type ModelState struct {
 // It is the engine the Infer provider dispatches to, and it stays the same
 // object across reloads, so callers hold it once.
 type Service struct {
-	resolver Resolver
-	dir      string
+	resolver  Resolver
+	installer Installer
+	store     Store
+	routes    RouteStore
+	enabled   func() bool
+	dir       string
+
+	baseCtx context.Context
+	stopAll context.CancelFunc
+
+	// startMu guards started: the engine opens on first use while the
+	// switch is on and closes when it is turned off.
+	startMu sync.Mutex
+	started bool
+	// mutateMu serializes config changes (save, then apply).
+	mutateMu sync.Mutex
+
+	jobsMu sync.Mutex
+	jobs   map[string]*job
+	byName map[string]*job
+	slots  chan struct{}
 
 	// applyMu serializes Apply; mu guards the fields below and is never
 	// held across resolving or reloading, so requests keep flowing.
@@ -75,28 +94,124 @@ type Option func(*Service)
 // WithResolver replaces the setup-based catalog resolver.
 func WithResolver(r Resolver) Option { return func(s *Service) { s.resolver = r } }
 
+// WithInstaller replaces tinfer's setup functions (tests).
+func WithInstaller(i Installer) Option { return func(s *Service) { s.installer = i } }
+
+// Store persists the `infer` config section.
+type Store interface {
+	SaveInfer(Config) error
+}
+
+// WithStore persists config changes (installs, removals, settings).
+func WithStore(st Store) Option { return func(s *Service) { s.store = st } }
+
+// WithRoutes syncs the Infer provider and the rules "Use for…" creates.
+func WithRoutes(r RouteStore) Option { return func(s *Service) { s.routes = r } }
+
+// WithEnabled reads the `_global.infer` switch. Without it the service is
+// always on.
+func WithEnabled(f func() bool) Option { return func(s *Service) { s.enabled = f } }
+
 // NewService prepares a service for cfg. defaultDir is used when cfg.Dir is
-// empty (<TB config dir>/infer). Nothing is opened until Apply.
+// empty (<TB config dir>/infer). Nothing is opened until Start or the first
+// request while enabled.
 func NewService(cfg Config, defaultDir string, opts ...Option) *Service {
-	s := &Service{resolver: SetupResolver{}, dir: defaultDir, cfg: cfg}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Service{
+		resolver: SetupResolver{}, installer: SetupInstaller{}, enabled: func() bool { return true },
+		dir: defaultDir, cfg: cfg, baseCtx: ctx, stopAll: cancel,
+		jobs: map[string]*job{}, byName: map[string]*job{}, slots: make(chan struct{}, maxRunningJobs),
+	}
 	for _, o := range opts {
 		o(s)
 	}
 	return s
 }
 
-// Dir is the install root in use.
-func (s *Service) Dir() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.dirLocked()
+// Enabled reports the `_global.infer` switch.
+func (s *Service) Enabled() bool { return s.enabled() }
+
+func (s *Service) requireEnabled() error {
+	if !s.enabled() {
+		return ErrDisabled
+	}
+	return nil
 }
 
-func (s *Service) dirLocked() string {
-	if s.cfg.Dir != "" {
-		return s.cfg.Dir
+// Config returns a copy of the live configuration.
+func (s *Service) Config() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.clone()
+}
+
+func (c Config) clone() Config {
+	c.Models = append([]ModelConfig(nil), c.Models...)
+	return c
+}
+
+func (s *Service) dirFor(cfg Config) string {
+	if cfg.Dir != "" {
+		return cfg.Dir
 	}
 	return s.dir
+}
+
+// mutate applies fn to a copy of the config, validates and persists it, then
+// makes it live. The engine opens if it was not open yet.
+func (s *Service) mutate(ctx context.Context, fn func(*Config) error) error {
+	s.mutateMu.Lock()
+	defer s.mutateMu.Unlock()
+	cfg := s.Config()
+	if err := fn(&cfg); err != nil {
+		return err
+	}
+	if err := cfg.Validate(); err != nil {
+		return &APIError{Code: CodeInvalid, Message: err.Error()}
+	}
+	if s.store != nil {
+		if err := s.store.SaveInfer(cfg); err != nil {
+			return err
+		}
+	}
+	s.startMu.Lock()
+	s.started = true
+	s.startMu.Unlock()
+	return s.Apply(ctx, cfg)
+}
+
+// ensureStarted opens the engine on first use while the switch is on, and
+// closes it when the switch has been turned off.
+func (s *Service) ensureStarted(ctx context.Context) error {
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	if !s.enabled() {
+		if s.started {
+			s.started = false
+			s.closeEngine()
+		}
+		return ErrDisabled
+	}
+	if s.started {
+		return nil
+	}
+	s.started = true
+	return s.Start(ctx)
+}
+
+func (s *Service) closeEngine() {
+	s.mu.Lock()
+	mgr := s.mgr
+	s.mgr = nil
+	s.mu.Unlock()
+	if mgr != nil {
+		_ = mgr.Close()
+	}
+}
+
+// Dir is the install root in use.
+func (s *Service) Dir() string {
+	return s.dirFor(s.Config())
 }
 
 // Start resolves and opens the configuration given to NewService.
@@ -120,7 +235,7 @@ func (s *Service) Apply(ctx context.Context, cfg Config) error {
 	}
 	s.mu.Lock()
 	s.cfg = cfg
-	dir := s.dirLocked()
+	dir := s.dirFor(cfg)
 	mgr := s.mgr
 	s.mu.Unlock()
 
@@ -152,6 +267,12 @@ func (s *Service) Apply(ctx context.Context, cfg Config) error {
 		if mgr, err = tinfer.NewManager(configs, cfg.MaxLoaded); err != nil {
 			mgr, err = nil, fmt.Errorf("infer: %w", err)
 		}
+	case len(configs) == 0:
+		// tinfer cannot reload to zero models: close the manager instead.
+		if cerr := mgr.Close(); cerr != nil {
+			err = fmt.Errorf("infer: close: %w", cerr)
+		}
+		mgr = nil
 	default:
 		if _, rerr := mgr.Reload(ctx, configs, cfg.MaxLoaded); rerr != nil {
 			err = fmt.Errorf("infer: reload: %w", rerr)
@@ -184,6 +305,9 @@ func (s *Service) Chat(ctx context.Context, model string, msgs []tinfer.Message,
 	if s == nil {
 		return tinfer.Result{}, ErrNotConfigured
 	}
+	if err := s.ensureStarted(ctx); err != nil && errors.Is(err, ErrDisabled) {
+		return tinfer.Result{}, err
+	}
 	s.mu.RLock()
 	mgr, lastErr := s.mgr, s.lastErr
 	s.mu.RUnlock()
@@ -214,6 +338,16 @@ func (s *Service) IDs() []string {
 func (s *Service) Close() error {
 	if s == nil {
 		return nil
+	}
+	s.stopAll()
+	s.jobsMu.Lock()
+	running := make([]*job, 0, len(s.byName))
+	for _, j := range s.byName {
+		running = append(running, j)
+	}
+	s.jobsMu.Unlock()
+	for _, j := range running {
+		<-j.done
 	}
 	s.mu.Lock()
 	mgr := s.mgr

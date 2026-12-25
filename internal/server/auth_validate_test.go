@@ -44,7 +44,7 @@ func TestValidateAuthTokenCarriesBootFlags(t *testing.T) {
 	code, body := validate("Bearer tb-user-test")
 	assert.Equal(t, http.StatusOK, code)
 	assert.Equal(t, true, body["valid"])
-	assert.Equal(t, map[string]any{"skill_ide": true, "guardrails": false, "projects": true, "design": true, "remote_hosts": false, "team_remote_hosts": false}, body["flags"])
+	assert.Equal(t, map[string]any{"skill_ide": true, "guardrails": false, "projects": true, "design": true, "remote_hosts": false, "team_remote_hosts": false, "infer": false}, body["flags"])
 
 	// The flags follow the config: a toggle shows on the next validate.
 	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionProjects, false))

@@ -17,6 +17,8 @@ import (
 	"github.com/openai/openai-go/v4/responses"
 	tinfer "github.com/tingly-dev/tingly-infer"
 
+	infersvc "github.com/tingly-dev/tingly-box/internal/infer"
+
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/request"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/sdkstream"
@@ -144,8 +146,12 @@ func inferUpstreamError(err error) error {
 		return err
 	case errors.Is(err, tinfer.ErrBusy), errors.Is(err, tinfer.ErrWorker):
 		return &protocol.HTTPStatusError{Status: http.StatusTooManyRequests, Message: err.Error(), Cause: err}
-	case errors.Is(err, tinfer.ErrClosed):
-		return &protocol.HTTPStatusError{Status: http.StatusServiceUnavailable, Message: err.Error(), Cause: err}
+	case errors.Is(err, tinfer.ErrClosed), errors.Is(err, infersvc.ErrDisabled), errors.Is(err, infersvc.ErrNotConfigured):
+		msg := err.Error()
+		if errors.Is(err, infersvc.ErrDisabled) {
+			msg += "; " + infersvc.ErrDisabled.Hint
+		}
+		return &protocol.HTTPStatusError{Status: http.StatusServiceUnavailable, Message: msg, Cause: err}
 	case errors.Is(err, tinfer.ErrContextOverflow):
 		return &protocol.HTTPStatusError{Status: http.StatusBadRequest, Message: err.Error(), Cause: err}
 	case errors.Is(err, tinfer.ErrPolicy), errors.Is(err, tinfer.ErrUnsupported), errors.Is(err, tinfer.ErrIdentity):
