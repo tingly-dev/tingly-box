@@ -6,6 +6,7 @@ writers. Claude Code launches resolve the same preferences and rules without
 reapplying the user's main settings.
 
 - [Who owns each step](#who-owns-each-step)
+- [Generated values and existing files](#generated-values-and-existing-files)
 - [Files and routes](#files-and-routes)
 - [Status and restore](#status-and-restore)
 - [Claude Code launch settings](#claude-code-launch-settings)
@@ -29,11 +30,15 @@ profile launcher reuse their existing imports. The dependency runs from
 recovery rules. For example, OpenCode preserves unrelated providers while
 WorkBuddy must discover installed editions before restoring files.
 
-The former `ai/agent` package
-held CLI metadata and request types that the internal package re-exported.
-Those definitions now live alongside their consumers. Removing that Go
-import path is the compatibility exception. HTTP routes, CLI commands and
-file formats remain unchanged. The [Codex schema](../internal/config/codex-model-catalog.schema.json)
+The CLI uses [tool metadata](../internal/agent/info.go),
+[argument parsing](../internal/agent/parse.go) and
+[request and result types](../internal/agent/types.go) directly from
+`internal/agent`. [PR #3387](https://github.com/tingly-dev/tingly-box/pull/3387)
+retires the former public Go package and its re-exports. External Go callers
+cannot import the internal replacement. HTTP routes, CLI commands and file
+formats remain unchanged.
+
+The [Codex schema](../internal/config/codex-model-catalog.schema.json)
 stays at its published path because generated catalogs reference its URL.
 [AFK](afk.md) runs Smart Guide in process and has no role in file writes.
 
@@ -74,8 +79,10 @@ The same boundary applies to Claude settings, Codex TOML, dsh YAML and
 WorkBuddy model entries. Dynamic keys such as environment variables and
 model IDs still use maps. Codex generates its entire catalog and replaces
 auth.json on credential changes according to [auth mode](codex-auth.md).
-Claude notification and IM hook installers remain opt-in and separate from
-normal Apply.
+The [Claude hook installers](../internal/agent/apply_config_claude.go)
+remain opt-in. Normal Apply does not install notification or IM hooks.
+[Repeated installation](../internal/agent/apply_config_claude_test.go)
+preserves user hooks and skips matching event, matcher and command triples.
 
 ## Files and routes
 
