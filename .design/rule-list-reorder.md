@@ -183,7 +183,7 @@ func (c *Config) ReorderRules(scenario typ.RuleScenario, orderedUUIDs []string) 
 | 10 | `frontend/src/features/scenario/components/TemplatePage.tsx` + `TemplatePage.types.ts` | 透传 `allowReorder`；`handleReorder`：乐观本地重排（`onRulesChange`）→ 调 API → 失败 toast + `loadRules` 回滚；**name 排序视图下隐藏移动按钮**（该视图是 view-only，避免"移了没保存"误解） |
 | 11 | slot 页不开启：`AgentPage.tsx`（slotRouting 分支）、`UseClaudeCodePage.tsx`、`ClaudeCodeProfilePage.tsx` | 不传 `allowReorder`（槽位顺序是产品定义的固定优先级，见 1.1） |
 | 12 | 直连页开启：`AgentPage.tsx` 直连分支、`UseTeamPage.tsx`、`ImageApiPage.tsx` | 传 `allowReorder` |
-| 13 | `frontend/src/mocks/handlers.ts` | mock `POST /api/v1/rules/reorder`（仿 :2663-2825 既有 rule handlers） |
+| 13 | `frontend/src/mocks/routingHandlers.ts` | mock `POST /api/v1/rules/reorder`（仿既有 rule handlers） |
 | 14 | i18n `en`/`zh`/`ru` 三份 locale | rule 专属 tooltip（上移/下移/置顶）；`common.moveUp/moveDown` 已存在，置顶 key 新增、需三语言齐（`localeParity.test.ts` 把关） |
 
 ### 风险点
@@ -219,7 +219,7 @@ func (c *Config) ReorderRules(scenario typ.RuleScenario, orderedUUIDs []string) 
    置顶 = 把目标 uuid 排到首位走同一提交）；
    直连页/Team/ImageApi 开启，slot 页（claude_code/profile）不传。
    验证：`pnpm typecheck && pnpm lint && pnpm test`。
-6. **mock 与 i18n**：`frontend/src/mocks/handlers.ts` 加 `POST /api/v1/rules/reorder` mock；
+6. **mock 与 i18n**：`frontend/src/mocks/routingHandlers.ts` 加 `POST /api/v1/rules/reorder` mock；
    en/zh/ru 三份 locale 补 tooltip key（`common.moveUp/moveDown` 已存在直接复用，置顶 key 新增）。
    验证：`pnpm test`（`localeParity.test.ts` 把关三语言齐全）。
 7. **端到端确认**：`pnpm dev:mock` 截图核对交互；真机验证四件事——重排/置顶后刷新与重启顺序保持、

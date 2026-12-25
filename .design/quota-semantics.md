@@ -257,7 +257,7 @@ return w != nil && !w.Unknown && !w.Unlimited && w.Limit > 0
 - **CLI**：可计量窗口显示剩余量和剩余比例；不可比窗口只显示已知余额或描述，不画伪 0% 进度条。
 - **前端**：`isCountable` 同款门闩；无比例的窗口显示数值不画条；排序同后端
   （`kind` 在旧版 `api.ts` 中仍缺失，前端用 `QuotaWindow` 局部类型收窄，见下文遗留）；
-  mock（`frontend/src/mocks/handlers.ts`）按 taskfile 真实样本重写，覆盖全部渲染态。
+  mock（`frontend/src/mocks/quotaFixtures.ts` / `quotaHandlers.ts`）按 taskfile 真实样本重写，覆盖全部渲染态。
 - **凭据页表格**（`ApiKeyTable` / `OAuthTable` → `credential/QuotaCell.tsx`）：quota 是一**列**，
   不是每行下面挂的明细行——有的 provider 有 quota 有的没有，明细行会让表格行高参差不齐。
   单元格每个窗口一行（最多 2 行，恰好不超出 Actions 撑起的行高，多出的记 `+N`）：
