@@ -262,6 +262,15 @@ The first attempt made `index.ts` a barrel that re-exported what outside code us
 
 The user chose a public list instead. `index.ts` exports `publicModules`, and outside code imports those files directly. The encapsulation is the same, because an unlisted file cannot be imported from outside, but nothing is evaluated or bundled beyond what an importer uses. The existing barrels (`bots`, `dashboard`, `logs`, `model-select`, `probe`) became lists, and their imports were split into direct imports of the declaring modules. 15 domains list public modules today; 10 domains (pages only) have empty lists.
 
+### 5.5 One data layer for the control plane (2026-12-25)
+
+Three ways to call `/api/v1` lived side by side: the typed openapi-fetch client behind `controlApi` (an envelope, `{success, data, error}`), the untyped `fetchUIAPI` (throws, with `status` and `body` on the error), and per-module copies of the second (`teamFetch`, botApi's `botAccessCall`). Decision: one transport and two shapes on top of it, all in `services/openapi.ts`.
+- **`controlRequest(call)`** is the primitive: the typed client with the auth header; it returns the data or throws `ApiError` (`status`, `body`). New code and domain API modules (`services/quotaApi.ts`, `features/remoteHosts/api.ts`, botApi's access calls) use it and cast to the app's types once, at that module.
+- **`controlApi`** stays as the envelope for the `api.*` aggregate, whose callers branch on `success`. Not migrated: same client, same coalescing, and the churn would be all call sites for no behaviour change.
+- **`controlFetch(path)`** is the escape hatch for routes or parameters the spec does not declare (the design session, the GUI bridge, the gateway's `?host=`, `/api/v2/teams`). Same auth, coalescing and `ApiError`.
+- `fetchUIAPI` is gone. A POST that only reads passes `fetch: readOnlyFetch` (typed) or `{readOnly: true}` (`controlFetch`).
+- Separate transports on purpose: the model gateway (`modelApi`, model token), Projects (`projectsApi`), auth bootstrap (`authState`), the desktop host. `rawControlCall` keeps its callback contract for routes with no declared error (config apply, OAuth refresh).
+
 ## 6. Notes for whoever continues
 
 - `pnpm typecheck` is only clean after `pnpm gen:api`; `tsconfig.json` includes `packages/*/src`, but running `tsc` *inside* `packages/projects` reports unrelated `process` type errors in `*.test.ts` (missing `@types/node` there) — not part of the repo's check.

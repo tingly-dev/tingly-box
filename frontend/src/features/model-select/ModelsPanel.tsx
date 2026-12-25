@@ -30,7 +30,7 @@ import { useRecentModels } from './useRecentModels';
 import { useNewModels } from './useNewModels';
 import { useModelDescriptions } from './useModelDescriptions';
 import { notify } from '@/utils/notify';
-import { fetchUIAPI } from '@/services/api';
+import { refreshQuota as refreshQuotaApi } from '@/services/quotaApi';
 import AddCustomModelCard from './AddCustomModelCard';
 import CustomModelCard from './CustomModelCard';
 import ModelCard from './ModelCard';
@@ -267,9 +267,7 @@ export function ModelsPanel({
     const refreshQuota = useCallback(async (providerUuid: string) => {
         setIsRefreshingQuota(true);
         try {
-            await fetchUIAPI(`/provider-quota/${providerUuid}/refresh`, {
-                method: 'POST',
-            });
+            await refreshQuotaApi(providerUuid);
             // Refresh provider models to get updated quota
             await fetchModels(providerUuid);
         } catch (error) {

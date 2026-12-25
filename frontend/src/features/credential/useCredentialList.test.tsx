@@ -2,14 +2,14 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { api } from '@/services/api';
-import { fetchUIAPI } from '@/services/api';
+import { quotaBatch } from '@/services/quotaApi';
 import { useProviderQuota } from './useProviderQuota';
 import { useCredentialList } from './useCredentialList';
 
 vi.mock('@/services/api', () => ({
     api: { getProviders: vi.fn(), getProvider: vi.fn(), toggleProvider: vi.fn(), deleteProvider: vi.fn() },
-    fetchUIAPI: vi.fn(),
 }));
+vi.mock('@/services/quotaApi', () => ({ quotaBatch: vi.fn(), getQuota: vi.fn(), refreshQuota: vi.fn(), refreshAllQuotas: vi.fn(), spendQuotaReward: vi.fn() }));
 vi.mock('@/hooks/useNotify', () => ({ useNotify: () => ({ error: vi.fn(), success: vi.fn() }) }));
 
 beforeAll(async () => { await i18n.changeLanguage('en'); });
@@ -152,17 +152,17 @@ describe('useCredentialList', () => {
 
 describe('useProviderQuota', () => {
     it('asks only about providers it has not asked about before', async () => {
-        vi.mocked(fetchUIAPI).mockResolvedValue({ data: {} });
+        vi.mocked(quotaBatch).mockResolvedValue({ data: {} });
         const { rerender } = renderHook(({ list }) => useProviderQuota(list), { initialProps: { list: [alpha, beta] } });
-        await waitFor(() => expect(fetchUIAPI).toHaveBeenCalledTimes(1));
-        expect(JSON.parse(vi.mocked(fetchUIAPI).mock.calls[0][1]!.body as string)).toEqual({ provider_uuids: ['a', 'b'] });
+        await waitFor(() => expect(quotaBatch).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(quotaBatch).mock.calls[0][0]).toEqual(['a', 'b']);
 
         // A removal or a changed row asks nothing.
         rerender({ list: [{ ...alpha, enabled: false }] });
         rerender({ list: [{ ...alpha, enabled: true }, beta] });
         // An added provider is asked about alone.
         rerender({ list: [alpha, beta, gamma] });
-        await waitFor(() => expect(fetchUIAPI).toHaveBeenCalledTimes(2));
-        expect(JSON.parse(vi.mocked(fetchUIAPI).mock.calls[1][1]!.body as string)).toEqual({ provider_uuids: ['c'] });
+        await waitFor(() => expect(quotaBatch).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(quotaBatch).mock.calls[1][0]).toEqual(['c']);
     });
 });
