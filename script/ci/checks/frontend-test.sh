@@ -4,7 +4,7 @@
 # Quick mode runs only the test files that import a changed file (vitest --changed).
 # Test workers: CI_WORKERS, else locally from the free cores (2..8). CI_SHARD=K/N
 # runs one shard of the files (CI splits the suite over two jobs).
-# CI: verify-frontend.yml (PR, job "Unit tests", one per shard).
+# CI: verify-frontend.yml (PR, job "tests", one per shard).
 # paths: frontend/* openapi.json !frontend/*.md
 . "$(dirname "$0")/../lib.sh" "$@"
 frontend_ready

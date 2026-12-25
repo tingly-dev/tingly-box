@@ -57,6 +57,7 @@ echo "share=$CI_WORKER_SHARE"'
 fixture e-share "$share_body"
 fixture e-share2 "$share_body"
 fixture f-mention 'echo "workers_flag is only mentioned here"'
+fx_log() { cat "$(sed -n 's/.*logs in \([^)]*\)).*/\1/p' "$scratch/out")/$1.log" 2>/dev/null; }
 has() { if grep -q "$1" "$scratch/out"; then echo yes; else echo no; fi; }
 run_fx() { TMPDIR="$scratch" CI='' CI_MODE=quick CI_CHECKS_DIR="$fx" CI_CACHE_DIR="$scratch/cache" "$ROOT/script/ci/run" "$@" >"$scratch/out" 2>&1; }
 
@@ -87,11 +88,9 @@ eq "run: an unknown check starts first" "▶ 0-new" "$(grep -m1 '^▶' "$scratch
 
 # Two test checks and a mention: CI_WORKER_SHARE=2; with -j 1 it is 1.
 run_fx e-share e-share2 f-mention || true
-log_dir="$(sed -n 's/.*logs in \([^)]*\)).*/\1/p' "$scratch/out")"
-eq "run: CI_WORKER_SHARE counts the test checks" "share=2" "$(cat "$log_dir/e-share.log" 2>/dev/null)"
+eq "run: CI_WORKER_SHARE counts the test checks" "share=2" "$(fx_log e-share)"
 run_fx e-share e-share2 f-mention -j 1 || true
-log_dir="$(sed -n 's/.*logs in \([^)]*\)).*/\1/p' "$scratch/out")"
-eq "run: CI_WORKER_SHARE is at most -j" "share=1" "$(cat "$log_dir/e-share.log" 2>/dev/null)"
+eq "run: CI_WORKER_SHARE is at most -j" "share=1" "$(fx_log e-share)"
 
 [ "$fails" = 0 ] || die "$fails case(s) failed"
 log "all cases passed"

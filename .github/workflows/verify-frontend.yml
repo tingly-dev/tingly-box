@@ -30,8 +30,8 @@ concurrency:
   group: verify-frontend-${{ github.ref }}
   cancel-in-progress: true
 
-# Three kinds of job run side by side, each with its own checkout and
-# setup-frontend (~15 s with the warm pnpm store): the one-off checks, and the
+# Two jobs run side by side, each with its own checkout and setup-frontend
+# (~15 s with the warm pnpm store): the one-off checks, and a matrix of the
 # two vitest suites split into shards (CI_SHARD → vitest --shard). The suites
 # were ~85 % of the old single sequential job (7–10 min → ~3 min); see
 # .research/ci-frontend-parallel.md. Each step is one script under
@@ -57,14 +57,16 @@ jobs:
       - name: Lint
         run: script/ci/checks/frontend-lint.sh
 
-  # @tingly/projects (the Projects web UI) is type-clean, so its checks block.
-  # Shard 1 also runs its typecheck and build.
-  projects:
-    name: Projects web UI (${{ matrix.shard }})
+  # Both vitest suites, 2 shards each. @tingly/projects (the Projects web UI)
+  # is type-clean, so its checks block; its shard 1 also runs its typecheck
+  # and build.
+  tests:
+    name: ${{ matrix.suite }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        suite: [frontend-projects, frontend-test]
         shard: ['1/2', '2/2']
     steps:
       - name: Checkout code
@@ -73,26 +75,7 @@ jobs:
       - name: Set up frontend
         uses: ./.github/actions/setup-frontend
 
-      - name: Projects web UI
-        run: script/ci/checks/frontend-projects.sh
-        env:
-          CI_SHARD: ${{ matrix.shard }}
-
-  unit:
-    name: Unit tests (${{ matrix.shard }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['1/2', '2/2']
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up frontend
-        uses: ./.github/actions/setup-frontend
-
-      - name: Unit tests
-        run: script/ci/checks/frontend-test.sh
+      - name: ${{ matrix.suite }}
+        run: script/ci/checks/${{ matrix.suite }}.sh
         env:
           CI_SHARD: ${{ matrix.shard }}

@@ -136,7 +136,7 @@ script/ci/run frontend-lint go-projects --dry-run
 
 | Workflow / job | 检查 | 脚本 | 状态 | 依赖 GitHub 的部分（留在 YAML） |
 |---|---|---|---|---|
-| `verify-frontend`（5 个并行 job：static、projects ×2 分片、unit ×2 分片） | 安装 + `gen:api`；static：typecheck、build、lint（oxlint + 四个 node 脚本）；projects：`@tingly/projects` 的 vitest 分片，typecheck/build 只在分片 1；unit：主前端 vitest 分片 | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-lint`、`frontend-projects` / `-test`（`CI_SHARD=K/2`） | 现在 | setup-node、corepack、pnpm store 缓存、matrix |
+| `verify-frontend`（static + tests 矩阵：2 个套件 × 2 分片） | 安装 + `gen:api`；static：typecheck、build、lint（oxlint + 四个 node 脚本）；projects：`@tingly/projects` 的 vitest 分片，typecheck/build 只在分片 1；unit：主前端 vitest 分片 | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-lint`、`frontend-projects` / `-test`（`CI_SHARD=K/2`） | 现在 | setup-node、corepack、pnpm store 缓存、matrix |
 | `build-frontend`（发版） | typecheck、build | `frontend-typecheck`、`frontend-build` | 现在 | 删 dev 文件、上传 `frontend-dist` |
 | `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts`；runner 与 lib.sh 辅助函数的自测（`ci-lib`）；Go 模块 tidy 与 workspace 覆盖、空 `libs/*` 时生成的 go.work；Go 依赖许可证 allowlist 与 notices 新鲜度 | `ci-lint`、`ci-lib`、`go-deps`、`go-workspace`、`go-license`（另有检查 `script/ci`） | 现在 | — |
 | `verify-repo`（每个 PR，无 paths 过滤） | 同一目录下只差大小写的路径：任意文件/目录同名（`README.md`/`readme.md`、`Docs/`/`docs/`），以及代码文件去掉最后一个扩展名（`.d.ts` 算一个）后的导入名（`Button.tsx`/`button.ts`、`foo.test.ts`/`Foo.test.tsx`）。只看 `git ls-files`，所以 node_modules、未入库的生成 client、`libs/*` submodule 内容天然不在范围内；可传目录限定范围（递归），全仓约 0.15s；`--self-test` 先用临时 git 仓库 fixture 验证规则（CI 带上） | `case-collisions`（`paths: *`，`run changed` 总会跑） | 现在 | — |
@@ -245,7 +245,7 @@ note 列写明：
 ### PR 上的前端检查拆成并行 job（2026-12-25）
 
 `verify-frontend` 原来是一个 job 串行五步，7–10 分钟，其中两个 vitest 套件占约 85%（GitHub runner 4 vCPU，
-各 160–290s）。现在拆成 static（typecheck、build、lint）、projects ×2、unit ×2 五个 job 并行，vitest 用
+各 160–290s）。现在拆成 static（typecheck、build、lint）和 tests 矩阵（`frontend-projects` / `frontend-test` × 2 分片）共五个 job 并行，vitest 用
 `CI_SHARD=K/N` → `--shard=K/N` 按文件分片；`frontend-projects` 的 typecheck 和 build 只在分片 1 跑。每个 job
 多一次 checkout + setup-frontend（缓存热时约 15s），公开仓库的 Linux runner 免费，换来墙钟约 3 分钟。`main`
 没有 required checks，job 名变了不影响合并。没选：同一个 job 内并行（4 vCPU 已被 vitest 的 worker 吃满）；

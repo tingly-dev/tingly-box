@@ -130,8 +130,8 @@ before/after wall times on both sides.
 
 The user picked A + B. What changed against the plan:
 
-- **A**: `verify-frontend.yml` runs 5 jobs: `static` (typecheck, build, lint),
-  `projects` × 2 shards, `unit` × 2 shards (`CI_SHARD=K/2` → `vitest --shard`).
+- **A**: `verify-frontend.yml` runs 5 jobs: `static` (typecheck, build, lint)
+  and a `tests` matrix of the two suites × 2 shards (`CI_SHARD=K/2` → `vitest --shard`).
   `frontend-projects` runs its typecheck and build in shard 1 only.
 - **B**: `workers_flag` defaults to `clamp((nproc − load1) / (2 × share), 2, 8)`,
   where `run` passes the number of test checks running side by side as
