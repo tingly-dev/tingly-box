@@ -215,7 +215,7 @@ describe('OverviewPane tabs', () => {
         expect(screen.getByRole('group', { name: 'overview.view.label' })).toBeInTheDocument();
     });
 
-    it('keeps one search and its query across the two views, without remounting the thread list', () => {
+    it('keeps one search and its query across the two views', () => {
         const link = (number: number, title: string) => ({ repo: 'acme/pay', kind: 'pr', number, title, state: 'open', url: `https://github.com/acme/pay/pull/${number}`, created_at: '2026-10-22T00:00:00Z', refreshed_at: '2026-10-22T00:00:00Z' });
         const list = [
             th('a', 'Cache keys', 'ready', { links: [link(7, 'Cache keys in Redis')], seq: 1 } as Partial<Thread>),
@@ -224,10 +224,7 @@ describe('OverviewPane tabs', () => {
         ];
         show(vi.fn(), undefined, list);
         fireEvent.change(screen.getByRole('textbox', { name: 'overview.searchThreads' }), { target: { value: 'retr' } });
-        const workingLane = screen.getByRole('region', { name: 'overview.group.working' });
-        // Each count says how many the query matches, in either view.
-        expect(screen.getByRole('button', { name: 'overview.by.threads:1' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:1' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:2' }));
         // The same field, the same query, worded for issues and PRs; only the matching PR is listed.
         const field = screen.getByRole('textbox', { name: 'overview.searchLinks' });
         expect(field).toHaveValue('retr');
@@ -235,14 +232,12 @@ describe('OverviewPane tabs', () => {
         expect(within(prs).getByText(/Retry budget/)).toBeInTheDocument();
         expect(within(prs).queryByText(/Cache keys in Redis/)).not.toBeInTheDocument();
         // Back on the threads: the query is still applied.
-        fireEvent.click(screen.getByRole('button', { name: 'overview.by.threads:1' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.threads:3' }));
         expect(screen.getByRole('textbox', { name: 'overview.searchThreads' })).toHaveValue('retr');
-        expect(within(workingLane).getByText('SDK retries')).toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'overview.group.working' })).getByText('SDK retries')).toBeInTheDocument();
         expect(screen.queryByRole('region', { name: 'overview.group.waiting' })).not.toBeInTheDocument();
-        // Not remounted: the list (its scroll, folds and picks) is the one left behind.
-        expect(screen.getByRole('region', { name: 'overview.group.working' })).toBe(workingLane);
         // A number finds its PR.
-        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:1' }));
+        fireEvent.click(screen.getByRole('button', { name: 'overview.by.links:2' }));
         fireEvent.change(field, { target: { value: '#7' } });
         expect(within(screen.getByRole('region', { name: 'links.prs' })).getByText(/Cache keys in Redis/)).toBeInTheDocument();
         fireEvent.change(field, { target: { value: 'nothing like it' } });

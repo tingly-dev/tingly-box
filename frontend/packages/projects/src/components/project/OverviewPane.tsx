@@ -1,17 +1,17 @@
 import { BookmarkList } from '../BookmarkList';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { Box, IconButton, Tab, Tabs, type BoxProps } from '@mui/material';
+import { Box, IconButton, Tab, Tabs } from '@mui/material';
 import { SearchField } from '@tingly/ui/components/SearchField';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
 import { ConfirmDialog } from '@tingly/ui';
 import { needsUser } from './threadStatus';
 import { threadOps } from './threadOps';
-import { threadMatches, ThreadsView } from '../workspace/ThreadsView';
+import { ThreadsView } from '../workspace/ThreadsView';
 import { Close } from '../icons';
 import { Library } from './Library';
-import { isOpenLink, linkMatches, ProjectLinks, projectLinks } from './ProjectLinks';
-import { BySwitch, useThreadsBy, type ThreadsBy } from '../workspace/ViewSwitch';
+import { isOpenLink, ProjectLinks, projectLinks } from './ProjectLinks';
+import { BySwitch, useThreadsBy } from '../workspace/ViewSwitch';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { NeedsYouView, needsYouCount } from './NeedsYouView';
@@ -64,19 +64,11 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
     const countBadge = waiting > 0 && (
         <Box component="span" aria-hidden sx={{ px: 0.75, minWidth: 18, borderRadius: radius.pill, bgcolor: 'warning.main', color: 'warning.contrastText', fontSize: fontSizes.micro, fontWeight: 600, lineHeight: '18px', textAlign: 'center' }}>{waiting}</Box>
     );
-    // One search for both views of the tab (`.design/projects-threads-tab.md`): switching keeps it, and each count says how many it matches.
+    const openLinks = useMemo(() => projectLinks(threads, coordinator).filter(isOpenLink).length, [threads, coordinator]);
+    const bySwitch = <BySwitch by={by} onChange={setBy} threads={threads.length} links={openLinks} />;
+    // One search for both views of the tab (`.design/projects-threads-tab.md`): it stays above them and switching keeps its query.
     const [query, setQuery] = useState('');
-    const term = query.trim().toLowerCase();
-    const openLinks = useMemo(() => projectLinks(threads, coordinator).filter((r) => isOpenLink(r) && linkMatches(r, term)).length, [threads, coordinator, term]);
-    const threadCount = term ? threads.filter((th) => threadMatches(th, term)).length : threads.length;
-    const bySwitch = <BySwitch by={by} onChange={setBy} threads={threadCount} links={openLinks} />;
-    // A view, once shown, stays mounted while the tab is open: switching back finds its scroll, folds and picks as they were.
-    const [shown, setShown] = useState<Set<ThreadsBy>>(() => new Set([by]));
-    if (tab === 'threads' && !shown.has(by)) setShown(new Set([...shown, by]));
     const searchLabel = by === 'links' ? t('overview.searchLinks') : t('overview.searchThreads');
-    const viewBox = (v: ThreadsBy): BoxProps => (v === by
-        ? { sx: { height: '100%' } }
-        : { 'aria-hidden': true, sx: { position: 'absolute', inset: 0, visibility: 'hidden' } });
     const runBulk = async () => {
         if (!bulk) return;
         setActing(true);
@@ -129,21 +121,16 @@ export function OverviewPane({ docked, projectId, threads, coordinator, onOpen, 
                                     ) },
                                 }} />
                         </Box>
-                        <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
-                            {shown.has('threads') && (
-                                <Box {...viewBox('threads')}>
-                                    <ThreadsView lead={bySwitch} scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks} query={query}
-                                        countLabel={(count) => t('overview.threadCount', { count })} empty={t('overview.noThreads')}
-                                        bulk={{
-                                            resolve: (ids) => setBulk({ action: 'resolve', ids }),
-                                            archive: (ids) => setBulk({ action: 'archive', ids }),
-                                        }} />
-                                </Box>
-                            )}
-                            {shown.has('links') && (
-                                <Box {...viewBox('links')}>
-                                    <ProjectLinks projectId={projectId} threads={threads} coordinator={coordinator} onOpen={onOpen} lead={bySwitch} query={query} />
-                                </Box>
+                        <Box sx={{ flex: 1, minHeight: 0 }}>
+                            {by === 'links' ? (
+                                <ProjectLinks projectId={projectId} threads={threads} coordinator={coordinator} onOpen={onOpen} lead={bySwitch} query={query} />
+                            ) : (
+                                <ThreadsView lead={bySwitch} scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks} query={query}
+                                    countLabel={(count) => t('overview.threadCount', { count })} empty={t('overview.noThreads')}
+                                    bulk={{
+                                        resolve: (ids) => setBulk({ action: 'resolve', ids }),
+                                        archive: (ids) => setBulk({ action: 'archive', ids }),
+                                    }} />
                             )}
                         </Box>
                     </Box>
