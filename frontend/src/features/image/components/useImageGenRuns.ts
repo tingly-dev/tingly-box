@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { extensionForMime, fetchBlob } from '@tingly/vision';
 import { getOpenAIClient } from '@/services/modelApi';
@@ -121,7 +121,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     const allImported = useSyncExternalStore(subscribeSession, () => imageGenSessionImports);
     const runs = useMemo(() => allRuns.filter((run) => owner(run) === profileId), [allRuns, profileId]);
     const imported = useMemo(() => allImported.filter((item) => owner(item) === profileId), [allImported, profileId]);
-    const historyTrackRef = useRef<HTMLDivElement>(null);
     // The in-flight request behind each pending card, so its Cancel button
     // can abort the fetch instead of leaving the user to wait out the
     // gateway's timeout on a provider that has stopped answering.
@@ -139,15 +138,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         imageGenSessionImports = updater(imageGenSessionImports);
         commitSession();
     }, []);
-
-    useEffect(() => {
-        const frame = requestAnimationFrame(() => {
-            const track = historyTrackRef.current;
-            // History is newest first, including on phones.
-            if (track) track.scrollTo({ top: 0 });
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [imported.length, pendingCount, runs.length]);
 
     // One path for a fresh request and a retry, so a retry is the same call
     // the original was and not a re-implementation that drifts.
@@ -198,11 +188,11 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
             if (output?.format === 'gif') {
                 options.frame_count = output.frames;
                 options.frame_duration_ms = output.durationMs;
-            } else if (output?.format === 'svg' && (output.author || output.effort)) {
+            } else if (output?.format === 'svg' && output.author?.trim()) {
                 // Omit the entire override for projects using the default author.
                 // The SDK flattens nested options into svg[model] etc. for edits.
                 options.svg = {
-                    ...(output.author ? { model: output.author } : {}),
+                    model: output.author.trim(),
                     ...(output.effort ? { reasoning: { effort: output.effort } } : {}),
                 };
             }
@@ -367,7 +357,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         runs,
         imported,
         pendingCount,
-        historyTrackRef,
         clearSession,
         copyRunToProfile,
         runGeneration,

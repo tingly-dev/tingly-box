@@ -26,12 +26,9 @@ interface ImageGenResultsPanelProps {
     runsCount: number;
     importedCount: number;
     olderTimelineCount: number;
-    desktopPanelHeight: string | number;
     // Where generated images are written on disk; shown under the results,
     // next to the images it is about.
     outputDir?: string;
-    // Return to the newest entry when a request arrives.
-    historyTrackRef: React.RefObject<HTMLDivElement | null>;
     onDropFiles: (files: FileList | File[], onImages: (images: File[]) => void) => void;
     onImportFiles: (files: FileList | File[]) => void;
     onImportFromClipboard: () => void;
@@ -57,9 +54,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
     runsCount,
     importedCount,
     olderTimelineCount,
-    desktopPanelHeight,
     outputDir,
-    historyTrackRef,
     onDropFiles,
     onImportFiles,
     onImportFromClipboard,
@@ -103,21 +98,6 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
         </Button>
     );
 
-    // The run cards are memoised, so what they are handed must not change
-    // identity when the panel re-renders; these forward to the newest props.
-    const runHandlers = { onCancelRun, onRetryRun, onReuseRun, onSaveRunAsProfile, onOpenRunSource, onUseAsReference, onOpenOutput, onRemoveRun };
-    const latest = useRef(runHandlers);
-    latest.current = runHandlers;
-    const cardHandlers = useMemo(() => ({
-        onCancel: (id: string) => latest.current.onCancelRun(id),
-        onRetry: (run: GenerationRun) => latest.current.onRetryRun(run),
-        onReuse: (run: GenerationRun) => latest.current.onReuseRun(run),
-        onOpenSource: (run: GenerationRun, index: number) => latest.current.onOpenRunSource(run, index),
-        onUseAsReference: (src: string) => latest.current.onUseAsReference(src),
-        onOpenOutput: (image: SelectedImage) => latest.current.onOpenOutput(image),
-        onRemove: (id: string) => latest.current.onRemoveRun(id),
-        onSaveAsProfile: (run: GenerationRun) => latest.current.onSaveRunAsProfile?.(run),
-    }), []);
     const importFileInputRef = useRef<HTMLInputElement>(null);
     // Its own words, not the reference row's "Browse" / "Paste": what lands
     // here is worked on as it is (crop, slice, mask), not generated from.
@@ -162,7 +142,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
             sx={{
                 minWidth: 0,
                 minHeight: 0,
-                height: { xs: 'clamp(510px, 70svh, 740px)', lg: desktopPanelHeight },
+                height: { xs: 'clamp(510px, 70svh, 740px)', lg: '100%' },
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: radius.card,
@@ -296,7 +276,7 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                         />
                     ) : (
                         <Box
-                            ref={historyTrackRef}
+                            key={latestId}
                             data-testid="imagegen-history-track"
                             sx={{
                                 display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridAutoRows: 'max-content',
@@ -316,9 +296,15 @@ const ImageGenResultsPanel: React.FC<ImageGenResultsPanelProps> = ({
                                 <GenerationRunCard
                                     key={entry.run.id}
                                     run={entry.run}
-                                    {...cardHandlers}
+                                    onCancel={onCancelRun}
+                                    onRetry={onRetryRun}
+                                    onReuse={onReuseRun}
+                                    onOpenSource={onOpenRunSource}
+                                    onUseAsReference={onUseAsReference}
+                                    onOpenOutput={onOpenOutput}
+                                    onRemove={onRemoveRun}
                                     onCompare={compare}
-                                    onSaveAsProfile={onSaveRunAsProfile ? cardHandlers.onSaveAsProfile : undefined}
+                                    onSaveAsProfile={onSaveRunAsProfile}
                                 />
                             )))}
                             {olderTimelineCount > 0 && (

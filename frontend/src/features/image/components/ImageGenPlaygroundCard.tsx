@@ -44,6 +44,7 @@ import { useImageGenRuns } from './useImageGenRuns';
 import { useImageGenLightbox } from './useImageGenLightbox';
 import { downloadStem, formatBytes, runImage } from './imageGenSession';
 import ImageModelPicker from './ImageModelPicker';
+import { outputError } from './outputSettings';
 import { ImageOutputControls } from './ImageOutputControls';
 import { imageModelOptions } from './imageModelRules';
 import MaskEditorDialog from './MaskEditorDialog';
@@ -167,7 +168,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     const [quality, setQuality] = useState<Quality>(profile?.quality ?? 'auto');
     const [reasoningEffort, setReasoningEffort] = useState<ImageReasoningEffort>(profile?.reasoningEffort ?? 'auto');
     const [output, setOutput] = useState<NativeImageOutput | undefined>(profile?.output);
-    const [count, setCount] = useState(profile?.count ?? 1);
+    const [requestedCount, setCount] = useState(profile?.count ?? 1);
+    const count = output?.format === 'svg' ? 1 : requestedCount;
     // Where generated images land on disk — read-only, shown so the user can
     // navigate there themselves; this page never opens it for them.
     const [outputDir, setOutputDir] = useState('');
@@ -184,7 +186,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         runs,
         imported,
         pendingCount,
-        historyTrackRef,
         clearSession,
         copyRunToProfile,
         runGeneration,
@@ -379,7 +380,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [activePromptId, count, output, profileId, profilePrompts, quality, reasoningEffort, referenceImages, selectedModel, size]);
 
 
-    const canSubmit = hasPrompt && Boolean(model);
+    const settingsError = outputError(output, Boolean(referenceImages[0]?.mask), i18n.language.startsWith('zh'));
+    const canSubmit = hasPrompt && Boolean(model) && !settingsError;
 
     const saveDrawing = useCallback(() => {
         const prompts = syncedPrompts();
@@ -412,7 +414,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [handleImportImages, showNotification, t]);
 
     const generate = useCallback((groups: ProfilePrompt[]) => {
-        if (!model || !groups.length) return;
+        if (settingsError || !model || !groups.length) return;
         const drawingId = profileId ?? saveDrawing();
         resultsRef.current?.scrollIntoView({ block: 'nearest' });
         const prompts = syncedPrompts();
@@ -424,7 +426,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 model, size, quality, reasoningEffort, count, output, sources: referenceImages,
             }, drawingId);
         }
-    }, [count, model, output, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
+    }, [count, settingsError, model, output, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
 
     const handleSubmit = useCallback(() => {
         if (!canSubmit) return;
@@ -557,7 +559,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     // The other way: keep a run that worked. Its request becomes the profile
     // (references, prompt, model, settings — what "Edit this request" puts
     // back), and the run itself goes along so the new page opens on it.
-    const handleSaveRunAsProfile = async (run: GenerationRun) => {
+    const handleSaveRunAsProfile = useCallback(async (run: GenerationRun) => {
         try {
             const sources = await runSourcesToReferences(run);
             const created = createImageProfile({
@@ -577,7 +579,12 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         } catch {
             showNotification(t('imageProfile.saveRunFailed', { defaultValue: 'Could not save this request as a profile' }), 'error');
         }
-    };
+    }, [copyRunToProfile, navigate, runSourcesToReferences, showNotification, t]);
+
+    const handleResultAsReference = useCallback((src: string) => {
+        void handleUseAsReference(src);
+        controlsPanelRef.current?.scrollIntoView({ block: 'nearest' });
+    }, [handleUseAsReference]);
 
     // Library: picking kept images as references, and inserting snippets.
     const [libraryPickerOpen, setLibraryPickerOpen] = useState(false);
@@ -619,12 +626,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     };
 
     const noModels = models.length === 0;
-    // On lg the playground is a full-height workbench (the page gives it the
-    // viewport): both panels fill the grid row, so they stay aligned without a
-    // shared height constant, and extra screen height goes to the prompt on
-    // the left and to bigger result cards on the right.
-    const desktopPanelHeight = '100%';
-
     const starting = !profile && timeline.length === 0;
     const references = (
         <ReferenceImagesRow
@@ -668,7 +669,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 <Button size="small" startIcon={<Writing />} onClick={() => setAssistant({})}>{t('imageProfile.assistant')}</Button>
                 <Button size="small" disabled={!hasPrompt} onClick={() => tabActions.add(getPrompt())}>{t('imageProfile.duplicate')}</Button>
                 {profilePrompts.length > 1 && (
-                    <Button size="small" disabled={!model} onClick={() => setBatch(syncedPrompts())}>{t('imageProfile.batch')}</Button>
+                    <Button size="small" disabled={!model || Boolean(settingsError)} onClick={() => setBatch(syncedPrompts())}>{t('imageProfile.batch')}</Button>
                 )}
             </Stack>
             <ProfilePromptTabs
@@ -746,7 +747,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             )}
         />
     );
-    const modes = <ImageOutputControls output={output} onChange={setOutput} compact={!starting} />;
+    const modes = <ImageOutputControls output={output} onChange={setOutput} error={settingsError} compact={!starting} />;
     const settings = (
         <Stack spacing={2}>
             <Box
@@ -799,10 +800,11 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     size="small"
                     type="number"
                     label={t('playground.count', { defaultValue: 'N' })}
+                    disabled={output?.format === 'svg'}
                     value={count}
                     onChange={(event) => {
                         const nextCount = Number(event.target.value);
-                        setCount(Number.isFinite(nextCount) && nextCount > 0 ? Math.min(nextCount, 10) : 1);
+                        setCount(Math.max(1, Math.min(Math.trunc(nextCount) || 1, 10)));
                     }}
                     slotProps={{ htmlInput: { min: 1, max: 10 } }}
                 />
@@ -825,7 +827,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         }
                         handleSubmit();
                     }}
-                    disabled={noModels || (!starting && !canSubmit)}
+                    disabled={noModels || Boolean(settingsError) || (!starting && !hasPrompt)}
                     startIcon={pendingCount > 0
                         ? <CircularProgress size={18} color="inherit" />
                         : <AutoAwesome />}
@@ -972,23 +974,18 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                                 runsCount={runs.length}
                                 importedCount={imported.length}
                                 olderTimelineCount={olderTimelineCount}
-                                desktopPanelHeight={desktopPanelHeight}
                                 outputDir={outputDir}
-                                historyTrackRef={historyTrackRef}
                                 onDropFiles={handleDroppedFiles}
                                 onImportFiles={(files) => { void handleImportImages(files); }}
                                 onImportFromClipboard={() => { void handleImportFromClipboard(); }}
                                 onOpenGallery={() => setGalleryOpen(true)}
                                 onOpenImport={handleOpenImport}
-                                onUseAsReference={src => {
-                                    void handleUseAsReference(src);
-                                    controlsPanelRef.current?.scrollIntoView({ block: 'nearest' });
-                                }}
+                                onUseAsReference={handleResultAsReference}
                                 onRemoveImport={handleRemoveImport}
                                 onCancelRun={handleCancelRun}
-                                onRetryRun={(run) => { void handleRetry(run); }}
-                                onReuseRun={(run) => { void handleReuseRun(run); }}
-                                onSaveRunAsProfile={profile && !reserved ? undefined : (run) => { void handleSaveRunAsProfile(run); }}
+                                onRetryRun={handleRetry}
+                                onReuseRun={handleReuseRun}
+                                onSaveRunAsProfile={profile && !reserved ? undefined : handleSaveRunAsProfile}
                                 onOpenRunSource={handleOpenRunSource}
                                 onDownload={handleDownload}
                                 onOpenOutput={setSelectedImage}
@@ -1127,7 +1124,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 // dialog gets out of the way — otherwise the user is looking at
                 // a grid while the thing they asked for happened elsewhere.
                 onReuseRun={(run) => { setGalleryOpen(false); void handleReuseRun(run); }}
-                onRetryRun={(run) => { void handleRetry(run); }}
+                onRetryRun={handleRetry}
                 onCancelRun={handleCancelRun}
                 onRemoveRun={handleRemoveRun}
                 onRemoveImport={handleRemoveImport}

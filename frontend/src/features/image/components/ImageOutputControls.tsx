@@ -15,9 +15,10 @@ interface Props {
     output?: NativeImageOutput;
     onChange: (output?: NativeImageOutput) => void;
     compact?: boolean;
+    error: string;
 }
 
-export const ImageOutputControls = ({ output, onChange, compact }: Props) => {
+export const ImageOutputControls = ({ output, onChange, compact, error }: Props) => {
     const { t, i18n } = useTranslation();
     const zh = i18n.language.startsWith('zh');
     // Inactive drafts stay in the editor. Only the selected format enters a request.
@@ -53,11 +54,11 @@ export const ImageOutputControls = ({ output, onChange, compact }: Props) => {
                     display: 'grid', gap: 1.5, alignItems: 'center',
                     gridTemplateColumns: compact ? '1fr 1fr' : { xs: '1fr 1fr', sm: '160px 180px 1fr' },
                 }}>
-                    <TextField type="number" size="small" label={t('playground.frames')} value={output.frames || ''}
+                    <TextField type="number" size="small" label={t('playground.frames')} value={output.frames || ''} slotProps={{ htmlInput: { min: 2, max: 16 } }}
                         onChange={event => onChange({ ...output, frames: Number(event.target.value) })} />
-                    <TextField type="number" size="small" label={t('playground.durationMs')} value={output.durationMs || ''}
+                    <TextField type="number" size="small" label={t('playground.durationMs')} value={output.durationMs || ''} slotProps={{ htmlInput: { min: 20 } }}
                         onChange={event => onChange({ ...output, durationMs: Number(event.target.value) })} />
-                    {output.frames > 0 && output.durationMs > 0 && (
+                    {!error && (
                         <Typography variant="body2" color="text.secondary" sx={{ gridColumn: compact ? '1 / -1' : { xs: '1 / -1', sm: 'auto' } }}>
                             {zh ? '预计时长' : 'Estimated duration'} · {Number((output.frames * output.durationMs / 1000).toFixed(3))} {zh ? '秒' : 's'}
                         </Typography>
@@ -78,6 +79,7 @@ export const ImageOutputControls = ({ output, onChange, compact }: Props) => {
                     </TextField>
                 </Box>
             )}
+            {error && <Typography role="alert" variant="caption" color="error">{error}</Typography>}
         </Stack>
     );
 };

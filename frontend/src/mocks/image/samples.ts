@@ -5,14 +5,11 @@ import inspiration from '../../features/image/components/inspiration.webp'
 // Mirror the gateway's inline byte response. URL placeholders don't exercise
 // the GIF decoder or SVG editor, which both need the original file.
 export async function sampleImages(format: unknown, prompt: string, count: number) {
-    if (format === 'gif') return [{ b64_json: balloon.split(',')[1] }]
-    if (format === 'svg') {
-        const colors = ['#F56640', '#E3A023', '#ED7690', '#9584D5']
-        return Array.from({ length: count }, (_, i) => {
-            const source = coast.replace('#F56640', colors[i % colors.length])
-            return { b64_json: btoa(String.fromCharCode(...new TextEncoder().encode(source))) }
-        })
+    if (format === 'gif') {
+        const bytes = balloon.split(',')[1]
+        return Array.from({ length: count }, () => ({ b64_json: bytes }))
     }
+    if (format === 'svg') return [{ b64_json: btoa(String.fromCharCode(...new TextEncoder().encode(coast))) }]
 
     // Use the matching quadrant for the four homepage examples. Keep the
     // existing diagnostic mocks for arbitrary prompts and grid requests.

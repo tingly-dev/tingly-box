@@ -51,14 +51,13 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
     const mode = narrow && layout === 'split' ? 'source' : layout;
     const [original, setOriginal] = useState<string>();
     const [source, setSource] = useState('');
-    const [valid, setValid] = useState('');
-    const [preview, setPreview] = useState(image.src);
+    const [preview, setPreview] = useState<{ source: string; url: string }>();
     const [error, setError] = useState<ReturnType<typeof svgError>>(null);
     const [compare, setCompare] = useState(false);
     const [confirm, setConfirm] = useState<'reset' | 'close'>();
     const [copyStatus, setCopyStatus] = useState('');
     const dirty = original !== undefined && source !== original;
-    const ready = Boolean(valid && source === valid && !error);
+    const ready = source === preview?.source && !error;
     const close = () => dirty ? setConfirm('close') : onClose();
 
     useEffect(() => {
@@ -87,8 +86,7 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
             try {
                 await test.decode();
                 if (!cancelled) {
-                    setValid(source);
-                    setPreview(url);
+                    setPreview({ source, url });
                     setError(null);
                     return;
                 }
@@ -100,8 +98,8 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
         return () => { cancelled = true; window.clearTimeout(timer); };
     }, [source, original, zh]);
     useEffect(() => () => {
-        if (preview !== image.src) URL.revokeObjectURL(preview);
-    }, [preview, image.src]);
+        if (preview) URL.revokeObjectURL(preview.url);
+    }, [preview]);
 
     const change = (value: string) => {
         setSource(value);
@@ -116,7 +114,7 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
     };
     const reset = zh ? '还原原稿' : 'Reset';
     const exportSvg = () => downloadText(source, slugify(image.prompt || image.label || 'image') + '-edited.svg', 'image/svg+xml');
-    const status = error ? error.message + (valid ? (zh ? ' · 保留上次有效预览' : ' · Showing last valid preview') : '')
+    const status = error ? error.message + (preview ? (zh ? ' · 保留上次有效预览' : ' · Showing last valid preview') : '')
         : !ready ? (zh ? '正在更新…' : 'Updating…') : (zh ? '预览已同步' : 'Preview updated');
     return <Dialog open onClose={close} fullWidth maxWidth={false} aria-label={zh ? 'SVG 编辑器' : 'SVG editor'}
         onKeyDown={event => {
@@ -149,7 +147,7 @@ export default function SvgEditor({ image, zh, onClose }: Props) {
                     </Button>
                 </Stack>
                 <Box sx={{ flex: 1, minHeight: 0, bgcolor: overlay.backdrop, p: 2 }}>
-                    <PreviewCanvas src={compare ? image.src : preview} alt={image.prompt} zh={zh}/>
+                    <PreviewCanvas src={compare ? image.src : preview?.url ?? image.src} alt={image.prompt} zh={zh}/>
                 </Box>
             </Stack>
             <Stack sx={{ display: mode === 'preview' ? 'none' : 'flex', flex: 1, minWidth: 0 }}>
