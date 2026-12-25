@@ -76,7 +76,7 @@ TB's habit of naming a feature by its engine, and every piece lives under an
 | Host domain | `frontend/src/features/infer/` (`InferPage.tsx`, `InferModelPage.tsx`, `InferRoute.tsx`, `inferHost.ts`, `EnableInfer.tsx`, `index.ts` public list); routes `/infer`, `/infer/:id` |
 | Power-up flag | `POWER_UP_FLAGS` + `POWER_UPS` row (`constants/powerUpFlags.ts`, `features/powerUps/registry.tsx`), `AuthBootFlags` field |
 | Mocks | `frontend/src/mocks/inferHandlers.ts`, listed in `mocks/handlers.ts`, checked by `routes.test.ts` against `openapi.json` |
-| UI entry | **Infer** (subtitle "Local models" / 本地模型 so the purpose is clear at a glance) |
+| UI entry | **Infer** under 智能网关 (subtitle "Local models" / 本地模型 so the purpose is clear at a glance) |
 | Tests | `internal/infer/*_test.go`, `internal/server/module/infer/*_test.go`, live `internal/servertest/infer_test.go` |
 
 **Import clash.** The upstream library's package is also `infer`
@@ -181,7 +181,7 @@ emits types; the stream endpoint is documented but called with raw `fetch`.
 ```json
 {
   "infer": {
-    "dir": "",              // empty → <TB config dir>/infer (open question 3)
+    "dir": "",              // empty → <TB config dir>/infer (§10.4)
     "endpoint": "",         // HF mirror; empty → HF_ENDPOINT
     "offline": false,
     "profile": "",          // empty → detected
@@ -280,7 +280,7 @@ flags, other domains).
 Route table: `routes/appRoutes.tsx` adds `lazy(() => import('@/features/infer/InferPage'))`
 and `InferModelPage` under `routes/ExperimentalFeatureGate feature="infer"`
 (add `'infer'` to its feature union and parser). Nav: `layout/useActivityItems.tsx`
-/ `layout/GatewayGroups.tsx` (智能网关 group, placement still open). Flag:
+/ `layout/GatewayGroups.tsx` (智能网关 group, next to Credentials; §10.2). Flag:
 `constants/powerUpFlags.ts` `POWER_UP_FLAGS` + `features/powerUps/registry.tsx`
 row + en/zh/ru strings, per `.design/power-ups.md` "Adding a power-up flag"
 (the registry test fails until the Go flag and boot field exist). Mocks:
@@ -415,36 +415,25 @@ already refuses paths outside it. Endpoint (mirror) is an admin setting, not a
 request field. The extension routes require the admin user token; under
 custom user auth it stays off, as Design does (single-admin assumption).
 
-## 10. Open questions for the user
+## 10. Decisions
 
-Decided: the name (§2.1). Still open, each with the recommendation this plan
-assumes until the user decides:
+All decided by the user (2026-12-25: the name, then "按文档默认" for the rest):
 
-1. **Entry placement**: under 智能网关 next to Credentials, or a top-level
-   workspace entry like Design?
-   *Recommend:* under 智能网关. A local model is a provider the gateway routes
-   to, the user's next step is always "Use for a scenario", and the rail stays
-   short; revisit if image/speech workspaces start using Infer directly.
-2. **Default on or off**: off behind `_global.infer` like Design, or on?
-   *Recommend:* off, enabled in place from the Infer entry or Experimental.
-   It costs one click, and the engine plus worker re-exec stay out of every
-   install that never uses local models.
-3. **Install dir**: TB's own `<TB config dir>/infer` or the standalone
-   CLI's `~/.tingly-infer`?
-   *Recommend:* TB's own dir (removable with TB, no surprise writes into
-   another tool's tree, one TB instance per dir). The HF cache is shared either
-   way, so a model already pulled by the CLI does not download twice
-   (pending G4); the Settings drawer can point at `~/.tingly-infer` for users
-   who want one tree.
-4. **Fallback offer after install**: only "Use for…", or also offer to become
-   the fallback of the default scenario?
-   *Recommend:* only "Use for…", with "Add as fallback" as one option in that
-   same dialog. Nothing reroutes traffic unless the user picks it.
-5. **Manual GGUF UI**: keep the P1 `path` form only in config.json, or add an
-   "Add local file" UI?
-   *Recommend:* config only through L2, "Add local file" (path + optional
-   runtime) in L3 for users with their own GGUFs; it skips install/uninstall
-   and shows as Manual.
+1. **Name**: infer everywhere (§2.1).
+2. **Entry placement**: under 智能网关 next to Credentials. A local model is a
+   provider the gateway routes to and the next step is always "Use for a
+   scenario"; revisit if image/speech workspaces start using Infer directly.
+3. **Default**: off behind `_global.infer`, enabled in place from the Infer
+   entry or Experimental. The engine and worker re-exec stay out of installs
+   that never use local models.
+4. **Install dir**: TB's own `<TB config dir>/infer` (removable with TB, no
+   writes into another tool's tree). The HF cache is shared, so a model already
+   pulled by the CLI does not download twice (pending G4).
+5. **After install**: only "Use for…", with "Add as fallback" as one option in
+   that dialog. Nothing reroutes traffic unless the user picks it.
+6. **Manual GGUF**: config-only (`path` entries, shown as Manual) through L2;
+   an "Add local file" page (path + optional runtime) in L3. Manual entries
+   skip install/uninstall.
 
 ## 11. Infer-side gaps (follow-ups, do not change infer here)
 
