@@ -24,6 +24,8 @@ interface CustomModelCardProps {
     onSelect: () => void;
     variant: 'localStorage' | 'backend' | 'selected';
     loading?: boolean;
+    /** A second line under the name, as on ModelCard (e.g. a local model's state). */
+    description?: string;
 }
 
 export default function CustomModelCard({
@@ -35,6 +37,7 @@ export default function CustomModelCard({
     onSelect,
     variant,
     loading = false,
+    description,
 }: CustomModelCardProps) {
     const [deleteAnchor, setDeleteAnchor] = useState<HTMLElement | null>(null);
     const probe = useModelTestProbe();
@@ -118,6 +121,7 @@ export default function CustomModelCard({
                     {loading ? (
                         <CircularProgress size={20} />
                     ) : (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: phone ? 'flex-start' : 'center', maxWidth: '100%' }}>
                         <Tooltip title={phone ? '' : model} arrow disableInteractive>
                             <Typography
                                 variant="body2"
@@ -138,6 +142,26 @@ export default function CustomModelCard({
                                 {model}
                             </Typography>
                         </Tooltip>
+                        {description && (
+                            <Typography
+                                variant="caption"
+                                sx={{
+                                    fontSize: fontSizes.micro,
+                                    lineHeight: 1.1,
+                                    color: 'text.secondary',
+                                    textAlign: phone ? 'left' : 'center',
+                                    display: '-webkit-box',
+                                    WebkitLineClamp: 2,
+                                    WebkitBoxOrient: 'vertical',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    maxWidth: '100%',
+                                }}
+                            >
+                                {description}
+                            </Typography>
+                        )}
+                        </Box>
                     )}
                 </Box>
 

@@ -147,7 +147,7 @@ func inferUpstreamError(err error) error {
 	case errors.Is(err, tinfer.ErrBusy), errors.Is(err, tinfer.ErrWorker):
 		return &protocol.HTTPStatusError{Status: http.StatusTooManyRequests, Message: err.Error(), Cause: err}
 	case errors.Is(err, tinfer.ErrClosed), errors.Is(err, infersvc.ErrDisabled), errors.Is(err, infersvc.ErrNotConfigured),
-		errors.Is(err, infersvc.ErrNotInstalled):
+		errors.Is(err, infersvc.ErrNotInstalled), infersvc.IsModelNotFound(err):
 		msg := err.Error()
 		var apiErr *infersvc.APIError
 		if errors.As(err, &apiErr) && apiErr.Hint != "" {

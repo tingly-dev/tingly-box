@@ -35,6 +35,7 @@ import AddCustomModelCard from './AddCustomModelCard';
 import CustomModelCard from './CustomModelCard';
 import ModelCard from './ModelCard';
 import InferModelCard from './InferModelCard';
+import InferCustomModelCard from './InferCustomModelCard';
 import { useInferCatalog } from '@/features/infer/useInferCatalog';
 import RecentModelsSection from './RecentModelsSection';
 import NewModelsSection from './NewModelsSection';
@@ -123,9 +124,9 @@ export function ModelsPanel({
     const { newModels, clearNewModels } = useNewModels();
     const { getDescription } = useModelDescriptions();
     const theme = useTheme();
-    // A builtin Infer provider (local models): its cards carry an install row,
-    // it has no credential to edit, no custom models and no quota
-    // (.design/infer-extension.md §0.1).
+    // A builtin Infer provider (local models): catalog cards open the install
+    // dialog, custom models are looked up on this machine, and it has no
+    // credential to edit and no quota (.design/infer-extension.md §0.1, §0.6).
     const isInfer = provider.auth_type === 'infer';
     const inferCatalog = useInferCatalog(isInfer);
     const editProvider = isInfer ? undefined : onProviderEdit;
@@ -487,7 +488,7 @@ export function ModelsPanel({
                 {/* All Models Section */}
                 <Box sx={{ minHeight: 200 }}>
                     <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 0.8 }}>
-                        {!isInfer && <AddCustomModelCard onClick={() => onCustomModelEdit(provider)} />}
+                        <AddCustomModelCard onClick={() => onCustomModelEdit(provider)} />
                         {paginatedItems.map(({ model, type }) => {
                             const modelSelected = isModelSelected(model);
 
@@ -501,6 +502,31 @@ export function ModelsPanel({
                                     variant = 'selected';
                                 }
 
+                                if (isInfer) {
+                                    // A catalog name typed as a custom model is the catalog card.
+                                    const entry = inferCatalog.entries.get(model);
+                                    return entry ? (
+                                        <InferModelCard
+                                            key={`${provider.uuid}:${model}`}
+                                            model={model}
+                                            provider={provider}
+                                            entry={entry}
+                                            isSelected={modelSelected}
+                                            onClick={() => selectModel(model)}
+                                        />
+                                    ) : (
+                                        <InferCustomModelCard
+                                            key={`${provider.uuid}:${model}`}
+                                            model={model}
+                                            provider={provider}
+                                            isSelected={modelSelected}
+                                            onEdit={() => onCustomModelEdit(provider, model)}
+                                            onDelete={() => onCustomModelDelete(provider, model)}
+                                            onSelect={() => selectModel(model)}
+                                            variant={variant}
+                                        />
+                                    );
+                                }
                                 return (
                                     <CustomModelCard
                                         key={`${provider.uuid}:${model}`}

@@ -164,6 +164,10 @@ export default {
     "unavailable": "This action is not available on this server."
   },
   "infer": {
+    "custom": {
+      "notFound": "Not found",
+      "help": "A model already on this computer: an absolute .gguf path, a name in the Infer models folder, or org/repo[:file or quant] from the Hugging Face cache. Nothing is downloaded."
+    },
     "card": {
       "notInstalled": "Not installed",
       "installing": "Installing {{pct}}%",
