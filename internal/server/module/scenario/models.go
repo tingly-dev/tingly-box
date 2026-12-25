@@ -108,8 +108,8 @@ func (h *Handler) ClaudeCodeModels(ctx context.Context, profileID string) (Claud
 	}
 
 	tiers := agent.ClaudeCodeTiersFromEnv(env)
-	data := ClaudeCodeModelsData{Unified: tiers.Unified, Tiers: make([]ClaudeCodeModelTier, 0, len(tiers.Tiers))}
-	for _, t := range tiers.Tiers {
+	data := ClaudeCodeModelsData{Unified: len(tiers) == 1, Tiers: make([]ClaudeCodeModelTier, 0, len(tiers))}
+	for _, t := range tiers {
 		tier := ClaudeCodeModelTier{Alias: t.Alias, Model: t.Model}
 		if h.routes != nil && t.Model != "" {
 			if route := h.routes.PreviewRoute(scenario, t.Model); route != nil {
@@ -192,7 +192,7 @@ func (h *Handler) ClaudeCodeRoute(ctx context.Context, profileID, tier, model st
 		return resp, ErrProfileNotFound
 	}
 	if env != nil {
-		tiers := agent.ClaudeCodeTiersFromEnv(env).Tiers
+		tiers := agent.ClaudeCodeTiersFromEnv(env)
 		for _, t := range tiers {
 			if t.Alias == tier {
 				resp.RequestedModel = t.Model
