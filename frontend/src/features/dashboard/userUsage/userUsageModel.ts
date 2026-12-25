@@ -1,5 +1,5 @@
 import type { UsageToken as APITokenInfo } from '@/features/dashboard/usageTokens';
-import type { AggregatedStat, SortField, SortDirection } from '@/components/dashboard';
+import type { AggregatedStat, SortField, SortDirection } from '@/features/dashboard';
 import { teamApi } from '@/services/teamApi';
 import { toLocalISOString } from '@/utils/datetime';
 import type { TimeRange } from '@/hooks/useDashboardData';

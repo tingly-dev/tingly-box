@@ -12,8 +12,8 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Refresh } from '@/components/icons';
-import { visuallyHidden } from '@/components/dashboard/visuallyHidden';
-import { QuotaHistoryView } from '@/components/dashboard';
+import { visuallyHidden } from './visuallyHidden';
+import { QuotaHistoryView } from '@/features/dashboard';
 import api from '@/services/api';
 import { toLocalISOString } from '@/utils/datetime';
 import { radius } from '@tingly/ui/theme/radius';

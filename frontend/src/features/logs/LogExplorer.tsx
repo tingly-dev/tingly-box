@@ -2,7 +2,7 @@ import { Box, Stack, Tab, Tabs } from '@mui/material';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SystemLogViewer from './SystemLogViewer';
-import AgentUsagePanel from '@/components/dashboard/AgentUsagePanel';
+import AgentUsagePanel from '@/features/dashboard/AgentUsagePanel';
 import AILogViewer, {
     type ModelRequestDetail,
     type ModelRequestSummary,

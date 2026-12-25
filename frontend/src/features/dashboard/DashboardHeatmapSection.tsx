@@ -1,10 +1,10 @@
-import { identityQuery } from '@/features/dashboard/identityScope';
+import { identityQuery } from './identityScope';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Paper, Skeleton, Tooltip, Typography } from '@mui/material';
 import { Info as InfoIcon } from '@/components/icons';
 import { format } from 'date-fns';
-import { scopedUsage } from '@/features/dashboard/usageScope';
+import { scopedUsage } from './usageScope';
 import { toLocalISOString, getLocalMidnight } from '@/utils/datetime';
 import { type DailyUsage, TokenHeatmap } from './TokenHeatmap';
 import { radius } from '@tingly/ui/theme/radius';

@@ -29,7 +29,7 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from './usageRanges';
-import { identityQuery, teamScopeId, teamScopeValue } from '@/features/dashboard/identityScope';
+import { identityQuery, teamScopeId, teamScopeValue } from './identityScope';
 import type { Translate } from '@tingly/ui/utils/translate';
 
 // Owner label is rendered through t() so a live language switch updates it;

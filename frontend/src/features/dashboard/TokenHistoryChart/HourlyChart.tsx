@@ -5,7 +5,7 @@ import {useTranslation} from 'react-i18next';
 import {Box} from '@mui/material';
 import {Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,} from 'recharts';
 import {useTheme} from '@mui/material/styles';
-import {getThemeChartStyles} from '../chartStyles';
+import {getThemeChartStyles} from '@/features/dashboard/chartStyles';
 import {ChartWrapper, CustomTooltip, LegendItem, LowCacheSummaryChip, LowCacheMark} from './components';
 import {calculateLabelInterval, formatChartData, formatYAxis, medianTimestampStep} from './utils';
 import {lowCacheTone} from './lowCache';

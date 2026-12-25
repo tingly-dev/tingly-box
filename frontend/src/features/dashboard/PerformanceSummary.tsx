@@ -1,8 +1,8 @@
-import { identityQuery } from '@/features/dashboard/identityScope';
+import { identityQuery } from './identityScope';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, CircularProgress, Paper, Typography } from '@mui/material';
-import { scopedUsage } from '@/features/dashboard/usageScope';
+import { scopedUsage } from './usageScope';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { formatLatency } from '@/utils/formatLatency';

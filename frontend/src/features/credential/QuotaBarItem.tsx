@@ -3,7 +3,7 @@ import { Box, Stack, Tooltip, Typography, tooltipClasses } from '@mui/material';
 import type { QuotaWindow } from '@/types/quota';
 import { formatQuotaRemaining, formatQuotaUsage, isCountable, quotaRemainingPercent } from '@/types/quota';
 import { useTheme } from '@mui/material/styles';
-import { formatNumber, getQuotaTrackColor } from '@/components/dashboard/chartStyles';
+import { formatNumber, getQuotaTrackColor } from '@/features/dashboard/chartStyles';
 import { getStatusColor, quotaTone } from '@tingly/ui/theme/status';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';

@@ -1,5 +1,5 @@
 import { Box, Typography } from '@mui/material';
-import type { AggregatedStat } from '@/components/dashboard';
+import type { AggregatedStat } from '@/features/dashboard';
 import { formatDateTime } from './userUsageModel';
 import type { UserUsageRow, ViewMode } from './userUsageModel';
 import { fontMono } from '@tingly/ui/theme/fonts';

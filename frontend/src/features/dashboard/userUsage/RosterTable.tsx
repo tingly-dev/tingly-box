@@ -19,8 +19,8 @@ import {
 } from '@mui/material';
 import { ArrowForward } from '@/components/icons';
 import SearchField from '@/components/SearchField';
-import { UsageMetricValueCells, getTotalTokens } from '@/components/dashboard';
-import type { AggregatedStat, MetricRow, RosterAxisState } from '@/components/dashboard';
+import { UsageMetricValueCells, getTotalTokens } from '@/features/dashboard';
+import type { AggregatedStat, MetricRow, RosterAxisState } from '@/features/dashboard';
 import { formatDateTime, getModelKey, getProviderKey, accountKey } from './userUsageModel';
 import type { UserUsageRow, TeamUsageRow, ViewMode, PrimaryColumn } from './userUsageModel';
 import { radius } from '@tingly/ui/theme/radius';

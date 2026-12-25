@@ -15,8 +15,8 @@ import {
     formatCacheBreakdown,
     getErrorRateColor,
     computeUsageSummary,
-} from '@/components/dashboard';
-import { visuallyHidden } from '@/components/dashboard/visuallyHidden';
+} from '@/features/dashboard';
+import { visuallyHidden } from './visuallyHidden';
 import { useTranslation } from 'react-i18next';
 import { useDashboardData, TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
 import type { TimeRange } from '@/hooks/useDashboardData';
