@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/internal/clock"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -243,9 +244,14 @@ func (s *LBSimulator) Request(session string) (LBTrace, error) {
 			protocolserver.CommitFirstChunkIfGate(c.Writer) // simulate the stream's first real chunk
 			s.server.aiHandler.ReportHealthStatus(provider, model, nil, "")
 		} else {
-			c.Writer.WriteHeader(status)
-			s.server.aiHandler.ReportHealthStatus(provider, model,
-				fmt.Errorf("upstream returned HTTP %d", status), "")
+			// Fail the attempt the way a real upstream error does: through
+			// SendErrorResponse with an SDK error carrying the status. The
+			// failover gate only retries a 500 that an upstream error
+			// explains (a bare 500 is treated as a local failure), so a
+			// status without the error would stop failover.
+			upstreamErr := &openai.Error{StatusCode: status}
+			protocolserver.SendErrorResponse(c, upstreamErr, "simulated upstream failure")
+			s.server.aiHandler.ReportHealthStatus(provider, model, upstreamErr, "")
 		}
 	}
 	s.server.aiHandler.DispatchWithPriorityFailover(c, s.rule, res.Provider, res.Service.Model, attempt)
