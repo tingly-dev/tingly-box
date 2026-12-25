@@ -121,9 +121,7 @@ func (r *Refresher) refresh(ctx context.Context) {
 }
 
 func (r *Refresher) compactHistory(ctx context.Context) {
-	compactor, ok := r.manager.store.(interface {
-		CompactHistory(context.Context, time.Time) error
-	})
+	compactor, ok := r.manager.store.(HistoryCompactor)
 	if !ok {
 		return
 	}

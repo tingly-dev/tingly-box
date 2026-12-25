@@ -670,9 +670,9 @@ func (s *Server) setupConfigWatcher() {
 
 // initQuotaManager initializes the provider quota manager
 func initQuotaManager(cfg *config.Config) (*quota.Manager, error) {
-	// Create the quota store over the StoreManager's shared connection to
-	// tingly.db, rather than opening (and leaking — nothing closed it) a
-	// second connection pool against the same file.
+	// The quota store is the StoreManager's (db.QuotaStore over the shared
+	// connection to tingly.db), rather than a second connection pool against
+	// the same file.
 	//
 	// There is no fallback on purpose: every Server is built from a
 	// config.NewConfig, which fails outright if the StoreManager cannot be
@@ -681,13 +681,10 @@ func initQuotaManager(cfg *config.Config) (*quota.Manager, error) {
 	// resolve a relative path against the process CWD — a stray second
 	// database, which is the failure this is meant to prevent.
 	sm := cfg.StoreManager()
-	if sm == nil || sm.DB() == nil {
+	if sm == nil || sm.Quota() == nil {
 		return nil, errors.New("quota manager requires an initialized store manager")
 	}
-	store, err := quota.NewGormStoreOverDB(sm.DB(), logrus.StandardLogger())
-	if err != nil {
-		return nil, err
-	}
+	store := sm.Quota()
 
 	// Create quota manager with default config
 	qConfig := quota.DefaultConfig()

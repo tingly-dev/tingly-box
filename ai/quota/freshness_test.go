@@ -3,7 +3,6 @@ package quota
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -41,11 +40,7 @@ func (f *flipFetcher) Fetch(_ context.Context, p *typ.Provider) (*ProviderUsage,
 // (permission-denied) reading: one good fetch at 95%, then a 403.
 func newStaleQuotaManager(t *testing.T) (*Manager, string) {
 	t.Helper()
-	store, err := NewGormStore(filepath.Join(t.TempDir(), "quota.db"), logrus.New())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := NewMemoryStore()
 	p := &typ.Provider{UUID: "prov-0000-stale", Name: "work", Enabled: true, APIBase: "https://api.anthropic.com"}
 	m := NewManager(DefaultConfig(), store, managerTestProviderManager{providers: []*typ.Provider{p}}, logrus.New())
 	if err := m.RegisterFetcher(&flipFetcher{}); err != nil {
