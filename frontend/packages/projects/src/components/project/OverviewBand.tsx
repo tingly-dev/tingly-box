@@ -3,11 +3,11 @@ import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
 import { DisclosureChevron } from '../common/Disclosure';
-import { isOpenLink, projectLinks } from '../project/links/ProjectLinks';
-import { STATUS_ORDER } from '../project/threads/threadStatus';
-import { StatusHeading } from './StatusGroups';
-import { StatusColumns } from './StatusColumns';
-import { BAND_DEFAULT, BandResizer, clampBand } from '../project/PaneResizer';
+import { isOpenLink, projectLinks } from './links/ProjectLinks';
+import { STATUS_ORDER } from './threads/threadStatus';
+import { StatusHeading } from './threads/StatusGroups';
+import { StatusColumns } from './threads/StatusColumns';
+import { BAND_DEFAULT, BandResizer, clampBand } from '../panes/PaneResizer';
 import { readLocal, removeLocal, writeLocal } from '../../utils/storage';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 

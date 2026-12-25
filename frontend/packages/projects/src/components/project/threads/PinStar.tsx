@@ -1,7 +1,7 @@
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import type { Thread } from '../../client';
-import { Spinner, Star, StarBorder } from '../icons';
+import type { Thread } from '../../../client';
+import { Spinner, Star, StarBorder } from '../../icons';
 
 /**
  * The star stays quiet: an unpinned row shows it on hover or keyboard focus only; it keeps its room either way, so the row never shifts.

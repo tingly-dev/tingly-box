@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Thread } from '../../client';
+import type { Thread } from '../../../client';
 import { ThreadsView } from './ThreadsView';
 
 // Pins are saved on the backend now: the toggle POSTs, and the page shows the row at once.
 const m = vi.hoisted(() => ({ post: vi.fn() }));
-vi.mock('../../client', async (actual) => ({
-    ...(await actual<typeof import('../../client')>()),
+vi.mock('../../../client', async (actual) => ({
+    ...(await actual<typeof import('../../../client')>()),
     api: { POST: m.post },
     unwrap: (r: unknown) => Promise.resolve(r),
 }));

@@ -4,7 +4,7 @@ import type { Thread, ThreadLink } from '../../../client';
 import { ThreadLinkPills } from './ThreadLinkPills';
 import { linkTrouble } from './linkView';
 import { ThreadBadges } from '../threads/threadStatus';
-import { ThreadCard } from '../../workspace/StatusColumns';
+import { ThreadCard } from '../threads/StatusColumns';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../../client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../client')>()), api: { GET: get, POST: vi.fn(() => new Promise(() => undefined)) } }));

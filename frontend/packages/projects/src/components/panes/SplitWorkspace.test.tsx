@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 import { SplitWorkspace, pickDrop } from './SplitWorkspace';
 import { usePaneRoute } from './paneScope';
-import { endProjectDrag, startProjectDrag } from './projectDrag';
+import { endProjectDrag, startProjectDrag } from '../project/projectDrag';
 import { OPEN_EXACT, parseGrid } from '../../utils/splitView';
 
 const renders = vi.hoisted(() => ({ count: 0 }));
