@@ -571,11 +571,6 @@ func (m *Threads) FreeSlots(p *db.Project) int {
 	return m.slot(p).free()
 }
 
-// QueuePlace reports where threadID waits for a slot under p, if it does.
-func (m *Threads) QueuePlace(p *db.Project, threadID string) (Place, bool) {
-	return m.slot(p).place(threadID)
-}
-
 // pinThreadDefaults copies the project's current thread defaults onto t, so
 // the thread keeps them when the project's change.
 func pinThreadDefaults(p *db.Project, t *db.Thread) {
@@ -2216,11 +2211,6 @@ func (m *Threads) ArchiveSession(threadID string) (*db.Thread, error) {
 		m.revokeTools(threadID) // after the save, as in Resolve
 	}
 	return t, err
-}
-
-// RestoreSession returns an archived session to the list in its stored state.
-func (m *Threads) RestoreSession(threadID string) (*db.Thread, error) {
-	return m.update(threadID, func(t *db.Thread) { t.ArchivedAt = nil })
 }
 
 // Pin pins the thread (at non-nil) to the top of its Overview, or unpins it
