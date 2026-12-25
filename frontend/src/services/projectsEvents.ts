@@ -45,8 +45,8 @@ function open(): () => void {
 }
 
 /**
- * Joins the stream: onEvent gets every frame, onReopen runs after each
- * reconnect (not the first open). Returns the leave function.
+ * Joins the stream: onEvent gets every frame, onReopen runs when the
+ * subscription first becomes ready and after each reconnect.
  */
 export function subscribeProjectsEvents(onEvent: (ev: ProjectsStreamEvent) => void, onReopen?: () => void): () => void {
     const sub: Subscriber = { onEvent, onReopen };

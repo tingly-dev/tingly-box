@@ -25,16 +25,15 @@ export type EventSourceOptions = {
 };
 
 // Each logical watch retries independently and obtains current credentials.
-// Re-read the snapshot after any missed interval, including an initial failure.
+// The initial snapshot can predate the subscription. Catch up on every ready.
 export function listenEvents<T>(
-    project: string, onEvent: (event: T) => void, onReopen?: () => void,
+    project: string, onEvent: (event: T) => void, onReady?: () => void,
     options: () => Promise<EventSourceOptions> = async () => ({ base: location.origin }),
 ): () => void {
     let port: MessagePort | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let local = false;
     let generation = 0;
-    let first = true;
     let delay = RETRY_MS;
 
     function leave() {
@@ -46,7 +45,6 @@ export function listenEvents<T>(
     }
     function retry() {
         leave();
-        first = false;
         timer = setTimeout(start, delay);
         delay = Math.min(delay * 2, MAX_RETRY_MS);
     }
@@ -69,8 +67,7 @@ export function listenEvents<T>(
                 invalidate?.();
                 if (data.state === 'ready') {
                     delay = RETRY_MS;
-                    if (!first) onReopen?.();
-                    first = false;
+                    onReady?.();
                 } else if (data.event) onEvent(data.event as T);
             };
             port.postMessage({ endpoint: endpoint.href, authorization, project } satisfies Subscription);
@@ -82,7 +79,6 @@ export function listenEvents<T>(
         generation++;
         clearTimeout(timer);
         leave();
-        first = false;
     };
     const onShow = (e: PageTransitionEvent) => { if (e.persisted) void start(); };
     window.addEventListener('pagehide', onHide);

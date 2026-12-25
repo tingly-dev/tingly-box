@@ -58,9 +58,9 @@ test('Projects tabs multiplex watches on one authenticated WebSocket', { timeout
         await page.evaluate(async id => {
             const { listenEvents } = await import('/events.js');
             window.seen = [];
-            window.reopened = [];
+            window.ready = [];
             window.watch = (project, token) => listenEvents(project, event => window.seen.push(event),
-                () => window.reopened.push(project), async () => ({ base: location.origin, authorization: token }));
+                () => window.ready.push(project), async () => ({ base: location.origin, authorization: token }));
             window.watch('', 'Bearer a');
             window.leave = window.watch(id, 'Bearer a');
             await fetch('/session', { signal: AbortSignal.timeout(2500) });
@@ -75,6 +75,8 @@ test('Projects tabs multiplex watches on one authenticated WebSocket', { timeout
     const { ws, watching, token } = connections[0];
     assert.equal(token, 'Bearer a');
     assert.deepEqual(watching, new Set(['', ...projects]));
+    await pages[2].waitForFunction(() => window.ready.length >= 2, null, { timeout: 5000 });
+    assert.deepEqual(await pages[2].evaluate(() => window.ready.sort()), ['', 'p2']);
     await pages[0].close();
     for (const project of watching) ws.send(JSON.stringify({ project, event: { project } }));
     for (const [index, page] of pages.entries()) {
@@ -88,7 +90,8 @@ test('Projects tabs multiplex watches on one authenticated WebSocket', { timeout
     ws.close();
     await until(() => connections[1]?.watching.size === 6);
     assert.deepEqual(connections[1].watching, new Set(['', ...projects.slice(2)]));
-    await pages[2].waitForFunction(() => window.reopened.includes('p2') && window.reopened.includes(''));
+    await pages[2].waitForFunction(() => window.ready.length >= 4);
+    assert.deepEqual(await pages[2].evaluate(() => window.ready.sort()), ['', '', 'p2', 'p2']);
     assert.equal(connections.length, 2);
     await pages[1].evaluate(() => { window.leaveB = window.watch('', 'Bearer b'); });
     await until(() => connections.length === 3);

@@ -38,7 +38,7 @@ export interface ProjectsHost {
      * Joins the host's all-projects event stream (`/api/v1/projects/events`),
      * when it keeps one open anyway (Tingly Box's nav reads it on every
      * page): the pages share that connection instead of opening their own.
-     * onReopen runs after each reconnect. Returns the leave function. Without
+     * onReopen runs on first ready and reconnect. Returns the leave function. Without
      * it the pages open the stream themselves.
      */
     allEvents?: (onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;

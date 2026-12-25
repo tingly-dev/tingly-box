@@ -4,7 +4,7 @@ A browser shares one WebSocket per gateway and credential through a SharedWorker
 Without that API, tabs use one socket each. The worker counts listeners and sends
 a watch on the first join and an unwatch on the last leave. It closes an empty
 socket. Each page retries lost subscriptions with fresh credentials and reloads
-its snapshot on readiness after a disconnect. Events are live hints, not a log.
+its snapshot on initial readiness and after reconnects. Events are live hints, not a log.
 
 Gin upgrades GET /api/v1/projects/events after the existing user and feature
 checks. Browsers offer projects.v1 and a base64url-encoded bearer header as a
