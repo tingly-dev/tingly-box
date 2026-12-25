@@ -15,6 +15,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/app"
 	"github.com/tingly-dev/tingly-box/internal/command"
 	"github.com/tingly-dev/tingly-box/pkg/fs"
+	"github.com/tingly-dev/tingly-infer"
 )
 
 var (
@@ -106,6 +107,10 @@ func newAppManager(configDir string) (*app.AppManager, error) {
 }
 
 func main() {
+	// If this process was re-executed as a supervised llama.cpp worker
+	// (CPUOptions.Isolation), become the worker and exit before the CLI starts.
+	infer.MaybeRunWorker()
+
 	command.BuildVersion = version
 	command.BuildGitCommit = gitCommit
 	command.BuildBuildTime = buildTime

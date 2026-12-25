@@ -1,8 +1,11 @@
 # Local inference: tingly-infer as a native provider
 
-> Status: **proposal** (TEP-3393, issue [#3393](https://github.com/tingly-dev/tingly-box/issues/3393)).
-> Design only; nothing is implemented in this repository yet. This document is
-> the ADR for the TEP; the issue carries the short version.
+> Status: **P1 chat implemented on a local branch** (TEP-3393, issue
+> [#3393](https://github.com/tingly-dev/tingly-box/issues/3393); branch
+> `tp/file-tep-issue-for-infer-integra-dfc37d`, no PR, tingly-infer linked
+> through a local symlink). This document is the ADR for the TEP; the issue
+> carries the short version. See §14 for what the P1 branch does and does not
+> cover.
 > Counterpart: `github.com/tingly-dev/tingly-infer` (private repository, root
 > package `infer`; referenced at main `7bce72d`, 2026-12-25). Its design notes
 > are `NATIVE.md` and `.design/{packages,gateway-usage,prefix,lifecycle,setup}.md`.
@@ -264,21 +267,20 @@ requests).
 ## 9. Build, distribution and the symlink spike
 
 **First wiring (until the infer repository is public).** tingly-infer is not
-public, so there is no module version or proxy entry. The first integration
-links a local checkout by symlink and a local `go.mod` replace; this is
-machine-specific and must not be committed as-is:
+public, so there is no module version or proxy entry. The branch commits the
+relative `go.mod` entry (`require github.com/tingly-dev/tingly-infer
+v0.0.0-00010101000000-000000000000` + `replace ... => ./infer`) and ignores
+`/infer`; the symlink itself stays local and machine-specific:
 
 ```sh
-# in the tingly-box checkout (git-ignored / local only)
+# in the tingly-box checkout (/infer is git-ignored)
 ln -s /path/to/tingly-infer ./infer
-go mod edit -require=github.com/tingly-dev/tingly-infer@v0.0.0-00010101000000-000000000000 \
-            -replace=github.com/tingly-dev/tingly-infer=./infer
 ```
 
-Documented setup, not committed: the symlink path, the `require`/`replace`
-lines and the `go.work.sum` entries for infer's transitive dependencies. Once
-the repo is public, switch to a normal pinned module version and delete the
-symlink setup.
+Because the committed replace points at `./infer`, a fresh checkout of this
+branch must create that symlink before `go build` / `go test`; `go.work.sum`
+for the transitive dependencies is git-ignored and regenerated. Once the repo
+is public, pin a module version and remove the symlink requirement.
 
 **Spike results** (2026-12-25, TB `5cf7e8e16`, infer main `7bce72d`, Linux
 amd64, Go 1.27.3, scratch copy with the symlink and a stub import in
@@ -400,3 +402,72 @@ default; no existing provider or scenario changes behavior.
   uses `infer.ModelConfig` directly rather than the service YAML.
 - **Module publication:** no public module version exists yet; the symlink +
   `go.mod replace` setup is the temporary link.
+
+## 14. P1 implementation on the local branch (2026-12-25)
+
+What the first local-only implementation covers (verified end to end on this
+machine with Qwen2.5-0.5B Instruct Q8_0 on GoInfer CPU):
+
+- **Wiring:** `go.mod` requires `github.com/tingly-dev/tingly-infer` and
+  replaces it with the relative path `./infer`; `/infer` is gitignored. The
+  symlink is local setup (`ln -s /path/to/tingly-infer ./infer`), and the
+  committed relative `replace` means any checkout of this branch needs that
+  symlink until the module is published. `go mod tidy` bumped the root
+  module to `go 1.27.0` (infer's minimum) and `go.work` was raised to match;
+  the GitHub workflows still pin Go 1.26 and must follow in the integration
+  PR. `go.sum` gained infer's transitive modules; `go.work.sum` stays
+  gitignored.
+- **Config:** `local_inference` in `config.json` (`models[]` with `id`, `path`
+  and infer's CPUOptions subset + `keep_alive`, `preload`, `pinned_only`,
+  `isolation`, policy fields; `max_loaded`). `internal/localinfer.New` builds
+  `infer.NewManager`. The manager opens at server construction and closes in
+  `Server.Stop`; `infer.MaybeRunWorker()` is the first call in
+  `cli/tingly-box/main.go`.
+- **Local provider:** `ai.Provider.IsLocal()` matches an `infer://` APIBase
+  (`typ.NativeInferBase = "infer://local"`); it is registered through the
+  existing `tb provider add` + `tb rule add` flow with `api_style anthropic`
+  (a dedicated auth type is deferred). `ClientPool` dispatches local providers
+  to `localAnthropicClient`, which implements the Anthropic client contract
+  (V1 and Beta, streaming and non-streaming) and maps requests to
+  `infer.Message.Blocks` + `infer.ChatOptions` (system blocks with
+  `cache_control`, text/thinking/tool_use/tool_result/image blocks, tools,
+  tool_choice including `disable_parallel_tool_use`, thinking budget,
+  temperature/top_p/top_k restored as sampling extras, stop sequences). OpenAI
+  Chat/Responses reach the same client through TB's existing conversion to
+  Anthropic Beta, so OpenAI tool calls, streaming and usage come back through
+  the normal converters. `localOpenAIClient` answers `ListModels` and reports
+  other OpenAI-interface calls unsupported without dialing a URL.
+- **Errors:** infer's `ErrBusy`/`ErrWorker` → 429, `ErrClosed` → 503,
+  `ErrContextOverflow`/`ErrPolicy`/`ErrUnsupported`/`ErrIdentity` → 400 via
+  `protocol.HTTPStatusError`, which `ClassifyUpstreamFailure` now recognizes.
+- **Tests:** `internal/client/local_anthropic_test.go` covers request/response
+  mapping, stream block events, usage split and error mapping with a fake
+  engine (no model needed). `internal/servertest/local_inference_test.go`
+  (`TestLocalInferenceLive`, gated on `TINGLY_INFER_MODEL`, optional
+  `TINGLY_INFER_MODEL_ID`, `TINGLY_INFER_LIB`, `TINGLY_INFER_BACKEND`) drives
+  the real gateway over HTTP: auth rejection, Anthropic and OpenAI non-stream
+  and stream chat, and forced tool calls on both protocols.
+
+Reproduce the live check:
+
+```sh
+ln -sfn /path/to/tingly-infer ./infer   # already present in this worktree
+# config.json: {"local_inference":{"models":[{"id":"qwen2.5-0.5b","path":"/abs/qwen2.5-0.5b-instruct-q8_0.gguf","context":2048,"queue":4}]}}
+tb --config-dir "$CFG" provider add "Local" "infer://local" "local" anthropic
+tb --config-dir "$CFG" rule add --scenario openai   --request-model local-chat --provider Local --model qwen2.5-0.5b
+tb --config-dir "$CFG" rule add --scenario anthropic --request-model local-chat --provider Local --model qwen2.5-0.5b
+tb --config-dir "$CFG" start --no-daemon --browser=false --host 127.0.0.1 --port 18477
+# then POST /tingly/anthropic/v1/messages (x-api-key) and /tingly/openai/v1/chat/completions (Bearer)
+TINGLY_INFER_MODEL=/abs/qwen2.5-0.5b-instruct-q8_0.gguf \
+  CGO_ENABLED=0 go test -count=1 -run '^TestLocalInferenceLive$' ./internal/servertest
+```
+
+Not in P1: prefix/identity cache wiring (`prefix_slots` is parsed but the
+client does not yet set `ChatOptions.Prefix`/`Identity`), native OpenAI client
+fields (`response_format`, logprobs, penalties, seed), `count_tokens`,
+embeddings/images/speech/OCR, catalog/`hfcache`/setup UI or CLI, provider UI
+metadata/model list integration, hot reload of `local_inference`, and a live
+test of `Isolation` (the worker hook is in place; not exercised end to end).
+The OpenAI stream still includes usage in the final chunk via TB's normal
+stream usage path; the Anthropic `message_start` usage is zero because infer
+reports usage after generation and `message_delta` carries the full counts.

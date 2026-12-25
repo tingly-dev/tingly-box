@@ -531,6 +531,10 @@ const (
 	AuthTypeGCPVertex = ai.AuthTypeGCPVertex
 )
 
+// NativeInferBase selects the in-process local inference provider. It is never
+// a network destination; see .design/local-inference.md.
+const NativeInferBase = ai.LocalInferenceBase
+
 // ProviderSource constants - re-exported for backward compatibility
 type ProviderSource = ai.ProviderSource
 
