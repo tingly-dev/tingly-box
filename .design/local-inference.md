@@ -5,7 +5,8 @@
 > `tp/file-tep-issue-for-infer-integra-dfc37d`, no PR, tingly-infer linked
 > through a local symlink). This document is the ADR for the TEP; the issue
 > carries the short version. See §14 for what the P1 branch does and does not
-> cover.
+> cover. The full product plan (extension, install/setup flow, frontend
+> package, phases) is [local-models-extension.md](./local-models-extension.md).
 > Counterpart: `github.com/tingly-dev/tingly-infer` (private repository, root
 > package `infer`; referenced at main `7bce72d`, 2026-12-25). Its design notes
 > are `NATIVE.md` and `.design/{packages,gateway-usage,prefix,lifecycle,setup}.md`.
