@@ -22,7 +22,7 @@ var (
 // (LatestAfterSave, DailyExtremeIDs, HistoryRetention, MaxHistoryLimit); it
 // does not own a database. Tingly Box's SQLite implementation is
 // internal/db.QuotaStore, reached through StoreManager.Quota(). MemoryStore
-// is an in-process implementation for tests and callers without a database.
+// is an in-process implementation for tests.
 type Store interface {
 	// Save persists a quota snapshot. The latest value becomes
 	// LatestAfterSave(previous latest, usage); every attempt is also

@@ -3,6 +3,8 @@ package quota
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -109,5 +111,108 @@ func TestMemoryStoreAppliesLatestAfterSaveAndCopies(t *testing.T) {
 	}
 	if _, err := store.Get(ctx, "missing"); err != ErrUsageNotFound {
 		t.Fatalf("Get(missing) error = %v, want ErrUsageNotFound", err)
+	}
+}
+
+// cloneUsage must not share anything mutable with its source: every pointer,
+// slice and map reachable from the copy is a different one. Walking the value
+// with reflect keeps this true when fields are added.
+func TestCloneUsageSharesNothingMutable(t *testing.T) {
+	now := time.Now()
+	f, b := 1.0, true
+	usage := &ProviderUsage{
+		ProviderUUID: "p", UpstreamFetchedAt: &now, LastErrorAt: &now,
+		Backoff:     &UsageBackoff{Failures: 1},
+		Cost:        &UsageCost{ResetsAt: &now},
+		Account:     &UsageAccount{ID: "a"},
+		RawResponse: json.RawMessage(`{}`),
+		Windows:     []*UsageWindow{{Available: &f, ResetsAt: &now, Allowed: &b, LimitReached: &b}},
+		Breakdowns: []*UsageBreakdown{{
+			Redeem:  &UsageRedeem{ID: "r"},
+			Windows: []*UsageWindow{{Available: &f, ResetsAt: &now, Allowed: &b, LimitReached: &b}},
+		}},
+	}
+	assertNoSharedRefs(t, "usage", reflect.ValueOf(usage), reflect.ValueOf(cloneUsage(usage)))
+}
+
+func assertNoSharedRefs(t *testing.T, path string, a, b reflect.Value) {
+	t.Helper()
+	switch a.Kind() {
+	case reflect.Pointer:
+		if a.IsNil() {
+			return
+		}
+		if b.IsNil() {
+			t.Errorf("%s: copy is nil", path)
+			return
+		}
+		if a.Pointer() == b.Pointer() {
+			t.Errorf("%s: pointer shared with the original", path)
+			return
+		}
+		assertNoSharedRefs(t, path, a.Elem(), b.Elem())
+	case reflect.Slice:
+		if a.IsNil() || a.Len() == 0 {
+			return
+		}
+		if a.Pointer() == b.Pointer() {
+			t.Errorf("%s: slice backing array shared with the original", path)
+			return
+		}
+		for i := 0; i < a.Len(); i++ {
+			assertNoSharedRefs(t, fmt.Sprintf("%s[%d]", path, i), a.Index(i), b.Index(i))
+		}
+	case reflect.Map:
+		if a.Len() > 0 && a.Pointer() == b.Pointer() {
+			t.Errorf("%s: map shared with the original", path)
+		}
+	case reflect.Struct:
+		if a.Type() == reflect.TypeOf(time.Time{}) {
+			return
+		}
+		for i := 0; i < a.NumField(); i++ {
+			assertNoSharedRefs(t, path+"."+a.Type().Field(i).Name, a.Field(i), b.Field(i))
+		}
+	}
+}
+
+// A Daily history read leaves out RawResponse and Breakdowns in MemoryStore
+// as it does in internal/db.QuotaStore.
+func TestMemoryStoreDailyHistoryOmitsBulkyFields(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryStore()
+	day := time.Date(2026, 9, 22, 0, 0, 0, 0, time.Local)
+	for hour, used := range []float64{10, 90, 50} {
+		u := &ProviderUsage{
+			ProviderUUID: "p", FetchedAt: day.Add(time.Duration(hour+1) * time.Hour),
+			RawResponse: json.RawMessage(`{"large":"payload"}`),
+			Breakdowns:  []*UsageBreakdown{{Key: "model"}},
+		}
+		u.AddWindow("session", &UsageWindow{Used: used, Limit: 100, Unit: UsageUnitPercent})
+		if err := store.Save(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	daily, err := store.History(ctx, HistoryQuery{ProviderUUID: "p", Daily: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(daily) != 2 {
+		t.Fatalf("daily history has %d snapshots, want the two extremes", len(daily))
+	}
+	for _, u := range daily {
+		if len(u.RawResponse) != 0 || len(u.Breakdowns) != 0 {
+			t.Fatalf("daily history kept bulky fields: %+v", u)
+		}
+	}
+	raw, err := store.History(ctx, HistoryQuery{ProviderUUID: "p", Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) != 1 || len(raw[0].RawResponse) == 0 || len(raw[0].Breakdowns) != 1 {
+		t.Fatalf("raw history lost the full snapshot: %+v", raw)
+	}
+	if err := store.Save(ctx, nil); err == nil {
+		t.Fatal("Save(nil) should fail, not panic")
 	}
 }

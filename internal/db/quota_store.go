@@ -200,7 +200,7 @@ func providerUsageFromRecord(providerUUID string, r *ProviderUsageRecordFields) 
 	return usage
 }
 
-// toRecord converts domain model to record
+// quotaRecord converts the domain model to a provider_usage row.
 func quotaRecord(usage *quota.ProviderUsage) *ProviderUsageRecord {
 	record := &ProviderUsageRecord{
 		ProviderUUID: usage.ProviderUUID,

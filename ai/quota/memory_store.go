@@ -2,15 +2,18 @@ package quota
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"sort"
 	"sync"
 	"time"
 )
 
-// MemoryStore is an in-process Store and HistoryStore, for tests and callers
-// that have no database. It applies LatestAfterSave and the history rules
-// like a persistent store and hands out copies, so callers cannot change what
-// it holds. History is never compacted.
+// MemoryStore is an in-process Store and HistoryStore for tests. It applies
+// LatestAfterSave and the history rules like internal/db.QuotaStore, and
+// hands out deep copies, so callers cannot change what it holds. Its history
+// is never compacted and grows with every Save, so it is not meant for
+// long-running use; production stores live in internal/db.
 type MemoryStore struct {
 	mu      sync.RWMutex
 	latest  map[string]*ProviderUsage
@@ -28,6 +31,9 @@ func NewMemoryStore() *MemoryStore {
 }
 
 func (s *MemoryStore) Save(_ context.Context, usage *ProviderUsage) error {
+	if usage == nil {
+		return errors.New("quota: nil usage")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := cloneUsage(usage)
@@ -67,9 +73,15 @@ func (s *MemoryStore) History(_ context.Context, query HistoryQuery) ([]*Provide
 	limit := query.EffectiveLimit()
 	usages := make([]*ProviderUsage, 0, min(limit, len(matched)))
 	for i := len(matched) - 1; i >= 0 && len(usages) < limit; i-- {
-		if keep == nil || keep[matched[i].ID] {
-			usages = append(usages, cloneUsage(matched[i].Usage))
+		if keep != nil && !keep[matched[i].ID] {
+			continue
 		}
+		u := cloneUsage(matched[i].Usage)
+		if query.Daily {
+			// Daily reads leave out the bulky fields, as QuotaStore does.
+			u.RawResponse, u.Breakdowns = nil, nil
+		}
+		usages = append(usages, u)
 	}
 	return usages, nil
 }
@@ -117,36 +129,62 @@ func (s *MemoryStore) CleanupExpired(context.Context) (int64, error) {
 
 func (s *MemoryStore) Close() error { return nil }
 
-// cloneUsage copies usage deep enough that annotating or editing the copy
+// cloneUsage returns a deep copy of usage, so annotating or editing the copy
 // (Manager sets Freshness and Backoff on what it reads) leaves the original
 // alone.
 func cloneUsage(usage *ProviderUsage) *ProviderUsage {
 	c := *usage
-	if usage.Windows != nil {
-		c.Windows = make([]*UsageWindow, len(usage.Windows))
-		for i, w := range usage.Windows {
-			if w != nil {
-				wc := *w
-				c.Windows[i] = &wc
-			}
-		}
+	c.UpstreamFetchedAt = clonePtr(usage.UpstreamFetchedAt)
+	c.LastErrorAt = clonePtr(usage.LastErrorAt)
+	c.Backoff = clonePtr(usage.Backoff)
+	c.Account = clonePtr(usage.Account)
+	if usage.Cost != nil {
+		cost := *usage.Cost
+		cost.ResetsAt = clonePtr(usage.Cost.ResetsAt)
+		c.Cost = &cost
 	}
+	c.Windows = cloneWindows(usage.Windows)
 	if usage.Breakdowns != nil {
 		c.Breakdowns = make([]*UsageBreakdown, len(usage.Breakdowns))
 		for i, b := range usage.Breakdowns {
-			if b != nil {
-				bc := *b
-				c.Breakdowns[i] = &bc
+			if b == nil {
+				continue
 			}
+			bc := *b
+			bc.Windows = cloneWindows(b.Windows)
+			bc.Redeem = clonePtr(b.Redeem)
+			c.Breakdowns[i] = &bc
 		}
 	}
-	if usage.Cost != nil {
-		cc := *usage.Cost
-		c.Cost = &cc
-	}
-	if usage.Account != nil {
-		ac := *usage.Account
-		c.Account = &ac
+	if usage.RawResponse != nil {
+		c.RawResponse = append(json.RawMessage(nil), usage.RawResponse...)
 	}
 	return &c
+}
+
+func cloneWindows(windows []*UsageWindow) []*UsageWindow {
+	if windows == nil {
+		return nil
+	}
+	out := make([]*UsageWindow, len(windows))
+	for i, w := range windows {
+		if w == nil {
+			continue
+		}
+		wc := *w
+		wc.Available = clonePtr(w.Available)
+		wc.ResetsAt = clonePtr(w.ResetsAt)
+		wc.Allowed = clonePtr(w.Allowed)
+		wc.LimitReached = clonePtr(w.LimitReached)
+		out[i] = &wc
+	}
+	return out
+}
+
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
