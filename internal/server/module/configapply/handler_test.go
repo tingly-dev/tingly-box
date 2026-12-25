@@ -418,14 +418,14 @@ func TestGetOpenCodeConfigPreview_SucceedsWithoutRules(t *testing.T) {
 }
 
 func TestApplyConfigResponseStructure(t *testing.T) {
-	settingsResult := config.ApplyResult{
+	settingsResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/settings.json.backup",
 		Message:    "Settings applied successfully",
 	}
 
-	onboardingResult := config.ApplyResult{
+	onboardingResult := agent.ApplyResult{
 		Success:    true,
 		Created:    false,
 		BackupPath: "/backup/claude.json.backup",
@@ -467,7 +467,7 @@ func TestApplyConfigResponseStructure(t *testing.T) {
 }
 
 func TestApplyOpenCodeConfigResponseStructure(t *testing.T) {
-	applyResult := config.ApplyResult{
+	applyResult := agent.ApplyResult{
 		Success:    true,
 		Created:    true,
 		BackupPath: "/backup/opencode.json.backup",
